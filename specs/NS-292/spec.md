@@ -38,7 +38,7 @@ found these problems:
 5. **Phone width.** Pipeline table to cards, filters wrap, nothing scrolls sideways at 390 px.
 
 ## Acceptance criteria
-- [ ] Slice 1: `src/shell.test.ts` checks the following, and `pnpm --filter @northstar/web test` passes.
+- [ ] Slice 1: `src/shell.test.tsx` checks the following, and `pnpm --filter @northstar/web test` passes.
   - Every page under `app/` that uses the nav does so through `AppShell`.
   - Every tokens.md color is defined in both themes.
   - There is no hex color outside the token blocks.
