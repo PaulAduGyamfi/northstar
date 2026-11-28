@@ -327,9 +327,9 @@ try {
       recordCheckIn(db, { candidateId: await candidateId(), ...input }),
     saveReview: async (input) => saveWeekReview(db, { candidateId: await candidateId(), ...input }),
   });
-  // Model spend on Health (NS-219): the same caps and stored spend the gateway holds calls by.
   // What's set up, for the first-run checklist (NS-297): booleans only.
   const setup = setupEndpoints({ read: async () => readSetupFacts(db, await candidateId()) });
+  // Model spend on Health (NS-219): the same caps and stored spend the gateway holds calls by.
   const spend = spendEndpoints({
     caps: llmBudget,
     spent: dbSpendMeter(db, candidateId).spent,

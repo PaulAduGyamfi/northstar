@@ -138,6 +138,15 @@ describe("readSetupFacts (NS-297)", () => {
     expect((await readSetupFacts(db, candidateId)).running).toBe(false);
   });
 
+  it("says Northstar is paused when its pool beats but is turned off", async () => {
+    await recordWorkerHeartbeat(db, candidateId, {
+      queue: "pipeline",
+      enabled: false,
+      startedAt: new Date(),
+    });
+    expect((await readSetupFacts(db, candidateId)).running).toBe(false);
+  });
+
   it("doesn't count the optional browser pool as Northstar running", async () => {
     await recordWorkerHeartbeat(db, candidateId, {
       queue: "apply-browser",

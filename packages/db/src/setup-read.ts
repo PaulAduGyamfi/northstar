@@ -9,7 +9,8 @@ import { readWorkerHeartbeats } from "./worker-health-write.js";
 
 // What's set up for the first-run checklist (NS-297, #506): yes or no per step, read-only. Only
 // booleans leave this module, never a value, id or count, so the page can't show Paul's data by
-// mistake. The same readers `pnpm beta:check` uses, so both say the same thing.
+// mistake. Not yet shared with `pnpm beta:check`, which counts any one factual answer as done
+// where this needs both REQUIRED_FACTUAL_FIELDS; making the check reuse this is a follow-up.
 
 export type SetupFacts = {
   // A current resume import.
