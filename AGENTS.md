@@ -229,8 +229,13 @@ Exists now:
   for Paul) and stores the draft in one transaction (a replay stores nothing); `readAnswerDraft`;
   `readApprovedAnswerDrafts` (approved past the undo window by the Gate's clock, not undone or
   withdrawn, not yet banked; ids only, at most 50); `bankApprovedAnswer` banks one through
-  `saveApprovedAnswer`, which verifies the approval again (a repeat stores nothing). No producer,
-  Queue view or caller yet (slices 3b and 3c).
+  `saveApprovedAnswer`, which verifies the approval again (a repeat stores nothing). Since
+  slice 3b the Queue shows it: the API's `GET /approvals/answer` (session only) gives an answer
+  request's question in the canon's words, its kind, texts and counts of the stories and atoms it
+  cites (never an id), the web app's "Show the answer" words it (`answerLines`,
+  `src/answer-draft.ts`), and `POST /approvals/decide` never approves an `answer` request with no
+  stored draft (`missing_answer`, via `missingAnswerDrafts`); a reject still clears one. No
+  producer or caller yet (slice 3c).
 - The positioning thesis check (NS-127, DX-009): `checkThesis` in `packages/profile`
   (`thesis.ts`, plain code: one sentence, cites atoms, every number and capitalised name backed by
   the cited quotes, roles or skills, a plain "N years" by the roles' locked dates). Since NS-155

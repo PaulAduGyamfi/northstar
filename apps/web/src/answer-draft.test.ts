@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import {
+  type AnswerBody,
+  AnswerBody as AnswerSchema,
+  answerLines,
+  hasAnswerPreview,
+} from "./answer-draft";
+
+// The Queue's answer view (NS-281 slice 3b). Synthetic text only.
+
+const ANSWER: AnswerBody = {
+  question: "Why do you want to work at the company?",
+  kind: "company_specific",
+  shortText: "I led a billing migration and want to do that work here.",
+  longText: null,
+  storyCount: 1,
+  atomCount: 2,
+};
+
+describe("answerLines", () => {
+  it("shows the question, the answer, how it is reused and what it cites", () => {
+    expect(answerLines(ANSWER)).toEqual([
+      "Question: Why do you want to work at the company?",
+      "Answer: I led a billing migration and want to do that work here.",
+      "Written for this company only.",
+      "It cites 1 story and 2 atoms of yours.",
+    ]);
+  });
+
+  it("adds the longer version and says a reusable answer is reused", () => {
+    expect(
+      answerLines({
+        ...ANSWER,
+        kind: "reusable_narrative",
+        longText: "A longer telling.",
+        storyCount: 2,
+        atomCount: 1,
+      }),
+    ).toEqual([
+      "Question: Why do you want to work at the company?",
+      "Answer: I led a billing migration and want to do that work here.",
+      "Longer version: A longer telling.",
+      "Reused for other companies once you approve it.",
+      "It cites 2 stories and 1 atom of yours.",
+    ]);
+  });
+
+  it("says when it cites nothing and when the question is unknown", () => {
+    expect(answerLines({ ...ANSWER, question: null, storyCount: 0, atomCount: 0 })).toEqual([
+      "Question: a question Northstar no longer knows",
+      "Answer: I led a billing migration and want to do that work here.",
+      "Written for this company only.",
+      "It cites none of your stories or atoms.",
+    ]);
+  });
+});
+
+describe("AnswerBody", () => {
+  it("refuses a body with an unknown kind", () => {
+    expect(AnswerSchema.safeParse({ ...ANSWER, kind: "factual" }).success).toBe(false);
+  });
+});
+
+describe("hasAnswerPreview", () => {
+  it("is shown on answer requests only", () => {
+    expect([hasAnswerPreview("answer"), hasAnswerPreview("email_reply")]).toEqual([true, false]);
+  });
+});

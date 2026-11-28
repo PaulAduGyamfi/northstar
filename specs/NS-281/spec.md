@@ -1,6 +1,6 @@
 # NS-281: Give the drafts their callers: reply drafts to Gmail drafts, follow-up nudges, answer drafts
 
-Status: slice 1 merged (#471); slice 2 in review
+Status: slices 1 (#471), 2 (#479) and 3a (#482) merged; slice 3b in review
 Requirements: RPL-002, RPL-004 (parent #117 cites RPL-001…004); ANS-004 and INB-004 are named on
 #459 but not on its parent (see Open questions)
 Rules that apply: ADR-0002, ADR-0014, ADR-0025, ADR-0016, `.claude/rules/db.md`, Paul's decision on
@@ -72,6 +72,14 @@ Slice 3a:
 - [ ] An approved draft past its undo window is listed, banked once, then listed no more; a
       withdrawn or pending one is never banked.
 
+Slice 3b:
+- [ ] `GET /approvals/answer` (session only) answers the question in the canon's words, the kind,
+      texts and cite counts, never an id; 404 with no draft; 401 without a session.
+- [ ] Approving an `answer` request with no stored draft answers `missing_answer` and never reaches
+      the Gate; a reject still goes through (`missingAnswerDrafts`, PGlite).
+- [ ] The Queue's "Show the answer" words it through `answerLines`, and the batch summary words
+      `missing_answer`.
+
 Slice 2:
 - [ ] Off by default: `runNudges` reads, builds and files nothing (fakes); `FOLLOW_UP_NUDGES`
       accepts only on/off, refusing others by name.
@@ -116,6 +124,14 @@ Sending mail. A stored refresh token or a scheduled run (#400). A worker caller.
 3. `runNudges` (`nudge.ts`) over ports; `paulAnswered` exported from `reply.ts`.
 4. The step in `runInbox` after the replies, its report fields and printed lines; wired in `bin.ts`.
 5. AGENTS.md and README.
+
+## Plan (slice 3b)
+1. `missingAnswerDrafts` (`packages/db`, `answer-draft-write.ts`), like `missingReplyDrafts`.
+2. API ports `readAnswer` and `missingAnswers`; `GET /approvals/answer`; the decide guard with its
+   own outcome, `missing_answer`, so the reply wording stays as it is.
+3. Web: `answerLines` and `hasAnswerPreview` (`src/answer-draft.ts`), `AnswerPreview`, and the
+   outcome's words in `summarizeOutcomes`.
+4. AGENTS.md and `.claude/rules/web.md`.
 
 ## Decisions made without Paul
 - **Scope beyond the parent's requirements.** #459 cites ANS-004 and INB-004, which its parent #117

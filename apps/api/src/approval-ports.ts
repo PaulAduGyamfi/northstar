@@ -4,8 +4,10 @@ import {
   editPackage,
   editReplyDraft,
   listPendingApprovals,
+  missingAnswerDrafts,
   missingReplyDrafts,
   otherDomainReplies,
+  readAnswerDraft,
   readPackageAnswers,
   readReplyDraft,
   undoDecision,
@@ -37,6 +39,21 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     missingReplies: async (requestIds) => missingReplyDrafts(db, await candidateId(), requestIds),
     otherDomainReplies: async (requestIds) =>
       otherDomainReplies(db, await candidateId(), requestIds),
+    // Field by field: the draft's ids and hash never leave this port.
+    readAnswer: async (requestId) => {
+      const draft = await readAnswerDraft(db, await candidateId(), requestId);
+      return draft === null
+        ? null
+        : {
+            canonicalId: draft.canonicalId,
+            kind: draft.kind,
+            shortText: draft.shortText,
+            longText: draft.longText,
+            storyCount: draft.storyIds.length,
+            atomCount: draft.atomIds.length,
+          };
+    },
+    missingAnswers: async (requestIds) => missingAnswerDrafts(db, await candidateId(), requestIds),
     // The server's candidate comes last here too.
     editReply: async (input) => editReplyDraft(db, { ...input, candidateId: await candidateId() }),
     readPackage: async (requestId) => readPackageAnswers(db, await candidateId(), requestId),

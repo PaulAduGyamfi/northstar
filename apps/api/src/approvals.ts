@@ -7,7 +7,12 @@ import type {
   ReasonRequired,
   UndoError,
 } from "@northstar/db";
-import { APPROVAL_KINDS, type ApprovalKind, type Result } from "@northstar/domain";
+import {
+  APPROVAL_KINDS,
+  type ApprovalKind,
+  CANONICAL_QUESTIONS,
+  type Result,
+} from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
@@ -31,6 +36,10 @@ export type ApprovalPorts = {
   readReply: (requestId: string) => Promise<ReplyView | null>;
   missingReplies: (requestIds: string[]) => Promise<string[]>;
   otherDomainReplies: (requestIds: string[]) => Promise<string[]>;
+  // An answer draft behind an `answer` request (NS-281 slice 3b), and which of a batch's requests
+  // are answers with no draft. Required for the same reason.
+  readAnswer: (requestId: string) => Promise<AnswerDraftView | null>;
+  missingAnswers: (requestIds: string[]) => Promise<string[]>;
   // Paul's edit of a waiting reply's body (NS-203): the Gate withdraws the old request and files
   // one pinning the edited body.
   editReply: (input: { requestId: string; body: string }) => Promise<Result<EditResult, EditError>>;
@@ -84,6 +93,32 @@ const Reply = z.object({
   followUps: z.array(z.string()),
 });
 
+// What the port hands over of a stored answer draft (NS-281 slice 3b): the canonical question it
+// answers, its kind, its texts and how many stories and atoms it cites. Never an id.
+export type AnswerDraftView = {
+  canonicalId: string;
+  kind: "reusable_narrative" | "company_specific";
+  shortText: string;
+  longText: string | null;
+  storyCount: number;
+  atomCount: number;
+};
+
+const Answer = z.object({
+  // The canon's own wording, or null for an id the canon doesn't know.
+  question: z.string().nullable(),
+  kind: z.enum(["reusable_narrative", "company_specific"]),
+  shortText: z.string(),
+  longText: z.string().nullable(),
+  storyCount: z.number().int().nonnegative(),
+  atomCount: z.number().int().nonnegative(),
+});
+
+// A canon wording's slots ({company}, {skill}…) read as "the company", "the skill" on the page.
+const QUESTION_TEXT = new Map<string, string>(
+  CANONICAL_QUESTIONS.map((q) => [q.id, q.text.replace(/\{([a-z]+)\}/g, "the $1")]),
+);
+
 // One call decides at most this many: "approve all" over a longer queue sends several calls.
 export const MAX_BATCH = 100;
 
@@ -120,7 +155,14 @@ const Outcome = z.union([
     requestId: z.string(),
     // missing_draft: an email reply with no stored draft is never approved (NS-237 slice 2).
     // approve_alone: a reply to another domain than the sender's is approved only on its own.
-    outcome: z.enum(["not_found", "already_decided", "missing_draft", "approve_alone"]),
+    // missing_answer: an answer with no stored draft is never approved (NS-281 slice 3b).
+    outcome: z.enum([
+      "not_found",
+      "already_decided",
+      "missing_draft",
+      "approve_alone",
+      "missing_answer",
+    ]),
   }),
 ]);
 
@@ -184,6 +226,8 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       // reject still goes through, so an empty one can be cleared.
       const approving = decision === "approve";
       const missing = new Set(approving ? await ports.missingReplies(requestIds) : []);
+      // The same for an answer: nothing behind it to show Paul or to bank (NS-281 slice 3b).
+      const missingAnswer = new Set(approving ? await ports.missingAnswers(requestIds) : []);
       // A reply to another domain than the sender's is approved only on its own, so Paul has its
       // warning in front of him; a batch never carries one through (NS-237 slice 2).
       const alone = new Set(
@@ -192,9 +236,11 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       const outcomeOf = (id: string) =>
         missing.has(id)
           ? ("missing_draft" as const)
-          : alone.has(id)
-            ? ("approve_alone" as const)
-            : null;
+          : missingAnswer.has(id)
+            ? ("missing_answer" as const)
+            : alone.has(id)
+              ? ("approve_alone" as const)
+              : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {
@@ -255,6 +301,31 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
           body: found.body,
           cites: found.cites,
           followUps: found.followUps,
+        },
+      };
+    },
+  });
+
+  // A waiting answer's stored draft (NS-281 slice 3b): the question in the canon's words, the texts
+  // Paul approves, and counts of what it cites, never an id.
+  const answer = endpoint({
+    method: "GET",
+    path: "/approvals/answer",
+    auth: "session",
+    input: z.object({ requestId: z.uuid() }),
+    output: Answer,
+    handler: async ({ requestId }) => {
+      const found = await ports.readAnswer(requestId);
+      if (found === null) return { ok: false, status: 404, error: "not_found" };
+      return {
+        ok: true,
+        body: {
+          question: QUESTION_TEXT.get(found.canonicalId) ?? null,
+          kind: found.kind,
+          shortText: found.shortText,
+          longText: found.longText,
+          storyCount: found.storyCount,
+          atomCount: found.atomCount,
         },
       };
     },
@@ -339,5 +410,5 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
     },
   });
 
-  return [list, decide, undo, reply, editReply, packageAnswers, editPackage];
+  return [list, decide, undo, reply, answer, editReply, packageAnswers, editPackage];
 }
