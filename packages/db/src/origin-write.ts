@@ -54,6 +54,9 @@ type CreateInput = {
   // Only with status `submitted`, and only `by_hand`.
   submittedVia?: SubmittedVia;
   idempotencyKey: string;
+  // Who asked for it: the system by default, or Paul (NS-293: "Queue it" on Jobs). Kept apart
+  // from `startedBy`, which is the origin bucket.
+  actor?: "system" | "user";
 };
 type Created = { applicationId: string; replayed: boolean };
 type CreateError = JobNotFound | IdempotencyKeyReused | InvalidStart;
@@ -118,7 +121,7 @@ export async function createApplication(
             candidateId: input.candidateId,
             aggregate: `application:${row.id}`,
             type: "application.created",
-            actor: "system",
+            actor: input.actor ?? "system",
             reason: "",
             payload: {
               to: input.status,

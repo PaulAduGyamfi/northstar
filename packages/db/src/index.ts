@@ -409,6 +409,7 @@ export * as livenessSchema from "./liveness-schema.js";
 export {
   CHECKABLE_ATS,
   type CheckableAts,
+  isJobPostingClosed,
   isPostingClosed,
   type JobToCheck,
   type PostingOutcome,
@@ -631,6 +632,14 @@ export {
 } from "./push-write.js";
 // The queueing rule's reads (NS-280 slice 1).
 export { countQueuedToday, MAX_QUEUE_READ, readQueueCandidates } from "./queue-read.js";
+// Paul's own "Queue it" on Jobs (NS-293).
+export {
+  type Queued,
+  type QueueRefusal,
+  queueJobForUser,
+  queueKey,
+  readJobApplications,
+} from "./queue-write.js";
 export { readEventsAfter } from "./read-events.js";
 // Recruiter grades (NS-238, REC-001/002).
 export * as recruiterGradeSchema from "./recruiter-grade-schema.js";

@@ -158,6 +158,16 @@ export async function recordPostingCheck(
   );
 }
 
+// Whether one job's two newest answers both found its posting closed (NS-293: Paul's "Queue it").
+export async function isJobPostingClosed(
+  db: Pick<Db, "select">,
+  candidateId: CandidateId,
+  jobId: string,
+): Promise<boolean> {
+  const c = (await readChecks(db, candidateId, jobId)).get(jobId);
+  return c !== undefined && isClosed(c.answers);
+}
+
 // The jobs whose two newest answers both found the posting closed.
 export async function readClosedJobIds(
   db: Pick<Db, "select">,

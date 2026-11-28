@@ -45,7 +45,8 @@ export async function readQueueCandidates(db: Db, candidateId: CandidateId): Pro
 }
 
 // How many applications the queueing rule created today (UTC day, by the Gate's clock): the
-// candidate's `application.created` events started by Northstar at `queued`. The day starts at
+// candidate's `application.created` events started by Northstar at `queued`, by the system: the
+// jobs Paul queued himself (NS-293, actor `user`) never use up the rule's cap. The day starts at
 // midnight UTC of northstar_gate_now(), computed in the same statement; the events are stamped by
 // the database's now(), the same clock outside tests.
 export async function countQueuedToday(db: Db, candidateId: CandidateId): Promise<number> {
@@ -57,6 +58,7 @@ export async function countQueuedToday(db: Db, candidateId: CandidateId): Promis
       and(
         eq(domainEvent.candidateId, candidateId),
         eq(domainEvent.type, "application.created"),
+        eq(domainEvent.actor, "system"),
         gte(domainEvent.occurredAt, dayStart),
         sql`${domainEvent.payload} ->> 'startedBy' = 'northstar'`,
         sql`${domainEvent.payload} ->> 'to' = 'queued'`,

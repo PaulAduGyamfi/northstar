@@ -483,7 +483,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `readQueueCandidates` and `countQueuedToday` (`queue-read.ts`, NS-280 slice 1) are the queueing
   rule's read-only readers: ready jobs whose newest score is `queue`, with no application and an
   open posting (ids only), and today's `application.created` events started by Northstar at
-  `queued` (a count, by the Gate's clock).
+  `queued` by `system` (a count, by the Gate's clock; Paul's own picks, NS-293, don't count).
+  Paul's "Prepare an application" is `queueJobForUser` (`queue-write.ts`): `createApplication`
+  with actor `user` under the rule's `queueKey`, so one job never gets two applications
+  (`application_one_per_job`).
   `readPipelineState` (`pipeline-state-read.ts`, NS-280 slice 2) is the job pipeline's read-only
   reader: an application's status, job and the newest round's stored package hash (the round's
   package id from `readPackageRounds`, the newest `application_package` row for it), never the

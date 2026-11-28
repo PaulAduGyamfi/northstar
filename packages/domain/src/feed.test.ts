@@ -232,6 +232,15 @@ describe("feedLine: applications and approvals", () => {
     );
   });
 
+  it("says Paul chose a job to apply to when he queued it himself (NS-293)", () => {
+    expect(
+      feedLine(ev("application.created", { to: "queued", jobId: "j" }, { actor: "user" })),
+    ).toBe("You chose a job to apply to: Northstar will prepare the application");
+    expect(feedLine(ev("application.created", { to: "queued", jobId: "j" }))).toBe(
+      "Application is now queued",
+    );
+  });
+
   it("says an application left the pipeline because its posting closed (NS-218)", () => {
     expect(
       feedLine(

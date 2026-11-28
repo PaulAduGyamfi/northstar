@@ -8,6 +8,7 @@ import {
   jobsEndpoints,
   jobWhy,
   postingLink,
+  type QueueAnswer,
   WHY_MISSING_MAX,
 } from "./jobs.js";
 import { createApi } from "./server.js";
@@ -20,6 +21,7 @@ const HASH = "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef";
 const EXT_HASH = "2f50a0607c1fb6606c98272169b134502f7c188b1e17f3d1579320aa3e3fb6c4";
 const WEB = "http://northstar.localhost:3100";
 const NOW = new Date("2026-11-27T12:00:00Z");
+const APP = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000);
 
 type Row = Awaited<ReturnType<JobsPorts["jobs"]>>[number];
@@ -45,6 +47,10 @@ let reads: number;
 let whys: Map<string, FitWhy>;
 let whyFail: boolean;
 let whyAsked: string[][];
+let applied: Awaited<ReturnType<NonNullable<JobsPorts["applications"]>>>;
+let appliedFail: boolean;
+let queueAnswer: QueueAnswer | "throw";
+let queued: string[];
 
 beforeEach(async () => {
   jobs = [];
@@ -54,7 +60,20 @@ beforeEach(async () => {
   whys = new Map();
   whyFail = false;
   whyAsked = [];
+  applied = [];
+  appliedFail = false;
+  queueAnswer = { kind: "added", applicationId: APP };
+  queued = [];
   const ports: JobsPorts = {
+    applications: async () => {
+      if (appliedFail) throw new Error("connection refused (secret detail)");
+      return applied;
+    },
+    queue: async (jobId) => {
+      queued.push(jobId);
+      if (queueAnswer === "throw") throw new Error("connection refused (secret detail)");
+      return queueAnswer;
+    },
     jobs: async () => {
       reads++;
       if (fail) throw new Error("connection refused (secret detail)");
@@ -105,6 +124,8 @@ describe("GET /jobs", () => {
       jobs: [
         {
           rank: 1,
+          id: "1",
+          application: null,
           title: "Backend Engineer",
           company: "Initech",
           location: "New York, NY",
@@ -310,5 +331,95 @@ describe("jobWhy", () => {
 
   it("answers null for evidence in another shape, never a guessed why", () => {
     expect([jobWhy(undefined), jobWhy({ evidence: { matched: [] } })]).toEqual([null, null]);
+  });
+});
+
+describe("GET /jobs: applications (NS-293)", () => {
+  it("marks a job that already has an application, open or finished", async () => {
+    jobs = [job("1"), job("2"), job("3")];
+    open = ["1", "2", "3"].map((id) => ({ id, remote: null }));
+    applied = [
+      { jobId: "1", applicationId: "a1", open: true },
+      { jobId: "2", applicationId: "a2", open: false },
+    ];
+    const res = await body();
+    expect(
+      res.jobs.map((j: { id: string; application: unknown }) => [j.id, j.application]),
+    ).toEqual([
+      ["1", { id: "a1", open: true }],
+      ["2", { id: "a2", open: false }],
+      ["3", null],
+    ]);
+  });
+
+  it("still lists the jobs when the applications can't be read", async () => {
+    jobs = [job("1")];
+    open = [{ id: "1", remote: null }];
+    appliedFail = true;
+    const res = await body();
+    expect(res.jobs.map((j: { application: unknown }) => j.application)).toEqual([null]);
+  });
+});
+
+const JOB = "0b6d2f4e-9c1a-4f7e-8a3b-5d2c1e0f9a8b";
+const queue = (input: unknown, withCookie = true): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path: "/jobs/queue",
+    headers: {
+      ...(withCookie ? { cookie } : {}),
+      origin: WEB,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(input),
+  });
+const answer = async (input: unknown) => {
+  const r = await queue(input);
+  return { status: r.status, body: JSON.parse(r.body) };
+};
+
+describe("POST /jobs/queue (NS-293)", () => {
+  it("refuses no session with 401, queueing nothing", async () => {
+    expect([(await queue({ jobId: JOB }, false)).status, queued]).toEqual([401, []]);
+  });
+
+  it("refuses a job id that isn't a uuid with 400, queueing nothing", async () => {
+    expect([(await queue({ jobId: "1; drop" })).status, queued]).toEqual([400, []]);
+  });
+
+  it("answers added with the new application", async () => {
+    expect([await answer({ jobId: JOB }), queued]).toEqual([
+      { status: 200, body: { result: "added", applicationId: APP } },
+      [JOB],
+    ]);
+  });
+
+  it("answers already added for a job whose application is still open", async () => {
+    queueAnswer = { kind: "already_added", applicationId: APP };
+    expect(await answer({ jobId: JOB })).toEqual({
+      status: 200,
+      body: { result: "already_added", applicationId: APP },
+    });
+  });
+
+  it("answers each refusal with its own code", async () => {
+    const codes: [QueueAnswer["kind"], number][] = [];
+    for (const kind of ["not_found", "draft", "posting_closed", "already_applied"] as const) {
+      queueAnswer = { kind };
+      const r = await answer({ jobId: JOB });
+      codes.push([r.body.error, r.status]);
+    }
+    expect(codes).toEqual([
+      ["not_found", 404],
+      ["draft", 409],
+      ["posting_closed", 409],
+      ["already_applied", 409],
+    ]);
+  });
+
+  it("answers 503 without the database's message when the write fails", async () => {
+    queueAnswer = "throw";
+    const r = await queue({ jobId: JOB });
+    expect([r.status, r.body.includes("secret")]).toEqual([503, false]);
   });
 });

@@ -4,6 +4,7 @@ import {
   jobRow,
   jobsForRole,
   postedWords,
+  queueResultWords,
   reasonWords,
   roleHeading,
   safeLink,
@@ -86,6 +87,8 @@ describe("jobRow", () => {
       fit: "Fit 80 · in the queue",
       why: [],
       link: "https://boards.greenhouse.io/initech/jobs/1",
+      queueId: null,
+      application: null,
     });
   });
 
@@ -104,6 +107,66 @@ describe("jobRow", () => {
       "Untitled job",
       "Company and place unknown",
       null,
+    ]);
+  });
+});
+
+describe("Prepare an application (NS-293)", () => {
+  const base = {
+    rank: 1,
+    title: "Backend Engineer",
+    company: "Initech",
+    location: null,
+    remote: null,
+    ageHours: 1,
+    fit: null,
+    url: null,
+  } as const;
+
+  it("offers the button on a job with no application", () => {
+    const row = jobRow({ ...base, id: "job-1", application: null });
+    expect([row.queueId, row.application]).toEqual(["job-1", null]);
+  });
+
+  it("shows where an open application is instead of the button", () => {
+    const row = jobRow({ ...base, id: "job-1", application: { id: "app-1", open: true } });
+    expect([row.queueId, row.application]).toEqual([
+      null,
+      { words: "You're applying to this job.", link: "/pipeline/app-1" },
+    ]);
+  });
+
+  it("says a finished application was sent before, with no button", () => {
+    const row = jobRow({ ...base, id: "job-1", application: { id: "app-1", open: false } });
+    expect([row.queueId, row.application?.words]).toEqual([
+      null,
+      "You applied to this job before.",
+    ]);
+  });
+
+  it("offers no button when the API didn't say whether the job has an application", () => {
+    expect(jobRow({ ...base }).queueId).toBe(null);
+  });
+
+  it("words every answer plainly, and anything unknown as a try-again", () => {
+    expect(
+      [
+        "added",
+        "already_added",
+        "already_applied",
+        "posting_closed",
+        "draft",
+        "not_found",
+        "x",
+      ].map(queueResultWords),
+    ).toEqual([
+      "Added. Northstar will prepare this application. Nothing is sent until you approve it.",
+      "Already added. Northstar is preparing this application.",
+      "You already applied to this job.",
+      "This job's posting has closed, so there's nothing to apply to.",
+      "This job is missing its title or company. Add them first, then try again.",
+      "This job isn't saved any more.",
+      "Couldn't add this job right now. Try again in a minute.",
     ]);
   });
 });
