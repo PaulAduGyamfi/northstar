@@ -18,7 +18,9 @@ import { company, job } from "./schema.js";
 // Company snapshots (NS-283 slice 2, CAL-005): the Research Service's stored snapshot per company.
 // The write path reads the company's jobs itself and holds the snapshot to `checkSnapshot` against
 // them (and against the site page the caller read, whose host must be one of the company's own
-// domains Paul entered), so a stored line always quotes a stored source. Events and spans carry ids,
+// domains Paul entered), so a stored job line always quotes a stored job. A site line quotes the
+// page the caller passed: its text isn't stored (only its hash), so the caller must pass
+// readCompanySite's result unchanged (slice 3 binds that and tests it). Events and spans carry ids,
 // the version and counts only: never a quote, title, company name, domain or URL.
 
 // The most jobs a snapshot reads for a company, freshest first.

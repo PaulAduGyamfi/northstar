@@ -52,7 +52,9 @@ exist. A brief must only say what a stored source or Paul's own profile backs.
      writes the row and `company.snapshot_saved` (ids, version and counts only; feed "Updated a
      company snapshot") in one transaction.
    - `readCompanySnapshot`: the newest stored snapshot for a company, or null.
-   - No caller yet (slice 3).
+   - No caller yet (slice 3). The site text is trusted from the caller (only its hash is stored),
+     so slice 3 must pass `readCompanySite`'s page straight through and test it (security review
+     of slice 2).
 3. The brief on `/interviews`: the API reads a confirmed interview's job, the current resume
    import's atoms and Paul's approved stories, builds and checks the brief, and answers it
    read-only; the web page words it. Nothing is sent anywhere.
