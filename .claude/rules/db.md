@@ -495,6 +495,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Paul's "Prepare an application" is `queueJobForUser` (`queue-write.ts`): `createApplication`
   with actor `user` under the rule's `queueKey`, so one job never gets two applications
   (`application_one_per_job`).
+  Paul's "Prepare it again" (NS-293 slice 2) is `requeueTurnedDown` (`requeue-write.ts`): a move
+  `awaiting_approval` → `queued` by `user` (`reasonCode: "prepare_again"`, keyed
+  `application:<id>:requeue:<request id>`) only while the newest stored package's request has a
+  rejection past its undo window by `northstar_gate_now()` and no withdrawal. The Gate's
+  `requestApprovalWithFacts` takes the package's application, and `applicationDeclinedBefore`
+  keeps any round of an application Paul rejected, undid or withdrew before waiting for him.
   `readPipelineState` (`pipeline-state-read.ts`, NS-280 slice 2) is the job pipeline's read-only
   reader: an application's status, job and the newest round's stored package hash (the round's
   package id from `readPackageRounds`, the newest `application_package` row for it), never the

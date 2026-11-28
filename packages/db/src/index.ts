@@ -696,6 +696,13 @@ export {
   otherDomainReplies,
   readReplyDraft,
 } from "./reply-write.js";
+// Paul's "Prepare it again" on a turned-down application (NS-293).
+export {
+  canPrepareAgain,
+  type RequeueRefusal,
+  requeueKey,
+  requeueTurnedDown,
+} from "./requeue-write.js";
 export * as resilienceSchema from "./resilience-schema.js";
 export {
   MAX_RUN_STEPS,

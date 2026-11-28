@@ -67,7 +67,32 @@ const Item = z.object({
   line: z.string(),
 });
 export type TimelineView = z.infer<typeof Item>;
-export const TimelineBody = z.object({ application: Application, items: z.array(Item) });
+export const TimelineBody = z.object({
+  application: Application,
+  items: z.array(Item),
+  // Paul turned its package down and can send it back to be prepared (NS-293). Optional so a
+  // page served before the API's NS-293 still reads (no button then).
+  canPrepareAgain: z.boolean().optional(),
+});
+
+// "Prepare it again" (NS-293): the button, the line above it, and what the page says after a
+// click. Plain words: a new version comes to the Queue, and nothing is sent until Paul approves.
+export const PREPARE_AGAIN_BUTTON = "Prepare it again";
+export const PREPARE_AGAIN_HINT =
+  "You turned this application down. If you want another try, change anything you like first (your answers, settings or resume), then ask Northstar to prepare a new version for you to approve.";
+
+export function prepareAgainWords(code: unknown): string {
+  switch (code) {
+    case "queued":
+      return "Done. Northstar will prepare a new version and send it to your Queue. Nothing is sent until you approve it.";
+    case "not_turned_down":
+      return "This application isn't turned down any more, so there's nothing to redo.";
+    case "not_found":
+      return "This application doesn't exist any more.";
+    default:
+      return "Couldn't do that right now. Try again in a minute.";
+  }
+}
 
 export type Column = { word: string; items: ApplicationView[] };
 

@@ -8,7 +8,9 @@ import {
   changedAgo,
   filterQuery,
   parseFilters,
+  prepareAgainWords,
   STATUS_WORDS,
+  TimelineBody,
   tableRows,
 } from "./pipeline";
 
@@ -157,6 +159,35 @@ describe("tableRows (NS-207)", () => {
     ).toEqual([
       ["Backend Engineer", "Example Corp", "closed", "88 · Queue", "changed 3 h ago"],
       ["Untitled job", "Unknown company", "queued", "not scored", "changed 3 h ago"],
+    ]);
+  });
+});
+
+describe("Prepare it again (NS-293)", () => {
+  const app = {
+    applicationId: "a1",
+    status: "awaiting_approval",
+    jobTitle: null,
+    company: null,
+    ats: null,
+    fitScore: null,
+    fitBand: null,
+    createdAt: "2026-11-25T12:00:00.000Z",
+    updatedAt: "2026-11-25T12:00:00.000Z",
+  };
+
+  it("reads whether the timeline offers it, and a timeline from before it as not offering it", () => {
+    const offered = TimelineBody.parse({ application: app, items: [], canPrepareAgain: true });
+    const older = TimelineBody.parse({ application: app, items: [] });
+    expect([offered.canPrepareAgain, older.canPrepareAgain]).toEqual([true, undefined]);
+  });
+
+  it("words every answer plainly, and anything unknown as a try-again", () => {
+    expect(["queued", "not_turned_down", "not_found", "x"].map(prepareAgainWords)).toEqual([
+      "Done. Northstar will prepare a new version and send it to your Queue. Nothing is sent until you approve it.",
+      "This application isn't turned down any more, so there's nothing to redo.",
+      "This application doesn't exist any more.",
+      "Couldn't do that right now. Try again in a minute.",
     ]);
   });
 });

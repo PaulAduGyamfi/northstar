@@ -34,9 +34,13 @@ let server: Server;
 let cookie: string;
 let ports: PipelinePorts;
 let calls: unknown[];
+let again: boolean | "throw";
+let requeueAnswer: "queued" | "not_found" | "not_turned_down" | "throw";
 
 beforeEach(async () => {
   calls = [];
+  again = false;
+  requeueAnswer = "queued";
   ports = {
     list: async (filter) => {
       calls.push(["list", filter]);
@@ -77,6 +81,15 @@ beforeEach(async () => {
         list: (filter) => ports.list(filter),
         timeline: (id) => ports.timeline(id),
         metrics: () => ports.metrics(),
+        canPrepareAgain: async () => {
+          if (again === "throw") throw new Error("connection refused (secret detail)");
+          return again;
+        },
+        requeue: async (id) => {
+          calls.push(["requeue", id]);
+          if (requeueAnswer === "throw") throw new Error("connection refused (secret detail)");
+          return requeueAnswer;
+        },
       }),
     }),
   );
@@ -185,8 +198,21 @@ describe("GET /applications/timeline", () => {
             line: "Application moved from submitting to submitted",
           },
         ],
+        canPrepareAgain: false,
       },
     ]);
+  });
+
+  it("says when a turned-down application can be prepared again (NS-293)", async () => {
+    again = true;
+    const res = await get(`/applications/timeline?id=${A1}`);
+    expect(JSON.parse(res.body).canPrepareAgain).toBe(true);
+  });
+
+  it("still answers the timeline, without the offer, when that can't be read", async () => {
+    again = "throw";
+    const res = await get(`/applications/timeline?id=${A1}`);
+    expect([res.status, JSON.parse(res.body).canPrepareAgain]).toEqual([200, false]);
   });
 
   it("answers 404 for an application it can't find", async () => {
@@ -232,5 +258,56 @@ describe("GET /pipeline/metrics (NS-208)", () => {
     };
     const res = await get("/pipeline/metrics");
     expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+  });
+});
+
+const requeue = (input: unknown, withCookie = true): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path: "/applications/requeue",
+    headers: {
+      ...(withCookie ? { cookie } : {}),
+      origin: WEB,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(input),
+  });
+
+describe("POST /applications/requeue (NS-293)", () => {
+  it("refuses no session with 401 and a bad id with 400, moving nothing", async () => {
+    expect([
+      (await requeue({ applicationId: A1 }, false)).status,
+      (await requeue({ applicationId: "1 or 1=1" })).status,
+      calls,
+    ]).toEqual([401, 400, []]);
+  });
+
+  it("sends the application back to be prepared", async () => {
+    const res = await requeue({ applicationId: A1 });
+    expect([res.status, JSON.parse(res.body), calls]).toEqual([
+      200,
+      { result: "queued" },
+      [["requeue", A1]],
+    ]);
+  });
+
+  it("answers each refusal with its own code", async () => {
+    requeueAnswer = "not_found";
+    const missing = await requeue({ applicationId: A1 });
+    requeueAnswer = "not_turned_down";
+    const waiting = await requeue({ applicationId: A1 });
+    expect([
+      [missing.status, JSON.parse(missing.body)],
+      [waiting.status, JSON.parse(waiting.body)],
+    ]).toEqual([
+      [404, { error: "not_found" }],
+      [409, { error: "not_turned_down" }],
+    ]);
+  });
+
+  it("answers 503 without the database's message when the move fails", async () => {
+    requeueAnswer = "throw";
+    const res = await requeue({ applicationId: A1 });
+    expect([res.status, res.body.includes("secret")]).toEqual([503, false]);
   });
 });
