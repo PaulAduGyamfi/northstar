@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { checkInBody, type GrowRow, growMessage, reviewLines, trackCard } from "./grow";
+import {
+  checkInBody,
+  GROW_EMPTY,
+  type GrowRow,
+  growMessage,
+  reviewLines,
+  trackCard,
+  weekDay,
+  weekLine,
+} from "./grow";
 
 // The Grow tab's words (NS-214). Invented tracks only.
 
@@ -68,7 +77,7 @@ describe("reviewLines", () => {
       notReached: [{ key: "side-app", name: null }],
     });
     expect([lines, lines.some((l) => /miss|broke|behind|fail/i.test(l))]).toEqual([
-      ["Cloud certification: 50 of 120 min", "side-app (no longer a track): not reached this week"],
+      ["Cloud certification: 50 of 120 min", "A skill you've since removed: not reached this week"],
       false,
     ]);
   });
@@ -104,5 +113,24 @@ describe("growMessage", () => {
       growMessage("no_plan").startsWith("Last week had no stored plan"),
       growMessage("x"),
     ]).toEqual([true, "That didn't work. Try again."]);
+  });
+});
+
+describe("the Grow tab for a first-time user (NS-301)", () => {
+  it("says what Grow is for when there are no skills yet", () => {
+    expect(GROW_EMPTY).toBe(
+      "Grow helps you set aside time each week for the skills you're building, and keeps count of what you put in. You haven't added any skills yet: the setup guide shows how.",
+    );
+  });
+  it("names the week by its Monday, without UTC, and says when planned time is an estimate", () => {
+    expect([
+      weekLine("2026-11-23", true),
+      weekLine("2026-11-23", false),
+      weekDay("not a date"),
+    ]).toEqual([
+      "This week, from Monday, Nov 23.",
+      "This week, from Monday, Nov 23. Planned time is an estimate until this week's plan is made.",
+      "not a date",
+    ]);
   });
 });

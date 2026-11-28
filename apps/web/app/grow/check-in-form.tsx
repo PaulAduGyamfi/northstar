@@ -58,7 +58,7 @@ export function CheckInForm({ tracks }: { tracks: { key: string; name: string }[
 
   return (
     <form onSubmit={(e) => void submit(e)}>
-      <label htmlFor="check-in-key">Track</label>
+      <label htmlFor="check-in-key">Skill</label>
       <select id="check-in-key" name="key" className="field" required>
         {tracks.map((t) => (
           <option key={t.key} value={t.key}>

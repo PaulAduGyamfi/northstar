@@ -4,6 +4,7 @@ import { AppShell } from "../../src/app-shell";
 import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
+  JOBS_INTRO,
   JobsBody,
   jobRow,
   MORE_JOBS,
@@ -11,6 +12,8 @@ import {
   NO_ROLE_JOBS,
   roleHeading,
   SEE_IN_PIPELINE,
+  WATCH_COMPANIES,
+  WATCH_COMPANIES_LINK,
 } from "../../src/jobs";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
@@ -55,15 +58,27 @@ export default async function JobsPage({
           <p className="muted">
             {jobs.kind === "unreachable" ? CANT_REACH : "Your jobs can't be read right now."}
           </p>
+        ) : list.length === 0 && role === null ? (
+          <>
+            <p>{NO_JOBS}</p>
+            <p>
+              <a className="primary" href={WATCH_COMPANIES_LINK}>
+                {WATCH_COMPANIES}
+              </a>
+            </p>
+          </>
         ) : list.length === 0 ? (
-          <p className="muted">{role === null ? NO_JOBS : NO_ROLE_JOBS}</p>
-        ) : jobs.body.more ? (
-          <p className="muted">{MORE_JOBS}</p>
-        ) : null}
+          <p className="muted">{NO_ROLE_JOBS}</p>
+        ) : (
+          <>
+            <p className="muted">{JOBS_INTRO}</p>
+            {jobs.body.more ? <p className="muted">{MORE_JOBS}</p> : null}
+          </>
+        )}
       </div>
       {list.length === 0 ? null : (
         <section className="card" aria-label="Jobs">
-          <ul>
+          <ul className="mail-list">
             {list.map(jobRow).map((j) => (
               <li key={j.key}>
                 {j.link === null ? (
@@ -73,12 +88,21 @@ export default async function JobsPage({
                     <strong>{j.title}</strong>
                   </a>
                 )}
-                <br />
                 <span className="muted">
                   {j.where} · {j.posted}
-                </span>{" "}
-                · <span className="status-label">{j.fit}</span>
-                <br />
+                </span>
+                <span className="status-label">{j.fit}</span>
+                {/* Why it matched matters once Paul is deciding, not at a glance (NS-301). */}
+                {j.why.length === 0 ? null : (
+                  <details>
+                    <summary>Why this match</summary>
+                    <ul className="muted" aria-label="Why this score">
+                      {j.why.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
                 {j.application !== null ? (
                   <span>
                     {j.application.words} <a href={j.application.link}>{SEE_IN_PIPELINE}</a>
@@ -86,13 +110,6 @@ export default async function JobsPage({
                 ) : j.queueId !== null ? (
                   <QueueButton jobId={j.queueId} label={j.title} />
                 ) : null}
-                {j.why.length === 0 ? null : (
-                  <ul className="muted" aria-label="Why this score">
-                    {j.why.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
-                )}
               </li>
             ))}
           </ul>

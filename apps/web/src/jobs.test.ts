@@ -3,11 +3,13 @@ import {
   fitWords,
   jobRow,
   jobsForRole,
+  NO_JOBS,
   postedWords,
   queueResultWords,
   reasonWords,
   roleHeading,
   safeLink,
+  WATCH_COMPANIES_LINK,
   whyLines,
 } from "./jobs";
 
@@ -245,5 +247,15 @@ describe("jobsForRole", () => {
 describe("roleHeading", () => {
   it("names the role a filtered list shows", () => {
     expect(roleHeading("backend engineer")).toBe("Jobs for backend engineer");
+  });
+});
+
+describe("the jobs page for a first-time user (NS-301)", () => {
+  it("says what will show up and points to watching companies, never a command", () => {
+    expect([NO_JOBS, WATCH_COMPANIES_LINK, /jobs (watch|add)|</.test(NO_JOBS)]).toEqual([
+      "New jobs from the companies you watch show up here, freshest and best-matching first. Nothing has come in yet: tell Northstar which companies to watch.",
+      "/settings/companies",
+      false,
+    ]);
   });
 });
