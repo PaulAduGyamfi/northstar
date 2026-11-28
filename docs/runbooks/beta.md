@@ -51,9 +51,11 @@ Then:
    docker compose -f docker-compose.yml exec postgres psql -U northstar northstar
    ```
 
-   (use your `POSTGRES_USER` from `.env` in place of `northstar` if you changed it), then type
+   (if you changed `POSTGRES_USER` or `POSTGRES_DB` in `.env`, use yours in place of the two
+   `northstar` words), then type
    `ALTER ROLE northstar_app LOGIN;`, press Enter, type `\password northstar_app`, and
-   enter the same password you put in `DATABASE_URL` in `.env.app`. Type `\q` to leave. Then run
+   enter the same password you put in `DATABASE_URL` in `.env.app` (the password itself, not the
+   `%` form some characters need in that line). Type `\q` to leave. Then run
    `pnpm start` again.
 
 5. Open the link it prints (`http://northstar.localhost:3100`) and sign in with your key. On Today,
@@ -73,7 +75,8 @@ Then:
    pnpm --filter @northstar/sources jobs watch add <a company's job board link> --tier 2
    ```
 
-   Put your resume in the `data/` folder first; nothing in it is ever shared. `pnpm beta:check`
+   Put your resume in the `data/` folder first. That folder is never saved to GitHub; Northstar
+   sends your resume's text to Claude to read it, and nowhere else. `pnpm beta:check`
    lists what is still to set up, with the command for each.
 
 ## Every day
@@ -92,7 +95,8 @@ Then open `http://northstar.localhost:3100`. That's it.
   adds a line of its own underneath, such as `ELIFECYCLE Command failed with exit code 1`. You can
   ignore that line: the sentence above it is the one that matters.
 - If you ask for help in a public place (a GitHub issue, a forum), don't paste the lines labelled
-  `[server]`, `[app]` or `[worker]`: describe what you saw instead.
+  `[server]`, `[app]` or `[worker]`, your sign-in key or anything from `.env` or `.env.app`:
+  describe what you saw instead.
 
 ## Turning things on
 
@@ -107,8 +111,8 @@ Each one is a line in `.env.app` (remove the `#` at the start and set it to `on`
 3. `WORKER_ANSWER_DRAFTS=on`: when an application asks a question you haven't answered before,
    Northstar drafts an answer from your own stories and puts it in your Queue for you to approve.
 4. `WORKER_APPLY_BROWSER=on` (with `WORKER_CHROMIUM_PATH` set to your Chromium): approved
-   applications can now be sent, but only while **auto_apply** on the Health page is on. Turn
-   auto_apply on last, when you're ready.
+   applications (by you, or by a rule you set to approve some for you) can now be sent, but only
+   while **auto_apply** on the Health page is on. Turn auto_apply on last, when you're ready.
 
 To stop anything at once, turn its switch off on the Health page. It stops at its next step, with
 no restart. auto_apply off stops every application from being sent.
