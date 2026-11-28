@@ -123,10 +123,13 @@ describe("dbApprovalPorts", () => {
     });
     const draftId = filed.ok ? filed.value.requestId : "";
     const bare = await pending("answer");
+    const otherCandidate = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
     expect([
       await ports.readAnswer(draftId),
       await ports.readAnswer(bare),
       await ports.missingAnswers([draftId, bare]),
+      // Another candidate's server reads nothing of it.
+      await dbApprovalPorts(db, async () => otherCandidate).readAnswer(draftId),
     ]).toEqual([
       {
         canonicalId: "why-this-company",
@@ -138,6 +141,7 @@ describe("dbApprovalPorts", () => {
       },
       null,
       [bare],
+      null,
     ]);
   });
 

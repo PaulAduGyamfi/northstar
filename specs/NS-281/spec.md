@@ -73,11 +73,11 @@ Slice 3a:
       withdrawn or pending one is never banked.
 
 Slice 3b:
-- [ ] `GET /approvals/answer` (session only) answers the question in the canon's words, the kind,
+- [x] `GET /approvals/answer` (session only) answers the question in the canon's words, the kind,
       texts and cite counts, never an id; 404 with no draft; 401 without a session.
-- [ ] Approving an `answer` request with no stored draft answers `missing_answer` and never reaches
+- [x] Approving an `answer` request with no stored draft answers `missing_answer` and never reaches
       the Gate; a reject still goes through (`missingAnswerDrafts`, PGlite).
-- [ ] The Queue's "Show the answer" words it through `answerLines`, and the batch summary words
+- [x] The Queue's "Show the answer" words it through `answerLines`, and the batch summary words
       `missing_answer`.
 
 Slice 2:
