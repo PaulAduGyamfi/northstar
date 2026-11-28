@@ -26,6 +26,10 @@ export default async function SettingsPage() {
         ) : (
           <ul className="status-list">
             <li>
+              <Link href="/settings/contact">Your contact details</Link>
+              <span className="muted">Your name, email and phone, for application forms.</span>
+            </li>
+            <li>
               <Link href="/settings/accounts">Accounts</Link>
               <span className="muted">
                 Your accounts on company job sites and what you agreed to.
