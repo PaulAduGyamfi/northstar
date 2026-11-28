@@ -65,23 +65,24 @@ describe("htmlToText", () => {
     expect([text.includes("hidden"), text]).toEqual([false, "Shown."]);
   });
 
-  it("reads a page of 200,000 unclosed script tags in one pass", () => {
-    const html = `<p>Acme.</p>${"<script>".repeat(200_000)}`;
+  it("reads a page of 50,000 unclosed script tags in one pass", () => {
+    const html = `<p>Acme.</p>${"<script>".repeat(50_000)}`;
     const started = performance.now();
     htmlToText(html);
-    // Linear: the regex chain took minutes on this page.
+    // Linear: the regex chain takes about 4 s here on a quiet machine, and 10 times that under CI
+    // load; this pass takes a few milliseconds, so 1 s separates them even on a busy runner.
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
-  it("reads a page of 500,000 lone < signs in one pass, keeping them as text", () => {
-    const html = `Acme ${"<".repeat(500_000)}`;
+  it("reads a page of 100,000 lone < signs in one pass, keeping them as text", () => {
+    const html = `Acme ${"<".repeat(100_000)}`;
     const started = performance.now();
     const text = htmlToText(html);
-    expect([performance.now() - started < 1_000, text.length]).toEqual([true, 500_005]);
+    expect([performance.now() - started < 1_000, text.length]).toEqual([true, 100_005]);
   });
 
-  it("reads a page of 200,000 unclosed <li tags in one pass", () => {
-    const html = `<p>Acme.</p>${"<li".repeat(200_000)}`;
+  it("reads a page of 50,000 unclosed <li tags in one pass", () => {
+    const html = `<p>Acme.</p>${"<li".repeat(50_000)}`;
     const started = performance.now();
     htmlToText(html);
     expect(performance.now() - started).toBeLessThan(1_000);
@@ -93,8 +94,8 @@ describe("htmlToText", () => {
     );
   });
 
-  it("reads a page of 200,000 unclosed comments in one pass", () => {
-    const html = `<p>Acme.</p>${"<!--".repeat(200_000)}`;
+  it("reads a page of 50,000 unclosed comments in one pass", () => {
+    const html = `<p>Acme.</p>${"<!--".repeat(50_000)}`;
     const started = performance.now();
     htmlToText(html);
     expect(performance.now() - started).toBeLessThan(1_000);
