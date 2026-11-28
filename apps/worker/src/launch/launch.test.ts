@@ -22,6 +22,8 @@ function fakes(options: {
   answers?: boolean;
   // Children that ignore a polite stop (they end only when forced).
   stubborn?: string[];
+  // The short wait after an app's exit (by default it passes at once).
+  settle?: () => Promise<void>;
 }) {
   const ran: string[] = [];
   const printed: string[] = [];
@@ -67,7 +69,7 @@ function fakes(options: {
       return options.answers ?? true;
     },
     // The settle wait passes at once; the stop wait only after the apps had a turn to stop.
-    sleep: (ms) => (ms < 1_000 ? Promise.resolve() : tick()),
+    sleep: (ms) => (ms < 1_000 ? (options.settle?.() ?? Promise.resolve()) : tick()),
     onStop: (handler) => {
       stop = handler;
     },
@@ -171,12 +173,19 @@ describe("pnpm start (NS-295 slice 2)", () => {
     );
   });
 
-  it("treats an app's exit seen with Ctrl-C as a stop, not a crash", async () => {
-    const f = fakes({});
+  it("treats an app's exit seen just before Ctrl-C as a stop, not a crash", async () => {
+    let settle: () => void = () => {};
+    const settled = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    const f = fakes({ settle: () => settled });
     const done = launch(f.ports);
     await f.readySeen;
     f.children[2]?.exit({ code: 0, signal: null });
+    // The launcher sees the exit first and is waiting out the settle time when Ctrl-C lands.
+    await tick();
     f.pressCtrlC();
+    settle();
     expect([await done, f.printed.at(-1)]).toEqual([0, WORDS.stopped]);
   });
 
