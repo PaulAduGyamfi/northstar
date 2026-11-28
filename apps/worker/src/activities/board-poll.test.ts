@@ -1,0 +1,153 @@
+import { CandidateId, err, ok } from "@northstar/domain";
+import type { AlertConfig, PassSummary } from "@northstar/sources";
+import { ApplicationFailure } from "@temporalio/common";
+import { describe, expect, it } from "vitest";
+import { type BoardPollPorts, boardPollLetter, createBoardPollActivities } from "./board-poll.js";
+
+// The worker's board poll pass (NS-294) on fakes: no database, network or Temporal.
+
+const CANDIDATE = "00000000-0000-4000-8000-0000000000c1";
+const ALERTS: AlertConfig = { quiet: null, timeZone: "UTC", tier1InQuietHours: true };
+const SUMMARY: PassSummary = { boards: 3, added: 2, failed: 1, quarantined: 0, paused: 1 };
+
+function fakes(options: {
+  on?: boolean;
+  failPoll?: boolean;
+  failScore?: boolean;
+  failAlerts?: boolean;
+}) {
+  const calls: string[] = [];
+  const alertErrors: string[] = [];
+  const ports: BoardPollPorts = {
+    setting: options.on === false ? { on: false } : { on: true, alerts: ALERTS },
+    poll: async () => {
+      calls.push("poll");
+      // A connection error's message could name the host: only the class may leave the activity.
+      if (options.failPoll) throw new TypeError("connect refused db.example.com:5432");
+      return SUMMARY;
+    },
+    score: async () => {
+      calls.push("score");
+      if (options.failScore) throw new RangeError("score failed");
+      return { scored: 2 };
+    },
+    alerts: async (_c, defaults) => {
+      calls.push(`alerts:${defaults.timeZone}`);
+      if (options.failAlerts) throw new SyntaxError("alerts failed");
+      return {};
+    },
+    onAlertError: (errorClass) => alertErrors.push(errorClass),
+    recordLetter: async () =>
+      ok({ status: "recorded", deadLetterId: "00000000-0000-4000-8000-0000000000d1" }),
+  };
+  return { activities: createBoardPollActivities(ports), calls, alertErrors, ports };
+}
+
+describe("pollBoards (NS-294)", () => {
+  it("does nothing at all while the board poll is off", async () => {
+    const { activities, calls } = fakes({ on: false });
+    expect(await activities.pollBoards({ candidateId: CANDIDATE })).toEqual({ on: false });
+    expect(calls).toEqual([]);
+  });
+
+  it("polls the due boards, then scores, then runs the alert pass with the ALERT_* defaults", async () => {
+    const { activities, calls } = fakes({});
+    expect(await activities.pollBoards({ candidateId: CANDIDATE })).toEqual({
+      on: true,
+      boards: 3,
+      added: 2,
+      failed: 1,
+      quarantined: 0,
+      paused: 1,
+      alerted: true,
+    });
+    expect(calls).toEqual(["poll", "score", "alerts:UTC"]);
+  });
+
+  it("counts no boards held back when the poll reports none", async () => {
+    const { ports } = fakes({});
+    ports.poll = async () => ({ boards: 0, added: 0, failed: 0, quarantined: 0 });
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect(pass).toEqual({
+      on: true,
+      boards: 0,
+      added: 0,
+      failed: 0,
+      quarantined: 0,
+      paused: 0,
+      alerted: true,
+    });
+  });
+
+  it("fails the attempt by error class only when the poll itself fails, and scores nothing", async () => {
+    const { activities, calls } = fakes({ failPoll: true });
+    const failure = await activities.pollBoards({ candidateId: CANDIDATE }).catch((e) => e);
+    expect(failure).toBeInstanceOf(ApplicationFailure);
+    expect([failure.message, failure.type, failure.nonRetryable]).toEqual([
+      "TypeError",
+      "BoardPollFailed",
+      false,
+    ]);
+    expect(calls).toEqual(["poll"]);
+  });
+
+  it("fails the attempt when scoring fails, before any alert", async () => {
+    const { activities, calls } = fakes({ failScore: true });
+    const failure = await activities.pollBoards({ candidateId: CANDIDATE }).catch((e) => e);
+    expect([failure.message, failure.type]).toEqual(["RangeError", "BoardPollFailed"]);
+    expect(calls).toEqual(["poll", "score"]);
+  });
+
+  it("keeps the pass when the alert pass fails, logging its error class for the next pass", async () => {
+    const { activities, alertErrors } = fakes({ failAlerts: true });
+    expect(await activities.pollBoards({ candidateId: CANDIDATE })).toMatchObject({
+      on: true,
+      added: 2,
+      alerted: false,
+    });
+    expect(alertErrors).toEqual(["SyntaxError"]);
+  });
+
+  it("refuses a candidate id that isn't a uuid without retrying", async () => {
+    const { activities, calls } = fakes({});
+    const failure = await activities.pollBoards({ candidateId: "nope" }).catch((e) => e);
+    expect([failure.type, failure.nonRetryable]).toEqual(["InvalidInput", true]);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("recordBoardPollFailure (NS-294)", () => {
+  it("records one jobs.poll letter keyed by the workflow run", async () => {
+    const letters: unknown[] = [];
+    const { ports } = fakes({});
+    ports.recordLetter = async (letter) => {
+      letters.push(letter);
+      return ok({ status: "recorded", deadLetterId: "00000000-0000-4000-8000-0000000000d1" });
+    };
+    await createBoardPollActivities(ports).recordBoardPollFailure({
+      candidateId: CANDIDATE,
+      key: "board_poll:run-1",
+    });
+    expect(letters).toEqual([{ candidateId: CANDIDATE, key: "board_poll:run-1" }]);
+  });
+
+  it("names the letter's kind, subject, code and attempts", () => {
+    expect(boardPollLetter(CandidateId.parse(CANDIDATE), "board_poll:run-1")).toEqual({
+      candidateId: CANDIDATE,
+      kind: "jobs.poll",
+      subject: `candidate:${CANDIDATE}`,
+      reasonCode: "poll_pass_failed",
+      attempts: 3,
+      idempotencyKey: "board_poll:run-1",
+    });
+  });
+
+  it("refuses a malformed letter without retrying", async () => {
+    const { ports } = fakes({});
+    ports.recordLetter = async () => err({ kind: "InvalidDeadLetter", field: "subject" });
+    const failure = await createBoardPollActivities(ports)
+      .recordBoardPollFailure({ candidateId: CANDIDATE, key: "k" })
+      .catch((e) => e);
+    expect([failure.message, failure.nonRetryable]).toEqual(["invalid dead letter: subject", true]);
+  });
+});

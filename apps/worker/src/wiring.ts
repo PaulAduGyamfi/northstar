@@ -5,23 +5,37 @@ import {
   countRouteCallsToday,
   type Db,
   dbSpendMeter,
+  dueWatches,
   fileAnswerDraft,
   isSubsystemOn,
+  listWatches,
+  readAlertCandidates,
+  readAlertSettings,
   readAnswerDraftKeys,
   readApprovedAnswerDrafts,
   readDeadLetterKeys,
   readDecisionPackage,
+  readDedupeCandidates,
   readIndependentWork,
   readJobAtsSources,
   readPipelineState,
   readPipelineWork,
+  readPreferences,
+  readScorableJobs,
+  readScoreKeys,
+  readScoringProfile,
   readStoredFile,
   readStories,
   readTailorInput,
   readThesisProfile,
+  recordAlertHeld,
   recordCallOutcome,
   recordDeadLetter,
+  recordFreshAlert,
+  saveFitScore,
+  saveIngestedJob,
   saveJobForm,
+  savePollResult,
   saveTailoredResume,
 } from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
@@ -58,10 +72,14 @@ import {
   tailorForJob,
 } from "@northstar/profile";
 import {
+  alertPass,
   dbPollGuard,
   detectAts,
   type FetchDeps,
+  freshSince,
+  pollDue,
   readGreenhouseFormResult,
+  scorePending,
 } from "@northstar/sources";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { Context } from "@temporalio/activity";
@@ -73,6 +91,11 @@ import {
   runAnswerDrafts,
 } from "./activities/answers.js";
 import { type BeatStep, createApplyActivities } from "./activities/apply.js";
+import {
+  type BoardPollPorts,
+  boardPollLetter,
+  createBoardPollActivities,
+} from "./activities/board-poll.js";
 import { createEndingActivities } from "./activities/ending.js";
 import { createNotifyActivities } from "./activities/notify.js";
 import { createPipelineActivities, type PipelinePorts } from "./activities/pipeline.js";
@@ -94,7 +117,8 @@ export type PoolActivities = {
     ReturnType<typeof createRelayActivities> &
     ReturnType<typeof createNotifyActivities> &
     ReturnType<typeof createPipelineActivities> &
-    ReturnType<typeof createStarterActivities>;
+    ReturnType<typeof createStarterActivities> &
+    ReturnType<typeof createBoardPollActivities>;
   // Null while WORKER_APPLY_BROWSER is off: nothing can be submitted.
   applyBrowser: ReturnType<typeof createApplyActivities> | null;
 };
@@ -106,7 +130,7 @@ export type PoolActivities = {
 export function workerActivities(
   db: Db,
   config: Pick<WorkerConfig, "applyBrowser" | "applyLimits" | "push" | "jobPipeline"> &
-    Partial<Pick<WorkerConfig, "answerDrafts">>,
+    Partial<Pick<WorkerConfig, "answerDrafts" | "boardPoll">>,
   launch: typeof launchFormDriver = launchFormDriver,
   beat: (step: BeatStep) => void = (step) => Context.current().heartbeat(step),
   temporal: () => TemporalPort = () => temporalPort(Context.current().client),
@@ -124,6 +148,8 @@ export function workerActivities(
     ),
     // Its starter (slice 3): registered always, and does nothing while WORKER_JOB_PIPELINE is off.
     ...createStarterActivities(starterPorts(db, config.jobPipeline, temporal)),
+    // The board poll (NS-294): registered always, and does nothing while WORKER_BOARD_POLL is off.
+    ...createBoardPollActivities(boardPollPorts(db, config.boardPoll ?? { on: false })),
   };
   const browser = config.applyBrowser;
   if (!browser.on) return { pipeline, applyBrowser: null };
@@ -380,5 +406,62 @@ export function starterPorts(
     startSubmission: (input) => startSubmission(temporal(), input),
     today,
     recordLetter: ({ candidateId, key }) => recordDeadLetter(db, starterLetter(candidateId, key)),
+  };
+}
+
+// The board poll's ports (NS-294): the same functions `jobs run` binds in the sources CLI
+// (pollDue with the stored switches and breakers, scorePending, alertPass), scoped to the pass's
+// candidate. Every read happens at call time, so a switch flipped in the app holds the next board.
+export function boardPollPorts(
+  db: Db,
+  setting: WorkerConfig["boardPoll"],
+  deps: FetchDeps = fetchDeps,
+): BoardPollPorts {
+  return {
+    setting,
+    poll: (candidateId) =>
+      pollDue(
+        {
+          ...deps,
+          // Each ATS's kill switch and breaker, `source:<ats>` (RES-008, RES-002).
+          guard: dbPollGuard(db, candidateId),
+          store: {
+            due: (now) => dueWatches(db, candidateId, now),
+            candidates: () => readDedupeCandidates(db, candidateId),
+            save: (input) => saveIngestedJob(db, { candidateId, ...input }),
+            record: (w, now, result, next) =>
+              savePollResult(db, { candidateId, watchId: w.id, now, result, next }),
+          },
+        },
+        new Date(),
+      ),
+    score: (candidateId) =>
+      scorePending({
+        preferences: () => readPreferences(db, candidateId),
+        profile: () => readScoringProfile(db, candidateId),
+        jobs: () => readScorableJobs(db, candidateId),
+        keys: (preferenceId, profileSourceId) =>
+          readScoreKeys(db, { candidateId, preferenceId, profileSourceId }),
+        save: (input) => saveFitScore(db, { ...input, candidateId, now: new Date() }),
+      }),
+    alerts: (candidateId, defaults) => {
+      // One clock for the pass: the read's window and every decision use the same now.
+      const now = new Date();
+      return alertPass(
+        {
+          candidates: () => readAlertCandidates(db, candidateId, freshSince(now)),
+          watches: () => listWatches(db, candidateId),
+          alert: (input) => recordFreshAlert(db, { ...input, candidateId }),
+          hold: (input) => recordAlertHeld(db, { ...input, candidateId }),
+          // Paul's stored settings over the ALERT_* defaults, read each pass (NS-199 slice 2).
+          settings: () => readAlertSettings(db, candidateId),
+        },
+        now,
+        defaults,
+      );
+    },
+    onAlertError: (errorClass) =>
+      console.error(JSON.stringify({ level: "warn", msg: "alert pass failed", errorClass })),
+    recordLetter: ({ candidateId, key }) => recordDeadLetter(db, boardPollLetter(candidateId, key)),
   };
 }

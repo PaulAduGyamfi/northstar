@@ -42,3 +42,6 @@ export const notifyFailureKey = (runId: string): string => `push_notify:${runId}
 
 // The job pipeline starter's dead-letter key for a failing pass (NS-280 slice 3): one per run.
 export const starterFailureKey = (runId: string): string => `pipeline_start:${runId}`;
+
+// The board poll's dead-letter key for a failing pass (NS-294): one per run.
+export const boardPollFailureKey = (runId: string): string => `board_poll:${runId}`;

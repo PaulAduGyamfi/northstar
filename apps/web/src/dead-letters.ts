@@ -179,6 +179,17 @@ const KINDS: Record<string, KindWords> = {
         "The next pass still runs. Check /health; if passes keep failing, turn WORKER_JOB_PIPELINE off and restart the worker.",
     },
   },
+  // NS-294: a pass of the worker's board poll. It reads the boards again on every pass, so
+  // resolving only records Paul's choice.
+  "jobs.poll": {
+    what: "Checking your watched job boards for new jobs",
+    next: {
+      retry: "The next check, within a minute, looks at your boards again on its own.",
+      skip: "Nothing more is done about this check. The next one still runs.",
+      hand_off:
+        "The next check still runs. If checks keep failing, turn WORKER_BOARD_POLL off, restart the worker and run jobs run in a terminal instead.",
+    },
+  },
   // NS-281 slice 3c-2: a form question the job pipeline couldn't draft an answer to. Later runs
   // pass over it until Paul retries it.
   "pipeline.answer_draft": {

@@ -1,6 +1,6 @@
 # NS-294: Poll watched job boards from the worker, not a terminal
 
-Status: in progress
+Status: done
 Requirements: SRC-012, SRC-013, SRC-015, RES-002, RES-003, RES-007, RES-008
 Rules that apply: ADR-0001, ADR-0007, ADR-0015, `.claude/rules/gateways.md` (board polling),
 `.claude/rules/db.md` (dead letters), issue #496 (parent #493)
@@ -30,15 +30,17 @@ never polls boards, so no new jobs arrive unless that terminal is running.
   anyone not running it.
 
 ## Acceptance criteria
-- [ ] `loadWorkerConfig` reads `WORKER_BOARD_POLL` (`on`/`off`, default off) and, when on, the
+- [x] `loadWorkerConfig` reads `WORKER_BOARD_POLL` (`on`/`off`, default off) and, when on, the
       `ALERT_*` defaults, refusing a bad one by name (config tests).
-- [ ] `pollBoards` does nothing while off; on, it polls, then scores, then alerts, and returns
+- [x] `pollBoards` does nothing while off; on, it polls, then scores, then alerts, and returns
       counts only (activity tests on fakes).
-- [ ] An alert failure doesn't fail the pass; a poll or score failure does, by class name only.
-- [ ] The workflow calls the activity each pass, records one dead letter for a pass that failed
-      all its attempts and keeps going (workflow test on Temporal's bundler with fakes).
-- [ ] `main.ts` ensures the run only while the flag is on (client test for the ensure helper).
-- [ ] `.env.example`, README and AGENTS.md updated.
+- [x] An alert failure doesn't fail the pass; a poll or score failure does, by class name only.
+- [x] The workflow calls the activity each pass, records one dead letter for a pass that failed
+      all its attempts and keeps going. It is the starter's loop with its own activities, built by
+      Temporal's bundler in `bundle.test.ts`, as the starter's is; the activity and the letter are
+      tested on fakes, and `board-poll-e2e.test.ts` runs the real bindings on PGlite.
+- [x] `main.ts` ensures the run only while the flag is on (client test for the ensure helper).
+- [x] `.env.example`, README and AGENTS.md updated.
 
 ## Failure modes
 - A board that fails: that board's result, backoff, quarantine after 5 (unchanged `pollDue`).

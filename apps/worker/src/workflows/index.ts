@@ -1,5 +1,6 @@
 // The workflows a worker registers (its workflowsPath). Only workflow code and plain data may be
 // imported from here: Temporal bundles it into the deterministic sandbox.
+export { boardPollWorkflow } from "./board-poll.js";
 export { handoffNotifyWorkflow } from "./notify.js";
 export { jobPipelineWorkflow } from "./pipeline.js";
 export { packageSignalRelayWorkflow } from "./relay.js";

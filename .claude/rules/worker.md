@@ -60,6 +60,12 @@ for Paul (never auto-approved). A question it gave up on is a `pipeline.answer_d
 over until Paul retries it. Banking and drafting each record a span (`pipeline.answers_bank`,
 `pipeline.answers_draft`; counts and codes only). Labels and drafts stay in the activity: never in
 a workflow input, result or error.
+Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
+only while `WORKER_BOARD_POLL=on` (default off; its pass does nothing while off; never default it
+on): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
+board only when its tier is due), then scoring, then the fresh-job alert pass (whose failure never
+fails the pass). A pass failing its 3 attempts is a `jobs.poll` letter. `ensureLoops`
+(`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
 Since NS-224 `src/temporal.test.ts` runs the real workflow bundle on Temporal's time-skipping
 test server (worker restarts, a retry after a mid-submit crash, not-found over both clients), in
 the normal `test` script so CI runs it; its test-only workflow lives in `src/test/` (excluded from
