@@ -142,6 +142,16 @@ Exists now:
   `profile-extract` route, with a deterministic provenance check (every atom quotes the resume
   verbatim; no invented numbers, employers, titles or dates). `packages/db` holds the profile
   tables; roles' and education's facts are locked by a trigger (CPG-004).
+  Since NS-299 also from the app: `resumeBytesToText` (`text.ts`) reads a resume from bytes the
+  same way `fileToText` reads a file (which now calls it), and the API's `POST /profile/resume`
+  (session only, `apps/api/src/resume-upload.ts`) takes `{ fileName, contentBase64 }`, refuses a
+  wrong type, a renamed file (its first bytes), an empty one or one over 5 MiB before anything
+  reads it, then runs `importResume` through the API's gateway (the `agent:profile-extract`
+  switch, the `anthropic` breaker and the spend cap; held back is `503 paused`). It answers a
+  fixed outcome (`added` with jobs and lines, `unchanged`, `unreadable`, `not_matched`) and
+  never text, the file's name or an id; the file is never stored as a file. The web app's
+  Settings → Your resume (`/settings/resume`, `src/resume.ts`) sends it and words the answer.
+  The Career DNA report isn't refreshed after an upload yet (the CLI does it).
   Since NS-134 a two-column PDF page reads one column at a time (`pdf-layout.ts`, plain code
   over pdf.js positions); any other page reads exactly as before.
   Since NS-133 also Paul's LinkedIn data export (`linkedin.ts`, plain code, no model): his

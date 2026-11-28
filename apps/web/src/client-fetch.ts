@@ -3,15 +3,17 @@
 // instead of a spinner that never stops. Plain setTimeout, so tests can drive it.
 export const CLIENT_TIMEOUT_MS = 15_000;
 
+// A caller that waits on the model (adding a resume, NS-299) passes its own longer limit.
 export function apiFetch(
   path: string,
   init: RequestInit = {},
   fetchFn: typeof fetch = fetch,
+  timeoutMs: number = CLIENT_TIMEOUT_MS,
 ): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(new DOMException("timed out", "TimeoutError")),
-    CLIENT_TIMEOUT_MS,
+    timeoutMs,
   );
   return fetchFn(path, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
 }

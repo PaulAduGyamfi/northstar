@@ -99,6 +99,22 @@ describe("setupChecklist", () => {
     }
   });
 
+  it("sends a person to Settings, Your resume to add a resume, not to a terminal", () => {
+    expect(setupChecklist(nothing).find((i) => i.key === "resume")?.step).toEqual({
+      kind: "page",
+      href: "/settings/resume",
+      label: "Add it in Settings, Your resume",
+    });
+  });
+
+  it("sends a person to Settings, Your contact details for contact details", () => {
+    expect(setupChecklist(nothing).find((i) => i.key === "contact")?.step).toEqual({
+      kind: "page",
+      href: "/settings/contact",
+      label: "Add them in Settings, Your contact details",
+    });
+  });
+
   it("names the steps in everyday words", () => {
     const titles = setupChecklist(nothing).map((i) => i.title);
     expect(titles).toContain("Add your resume");

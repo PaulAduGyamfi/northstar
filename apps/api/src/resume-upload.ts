@@ -1,0 +1,159 @@
+import { HeldBack } from "@northstar/llm";
+import type { ImportResult } from "@northstar/profile";
+import { z } from "zod";
+import { type AnyEndpoint, endpoint } from "./endpoint.js";
+
+// POST /profile/resume (NS-299, CPG-001/002): "Add your resume" in Settings. The same import as
+// `profile import-resume` (the profile-extract route, its provenance check, one write), behind the
+// same switch, breaker and spend cap. The file is checked by name, size and its first bytes before
+// anything reads it, is held in memory for this request only and is never stored as a file. The
+// answer is a fixed outcome and counts: never resume text, the file's name, an id or an error
+// message, since the resume is Paul's own data (NFR-SEC-004, OBS-001).
+
+// The largest resume taken, as the issue sets it.
+export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+// 5 MiB in base64 (4 characters per 3 bytes, rounded up).
+const MAX_BASE64_CHARS = Math.ceil(MAX_RESUME_BYTES / 3) * 4;
+// Room for the base64, the file's name and the JSON around them.
+const RESUME_MAX_BODY = MAX_BASE64_CHARS + 4096;
+
+// bin.ts binds these to packages/profile's reader and import, on Paul's candidate.
+export type ResumeUploadPorts = {
+  // Bytes to plain text (resumeBytesToText); throws on a file it can't read.
+  readText: (fileName: string, bytes: Uint8Array) => Promise<string>;
+  // The import (importResume); throws HeldBack when the switch, breaker or cap holds the call.
+  runImport: (fileName: string, text: string) => Promise<ImportResult>;
+};
+
+const Upload = z.object({
+  fileName: z.string().min(1).max(255),
+  contentBase64: z.string().max(MAX_BASE64_CHARS),
+});
+
+// Fixed outcomes and counts only.
+const Uploaded = z.discriminatedUnion("outcome", [
+  z.object({
+    outcome: z.literal("added"),
+    // Roles in the resume, and its lines of experience (atoms).
+    jobs: z.number().int().nonnegative(),
+    lines: z.number().int().nonnegative(),
+  }),
+  z.object({ outcome: z.enum(["unchanged", "unreadable", "not_matched"]) }),
+]);
+type Uploaded = z.infer<typeof Uploaded>;
+
+type Kind = "pdf" | "docx" | "text";
+const KIND_OF: Record<string, Kind> = {
+  ".pdf": "pdf",
+  ".docx": "docx",
+  ".txt": "text",
+  ".md": "text",
+};
+
+// The name's last part only (a browser sends just that; anything before a slash is dropped), or
+// null for a name with a control character or no file name left.
+export function uploadName(raw: string): string | null {
+  const name = raw.split(/[/\\]/).pop() ?? "";
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses.
+  if (name.length === 0 || /[\u0000-\u001f\u007f]/.test(name)) return null;
+  return name;
+}
+
+function kindOf(name: string): Kind | null {
+  const dot = name.lastIndexOf(".");
+  return dot < 0 ? null : (KIND_OF[name.slice(dot).toLowerCase()] ?? null);
+}
+
+// Base64 with its padding only at the end and a length that's a multiple of 4, so its decoded
+// size is known before decoding. One character class, never a repeated group: a repeated group
+// can overflow V8's regex stack on a 7 MB string.
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+const isBase64 = (s: string) => s.length % 4 === 0 && BASE64.test(s);
+
+function decodedSize(b64: string): number {
+  const padding = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
+  return (b64.length / 4) * 3 - padding;
+}
+
+const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
+const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04]; // a DOCX is a zip
+const startsWith = (bytes: Uint8Array, magic: number[]) => magic.every((b, i) => bytes[i] === b);
+
+// Whether the bytes look like the type the name says: a renamed file is refused before a parser
+// sees it.
+export function looksLike(kind: Kind, bytes: Uint8Array): boolean {
+  if (kind === "pdf") return startsWith(bytes, PDF_MAGIC);
+  if (kind === "docx") return startsWith(bytes, ZIP_MAGIC);
+  if (bytes.includes(0)) return false;
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resumeUploadEndpoint(ports: ResumeUploadPorts): AnyEndpoint {
+  return endpoint({
+    method: "POST",
+    path: "/profile/resume",
+    auth: "session",
+    maxBodyBytes: RESUME_MAX_BODY,
+    input: Upload,
+    output: Uploaded,
+    handler: async ({ fileName, contentBase64 }, { span }) => {
+      const refuse = (error: string) => {
+        span.setAttribute("northstar.resume.outcome", error);
+        return { ok: false as const, status: 400 as const, error };
+      };
+      const name = uploadName(fileName);
+      if (name === null) return refuse("file_name");
+      const kind = kindOf(name);
+      if (kind === null) return refuse("file_type");
+      if (!isBase64(contentBase64)) return refuse("file_type");
+      const size = decodedSize(contentBase64);
+      if (size === 0) return refuse("empty");
+      if (size > MAX_RESUME_BYTES) return refuse("too_large");
+      const bytes = new Uint8Array(Buffer.from(contentBase64, "base64"));
+      if (!looksLike(kind, bytes)) return refuse("file_type");
+
+      const answer = (body: Uploaded) => {
+        span.setAttribute("northstar.resume.outcome", body.outcome);
+        return { ok: true as const, body };
+      };
+      let text: string;
+      try {
+        text = await ports.readText(name, bytes);
+      } catch {
+        // No text found, or the reader failed: its message names the file, so it isn't passed on.
+        return answer({ outcome: "unreadable" });
+      }
+      let result: ImportResult;
+      try {
+        result = await ports.runImport(name, text);
+      } catch (error) {
+        // The switch, the breaker or the spend cap held the call: nothing was called or written.
+        const held = error instanceof HeldBack;
+        span.setAttribute("northstar.resume.outcome", held ? "paused" : "unavailable");
+        // The error's class only: a database error's message can quote resume text.
+        if (!held && error instanceof Error)
+          span.setAttribute("northstar.resume.error", error.name);
+        return { ok: false, status: 503, error: held ? "paused" : "unavailable" };
+      }
+      switch (result.kind) {
+        case "imported":
+          return answer({
+            outcome: "added",
+            jobs: result.counts.roles,
+            lines: result.counts.atoms,
+          });
+        case "unchanged":
+          return answer({ outcome: "unchanged" });
+        // The provenance check refused the extraction, or the model's answer wasn't usable.
+        case "rejected":
+        case "model":
+          return answer({ outcome: "not_matched" });
+      }
+    },
+  });
+}

@@ -5,17 +5,6 @@ import { z } from "zod";
 // (`GET /setup`), so nothing here can show Paul's data. Commands are typed in a terminal: they
 // are the only way to do some steps today, and each is shown whole so it can be copied.
 
-export const SetupBody = z.object({
-  resume: z.boolean(),
-  contact: z.boolean(),
-  factualAnswers: z.boolean(),
-  preferences: z.boolean(),
-  watchedBoard: z.boolean(),
-  notifications: z.boolean(),
-  running: z.boolean(),
-});
-export type SetupView = z.infer<typeof SetupBody>;
-
 // One next step: a place in the app, or what to type in a terminal. Angle brackets mark what to
 // fill in, always inside quotes, so a pasted line that wasn't filled in can't be read as a file.
 export type SetupStep =
@@ -38,24 +27,16 @@ const ITEMS: readonly SetupItem[] = [
     key: "resume",
     title: "Add your resume",
     why: "Northstar builds every application from it.",
-    step: {
-      kind: "commands",
-      label: TERMINAL,
-      commands: [
-        'pnpm --filter @northstar/profile profile import-resume "data/<your resume file>"',
-      ],
-    },
+    step: { kind: "page", href: "/settings/resume", label: "Add it in Settings, Your resume" },
   },
   {
     key: "contact",
     title: "Add your contact details",
     why: "Your name, email and phone go on each application.",
     step: {
-      kind: "commands",
-      label: TERMINAL,
-      commands: [
-        'pnpm --filter @northstar/profile profile contact set --first "<first name>" --last "<last name>" --email "<email>" --phone "<phone>"',
-      ],
+      kind: "page",
+      href: "/settings/contact",
+      label: "Add them in Settings, Your contact details",
     },
   },
   {
@@ -108,6 +89,19 @@ const ITEMS: readonly SetupItem[] = [
     step: { kind: "commands", label: TERMINAL, commands: ["pnpm start"] },
   },
 ];
+
+// The answer of `GET /setup`: seven yes-or-no facts. Declared after ITEMS on purpose: the plain-words
+// test's tag scanner reads a generic's ">" as a closing tag, and it must not reach the commands.
+export const SetupBody = z.object({
+  resume: z.boolean(),
+  contact: z.boolean(),
+  factualAnswers: z.boolean(),
+  preferences: z.boolean(),
+  watchedBoard: z.boolean(),
+  notifications: z.boolean(),
+  running: z.boolean(),
+});
+export type SetupView = z.infer<typeof SetupBody>;
 
 // What's left to do, in order; an empty list means everything is set up.
 export function setupChecklist(facts: SetupView): SetupItem[] {

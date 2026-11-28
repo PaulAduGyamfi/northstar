@@ -129,7 +129,9 @@ for you to fill in), and any RSS, Atom or JSON Feed of job postings (`--feed`; a
 isn't "Role at Company" or "Company: Role" is saved as a draft). With `JOB_EMBEDDINGS` on (off
 by default, and not until its threshold is measured), each `jobs` scoring pass also sends changed
 jobs' titles, companies and requirements to OpenAI for embeddings and lists pairs that look like
-the same role in `jobs dupes`; nothing is merged. What each package does today is listed
+the same role in `jobs dupes`; nothing is merged. You can add your resume in the app, under
+Settings → Your resume (a PDF, Word or text file up to 5 MB, read the same way as
+`profile import-resume`). What each package does today is listed
 under "Layout" in [AGENTS.md](AGENTS.md).
 
 ## Getting started (local)

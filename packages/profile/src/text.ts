@@ -3,15 +3,20 @@ import { basename, extname } from "node:path";
 import mammoth from "mammoth";
 import { extractText, getDocumentProxy } from "unpdf";
 import { type PositionedText, pageText } from "./pdf-layout.js";
+import { zipWithinLimit } from "./zip-limit.js";
 
 const MAX_BYTES = 10 * 1024 * 1024;
+// The most pages read from a PDF.
+export const MAX_PDF_PAGES = 20;
+
+export const RESUME_EXTENSIONS = [".txt", ".md", ".docx", ".pdf"] as const;
 
 // Reads a resume file as plain text (CPG-001): .txt and .md as UTF-8, .docx with mammoth, .pdf
 // with unpdf (pdf.js). Errors name the file only, never its contents.
 export async function fileToText(path: string): Promise<string> {
   const name = basename(path);
   const ext = extname(path).toLowerCase();
-  if (![".txt", ".md", ".docx", ".pdf"].includes(ext)) {
+  if (!isResumeExtension(ext)) {
     throw new Error(`${name}: only .txt, .md, .docx and .pdf resumes are supported`);
   }
   // The full path, so running from the wrong folder is obvious (it names a location, not contents).
@@ -20,26 +25,47 @@ export async function fileToText(path: string): Promise<string> {
   // A resume is a few hundred KB; a size cap before parsing keeps a zip bomb or a huge PDF from
   // exhausting memory in mammoth or pdf.js.
   if (info.size > MAX_BYTES) throw new Error(`${name}: larger than 10 MB`);
+  return resumeBytesToText(name, new Uint8Array(await readFile(path)));
+}
+
+// The same reading from bytes already in memory (NS-299: a file uploaded in the app), so the CLI
+// and the app read a resume the same way. The caller checks the size first; this refuses anything
+// over the CLI's cap too. Errors name the file only, never its contents.
+export async function resumeBytesToText(fileName: string, bytes: Uint8Array): Promise<string> {
+  const name = basename(fileName);
+  const ext = extname(name).toLowerCase();
+  if (!isResumeExtension(ext)) {
+    throw new Error(`${name}: only .txt, .md, .docx and .pdf resumes are supported`);
+  }
+  if (bytes.byteLength > MAX_BYTES) throw new Error(`${name}: larger than 10 MB`);
   let text: string;
   if (ext === ".txt" || ext === ".md") {
-    text = await readFile(path, "utf8");
+    // ignoreBOM keeps a leading byte-order mark, as readFile(…, "utf8") does, so the text and its
+    // hash match what the CLI read before (an unchanged resume stays unchanged).
+    text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
   } else if (ext === ".docx") {
+    // A zip bomb stops here, before mammoth inflates anything (zip-limit.ts).
+    if (!zipWithinLimit(bytes)) throw new Error(`${name}: could not read the DOCX`);
     try {
-      text = (await mammoth.extractRawText({ path })).value;
+      // mammoth reads a Node Buffer; a view over the same bytes, no copy.
+      const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      text = (await mammoth.extractRawText({ buffer })).value;
     } catch {
       throw new Error(`${name}: could not read the DOCX`);
     }
-  } else if (ext === ".pdf") {
+  } else {
     try {
-      text = await pdfToText(new Uint8Array(await readFile(path)));
+      text = await pdfToText(bytes);
     } catch {
       throw new Error(`${name}: could not read the PDF`);
     }
-  } else {
-    throw new Error(`${name}: only .txt, .md, .docx and .pdf resumes are supported`);
   }
   if (text.trim() === "") throw new Error(`${name}: no text found`);
   return text;
+}
+
+function isResumeExtension(ext: string): ext is (typeof RESUME_EXTENSIONS)[number] {
+  return (RESUME_EXTENSIONS as readonly string[]).includes(ext);
 }
 
 // A PDF's text, the way the resume import reads it: one string per page, pages joined by a blank
@@ -51,6 +77,9 @@ export async function pdfToText(bytes: Uint8Array): Promise<string> {
   // A copy: pdf.js detaches the buffer it is given, which would leave the caller's bytes empty
   // (the rendered resume NS-146 stores after scoring it).
   const pdf = await getDocumentProxy(bytes.slice());
+  // pdf.js runs on the caller's one event loop with no time limit: a crafted file with thousands
+  // of pages would hold the API (NS-299). No resume is anywhere near this long.
+  if (pdf.numPages > MAX_PDF_PAGES) throw new Error(`PDF has more than ${MAX_PDF_PAGES} pages`);
   const { text: pages } = await extractText(pdf, { mergePages: false });
   // A two-column page reads one column at a time (NS-134); any other page keeps extractText's
   // reading byte for byte, so imports of single-column PDFs don't change. That reads each page

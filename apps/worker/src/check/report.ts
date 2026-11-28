@@ -269,7 +269,7 @@ function profileItems(p: ProfileFacts | null): CheckItem[] {
     p.resume,
     "Your resume is in.",
     "Add your resume, so Northstar knows your experience.",
-    "Run: pnpm --filter @northstar/profile profile import-resume data/<your resume file>",
+    "Open Northstar, then Settings, Your resume (http://northstar.localhost:3100/settings/resume), and pick the file.",
   );
   todo(
     p.contact,

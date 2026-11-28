@@ -6,6 +6,7 @@ import {
   canPrepareAgain,
   connectDb,
   countLivePushSubscriptions,
+  currentResumeHash,
   dbSpendMeter,
   decideInterview,
   decideQueuedThread,
@@ -72,6 +73,7 @@ import {
   setKillSwitch,
   soleCandidate,
   subscribePush,
+  writeProfileImport,
 } from "@northstar/db";
 import { pipelineMetrics } from "@northstar/domain";
 import { loadVaultKey } from "@northstar/gateways";
@@ -83,6 +85,7 @@ import {
   loadLlmBudget,
   loadLlmConfig,
 } from "@northstar/llm";
+import { importResume, profileExtractRoute, resumeBytesToText } from "@northstar/profile";
 import {
   type IngestDeps,
   ingestText,
@@ -115,6 +118,7 @@ import { pipelineEndpoints } from "./pipeline.js";
 import { createPrefillGrants, prefillEndpoints } from "./prefill.js";
 import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { pushEndpoints } from "./push.js";
+import { resumeUploadEndpoint } from "./resume-upload.js";
 import { runEndpoints } from "./run.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
@@ -338,6 +342,24 @@ try {
   });
   // What's set up, for the first-run checklist (NS-297): booleans only.
   const setup = setupEndpoints({ read: async () => readSetupFacts(db, await candidateId()) });
+  // "Add your resume" in Settings (NS-299): the same reader and import as `profile import-resume`,
+  // through the same gateway as capture, so the agent:profile-extract switch, the anthropic breaker
+  // and the spend cap hold it the same way.
+  const resumeUpload = resumeUploadEndpoint({
+    readText: resumeBytesToText,
+    runImport: async (fileName, text) => {
+      const owner = await candidateId();
+      return importResume(
+        {
+          gateway: lazyGateway,
+          route: profileExtractRoute(),
+          currentHash: () => currentResumeHash(db, owner),
+          store: (input) => writeProfileImport(db, input),
+        },
+        { candidateId: owner, fileName, text },
+      );
+    },
+  });
   // Model spend on Health (NS-219): the same caps and stored spend the gateway holds calls by.
   const spend = spendEndpoints({
     caps: llmBudget,
@@ -446,6 +468,7 @@ try {
       ...push,
       ...spend,
       ...setup,
+      resumeUpload,
       ...passkeys,
       ...vaultReveal,
     ],

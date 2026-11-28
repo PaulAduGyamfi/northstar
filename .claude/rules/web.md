@@ -63,7 +63,13 @@ are CSS variables in `apps/web/app/globals.css`.
   one always asks for the sign-in key again; the key form stays on the sign-in page.
 - Browser calls to the app's own API (`/api/*`) go through `apiFetch` (`src/client-fetch.ts`,
   NS-176): a 15 s limit. A POST that timed out may still have been applied, so its message is
-  `TIMED_OUT_MESSAGE` ("may have gone through"), never "nothing was done".
+  `TIMED_OUT_MESSAGE` ("may have gone through"), never "nothing was done". A call that waits on
+  the model passes its own longer limit (adding a resume, NS-299: `RESUME_TIMEOUT_MS`, 4 minutes,
+  with `next.config.ts`'s `proxyTimeout` to match).
+- Settings → Your resume (NS-299, `/settings/resume`, `src/resume.ts`) checks the file's type and
+  size in the browser (`fileProblem`), sends it once to `POST /profile/resume` and words the
+  answer with `resumeResultWords`: counts only, never the resume's text or the file's name. The
+  file is held in the page's memory only while it is sent.
 - Settings → Accounts (NS-198) never shows an account email: rows are built field by field
   (`accountRows`, `noticeRows` in `src/accounts.ts`), and a notice's text is fetched only when
   Paul asks for it. A password shows only when Paul clicks "Reveal password" (NS-246): a fresh

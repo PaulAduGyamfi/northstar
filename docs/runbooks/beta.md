@@ -83,13 +83,13 @@ Then:
    approved application actually be sent. Keep it off until you've watched a few applications go
    through your Queue.
 
-7. Tell Northstar about you. Open a second Ubuntu terminal, `cd ~/projects/northstar`, and leave
-   `pnpm start` running in the first one. Put your resume in the `data/` folder first. That folder
-   is never saved to GitHub; Northstar sends your resume's text to Claude to read it, and nowhere
-   else.
+7. Tell Northstar about you. Add your resume in the app first: open Settings, then Your resume
+   (`http://northstar.localhost:3100/settings/resume`), pick the file (PDF, Word or text, up to
+   5 MB) and press Add. Northstar sends your resume's text to Claude to read it, and nowhere else.
+   For the rest, open a second Ubuntu terminal, `cd ~/projects/northstar`, and leave `pnpm start`
+   running in the first one.
 
    ```bash
-   pnpm --filter @northstar/profile profile import-resume data/<your resume file>
    pnpm --filter @northstar/sources jobs prefs set titles "<job title>,<job title>"
    pnpm --filter @northstar/sources jobs watch add <a company's job board link> --tier 2
    ```
