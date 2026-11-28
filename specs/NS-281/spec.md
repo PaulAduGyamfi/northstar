@@ -66,6 +66,10 @@ Slice 3: **answer drafts** (ANS-004, ANS-005, ANS-006), in three PRs:
     application and question), `bankApprovedDrafts`, and `readAnswerDraftKeys` (`packages/db`).
   - 3c-2 (apps/worker): the preparePackage activity banks approved drafts first, then drafts what
     the package step left, behind `WORKER_ANSWER_DRAFTS=on` (default off) and `agent:answer-draft`.
+    It must also: cap model calls across the whole worker pass or day, not only per call of
+    `draftMissingAnswers` (security review of 3c-1); decide how a draft that needs Paul is kept from
+    being redrafted every day (3c-1 asks a question once a run only); turn a thrown `file` or
+    `evidence` port into a dead letter; and record a span with the report's counts.
 
 ## Acceptance criteria
 - [ ] `readApprovedReplies` lists only approved, effective, not undone, not withdrawn, unwritten

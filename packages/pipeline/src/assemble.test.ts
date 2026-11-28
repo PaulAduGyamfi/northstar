@@ -441,6 +441,17 @@ describe("draftableQuestions (NS-281 slice 3c)", () => {
     ]);
   });
 
+  it("never offers a disguised label, even one listed as waiting for a bank answer", () => {
+    // "nоt" with a Cyrillic о: assemblePackage never reaches the bank for it, so build the list.
+    const input = base({
+      bank: new Map(),
+      questions: [q("question_6", "Why do you want to work at Example Cо?")],
+    });
+    expect(
+      draftableQuestions(input, [{ fieldName: "question_6", reason: "no_bank_answer" }]),
+    ).toEqual([]);
+  });
+
   it("never offers a question the model chose, nor a negated one", () => {
     const whyCompany = matchQuestion("Why do you want to join Example Co?");
     if (whyCompany.status !== "matched") throw new Error("fixture must match");

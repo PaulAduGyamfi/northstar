@@ -122,7 +122,12 @@ export async function draftMissingAnswers(
       report.off = true;
       break;
     }
+    // Asked once this run, whatever the outcome: a form asking the same question twice gets one
+    // call, and one that needs Paul isn't drafted again until a later run.
+    taken.add(q.canonicalId);
     if (result.kind === "needs_human") {
+      // No evidence to stand on: draftAnswer made no model call, so it doesn't count toward the cap.
+      if (result.record === null) calls -= 1;
       count(report.needsHuman, result.reason);
       continue;
     }
@@ -150,7 +155,6 @@ export async function draftMissingAnswers(
       count(report.refused, filed.error.kind);
       continue;
     }
-    taken.add(q.canonicalId);
     report.filed += 1;
   }
   return report;

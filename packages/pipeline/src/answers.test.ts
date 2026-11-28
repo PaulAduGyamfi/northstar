@@ -218,6 +218,43 @@ describe("draftMissingAnswers", () => {
   });
 });
 
+describe("draftMissingAnswers within one run", () => {
+  it("asks a question once a run even when its first draft needs Paul", async () => {
+    const f = fakes({
+      draft: async (request) => {
+        f.asked.push(request);
+        return { kind: "needs_human", reason: "provenance", failures: [], record: {} as never };
+      },
+    });
+    const report = await draftMissingAnswers(f.ports, {
+      applicationId: APP,
+      questions: [question("why-this-company", "q1"), question("why-this-company", "q2")],
+    });
+    expect([f.asked.length, report.needsHuman, report.alreadyDrafted]).toEqual([
+      1,
+      { provenance: 1 },
+      1,
+    ]);
+  });
+
+  it("doesn't count a question with no evidence toward the cap: no model call was made", async () => {
+    const f = fakes({
+      draft: async (request) => {
+        f.asked.push(request);
+        return f.asked.length <= MAX_DRAFTS_PER_RUN
+          ? { kind: "needs_human", reason: "no_evidence", failures: [], record: null }
+          : drafted();
+      },
+    });
+    const ids = ["about-yourself", "challenging-project", "accomplishment", "conflict"];
+    const report = await draftMissingAnswers(f.ports, {
+      applicationId: APP,
+      questions: ids.map((id) => question(id)),
+    });
+    expect([report.needsHuman, report.filed]).toEqual([{ no_evidence: MAX_DRAFTS_PER_RUN }, 1]);
+  });
+});
+
 describe("answerIdFor", () => {
   it("gives the same uuid for the same application and question, and another for another", () => {
     const a = answerIdFor(APP, "why-this-company");
