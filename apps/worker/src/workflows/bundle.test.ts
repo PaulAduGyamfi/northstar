@@ -19,6 +19,8 @@ describe("the workflow bundle", () => {
     expect(code).toContain("jobPipelineWorkflow");
     // NS-280 slice 3: its starter.
     expect(code).toContain("jobPipelineStarterWorkflow");
+    // NS-294: the board poll.
+    expect(code).toContain("boardPollWorkflow");
   }, 60_000);
 });
 

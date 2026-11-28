@@ -4,13 +4,7 @@ import { fileURLToPath } from "node:url";
 import { connectDb, loadDbConfig, recordWorkerHeartbeat, soleCandidate } from "@northstar/db";
 import { Client, Connection } from "@temporalio/client";
 import { NativeConnection, Worker } from "@temporalio/worker";
-import {
-  ensureHandoffNotifier,
-  ensureJobPipelineStarter,
-  ensureSignalRelay,
-  ensureStaleSweep,
-  temporalPort,
-} from "./client.js";
+import { ensureLoops, temporalPort } from "./client.js";
 import { loadWorkerConfig } from "./config.js";
 import { startHeartbeats } from "./heartbeat.js";
 import { workerOptions } from "./pools.js";
@@ -50,16 +44,8 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
       const port = temporalPort(
         new Client({ connection: clientConnection, namespace: config.temporalNamespace }),
       );
-      await ensureStaleSweep(port, { candidateIds: [candidateId] });
-      await ensureSignalRelay(port, { candidateIds: [candidateId] });
-      // The handoff notifier (NS-193 slice 3) only while push is set up (PUSH_VAPID_*).
-      if (config.push !== null) {
-        await ensureHandoffNotifier(port, { candidateIds: [candidateId] });
-      }
-      // The job pipeline's starter (NS-280 slice 3) only while Paul has turned it on.
-      if (config.jobPipeline.on) {
-        await ensureJobPipelineStarter(port, { candidateIds: [candidateId] });
-      }
+      // The sweep and relay always; the notifier, the starter and the board poll per setting.
+      await ensureLoops(port, config, [candidateId]);
     } finally {
       // A close error never hides a start's own failure.
       await clientConnection.close().catch(() => {});
@@ -100,6 +86,7 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
           queues: workers.map((w) => w.options.taskQueue),
           applyBrowser: activities.applyBrowser !== null,
           jobPipeline: config.jobPipeline.on,
+          boardPoll: config.boardPoll.on,
         }),
       );
       // Health shows each pool from these beats (NS-225 slice 3): the browser pool too while it is

@@ -53,6 +53,9 @@ export const DEAD_LETTER_KINDS = [
   // NS-281 slice 3c-2: a form question the job pipeline couldn't draft an answer to (the draft
   // needed Paul, or the Gate refused it). Passed over until Paul retries it.
   "pipeline.answer_draft",
+  // NS-294: a pass of the worker's board poll (poll, score, alerts) that kept failing
+  // (apps/worker board-poll.ts).
+  "jobs.poll",
 ] as const;
 export type DeadLetterKind = (typeof DEAD_LETTER_KINDS)[number];
 

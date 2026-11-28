@@ -1,0 +1,143 @@
+import type { recordDeadLetter } from "@northstar/db";
+import { CandidateId } from "@northstar/domain";
+import type { AlertConfig, PassSummary } from "@northstar/sources";
+import { ApplicationFailure } from "@temporalio/common";
+import type { WorkerConfig } from "../config.js";
+import { BOARD_POLL_ATTEMPTS } from "../workflows/types.js";
+import { BEAT_MS } from "./apply.js";
+
+// The worker's board poll (NS-294), on the `pipeline` pool: while Paul has turned
+// WORKER_BOARD_POLL on, one pass reads the watched boards that are due (`pollDue`, the same
+// function `jobs run` calls, with the same `source:<ats>` switches, breakers, backoff and
+// quarantine), then scores what is new and runs the fresh-job alert pass, as `jobs run` does.
+// Off, it does nothing, so a poll left running from earlier reads nothing.
+
+export type BoardPollPorts = {
+  setting: WorkerConfig["boardPoll"];
+  // One pollDue pass over the candidate's due boards.
+  poll: (candidateId: CandidateId) => Promise<PassSummary>;
+  // One scoring pass (scorePending): every ready job not yet scored for the current preferences.
+  score: (candidateId: CandidateId) => Promise<unknown>;
+  // One fresh-job alert pass (alertPass) with the ALERT_* defaults.
+  alerts: (candidateId: CandidateId, defaults: AlertConfig) => Promise<unknown>;
+  // An alert pass that threw, by error class: logged, never a failed poll.
+  onAlertError: (errorClass: string) => void;
+  // Temporal's activity heartbeat (bound by the worker): said at once and every BEAT_MS while a
+  // pass runs, so only a worker that died times out, and a timed-out attempt is cancelled rather
+  // than left running beside its retry. It carries no detail.
+  beat: () => void;
+  recordLetter: (letter: {
+    candidateId: CandidateId;
+    key: string;
+  }) => ReturnType<typeof recordDeadLetter>;
+};
+
+// Counts only: a pass's result lands in Temporal's history.
+export type BoardPollPass =
+  | { on: false }
+  // Another pass for this candidate is still running in this worker: this one read nothing.
+  | { on: true; busy: true }
+  | {
+      on: true;
+      boards: number;
+      added: number;
+      failed: number;
+      quarantined: number;
+      paused: number;
+      alerted: boolean;
+    };
+
+const invalid = (what: string) => ApplicationFailure.nonRetryable(what, "InvalidInput");
+
+function candidate(id: string): CandidateId {
+  const parsed = CandidateId.safeParse(id);
+  if (!parsed.success) throw invalid("candidateId is not a uuid");
+  return parsed.data;
+}
+
+// An error's class name only: a database error's message quotes its parameters.
+const errorName = (error: unknown): string =>
+  error instanceof Error ? error.constructor.name : "Unknown";
+
+export function createBoardPollActivities(ports: BoardPollPorts) {
+  // Candidates with a pass running in this worker process. A pass that outlives its timeout keeps
+  // running (it sends no heartbeat), and Temporal's retry would otherwise start a second pass over
+  // the same due boards, doubling each ATS's requests. One worker process runs (single machine), so
+  // this in-process guard is enough; `jobs run` in a terminal is a separate process, and the docs
+  // say not to run both.
+  const running = new Set<CandidateId>();
+  return {
+    async pollBoards(args: { candidateId: string }): Promise<BoardPollPass> {
+      const candidateId = candidate(args.candidateId);
+      const setting = ports.setting;
+      if (!setting.on) return { on: false };
+      if (running.has(candidateId)) return { on: true, busy: true };
+      running.add(candidateId);
+      // A heartbeat that can't be sent never changes the pass.
+      const tick = () => {
+        try {
+          ports.beat();
+        } catch {}
+      };
+      tick();
+      const handle = setInterval(tick, BEAT_MS);
+      try {
+        return await pass(candidateId, setting.alerts);
+      } finally {
+        clearInterval(handle);
+        running.delete(candidateId);
+      }
+    },
+
+    // A pass that failed all its attempts (RES-007): one letter per workflow run.
+    async recordBoardPollFailure(args: { candidateId: string; key: string }): Promise<void> {
+      const candidateId = candidate(args.candidateId);
+      const result = await ports.recordLetter({ candidateId, key: args.key });
+      if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
+    },
+  };
+
+  // One pass: poll, score, then alerts.
+  async function pass(candidateId: CandidateId, alerts: AlertConfig): Promise<BoardPollPass> {
+    let summary: PassSummary;
+    try {
+      // One board's failure is that board's result (backoff, quarantine); only a failure of
+      // the pass itself, the database say, throws here.
+      summary = await ports.poll(candidateId);
+      // Every pass, not only after new postings: a preference change made in the app re-scores
+      // here too (SRC-017), as `jobs run` does. With nothing pending it does nothing.
+      await ports.score(candidateId);
+    } catch (error) {
+      throw ApplicationFailure.retryable(errorName(error), "BoardPollFailed");
+    }
+    let alerted = true;
+    try {
+      await ports.alerts(candidateId, alerts);
+    } catch (error) {
+      // An alert pass never fails the poll (scoreThenAlert's rule): the next pass retries it.
+      alerted = false;
+      ports.onAlertError(errorName(error));
+    }
+    return {
+      on: true,
+      boards: summary.boards,
+      added: summary.added,
+      failed: summary.failed,
+      quarantined: summary.quarantined,
+      paused: summary.paused ?? 0,
+      alerted,
+    };
+  }
+}
+
+export type BoardPollActivities = ReturnType<typeof createBoardPollActivities>;
+
+// The letter's fields (kind, subject, code, attempts), kept here so the wiring and tests agree.
+export const boardPollLetter = (candidateId: CandidateId, key: string) => ({
+  candidateId,
+  kind: "jobs.poll" as const,
+  subject: `candidate:${candidateId}`,
+  reasonCode: "poll_pass_failed",
+  attempts: BOARD_POLL_ATTEMPTS,
+  idempotencyKey: key,
+});

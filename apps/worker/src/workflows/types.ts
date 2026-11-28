@@ -58,3 +58,6 @@ export const SUBMIT_ATTEMPTS = 5;
 
 // Attempts a pass of the job pipeline's starter gets (NS-280 slice 3) before its dead letter.
 export const STARTER_ATTEMPTS = 3;
+
+// Attempts a pass of the board poll gets (NS-294) before its dead letter.
+export const BOARD_POLL_ATTEMPTS = 3;

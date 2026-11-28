@@ -28,7 +28,7 @@ One system that **finds jobs, applies to them, runs your inbox, and keeps your p
 | [apps/api/](apps/api/) | The local API the web app and extension talk to (127.0.0.1, Paul's sign-in and passkeys) |
 | [apps/web/](apps/web/) | The web app: Today, Queue, Pipeline, Inbox, Grow, Jobs, Interviews, Career DNA, Health, Settings |
 | [apps/extension/](apps/extension/) | "Save to Northstar" Chrome extension: save a job page, pre-fill a handed-off form |
-| [apps/worker/](apps/worker/) | The worker process: Temporal workflows (the job pipeline and its starter, submission, the stale-claim sweep, the decision relay) and their pools |
+| [apps/worker/](apps/worker/) | The worker process: Temporal workflows (the job pipeline and its starter, the board poll, submission, the stale-claim sweep, the decision relay) and their pools |
 | [packages/domain/](packages/domain/) | Pure rules: application states, approval policy, growth planner, interview prep, metrics |
 | [packages/db/](packages/db/) | Postgres schema, migrations and the append-only write paths |
 | [packages/llm/](packages/llm/) · [packages/prompts/](packages/prompts/) | The only LLM gateway, and versioned, hash-locked prompts |
@@ -87,7 +87,10 @@ file) says so on its timeline instead, and is tried again the next day. With
 in the bank gets a drafted answer from your approved stories and resume lines, sent to your Queue
 (about 10 a day); once you approve it, it is banked and the next package uses it. Off, nothing new is queued
 or started; runs already started finish (stop them in Temporal's UI if you need to), and the
-`auto_apply` switch on the Health page stops any submission at once. No mail is polled
+`auto_apply` switch on the Health page stops any submission at once. With `WORKER_BOARD_POLL=on`
+(off by default; NS-294) the worker also checks your watched job boards for new jobs on their own
+schedule, scores them and sends fresh-job alerts, so you don't need `jobs run` open in a terminal;
+use one or the other (off, `jobs run` still works). No mail is polled
 automatically. Its browser pool
 is off unless you turn it on (`WORKER_APPLY_BROWSER=on`); while it is off, a submission waits in
 Temporal's queue (it isn't dropped) and still needs your approval when the pool comes on. Interviews on your calendar are found when you run `pnpm --filter @northstar/funnel funnel
