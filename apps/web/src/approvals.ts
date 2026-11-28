@@ -51,7 +51,14 @@ export const Outcome = z.union([
     requestId: z.string(),
     // missing_draft: an email reply with nothing stored behind it is never approved (NS-237).
     // approve_alone: a reply to another domain than the sender's is approved only on its own.
-    outcome: z.enum(["not_found", "already_decided", "missing_draft", "approve_alone"]),
+    // missing_answer: an answer with no stored draft is never approved (NS-281 slice 3b).
+    outcome: z.enum([
+      "not_found",
+      "already_decided",
+      "missing_draft",
+      "approve_alone",
+      "missing_answer",
+    ]),
   }),
 ]);
 export type Outcome = z.infer<typeof Outcome>;
@@ -113,6 +120,7 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   const gone = outcomes.filter((o) => o.outcome === "not_found").length;
   const empty = outcomes.filter((o) => o.outcome === "missing_draft").length;
   const alone = outcomes.filter((o) => o.outcome === "approve_alone").length;
+  const noAnswer = outcomes.filter((o) => o.outcome === "missing_answer").length;
   const parts: string[] = [];
   if (approved > 0) parts.push(`Approved ${approved}.`);
   if (rejected > 0) parts.push(`Rejected ${rejected}.`);
@@ -126,6 +134,11 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   if (alone > 0) {
     parts.push(
       `${alone} ${alone === 1 ? "reply goes" : "replies go"} to another domain than the sender's: show ${alone === 1 ? "it" : "each"} and approve ${alone === 1 ? "it" : "each"} on its own.`,
+    );
+  }
+  if (noAnswer > 0) {
+    parts.push(
+      `${noAnswer} ${noAnswer === 1 ? "answer has" : "answers have"} no draft to show, so ${noAnswer === 1 ? "it wasn't" : "they weren't"} approved.`,
     );
   }
   return parts.length > 0 ? parts.join(" ") : "Nothing was decided.";

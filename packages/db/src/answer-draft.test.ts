@@ -6,12 +6,18 @@ import {
   type AnswerDraftInput,
   bankApprovedAnswer,
   fileAnswerDraft,
+  missingAnswerDrafts,
   readAnswerDraft,
   readApprovedAnswerDrafts,
 } from "./answer-draft-write.js";
 import { readBankAnswer } from "./answer-write.js";
 import { approvalRequest } from "./approval-schema.js";
-import { decideApprovals, listPendingApprovals, withdrawApproval } from "./approval-write.js";
+import {
+  decideApprovals,
+  listPendingApprovals,
+  requestApproval,
+  withdrawApproval,
+} from "./approval-write.js";
 import type { Db } from "./db.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
 
@@ -291,5 +297,37 @@ describe("readApprovedAnswerDrafts and bankApprovedAnswer", () => {
       decisionId: "00000000-0000-4000-8000-00000000beef",
     });
     expect(banked).toEqual({ ok: false, error: { kind: "NotFound" } });
+  });
+});
+
+describe("missingAnswerDrafts", () => {
+  it("names only the candidate's answer requests with no stored draft", async () => {
+    const filed = await fileAnswerDraft(db, draft());
+    const bare = await requestApproval(db, {
+      candidateId,
+      kind: "answer",
+      subject: "answer:00000000-0000-4000-8000-00000000f00d",
+      contentSha256: "b".repeat(64),
+      facts: null,
+      actor: "system",
+      idempotencyKey: "answer:bare",
+    });
+    const reply = await requestApproval(db, {
+      candidateId,
+      kind: "email_reply",
+      subject: "email_reply:00000000-0000-4000-8000-00000000f00e",
+      contentSha256: "c".repeat(64),
+      facts: null,
+      actor: "system",
+      idempotencyKey: "reply:bare",
+    });
+    if (!filed.ok || !bare.ok || !reply.ok) throw new Error("not filed");
+    const ids = [filed.value.requestId, bare.value.requestId, reply.value.requestId];
+    const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    expect([
+      await missingAnswerDrafts(db, candidateId, ids),
+      await missingAnswerDrafts(db, other, ids),
+      await missingAnswerDrafts(db, candidateId, []),
+    ]).toEqual([[bare.value.requestId], [], []]);
   });
 });

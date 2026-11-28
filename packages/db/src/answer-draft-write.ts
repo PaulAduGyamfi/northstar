@@ -1,9 +1,10 @@
 import type { CandidateId, Result } from "@northstar/domain";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import { z } from "zod";
 import { answerDraft } from "./answer-draft-schema.js";
 import type { BankKind } from "./answer-schema.js";
 import { answerContentSha256, type SaveAnswerError, saveApprovedAnswer } from "./answer-write.js";
+import { approvalRequest } from "./approval-schema.js";
 import { type RequestError, type RequestResult, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 
@@ -152,6 +153,33 @@ export async function readAnswerDraft(
     atomIds: row.atomIds,
     contentSha256: row.contentSha256,
   };
+}
+
+// The ids among requestIds that are the candidate's `answer` requests with no stored draft (NS-281
+// slice 3b): the Queue never lets Paul approve one, since there is nothing behind it to show or bank.
+export async function missingAnswerDrafts(
+  db: Db,
+  candidateId: CandidateId,
+  requestIds: readonly string[],
+): Promise<string[]> {
+  if (requestIds.length === 0) return [];
+  const rows = await db
+    .select({ id: approvalRequest.id })
+    .from(approvalRequest)
+    .where(
+      and(
+        eq(approvalRequest.candidateId, candidateId),
+        eq(approvalRequest.kind, "answer"),
+        inArray(approvalRequest.id, [...requestIds]),
+        notExists(
+          db
+            .select({ one: answerDraft.id })
+            .from(answerDraft)
+            .where(eq(answerDraft.requestId, approvalRequest.id)),
+        ),
+      ),
+    );
+  return rows.map((r) => r.id);
 }
 
 // At most this many approved drafts a run, newest first.

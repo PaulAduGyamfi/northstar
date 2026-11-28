@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { hasAnswerPreview } from "../../src/answer-draft";
 import {
   batchUndoLabel,
   changedAnswers,
@@ -32,6 +33,7 @@ import {
 } from "../../src/approvals";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import { hasPlanPreview } from "../../src/prep-plan";
+import { AnswerPreview } from "./answer-preview";
 import { PrepPlanPreview } from "./prep-plan-preview";
 
 // One click's decisions: undone together, inside their shared window.
@@ -261,6 +263,7 @@ export function ApprovalQueue({
               <PackagePreview requestId={item.requestId} isEdited={item.edited} />
             ) : null}
             {hasPlanPreview(item.kind) ? <PrepPlanPreview requestId={item.requestId} /> : null}
+            {hasAnswerPreview(item.kind) ? <AnswerPreview requestId={item.requestId} /> : null}
           </li>
         ))}
       </ul>
