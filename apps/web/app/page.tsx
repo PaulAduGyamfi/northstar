@@ -54,6 +54,10 @@ export default async function TodayPage() {
         <AddPasskey />
         {/* Web push (NS-193): a notification when an application needs Paul's hands. */}
         <Notifications />
+        {/* Your contact details (NS-298 slice 1), until #494's "More" menu lands. */}
+        <p>
+          <Link href="/settings/contact">Your contact details</Link>
+        </p>
         {/* Settings → Accounts (NS-198): employer accounts and the consent policy. */}
         <p>
           <Link href="/settings/accounts">Settings → Accounts</Link>
