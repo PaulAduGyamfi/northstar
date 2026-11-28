@@ -64,7 +64,10 @@ Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/boar
 only while `WORKER_BOARD_POLL=on` (default off; its pass does nothing while off; never default it
 on): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
 board only when its tier is due), then scoring, then the fresh-job alert pass (whose failure never
-fails the pass). A pass failing its 3 attempts is a `jobs.poll` letter. `ensureLoops`
+fails the pass). It heartbeats every 20 s (2-minute `heartbeatTimeout`), and a second pass for
+the same candidate in the same process reads nothing (`busy`). It runs on `pipeline`, not a
+`sourcing` queue: that queue needs its own heartbeat row (a migration) and pool limit, and waits
+for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
 Since NS-224 `src/temporal.test.ts` runs the real workflow bundle on Temporal's time-skipping
 test server (worker restarts, a retry after a mid-submit crash, not-found over both clients), in

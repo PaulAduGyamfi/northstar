@@ -26,10 +26,16 @@ export const DEFAULT_BOARD_POLL_INTERVAL_MINUTES = 1;
 // Passes per run before continuing as new, so the history stays small.
 export const BOARD_POLL_PASSES_PER_RUN = 100;
 
+// On `pipeline`, not a `sourcing` queue of its own (RES-001 lists one): a new queue needs its own
+// heartbeat row (the worker_heartbeat CHECK, a migration) and pool limit, so it waits for its own
+// ticket. A pass is short and heartbeats, so it holds one pipeline slot for minutes at most.
 const { pollBoards } = proxyActivities<BoardPollActivities>({
   taskQueue: PIPELINE_QUEUE,
-  // One request per due board, one at a time (15 s each at most), then scoring and alerts.
-  startToCloseTimeout: "10 minutes",
+  // One request per due board, one at a time (15 s each at most, two for Workday and HN), then
+  // scoring and alerts. 30 minutes covers well over 60 boards due at once (after downtime); the
+  // heartbeat, not this, notices a worker that died.
+  startToCloseTimeout: "30 minutes",
+  heartbeatTimeout: "2 minutes",
   retry: {
     initialInterval: "10 seconds",
     backoffCoefficient: 2,

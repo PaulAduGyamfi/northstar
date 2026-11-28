@@ -462,6 +462,7 @@ export function boardPollPorts(
     },
     onAlertError: (errorClass) =>
       console.error(JSON.stringify({ level: "warn", msg: "alert pass failed", errorClass })),
+    beat: () => Context.current().heartbeat(),
     recordLetter: ({ candidateId, key }) => recordDeadLetter(db, boardPollLetter(candidateId, key)),
   };
 }

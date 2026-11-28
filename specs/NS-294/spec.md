@@ -10,7 +10,9 @@ A finished product doesn't depend on Paul keeping `jobs run` open in a terminal.
 never polls boards, so no new jobs arrive unless that terminal is running.
 
 ## Behavior
-- `boardPollWorkflow` runs on the worker's `pipeline` queue. Every minute (the same tick as
+- `boardPollWorkflow` runs on the worker's `pipeline` queue (not a `sourcing` queue of its own:
+  that needs a `worker_heartbeat` CHECK migration and a pool limit, so it waits for its own
+  ticket; a pass is short and heartbeats, so it holds one pipeline slot for minutes at most). Every minute (the same tick as
   `jobs run`) it calls the `pollBoards` activity once per candidate.
 - `pollBoards` runs `pollDue` (packages/sources), the same function `jobs run` uses, so a board is
   read only when its tier says it is due (tier 1 every 10 minutes, 2 every 20, 3 hourly). It uses
@@ -22,6 +24,9 @@ never polls boards, so no new jobs arrive unless that terminal is running.
 - It does nothing while `WORKER_BOARD_POLL` is off (the default), so a workflow left running from
   an earlier start polls nothing.
 - `main.ts` ensures one run (`board-poll`, conflict `USE_EXISTING`) only while the flag is on.
+- The activity heartbeats every 20 s (2-minute heartbeat timeout, 30-minute limit), so only a
+  worker that died times out, and a second pass for the same candidate in the same worker reads
+  nothing (`busy`) instead of reading the same boards twice.
 - After 100 passes the workflow continues as new.
 - A pass that fails all 3 attempts becomes a `jobs.poll` dead letter, one per workflow run
   (`board_poll:<runId>`), and the next pass tries again. `dead_letter.kind` only checks its shape,

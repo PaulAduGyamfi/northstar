@@ -4,6 +4,7 @@ import type { AlertConfig, PassSummary } from "@northstar/sources";
 import { ApplicationFailure } from "@temporalio/common";
 import type { WorkerConfig } from "../config.js";
 import { BOARD_POLL_ATTEMPTS } from "../workflows/types.js";
+import { BEAT_MS } from "./apply.js";
 
 // The worker's board poll (NS-294), on the `pipeline` pool: while Paul has turned
 // WORKER_BOARD_POLL on, one pass reads the watched boards that are due (`pollDue`, the same
@@ -21,6 +22,10 @@ export type BoardPollPorts = {
   alerts: (candidateId: CandidateId, defaults: AlertConfig) => Promise<unknown>;
   // An alert pass that threw, by error class: logged, never a failed poll.
   onAlertError: (errorClass: string) => void;
+  // Temporal's activity heartbeat (bound by the worker): said at once and every BEAT_MS while a
+  // pass runs, so only a worker that died times out, and a timed-out attempt is cancelled rather
+  // than left running beside its retry. It carries no detail.
+  beat: () => void;
   recordLetter: (letter: {
     candidateId: CandidateId;
     key: string;
@@ -68,9 +73,18 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       if (!setting.on) return { on: false };
       if (running.has(candidateId)) return { on: true, busy: true };
       running.add(candidateId);
+      // A heartbeat that can't be sent never changes the pass.
+      const tick = () => {
+        try {
+          ports.beat();
+        } catch {}
+      };
+      tick();
+      const handle = setInterval(tick, BEAT_MS);
       try {
         return await pass(candidateId, setting.alerts);
       } finally {
+        clearInterval(handle);
         running.delete(candidateId);
       }
     },

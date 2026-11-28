@@ -37,6 +37,9 @@ function fakes(options: {
       return {};
     },
     onAlertError: (errorClass) => alertErrors.push(errorClass),
+    beat: () => {
+      calls.push("beat");
+    },
     recordLetter: async () =>
       ok({ status: "recorded", deadLetterId: "00000000-0000-4000-8000-0000000000d1" }),
   };
@@ -61,7 +64,7 @@ describe("pollBoards (NS-294)", () => {
       paused: 1,
       alerted: true,
     });
-    expect(calls).toEqual(["poll", "score", "alerts:UTC"]);
+    expect(calls).toEqual(["beat", "poll", "score", "alerts:UTC"]);
   });
 
   it("counts no boards held back when the poll reports none", async () => {
@@ -88,14 +91,14 @@ describe("pollBoards (NS-294)", () => {
       "BoardPollFailed",
       false,
     ]);
-    expect(calls).toEqual(["poll"]);
+    expect(calls).toEqual(["beat", "poll"]);
   });
 
   it("fails the attempt when scoring fails, before any alert", async () => {
     const { activities, calls } = fakes({ failScore: true });
     const failure = await activities.pollBoards({ candidateId: CANDIDATE }).catch((e) => e);
     expect([failure.message, failure.type]).toEqual(["RangeError", "BoardPollFailed"]);
-    expect(calls).toEqual(["poll", "score"]);
+    expect(calls).toEqual(["beat", "poll", "score"]);
   });
 
   it("keeps the pass when the alert pass fails, logging its error class for the next pass", async () => {
@@ -123,7 +126,7 @@ describe("pollBoards (NS-294)", () => {
     const second = await activities.pollBoards({ candidateId: CANDIDATE });
     release();
     expect([second, (await first).on]).toEqual([{ on: true, busy: true }, true]);
-    expect(calls).toEqual(["poll", "score", "alerts:UTC"]);
+    expect(calls).toEqual(["beat", "poll", "score", "alerts:UTC"]);
   });
 
   it("runs the next pass once the earlier one has finished, even after it failed", async () => {
@@ -131,7 +134,20 @@ describe("pollBoards (NS-294)", () => {
     const activities = createBoardPollActivities(ports);
     await activities.pollBoards({ candidateId: CANDIDATE }).catch(() => undefined);
     await activities.pollBoards({ candidateId: CANDIDATE }).catch(() => undefined);
-    expect(calls).toEqual(["poll", "score", "poll", "score"]);
+    expect(calls).toEqual(["beat", "poll", "score", "beat", "poll", "score"]);
+  });
+
+  it("keeps the pass when a heartbeat can't be sent", async () => {
+    const { ports } = fakes({});
+    ports.beat = () => {
+      throw new Error("not in an activity");
+    };
+    expect(
+      await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE }),
+    ).toMatchObject({
+      on: true,
+      added: 2,
+    });
   });
 
   it("refuses a candidate id that isn't a uuid without retrying", async () => {
