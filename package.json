@@ -12,7 +12,8 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "build": "turbo run build",
-    "check": "turbo run lint typecheck test build"
+    "check": "turbo run lint typecheck test build",
+    "keys": "pnpm --filter @northstar/api keys"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",
