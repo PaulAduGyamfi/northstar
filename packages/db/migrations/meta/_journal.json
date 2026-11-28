@@ -827,6 +827,13 @@
       "when": 1795873639586,
       "tag": "0117_company_snapshot_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1795889334337,
+      "tag": "0118_applied_migrations",
+      "breakpoints": true
     }
   ]
 }

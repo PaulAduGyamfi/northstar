@@ -236,12 +236,20 @@ const TEMPLATES: Record<string, Template> = {
     return `Re-scored ${what}${v ? ` for preferences version ${v}` : ""}`;
   },
 
-  "application.*": (p) => {
+  "application.*": (p, e) => {
     const from = name(p, "from");
     const to = name(p, "to");
+    // Paul's own "Queue it" on Jobs (NS-293): the application starts by his choice.
+    if (e.type === "application.created" && e.actor === "user" && to === "queued") {
+      return "You chose a job to apply to: Northstar will prepare the application";
+    }
     // A fixed reason code (NS-218), never free text from the payload.
     if (to === "withdrawn" && p.reasonCode === "posting_closed") {
       return "Application withdrawn: the job's posting closed";
+    }
+    // Paul's "Prepare it again" on a turned-down application (NS-293).
+    if (to === "queued" && p.reasonCode === "prepare_again") {
+      return "You asked Northstar to prepare an application again";
     }
     if (from && to) return `Application moved from ${words(from)} to ${words(to)}`;
     return to ? `Application is now ${words(to)}` : "Application status changed";

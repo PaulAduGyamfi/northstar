@@ -12,7 +12,11 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "build": "turbo run build",
-    "check": "turbo run lint typecheck test build"
+    "check": "turbo run lint typecheck test build",
+    "keys": "pnpm --silent --filter @northstar/api keys",
+    "beta:check": "pnpm --silent --filter @northstar/worker check",
+    "start": "pnpm --silent turbo run build --filter=@northstar/worker --output-logs=errors-only >/dev/null 2>&1 || { echo \"Northstar couldn't get ready. To see the details, run: pnpm build\"; exit 1; }; exec node apps/worker/dist/bin.js launch",
+    "stop": "pnpm --silent turbo run build --filter=@northstar/worker --output-logs=errors-only >/dev/null 2>&1 || { echo \"Northstar couldn't get ready. To see the details, run: pnpm build\"; exit 1; }; exec node apps/worker/dist/bin.js stop"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",

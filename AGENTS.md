@@ -77,6 +77,10 @@ Exists now:
   (`DATABASE_MIGRATION_URL`, `POSTGRES_PASSWORD`) stay in the root `.env` for compose and
   `db:migrate`; the apps load `.env.app`, and `loadDbConfig` (every app's way in) refuses to start
   while either is in their environment, naming it, never its value.
+  Since NS-295 also `readMigrationState` (`migration-state.ts`): how many migrations the database
+  has applied, through migration 0118's `northstar_applied_migrations()` (SECURITY DEFINER, a pinned
+  search path, the count only, `EXECUTE` for `northstar_app` alone), against the committed journal;
+  a database without the function is waiting for updates (`updatesWaiting`).
   Since NS-188 also application origin (INB-007), stored in events: `createApplication`
   (`origin-write.ts`) writes the row and `application.created` with `startedBy` in one
   transaction; a move to `submitted` must carry `submittedVia` (`auto` or `approved` from the
@@ -1595,7 +1599,25 @@ Exists now:
   first, at most 50 a pass), becomes a `queued` application through `createApplication`
   (`startedBy: northstar`, key `job:<jobId>:queue`, so a repeat replays the first), at most the
   caller's `dailyCap` a UTC day by the Gate's clock (`countQueuedToday`; never over APPLY-007's 25,
-  `MAX_QUEUE_DAILY_CAP`). It submits nothing. Its caller is the worker's job pipeline starter
+  `MAX_QUEUE_DAILY_CAP`). Since NS-293 Paul can queue a job himself: `queueJobForUser`
+  (`packages/db`, `queue-write.ts`) creates the same `queued` application (`startedBy: northstar`,
+  event by `user`, the rule's own key `queueKey`, so the two never make two), refusing another
+  candidate's job, a draft, a closed posting and a job that already has its one application;
+  `countQueuedToday` counts only the rule's (`actor = system`). The API's `POST /jobs/queue`
+  (session only) serves it, `GET /jobs` gives each job its id and application
+  (`readJobApplications`), and `/jobs` has "Prepare an application" (`app/jobs/queue-button.tsx`,
+  `queueResultWords`), or a link to the job's application on the Pipeline. Since NS-293 slice 2
+  (#474 superseded: by hand only) Paul can also send an application whose package he turned down
+  back to be prepared: `requeueTurnedDown` (`packages/db`, `requeue-write.ts`) moves it
+  `awaiting_approval` → `queued` through `transitionApplication` by `user` with
+  `reasonCode: "prepare_again"` (feed "You asked Northstar to prepare an application again"), keyed
+  per turned-down request, only when the newest stored package's request has a rejection past its
+  undo window and no withdrawal (`canPrepareAgain` for the page). The next round is a new package
+  under a new id; the rejected request stays rejected. The Gate never lets a policy approve a round
+  of an application Paul rejected, undid or withdrew before (`applicationDeclinedBefore`, given the
+  package's application by `requestPackageApproval`). The API's `POST /applications/requeue`
+  (session only) serves it, `GET /applications/timeline` gives `canPrepareAgain`, and
+  `/pipeline/<id>` has "Prepare it again" (`prepare-again.tsx`, `prepareAgainWords`). It submits nothing. Its caller is the worker's job pipeline starter
   (NS-280 slice 3, off by default). Since slice 2 `preparePackage`'s `filed` result also carries the package's
   `packageSha256`, which names its submission round.
 - `apps/worker/` (NS-157, ADR-0001): Temporal workflows and activities. The domain task queues
@@ -1706,8 +1728,8 @@ Exists now:
   `pipeline-state-read.ts`, read-only, at most 50 of each): it starts a pipeline run for each
   `queued` or `package_ready` application, freshest first (`startJobPipeline`, id
   `pipeline:<applicationId>:<round>:<UTC day>`, so one Paul unblocked runs again the next day; the
-  round keeps a later round apart once something moves a rejected application back to `queued`,
-  which nothing does yet; at most 10 new runs a pass) and the submission run of each open round (an
+  round keeps a later round apart once Paul's "Prepare it again" (NS-293) moves a rejected
+  application back to `queued`; at most 10 new runs a pass) and the submission run of each open round (an
   application at `awaiting_approval` whose newest stored package's request isn't withdrawn and
   either waits for a decision or was approved within the last hour, `OPEN_ROUND_APPROVED_HOURS`, so
   an edited package's round starts too, but a round whose run already ended is never restarted
@@ -1728,6 +1750,25 @@ Exists now:
   is a `jobs.poll` dead letter (one per run). `main.ts` starts it only while on, through
   `ensureLoops` (`src/client.ts`, which now starts every long-running workflow by its setting).
   Embeddings stay with the `jobs` CLI. Use the worker's poll or `jobs run`, not both at once.
+  Since NS-295 (slice 1) also the setup check, `pnpm beta:check` (`bin.ts check` → `src/check/`):
+  `gatherFacts` (`facts.ts`, ports for the files, database and Temporal) reads only names, yes/no
+  answers and counts (`settingNames` keeps the text before each `=` in `.env`; `settingsFacts`
+  tests the apps' values and never returns them), `checkItems` and `renderReport` (`report.ts`)
+  word them, and `runCheck` (`run.ts`) binds the real ports, read-only (it never creates the
+  candidate). Database updates come from `readMigrationState` (`packages/db`, migration 0118's
+  `northstar_applied_migrations()`, a count only).
+  Since NS-295 slice 2 also `pnpm start` and `pnpm stop` (`bin.ts launch|stop` → `src/launch/`):
+  `launch` (`run.ts`, plain code over ports) runs the check's settings stage (`check --settings`,
+  no database or Temporal, problems only), `docker compose -f docker-compose.yml up -d --wait`,
+  `db:migrate`, the check's `--ready` stage (problems only, plus one line when something is still
+  to set up), a build, then the API, the web app and the worker side by side (`nodePorts`,
+  `node-ports.ts`): each line labelled `[server]`, `[app]` or `[worker]`, structured info lines
+  and Next.js's own address left out (`shownLine`, `output.ts`), and the link
+  (`http://northstar.localhost:3100`) printed once the app answers. A failed step prints one plain
+  sentence with the command that shows the details. Ctrl-C stops the three (ended after 10 s) and
+  keeps the data; an app that stops by itself stops the rest. The launcher loads no settings file:
+  each child loads its own. `stopStack` runs `docker compose -f docker-compose.yml stop`, never
+  `down`.
 - `data/`, `private/`: **gitignored.** Paul's real resume, stories, writing samples, inbox exports
   and real-mail eval labels live here and never get committed.
 
@@ -1799,6 +1840,10 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs dupes` | the newest 50 pairs of saved jobs that look like the same role (from job embeddings, NS-129), each with both jobs' titles, companies and ids and how alike they are; nothing is merged. With `JOB_EMBEDDINGS=on` (off by default) and `JOB_DUPLICATE_THRESHOLD` set, every `jobs` scoring pass embeds up to 64 changed jobs through OpenAI first (costs money, behind the `agent:job-embed` switch, the `openai` breaker and the spend cap). Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs check` | re-check the postings of saved jobs not tried in a day (closed ones weekly; at most 50 a pass); a job closes after two closed answers in a row and leaves scoring; prints counts only. Paul only: real network and database |
 | repo root | `cp .env.example .env` | once per clone (Paul): keep the part above the "Apps" line in `.env` (compose and `db:migrate`: the owner's credentials) and move the "Apps" part into `.env.app`, which the API and the `profile`, `jobs`, `funnel` and `eval` commands load (NS-235); then replace every `change-me`. An app refuses to start while `DATABASE_MIGRATION_URL` or `POSTGRES_PASSWORD` is in its environment |
+| repo root | `pnpm keys` | make a new sign-in key and extension token (NS-295): prints each once, for Paul to keep, and the two `…_SHA256=` lines to put in `.env.app`; stores nothing. Paul only: agents never run it (it prints a key) |
+| repo root | `pnpm start` | the whole of Northstar in one terminal (NS-295 slice 2): checks the settings, starts the local stack, applies new database updates, checks the rest, builds, then runs the API, the web app and the worker with short labelled lines and prints the link to open; a problem stops it with one plain sentence and the fix. Ctrl-C stops the three apps and keeps the data. Paul only: real settings, Docker and database; agents never run it |
+| repo root | `pnpm stop` | stop the local stack (`docker compose -f docker-compose.yml stop`) and keep the data; never `down -v`. Paul only: agents ask |
+| repo root | `pnpm beta:check` | read-only setup check (NS-295, `pnpm --filter @northstar/worker check`): one plain line per item with the command that fixes each problem: the settings files (names only, never a value), the database and its updates (migration 0118's count), Temporal, Paul's profile (resume, contact, factual answers, preferences, watched boards), the worker's settings and every safety switch. Fails only on what Northstar can't start without. Paul only: it reads his settings and database; agents never run it |
 | repo root | `docker compose -f docker-compose.yml up -d --wait` | local stack: Postgres+pgvector :5432, Temporal :7233 (UI :8233), SeaweedFS S3 :8333, Grafana :3000 + OTLP :4317/:4318, all on 127.0.0.1. Agents must use this exact form (runs outside the sandbox) |
 | repo root | `docker compose -f docker-compose.yml ps` | each service's health and ports |
 | repo root | `docker compose down` | stop the stack, **keep the data** (Paul runs it; agents ask). Never `down -v` (deletes every volume) |

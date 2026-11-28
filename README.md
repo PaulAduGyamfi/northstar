@@ -80,7 +80,9 @@ default; NS-280) it also runs the job pipeline every 10 minutes: ready jobs whos
 Score is in the queue band become queued applications (at most `WORKER_QUEUE_DAILY_CAP` a day,
 default 5, never over 25), and each one's resume is tailored, its Greenhouse form read, its
 package filed to your Queue and its submission run started, waiting for your approval (or one by
-an approval policy you set). A job that needs something from you (a missing setting, answer or
+an approval policy you set). You can also pick a job yourself: "Prepare an application" on the
+Jobs page (NS-293) adds it for the pipeline's next run (with `WORKER_JOB_PIPELINE=on`), outside the daily limit. An application whose package you turned down can be sent back with "Prepare it again" on
+its Pipeline page; the new version always waits for your approval. A job that needs something from you (a missing setting, answer or
 file) says so on its timeline instead, and is tried again the next day. With
 `WORKER_ANSWER_DRAFTS=on` too (off by default; NS-281), a required question with no answer of yours
 in the bank gets a drafted answer from your approved stories and resume lines, sent to your Queue
@@ -137,6 +139,11 @@ nvm use && corepack enable pnpm            # Node 24, pnpm from package.json
 pnpm install --frozen-lockfile
 pnpm turbo run lint typecheck test build   # what CI runs
 ```
+
+`pnpm keys` makes your sign-in key, and `pnpm beta:check` says in plain words what is set up and
+what still needs doing, with the command for each. Once it's set up, `pnpm start` runs everything
+in one terminal and prints the link to open; Ctrl-C stops it, and `pnpm stop` stops the database
+and services too, keeping your data.
 
 Running the stack, migrations and the apps needs the settings files described in
 [AGENTS.md](AGENTS.md)'s Commands table: the owner's file for compose and `db:migrate`, and the
