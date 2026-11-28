@@ -62,7 +62,7 @@ export function AnswerForm({ info, stored }: { info: FieldInfo; stored: StoredAn
         stored.length === 0 ? (
           <p className="muted">None saved yet.</p>
         ) : (
-          <ul className="answer-list">
+          <ul className="answer-list" aria-describedby={id("hint")}>
             {stored.map((a) => (
               <li key={a.qualifier}>
                 {a.qualifier}: {valueWords(info.input, a.value)}
@@ -75,6 +75,11 @@ export function AnswerForm({ info, stored }: { info: FieldInfo; stored: StoredAn
           {single ? `Saved: ${valueWords(info.input, single.value)}` : "Not answered yet."}
         </p>
       )}
+      {info.keyedBy && stored.length > 0 ? (
+        <p className="muted" id={id("hint")}>
+          To change one, type its {info.keyedBy.label.toLowerCase()} again with the new answer.
+        </p>
+      ) : null}
       {info.keyedBy ? (
         <>
           <label htmlFor={id("qualifier")}>{info.keyedBy.label}</label>
@@ -95,7 +100,7 @@ export function AnswerForm({ info, stored }: { info: FieldInfo; stored: StoredAn
           busy || value.trim() === "" || (info.keyedBy !== undefined && qualifier.trim() === "")
         }
       >
-        {info.keyedBy ? "Save this one" : "Save"}
+        Save
       </button>
       <p role="status">{message}</p>
     </form>

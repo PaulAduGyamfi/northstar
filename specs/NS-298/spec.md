@@ -79,7 +79,8 @@ its own feed line. A refused value says in words what to fix, never a code.
       question, a country, skill or company box where the command needs `--for`; what to fix for
       each refused answer. Nothing is filled in for Paul (tests).
 - [x] Listed on Settings. Today's checklist and `pnpm beta:check` send the two form questions to
-      the page, so the runbook's setup step needs no terminal any more.
+      the page, so every profile step of the runbook's setup is in the app (`pnpm beta:check`
+      itself, which also covers optional settings in `.env.app`, still runs in a terminal).
 
 ## Failure modes
 - API down: the page says Northstar isn't answering and shows no form.

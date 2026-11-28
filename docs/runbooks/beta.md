@@ -92,8 +92,11 @@ Then:
    to hear about under **Companies to watch**, and whether you can work in the country and need a
    visa sponsor under **Answers for application forms**. For a company, paste the link to its job
    list on Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday (for example
-   `https://boards.greenhouse.io/<company>`). `pnpm start` says when something is still to set
-   up.
+   `https://boards.greenhouse.io/<company>`).
+
+   `pnpm start` says when something is still to set up. To see what, open a second Ubuntu
+   terminal, `cd ~/projects/northstar` (leave `pnpm start` running in the first one) and run
+   `pnpm beta:check`: each line says where to fix it.
 
 ## Every day
 

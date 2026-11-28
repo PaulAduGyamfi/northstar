@@ -285,8 +285,6 @@ try {
     read: async () => readContact(db, await candidateId()),
     save: async (details) => setContact(db, { candidateId: await candidateId(), contact: details }),
   });
-  // "Companies to watch" on Settings (NS-298 slice 3): `jobs watch add|list|remove|retry`'s own
-  // write path; the link is checked by `detectBoard` in the endpoint.
   // "Answers for application forms" on Settings (NS-298 slice 4): `profile settings set`'s own
   // checks in the endpoint, then its write path.
   const answers = answerEndpoints({
@@ -294,6 +292,8 @@ try {
     save: async (field, value, qualifier) =>
       setProfileSetting(db, { candidateId: await candidateId(), field, value, qualifier }),
   });
+  // "Companies to watch" on Settings (NS-298 slice 3): `jobs watch add|list|remove|retry`'s own
+  // write path; the link is checked by `detectBoard` in the endpoint.
   const watches = watchEndpoints({
     list: async () => listWatches(db, await candidateId()),
     add: async (watch) =>

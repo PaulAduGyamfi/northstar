@@ -22,9 +22,17 @@ export const FIELDS = [
 ] as const;
 export type AnswerField = (typeof FIELDS)[number];
 
-const Answer = z.object({ field: z.enum(FIELDS), qualifier: z.string(), value: z.string() });
-export type StoredAnswer = z.infer<typeof Answer>;
-export const AnswersBody = z.object({ answers: z.array(Answer) });
+export type StoredAnswer = { field: AnswerField; qualifier: string; value: string };
+const isField = (f: string): f is AnswerField => (FIELDS as readonly string[]).includes(f);
+// A field this page doesn't know yet (one added to the API first) is left out, never a reason to
+// show nothing.
+export const AnswersBody = z
+  .object({
+    answers: z.array(z.object({ field: z.string(), qualifier: z.string(), value: z.string() })),
+  })
+  .transform((b) => ({
+    answers: b.answers.flatMap((a) => (isField(a.field) ? [{ ...a, field: a.field }] : [])),
+  }));
 
 // How an answer is typed: a choice of two or three, or a box of one kind.
 export type InputKind = "yes_no" | "arrangement" | "years" | "date" | "link" | "text";
@@ -131,7 +139,7 @@ const FIX: Record<string, string> = {
   not_arrangement: "Choose Remote, Hybrid or In the office.",
   not_https_url: "Paste a link that starts with https://.",
   bad_text: "Type one line of up to 200 characters.",
-  bad_length: "Type one line of up to 200 characters.",
+  bad_length: "Keep it to one line of up to 200 characters, or a link of up to 300.",
   qualifier_required: "Fill in the box above the answer, up to 100 characters.",
 };
 

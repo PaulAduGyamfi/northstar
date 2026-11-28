@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AnswersBody,
   answerSaveWords,
   answersFor,
   FIELDS,
@@ -39,6 +40,18 @@ describe("valueWords (NS-298)", () => {
       valueWords("years", "7"),
       valueWords("text", "Berlin"),
     ]).toEqual(["Yes", "In the office", "1 year", "7 years", "Berlin"]);
+  });
+});
+
+describe("AnswersBody (NS-298)", () => {
+  it("leaves out a field the page doesn't know yet, keeping the rest", () => {
+    const body = AnswersBody.parse({
+      answers: [
+        { field: "a_field_added_later", qualifier: "", value: "x" },
+        { field: "needs_sponsorship", qualifier: "", value: "no" },
+      ],
+    });
+    expect(body.answers).toEqual([{ field: "needs_sponsorship", qualifier: "", value: "no" }]);
   });
 });
 
