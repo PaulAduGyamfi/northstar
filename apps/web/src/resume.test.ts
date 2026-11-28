@@ -4,6 +4,7 @@ import {
   fileProblem,
   MAX_RESUME_BYTES,
   READING,
+  RESUME_TIMED_OUT,
   type ResumeResult,
   resumeResultWords,
   SIGNED_OUT,
@@ -70,6 +71,18 @@ describe("resumeResultWords", () => {
     );
   });
 
+  it("says to add the same file again after a timeout, since that is safe", () => {
+    expect(RESUME_TIMED_OUT).toBe(
+      "No answer in time. Wait a minute, then add the same file again: if it was already added, Northstar will say so.",
+    );
+  });
+
+  it("words an input the server's size limit refused as the size fix", () => {
+    expect(resumeResultWords(400, null, "invalid_input")).toBe(
+      "That file is bigger than 5 MB. Try saving it as a PDF without pictures.",
+    );
+  });
+
   it("words each refusal as a fix, never a code", () => {
     expect([
       resumeResultWords(400, null, "file_type"),
@@ -133,6 +146,7 @@ describe("the page's words", () => {
   it("uses none of the words a non-technical person would have to ask about", () => {
     const texts = [
       READING,
+      RESUME_TIMED_OUT,
       UNREACHABLE,
       SIGNED_OUT,
       ok({ outcome: "added", jobs: 2, lines: 9 }),

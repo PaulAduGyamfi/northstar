@@ -57,7 +57,11 @@ Northstar read from it.
   a clean extraction).
 - Switch off, breaker open, spend cap reached: `paused`, nothing called.
 - A garbage or hostile file: refused by type and size first; a parser failure is `unreadable`.
-  DOCX is a zip: the 5 MiB cap bounds the input, as the CLI's 10 MB cap does today.
+  A DOCX is a zip, and 5 MiB compressed can expand to gigabytes: `zipWithinLimit`
+  (`packages/profile`, `zip-limit.ts`) inflates each entry with zlib's hard output cap (20 MiB in
+  all, at most 1,000 entries) before mammoth sees it. pdf.js runs on the API's event loop with no
+  time limit, so a PDF over `MAX_PDF_PAGES` (20) is refused before its pages are read. Both apply
+  to the CLI too.
 
 ## Observability
 `profile.import`'s existing span (outcome and counts), the `api.request` span, and the import's

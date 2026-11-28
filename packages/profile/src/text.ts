@@ -3,8 +3,11 @@ import { basename, extname } from "node:path";
 import mammoth from "mammoth";
 import { extractText, getDocumentProxy } from "unpdf";
 import { type PositionedText, pageText } from "./pdf-layout.js";
+import { zipWithinLimit } from "./zip-limit.js";
 
 const MAX_BYTES = 10 * 1024 * 1024;
+// The most pages read from a PDF.
+export const MAX_PDF_PAGES = 20;
 
 export const RESUME_EXTENSIONS = [".txt", ".md", ".docx", ".pdf"] as const;
 
@@ -41,6 +44,8 @@ export async function resumeBytesToText(fileName: string, bytes: Uint8Array): Pr
     // hash match what the CLI read before (an unchanged resume stays unchanged).
     text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
   } else if (ext === ".docx") {
+    // A zip bomb stops here, before mammoth inflates anything (zip-limit.ts).
+    if (!zipWithinLimit(bytes)) throw new Error(`${name}: could not read the DOCX`);
     try {
       // mammoth reads a Node Buffer; a view over the same bytes, no copy.
       const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -72,6 +77,9 @@ export async function pdfToText(bytes: Uint8Array): Promise<string> {
   // A copy: pdf.js detaches the buffer it is given, which would leave the caller's bytes empty
   // (the rendered resume NS-146 stores after scoring it).
   const pdf = await getDocumentProxy(bytes.slice());
+  // pdf.js runs on the caller's one event loop with no time limit: a crafted file with thousands
+  // of pages would hold the API (NS-299). No resume is anywhere near this long.
+  if (pdf.numPages > MAX_PDF_PAGES) throw new Error(`PDF has more than ${MAX_PDF_PAGES} pages`);
   const { text: pages } = await extractText(pdf, { mergePages: false });
   // A two-column page reads one column at a time (NS-134); any other page keeps extractText's
   // reading byte for byte, so imports of single-column PDFs don't change. That reads each page

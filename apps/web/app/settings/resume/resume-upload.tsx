@@ -1,12 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
+import { apiFetch, isTimeout } from "../../../src/client-fetch";
 import {
   dataUrlBase64,
   fileProblem,
   READING,
   RESUME_ACCEPT,
+  RESUME_TIMED_OUT,
   RESUME_TIMEOUT_MS,
   ResumeResult,
   resumeResultWords,
@@ -57,8 +58,7 @@ export function ResumeUpload() {
       );
       if (input.current) input.current.value = "";
     } catch (error) {
-      // Sending the same file again is safe: an unchanged resume stores nothing.
-      setMessage(isTimeout(error) ? TIMED_OUT_MESSAGE : UNREACHABLE);
+      setMessage(isTimeout(error) ? RESUME_TIMED_OUT : UNREACHABLE);
     } finally {
       setBusy(false);
     }

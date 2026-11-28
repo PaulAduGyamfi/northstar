@@ -29,6 +29,10 @@ const UNREADABLE = "Northstar couldn't read that file. Try saving it as a PDF.";
 const PAUSED = "Northstar is paused; try again later.";
 const UNAVAILABLE = "Northstar couldn't finish reading it right now. Try again in a few minutes.";
 const UNREACHABLE = "Couldn't reach Northstar. Nothing was added.";
+// A timeout: the import may still have finished. Sending the same file again is safe: an unchanged
+// resume stores nothing and calls no model, and the answer says it was already added.
+export const RESUME_TIMED_OUT =
+  "No answer in time. Wait a minute, then add the same file again: if it was already added, Northstar will say so.";
 export const SIGNED_OUT = "You've been signed out. Sign in again, then add your resume.";
 
 // What's wrong with the chosen file before it is sent, or null when it can go.
@@ -64,7 +68,7 @@ export function resumeResultWords(
   if (status === 401) return SIGNED_OUT;
   if (status === 413) return SIZE_FIX;
   if (status === 400) {
-    if (error === "too_large") return SIZE_FIX;
+    if (error === "too_large" || error === "invalid_input") return SIZE_FIX;
     if (error === "empty") return UNREADABLE;
     return TYPE_FIX;
   }

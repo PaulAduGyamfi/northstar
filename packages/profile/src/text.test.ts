@@ -2,8 +2,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { fileToText, resumeBytesToText } from "./text.js";
+import { fileToText, MAX_PDF_PAGES, pdfToText, resumeBytesToText } from "./text.js";
 import { normalize } from "./validate.js";
 
 const fixture = (name: string) =>
@@ -140,6 +141,29 @@ describe("resumeBytesToText", () => {
   it("refuses bytes with no text", async () => {
     await expect(resumeBytesToText("empty.txt", new TextEncoder().encode("  \n"))).rejects.toThrow(
       "empty.txt: no text found",
+    );
+  });
+});
+
+describe("pdfToText's page limit", () => {
+  // A synthetic PDF with one word on each page.
+  async function pdfWithPages(count: number): Promise<Uint8Array> {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (let i = 0; i < count; i++) {
+      doc.addPage([300, 300]).drawText(`Page${i + 1}`, { x: 20, y: 250, size: 12, font });
+    }
+    return doc.save();
+  }
+
+  it("reads a PDF of up to MAX_PDF_PAGES pages", async () => {
+    const text = await pdfToText(await pdfWithPages(MAX_PDF_PAGES));
+    expect(text).toContain(`Page${MAX_PDF_PAGES}`);
+  });
+
+  it("refuses a longer PDF before reading its pages, so a crafted file can't hold the caller", async () => {
+    await expect(pdfToText(await pdfWithPages(MAX_PDF_PAGES + 1))).rejects.toThrow(
+      "PDF has more than 20 pages",
     );
   });
 });
