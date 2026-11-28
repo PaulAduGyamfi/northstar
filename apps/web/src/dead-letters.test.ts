@@ -207,6 +207,7 @@ describe("nextStep", () => {
       why("voice"),
       why("follow_ups"),
       why("answer_refused"),
+      why("file_failed"),
       nextStep("pipeline.answer_draft", "skip"),
     ]).toEqual([
       "Drafting an answer to an application question",
@@ -215,6 +216,7 @@ describe("nextStep", () => {
       "Stopped after 1 attempt: the draft used a phrase you keep deleting",
       "Stopped after 1 attempt: the draft needed more from you first",
       "Stopped after 1 attempt: your approval queue refused the answer",
+      "Stopped after 1 attempt: the drafted answer couldn't be stored",
       "Later runs leave this question for you to answer.",
     ]);
   });

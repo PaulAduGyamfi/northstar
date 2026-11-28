@@ -51,8 +51,10 @@ new runs only: runs already started finish, and `auto_apply` is the immediate st
 it on.
 Since NS-281 slice 3c-2 the `preparePackage` activity banks Paul's approved answer drafts before it
 builds a package, and while `WORKER_ANSWER_DRAFTS=on` (default off; never default it on) drafts
-answers for the questions a stopped package left (`src/activities/answers.ts`,
-`answerDraftPorts` in `wiring.ts`): at most `MAX_ANSWER_DRAFT_CALLS_PER_DAY` a UTC day, through the
+answers for the questions a stopped package left, in its own `draftAnswers` activity (one attempt,
+20 minutes, behind `patched("ns-281-answer-drafts")`; a failure is the run's letter, never a failed
+run; `src/activities/answers.ts`, `answerDraftPorts` in `wiring.ts`): about
+`MAX_ANSWER_DRAFT_CALLS_PER_DAY` a UTC day (concurrent runs may go a few over), through the
 gateway behind `agent:answer-draft`, the breaker and the spend cap, each draft filed with the Gate
 for Paul (never auto-approved). A question it gave up on is a `pipeline.answer_draft` letter, passed
 over until Paul retries it. Labels and drafts stay in the activity: never in a workflow input,

@@ -241,6 +241,45 @@ export async function preparePackage(
   };
 }
 
+// The questions an answer drafter may draft for, for one queued application whose package stops
+// for Paul (NS-281 slice 3c-2): read-only, the same inputs and assembly as preparePackage, with no
+// tag assigned, event recorded or status moved. Empty when the package would build, or can't be
+// built for another reason (no form, contact, resume file or source). Labels stay in this process.
+export async function draftableForApplication(
+  db: Db,
+  input: { candidateId: CandidateId; applicationId: string },
+): Promise<DraftableQuestion[]> {
+  const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
+  if (inputs?.application.status !== "queued") return [];
+  const source = inputs.sources.find((s) => s.ats === "greenhouse" && Boolean(s.postingId));
+  const form = inputs.form?.ats === "greenhouse" ? inputs.form : null;
+  const contact = inputs.contact;
+  const pdf = inputs.resume?.pdfSha256 ?? null;
+  if (!source?.postingId || !form || !contact || !pdf) return [];
+  const fields = formQuestions(form.questions);
+  const assembly: AssemblyInput = {
+    packageId: PLACEHOLDER_ID,
+    applicationId: inputs.application.id,
+    ats: "greenhouse",
+    postingId: source.postingId,
+    applyUrl: source.url,
+    company: inputs.companyName,
+    // The questions don't depend on the address, so the stored one stands in for the tagged one.
+    contact,
+    resume: { fileName: resumeFileName(contact), sha256: pdf },
+    coverLetter: null,
+    coverLetterRequired: fields.coverLetterRequired,
+    questions: fields.questions,
+    settings: inputs.settings,
+    bank: bankByCanonical(inputs),
+    fit: inputs.fit,
+    formSeenBefore: inputs.formSeenBefore,
+  };
+  const assembled = assemblePackage(assembly);
+  if (assembled.ok || assembled.error.kind !== "NeedsHuman") return [];
+  return draftableQuestions(assembly, assembled.error.unanswered);
+}
+
 // Paul's contact details with the application's own tag on his address.
 async function withTag(
   db: Db,

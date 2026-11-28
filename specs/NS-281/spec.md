@@ -93,8 +93,12 @@ Slice 3c-2:
       another value is refused by name.
 - [ ] The package step banks approved drafts before building, and drafts only what a stopped
       package left (activity fakes).
-- [ ] At most 10 answer-draft model calls a UTC day across runs (`countRouteCallsToday`); a question
-      drafting gave up on is a `pipeline.answer_draft` letter, passed over until Paul retries it.
+- [ ] About 10 answer-draft model calls a UTC day across runs (`countRouteCallsToday`; concurrent
+      runs may go a few over); a question drafting gave up on (including a store that threw) is a
+      `pipeline.answer_draft` letter, passed over until Paul retries it; a request already open
+      counts as drafted.
+- [ ] Drafting is its own activity after a stopped package (one attempt, 20 minutes, `patched`),
+      reading its questions from storage; its failure is the run's letter, never a failed run.
 - [ ] On PGlite: a draft is filed for Paul, banked once he approves it, and never drafted again.
 
 Slice 3c-1:
@@ -183,8 +187,9 @@ Sending mail. A stored refresh token or a scheduled run (#400). A worker caller.
    `DEAD_LETTER_KINDS` (shape-only CHECK: no migration) and its words in the web app.
 3. `WORKER_ANSWER_DRAFTS` in `loadWorkerConfig` and `.env.example`.
 4. `runAnswerDrafts` (`apps/worker/src/activities/answers.ts`): the daily cap and the letters.
-5. The `preparePackage` activity: `bankAnswers` first, `draftAnswers` on a stop; `answerDraftPorts`
-   in `wiring.ts` (the gateway with the stored guard and spend cap).
+5. The `preparePackage` activity banks first; a separate `draftAnswers` activity after a stop
+   (`draftableForApplication`, one attempt, 20 minutes, `patched`); `answerDraftPorts` in
+   `wiring.ts` (one gateway per candidate with the stored guard and spend cap).
 6. AGENTS.md, `.claude/rules/worker.md`, README.
 
 ## Decisions made without Paul

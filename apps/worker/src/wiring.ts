@@ -41,10 +41,12 @@ import {
   createAnthropicClient,
   createLlmGateway,
   type LlmGateway,
+  type MessagesClient,
 } from "@northstar/llm";
 import {
   type AnswerDrafterPorts,
   bankApprovedDrafts,
+  draftableForApplication,
   preparePackage,
   queueReadyJobs,
 } from "@northstar/pipeline";
@@ -222,15 +224,16 @@ export function pipelinePorts(
     readForm: (t) => readGreenhouseFormResult(deps, t),
     saveForm: (candidateId, jobId, questions) =>
       saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions, actor: "system" }),
-    prepare: (candidateId, applicationId, onDraftable) =>
-      preparePackage(db, { candidateId, applicationId }, onDraftable),
+    prepare: (candidateId, applicationId) => preparePackage(db, { candidateId, applicationId }),
     bankAnswers: (candidateId) =>
       bankApprovedDrafts({
         approved: () => readApprovedAnswerDrafts(db, candidateId),
         bank: (draft) => bankApprovedAnswer(db, { candidateId, ...draft }),
       }),
-    draftAnswers: async (candidateId, applicationId, questions) => {
+    draftAnswers: async (candidateId, applicationId) => {
       if (step === null) return;
+      const questions = await draftableForApplication(db, { candidateId, applicationId });
+      if (questions.length === 0) return;
       await runAnswerDrafts(step, { candidateId, applicationId, questions });
     },
     start: (input) => startSubmission(temporal(), input),
@@ -252,12 +255,24 @@ export function pipelinePorts(
 export function answerDraftPorts(
   db: Db,
   answers: Extract<WorkerConfig["answerDrafts"], { on: true }>,
-  // The model call, replaced by a test's fake so no test calls the Claude API.
-  draftWith: (gateway: LlmGateway) => AnswerDrafterPorts["draft"] = (gateway) => (request) =>
-    draftAnswer({ gateway, enabled: true }, request),
+  // Test seams: a fake Anthropic client, or a fake model call, so no test calls the Claude API.
+  seams: {
+    client?: MessagesClient;
+    draftWith?: (gateway: LlmGateway) => AnswerDrafterPorts["draft"];
+  } = {},
 ): AnswerDraftStepPorts {
-  const client = createAnthropicClient(answers.llm);
+  const client = seams.client ?? createAnthropicClient(answers.llm);
+  const draftWith =
+    seams.draftWith ??
+    ((gateway: LlmGateway): AnswerDrafterPorts["draft"] =>
+      (request) =>
+        draftAnswer({ gateway, enabled: true }, request));
+  // One gateway per candidate for the worker's life: spend a reply couldn't record waits in the
+  // gateway's own queue for the next call, so it is never lost with a short-lived gateway.
+  const gateways = new Map<CandidateId, LlmGateway>();
   const gatewayFor = (candidateId: CandidateId): LlmGateway => {
+    const known = gateways.get(candidateId);
+    if (known) return known;
     const guard: CallGuard = {
       isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
       acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
@@ -265,12 +280,14 @@ export function answerDraftPorts(
         await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
       },
     };
-    return createLlmGateway({
+    const gateway = createLlmGateway({
       client,
       now: () => performance.now(),
       guard,
       budget: { caps: answers.budget, meter: dbSpendMeter(db, () => candidateId) },
     });
+    gateways.set(candidateId, gateway);
+    return gateway;
   };
   return {
     callsToday: (candidateId) =>

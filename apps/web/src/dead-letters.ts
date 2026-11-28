@@ -187,7 +187,7 @@ const KINDS: Record<string, KindWords> = {
       retry: "The application's next pipeline run, the next day, drafts this answer again.",
       skip: "Later runs leave this question for you to answer.",
       hand_off:
-        "Later runs leave this question for you. The application waits on the Pipeline; answer the question on the job's own form yourself.",
+        "Later runs leave this question for you. The application waits on the Pipeline; apply on the job's own page yourself, answering it there.",
     },
   },
   // NS-238 item 1: a recorded email `funnel inbox` couldn't read or sort.
@@ -247,6 +247,8 @@ const REASONS: Record<string, string> = {
   voice: "the draft used a phrase you keep deleting",
   follow_ups: "the draft needed more from you first",
   answer_refused: "your approval queue refused the answer",
+  file_failed: "the drafted answer couldn't be stored",
+  answer_draft_failed: "drafting answers failed or ran out of time",
 };
 
 // Own keys only: a code such as "constructor" must not find Object's built-ins.

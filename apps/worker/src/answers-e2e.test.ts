@@ -4,11 +4,14 @@ import {
   listPendingApprovals,
   readAnswerDraft,
   readBankAnswer,
+  readDeadLetterKeys,
+  setKillSwitch,
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
+import type { MessagesClient } from "@northstar/llm";
 import type { DraftableQuestion } from "@northstar/pipeline";
-import type { DraftRequest, DraftResult } from "@northstar/profile";
+import { type DraftRequest, type DraftResult, draftAnswer } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runAnswerDrafts } from "./activities/answers.js";
 import { answerDraftPorts, pipelinePorts } from "./wiring.js";
@@ -63,7 +66,7 @@ const config = {
 describe("the answer-draft loop", () => {
   it("files a draft for Paul, banks it once he approves it, and never drafts it again", async () => {
     const asked: DraftRequest[] = [];
-    const step = answerDraftPorts(db, config, fakeDraft(asked));
+    const step = answerDraftPorts(db, config, { draftWith: fakeDraft(asked) });
     const first = await runAnswerDrafts(step, { candidateId, applicationId, questions: [WHY] });
     const pending = await listPendingApprovals(db, candidateId);
     const requestId = pending[0]?.requestId ?? "";
@@ -89,5 +92,41 @@ describe("the answer-draft loop", () => {
       again.kind === "drafted" && again.report.alreadyDrafted,
       asked.length,
     ]).toEqual([1, ["answer"], ANSWER, { banked: 1, refused: {}, failed: 0 }, ANSWER, 1, 1]);
+  });
+});
+
+describe("the answer-draft step's real gateway", () => {
+  it("makes no model call, files nothing and records no letter while agent:answer-draft is off", async () => {
+    const switched = await setKillSwitch(db, {
+      candidateId,
+      subsystem: "agent:answer-draft",
+      enabled: false,
+      actor: "user",
+      reason: "Paused while testing",
+    });
+    if (!switched.ok) throw new Error(switched.error.kind);
+    let calls = 0;
+    const client: MessagesClient = {
+      create: async () => {
+        calls++;
+        throw new Error("the client must not be called");
+      },
+    };
+    // The real draftAnswer and gateway, given one evidence item so it would otherwise call.
+    const step = answerDraftPorts(db, config, {
+      client,
+      draftWith: (gateway) => (request) =>
+        draftAnswer(
+          { gateway, enabled: true },
+          { ...request, items: [{ id: "s1", kind: "story", text: "Why I want to work here." }] },
+        ),
+    });
+    const result = await runAnswerDrafts(step, { candidateId, applicationId, questions: [WHY] });
+    expect([
+      result.kind === "drafted" && result.report.stoppedBy,
+      calls,
+      (await listPendingApprovals(db, candidateId)).length,
+      await readDeadLetterKeys(db, candidateId, "pipeline.answer_draft"),
+    ]).toEqual(["held_back", 0, 0, []]);
   });
 });

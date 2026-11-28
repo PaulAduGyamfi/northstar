@@ -2,6 +2,7 @@ import {
   ActivityFailure,
   ApplicationFailure,
   isCancellation,
+  patched,
   proxyActivities,
   type RetryPolicy,
   workflowInfo,
@@ -56,6 +57,15 @@ const { preparePackage } = proxyActivities<PipelineActivities>({
   retry: retry("prepare", "10 seconds", "2 minutes"),
 });
 
+// NS-281 slice 3c-2: up to 3 answer-draft model calls (each up to 120 s, retried twice by the
+// client) and their filings. One attempt only: a retry overlapping a timed-out attempt would pay for
+// the same calls twice and file against a request already open.
+const { draftAnswers } = proxyActivities<PipelineActivities>({
+  taskQueue: PIPELINE_QUEUE,
+  startToCloseTimeout: "20 minutes",
+  retry: { maximumAttempts: 1, nonRetryableErrorTypes },
+});
+
 // One call to Temporal through the worker's own client.
 const { startSubmission } = proxyActivities<PipelineActivities>({
   taskQueue: PIPELINE_QUEUE,
@@ -85,6 +95,8 @@ export async function jobPipelineWorkflow(input: PipelineInput): Promise<Pipelin
     tailor: () => tailorResume(args),
     form: () => readJobForm(args),
     prepare: () => preparePackage(args),
+    // Runs started before the step existed replay without it.
+    ...(patched("ns-281-answer-drafts") ? { draft: () => draftAnswers(args) } : {}),
     start: (packageSha256) => startSubmission({ ...args, packageSha256 }),
     letter: (reasonCode, attempts) =>
       recordPipelineEnding({ ...args, runId: workflowInfo().runId, reasonCode, attempts }),

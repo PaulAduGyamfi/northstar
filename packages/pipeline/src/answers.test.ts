@@ -295,6 +295,43 @@ describe("draftMissingAnswers' outcomes and budget", () => {
   });
 });
 
+describe("draftMissingAnswers when another run filed first", () => {
+  it("counts a question whose request is already open as drafted, with no letter", async () => {
+    const f = fakes({
+      file: async () => ({ ok: false, error: { kind: "SubjectAlreadyRequested" } as never }),
+    });
+    const report = await draftMissingAnswers(f.ports, {
+      applicationId: APP,
+      questions: [question("why-this-company")],
+    });
+    expect([report.alreadyDrafted, report.refused, report.gaveUp]).toEqual([1, {}, []]);
+  });
+});
+
+describe("draftMissingAnswers when storing a draft fails", () => {
+  it("names the question as file_failed and goes on, never throwing", async () => {
+    let n = 0;
+    const f = fakes({
+      file: async () => {
+        n++;
+        if (n === 1) throw new Error("connection lost");
+        return {
+          ok: true,
+          value: { requestId: "r", decision: null, replayed: false, stored: true } as never,
+        };
+      },
+    });
+    const report = await draftMissingAnswers(f.ports, {
+      applicationId: APP,
+      questions: [question("why-this-company"), question("why-this-role")],
+    });
+    expect([report.gaveUp, report.filed]).toEqual([
+      [{ answerId: answerIdFor(APP, "why-this-company"), reason: "file_failed" }],
+      1,
+    ]);
+  });
+});
+
 describe("answerIdFor", () => {
   it("gives the same uuid for the same application and question, and another for another", () => {
     const a = answerIdFor(APP, "why-this-company");

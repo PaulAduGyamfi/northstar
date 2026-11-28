@@ -23,6 +23,8 @@ describe("workerActivities", () => {
     const pools = workerActivities(db, loadWorkerConfig({}), launch);
     expect([Object.keys(pools.pipeline).sort(), pools.applyBrowser]).toEqual([
       [
+        // NS-281 slice 3c-2: the answer-draft step, registered always (it does nothing while off).
+        "draftAnswers",
         "notifyHandoffs",
         "preparePackage",
         "readJobForm",

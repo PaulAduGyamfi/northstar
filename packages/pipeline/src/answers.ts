@@ -50,7 +50,7 @@ export type DraftReport = {
   // Drafts the Gate refused to file, by its error kind.
   refused: Record<string, number>;
   // Each question drafting gave up on, by its answer id (`answerIdFor`) and a reason code (a
-  // needs-human reason, `follow_ups`, or `answer_refused`): codes and ids only, for the caller's dead
+  // needs-human reason, `follow_ups`, `answer_refused` or `file_failed`): codes and ids only, for the caller's dead
   // letters, so a question Paul has to answer isn't drafted again every run.
   gaveUp: { answerId: string; reason: string }[];
   // A call was held back (switch, breaker, spend cap) or failed: the rest wait for a later run.
@@ -154,18 +154,33 @@ export async function draftMissingAnswers(
     const kinds = new Map(evidence.items.map((i) => [i.id, i.kind]));
     const cited = new Set(result.draft.sentences.flatMap((s) => s.cites.map((c) => c.id)));
     const ofKind = (k: "story" | "atom") => [...cited].filter((id) => kinds.get(id) === k).sort();
-    const filed = await ports.file({
-      answerId,
-      applicationId: input.applicationId,
-      fieldName: q.fieldName,
-      canonicalId: q.canonicalId,
-      kind,
-      shortText: answerText(result.draft),
-      longText: null,
-      confidence: q.confidence,
-      storyIds: ofKind("story"),
-      atomIds: ofKind("atom"),
-    });
+    let filed: Awaited<ReturnType<AnswerDrafterPorts["file"]>>;
+    try {
+      filed = await ports.file({
+        answerId,
+        applicationId: input.applicationId,
+        fieldName: q.fieldName,
+        canonicalId: q.canonicalId,
+        kind,
+        shortText: answerText(result.draft),
+        longText: null,
+        confidence: q.confidence,
+        storyIds: ofKind("story"),
+        atomIds: ofKind("atom"),
+      });
+    } catch {
+      // The model call is paid for: a letter passes this question over, so a failing store never
+      // costs another call every run. The error itself may quote the draft: never kept.
+      report.gaveUp.push({ answerId, reason: "file_failed" });
+      continue;
+    }
+    // Another run filed this question's request first (its subject is already open): it waits in
+    // Paul's Queue, so nothing is lost and nothing needs a letter.
+    if (!filed.ok && filed.error.kind === "SubjectAlreadyRequested") {
+      taken.add(q.canonicalId);
+      report.alreadyDrafted += 1;
+      continue;
+    }
     if (!filed.ok) {
       count(report.refused, filed.error.kind);
       report.gaveUp.push({ answerId, reason: "answer_refused" });

@@ -84,7 +84,7 @@ an approval policy you set). A job that needs something from you (a missing sett
 file) says so on its timeline instead, and is tried again the next day. With
 `WORKER_ANSWER_DRAFTS=on` too (off by default; NS-281), a required question with no answer of yours
 in the bank gets a drafted answer from your approved stories and resume lines, sent to your Queue
-(at most 10 a day); once you approve it, it is banked and the next package uses it. Off, nothing new is queued
+(about 10 a day); once you approve it, it is banked and the next package uses it. Off, nothing new is queued
 or started; runs already started finish (stop them in Temporal's UI if you need to), and the
 `auto_apply` switch on the Health page stops any submission at once. No mail is polled
 automatically. Its browser pool
