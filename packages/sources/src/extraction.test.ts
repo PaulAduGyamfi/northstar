@@ -49,6 +49,8 @@ const WELL_FORMED = [
   '<table><tr><td>Salary</td><td>$150k&ndash;$180k</td></tr></table><br class="x">Next',
   "Plain text with no tags & a lone ampersand, 3 < 5 and 7 > 2.",
   '<ol><li class="a">First</li><li>Second &#8212; &#x2019;</li></ol>',
+  "a < b <script>secret()</script> c",
+  "<p>Team < 10<br>Remote</p>",
 ];
 
 describe("htmlToText", () => {
@@ -96,5 +98,12 @@ describe("htmlToText", () => {
     const started = performance.now();
     htmlToText(html);
     expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it("ends an empty comment at once, keeping the text after it", () => {
+    expect([htmlToText("<!-->Visible<p>x</p>"), htmlToText("<!--->Shown")]).toEqual([
+      "Visible x",
+      "Shown",
+    ]);
   });
 });

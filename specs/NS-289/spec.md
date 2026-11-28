@@ -12,8 +12,14 @@ super-linear on hostile input. It rescanned the rest of the page for every unclo
 unclosed `<li` (`<li[^>]*>`). A 2 MB page could stall the run that read it for minutes.
 
 ## Behavior
-- `htmlToText` strips tags in one forward pass (`stripTags`). Each search starts at or after the
-  current position, and a search that found nothing is remembered.
+- `htmlToText` strips tags in the earlier chain's order, each step one forward pass:
+  1. drop comments and script, style and noscript elements;
+  2. turn `<br>` and closing block tags into line breaks (patterns that can't backtrack);
+  3. turn `<li…>` into `- `;
+  4. turn every other tag into a space.
+
+  Each search starts at or after the current position, and a search that found nothing is
+  remembered.
 - Output on well-formed pages is unchanged, except comments (below):
   - script, style and noscript elements are dropped with their content (a space in their
     place);
@@ -22,12 +28,11 @@ unclosed `<li` (`<li[^>]*>`). A 2 MB page could stall the run that read it for m
   - `<li…>` is `- `, and any other tag is a space;
   - an unclosed script, or a `<` with no `>` after it, stays text as before;
   - entities and whitespace are handled as before.
-- Where output differs from the old chain:
-  - A comment now goes whole, from `<!--` to its own `-->`, so a script commented out on a career
-    page never reaches the text, and neither does a commented-out paragraph.
-  - Malformed pages where two tags overlap (`<a <br>`) may read differently.
-  - So may a tag whose attribute value holds `<script` (`<a title="<script>">`).
-  - Neither of the last two puts a tag in the text.
+- Where output differs from the old chain: a comment now goes whole, from `<!--` to its own `-->`
+  (an empty `<!-->` or `<!--->` closes at once). So a script commented out on a career page never
+  reaches the text, and neither does a commented-out paragraph. With no `-->` ahead, it is read
+  as before. Everything else matches the old chain, including stray `<` in text (`3 < 5`,
+  `Team < 10<br>`) and a stray `<` before a script.
 
 ## Acceptance criteria
 - [ ] A parity test: the new `htmlToText` equals the earlier regex chain (kept in the test) on
