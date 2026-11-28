@@ -110,8 +110,29 @@ export function WatchList({ watches }: { watches: WatchRow[] }) {
     }
   }
 
-  if (watches.length === 0)
-    return <p className="muted">No companies yet. Paste a link above to add the first one.</p>;
+  // One message area that stays mounted, so "Stopped watching it." still shows after the last
+  // company is removed and the list empties.
+  return (
+    <>
+      {watches.length === 0 ? (
+        <p className="muted">No companies yet. Paste a link above to add the first one.</p>
+      ) : (
+        <WatchItems watches={watches} busy={busy} change={change} />
+      )}
+      <p role="status">{message}</p>
+    </>
+  );
+}
+
+function WatchItems({
+  watches,
+  busy,
+  change,
+}: {
+  watches: WatchRow[];
+  busy: boolean;
+  change: (w: WatchRow, action: "remove" | "retry") => Promise<void>;
+}) {
   return (
     <>
       <h2>Watching</h2>
@@ -154,7 +175,6 @@ export function WatchList({ watches }: { watches: WatchRow[] }) {
           );
         })}
       </ul>
-      <p role="status">{message}</p>
     </>
   );
 }

@@ -44,9 +44,12 @@ const SITE: Record<string, string> = {
 // The company's name as the link gives it, and where its jobs are listed.
 export function watchName(w: WatchRow): string {
   if (w.kind === "hn_hiring") return "Hacker News: Who is hiring? (each month)";
-  if (w.kind === "feed") return w.board;
+  // Feeds are added with the command only; their address is no name.
+  if (w.kind === "feed") return "A job feed you added";
+  // A Workday board is `<tenant>.wd<N>/<site>`: the tenant is the company's own name.
+  const name = w.kind === "workday" ? (w.board.split(".")[0] ?? w.board) : w.board;
   const site = SITE[w.kind];
-  return site ? `${w.board} on ${site}` : w.board;
+  return site ? `${name} on ${site}` : name;
 }
 
 const ago = (minutes: number): string => {
@@ -62,8 +65,14 @@ const jobs = (n: number) => (n === 1 ? "1 job found" : `${n} jobs found`);
 
 // One board's state in words: the status first (never color alone), then what it has done.
 export function watchLines(w: WatchRow): { status: string; detail: string } {
+  // The API's time is the last read that worked, so a board having trouble says so plainly: it
+  // was tried more recently than that.
   const read =
     w.lastReadMinutesAgo === null ? "Not checked yet" : `Last checked ${ago(w.lastReadMinutesAgo)}`;
+  const lastWorked =
+    w.lastReadMinutesAgo === null
+      ? "No check has worked yet"
+      : `Last check that worked: ${ago(w.lastReadMinutesAgo)}`;
   if (w.status === "quarantined")
     return {
       status: "Stopped",
@@ -72,7 +81,7 @@ export function watchLines(w: WatchRow): { status: string; detail: string } {
   if (w.status === "backing_off")
     return {
       status: "Having trouble",
-      detail: `The last tries didn't work; Northstar keeps trying, less often for now. ${read}. ${jobs(w.jobsFound)}.`,
+      detail: `The last tries didn't work; Northstar keeps trying, less often for now. ${lastWorked}. ${jobs(w.jobsFound)}.`,
     };
   return { status: "Checking", detail: `Checked ${EVERY[w.tier]}. ${read}. ${jobs(w.jobsFound)}.` };
 }

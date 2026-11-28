@@ -91,7 +91,12 @@ Then:
    details**, the jobs you want under **What jobs you want**, and the companies whose jobs you want
    to hear about under **Companies to watch**. For a company, paste the link to its job list on
    Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday (for example
-   `https://boards.greenhouse.io/<company>`). `pnpm beta:check` lists what is still to set up.
+   `https://boards.greenhouse.io/<company>`).
+
+   Two questions every application form asks (whether you can work in the country, and whether
+   you need a visa sponsor) still need a command for now. Open a second Ubuntu terminal,
+   `cd ~/projects/northstar`, and leave `pnpm start` running in the first one. There,
+   `pnpm beta:check` lists what is still to set up, with the command for each.
 
 ## Every day
 

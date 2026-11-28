@@ -64,7 +64,9 @@ its own feed line. A refused value says in words what to fix, never a code.
       its status in words ("Checking", "Having trouble", "Stopped"), when it was last checked and
       jobs found, Remove, and Try again once it stopped. A refused link says which sites work
       (tests).
-- [x] Listed on Settings; the runbook's setup step needs no terminal any more.
+- [x] Listed on Settings. Today's checklist and `pnpm beta:check` send contact details, jobs and
+      companies to their pages. The runbook still needs a terminal for the two form questions
+      until slice 4.
 
 ## Failure modes
 - API down: the page says Northstar isn't answering and shows no form.

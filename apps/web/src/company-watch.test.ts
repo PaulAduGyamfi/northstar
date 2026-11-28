@@ -25,9 +25,15 @@ describe("watchName (NS-298)", () => {
     );
   });
 
-  it("names a feed by its address", () => {
+  it("names a feed in words, not by its address", () => {
     expect(watchName({ ...ROW, kind: "feed", board: "https://example.com/jobs.xml" })).toBe(
-      "https://example.com/jobs.xml",
+      "A job feed you added",
+    );
+  });
+
+  it("names a Workday board by the company's own part of it", () => {
+    expect(watchName({ ...ROW, kind: "workday", board: "acme.wd5/External" })).toBe(
+      "acme on Workday",
     );
   });
 });
@@ -51,8 +57,12 @@ describe("watchLines (NS-298)", () => {
     expect(watchLines({ ...ROW, lastReadMinutesAgo: 60 * 24 * 3 }).detail).toContain("3 days ago");
   });
 
-  it("says a board having trouble is still being tried", () => {
-    expect(watchLines({ ...ROW, status: "backing_off" }).status).toBe("Having trouble");
+  it("says a board having trouble is still being tried, and when a check last worked", () => {
+    expect(watchLines({ ...ROW, status: "backing_off", lastReadMinutesAgo: 180 })).toEqual({
+      status: "Having trouble",
+      detail:
+        "The last tries didn't work; Northstar keeps trying, less often for now. Last check that worked: 3 hours ago. 12 jobs found.",
+    });
   });
 
   it("says a stopped board stopped, and that Try again checks it now", () => {
