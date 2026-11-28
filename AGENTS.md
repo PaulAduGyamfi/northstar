@@ -83,6 +83,13 @@ Exists now:
   has applied, through migration 0118's `northstar_applied_migrations()` (SECURITY DEFINER, a pinned
   search path, the count only, `EXECUTE` for `northstar_app` alone), against the committed journal;
   a database without the function is waiting for updates (`updatesWaiting`).
+  Since NS-297 also `readSetupFacts` (`setup-read.ts`, read-only): the first-run checklist's seven
+  yes-or-no answers (a resume import, contact details, both `REQUIRED_FACTUAL_FIELDS`
+  (`work_authorization`, `needs_sponsorship`), preferences naming a title, a watched board, a live
+  push subscription, and the `pipeline` pool's heartbeat within `WORKER_STALE_SECONDS`), never a
+  value, id or count. The API's `GET /setup` (session only, `apps/api/src/setup.ts`) serves them,
+  and `setupChecklist` / `runningLine` (`apps/web/src/setup.ts`) word what's left, each with one
+  next step (a page, or the command to type); no page shows it yet (#498).
   Since NS-188 also application origin (INB-007), stored in events: `createApplication`
   (`origin-write.ts`) writes the row and `application.created` with `startedBy` in one
   transaction; a move to `submitted` must carry `submittedVia` (`auto` or `approved` from the
