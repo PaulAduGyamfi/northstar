@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import { checkInBody, growMessage } from "../../src/grow";
+import { REACH_FAILED } from "../../src/plain-words";
 
 // GRW-005's 10-second check-in: a track, minutes and an optional percent. One idempotency key per
 // form, so a double submit stores one check-in; a new key only after one was saved.
@@ -49,9 +50,7 @@ export function CheckInForm({ tracks }: { tracks: { key: string; name: string }[
       form.reset();
       router.refresh();
     } catch (caught) {
-      setError(
-        isTimeout(caught) ? TIMED_OUT_MESSAGE : "Couldn't reach Northstar. Is the API running?",
-      );
+      setError(isTimeout(caught) ? TIMED_OUT_MESSAGE : REACH_FAILED);
     } finally {
       setBusy(false);
     }

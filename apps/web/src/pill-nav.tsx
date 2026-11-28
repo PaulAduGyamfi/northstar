@@ -7,7 +7,7 @@ type NavItem = { label: string; href: string; section: string };
 
 export const TABS: readonly NavItem[] = [
   { label: "Today", href: "/", section: "/" },
-  { label: "Queue", href: "/approvals", section: "/approvals" },
+  { label: "To approve", href: "/approvals", section: "/approvals" },
   { label: "Pipeline", href: "/pipeline", section: "/pipeline" },
   { label: "Grow", href: "/grow", section: "/grow" },
   { label: "Inbox", href: "/inbox", section: "/inbox" },
@@ -37,9 +37,9 @@ export function sectionOf(path: string): NavItem | null {
 
 // The HealthDot (tokens.md, RES-013): the overall status as a dot, with words for screen readers.
 const DOT_LABEL: Record<DotStatus, string> = {
-  healthy: "System health: all working",
-  degraded: "System health: something needs a look",
-  down: "System health: can't be read",
+  healthy: "Status: everything is working",
+  degraded: "Status: something needs a look",
+  down: "Status: can't be read",
 };
 
 export function PillNav({ current, health }: { current: string; health?: DotStatus | null }) {

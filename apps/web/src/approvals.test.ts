@@ -124,7 +124,7 @@ describe("summarizeOutcomes", () => {
         { requestId: "c", outcome: "already_decided" },
         { requestId: "d", outcome: "not_found" },
       ]),
-    ).toBe("Approved 2. 1 was already decided. 1 is no longer in the queue.");
+    ).toBe("Approved 2. 1 was already decided. 1 is no longer waiting for you.");
     expect(
       summarizeOutcomes([
         { requestId: "a", outcome: "rejected", decisionId: "d1", effectiveAt: "x" },
@@ -149,7 +149,7 @@ describe("reply drafts (NS-237)", () => {
       "Subject: Re: Your application",
       "Hi Jo, thank you.",
       "Question for you: Which week suits you?",
-      "It cites 2 of your stories or atoms.",
+      "It uses 2 of your stories or resume lines.",
     ]);
   });
 
@@ -159,7 +159,7 @@ describe("reply drafts (NS-237)", () => {
       "Check the address: the sender asked for replies on another domain than theirs.",
       "Subject: Re: Your application",
       "Hi Jo, thank you.",
-      "It cites none of your stories or atoms.",
+      "It uses none of your stories or resume lines.",
     ]);
   });
 

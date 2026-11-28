@@ -21,8 +21,8 @@ export function RunDetails({ position }: { position: string }) {
       const body = res.ok ? RunBody.safeParse(await res.json()) : null;
       if (body?.success) setRun(body.data);
       // Signed out or expired: say so rather than blaming the run.
-      else if (res.status === 401) setError("Sign in again to see the run.");
-      else setError("The run can't be read right now.");
+      else if (res.status === 401) setError("Sign in again to see the details.");
+      else setError("The details can't be read right now.");
     } catch (e) {
       setError(isTimeout(e) ? "No answer in time." : "Couldn't reach Northstar.");
     } finally {
@@ -52,7 +52,7 @@ export function RunDetails({ position }: { position: string }) {
     <span>
       {" "}
       <button type="button" onClick={() => void show()} disabled={busy}>
-        Show the run
+        Show details
       </button>
       {error ? <span role="status"> {error}</span> : null}
     </span>

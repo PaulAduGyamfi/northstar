@@ -37,7 +37,7 @@ export default async function MetricsPage() {
   const m = metrics.body;
   const breakdowns: [string, typeof m.responseBy.source][] = [
     ["By source", m.responseBy.source],
-    ["By fit band", m.responseBy.band],
+    ["By how well the job matched", m.responseBy.band],
     ["By time from posting to applying", m.responseBy.timeToApply],
   ];
   return (

@@ -12,6 +12,7 @@ import {
   nextStep,
   resolveMessage,
 } from "../../src/dead-letters";
+import { REACH_FAILED } from "../../src/plain-words";
 
 // Stuck work (NS-215, RES-007): each open dead letter with Retry, Skip and Hand off buttons. The
 // API records the resolution as Paul's; the page says what happens next, then reloads the list.
@@ -45,9 +46,7 @@ export function StuckWork({ items }: { items: DeadLetterItem[] }) {
       setMessage(nextStep(item.kind, action));
       router.refresh();
     } catch (caught) {
-      setError(
-        isTimeout(caught) ? TIMED_OUT_MESSAGE : "Couldn't reach Northstar. Is the API running?",
-      );
+      setError(isTimeout(caught) ? TIMED_OUT_MESSAGE : REACH_FAILED);
     } finally {
       setBusy(false);
     }

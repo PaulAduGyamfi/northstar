@@ -12,6 +12,7 @@ import {
   interviewRow,
   waitingFirst,
 } from "../../src/interviews";
+import { REACH_FAILED } from "../../src/plain-words";
 
 const CHOICES: readonly InterviewDecision[] = ["confirmed", "dismissed"];
 
@@ -47,9 +48,7 @@ export function Interviews({ items }: { items: InterviewItem[] }) {
       setMessage(decidedMessage(decision));
       router.refresh();
     } catch (caught) {
-      setError(
-        isTimeout(caught) ? TIMED_OUT_MESSAGE : "Couldn't reach Northstar. Is the API running?",
-      );
+      setError(isTimeout(caught) ? TIMED_OUT_MESSAGE : REACH_FAILED);
     } finally {
       setBusy(false);
     }

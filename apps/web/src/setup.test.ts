@@ -121,7 +121,9 @@ describe("setupChecklist", () => {
 describe("runningLine", () => {
   it("says whether Northstar is running and how to start it", () => {
     expect(runningLine({ running: true })).toBe("Northstar is running");
-    expect(runningLine({ running: false })).toBe("Northstar is paused: start it with pnpm start");
+    expect(runningLine({ running: false })).toBe(
+      "Northstar is paused. The last step below shows how to start it.",
+    );
   });
 });
 

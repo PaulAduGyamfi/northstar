@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Credentials, RequestJson } from "./passkey";
+import { REACH_FAILED } from "./plain-words";
 import { MASK_AFTER_MS, revealPassword, startMaskTimer, TIMED_OUT_REVEAL } from "./reveal";
 
 // Revealing a vault password on Settings → Accounts (NS-246 slice 1). A fake credentials container
@@ -96,7 +97,7 @@ describe("revealPassword", () => {
     ],
     [404, "No password is saved for this account."],
     [429, "Too many tries. Wait a minute, then try again."],
-    [503, "The vault is locked. Turn it on in Health, then try again."],
+    [503, "Saved passwords are paused. Resume them on the Status page, then try again."],
   ])(
     "says plainly what a %i from the reveal means, and shows no password",
     async (status, message) => {
@@ -227,7 +228,7 @@ describe("revealPassword", () => {
     const outcome = await revealPassword(TENANT, fakeCredentials().credentials, failing);
     expect(outcome).toEqual({
       ok: false,
-      message: "Couldn't reach Northstar. Is the API running?",
+      message: REACH_FAILED,
     });
   });
 });

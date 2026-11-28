@@ -47,10 +47,10 @@ describe("spendView", () => {
       ],
       paused: [
         "Paused: sorting job mail. Today's spend reached 80% of the daily cap. It starts again tomorrow (UTC), or sooner if you raise the cap.",
-        "Paused: drafting and other model work. Today's spend reached the daily cap. It starts again tomorrow (UTC), or sooner if you raise the cap.",
+        "Paused: drafting and other AI help. Today's spend reached the daily cap. It starts again tomorrow (UTC), or sooner if you raise the cap.",
         "Paused: reading new postings, matching jobs and verification emails. This month's spend reached 125% of the monthly cap. It starts again next month (UTC), or sooner if you raise the cap.",
       ],
-      summary: "Some model work is paused by the spend cap.",
+      summary: "Some AI help is paused because it reached your spending limit.",
     });
   });
 

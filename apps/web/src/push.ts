@@ -37,10 +37,14 @@ export const supported = (b: PushBrowser): boolean =>
   b.serviceWorker !== null && b.requestPermission !== null;
 
 // What Today says about notifications, from GET /push/key.
+// Notifications need keys only Paul can add; the setup guide (docs/runbooks/beta.md) says how.
+export const PUSH_NOT_SET_UP =
+  "Notifications aren't set up on this computer yet. The setup guide shows how to turn them on.";
+
 export function pushStatusLine(key: PushKey | null): string {
   if (key === null) return "Couldn't check notifications.";
   if (key.publicKey === null) {
-    return "Notifications aren't set up: add the PUSH_VAPID_* keys to .env.app and restart the API.";
+    return PUSH_NOT_SET_UP;
   }
   if (key.subscriptions === null) return "Couldn't count the browsers with notifications on.";
   if (key.subscriptions === 0) return "Notifications are off in every browser.";
@@ -61,8 +65,7 @@ export async function readPushKey(fetchFn: typeof fetch = fetch): Promise<PushKe
 }
 
 const ERRORS: Record<string, string> = {
-  push_not_set_up:
-    "Notifications aren't set up: add the PUSH_VAPID_* keys to .env.app and restart the API.",
+  push_not_set_up: PUSH_NOT_SET_UP,
   endpoint_not_allowed: "This browser's push service isn't one Northstar sends to.",
 };
 

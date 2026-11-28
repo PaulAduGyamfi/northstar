@@ -53,7 +53,7 @@ describe("threadRows", () => {
         received: "last one 2 h ago",
         linked: "Linked by its tagged address",
         unverified: "sender not verified",
-        kind: "Not classified yet",
+        kind: "Not sorted yet",
       },
       {
         key: "aa02",

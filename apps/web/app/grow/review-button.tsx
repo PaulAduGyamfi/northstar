@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import { growMessage } from "../../src/grow";
+import { REACH_FAILED } from "../../src/plain-words";
 
 // GRW-007: reviews last week once. The API stores it; the page then shows the stored review.
 export function ReviewButton() {
@@ -27,9 +28,7 @@ export function ReviewButton() {
       }
       router.refresh();
     } catch (caught) {
-      setError(
-        isTimeout(caught) ? TIMED_OUT_MESSAGE : "Couldn't reach Northstar. Is the API running?",
-      );
+      setError(isTimeout(caught) ? TIMED_OUT_MESSAGE : REACH_FAILED);
     } finally {
       setBusy(false);
     }

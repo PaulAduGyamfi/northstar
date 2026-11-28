@@ -167,7 +167,7 @@ export function threadRows(a: InboxApplicationView, nowMs: number): ThreadRow[] 
 // the Verification Catcher, not a mail kind; it matches `VERIFICATION_KIND` in packages/db's
 // inbox-read.ts (the web app doesn't import packages/db).
 function kindWords(kind: string | null): string {
-  if (kind === null) return "Not classified yet";
+  if (kind === null) return "Not sorted yet";
   if (kind === "verification") return "Verification email, left alone";
   return kind.replaceAll("_", " ");
 }
@@ -228,7 +228,7 @@ export function decidedMessage(choice: QueueChoice, recorded: number): string {
   const what = recorded === 1 ? "1 email" : `${recorded} emails`;
   return choice === "link"
     ? `Linked ${what} to the application. It stays as it is: linking never changes a status.`
-    : `Dismissed ${what}. They leave the queue.`;
+    : `Dismissed ${what}. They leave this list.`;
 }
 
 // Why the choice didn't go through, from the API's error code.
