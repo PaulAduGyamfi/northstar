@@ -61,7 +61,7 @@ export function saveWords(status: number, saved: boolean | null, error: unknown)
   }
   if (status === 400) {
     const fixes = fixLines(error);
-    return fixes.length > 0 ? ["Not saved yet:", ...fixes] : ["Not saved: check each box."];
+    return fixes.length > 0 ? ["Not saved:", ...fixes] : ["Not saved: check each box."];
   }
   if (status === 401) return ["Not saved: sign in again."];
   return ["Not saved. Try again in a moment."];

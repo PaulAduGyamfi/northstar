@@ -55,7 +55,7 @@ describe("saveWords (NS-298)", () => {
 
   it("lists what to fix on a refusal", () => {
     expect(saveWords(400, null, "invalid:lastName")).toEqual([
-      "Not saved yet:",
+      "Not saved:",
       "Your last name needs 1 to 100 characters, on one line.",
     ]);
   });

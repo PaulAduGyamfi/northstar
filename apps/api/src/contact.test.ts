@@ -31,11 +31,12 @@ beforeEach(async () => {
     read: async () => stored,
     save: async (contact) => {
       saves.push(contact);
-      // A stand-in for setContact's own check: an address needs an @.
-      if (!contact.email.includes("@")) {
-        const refusal: ContactRefusal = { kind: "InvalidContact", fields: ["email"] };
-        return { ok: false, error: refusal };
-      }
+      // A stand-in for setContact's own check: an address needs an @, and a phone at most 40
+      // characters; it names the failing fields in order, as setContact does.
+      const fields: ContactRefusal["fields"] = [];
+      if (!contact.email.includes("@")) fields.push("email");
+      if (contact.phone !== null && contact.phone.length > 40) fields.push("phone");
+      if (fields.length > 0) return { ok: false, error: { kind: "InvalidContact", fields } };
       const saved = JSON.stringify(contact) !== JSON.stringify(stored);
       stored = contact;
       return { ok: true, value: { saved } };
@@ -118,6 +119,11 @@ describe("saving the contact details (NS-298)", () => {
   it("names the refused fields only, never their values", async () => {
     const res = await post({ ...ADA, email: "not-an-address" });
     expect([res.status, res.body]).toEqual([400, JSON.stringify({ error: "invalid:email" })]);
+  });
+
+  it("names every refused field, in order, joined by commas", async () => {
+    const res = await post({ ...ADA, email: "not-an-address", phone: "9".repeat(41) });
+    expect([res.status, res.body]).toEqual([400, JSON.stringify({ error: "invalid:email,phone" })]);
   });
 
   it("refuses a body missing a field before the write path sees it", async () => {

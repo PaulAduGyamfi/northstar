@@ -33,8 +33,8 @@ export default async function ContactSettingsPage() {
         ) : (
           <>
             <p className="muted">
-              These go into every application form. They stay in Northstar until an application you
-              approve uses them.
+              These go into every application form. They stay in Northstar and go only into the
+              applications it prepares for you.
             </p>
             <ContactForm contact={contact.body.contact} />
           </>
