@@ -2,9 +2,18 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { webConfig } from "../../src/config";
-import { JobsBody, jobRow, MORE_JOBS, NO_JOBS, NO_ROLE_JOBS, roleHeading } from "../../src/jobs";
+import {
+  JobsBody,
+  jobRow,
+  MORE_JOBS,
+  NO_JOBS,
+  NO_ROLE_JOBS,
+  roleHeading,
+  SEE_IN_PIPELINE,
+} from "../../src/jobs";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { QueueButton } from "./queue-button";
 
 // Asked for on every request: a new or re-scored job shows at once, behind Paul's session.
 export const dynamic = "force-dynamic";
@@ -14,6 +23,8 @@ export const dynamic = "force-dynamic";
 // `?role=` narrows it to one role family; each direction on /career-dna links here. Read-only.
 // Since slice 11 each job lists why it scored as it did (UX-014), under its score.
 // Signed out redirects to sign-in. No nav link: the nav's five tabs are fixed.
+// Since NS-293 each job without an application has "Prepare an application", and one with an
+// application links to it on the Pipeline.
 export default async function JobsPage({
   searchParams,
 }: {
@@ -68,6 +79,14 @@ export default async function JobsPage({
                   {j.where} · {j.posted}
                 </span>{" "}
                 · <span className="status-label">{j.fit}</span>
+                <br />
+                {j.application !== null ? (
+                  <span>
+                    {j.application.words} <a href={j.application.link}>{SEE_IN_PIPELINE}</a>
+                  </span>
+                ) : j.queueId !== null ? (
+                  <QueueButton jobId={j.queueId} label={j.title} />
+                ) : null}
                 {j.why.length === 0 ? null : (
                   <ul className="muted" aria-label="Why this score">
                     {j.why.map((line) => (

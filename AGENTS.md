@@ -1591,7 +1591,14 @@ Exists now:
   first, at most 50 a pass), becomes a `queued` application through `createApplication`
   (`startedBy: northstar`, key `job:<jobId>:queue`, so a repeat replays the first), at most the
   caller's `dailyCap` a UTC day by the Gate's clock (`countQueuedToday`; never over APPLY-007's 25,
-  `MAX_QUEUE_DAILY_CAP`). It submits nothing. Its caller is the worker's job pipeline starter
+  `MAX_QUEUE_DAILY_CAP`). Since NS-293 Paul can queue a job himself: `queueJobForUser`
+  (`packages/db`, `queue-write.ts`) creates the same `queued` application (`startedBy: northstar`,
+  event by `user`, the rule's own key `queueKey`, so the two never make two), refusing another
+  candidate's job, a draft, a closed posting and a job that already has its one application;
+  `countQueuedToday` counts only the rule's (`actor = system`). The API's `POST /jobs/queue`
+  (session only) serves it, `GET /jobs` gives each job its id and application
+  (`readJobApplications`), and `/jobs` has "Prepare an application" (`app/jobs/queue-button.tsx`,
+  `queueResultWords`), or a link to the job's application on the Pipeline. It submits nothing. Its caller is the worker's job pipeline starter
   (NS-280 slice 3, off by default). Since slice 2 `preparePackage`'s `filed` result also carries the package's
   `packageSha256`, which names its submission round.
 - `apps/worker/` (NS-157, ADR-0001): Temporal workflows and activities. The domain task queues

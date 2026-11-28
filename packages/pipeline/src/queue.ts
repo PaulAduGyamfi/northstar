@@ -1,4 +1,10 @@
-import { countQueuedToday, createApplication, type Db, readQueueCandidates } from "@northstar/db";
+import {
+  countQueuedToday,
+  createApplication,
+  type Db,
+  queueKey,
+  readQueueCandidates,
+} from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
 
 // The queueing rule (NS-280 slice 1, MAT-003, APPLY-001): plain code, no model or network. A ready
@@ -28,8 +34,9 @@ const UNIQUE_VIOLATION = "23505";
 const codeOf = (error: unknown): unknown =>
   (error as { code?: unknown }).code ?? (error as { cause?: { code?: unknown } }).cause?.code;
 
-// The one key per job: a repeat, a retry or a racing pass replays the first application.
-export const queueKey = (jobId: string): string => `job:${jobId}:queue`;
+// The one key per job: a repeat, a retry or a racing pass replays the first application. It lives
+// in packages/db since NS-293, so Paul's own "Prepare an application" shares it.
+export { queueKey };
 
 export async function queueReadyJobs(
   db: Db,
