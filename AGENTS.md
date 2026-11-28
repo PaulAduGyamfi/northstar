@@ -1017,7 +1017,13 @@ Exists now:
   company boards (`company_watch`, `watch-write.ts`) on Greenhouse, Lever, Ashby,
   SmartRecruiters and Workable, read one request per board (`boards/`), with `pollDue`
   (`poll.ts`) saving new postings through the same path as `jobs add`, per-board backoff and
-  quarantine, and fresh-first order (`queue.ts`).
+  quarantine, and fresh-first order (`queue.ts`). Since NS-298 (slice 3) also in the app: the
+  API's `GET /settings/companies` and `POST /settings/companies/add|remove|retry` (session only,
+  `apps/api/src/watches.ts`, through `watch-write.ts`): a pasted link is checked by `detectBoard`
+  (the `jobs watch add` check, exported by `packages/sources`; refused as `400 not_a_board`, never
+  the link), with a tier of 1–3; a list gives each board's kind, name, tier, status, minutes since
+  its last read and jobs found, never its error. Feeds stay with `jobs watch add --feed`. The web
+  app's "Companies to watch" (`/settings/companies`, `src/company-watch.ts`), listed on `/settings`.
   Since NS-260 also Workday career sites (board `<tenant>.wd<N>/<site>`): one POST to the site's
   public job search (`/wday/cxs/<tenant>/<site>/jobs`, `safeFetch`'s `json` option; a POST never
   follows a redirect) reads its first 20 postings in Workday's order, with title, place, remote

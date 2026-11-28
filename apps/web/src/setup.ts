@@ -57,11 +57,9 @@ const ITEMS: readonly SetupItem[] = [
     title: "Tell Northstar what jobs you want",
     why: "It only suggests jobs that match the titles you name.",
     step: {
-      kind: "commands",
-      label: TERMINAL,
-      commands: [
-        'pnpm --filter @northstar/sources jobs prefs set titles "<job title>, <job title>"',
-      ],
+      kind: "page",
+      href: "/settings/jobs",
+      label: "Choose them in Settings, What jobs you want",
     },
   },
   {
@@ -69,11 +67,9 @@ const ITEMS: readonly SetupItem[] = [
     title: "Pick companies to watch",
     why: "Northstar checks their job pages for new openings.",
     step: {
-      kind: "commands",
-      label: TERMINAL,
-      commands: [
-        `pnpm --filter @northstar/sources jobs watch add "<link to the company's jobs page>" --tier 1`,
-      ],
+      kind: "page",
+      href: "/settings/companies",
+      label: "Add them in Settings, Companies to watch",
     },
   },
   {

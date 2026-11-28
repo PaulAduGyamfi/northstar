@@ -56,6 +56,12 @@ describe("detectBoard", () => {
     ).toBeNull();
   });
 
+  it("refuses a host named like an object property, rather than reading the property", () => {
+    for (const host of ["constructor", "__proto__", "tostring", "hasownproperty"]) {
+      expect(detectBoard(`https://${host}/acme`), host).toBeNull();
+    }
+  });
+
   it("refuses http, look-alike hosts, other sites and odd board ids", () => {
     expect(detectBoard("http://boards.greenhouse.io/globex")).toBeNull();
     expect(detectBoard("https://boards.greenhouse.io.evil.example/globex")).toBeNull();

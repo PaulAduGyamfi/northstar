@@ -36,6 +36,8 @@ export {
   readGreenhouseForm,
   readGreenhouseFormResult,
 } from "./ats/greenhouse-form.js";
+// `jobs watch add`'s own board check (NS-115), for "Companies to watch" (NS-298 slice 3).
+export { type BoardTarget, detectBoard } from "./boards/detect.js";
 export { findDuplicate, type Match, nameKey, SIMILARITY, similarity } from "./dedupe.js";
 // Duplicate suggestions from job embeddings (NS-129 slice 2): they never merge a job.
 export { MAX_SUGGESTIONS_PER_JOB, type SuggestResult, suggestDuplicates } from "./dupes.js";
