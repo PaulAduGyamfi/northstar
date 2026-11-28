@@ -5,6 +5,7 @@ import {
   type AssemblyInput,
   assemblePackage,
   type BankEntry,
+  draftableQuestions,
   type FormQuestion,
 } from "./assemble.js";
 
@@ -393,5 +394,57 @@ describe("assemblePackage with matches confirmed beforehand (NS-233)", () => {
     if (!result.ok) throw new Error(JSON.stringify(result.error));
     expect(result.value.facts.answers[0]?.source).toBe("bank_exact");
     expect(result.value.sources[0]).toMatchObject({ confirmedBy: "rules" });
+  });
+});
+
+describe("draftableQuestions (NS-281 slice 3c)", () => {
+  const unansweredOf = (input: AssemblyInput) => {
+    const result = assemblePackage(input);
+    if (result.ok || result.error.kind !== "NeedsHuman") throw new Error("expected NeedsHuman");
+    return result.error.unanswered;
+  };
+
+  it("offers only required free-text questions code matched to a narrative question with no banked answer", () => {
+    const input = base({
+      settings: [],
+      bank: new Map(),
+      questions: [
+        q("question_1", "Are you legally authorized to work in Canada?"),
+        q("question_2", "Why do you want to work at Example Co?", { maxLength: 800 }),
+        q("question_3", "Why do you want to work at Example Co?", { choices: ["Pay", "Mission"] }),
+        q("question_4", SUBMARINE),
+      ],
+    });
+    const offered = draftableQuestions(input, unansweredOf(input));
+    expect(offered).toEqual([
+      {
+        fieldName: "question_2",
+        canonicalId: "why-this-company",
+        confidence: expect.any(Number),
+        label: "Why do you want to work at Example Co?",
+        maxLength: 800,
+      },
+    ]);
+  });
+
+  it("never offers a question the model chose, nor a negated one", () => {
+    const whyCompany = matchQuestion("Why do you want to join Example Co?");
+    if (whyCompany.status !== "matched") throw new Error("fixture must match");
+    const input = base({
+      bank: new Map(),
+      questions: [
+        q("question_2", "What drew you to us?"),
+        q("question_5", "Why would you not want to work at Example Co?"),
+      ],
+      confirmed: new Map([
+        ["question_2", { match: { ...whyCompany, confirmedBy: "model" }, by: "model" }],
+      ]),
+    });
+    // Both are refused: a model's pick has no bank answer here, and the negated label isn't matched.
+    const unanswered = [
+      { fieldName: "question_2", reason: "no_bank_answer" as const },
+      { fieldName: "question_5", reason: "no_bank_answer" as const },
+    ];
+    expect(draftableQuestions(input, unanswered)).toEqual([]);
   });
 });

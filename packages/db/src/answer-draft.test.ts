@@ -8,6 +8,7 @@ import {
   fileAnswerDraft,
   missingAnswerDrafts,
   readAnswerDraft,
+  readAnswerDraftKeys,
   readApprovedAnswerDrafts,
 } from "./answer-draft-write.js";
 import { readBankAnswer } from "./answer-write.js";
@@ -329,5 +330,41 @@ describe("missingAnswerDrafts", () => {
       await missingAnswerDrafts(db, other, ids),
       await missingAnswerDrafts(db, candidateId, []),
     ]).toEqual([[bare.value.requestId], [], []]);
+  });
+});
+
+describe("readAnswerDraftKeys", () => {
+  it("lists each draft's application and question, open until rejected or withdrawn", async () => {
+    const pending = await fileAnswerDraft(db, draft({ canonicalId: "why-this-company" }));
+    const rejected = await fileAnswerDraft(db, draft({ canonicalId: "strengths" }));
+    const withdrawn = await fileAnswerDraft(db, draft({ canonicalId: "why-this-role" }));
+    if (!pending.ok || !rejected.ok || !withdrawn.ok) throw new Error("not filed");
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [rejected.value.requestId],
+      decision: "reject",
+      reason: "Not how I'd say it",
+    });
+    if (!decided.ok) throw new Error(decided.error.kind);
+    const closed = await withdrawApproval(db, {
+      candidateId,
+      requestId: withdrawn.value.requestId,
+      by: "user",
+    });
+    if (!closed.ok) throw new Error(closed.error.kind);
+    const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    expect([
+      (await readAnswerDraftKeys(db, candidateId))
+        .map((k) => [k.canonicalId, k.applicationId === applicationId, k.open])
+        .sort(),
+      await readAnswerDraftKeys(db, other),
+    ]).toEqual([
+      [
+        ["strengths", true, false],
+        ["why-this-company", true, true],
+        ["why-this-role", true, false],
+      ],
+      [],
+    ]);
   });
 });

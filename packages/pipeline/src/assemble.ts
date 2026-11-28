@@ -134,6 +134,67 @@ function modelPick(
   return offered ? chosen : null;
 }
 
+type NarrativeMatch = {
+  match: Extract<ReturnType<typeof matchQuestion>, { status: "matched" }>;
+  confirmedBy: "rules" | "model";
+};
+
+// The narrative canonical question a non-factual label asks, by code's match or the model's
+// offered pick, or null (no match, not narrative, or a negated label).
+function narrativeMatch(q: FormQuestion, input: AssemblyInput): NarrativeMatch | null {
+  const own = matchQuestion(q.label);
+  const pick = modelPick(q.label, own, input.confirmed?.get(q.fieldName));
+  const match = pick ?? own;
+  const confirmedBy = pick === null ? "rules" : "model";
+  if (
+    match.status !== "matched" ||
+    narrativeKindOf(match.canonical.id) === null ||
+    // A negated label ("Why would you NOT…") asks the opposite of the banked question, and the
+    // matcher drops "not" as filler: never reuse an answer for it (the shared check, NS-244).
+    isNegatedQuestion(q.label)
+  ) {
+    return null;
+  }
+  return { match, confirmedBy };
+}
+
+// A question a drafter may draft an answer to for Paul's approval (NS-281 slice 3c). The label is
+// the employer's form text: it stays in this process, never in an event, span or Temporal history.
+export type DraftableQuestion = {
+  fieldName: string;
+  canonicalId: string;
+  confidence: number;
+  label: string;
+  maxLength: number | null;
+};
+
+// The unanswered questions a drafter may draft for: required free-text questions left at
+// `no_bank_answer` whose narrative question code itself matched. Never a model's pick (NS-233: it
+// never decides which question Paul's answer is banked under), a choice field, or a disguised label.
+export function draftableQuestions(
+  input: AssemblyInput,
+  unanswered: readonly Unanswered[],
+): DraftableQuestion[] {
+  const waiting = new Set(
+    unanswered.filter((u) => u.reason === "no_bank_answer").map((u) => u.fieldName),
+  );
+  const out: DraftableQuestion[] = [];
+  for (const q of input.questions) {
+    if (!waiting.has(q.fieldName) || !q.required || q.choices !== null) continue;
+    if (isDisguisedLabel(q.label)) continue;
+    const narrative = narrativeMatch(q, input);
+    if (narrative === null || narrative.confirmedBy !== "rules") continue;
+    out.push({
+      fieldName: q.fieldName,
+      canonicalId: narrative.match.canonical.id,
+      confidence: narrative.match.confidence,
+      label: q.label,
+      maxLength: q.maxLength,
+    });
+  }
+  return out;
+}
+
 type Answer =
   | { ok: true; value: string; source: AnswerSource; freeText: boolean }
   | { ok: false; reason: Unanswered["reason"] };
@@ -156,19 +217,9 @@ function answer(q: FormQuestion, input: AssemblyInput): Answer {
   }
   // A factual question whose setting is missing or doesn't fit: never drafted around.
   if (factual.reason !== "not_factual") return { ok: false, reason: factual.reason };
-  const own = matchQuestion(q.label);
-  const pick = modelPick(q.label, own, input.confirmed?.get(q.fieldName));
-  const match = pick ?? own;
-  const confirmedBy = pick === null ? "rules" : "model";
-  if (
-    match.status !== "matched" ||
-    narrativeKindOf(match.canonical.id) === null ||
-    // A negated label ("Why would you NOT…") asks the opposite of the banked question, and the
-    // matcher drops "not" as filler: never reuse an answer for it (the shared check, NS-244).
-    isNegatedQuestion(q.label)
-  ) {
-    return { ok: false, reason: "not_matched" };
-  }
+  const narrative = narrativeMatch(q, input);
+  if (narrative === null) return { ok: false, reason: "not_matched" };
+  const { match, confirmedBy } = narrative;
   const company = input.company ?? "";
   const exactWording = isExactWording(q.label, match.canonical, company);
   const knownWording = isKnownWording(q.label, match.canonical, company);

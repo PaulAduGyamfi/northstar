@@ -17,7 +17,13 @@ import {
   isTaggableAddress,
   taggedAddress,
 } from "@northstar/domain";
-import { type AssemblyInput, assemblePackage, type BankEntry } from "./assemble.js";
+import {
+  type AssemblyInput,
+  assemblePackage,
+  type BankEntry,
+  type DraftableQuestion,
+  draftableQuestions,
+} from "./assemble.js";
 import { filePackage } from "./file.js";
 import { formQuestions } from "./form.js";
 
@@ -87,6 +93,9 @@ const READY_TO_PREPARE: readonly string[] = ["queued", "package_ready"];
 export async function preparePackage(
   db: Db,
   input: { candidateId: CandidateId; applicationId: string },
+  // Told the questions an answer drafter may draft for when assembly stops for Paul (NS-281 slice
+  // 3c). Called in this process only: labels never leave it in the result.
+  onDraftable?: (questions: DraftableQuestion[]) => void,
 ): Promise<PrepareResult> {
   const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
   if (!inputs) return { kind: "refused", reason: "not_found" };
@@ -150,8 +159,13 @@ export async function preparePackage(
   const draftInput = build(PLACEHOLDER_ID);
   const draft = draftInput ? assemblePackage(draftInput) : null;
   if (draft && !draft.ok) {
-    if (draft.error.kind === "NeedsHuman") for (const u of draft.error.unanswered) add(u.reason);
-    else add("invalid_package", Math.max(1, draft.error.fields.length));
+    if (draft.error.kind === "NeedsHuman") {
+      for (const u of draft.error.unanswered) add(u.reason);
+      if (onDraftable && draftInput) {
+        const draftable = draftableQuestions(draftInput, draft.error.unanswered);
+        if (draftable.length > 0) onDraftable(draftable);
+      }
+    } else add("invalid_package", Math.max(1, draft.error.fields.length));
   }
   const needsYou = async (): Promise<PrepareResult> => {
     const recorded = await recordPackageNeedsHuman(db, {

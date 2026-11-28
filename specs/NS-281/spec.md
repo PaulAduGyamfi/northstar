@@ -53,7 +53,17 @@ Slice 3: **answer drafts** (ANS-004, ANS-005, ANS-006), in three PRs:
 - 3c (packages/pipeline, apps/worker): when the package step leaves a required question
   `no_bank_answer`, `draftAnswer` drafts it (the `agent:answer-draft` switch plus a setting, both off
   by default) and files it; approved drafts are banked, so the next round reuses them. A drafted
-  answer always counts as `new` for the Gate's policy.
+  answer is never auto-approved: it waits for Paul as its own `answer` request. Two PRs:
+  - 3c-1 (packages/pipeline, one read-only reader in packages/db): `draftableQuestions` (required
+    free-text questions left at `no_bank_answer` whose narrative question code itself matched; never
+    a model's pick, a choice field, or a negated or disguised label), `preparePackage`'s optional
+    `onDraftable` callback (its result is unchanged), `draftMissingAnswers` over ports (at most one
+    draft per application and question ever, none while an open draft answers the question, at most
+    `MAX_DRAFTS_PER_RUN` (3) model calls a run, a draft with follow-up questions is Paul's, a
+    held-back or failed call stops drafting without throwing), `answerIdFor` (one bank id per
+    application and question), `bankApprovedDrafts`, and `readAnswerDraftKeys` (`packages/db`).
+  - 3c-2 (apps/worker): the preparePackage activity banks approved drafts first, then drafts what
+    the package step left, behind `WORKER_ANSWER_DRAFTS=on` (default off) and `agent:answer-draft`.
 
 ## Acceptance criteria
 - [ ] `readApprovedReplies` lists only approved, effective, not undone, not withdrawn, unwritten
@@ -71,6 +81,17 @@ Slice 3a:
       candidate's application.
 - [ ] An approved draft past its undo window is listed, banked once, then listed no more; a
       withdrawn or pending one is never banked.
+
+Slice 3c-1:
+- [ ] Only code-matched, required, free-text `no_bank_answer` questions are offered; a model's pick
+      and a negated label never are (assemble tests).
+- [ ] `preparePackage` tells `onDraftable` the questions and returns what it returned before.
+- [ ] One checked draft filed per question, stories and atoms cited apart; off drafts nothing; never
+      twice for an application's question or while an open draft answers it; at most 3 calls a run;
+      follow-ups and needs-human file nothing; held back or failed stops without throwing (fakes).
+- [ ] `readAnswerDraftKeys` marks rejected and withdrawn drafts closed, scoped to the candidate
+      (PGlite).
+- [ ] `bankApprovedDrafts` banks each approved draft and goes on past refusals and failures.
 
 Slice 3b:
 - [x] `GET /approvals/answer` (session only) answers the question in the canon's words, the kind,
@@ -132,6 +153,14 @@ Sending mail. A stored refresh token or a scheduled run (#400). A worker caller.
 3. Web: `answerLines` and `hasAnswerPreview` (`src/answer-draft.ts`), `AnswerPreview`, and the
    outcome's words in `summarizeOutcomes`.
 4. AGENTS.md and `.claude/rules/web.md`.
+
+## Plan (slice 3c-1)
+1. `narrativeMatch` split out of `assemble.ts`'s answer step (no behavior change) and
+   `draftableQuestions` on it.
+2. `preparePackage(db, input, onDraftable?)`.
+3. `readAnswerDraftKeys` (`packages/db`, read-only).
+4. `answers.ts`: `draftMissingAnswers`, `answerIdFor`, `bankApprovedDrafts`, over ports.
+5. AGENTS.md.
 
 ## Decisions made without Paul
 - **Scope beyond the parent's requirements.** #459 cites ANS-004 and INB-004, which its parent #117

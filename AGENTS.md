@@ -234,8 +234,19 @@ Exists now:
   request's question in the canon's words, its kind, texts and counts of the stories and atoms it
   cites (never an id), the web app's "Show the answer" words it (`answerLines`,
   `src/answer-draft.ts`), and `POST /approvals/decide` never approves an `answer` request with no
-  stored draft (`missing_answer`, via `missingAnswerDrafts`); a reject still clears one. No
-  producer or caller yet (slice 3c).
+  stored draft (`missing_answer`, via `missingAnswerDrafts`); a reject still clears one. Since
+  slice 3c-1 the producer exists as plain code in `packages/pipeline` (`answers.ts`), with no
+  caller yet (slice 3c-2, the worker): `draftableQuestions` (`assemble.ts`) picks the required
+  free-text questions a package left at `no_bank_answer` whose narrative question code itself
+  matched (never a model's pick, a choice field or a negated or disguised label), and
+  `preparePackage` hands them to its optional `onDraftable` callback (its result is unchanged).
+  `draftMissingAnswers` drafts each through `draftAnswer` and files it with `fileAnswerDraft`
+  under `answerIdFor` (one bank id per application and question): never twice for an
+  application's question (`readAnswerDraftKeys`), none while an open draft answers it, at most
+  `MAX_DRAFTS_PER_RUN` (3) model calls a run, a draft with follow-up questions or one that needs
+  Paul files nothing, and a held-back or failed call stops drafting without throwing.
+  `bankApprovedDrafts` banks each approved draft through `bankApprovedAnswer`, going on past
+  refusals and failures.
 - The positioning thesis check (NS-127, DX-009): `checkThesis` in `packages/profile`
   (`thesis.ts`, plain code: one sentence, cites atoms, every number and capitalised name backed by
   the cited quotes, roles or skills, a plain "N years" by the roles' locked dates). Since NS-155

@@ -1,11 +1,26 @@
 // Public entry of @northstar/pipeline (NS-161, ADR-0023): plain-code pipeline steps with no
 // model or network. First step: assembling an application package and filing it with the Gate.
+
+// Answer drafts for questions the bank can't answer yet, and banking the ones Paul approved
+// (NS-281 slice 3c).
+export {
+  type AnswerDrafterPorts,
+  answerIdFor,
+  type BankPorts,
+  type BankReport,
+  bankApprovedDrafts,
+  type DraftReport,
+  draftMissingAnswers,
+  MAX_DRAFTS_PER_RUN,
+} from "./answers.js";
 export {
   type AnswerSource,
   type Assembled,
   type AssemblyInput,
   assemblePackage,
   type BankEntry,
+  type DraftableQuestion,
+  draftableQuestions,
   type FormQuestion,
   type NeedsHuman,
   type Unanswered,
