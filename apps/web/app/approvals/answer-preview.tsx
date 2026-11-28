@@ -36,7 +36,7 @@ export function AnswerPreview({ requestId }: { requestId: string }) {
           // Lines are in a fixed order and never reorder, so the index is a stable key.
           // pre-wrap keeps the answer's line breaks, so Paul reads it laid out as it will be banked.
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
-          <p key={i} style={{ whiteSpace: "pre-wrap" }}>
+          <p key={i} className="pre-wrap">
             {line}
           </p>
         ))}

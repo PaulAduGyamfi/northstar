@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { AppShell } from "../../src/app-shell";
 import { webConfig } from "../../src/config";
 import {
   JobsBody,
@@ -10,7 +11,6 @@ import {
   roleHeading,
   SEE_IN_PIPELINE,
 } from "../../src/jobs";
-import { PillNav } from "../../src/pill-nav";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { QueueButton } from "./queue-button";
@@ -42,66 +42,63 @@ export default async function JobsPage({
   if (jobs.kind === "signed_out") redirect("/sign-in");
   const list = jobs.kind === "ok" ? jobs.body.jobs : [];
   return (
-    <>
-      <PillNav current="/jobs" health={dotStatus(health)} />
-      <main className="page">
-        <div className="card">
-          <h1>{role === null ? "Jobs" : roleHeading(role)}</h1>
-          {role === null ? null : (
-            <p>
-              <a href="/jobs">All jobs</a>
-            </p>
-          )}
-          {jobs.kind !== "ok" ? (
-            <p className="muted">
-              {jobs.kind === "unreachable"
-                ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
-                : "Your jobs can't be read right now."}
-            </p>
-          ) : list.length === 0 ? (
-            <p className="muted">{role === null ? NO_JOBS : NO_ROLE_JOBS}</p>
-          ) : jobs.body.more ? (
-            <p className="muted">{MORE_JOBS}</p>
-          ) : null}
-        </div>
-        {list.length === 0 ? null : (
-          <section className="card" aria-label="Jobs">
-            <ul>
-              {list.map(jobRow).map((j) => (
-                <li key={j.key}>
-                  {j.link === null ? (
-                    <strong>{j.title}</strong>
-                  ) : (
-                    <a href={j.link} target="_blank" rel="noopener noreferrer">
-                      <strong>{j.title}</strong>
-                    </a>
-                  )}
-                  <br />
-                  <span className="muted">
-                    {j.where} · {j.posted}
-                  </span>{" "}
-                  · <span className="status-label">{j.fit}</span>
-                  <br />
-                  {j.application !== null ? (
-                    <span>
-                      {j.application.words} <a href={j.application.link}>{SEE_IN_PIPELINE}</a>
-                    </span>
-                  ) : j.queueId !== null ? (
-                    <QueueButton jobId={j.queueId} label={j.title} />
-                  ) : null}
-                  {j.why.length === 0 ? null : (
-                    <ul className="muted" aria-label="Why this score">
-                      {j.why.map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
+    <AppShell current="/jobs" health={dotStatus(health)}>
+      <div className="card">
+        <h1>{role === null ? "Jobs" : roleHeading(role)}</h1>
+        {role === null ? null : (
+          <p>
+            <a href="/jobs">All jobs</a>
+          </p>
         )}
-      </main>
-    </>
+        {jobs.kind !== "ok" ? (
+          <p className="muted">
+            {jobs.kind === "unreachable"
+              ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
+              : "Your jobs can't be read right now."}
+          </p>
+        ) : list.length === 0 ? (
+          <p className="muted">{role === null ? NO_JOBS : NO_ROLE_JOBS}</p>
+        ) : jobs.body.more ? (
+          <p className="muted">{MORE_JOBS}</p>
+        ) : null}
+      </div>
+      {list.length === 0 ? null : (
+        <section className="card" aria-label="Jobs">
+          <ul>
+            {list.map(jobRow).map((j) => (
+              <li key={j.key}>
+                {j.link === null ? (
+                  <strong>{j.title}</strong>
+                ) : (
+                  <a href={j.link} target="_blank" rel="noopener noreferrer">
+                    <strong>{j.title}</strong>
+                  </a>
+                )}
+                <br />
+                <span className="muted">
+                  {j.where} · {j.posted}
+                </span>{" "}
+                · <span className="status-label">{j.fit}</span>
+                <br />
+                {j.application !== null ? (
+                  <span>
+                    {j.application.words} <a href={j.application.link}>{SEE_IN_PIPELINE}</a>
+                  </span>
+                ) : j.queueId !== null ? (
+                  <QueueButton jobId={j.queueId} label={j.title} />
+                ) : null}
+                {j.why.length === 0 ? null : (
+                  <ul className="muted" aria-label="Why this score">
+                    {j.why.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </AppShell>
   );
 }

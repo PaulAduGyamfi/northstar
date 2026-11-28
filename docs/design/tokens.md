@@ -12,13 +12,15 @@ Source of truth for the UI. Implemented as CSS variables plus a Tailwind theme i
 | `--ink` | `#1B1530` | `#F3F0FA` | Primary text, nav pill |
 | `--muted` | `#6C6580` | `#A49DB8` | Secondary text |
 | `--coral` | `#FF5A4E` | `#FF6F64` | Primary action, apply ring, fresh highlights (fills only) |
-| `--coral-text` | `#E0362B` | `#FF8A80` | Coral used as text (AA-safe) |
+| `--coral-text` | `#C8302A` | `#FF8A80` | Coral used as text (AA-safe on `--surface-2`; darkened from `#E0362B` by NS-292) |
 | `--lime` | `#B6F24A` | `#B6F24A` | Active nav, completed quests. **Never as text on light backgrounds** |
 | `--iris` | `#5B5BF7` | `#8B8BFF` | Agent voice, growth ring, links |
 | `--sky` | `#3CC8F0` | `#5ED3F5` | Replies / inbox accents |
-| `--success` | `#3D8A00` | `#8FD14F` | Interviews, offers, ✓ |
+| `--success` | `#3D8A00` | `#8FD14F` | Interviews, offers, ✓ (fills and glyphs) |
+| `--success-text` | `#357A00` | `#8FD14F` | Success used as text (AA-safe on `--surface-2`, NS-292) |
 | `--closed` | `#8C86A0` | `#7D7690` | Closed or rejected. Neutral, **never red** |
 | `--handoff` | `#7B4FE0` | `#B18CFF` | "Needs your hands" |
+| `--on-accent` | `#1B1530` | `#1B1530` | Text on a lime or coral fill (active tab, primary button) |
 
 Application states use one color + icon + label everywhere (UX-020): found (ink) · queued (iris) · awaiting you (coral) · submitting (sky, animated) · submitted (iris solid) · replied (sky) · screen/interview (success) · offer (success + lime) · closed (closed gray) · needs hands (handoff).
 
@@ -32,7 +34,8 @@ Application states use one color + icon + label everywhere (UX-020): found (ink)
 
 ## Shape, space, depth
 - Radius: cards 22px · hero card 26px · tiles 14px · chips/nav 999px.
-- Spacing scale: 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40.
+- Spacing scale: 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40 (`--space-1` … `--space-8`).
+- Type scale: 12 · 13 · 15 · 18 · 28 · 32 (`--text-xs` … `--text-display`).
 - Shadow: `0 1px 0 #1B153010, 0 12px 30px #1B15300D` (card); `0 20px 50px #1B153022` (hero card).
 
 ## Motion
