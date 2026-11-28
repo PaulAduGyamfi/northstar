@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { focusLine, focusRequestId, QueueBody } from "../../src/approvals";
+import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
@@ -35,7 +36,7 @@ export default async function ApprovalsPage({
         {queue.kind !== "ok" ? (
           <p className="muted">
             {queue.kind === "unreachable"
-              ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
+              ? CANT_REACH
               : "The queue can't be read right now. Nothing has been decided."}
           </p>
         ) : queue.body.items.length === 0 ? (

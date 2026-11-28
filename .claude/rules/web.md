@@ -16,6 +16,9 @@ are CSS variables in `apps/web/app/globals.css`.
 - Every page that shows Paul's data checks the session with `readSession` (`src/session.ts`, the
   API's `GET /me`) or `readApi` (`src/system.ts`), and renders nothing else when the API is
   unreachable (ADR-0018).
+  That one line is `CantReach` / `CANT_REACH` (`src/cant-reach.tsx`, NS-292 slice 3), never a
+  page's own words or a command. `app/loading.tsx`, `app/error.tsx` (never shows the error's text)
+  and `app/not-found.tsx` cover every route; `src/states.test.tsx` checks them.
 - A status is always shown in words as well as color (`.status-label`), never color alone.
 - Fonts are never downloaded at build time: the build runs offline in CI.
 

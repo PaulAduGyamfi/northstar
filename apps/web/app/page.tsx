@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../src/app-shell";
 import { QueueBody } from "../src/approvals";
+import { CantReach } from "../src/cant-reach";
 import { webConfig } from "../src/config";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
@@ -37,12 +38,12 @@ export default async function TodayPage() {
   if ("redirect" in view) redirect(view.redirect);
   if (view.render === "unreachable") {
     return (
-      <main className="page">
+      <AppShell current="/">
         <div className="card">
-          <h1>Northstar API unreachable</h1>
-          <p className="muted">Start it with pnpm --filter @northstar/api start, then reload.</p>
+          <h1>Today</h1>
+          <CantReach />
         </div>
-      </main>
+      </AppShell>
     );
   }
   return (

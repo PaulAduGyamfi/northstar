@@ -1477,7 +1477,8 @@ Exists now:
   since NS-292 slice 2 the nav has the five tabs plus a "More" menu with Jobs, Interviews, Career DNA,
   Status and Settings (`/settings`, an index of the settings pages), `sectionOf` in
   `src/pill-nav.tsx` marks where each page lives, and `src/nav.test.tsx` checks every page is
-  reachable) with
+  reachable; since slice 3 root `loading.tsx`, `error.tsx` and `not-found.tsx`, and one
+  "can't reach Northstar" line, `src/cant-reach.tsx`) with
   Today, since NS-153 `/health`, since NS-139 the Queue (`/approvals`), and since NS-168 the
   Pipeline (`/pipeline`: a board by status in UX-020's words, and `/pipeline/<id>`, an
   application's timeline from `listApplications` and `readApplicationTimeline` in `packages/db`,

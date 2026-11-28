@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
+import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
   JobsBody,
@@ -52,9 +53,7 @@ export default async function JobsPage({
         )}
         {jobs.kind !== "ok" ? (
           <p className="muted">
-            {jobs.kind === "unreachable"
-              ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
-              : "Your jobs can't be read right now."}
+            {jobs.kind === "unreachable" ? CANT_REACH : "Your jobs can't be read right now."}
           </p>
         ) : list.length === 0 ? (
           <p className="muted">{role === null ? NO_JOBS : NO_ROLE_JOBS}</p>

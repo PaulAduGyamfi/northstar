@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
+import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { InterviewsBody, NO_INTERVIEWS } from "../../src/interviews";
 import { SESSION_COOKIE } from "../../src/session";
@@ -33,9 +34,7 @@ export default async function InterviewsPage() {
         </p>
         {interviews.kind !== "ok" ? (
           <p className="muted">
-            {interviews.kind === "unreachable"
-              ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
-              : "Interviews can't be read right now."}
+            {interviews.kind === "unreachable" ? CANT_REACH : "Interviews can't be read right now."}
           </p>
         ) : interviews.body.items.length === 0 ? (
           <p className="muted">{NO_INTERVIEWS}</p>
