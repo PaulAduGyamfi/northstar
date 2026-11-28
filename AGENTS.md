@@ -1049,7 +1049,13 @@ Exists now:
   (no model): requirements matched to experience atoms by the technologies they name, preference
   checks, the MAT-003 bands, and the evidence behind each number. A score is keyed by the job's
   fields, the preference version and the resume import, so any change re-scores. The queue
-  orders by freshness × fit.
+  orders by freshness × fit. Since NS-298 (slice 2) also in the app: the API's `GET` and
+  `POST /settings/jobs` (session only, `apps/api/src/job-preferences.ts`): titles, seniority,
+  places, remote kind, pay and deal-breakers, each field checked by `applyPreference` (the
+  `jobs prefs set` check, exported by `packages/sources`; a refusal is `400 invalid:<fields>`),
+  saved as a new version and every open job re-scored and recorded as the CLI does; the score
+  thresholds stay with the CLI. The web app's "What jobs you want" (`/settings/jobs`,
+  `src/job-settings.ts`), listed on `/settings`.
   Since NS-138 also the `job-match` route (`fit/model-match.ts`), off by default (real recordings
   since NS-266): for the requirements the rules left unmatched it proposes an atom and a verbatim
   quote, `checkJobMatches` keeps only those whose atom and quote check out, and `scorePending`

@@ -65,6 +65,13 @@ export {
   jobMatchRoute,
   type ModelMatch,
 } from "./fit/model-match.js";
+// `jobs prefs set`'s own check of one field (NS-116), for the "What jobs you want" page (NS-298).
+export {
+  applyPreference,
+  PREFERENCE_FIELDS,
+  type PreferenceError,
+  type PreferenceField,
+} from "./fit/prefs.js";
 // One Fit Score pass (NS-116), exported for the API's capture (NS-186).
 export {
   type ScoreCounts,
