@@ -78,5 +78,5 @@ None new: the check only reads. The keys helper writes nothing.
 - Turning anything on by default.
 
 ## Open questions
-- Whether `pnpm start` should run `db:migrate` every time or only when the check says updates are
-  pending (slice 2; every time is idempotent and simpler).
+- Decided in slice 2: `pnpm start` runs `db:migrate` every time (idempotent, and simpler than
+  reading the count first).

@@ -1742,6 +1742,18 @@ Exists now:
   word them, and `runCheck` (`run.ts`) binds the real ports, read-only (it never creates the
   candidate). Database updates come from `readMigrationState` (`packages/db`, migration 0118's
   `northstar_applied_migrations()`, a count only).
+  Since NS-295 slice 2 also `pnpm start` and `pnpm stop` (`bin.ts launch|stop` → `src/launch/`):
+  `launch` (`run.ts`, plain code over ports) runs the check's settings stage (`check --settings`,
+  no database or Temporal, problems only), `docker compose -f docker-compose.yml up -d --wait`,
+  `db:migrate`, the check's `--ready` stage (problems only, plus one line when something is still
+  to set up), a build, then the API, the web app and the worker side by side (`nodePorts`,
+  `node-ports.ts`): each line labelled `[server]`, `[app]` or `[worker]`, structured info lines
+  and Next.js's own address left out (`shownLine`, `output.ts`), and the link
+  (`http://northstar.localhost:3100`) printed once the app answers. A failed step prints one plain
+  sentence with the command that shows the details. Ctrl-C stops the three (ended after 10 s) and
+  keeps the data; an app that stops by itself stops the rest. The launcher loads no settings file:
+  each child loads its own. `stopStack` runs `docker compose -f docker-compose.yml stop`, never
+  `down`.
 - `data/`, `private/`: **gitignored.** Paul's real resume, stories, writing samples, inbox exports
   and real-mail eval labels live here and never get committed.
 
@@ -1814,6 +1826,8 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs check` | re-check the postings of saved jobs not tried in a day (closed ones weekly; at most 50 a pass); a job closes after two closed answers in a row and leaves scoring; prints counts only. Paul only: real network and database |
 | repo root | `cp .env.example .env` | once per clone (Paul): keep the part above the "Apps" line in `.env` (compose and `db:migrate`: the owner's credentials) and move the "Apps" part into `.env.app`, which the API and the `profile`, `jobs`, `funnel` and `eval` commands load (NS-235); then replace every `change-me`. An app refuses to start while `DATABASE_MIGRATION_URL` or `POSTGRES_PASSWORD` is in its environment |
 | repo root | `pnpm keys` | make a new sign-in key and extension token (NS-295): prints each once, for Paul to keep, and the two `…_SHA256=` lines to put in `.env.app`; stores nothing. Paul only: agents never run it (it prints a key) |
+| repo root | `pnpm start` | the whole of Northstar in one terminal (NS-295 slice 2): checks the settings, starts the local stack, applies new database updates, checks the rest, builds, then runs the API, the web app and the worker with short labelled lines and prints the link to open; a problem stops it with one plain sentence and the fix. Ctrl-C stops the three apps and keeps the data. Paul only: real settings, Docker and database; agents never run it |
+| repo root | `pnpm stop` | stop the local stack (`docker compose -f docker-compose.yml stop`) and keep the data; never `down -v`. Paul only: agents ask |
 | repo root | `pnpm beta:check` | read-only setup check (NS-295, `pnpm --filter @northstar/worker check`): one plain line per item with the command that fixes each problem: the settings files (names only, never a value), the database and its updates (migration 0118's count), Temporal, Paul's profile (resume, contact, factual answers, preferences, watched boards), the worker's settings and every safety switch. Fails only on what Northstar can't start without. Paul only: it reads his settings and database; agents never run it |
 | repo root | `docker compose -f docker-compose.yml up -d --wait` | local stack: Postgres+pgvector :5432, Temporal :7233 (UI :8233), SeaweedFS S3 :8333, Grafana :3000 + OTLP :4317/:4318, all on 127.0.0.1. Agents must use this exact form (runs outside the sandbox) |
 | repo root | `docker compose -f docker-compose.yml ps` | each service's health and ports |

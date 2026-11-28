@@ -15,7 +15,13 @@ import {
 import { CandidateId } from "@northstar/domain";
 import { Connection } from "@temporalio/client";
 import { type DatabaseFacts, gatherFacts, OWNER_SETTINGS, settingNames } from "./facts.js";
-import { checkItems, type Reachable, renderReport } from "./report.js";
+import {
+  checkItems,
+  type Reachable,
+  renderProblems,
+  renderReport,
+  settingsCheckItems,
+} from "./report.js";
 
 // `pnpm beta:check` on the real files, database and Temporal (NS-295). Read-only: it connects as
 // the app, reads, and writes nothing (it never creates the candidate, unlike the CLIs). It prints
@@ -28,26 +34,49 @@ const LOGIN_REFUSED = /^28/;
 // No such database (3D000) or table (42P01): the database answers, but isn't set up yet.
 const NOT_SET_UP = new Set(["3D000", "42P01"]);
 
+// "full" is `pnpm beta:check`. "settings" is `pnpm start`'s first step: only the settings files,
+// with no database or Temporal read (neither is running yet), printing problems only. "ready" is
+// `pnpm start`'s check once the database is up: everything, printing problems only, plus one
+// line when something is still to set up.
+export type CheckStage = "full" | "settings" | "ready";
+
 export async function runCheck(
   env: Record<string, string | undefined>,
   root: URL,
   print: (text: string) => void = (text) => console.log(text),
+  stage: CheckStage = "full",
 ): Promise<number> {
+  if (stage === "settings") {
+    const facts = await gatherFacts({
+      env,
+      appFileExists: () => exists(new URL(".env.app", root)),
+      ownerFileNames: () => ownerNames(root),
+      // Not read in this stage: nothing is started yet.
+      database: async () => ({ reach: "unreachable" }),
+      temporal: async () => "unreachable",
+    });
+    const report = renderProblems(settingsCheckItems(facts));
+    if (report.text !== "") print(report.text);
+    return report.failed ? 1 : 0;
+  }
   const facts = await gatherFacts({
     env,
     appFileExists: () => exists(new URL(".env.app", root)),
-    // Names only: `settingNames` keeps the text before each `=`, and only the owner's two names
-    // are kept from that; every value is dropped where it is read.
-    ownerFileNames: async () => {
-      const text = await readFile(new URL(".env", root), "utf8").catch(() => null);
-      return text === null ? null : settingNames(text).filter((n) => OWNER_SETTINGS.includes(n));
-    },
+    ownerFileNames: () => ownerNames(root),
     database: () => readDatabase(env),
     temporal: (address) => temporalAnswers(address),
   });
-  const report = renderReport(checkItems(facts));
-  print(report.text);
+  const report =
+    stage === "ready" ? renderProblems(checkItems(facts), true) : renderReport(checkItems(facts));
+  if (report.text !== "") print(report.text);
   return report.failed ? 1 : 0;
+}
+
+// Names only: `settingNames` keeps the text before each `=`, and only the owner's two names are
+// kept from that; every value is dropped where it is read.
+async function ownerNames(root: URL): Promise<string[] | null> {
+  const text = await readFile(new URL(".env", root), "utf8").catch(() => null);
+  return text === null ? null : settingNames(text).filter((n) => OWNER_SETTINGS.includes(n));
 }
 
 const exists = (url: URL) =>
