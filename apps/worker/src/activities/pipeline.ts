@@ -5,7 +5,7 @@ import type {
   SaveJobFormResult,
 } from "@northstar/db";
 import { CandidateId, type Result } from "@northstar/domain";
-import type { PrepareResult } from "@northstar/pipeline";
+import type { BankReport, PrepareResult } from "@northstar/pipeline";
 import type { GreenhouseFormRead, PollGuard } from "@northstar/sources";
 import { ApplicationFailure } from "@temporalio/common";
 import type { StartError } from "../client.js";
@@ -50,6 +50,13 @@ export type PipelinePorts = {
     questions: JobFormQuestion[],
   ) => Promise<SaveJobFormResult>;
   prepare: (candidateId: CandidateId, applicationId: string) => Promise<PrepareResult>;
+  // Banks the answer drafts Paul approved (bankApprovedDrafts), before a package is built, so
+  // the package reuses them (NS-281 slice 3c-2). Runs whether drafting is on or off.
+  bankAnswers: (candidateId: CandidateId) => Promise<BankReport>;
+  // Drafts and files answers for the questions a queued application's package stops at
+  // (draftableForApplication, then runAnswerDrafts), or does nothing while WORKER_ANSWER_DRAFTS is
+  // off. The questions are read from storage here, so nothing about them enters Temporal's history.
+  draftAnswers: (candidateId: CandidateId, applicationId: string) => Promise<void>;
   start: (input: SubmissionInput) => Promise<Result<{ workflowId: string }, StartError>>;
   recordLetter: (letter: {
     candidateId: CandidateId;
@@ -143,6 +150,8 @@ export function createPipelineActivities(ports: PipelinePorts) {
           ? { kind: "stopped", reasonCode: "stored_package_missing" }
           : { kind: "filed", packageSha256: state.packageSha256 };
       }
+      // Answers Paul approved since the last run go into the bank first, so this package uses them.
+      await ports.bankAnswers(candidateId);
       const prepared = await ports.prepare(candidateId, applicationId);
       switch (prepared.kind) {
         case "filed":
@@ -155,6 +164,18 @@ export function createPipelineActivities(ports: PipelinePorts) {
         case "move_refused":
           return { kind: "stopped", reasonCode: refusalCode(prepared.kind, prepared.reason) };
       }
+    },
+
+    // NS-281 slice 3c-2: after a package stopped for Paul, draft answers for the questions it
+    // stopped at. Its own activity, with a timeout that fits the model calls and no retry (a retry
+    // overlapping a timed-out attempt would pay for the same calls twice). Drafts then wait in
+    // Paul's Queue, and once he approves them the next run's package uses them.
+    async draftAnswers(args: PipelineInput): Promise<{ kind: "drafted" | "skipped" }> {
+      const { candidateId, applicationId } = ids(args);
+      const state = await ports.state(candidateId, applicationId);
+      if (state?.status !== "queued") return { kind: "skipped" };
+      await ports.draftAnswers(candidateId, applicationId);
+      return { kind: "drafted" };
     },
 
     async startSubmission(args: PipelineInput & { packageSha256: string }): Promise<StartStep> {
@@ -192,6 +213,7 @@ export function createPipelineActivities(ports: PipelinePorts) {
     tailorResume: scrubbed(steps.tailorResume),
     readJobForm: scrubbed(steps.readJobForm),
     preparePackage: scrubbed(steps.preparePackage),
+    draftAnswers: scrubbed(steps.draftAnswers),
     startSubmission: scrubbed(steps.startSubmission),
     recordPipelineEnding: scrubbed(steps.recordPipelineEnding),
   };

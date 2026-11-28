@@ -1,13 +1,25 @@
 import { lookup } from "node:dns/promises";
 import {
+  acquireCall,
+  bankApprovedAnswer,
+  countRouteCallsToday,
   type Db,
+  dbSpendMeter,
+  fileAnswerDraft,
+  isSubsystemOn,
+  readAnswerDraftKeys,
+  readApprovedAnswerDrafts,
+  readDeadLetterKeys,
   readDecisionPackage,
   readIndependentWork,
   readJobAtsSources,
   readPipelineState,
   readPipelineWork,
   readStoredFile,
+  readStories,
   readTailorInput,
+  readThesisProfile,
+  recordCallOutcome,
   recordDeadLetter,
   saveJobForm,
   saveTailoredResume,
@@ -24,15 +36,42 @@ import {
   submitApplication,
   sweepStaleClaims,
 } from "@northstar/gateways";
-import { preparePackage, queueReadyJobs } from "@northstar/pipeline";
-import { tailorForJob } from "@northstar/profile";
+import {
+  type CallGuard,
+  createAnthropicClient,
+  createLlmGateway,
+  type LlmGateway,
+  type MessagesClient,
+} from "@northstar/llm";
+import {
+  type AnswerDrafterPorts,
+  bankApprovedDrafts,
+  draftableForApplication,
+  preparePackage,
+  queueReadyJobs,
+} from "@northstar/pipeline";
+import {
+  atomEvidence,
+  draftAnswer,
+  loadVoice,
+  storyEvidence,
+  tailorForJob,
+} from "@northstar/profile";
 import {
   dbPollGuard,
   detectAts,
   type FetchDeps,
   readGreenhouseFormResult,
 } from "@northstar/sources";
+import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { Context } from "@temporalio/activity";
+import {
+  ANSWER_DRAFT_ROUTE,
+  type AnswerDraftStepPorts,
+  bankSpanAttributes,
+  draftSpanAttributes,
+  runAnswerDrafts,
+} from "./activities/answers.js";
 import { type BeatStep, createApplyActivities } from "./activities/apply.js";
 import { createEndingActivities } from "./activities/ending.js";
 import { createNotifyActivities } from "./activities/notify.js";
@@ -66,7 +105,8 @@ export type PoolActivities = {
 // slice 2), so no second connection.
 export function workerActivities(
   db: Db,
-  config: Pick<WorkerConfig, "applyBrowser" | "applyLimits" | "push" | "jobPipeline">,
+  config: Pick<WorkerConfig, "applyBrowser" | "applyLimits" | "push" | "jobPipeline"> &
+    Partial<Pick<WorkerConfig, "answerDrafts">>,
   launch: typeof launchFormDriver = launchFormDriver,
   beat: (step: BeatStep) => void = (step) => Context.current().heartbeat(step),
   temporal: () => TemporalPort = () => temporalPort(Context.current().client),
@@ -79,7 +119,9 @@ export function workerActivities(
     // pass does nothing (NS-193 slice 3).
     ...createNotifyActivities(dbNotifyPorts(db, config.push)),
     // The job pipeline (NS-280 slice 2): registered always; nothing starts a run yet (slice 3).
-    ...createPipelineActivities(pipelinePorts(db, temporal)),
+    ...createPipelineActivities(
+      pipelinePorts(db, temporal, fetchDeps, config.answerDrafts ?? { on: false }),
+    ),
     // Its starter (slice 3): registered always, and does nothing while WORKER_JOB_PIPELINE is off.
     ...createStarterActivities(starterPorts(db, config.jobPipeline, temporal)),
   };
@@ -147,7 +189,10 @@ export function pipelinePorts(
   db: Db,
   temporal: () => TemporalPort,
   deps: FetchDeps = fetchDeps,
+  answers: WorkerConfig["answerDrafts"] = { on: false },
 ): PipelinePorts {
+  // Off, a stopped package files no drafts; banking still runs, so approved ones are used.
+  const step = answers.on ? answerDraftPorts(db, answers) : null;
   return {
     state: (candidateId, applicationId) => readPipelineState(db, candidateId, applicationId),
     tailor: async (candidateId, jobId) => {
@@ -183,6 +228,26 @@ export function pipelinePorts(
     saveForm: (candidateId, jobId, questions) =>
       saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions, actor: "system" }),
     prepare: (candidateId, applicationId) => preparePackage(db, { candidateId, applicationId }),
+    bankAnswers: (candidateId) =>
+      spanned("pipeline.answers_bank", async (span) => {
+        const report = await bankApprovedDrafts({
+          approved: () => readApprovedAnswerDrafts(db, candidateId),
+          bank: (draft) => bankApprovedAnswer(db, { candidateId, ...draft }),
+        });
+        span.setAttributes(bankSpanAttributes(report));
+        return report;
+      }),
+    draftAnswers: async (candidateId, applicationId) => {
+      if (step === null) return;
+      await spanned("pipeline.answers_draft", async (span) => {
+        span.setAttribute("northstar.application_id", applicationId);
+        const questions = await draftableForApplication(db, { candidateId, applicationId });
+        span.setAttribute("northstar.answers.questions", questions.length);
+        if (questions.length === 0) return;
+        const result = await runAnswerDrafts(step, { candidateId, applicationId, questions });
+        span.setAttributes(draftSpanAttributes(result));
+      });
+    },
     start: (input) => startSubmission(temporal(), input),
     recordLetter: (letter) =>
       recordDeadLetter(db, {
@@ -193,6 +258,109 @@ export function pipelinePorts(
         attempts: letter.attempts,
         idempotencyKey: letter.idempotencyKey,
       }),
+  };
+}
+
+// One span around an answer step (OBS-001). A throw marks it as an error by class name only: a
+// database error's message may quote an answer.
+async function spanned<T>(name: string, body: (span: Span) => Promise<T>): Promise<T> {
+  return trace.getTracer("@northstar/worker").startActiveSpan(name, async (span) => {
+    try {
+      return await body(span);
+    } catch (error) {
+      span.setStatus({
+        code: SpanStatusCode.ERROR,
+        message: error instanceof Error ? error.constructor.name : "Unknown",
+      });
+      throw error;
+    } finally {
+      span.end();
+    }
+  });
+}
+
+// The answer-draft step's ports (NS-281 slice 3c-2): the Claude gateway behind the stored
+// `agent:answer-draft` switch, the `anthropic` breaker and the spend cap, Paul's approved stories
+// and his resume's imported atoms as evidence, his reviewed voice, and the Gate's answer filing.
+export function answerDraftPorts(
+  db: Db,
+  answers: Extract<WorkerConfig["answerDrafts"], { on: true }>,
+  // Test seams: a fake Anthropic client, or a fake model call, so no test calls the Claude API.
+  seams: {
+    client?: MessagesClient;
+    draftWith?: (gateway: LlmGateway) => AnswerDrafterPorts["draft"];
+  } = {},
+): AnswerDraftStepPorts {
+  const client = seams.client ?? createAnthropicClient(answers.llm);
+  const draftWith =
+    seams.draftWith ??
+    ((gateway: LlmGateway): AnswerDrafterPorts["draft"] =>
+      (request) =>
+        draftAnswer({ gateway, enabled: true }, request));
+  // One gateway per candidate for the worker's life: spend a reply couldn't record waits in the
+  // gateway's own queue for the next call, so it is never lost with a short-lived gateway.
+  const gateways = new Map<CandidateId, LlmGateway>();
+  const gatewayFor = (candidateId: CandidateId): LlmGateway => {
+    const known = gateways.get(candidateId);
+    if (known) return known;
+    const guard: CallGuard = {
+      isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
+      acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
+      report: async (dependency, outcome, probeToken) => {
+        await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
+      },
+    };
+    const gateway = createLlmGateway({
+      client,
+      now: () => performance.now(),
+      guard,
+      budget: { caps: answers.budget, meter: dbSpendMeter(db, () => candidateId) },
+    });
+    gateways.set(candidateId, gateway);
+    return gateway;
+  };
+  return {
+    callsToday: (candidateId) =>
+      countRouteCallsToday(db, candidateId, ANSWER_DRAFT_ROUTE, new Date()),
+    letters: (candidateId) => readDeadLetterKeys(db, candidateId, "pipeline.answer_draft"),
+    recordLetter: async (letter) => {
+      const recorded = await recordDeadLetter(db, {
+        candidateId: letter.candidateId,
+        kind: "pipeline.answer_draft",
+        subject: `application:${letter.applicationId}`,
+        reasonCode: letter.reasonCode,
+        attempts: 1,
+        idempotencyKey: letter.idempotencyKey,
+      });
+      // A malformed letter is a bug here: it fails the step, which then becomes the run's letter.
+      if (!recorded.ok) throw new Error(`invalid dead letter: ${recorded.error.field}`);
+    },
+    drafter: (candidateId): AnswerDrafterPorts => {
+      const gateway = gatewayFor(candidateId);
+      return {
+        keys: () => readAnswerDraftKeys(db, candidateId),
+        evidence: async () => {
+          const [stories, profile, voice] = await Promise.all([
+            readStories(db, candidateId),
+            readThesisProfile(db, candidateId),
+            loadVoice(db, candidateId),
+          ]);
+          return {
+            // Stories cite Paul's own answers; atoms the resume's imported quote, never an edit.
+            items: [
+              ...stories.map(storyEvidence),
+              ...(profile?.atoms ?? []).map((a) =>
+                atomEvidence({ id: a.id, sourceQuote: a.quote }),
+              ),
+            ],
+            voiceGuide: voice.guide ?? "",
+            avoid: voice.avoid,
+          };
+        },
+        draft: draftWith(gateway),
+        file: (input) => fileAnswerDraft(db, { ...input, candidateId }),
+      };
+    },
   };
 }
 

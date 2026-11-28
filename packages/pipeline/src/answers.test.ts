@@ -255,6 +255,83 @@ describe("draftMissingAnswers within one run", () => {
   });
 });
 
+describe("draftMissingAnswers' outcomes and budget", () => {
+  it("names each question it gave up on by answer id and reason, never by text", async () => {
+    const results: DraftResult[] = [
+      { kind: "needs_human", reason: "provenance", failures: [], record: {} as never },
+      drafted(["Which team?"]),
+      drafted(),
+    ];
+    const f = fakes({
+      draft: async () => results.shift() ?? { kind: "off" },
+      file: async () => ({ ok: false, error: { kind: "SubjectOpen" } as never }),
+    });
+    const report = await draftMissingAnswers(f.ports, {
+      applicationId: APP,
+      questions: [question("why-this-company"), question("why-this-role"), question("strengths")],
+    });
+    expect(report.gaveUp).toEqual([
+      { answerId: answerIdFor(APP, "why-this-company"), reason: "provenance" },
+      { answerId: answerIdFor(APP, "why-this-role"), reason: "follow_ups" },
+      { answerId: answerIdFor(APP, "strengths"), reason: "answer_refused" },
+    ]);
+  });
+
+  it("makes no more calls than the caller's budget, and none for a budget of 0", async () => {
+    const one = fakes();
+    const none = fakes();
+    const ids = ["about-yourself", "challenging-project", "accomplishment"];
+    await draftMissingAnswers(one.ports, {
+      applicationId: APP,
+      questions: ids.map((id) => question(id)),
+      maxCalls: 1,
+    });
+    await draftMissingAnswers(none.ports, {
+      applicationId: APP,
+      questions: ids.map((id) => question(id)),
+      maxCalls: 0,
+    });
+    expect([one.asked.length, none.asked.length, none.evidenceReads()]).toEqual([1, 0, 0]);
+  });
+});
+
+describe("draftMissingAnswers when another run filed first", () => {
+  it("counts a question whose request is already open as drafted, with no letter", async () => {
+    const f = fakes({
+      file: async () => ({ ok: false, error: { kind: "SubjectAlreadyRequested" } as never }),
+    });
+    const report = await draftMissingAnswers(f.ports, {
+      applicationId: APP,
+      questions: [question("why-this-company")],
+    });
+    expect([report.alreadyDrafted, report.refused, report.gaveUp]).toEqual([1, {}, []]);
+  });
+});
+
+describe("draftMissingAnswers when storing a draft fails", () => {
+  it("names the question as file_failed and goes on, never throwing", async () => {
+    let n = 0;
+    const f = fakes({
+      file: async () => {
+        n++;
+        if (n === 1) throw new Error("connection lost");
+        return {
+          ok: true,
+          value: { requestId: "r", decision: null, replayed: false, stored: true } as never,
+        };
+      },
+    });
+    const report = await draftMissingAnswers(f.ports, {
+      applicationId: APP,
+      questions: [question("why-this-company"), question("why-this-role")],
+    });
+    expect([report.gaveUp, report.filed]).toEqual([
+      [{ answerId: answerIdFor(APP, "why-this-company"), reason: "file_failed" }],
+      1,
+    ]);
+  });
+});
+
 describe("answerIdFor", () => {
   it("gives the same uuid for the same application and question, and another for another", () => {
     const a = answerIdFor(APP, "why-this-company");

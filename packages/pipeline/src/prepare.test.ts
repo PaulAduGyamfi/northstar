@@ -20,7 +20,12 @@ import {
 import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { ApplicationId, CandidateId, type ContactDetails } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { packageIdFor, preparePackage, resumeFileName } from "./prepare.js";
+import {
+  draftableForApplication,
+  packageIdFor,
+  preparePackage,
+  resumeFileName,
+} from "./prepare.js";
 
 // The package caller (NS-227 slice 6) on the real write paths (PGlite). Synthetic data only.
 
@@ -369,6 +374,28 @@ describe("preparePackage", () => {
     ]);
     expect([await prepare(), (await listPendingApprovals(db, candidateId)).length]).toEqual([
       { kind: "needs_human", reasons: { file_upload: 1 }, recorded: true },
+      0,
+    ]);
+  });
+
+  it("finds the same draftable questions read-only, and none once the package isn't queued", async () => {
+    await complete([
+      ...STANDARD,
+      SPONSORSHIP,
+      {
+        fieldName: "question_2",
+        label: "Why do you want to work here?",
+        required: true,
+        kind: "textarea",
+        choices: null,
+        group: 5,
+      },
+    ]);
+    const before = (await readEventsAfter(db, candidateId, 0n, 500)).length;
+    const found = await draftableForApplication(db, { candidateId, applicationId });
+    const after = (await readEventsAfter(db, candidateId, 0n, 500)).length;
+    expect([found.map((q) => [q.fieldName, q.canonicalId]), after - before]).toEqual([
+      [["question_2", "why-this-company"]],
       0,
     ]);
   });

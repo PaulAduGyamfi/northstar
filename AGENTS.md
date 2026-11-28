@@ -235,8 +235,8 @@ Exists now:
   cites (never an id), the web app's "Show the answer" words it (`answerLines`,
   `src/answer-draft.ts`), and `POST /approvals/decide` never approves an `answer` request with no
   stored draft (`missing_answer`, via `missingAnswerDrafts`); a reject still clears one. Since
-  slice 3c-1 the producer exists as plain code in `packages/pipeline` (`answers.ts`), with no
-  caller yet (slice 3c-2, the worker): `draftableQuestions` (`assemble.ts`) picks the required
+  slice 3c-1 the producer exists as plain code in `packages/pipeline` (`answers.ts`), and since
+  slice 3c-2 the worker's job pipeline calls it (below): `draftableQuestions` (`assemble.ts`) picks the required
   free-text questions a package left at `no_bank_answer` whose narrative question code itself
   matched (never a model's pick, a choice field or a negated or disguised label), each asked as
   the canonical question's own wording with every slot read as "the company" (never the
@@ -248,7 +248,27 @@ Exists now:
   `MAX_DRAFTS_PER_RUN` (3) model calls a run, a draft with follow-up questions or one that needs
   Paul files nothing, and a held-back or failed call stops drafting without throwing.
   `bankApprovedDrafts` banks each approved draft through `bankApprovedAnswer`, going on past
-  refusals and failures.
+  refusals and failures. `draftMissingAnswers` also takes a caller's `maxCalls` budget and names
+  each question it gave up on (`gaveUp`: answer id and reason code only).
+  Since slice 3c-2 the worker's `preparePackage` activity (`apps/worker/src/activities/pipeline.ts`)
+  banks approved drafts before building a package, and when the package stops for Paul the
+  pipeline runs its own `draftAnswers` activity (one attempt, 20 minutes, behind `patched`; a failure
+  is the run's `answer_draft_failed` letter and never fails the run). It reads the questions again
+  from storage (`draftableForApplication`, `packages/pipeline`, read-only) and hands them to
+  `runAnswerDrafts` (`src/activities/answers.ts`), only while `WORKER_ANSWER_DRAFTS=on`
+  (`loadWorkerConfig`; default off, reads `ANTHROPIC_API_KEY` and the `LLM_*_CAP_USD` caps only
+  then). It drafts about `MAX_ANSWER_DRAFT_CALLS_PER_DAY` (10) a UTC day across all runs
+  (`countRouteCallsToday` over `llm_spend`, `packages/db`; read before drafting, so runs at the same
+  time can go a few over), one gateway per candidate, through the gateway
+  behind `agent:answer-draft`, the `anthropic` breaker and the spend cap (`answerDraftPorts`,
+  `wiring.ts`), with Paul's approved stories, his resume's imported atom quotes and his reviewed
+  voice as evidence. A request already open for the question counts as drafted; a store that throws
+  is `file_failed`. A question it gave up on is a `pipeline.answer_draft` dead letter (key
+  `pipeline.answer_draft:<answer id>:<n>`, subject the application), passed over until Paul
+  retries it. Banking and drafting each have a span (`pipeline.answers_bank`,
+  `pipeline.answers_draft`: outcome, counts and reason codes only; `@northstar/worker` depends on
+  `@opentelemetry/api` for them). Labels stay in the process: nothing about a question enters
+  Temporal's history.
 - The positioning thesis check (NS-127, DX-009): `checkThesis` in `packages/profile`
   (`thesis.ts`, plain code: one sentence, cites atoms, every number and capitalised name backed by
   the cited quotes, roles or skills, a plain "N years" by the roles' locked dates). Since NS-155
@@ -300,7 +320,7 @@ Exists now:
     (`checkText`), as the app does; the v2 recordings scored 6/8 under it (two quoted a title).
     Prompt v3 adds "never quote a story's title", recorded from the real model at 8/8.
 
-  It has no caller, CLI or storage yet.
+  Since NS-281 its caller is the worker's job pipeline (answer drafts, below), off by default.
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no
@@ -1123,7 +1143,8 @@ Exists now:
   `recordDeadLetter` takes only a kind on `DEAD_LETTER_KINDS` (`apply.stale_sweep`,
   `apply.submission`, `calendar.interview_detection`, since NS-213 slice 2
   `apply.signal_relay`, since NS-241 slice 4 `calendar.prep_write`, since NS-193 slice 3
-  `push.notify`, and since NS-281 `mail.draft_write` and `mail.nudge`); a new producer adds its own.
+  `push.notify`, since NS-281 `mail.draft_write`, `mail.nudge` and `pipeline.answer_draft`, and
+  since NS-280 `pipeline.job` and `pipeline.start`); a new producer adds its own.
 - Health and feed (NS-125, RES-013, OBS-002): `systemHealth` (`packages/domain`, `health.ts`)
   turns breakers, kill switches and board watches into `healthy / degraded / down` per subsystem
   with a plain reason, and `feedLine` (`feed.ts`) turns an event into one plain sentence from
@@ -1763,7 +1784,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/db db:generate` | new migration from `packages/db/src/schema.ts` (no database needed); prints "No schema changes" when migrations match |
 | repo root | `pnpm --filter @northstar/db db:migrate` | apply pending migrations as the tables' owner, `DATABASE_MIGRATION_URL`, which Node loads from the root `.env` (Paul, outside the sandbox, stack up). Builds `domain` and `db` first. The apps use `DATABASE_URL`, the `northstar_app` role (NS-212) |
 | repo root | `pnpm --filter @northstar/api start` | build and run the API on 127.0.0.1:`NORTHSTAR_API_PORT` (8787), reading the root `.env.app`; refuses to start until `NORTHSTAR_SIGNIN_KEY_SHA256` and `DATABASE_URL` are set (Paul) |
-| repo root | `pnpm --filter @northstar/worker start` | build and run the worker process (NS-225): connects to Temporal on this machine (`TEMPORAL_ADDRESS`, default 127.0.0.1:7233; stack up) and runs the `pipeline` pool, plus the `apply-browser` pool only with `WORKER_APPLY_BROWSER=on` and `WORKER_CHROMIUM_PATH`; reads the root `.env.app` like the API and needs `DATABASE_URL`. At start it ensures the stale-claim sweep and the package decision relay run, the handoff notifier (NS-193) while the `PUSH_VAPID_*` settings are set, and the job pipeline's starter (NS-280) while `WORKER_JOB_PIPELINE=on` (off by default; `WORKER_QUEUE_DAILY_CAP`, default 5): it queues ready jobs in the queue band, files their packages to the Queue and starts their submission runs, which wait for Paul's approval or one by a policy he set. Turning it off stops new runs; runs already started finish, and `auto_apply` off stops any submission at once. Paul only: real database and Temporal; agents never run it |
+| repo root | `pnpm --filter @northstar/worker start` | build and run the worker process (NS-225): connects to Temporal on this machine (`TEMPORAL_ADDRESS`, default 127.0.0.1:7233; stack up) and runs the `pipeline` pool, plus the `apply-browser` pool only with `WORKER_APPLY_BROWSER=on` and `WORKER_CHROMIUM_PATH`; reads the root `.env.app` like the API and needs `DATABASE_URL`. At start it ensures the stale-claim sweep and the package decision relay run, the handoff notifier (NS-193) while the `PUSH_VAPID_*` settings are set, and the job pipeline's starter (NS-280) while `WORKER_JOB_PIPELINE=on` (off by default; `WORKER_QUEUE_DAILY_CAP`, default 5): it queues ready jobs in the queue band, files their packages to the Queue and starts their submission runs, which wait for Paul's approval or one by a policy he set. With `WORKER_ANSWER_DRAFTS=on` too (off by default; needs `ANTHROPIC_API_KEY`), a package that stops at a question the bank can't answer gets a drafted answer sent to the Queue (about 10 a day). Turning it off stops new runs; runs already started finish, and `auto_apply` off stops any submission at once. Paul only: real database and Temporal; agents never run it |
 | repo root | `pnpm --filter @northstar/web build` / `pnpm --filter @northstar/web start` | build and serve the web app on 127.0.0.1:3100; open it at `http://northstar.localhost:3100` (`NORTHSTAR_WEB_ORIGIN`, ADR-0018). It doesn't read the root `.env` or `.env.app`: export `NORTHSTAR_API_ORIGIN` (default `http://127.0.0.1:8787`) in the shell before build and start if the API's port changed. `pnpm --filter @northstar/web dev` while developing |
 | repo root | `pnpm --filter @northstar/extension build` | build the browser extension into `apps/extension/dist`; load that folder in `chrome://extensions` ("Load unpacked"), then paste the extension token in its options (Paul). The API needs `NORTHSTAR_EXTENSION_TOKEN_SHA256` and `DATABASE_URL` for captures |
 

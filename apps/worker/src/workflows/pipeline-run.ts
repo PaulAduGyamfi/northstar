@@ -12,6 +12,9 @@ import {
 // submission: the workflow binds Temporal's activities and errors to it, and tests run it on
 // fakes with no server.
 
+// The run's letter when its answer-draft step failed or ran out of time (NS-281 slice 3c-2).
+export const ANSWER_DRAFT_FAILED = "answer_draft_failed";
+
 // Attempts per step before its dead letter (the workflow's retry policies use these).
 export const PIPELINE_ATTEMPTS: Record<PipelineStepName, number> = {
   tailor: 3,
@@ -27,6 +30,10 @@ export type PipelineSteps = {
   form: () => Promise<FormStep>;
   prepare: () => Promise<PackageStep>;
   start: (packageSha256: string) => Promise<StartStep>;
+  // NS-281 slice 3c-2: drafts answers for the questions a stopped package left. Absent in runs
+  // started before it existed (the workflow's `patched`). One attempt, never retried; its failure
+  // records a letter and never fails the run, whose needs-you line already stands.
+  draft?: () => Promise<unknown>;
   // The run's one dead letter.
   letter: (reasonCode: string, attempts: number) => Promise<unknown>;
   // How a step's thrown error reads: the workflow was cancelled (no letter), the step's retries ran
@@ -59,7 +66,17 @@ export async function runPipeline(steps: PipelineSteps): Promise<PipelineResult>
   await step("form", steps.form);
   const prepared = await step("prepare", steps.prepare);
   // Already visible: Paul's needs-you line, or nothing to do for this application.
-  if (prepared.kind === "needs_human") return { kind: "needs_human" };
+  if (prepared.kind === "needs_human") {
+    if (steps.draft) {
+      try {
+        await steps.draft();
+      } catch (error) {
+        if (steps.failureOf(error) === "cancelled") throw error;
+        await steps.letter(ANSWER_DRAFT_FAILED, 1);
+      }
+    }
+    return { kind: "needs_human" };
+  }
   if (prepared.kind === "skipped") return prepared;
   if (prepared.kind === "stopped") {
     await steps.letter(prepared.reasonCode, 1);

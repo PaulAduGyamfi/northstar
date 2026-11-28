@@ -30,6 +30,9 @@ type Calls = {
   prepare: number;
   reports: unknown[];
   letters: unknown[];
+  // NS-281 slice 3c-2: banking runs and the drafter's calls.
+  banked: number;
+  drafted: unknown[];
 };
 
 function fakes(options: {
@@ -41,7 +44,15 @@ function fakes(options: {
   prepared?: PrepareResult;
   start?: PipelinePorts["start"];
 }) {
-  const calls: Calls = { tailor: 0, read: 0, prepare: 0, reports: [], letters: [] };
+  const calls: Calls = {
+    tailor: 0,
+    read: 0,
+    prepare: 0,
+    reports: [],
+    letters: [],
+    banked: 0,
+    drafted: [],
+  };
   const guard: PollGuard = {
     isOn: async () => options.on ?? true,
     acquire: async () =>
@@ -72,6 +83,13 @@ function fakes(options: {
     prepare: async () => {
       calls.prepare++;
       return options.prepared ?? { kind: "needs_human", reasons: { no_form: 1 }, recorded: true };
+    },
+    bankAnswers: async () => {
+      calls.banked++;
+      return { banked: 0, refused: {}, failed: 0 };
+    },
+    draftAnswers: async (_c, applicationId) => {
+      calls.drafted.push(applicationId);
     },
     start: options.start ?? (async () => ok({ workflowId: `submission:${APP}:${SHA}` })),
     recordLetter: async (letter) => {
@@ -174,6 +192,30 @@ describe("readJobForm (NS-280 slice 2)", () => {
       await later.activities.readJobForm(args),
       later.calls.read,
     ]).toEqual([{ kind: "unreadable" }, { kind: "skipped" }, 0]);
+  });
+});
+
+describe("the answer-draft step (NS-281 slice 3c-2)", () => {
+  it("banks approved answers before building a package, and drafts nothing itself", async () => {
+    const { activities, calls } = fakes({
+      prepared: { kind: "needs_human", reasons: { no_bank_answer: 1 }, recorded: true },
+    });
+    expect([await activities.preparePackage(args), calls.banked, calls.drafted]).toEqual([
+      { kind: "needs_human" },
+      1,
+      [],
+    ]);
+  });
+
+  it("drafts for a queued application, and skips one past queued", async () => {
+    const queued = fakes({});
+    const later = fakes({ state: { status: "package_ready", jobId: JOB, packageSha256: null } });
+    expect([
+      await queued.activities.draftAnswers(args),
+      queued.calls.drafted,
+      await later.activities.draftAnswers(args),
+      later.calls.drafted,
+    ]).toEqual([{ kind: "drafted" }, [APP], { kind: "skipped" }, []]);
   });
 });
 

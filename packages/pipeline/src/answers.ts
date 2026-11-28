@@ -49,6 +49,10 @@ export type DraftReport = {
   needsHuman: Record<string, number>;
   // Drafts the Gate refused to file, by its error kind.
   refused: Record<string, number>;
+  // Each question drafting gave up on, by its answer id (`answerIdFor`) and a reason code (a
+  // needs-human reason, `follow_ups`, `answer_refused` or `file_failed`): codes and ids only, for the caller's dead
+  // letters, so a question Paul has to answer isn't drafted again every run.
+  gaveUp: { answerId: string; reason: string }[];
   // A call was held back (switch, breaker, spend cap) or failed: the rest wait for a later run.
   stoppedBy: "held_back" | "failed" | null;
 };
@@ -73,17 +77,25 @@ const count = (record: Record<string, number>, key: string) => {
 
 export async function draftMissingAnswers(
   ports: AnswerDrafterPorts,
-  input: { applicationId: string; questions: readonly DraftableQuestion[] },
+  input: {
+    applicationId: string;
+    questions: readonly DraftableQuestion[];
+    // The caller's own budget of model calls (what is left of a daily cap, say); never more than
+    // MAX_DRAFTS_PER_RUN.
+    maxCalls?: number;
+  },
 ): Promise<DraftReport> {
+  const maxCalls = Math.max(0, Math.min(MAX_DRAFTS_PER_RUN, input.maxCalls ?? MAX_DRAFTS_PER_RUN));
   const report: DraftReport = {
     off: false,
     filed: 0,
     alreadyDrafted: 0,
     needsHuman: {},
     refused: {},
+    gaveUp: [],
     stoppedBy: null,
   };
-  if (input.questions.length === 0) return report;
+  if (input.questions.length === 0 || maxCalls === 0) return report;
   const keys = await ports.keys();
   // One draft per application and question, ever: a rejected or withdrawn one means Paul answers
   // it himself. And none while an open draft elsewhere already answers the question.
@@ -95,11 +107,12 @@ export async function draftMissingAnswers(
   for (const q of input.questions) {
     const kind = narrativeKindOf(q.canonicalId);
     if (kind === null) continue;
+    const answerId = answerIdFor(input.applicationId, q.canonicalId);
     if (taken.has(q.canonicalId)) {
       report.alreadyDrafted += 1;
       continue;
     }
-    if (calls >= MAX_DRAFTS_PER_RUN) break;
+    if (calls >= maxCalls) break;
     evidence ??= await ports.evidence();
     calls += 1;
     let result: DraftResult;
@@ -129,30 +142,48 @@ export async function draftMissingAnswers(
       // No evidence to stand on: draftAnswer made no model call, so it doesn't count toward the cap.
       if (result.record === null) calls -= 1;
       count(report.needsHuman, result.reason);
+      report.gaveUp.push({ answerId, reason: result.reason });
       continue;
     }
     // A draft with questions for Paul is too thin to bank as it is: he answers it himself.
     if (result.draft.followUps.length > 0) {
       count(report.needsHuman, "follow_ups");
+      report.gaveUp.push({ answerId, reason: "follow_ups" });
       continue;
     }
     const kinds = new Map(evidence.items.map((i) => [i.id, i.kind]));
     const cited = new Set(result.draft.sentences.flatMap((s) => s.cites.map((c) => c.id)));
     const ofKind = (k: "story" | "atom") => [...cited].filter((id) => kinds.get(id) === k).sort();
-    const filed = await ports.file({
-      answerId: answerIdFor(input.applicationId, q.canonicalId),
-      applicationId: input.applicationId,
-      fieldName: q.fieldName,
-      canonicalId: q.canonicalId,
-      kind,
-      shortText: answerText(result.draft),
-      longText: null,
-      confidence: q.confidence,
-      storyIds: ofKind("story"),
-      atomIds: ofKind("atom"),
-    });
+    let filed: Awaited<ReturnType<AnswerDrafterPorts["file"]>>;
+    try {
+      filed = await ports.file({
+        answerId,
+        applicationId: input.applicationId,
+        fieldName: q.fieldName,
+        canonicalId: q.canonicalId,
+        kind,
+        shortText: answerText(result.draft),
+        longText: null,
+        confidence: q.confidence,
+        storyIds: ofKind("story"),
+        atomIds: ofKind("atom"),
+      });
+    } catch {
+      // The model call is paid for: a letter passes this question over, so a failing store never
+      // costs another call every run. The error itself may quote the draft: never kept.
+      report.gaveUp.push({ answerId, reason: "file_failed" });
+      continue;
+    }
+    // Another run filed this question's request first (its subject is already open): it waits in
+    // Paul's Queue, so nothing is lost and nothing needs a letter.
+    if (!filed.ok && filed.error.kind === "SubjectAlreadyRequested") {
+      taken.add(q.canonicalId);
+      report.alreadyDrafted += 1;
+      continue;
+    }
     if (!filed.ok) {
       count(report.refused, filed.error.kind);
+      report.gaveUp.push({ answerId, reason: "answer_refused" });
       continue;
     }
     report.filed += 1;

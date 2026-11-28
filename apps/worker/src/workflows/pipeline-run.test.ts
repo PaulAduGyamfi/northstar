@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { PackageStep } from "./pipeline-plan.js";
-import { PIPELINE_ATTEMPTS, type PipelineSteps, runPipeline } from "./pipeline-run.js";
+import {
+  ANSWER_DRAFT_FAILED,
+  PIPELINE_ATTEMPTS,
+  type PipelineSteps,
+  runPipeline,
+} from "./pipeline-run.js";
 
 // The job pipeline's step order and endings (NS-280 slice 2) on fakes: which endings record a
 // dead letter, with how many attempts, and which fail the run.
@@ -121,6 +126,50 @@ describe("runPipeline (NS-280 slice 2)", () => {
 
   it("records nothing when the workflow is cancelled mid-step", async () => {
     const f = fakeSteps({ failing: "tailor", error: new Cancelled("stop") });
+    expect([await outcome(runPipeline(f.steps)), f.letters]).toEqual([["Cancelled", "stop"], []]);
+  });
+});
+
+describe("runPipeline's answer-draft step (NS-281 slice 3c-2)", () => {
+  it("drafts after a package stops for Paul, and never after a filed one", async () => {
+    const stopped = fakeSteps({ prepared: { kind: "needs_human" } });
+    const filed = fakeSteps({});
+    let drafts = 0;
+    stopped.steps.draft = async () => {
+      drafts++;
+    };
+    filed.steps.draft = async () => {
+      drafts++;
+    };
+    expect([
+      await runPipeline(stopped.steps),
+      await runPipeline(filed.steps),
+      drafts,
+      stopped.letters,
+    ]).toEqual([
+      { kind: "needs_human" },
+      { kind: "submission_started", packageSha256: SHA },
+      1,
+      [],
+    ]);
+  });
+
+  it("records a failed draft step's letter and still ends at Paul's needs-you line", async () => {
+    const f = fakeSteps({ prepared: { kind: "needs_human" } });
+    f.steps.draft = async () => {
+      throw new Error("timed out");
+    };
+    expect([await runPipeline(f.steps), f.letters]).toEqual([
+      { kind: "needs_human" },
+      [[ANSWER_DRAFT_FAILED, 1]],
+    ]);
+  });
+
+  it("records nothing when the workflow is cancelled while drafting", async () => {
+    const f = fakeSteps({ prepared: { kind: "needs_human" } });
+    f.steps.draft = async () => {
+      throw new Cancelled("stop");
+    };
     expect([await outcome(runPipeline(f.steps)), f.letters]).toEqual([["Cancelled", "stop"], []]);
   });
 });

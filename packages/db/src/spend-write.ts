@@ -47,6 +47,29 @@ export async function readLlmSpend(
   };
 }
 
+// How many replies one route was paid for today, by the UTC calendar of `now`: a caller's own
+// daily cap on a route's model calls (NS-281 slice 3c-2: answer drafts), on what the gateway
+// recorded. A call refused or held back costs nothing and isn't counted.
+export async function countRouteCallsToday(
+  db: Db,
+  candidateId: CandidateId,
+  route: string,
+  now: Date,
+): Promise<number> {
+  const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const [row] = await db
+    .select({ n: sql<string>`count(*)` })
+    .from(llmSpend)
+    .where(
+      and(
+        eq(llmSpend.candidateId, candidateId),
+        eq(llmSpend.route, route),
+        gte(llmSpend.spentAt, day),
+      ),
+    );
+  return Number(row?.n ?? 0);
+}
+
 // The spend meter the LLM gateway takes (packages/llm's SpendMeter, by shape: this package can't
 // import it), on the stored spend. `candidate` is a function so an entry point that finds its
 // candidate lazily (the API) can pass its lookup.
