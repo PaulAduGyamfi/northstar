@@ -154,6 +154,36 @@ describe("queueJobForUser (NS-293)", () => {
     expect((await createdEvents(jobId)).length).toBe(1);
   });
 
+  it("answers with the application another path made at the same moment under another key", async () => {
+    const jobId = await newJob();
+    let other = "";
+    // The other path's insert lands between Paul's check and his insert.
+    const racing = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== "transaction") return Reflect.get(target, prop, receiver);
+        return async (...args: Parameters<Db["transaction"]>) => {
+          if (other === "") {
+            const made = await createApplication(target, {
+              candidateId,
+              jobId,
+              status: "queued",
+              startedBy: "outside",
+              idempotencyKey: randomUUID(),
+            });
+            if (!made.ok) throw new Error(made.error.kind);
+            other = made.value.applicationId;
+          }
+          return target.transaction(...args);
+        };
+      },
+    });
+    const r = await queueJobForUser(racing, candidateId, jobId);
+    expect(r).toEqual({
+      ok: false,
+      error: { kind: "AlreadyApplied", applicationId: other, open: true },
+    });
+  });
+
   it("shares the queueing rule's key, so the rule replays Paul's application instead of making a second", async () => {
     const jobId = await newJob();
     const paul = await queueJobForUser(db, candidateId, jobId);

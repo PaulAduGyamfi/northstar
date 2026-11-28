@@ -32,6 +32,26 @@ export type Queued = { applicationId: string; replayed: boolean };
 // application: two racing calls share it, and one replays the other (createApplication).
 export const queueKey = (jobId: string): string => `job:${jobId}:queue`;
 
+const UNIQUE_VIOLATION = "23505";
+const codeOf = (error: unknown): unknown =>
+  (error as { code?: unknown }).code ?? (error as { cause?: { code?: unknown } }).cause?.code;
+
+// The job's one application as a refusal, or null when it has none. An unknown stored status
+// counts as open.
+async function existingApplication(
+  db: Db,
+  candidateId: CandidateId,
+  jobId: string,
+): Promise<Extract<QueueRefusal, { kind: "AlreadyApplied" }> | null> {
+  const [row] = await db
+    .select({ id: application.id, status: application.status })
+    .from(application)
+    .where(and(eq(application.jobId, jobId), eq(application.candidateId, candidateId)));
+  if (!row) return null;
+  const open = !isApplicationStatus(row.status) || !isTerminal(row.status);
+  return { kind: "AlreadyApplied", applicationId: row.id, open };
+}
+
 export async function queueJobForUser(
   db: Db,
   candidateId: CandidateId,
@@ -45,25 +65,28 @@ export async function queueJobForUser(
   if (row.status !== "ready") return err({ kind: "JobNotReady" });
   if (await isJobPostingClosed(db, candidateId, jobId)) return err({ kind: "PostingClosed" });
 
-  const [existing] = await db
-    .select({ id: application.id, status: application.status })
-    .from(application)
-    .where(and(eq(application.jobId, jobId), eq(application.candidateId, candidateId)));
-  if (existing) {
-    // An unknown stored status counts as open.
-    const open = !isApplicationStatus(existing.status) || !isTerminal(existing.status);
-    return err({ kind: "AlreadyApplied", applicationId: existing.id, open });
-  }
+  const existing = await existingApplication(db, candidateId, jobId);
+  if (existing) return err(existing);
 
-  const created = await createApplication(db, {
-    candidateId,
-    jobId,
-    status: "queued",
-    // Northstar found the job (the origin bucket, INB-007); Paul chose it, so the event is his.
-    startedBy: "northstar",
-    actor: "user",
-    idempotencyKey: queueKey(jobId),
-  });
+  let created: Awaited<ReturnType<typeof createApplication>>;
+  try {
+    created = await createApplication(db, {
+      candidateId,
+      jobId,
+      status: "queued",
+      // Northstar found the job (the origin bucket, INB-007); Paul chose it, so the event is his.
+      startedBy: "northstar",
+      actor: "user",
+      idempotencyKey: queueKey(jobId),
+    });
+  } catch (error) {
+    // Another path created the job's one application at the same moment under another key
+    // (`application_one_per_job`): answer with that application, never a second one.
+    if (codeOf(error) !== UNIQUE_VIOLATION) throw error;
+    const raced = await existingApplication(db, candidateId, jobId);
+    if (raced) return err(raced);
+    throw error;
+  }
   if (created.ok) return ok(created.value);
   if (created.error.kind === "JobNotFound") return err({ kind: "JobNotFound" });
   // The key embeds the job, and the start is a legal one: neither refusal can happen here.
@@ -71,7 +94,7 @@ export async function queueJobForUser(
 }
 
 // Each of the candidate's jobs that has its one application, and whether that application is
-// still in the pipeline: the jobs page shows "Apply to this job" only where there is none.
+// still in the pipeline: the jobs page shows "Prepare an application" only where there is none.
 // Read-only; ids and a flag.
 export async function readJobApplications(
   db: Db,
