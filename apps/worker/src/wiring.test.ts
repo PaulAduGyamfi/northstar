@@ -19,15 +19,18 @@ const launch = async () => {
 };
 
 describe("workerActivities", () => {
-  it("gives the pipeline pool the ending, sweep, relay, notifier and job pipeline and starter activities, and no browser pool while it is off", () => {
+  it("gives the pipeline pool the ending, sweep, relay, notifier, job pipeline, starter and board poll activities, and no browser pool while it is off", () => {
     const pools = workerActivities(db, loadWorkerConfig({}), launch);
     expect([Object.keys(pools.pipeline).sort(), pools.applyBrowser]).toEqual([
       [
         // NS-281 slice 3c-2: the answer-draft step, registered always (it does nothing while off).
         "draftAnswers",
         "notifyHandoffs",
+        // NS-294: the board poll, registered always (it does nothing while off).
+        "pollBoards",
         "preparePackage",
         "readJobForm",
+        "recordBoardPollFailure",
         "recordNotifyFailure",
         "recordPipelineEnding",
         "recordRelayFailure",

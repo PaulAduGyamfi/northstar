@@ -106,6 +106,51 @@ describe("loadWorkerConfig", () => {
     );
   });
 
+  it("keeps the board poll off by default, and on reads the ALERT_* defaults (NS-294)", () => {
+    expect([
+      loadWorkerConfig({}, "UTC").boardPoll,
+      loadWorkerConfig({ WORKER_BOARD_POLL: "on" }, "UTC").boardPoll,
+      loadWorkerConfig(
+        {
+          WORKER_BOARD_POLL: "on",
+          ALERT_QUIET_HOURS: "off",
+          ALERT_TIME_ZONE: "America/New_York",
+          ALERT_TIER1_IN_QUIET_HOURS: "false",
+        },
+        "UTC",
+      ).boardPoll,
+    ]).toEqual([
+      { on: false },
+      {
+        on: true,
+        alerts: {
+          quiet: { start: 22 * 60, end: 7 * 60 },
+          timeZone: "UTC",
+          tier1InQuietHours: true,
+        },
+      },
+      { on: true, alerts: { quiet: null, timeZone: "America/New_York", tier1InQuietHours: false } },
+    ]);
+  });
+
+  it("reads no ALERT_* setting while the board poll is off", () => {
+    expect(loadWorkerConfig({ ALERT_TIME_ZONE: "Not/AZone" }, "UTC").boardPoll).toEqual({
+      on: false,
+    });
+  });
+
+  it("refuses a bad ALERT_* setting by name while the board poll is on, without echoing it", () => {
+    expect(() =>
+      loadWorkerConfig({ WORKER_BOARD_POLL: "on", ALERT_TIME_ZONE: "Not/AZone" }, "UTC"),
+    ).toThrow(/^ALERT_TIME_ZONE: not a valid value; see \.env\.example$/);
+  });
+
+  it("refuses any other value for the board poll", () => {
+    expect(() => loadWorkerConfig({ WORKER_BOARD_POLL: "yes" })).toThrow(
+      /^WORKER_BOARD_POLL: on or off$/,
+    );
+  });
+
   it("keeps answer drafts off by default without reading the Claude key (NS-281)", () => {
     expect(loadWorkerConfig({ ANTHROPIC_API_KEY: "change-me" }).answerDrafts).toEqual({
       on: false,

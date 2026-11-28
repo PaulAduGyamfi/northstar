@@ -5,8 +5,10 @@ import {
 } from "@temporalio/client";
 import { describe, expect, it } from "vitest";
 import {
+  ensureBoardPoll,
   ensureHandoffNotifier,
   ensureJobPipelineStarter,
+  ensureLoops,
   ensureSignalRelay,
   ensureStaleSweep,
   isNotFound,
@@ -136,6 +138,62 @@ describe("ensureJobPipelineStarter (NS-280 slice 3)", () => {
         args: [{ candidateIds: [CANDIDATE] }],
         reuse: "existing",
       },
+    ]);
+  });
+});
+
+describe("ensureBoardPoll (NS-294)", () => {
+  it("starts the one board poll, keeping a running one", async () => {
+    const t = fakeTemporal();
+    await ensureBoardPoll(t.port, { candidateIds: [CANDIDATE] });
+    expect(t.starts).toEqual([
+      {
+        workflowType: "boardPollWorkflow",
+        workflowId: "board-poll",
+        args: [{ candidateIds: [CANDIDATE] }],
+        reuse: "existing",
+      },
+    ]);
+  });
+
+  it("refuses a candidate id that isn't a uuid before starting anything", async () => {
+    const t = fakeTemporal();
+    await expect(ensureBoardPoll(t.port, { candidateIds: ["nope"] })).rejects.toThrow(
+      "candidateIds: every id must be a uuid",
+    );
+    expect(t.starts).toEqual([]);
+  });
+});
+
+describe("ensureLoops (NS-294)", () => {
+  const types = (t: ReturnType<typeof fakeTemporal>) =>
+    t.starts.map((s) => (s as { workflowType: string }).workflowType);
+  const off = { push: null, jobPipeline: { on: false }, boardPoll: { on: false } } as const;
+
+  it("starts only the sweep and the relay while everything optional is off", async () => {
+    const t = fakeTemporal();
+    await ensureLoops(t.port, off, [CANDIDATE]);
+    expect(types(t)).toEqual(["staleClaimSweepWorkflow", "packageSignalRelayWorkflow"]);
+  });
+
+  it("starts the board poll only while WORKER_BOARD_POLL is on", async () => {
+    const t = fakeTemporal();
+    const alerts = { quiet: null, timeZone: "UTC", tier1InQuietHours: true };
+    await ensureLoops(t.port, { ...off, boardPoll: { on: true, alerts } }, [CANDIDATE]);
+    expect(types(t)).toEqual([
+      "staleClaimSweepWorkflow",
+      "packageSignalRelayWorkflow",
+      "boardPollWorkflow",
+    ]);
+  });
+
+  it("starts the job pipeline's starter only while it is on", async () => {
+    const t = fakeTemporal();
+    await ensureLoops(t.port, { ...off, jobPipeline: { on: true, dailyCap: 5 } }, [CANDIDATE]);
+    expect(types(t)).toEqual([
+      "staleClaimSweepWorkflow",
+      "packageSignalRelayWorkflow",
+      "jobPipelineStarterWorkflow",
     ]);
   });
 });
