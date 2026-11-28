@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
+import { CantReach } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
@@ -21,9 +22,7 @@ export default async function SettingsPage() {
       <div className="card">
         <h1>Settings</h1>
         {health.kind === "unreachable" ? (
-          <p className="muted">
-            The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start.
-          </p>
+          <CantReach />
         ) : (
           <ul className="status-list">
             <li>

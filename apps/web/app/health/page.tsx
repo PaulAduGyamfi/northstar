@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
+import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { DeadLettersBody } from "../../src/dead-letters";
 import { SESSION_COOKIE } from "../../src/session";
@@ -33,7 +34,7 @@ export default async function HealthPage() {
           <h1>System health: down</h1>
           <p className="muted">
             {result.kind === "unreachable"
-              ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
+              ? CANT_REACH
               : "The API can't read Northstar's state. Check that Postgres is running and the database is migrated."}
           </p>
         </div>

@@ -9,6 +9,7 @@ import {
   PolicyBody,
 } from "../../../src/accounts";
 import { AppShell } from "../../../src/app-shell";
+import { CantReach } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
@@ -39,9 +40,7 @@ export default async function AccountsPage() {
       <AppShell current="/settings/accounts" health={dotStatus(health)}>
         <div className="card">
           <h1>Accounts</h1>
-          <p className="muted">
-            The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start.
-          </p>
+          <CantReach />
         </div>
       </AppShell>
     );

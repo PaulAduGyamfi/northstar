@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
+import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
   ApplicationsBody,
@@ -44,9 +45,7 @@ export default async function PipelinePage({
         <h1>Pipeline</h1>
         {apps.kind !== "ok" ? (
           <p className="muted">
-            {apps.kind === "unreachable"
-              ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
-              : "The pipeline can't be read right now."}
+            {apps.kind === "unreachable" ? CANT_REACH : "The pipeline can't be read right now."}
           </p>
         ) : apps.body.items.length === 0 ? (
           <p className="muted">
