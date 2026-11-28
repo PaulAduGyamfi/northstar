@@ -108,6 +108,32 @@ describe("pollBoards (NS-294)", () => {
     expect(alertErrors).toEqual(["SyntaxError"]);
   });
 
+  it("reads nothing while another pass for the same candidate is still running", async () => {
+    const { ports, calls } = fakes({});
+    let release: () => void = () => {};
+    const slowPoll = ports.poll;
+    ports.poll = async (c) => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return slowPoll(c);
+    };
+    const activities = createBoardPollActivities(ports);
+    const first = activities.pollBoards({ candidateId: CANDIDATE });
+    const second = await activities.pollBoards({ candidateId: CANDIDATE });
+    release();
+    expect([second, (await first).on]).toEqual([{ on: true, busy: true }, true]);
+    expect(calls).toEqual(["poll", "score", "alerts:UTC"]);
+  });
+
+  it("runs the next pass once the earlier one has finished, even after it failed", async () => {
+    const { ports, calls } = fakes({ failScore: true });
+    const activities = createBoardPollActivities(ports);
+    await activities.pollBoards({ candidateId: CANDIDATE }).catch(() => undefined);
+    await activities.pollBoards({ candidateId: CANDIDATE }).catch(() => undefined);
+    expect(calls).toEqual(["poll", "score", "poll", "score"]);
+  });
+
   it("refuses a candidate id that isn't a uuid without retrying", async () => {
     const { activities, calls } = fakes({});
     const failure = await activities.pollBoards({ candidateId: "nope" }).catch((e) => e);

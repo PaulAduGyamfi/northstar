@@ -30,6 +30,8 @@ export type BoardPollPorts = {
 // Counts only: a pass's result lands in Temporal's history.
 export type BoardPollPass =
   | { on: false }
+  // Another pass for this candidate is still running in this worker: this one read nothing.
+  | { on: true; busy: true }
   | {
       on: true;
       boards: number;
@@ -53,39 +55,24 @@ const errorName = (error: unknown): string =>
   error instanceof Error ? error.constructor.name : "Unknown";
 
 export function createBoardPollActivities(ports: BoardPollPorts) {
+  // Candidates with a pass running in this worker process. A pass that outlives its timeout keeps
+  // running (it sends no heartbeat), and Temporal's retry would otherwise start a second pass over
+  // the same due boards, doubling each ATS's requests. One worker process runs (single machine), so
+  // this in-process guard is enough; `jobs run` in a terminal is a separate process, and the docs
+  // say not to run both.
+  const running = new Set<CandidateId>();
   return {
     async pollBoards(args: { candidateId: string }): Promise<BoardPollPass> {
       const candidateId = candidate(args.candidateId);
       const setting = ports.setting;
       if (!setting.on) return { on: false };
-      let summary: PassSummary;
+      if (running.has(candidateId)) return { on: true, busy: true };
+      running.add(candidateId);
       try {
-        // One board's failure is that board's result (backoff, quarantine); only a failure of
-        // the pass itself, the database say, throws here.
-        summary = await ports.poll(candidateId);
-        // Every pass, not only after new postings: a preference change made in the app re-scores
-        // here too (SRC-017), as `jobs run` does. With nothing pending it does nothing.
-        await ports.score(candidateId);
-      } catch (error) {
-        throw ApplicationFailure.retryable(errorName(error), "BoardPollFailed");
+        return await pass(candidateId, setting.alerts);
+      } finally {
+        running.delete(candidateId);
       }
-      let alerted = true;
-      try {
-        await ports.alerts(candidateId, setting.alerts);
-      } catch (error) {
-        // An alert pass never fails the poll (scoreThenAlert's rule): the next pass retries it.
-        alerted = false;
-        ports.onAlertError(errorName(error));
-      }
-      return {
-        on: true,
-        boards: summary.boards,
-        added: summary.added,
-        failed: summary.failed,
-        quarantined: summary.quarantined,
-        paused: summary.paused ?? 0,
-        alerted,
-      };
     },
 
     // A pass that failed all its attempts (RES-007): one letter per workflow run.
@@ -95,6 +82,38 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
     },
   };
+
+  // One pass: poll, score, then alerts.
+  async function pass(candidateId: CandidateId, alerts: AlertConfig): Promise<BoardPollPass> {
+    let summary: PassSummary;
+    try {
+      // One board's failure is that board's result (backoff, quarantine); only a failure of
+      // the pass itself, the database say, throws here.
+      summary = await ports.poll(candidateId);
+      // Every pass, not only after new postings: a preference change made in the app re-scores
+      // here too (SRC-017), as `jobs run` does. With nothing pending it does nothing.
+      await ports.score(candidateId);
+    } catch (error) {
+      throw ApplicationFailure.retryable(errorName(error), "BoardPollFailed");
+    }
+    let alerted = true;
+    try {
+      await ports.alerts(candidateId, alerts);
+    } catch (error) {
+      // An alert pass never fails the poll (scoreThenAlert's rule): the next pass retries it.
+      alerted = false;
+      ports.onAlertError(errorName(error));
+    }
+    return {
+      on: true,
+      boards: summary.boards,
+      added: summary.added,
+      failed: summary.failed,
+      quarantined: summary.quarantined,
+      paused: summary.paused ?? 0,
+      alerted,
+    };
+  }
 }
 
 export type BoardPollActivities = ReturnType<typeof createBoardPollActivities>;
