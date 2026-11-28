@@ -35,7 +35,8 @@ its own feed line. A refused value says in words what to fix, never a code.
 ## Acceptance criteria (slice 1)
 - [ ] `GET /settings/contact` answers the current details (or none). `POST /settings/contact`
       stores them through `setContact`. Both answer 401 without a session.
-- [ ] A refused value is `400 invalid_contact` naming the fields only, never a value.
+- [ ] A refused value is `400 invalid:<fields>` (for example `invalid:email,phone`), naming the
+      fields only, never a value.
 - [ ] `/settings/contact` shows the form in plain words, says what to fix for each refused field,
       and is linked from Today.
 - [ ] API and web tests cover each case; the copy passes #494's banned-word test once it lands.
