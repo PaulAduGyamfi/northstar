@@ -92,6 +92,7 @@ the terminal too: plain sentences, and each problem says what to do.
 - [x] `.env.example`'s Apps part opens with a commented beta block: the four settings in order,
       auto_apply off first; every default stays off and no setting is defined twice.
 - [x] AGENTS.md lists `docs/runbooks/` as existing.
+- [x] `pnpm keys` ends by telling you to restart with `pnpm start` (test).
 - The check's guide line still names README's Getting started (which now links the runbook):
   pointing it at the runbook directly would change slice 1's guard test, which is Paul's call.
 
