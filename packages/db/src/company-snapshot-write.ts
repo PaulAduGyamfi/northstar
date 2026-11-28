@@ -179,7 +179,13 @@ export async function saveCompanySnapshot(
   const roles = storedLines(input.snapshot.roles);
   const stack = storedLines(input.snapshot.stack);
   if (!about || !roles || !stack) return { ok: false, error: { kind: "InvalidCitation" } };
-  const site = input.site ?? null;
+  // The site fields are stored only when a line quotes the page: a row never names a page it
+  // doesn't quote. The page is still checked (host and quotes) whenever it is given.
+  const cited = [...about, ...roles, ...stack].some((l) =>
+    l.cites.some((c) => c.source === "site"),
+  );
+  const given = input.site ?? null;
+  const site = cited ? given : null;
   const contentSha256 = sha256(
     JSON.stringify({
       about: canonicalLines(about),
@@ -204,16 +210,16 @@ export async function saveCompanySnapshot(
       if (read.company.trim() !== input.snapshot.company.trim()) {
         return { ok: false as const, error: { kind: "CompanyMismatch" as const } };
       }
-      if (site) {
+      if (given) {
         const domains =
           (await readCompanyDomains(tx, input.candidateId)).find(
             (c) => c.companyId === input.companyId,
           )?.domains ?? [];
-        if (!siteAllowed(site.url, domains)) {
+        if (!siteAllowed(given.url, domains)) {
           return { ok: false as const, error: { kind: "SiteNotAllowed" as const } };
         }
       }
-      const problems = checkSnapshot(input.snapshot, read.jobs, site ? [site] : []);
+      const problems = checkSnapshot(input.snapshot, read.jobs, given ? [given] : []);
       span.setAttribute("northstar.snapshot.problems", problems.length);
       if (problems.length > 0) {
         return { ok: false as const, error: { kind: "CheckFailed" as const, problems } };

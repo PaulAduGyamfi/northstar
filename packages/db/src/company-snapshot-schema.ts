@@ -39,7 +39,9 @@ export const companySnapshot = pgTable(
     about: jsonb("about").$type<StoredSnapshotLine[]>().notNull(),
     roles: jsonb("roles").$type<StoredSnapshotLine[]>().notNull(),
     stack: jsonb("stack").$type<StoredSnapshotLine[]>().notNull(),
-    // The site page read for this snapshot, if any: its URL and the SHA-256 of its visible text.
+    // The site page this version's about lines quote, if any: its URL and the SHA-256 of its
+    // visible text as read when this version was stored. A later read whose text changed but whose
+    // quoted lines didn't stores no new version, so this hash is of the first read, not the latest.
     siteUrl: text("site_url"),
     siteTextSha256: text("site_text_sha256"),
     // SHA-256 of the canonical lines and site fields: the same snapshot saved again stores nothing.

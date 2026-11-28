@@ -185,6 +185,11 @@ describe("saveCompanySnapshot", () => {
       ok: true,
       value: { stored: false, version: 1, snapshotId: first.ok ? first.value.snapshotId : "" },
     });
+    // The repeat wrote no second row and no second event.
+    expect(await db.select().from(companySnapshot)).toHaveLength(1);
+    expect(
+      await db.select().from(domainEvent).where(eq(domainEvent.type, "company.snapshot_saved")),
+    ).toHaveLength(1);
     await newJob({ title: "Data Engineer", postedAt: new Date("2026-11-25T00:00:00Z") });
     const changed = await saveCompanySnapshot(db, {
       candidateId,
@@ -225,14 +230,13 @@ describe("saveCompanySnapshot", () => {
       { candidateId, jobId: older, outcome: "closed" },
     ]);
     const saved = await saveCompanySnapshot(db, { candidateId, companyId, snapshot });
-    expect(saved.ok).toBe(false);
-    if (!saved.ok && saved.error.kind === "CheckFailed") {
-      expect(saved.error.problems).toContainEqual({
-        section: "roles",
-        index: 1,
-        reason: "closed_job",
-      });
-    }
+    expect(saved).toEqual({
+      ok: false,
+      error: {
+        kind: "CheckFailed",
+        problems: [{ section: "roles", index: 1, reason: "closed_job" }],
+      },
+    });
   });
 
   it("refuses a line citing an atom or story", async () => {
@@ -306,6 +310,26 @@ describe("saveCompanySnapshot", () => {
     expect(
       await saveCompanySnapshot(db, { candidateId, companyId, snapshot, site: reread }),
     ).toMatchObject({ ok: true, value: { stored: false, version: 1 } });
+  });
+
+  it("leaves out the site fields when no line quotes the page", async () => {
+    await seedJobs();
+    await setCompanyDomain(db, {
+      candidateId,
+      companyId,
+      domain: "acme.example.com",
+      action: "add",
+    });
+    const site = { url: "https://acme.example.com/", text: "Welcome. Nothing to quote here." };
+    const saved = await saveCompanySnapshot(db, {
+      candidateId,
+      companyId,
+      snapshot: await built(),
+      site,
+    });
+    expect(saved).toMatchObject({ ok: true, value: { stored: true, version: 1 } });
+    const stored = await readCompanySnapshot(db, candidateId, companyId);
+    expect([stored?.siteUrl, stored?.siteTextSha256]).toEqual([null, null]);
   });
 
   it("refuses a site citation when no site page is given", async () => {
