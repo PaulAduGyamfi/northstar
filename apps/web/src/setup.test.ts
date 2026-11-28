@@ -90,6 +90,15 @@ describe("setupChecklist", () => {
     }
   });
 
+  it("keeps every fill-in placeholder inside quotes so an unfilled paste isn't read as a file", () => {
+    for (const item of setupChecklist(nothing)) {
+      if (item.step.kind !== "commands") continue;
+      for (const command of item.step.commands) {
+        expect(command.replace(/"[^"]*"/g, ""), command).not.toMatch(/[<>]/);
+      }
+    }
+  });
+
   it("names the steps in everyday words", () => {
     const titles = setupChecklist(nothing).map((i) => i.title);
     expect(titles).toContain("Add your resume");

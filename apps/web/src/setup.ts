@@ -16,8 +16,8 @@ export const SetupBody = z.object({
 });
 export type SetupView = z.infer<typeof SetupBody>;
 
-// One next step: a place in the app, or what to type in a terminal (angle brackets mark what to
-// fill in).
+// One next step: a place in the app, or what to type in a terminal. Angle brackets mark what to
+// fill in, always inside quotes, so a pasted line that wasn't filled in can't be read as a file.
 export type SetupStep =
   | { kind: "page"; href: string; label: string }
   | { kind: "commands"; label: string; commands: string[] };
@@ -41,7 +41,9 @@ const ITEMS: readonly SetupItem[] = [
     step: {
       kind: "commands",
       label: TERMINAL,
-      commands: ["pnpm --filter @northstar/profile profile import-resume data/<your resume file>"],
+      commands: [
+        'pnpm --filter @northstar/profile profile import-resume "data/<your resume file>"',
+      ],
     },
   },
   {
@@ -52,7 +54,7 @@ const ITEMS: readonly SetupItem[] = [
       kind: "commands",
       label: TERMINAL,
       commands: [
-        "pnpm --filter @northstar/profile profile contact set --first <first name> --last <last name> --email <email> --phone <phone>",
+        'pnpm --filter @northstar/profile profile contact set --first "<first name>" --last "<last name>" --email "<email>" --phone "<phone>"',
       ],
     },
   },
@@ -89,7 +91,7 @@ const ITEMS: readonly SetupItem[] = [
       kind: "commands",
       label: TERMINAL,
       commands: [
-        "pnpm --filter @northstar/sources jobs watch add <link to the company's jobs page> --tier 1",
+        `pnpm --filter @northstar/sources jobs watch add "<link to the company's jobs page>" --tier 1`,
       ],
     },
   },
