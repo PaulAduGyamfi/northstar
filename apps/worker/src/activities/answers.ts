@@ -95,3 +95,34 @@ export async function runAnswerDrafts(
   }
   return { kind: "drafted", report };
 }
+
+// The `pipeline.answers_draft` span's attributes (OBS-001): the outcome, counts and reason codes
+// only, never a question, an answer or an id beyond the run's own.
+export function draftSpanAttributes(result: AnswerStepReport): Record<string, string | number> {
+  if (result.kind !== "drafted") return { "northstar.answers.outcome": result.kind };
+  const r = result.report;
+  const sum = (record: Record<string, number>) => Object.values(record).reduce((a, b) => a + b, 0);
+  return {
+    "northstar.answers.outcome": r.off ? "off" : (r.stoppedBy ?? "drafted"),
+    "northstar.answers.filed": r.filed,
+    "northstar.answers.already_drafted": r.alreadyDrafted,
+    "northstar.answers.needs_human": sum(r.needsHuman),
+    "northstar.answers.refused": sum(r.refused),
+    "northstar.answers.gave_up": r.gaveUp.length,
+    "northstar.answers.reasons": [...new Set(r.gaveUp.map((g) => g.reason))].sort().join(","),
+  };
+}
+
+// The `pipeline.answers_bank` span's attributes: counts and refusal kinds only.
+export function bankSpanAttributes(report: {
+  banked: number;
+  refused: Record<string, number>;
+  failed: number;
+}): Record<string, string | number> {
+  return {
+    "northstar.answers.banked": report.banked,
+    "northstar.answers.bank_refused": Object.values(report.refused).reduce((a, b) => a + b, 0),
+    "northstar.answers.bank_refusals": Object.keys(report.refused).sort().join(","),
+    "northstar.answers.bank_failed": report.failed,
+  };
+}

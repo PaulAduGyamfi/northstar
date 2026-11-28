@@ -1,6 +1,6 @@
 # NS-281: Give the drafts their callers: reply drafts to Gmail drafts, follow-up nudges, answer drafts
 
-Status: slices 1 (#471), 2 (#479), 3a (#482), 3b (#487) and 3c-1 (#488) merged; slice 3c-2 in review
+Status: slices 1 (#471), 2 (#479), 3a (#482), 3b (#487) and 3c-1 (#488) merged; slice 3c-2 in review (closes #459)
 Requirements: RPL-002, RPL-004 (parent #117 cites RPL-001…004); ANS-004 and INB-004 are named on
 #459 but not on its parent (see Open questions)
 Rules that apply: ADR-0002, ADR-0014, ADR-0025, ADR-0016, `.claude/rules/db.md`, Paul's decision on
@@ -89,17 +89,18 @@ Slice 3a:
       withdrawn or pending one is never banked.
 
 Slice 3c-2:
-- [ ] `WORKER_ANSWER_DRAFTS` is off by default and reads the Claude key and caps only when on;
+- [x] `WORKER_ANSWER_DRAFTS` is off by default and reads the Claude key and caps only when on;
       another value is refused by name.
-- [ ] The package step banks approved drafts before building, and drafts only what a stopped
+- [x] The package step banks approved drafts before building, and drafts only what a stopped
       package left (activity fakes).
-- [ ] About 10 answer-draft model calls a UTC day across runs (`countRouteCallsToday`; concurrent
+- [x] About 10 answer-draft model calls a UTC day across runs (`countRouteCallsToday`; concurrent
       runs may go a few over); a question drafting gave up on (including a store that threw) is a
       `pipeline.answer_draft` letter, passed over until Paul retries it; a request already open
       counts as drafted.
-- [ ] Drafting is its own activity after a stopped package (one attempt, 20 minutes, `patched`),
+- [x] Banking and drafting each record a span with counts and reason codes only.
+- [x] Drafting is its own activity after a stopped package (one attempt, 20 minutes, `patched`),
       reading its questions from storage; its failure is the run's letter, never a failed run.
-- [ ] On PGlite: a draft is filed for Paul, banked once he approves it, and never drafted again.
+- [x] On PGlite: a draft is filed for Paul, banked once he approves it, and never drafted again.
 
 Slice 3c-1:
 - [x] Only code-matched, required, free-text `no_bank_answer` questions are offered; a model's pick

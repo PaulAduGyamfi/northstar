@@ -265,7 +265,10 @@ Exists now:
   voice as evidence. A request already open for the question counts as drafted; a store that throws
   is `file_failed`. A question it gave up on is a `pipeline.answer_draft` dead letter (key
   `pipeline.answer_draft:<answer id>:<n>`, subject the application), passed over until Paul
-  retries it. Labels stay in the process: nothing about a question enters Temporal's history.
+  retries it. Banking and drafting each have a span (`pipeline.answers_bank`,
+  `pipeline.answers_draft`: outcome, counts and reason codes only; `@northstar/worker` depends on
+  `@opentelemetry/api` for them). Labels stay in the process: nothing about a question enters
+  Temporal's history.
 - The positioning thesis check (NS-127, DX-009): `checkThesis` in `packages/profile`
   (`thesis.ts`, plain code: one sentence, cites atoms, every number and capitalised name backed by
   the cited quotes, roles or skills, a plain "N years" by the roles' locked dates). Since NS-155

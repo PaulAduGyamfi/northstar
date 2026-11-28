@@ -63,10 +63,13 @@ import {
   type FetchDeps,
   readGreenhouseFormResult,
 } from "@northstar/sources";
+import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { Context } from "@temporalio/activity";
 import {
   ANSWER_DRAFT_ROUTE,
   type AnswerDraftStepPorts,
+  bankSpanAttributes,
+  draftSpanAttributes,
   runAnswerDrafts,
 } from "./activities/answers.js";
 import { type BeatStep, createApplyActivities } from "./activities/apply.js";
@@ -226,15 +229,24 @@ export function pipelinePorts(
       saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions, actor: "system" }),
     prepare: (candidateId, applicationId) => preparePackage(db, { candidateId, applicationId }),
     bankAnswers: (candidateId) =>
-      bankApprovedDrafts({
-        approved: () => readApprovedAnswerDrafts(db, candidateId),
-        bank: (draft) => bankApprovedAnswer(db, { candidateId, ...draft }),
+      spanned("pipeline.answers_bank", async (span) => {
+        const report = await bankApprovedDrafts({
+          approved: () => readApprovedAnswerDrafts(db, candidateId),
+          bank: (draft) => bankApprovedAnswer(db, { candidateId, ...draft }),
+        });
+        span.setAttributes(bankSpanAttributes(report));
+        return report;
       }),
     draftAnswers: async (candidateId, applicationId) => {
       if (step === null) return;
-      const questions = await draftableForApplication(db, { candidateId, applicationId });
-      if (questions.length === 0) return;
-      await runAnswerDrafts(step, { candidateId, applicationId, questions });
+      await spanned("pipeline.answers_draft", async (span) => {
+        span.setAttribute("northstar.application_id", applicationId);
+        const questions = await draftableForApplication(db, { candidateId, applicationId });
+        span.setAttribute("northstar.answers.questions", questions.length);
+        if (questions.length === 0) return;
+        const result = await runAnswerDrafts(step, { candidateId, applicationId, questions });
+        span.setAttributes(draftSpanAttributes(result));
+      });
     },
     start: (input) => startSubmission(temporal(), input),
     recordLetter: (letter) =>
@@ -247,6 +259,24 @@ export function pipelinePorts(
         idempotencyKey: letter.idempotencyKey,
       }),
   };
+}
+
+// One span around an answer step (OBS-001). A throw marks it as an error by class name only: a
+// database error's message may quote an answer.
+async function spanned<T>(name: string, body: (span: Span) => Promise<T>): Promise<T> {
+  return trace.getTracer("@northstar/worker").startActiveSpan(name, async (span) => {
+    try {
+      return await body(span);
+    } catch (error) {
+      span.setStatus({
+        code: SpanStatusCode.ERROR,
+        message: error instanceof Error ? error.constructor.name : "Unknown",
+      });
+      throw error;
+    } finally {
+      span.end();
+    }
+  });
 }
 
 // The answer-draft step's ports (NS-281 slice 3c-2): the Claude gateway behind the stored

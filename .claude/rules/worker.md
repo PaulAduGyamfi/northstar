@@ -57,8 +57,9 @@ run; `src/activities/answers.ts`, `answerDraftPorts` in `wiring.ts`): about
 `MAX_ANSWER_DRAFT_CALLS_PER_DAY` a UTC day (concurrent runs may go a few over), through the
 gateway behind `agent:answer-draft`, the breaker and the spend cap, each draft filed with the Gate
 for Paul (never auto-approved). A question it gave up on is a `pipeline.answer_draft` letter, passed
-over until Paul retries it. Labels and drafts stay in the activity: never in a workflow input,
-result or error.
+over until Paul retries it. Banking and drafting each record a span (`pipeline.answers_bank`,
+`pipeline.answers_draft`; counts and codes only). Labels and drafts stay in the activity: never in
+a workflow input, result or error.
 Since NS-224 `src/temporal.test.ts` runs the real workflow bundle on Temporal's time-skipping
 test server (worker restarts, a retry after a mid-submit crash, not-found over both clients), in
 the normal `test` script so CI runs it; its test-only workflow lives in `src/test/` (excluded from

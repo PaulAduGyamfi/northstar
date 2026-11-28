@@ -5,6 +5,8 @@ import type { DraftResult } from "@northstar/profile";
 import { describe, expect, it } from "vitest";
 import {
   type AnswerDraftStepPorts,
+  bankSpanAttributes,
+  draftSpanAttributes,
   letterState,
   MAX_ANSWER_DRAFT_CALLS_PER_DAY,
   runAnswerDrafts,
@@ -143,6 +145,47 @@ describe("letterState", () => {
     expect([[...state.passOver].sort(), Object.fromEntries(state.count)]).toEqual([
       ["a", "b"],
       { a: 2, b: 1, c: 1 },
+    ]);
+  });
+});
+
+describe("the answer step's span attributes", () => {
+  it("hold the outcome, counts and reason codes only", () => {
+    expect([
+      draftSpanAttributes({ kind: "daily_cap_reached" }),
+      draftSpanAttributes({
+        kind: "drafted",
+        report: {
+          off: false,
+          filed: 1,
+          alreadyDrafted: 2,
+          needsHuman: { provenance: 1, follow_ups: 1 },
+          refused: {},
+          gaveUp: [
+            { answerId: "a", reason: "provenance" },
+            { answerId: "b", reason: "follow_ups" },
+          ],
+          stoppedBy: "held_back",
+        },
+      }),
+      bankSpanAttributes({ banked: 2, refused: { Withdrawn: 1 }, failed: 0 }),
+    ]).toEqual([
+      { "northstar.answers.outcome": "daily_cap_reached" },
+      {
+        "northstar.answers.outcome": "held_back",
+        "northstar.answers.filed": 1,
+        "northstar.answers.already_drafted": 2,
+        "northstar.answers.needs_human": 2,
+        "northstar.answers.refused": 0,
+        "northstar.answers.gave_up": 2,
+        "northstar.answers.reasons": "follow_ups,provenance",
+      },
+      {
+        "northstar.answers.banked": 2,
+        "northstar.answers.bank_refused": 1,
+        "northstar.answers.bank_refusals": "Withdrawn",
+        "northstar.answers.bank_failed": 0,
+      },
     ]);
   });
 });
