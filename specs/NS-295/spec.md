@@ -1,6 +1,6 @@
 # NS-295: Beta readiness: one command to start, a setup check, key helpers and a runbook
 
-Status: in progress (slice 1 merged; slice 2)
+Status: in progress (slices 1 and 2 merged; slice 3)
 Requirements: RES-013 (health in plain words), OBS-002, NFR-SEC (secrets never printed), UX-045 (plain,
 no-guilt copy), issue #497 and its added-scope comment (parent #493)
 Rules that apply: AGENTS.md (Secrets, Commands, Never), ADR-0018 (sign-in key), ADR-0019 (extension
@@ -81,6 +81,19 @@ the terminal too: plain sentences, and each problem says what to do.
 - [x] `pnpm stop` runs `docker compose -f docker-compose.yml stop`, never `down` (tests).
 - [x] The settings stage reads no database or Temporal and prints nothing when all is well (tests).
 - [x] AGENTS.md, README and `.claude/rules/worker.md` updated.
+
+## Acceptance criteria (slice 3)
+- [x] `docs/runbooks/beta.md` in plain words: the first time (tools, the two settings files,
+      `pnpm keys`, `pnpm start`, the database login's password, signing in, auto_apply off before
+      anything else, the profile commands), every day (`pnpm start`, open the link, Ctrl-C,
+      `pnpm stop`, pnpm's own error line can be ignored, never paste app lines in public),
+      turning the four worker settings on one at a time, and Stuck work.
+- [x] README's Getting started points at the runbook first, then the developer commands.
+- [x] `.env.example`'s Apps part opens with a commented beta block: the four settings in order,
+      auto_apply off first; every default stays off and no setting is defined twice.
+- [x] AGENTS.md lists `docs/runbooks/` as existing.
+- The check's guide line still names README's Getting started (which now links the runbook):
+  pointing it at the runbook directly would change slice 1's guard test, which is Paul's call.
 
 ## Failure modes
 - Database or Temporal down: the item says so and names the fix (`pnpm start` starts them).
