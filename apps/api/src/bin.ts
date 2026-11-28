@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import {
   acquireCall,
+  addWatch,
   canPrepareAgain,
   connectDb,
   countLivePushSubscriptions,
@@ -19,6 +20,7 @@ import {
   listOpenHandoffs,
   listPasskeys,
   listTenants,
+  listWatches,
   loadDbConfig,
   queueJobForUser,
   readAlertSettings,
@@ -61,9 +63,11 @@ import {
   recordRescore,
   regradeThread,
   removePushSubscription,
+  removeWatch,
   requeueTurnedDown,
   resolveDeadLetter,
   resolveHandoff,
+  retryWatch,
   saveFitScore,
   saveIngestedJob,
   savePasskey,
@@ -129,6 +133,7 @@ import { setupEndpoints } from "./setup.js";
 import { spendEndpoints } from "./spend.js";
 import { systemEndpoints } from "./system.js";
 import { vaultRevealEndpoints } from "./vault-reveal.js";
+import { watchEndpoints } from "./watches.js";
 
 // Entry point for `pnpm --filter @northstar/api start`. The only place in this app that reads
 // process.env. Listens on loopback only: Northstar is local first (NS-156, ADR-0018).
@@ -276,6 +281,18 @@ try {
   const contact = contactEndpoints({
     read: async () => readContact(db, await candidateId()),
     save: async (details) => setContact(db, { candidateId: await candidateId(), contact: details }),
+  });
+  // "Companies to watch" on Settings (NS-298 slice 3): `jobs watch add|list|remove|retry`'s own
+  // write path; the link is checked by `detectBoard` in the endpoint.
+  const watches = watchEndpoints({
+    list: async () => listWatches(db, await candidateId()),
+    add: async (watch) =>
+      addWatch(db, { candidateId: await candidateId(), now: new Date(), watch }),
+    remove: async (watchId) =>
+      removeWatch(db, { candidateId: await candidateId(), watchId, now: new Date() }),
+    retry: async (watchId) =>
+      retryWatch(db, { candidateId: await candidateId(), watchId, now: new Date() }),
+    now: () => new Date(),
   });
   // "What jobs you want" on Settings (NS-298 slice 2): each field checked by `jobs prefs set`'s own
   // `applyPreference`, saved as a new version, then every open job re-scored and the re-score
@@ -479,6 +496,7 @@ try {
       ...alertSettings,
       ...contact,
       ...jobPreferences,
+      ...watches,
       ...approvals,
       ...prepPlan,
       ...pipeline,

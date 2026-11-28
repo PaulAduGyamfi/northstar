@@ -36,6 +36,8 @@ export {
   readGreenhouseForm,
   readGreenhouseFormResult,
 } from "./ats/greenhouse-form.js";
+// `jobs watch add`'s own board check (NS-115), for "Companies to watch" (NS-298 slice 3).
+export { type BoardTarget, detectBoard } from "./boards/detect.js";
 export { findDuplicate, type Match, nameKey, SIMILARITY, similarity } from "./dedupe.js";
 // Duplicate suggestions from job embeddings (NS-129 slice 2): they never merge a job.
 export { MAX_SUGGESTIONS_PER_JOB, type SuggestResult, suggestDuplicates } from "./dupes.js";
@@ -94,7 +96,7 @@ export { findJobPosting, fromJsonLd } from "./jsonld.js";
 // Each ATS's stored kill switch and breaker (`source:<ats>`), shared with the pipeline's form step.
 export type { PollGuard } from "./poll.js";
 // One poll pass over the due boards (NS-115), for the worker's board poll (NS-294).
-export { type PassSummary, type PollDeps, pollDue } from "./poll.js";
+export { type PassSummary, type PollDeps, pollDue, TIER_MINUTES } from "./poll.js";
 export { dbPollGuard } from "./poll-guard.js";
 // The queue's fresh-first order (SRC-013), for the jobs page (NS-130 slice 10).
 export { ageHours, freshness, queueScore } from "./queue.js";

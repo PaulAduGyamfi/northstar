@@ -1,6 +1,6 @@
 # NS-298: Set Northstar up in the app, not the terminal
 
-Status: in progress (slice 1 merged; slice 2)
+Status: in progress (slices 1–2 merged; slice 3)
 Requirements: APPLY-001 (contact details), MAT-001/MAT-003 (search preferences), SRC-012/SRC-013
 (watched boards), ANS-001 (factual answers), UX-020 (plain words), #493 (beta direction)
 Rules that apply: ADR-0002 (every change is Paul's, behind his session), ADR-0018 (session sign-in),
@@ -27,7 +27,8 @@ its own feed line. A refused value says in words what to fix, never a code.
    the lowest and target pay, and deal-breakers, saved through the search-preference write path.
    Saving re-scores jobs, as `jobs prefs set` does.
 3. **Companies to watch** (`/settings/companies`, slice 3): paste a careers page link. It uses the
-   same `detectAts` and board rules as `jobs watch add`. Each watched company is listed in plain
+   same `detectBoard` rules as `jobs watch add` (feeds stay with the command: a careers page
+   saved as a feed would only fail). Each watched company is listed in plain
    words ("Checked every 10 minutes", "Paused: couldn't reach it") with Remove and Try again.
 4. **Answers for application forms** (`/settings/answers`, slice 4): work authorization per
    country, years per skill and the other factual settings, in everyday words. Never defaulted.
@@ -51,6 +52,19 @@ its own feed line. A refused value says in words what to fix, never a code.
 - [x] `/settings/jobs` in plain words: lists one per line, the ways of working as boxes, pay with
       the separators people type dropped, and what to fix for each refused field (tests).
 - [x] Listed on Settings (NS-292's `/settings`). "Your resume" is added there by #510.
+
+## Acceptance criteria (slice 3)
+- [x] `GET /settings/companies` lists each watched board: kind, name, how often it is checked,
+      its status, minutes since its last read and jobs found, never its error text. Session only.
+- [x] `POST /settings/companies/add` takes a pasted link and how often to check (1–3), checked by
+      `detectBoard`, the check `jobs watch add` uses; a link it refuses is `400 not_a_board` and
+      nothing is stored; one already watched answers `exists`. `remove` and `retry` take a board's
+      id and answer `404 not_found` for one that isn't the candidate's (tests).
+- [x] `/settings/companies` in plain words: paste a link, choose how often, Add; each company with
+      its status in words ("Checking", "Having trouble", "Stopped"), when it was last checked and
+      jobs found, Remove, and Try again once it stopped. A refused link says which sites work
+      (tests).
+- [x] Listed on Settings; the runbook's setup step needs no terminal any more.
 
 ## Failure modes
 - API down: the page says Northstar isn't answering and shows no form.

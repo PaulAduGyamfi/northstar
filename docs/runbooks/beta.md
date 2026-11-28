@@ -86,19 +86,12 @@ Then:
 7. Tell Northstar about you. Add your resume in the app first: open Settings, then Your resume
    (`http://northstar.localhost:3100/settings/resume`), pick the file (PDF, Word or text, up to
    5 MB) and press Add. Northstar sends your resume's text to Claude to read it, and nowhere else.
-   For the rest, open a second Ubuntu terminal, `cd ~/projects/northstar`, and leave `pnpm start`
-   running in the first one.
 
-   ```bash
-   pnpm --filter @northstar/sources jobs watch add <a company's job board link> --tier 2
-   ```
-
-   In the app, open **More**, then **Settings**, and add your name, email and phone under **Your
-   contact details**, and the jobs you want under **What jobs you want**.
-
-   A job board link is a company's careers page on Greenhouse, Lever, Ashby, SmartRecruiters,
-   Workable or Workday (for example `https://boards.greenhouse.io/<company>`). `pnpm beta:check`
-   lists what is still to set up, with the command for each.
+   Then, still under **More** → **Settings**, add your name, email and phone under **Your contact
+   details**, the jobs you want under **What jobs you want**, and the companies whose jobs you want
+   to hear about under **Companies to watch**. For a company, paste the link to its job list on
+   Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday (for example
+   `https://boards.greenhouse.io/<company>`). `pnpm beta:check` lists what is still to set up.
 
 ## Every day
 

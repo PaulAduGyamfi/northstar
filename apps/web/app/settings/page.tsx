@@ -40,6 +40,12 @@ export default async function SettingsPage() {
               </span>
             </li>
             <li>
+              <Link href="/settings/companies">Companies to watch</Link>
+              <span className="muted">
+                The companies whose job lists Northstar checks for new jobs.
+              </span>
+            </li>
+            <li>
               <Link href="/settings/accounts">Accounts</Link>
               <span className="muted">
                 Your accounts on company job sites and what you agreed to.
