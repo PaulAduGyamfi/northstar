@@ -77,6 +77,10 @@ Exists now:
   (`DATABASE_MIGRATION_URL`, `POSTGRES_PASSWORD`) stay in the root `.env` for compose and
   `db:migrate`; the apps load `.env.app`, and `loadDbConfig` (every app's way in) refuses to start
   while either is in their environment, naming it, never its value.
+  Since NS-295 also `readMigrationState` (`migration-state.ts`): how many migrations the database
+  has applied, through migration 0118's `northstar_applied_migrations()` (SECURITY DEFINER, a pinned
+  search path, the count only, `EXECUTE` for `northstar_app` alone), against the committed journal;
+  a database without the function is waiting for updates (`updatesWaiting`).
   Since NS-188 also application origin (INB-007), stored in events: `createApplication`
   (`origin-write.ts`) writes the row and `application.created` with `startedBy` in one
   transaction; a move to `submitted` must carry `submittedVia` (`auto` or `approved` from the
@@ -1722,6 +1726,13 @@ Exists now:
   is a `jobs.poll` dead letter (one per run). `main.ts` starts it only while on, through
   `ensureLoops` (`src/client.ts`, which now starts every long-running workflow by its setting).
   Embeddings stay with the `jobs` CLI. Use the worker's poll or `jobs run`, not both at once.
+  Since NS-295 (slice 1) also the setup check, `pnpm beta:check` (`bin.ts check` → `src/check/`):
+  `gatherFacts` (`facts.ts`, ports for the files, database and Temporal) reads only names, yes/no
+  answers and counts (`settingNames` keeps the text before each `=` in `.env`; `settingsFacts`
+  tests the apps' values and never returns them), `checkItems` and `renderReport` (`report.ts`)
+  word them, and `runCheck` (`run.ts`) binds the real ports, read-only (it never creates the
+  candidate). Database updates come from `readMigrationState` (`packages/db`, migration 0118's
+  `northstar_applied_migrations()`, a count only).
 - `data/`, `private/`: **gitignored.** Paul's real resume, stories, writing samples, inbox exports
   and real-mail eval labels live here and never get committed.
 
@@ -1793,6 +1804,8 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs dupes` | the newest 50 pairs of saved jobs that look like the same role (from job embeddings, NS-129), each with both jobs' titles, companies and ids and how alike they are; nothing is merged. With `JOB_EMBEDDINGS=on` (off by default) and `JOB_DUPLICATE_THRESHOLD` set, every `jobs` scoring pass embeds up to 64 changed jobs through OpenAI first (costs money, behind the `agent:job-embed` switch, the `openai` breaker and the spend cap). Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs check` | re-check the postings of saved jobs not tried in a day (closed ones weekly; at most 50 a pass); a job closes after two closed answers in a row and leaves scoring; prints counts only. Paul only: real network and database |
 | repo root | `cp .env.example .env` | once per clone (Paul): keep the part above the "Apps" line in `.env` (compose and `db:migrate`: the owner's credentials) and move the "Apps" part into `.env.app`, which the API and the `profile`, `jobs`, `funnel` and `eval` commands load (NS-235); then replace every `change-me`. An app refuses to start while `DATABASE_MIGRATION_URL` or `POSTGRES_PASSWORD` is in its environment |
+| repo root | `pnpm keys` | make a new sign-in key and extension token (NS-295): prints each once, for Paul to keep, and the two `…_SHA256=` lines to put in `.env.app`; stores nothing. Paul only: agents never run it (it prints a key) |
+| repo root | `pnpm beta:check` | read-only setup check (NS-295, `pnpm --filter @northstar/worker check`): one plain line per item with the command that fixes each problem: the settings files (names only, never a value), the database and its updates (migration 0118's count), Temporal, Paul's profile (resume, contact, factual answers, preferences, watched boards), the worker's settings and every safety switch. Fails only on what Northstar can't start without. Paul only: it reads his settings and database; agents never run it |
 | repo root | `docker compose -f docker-compose.yml up -d --wait` | local stack: Postgres+pgvector :5432, Temporal :7233 (UI :8233), SeaweedFS S3 :8333, Grafana :3000 + OTLP :4317/:4318, all on 127.0.0.1. Agents must use this exact form (runs outside the sandbox) |
 | repo root | `docker compose -f docker-compose.yml ps` | each service's health and ports |
 | repo root | `docker compose down` | stop the stack, **keep the data** (Paul runs it; agents ask). Never `down -v` (deletes every volume) |

@@ -69,6 +69,10 @@ the same candidate in the same process reads nothing (`busy`). It runs on `pipel
 `sourcing` queue: that queue needs its own heartbeat row (a migration) and pool limit, and waits
 for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
+Since NS-295 `bin.ts check` runs the setup check (`src/check/`, `pnpm beta:check`): read-only,
+it connects as the app and never creates the candidate; it handles names, yes/no answers and counts
+only (a setting's value is tested where it is read and never kept or printed; `.env` is read for
+names only), and every problem's line names the one command that fixes it, in plain words.
 Since NS-224 `src/temporal.test.ts` runs the real workflow bundle on Temporal's time-skipping
 test server (worker restarts, a retry after a mid-submit crash, not-found over both clients), in
 the normal `test` script so CI runs it; its test-only workflow lives in `src/test/` (excluded from

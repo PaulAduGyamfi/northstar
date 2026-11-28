@@ -41,6 +41,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `<something>_reject_change`. `app-role.test.ts` fails on any table whose grants don't match,
   and locks every table as the role. The role can't make temporary tables: guard triggers name
   their tables without a schema.
+- The app role reads how many migrations are applied only through
+  `northstar_applied_migrations()` (migration 0118, NS-295): SECURITY DEFINER with
+  `search_path = pg_catalog, pg_temp`, `drizzle.__drizzle_migrations` named in full, `count(*)`
+  only, `EXECUTE` revoked from PUBLIC and granted to `northstar_app` alone. Never widen it to rows,
+  hashes or times, and never give the app role Drizzle's schema.
 - Backward-compatible changes: expand, migrate, contract (RES-011).
 - The database guards the data: NOT NULL, CHECK, foreign keys and unique constraints
   (requisition dedupe, idempotency keys) in the schema, not only in TypeScript.
