@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
+import { QueueBody } from "../../src/approvals";
 import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
@@ -16,6 +17,7 @@ import {
   PIPELINE_EMPTY,
   parseFilters,
   pipelineAction,
+  pipelineView,
   SOURCES,
   sourceWords,
   tableRows,
@@ -48,16 +50,17 @@ export default async function PipelinePage({
   const { filters, view } = parseFilters(await searchParams);
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [apps, health] = await Promise.all([
+  const [apps, health, queue] = await Promise.all([
     readApi(deps, `/applications${filterQuery(filters)}`, ApplicationsBody),
     readApi(deps, "/system/health", HealthBody),
+    // The main action's count is the Queue's own list, as on Today (NS-301).
+    readApi(deps, "/approvals", QueueBody),
   ]);
   if (apps.kind === "signed_out") redirect("/sign-in");
   const now = Date.now();
   const filtered = filterQuery(filters) !== "";
-  // Empty means a first visit: nothing at all, with no filter that could be hiding something.
-  const empty = apps.kind === "ok" && apps.body.items.length === 0 && !filtered;
-  const action = pipelineAction(apps.kind === "ok" ? apps.body.items : []);
+  const shown = apps.kind === "ok" ? pipelineView(apps.body.items.length, filtered) : null;
+  const action = pipelineAction(queue.kind === "ok" ? queue.body.items.length : null);
   return (
     <AppShell current="/pipeline" health={dotStatus(health)}>
       <div className="card">
@@ -66,7 +69,7 @@ export default async function PipelinePage({
           <p className="muted">
             {apps.kind === "unreachable" ? CANT_REACH : "The pipeline can't be read right now."}
           </p>
-        ) : empty ? (
+        ) : shown === "empty" ? (
           // A first visit (NS-301): what will appear here, and the one way to start. No filters
           // or views yet: there is nothing to filter.
           <>
@@ -76,13 +79,13 @@ export default async function PipelinePage({
         ) : (
           <>
             <PrimaryLink action={action} />
-            {filtered && apps.body.items.length === 0 ? (
+            {shown === "no_match" ? (
               <p className="muted">No applications match these filters.</p>
             ) : null}
             {/* A GET form, so the filters live in the URL and a view can be bookmarked. Folded
                 away until Paul wants it (NS-301); open while a filter is set. */}
             <details className="fold" open={filtered}>
-              <summary>Filter</summary>
+              <summary>Show filters</summary>
               <form method="get" action="/pipeline" className="filters">
                 <label>
                   Company

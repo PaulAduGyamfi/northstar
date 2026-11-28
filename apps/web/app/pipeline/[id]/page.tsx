@@ -48,7 +48,10 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             </p>
             {(() => {
               // Its one main action while it waits for Paul (NS-301).
-              const action = detailAction(found.body.application.status);
+              const action = detailAction(
+                found.body.application.status,
+                found.body.canPrepareAgain,
+              );
               return action ? (
                 <p>
                   <Link href={action.href} className="primary">

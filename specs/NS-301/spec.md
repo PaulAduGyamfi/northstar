@@ -1,6 +1,6 @@
 # NS-301: Polish the Pipeline, Inbox, Jobs and Grow screens for a first-time user
 
-Status: in progress
+Status: in progress (slice 1 in review)
 Requirements: UX-013, UX-014, UX-020, UX-032; issue #519, parent #493
 Rules that apply: `.claude/rules/web.md` (shell, plain words, phone width), ADR-0009 (tokens)
 
@@ -20,7 +20,8 @@ On each of Pipeline (board, table, metrics, detail), Inbox, Jobs and Grow:
 
 ## Acceptance criteria
 - [ ] Each page's empty state is worded by a tested helper in its `src/*.ts`.
-- [ ] Each page has exactly one `.primary` action (a test reads the page files).
+- [ ] Each page has at most one `.primary` action (a test reads the page files): one where there
+  is a clear next step, none where there is nothing to do (metrics with data).
 - [ ] The banned-word, shell and phone tests still pass; no assertion is loosened.
 - [ ] Before/after screenshots at 1280 and 390, and an old/new wording table, in each PR.
 

@@ -57,9 +57,10 @@ const KEY_WORDS: Record<string, string> = {
 // A key with no words of its own is a job site's code (NS-301): named as the site, never the code.
 export const keyWords = (key: string): string => KEY_WORDS[key] ?? siteName(key);
 
-// Nothing to measure until Northstar has found a job (NS-301): one plain line, not rows of zeros.
+// Nothing to measure until there is an application (NS-301): the funnel's first step counts
+// applications, not saved jobs. One plain line, not rows of zeros.
 export const METRICS_EMPTY =
-  "Nothing to measure yet. Once Northstar has found jobs and sent applications, you'll see here how many hear back and how long it takes.";
+  "Nothing to measure yet. Once Northstar has started applications for you, you'll see here how many hear back and how long it takes.";
 export const metricsEmpty = (m: MetricsView): boolean =>
   (m.funnel.find((f) => f.stage === "discovered")?.count ?? 0) === 0;
 

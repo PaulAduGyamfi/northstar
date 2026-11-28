@@ -118,29 +118,42 @@ export function changedAgo(updatedAt: string, nowMs: number): string {
 }
 
 // The page's one main action (NS-301): what someone is most likely to do next. Anything waiting
-// for Paul's OK comes first; otherwise, finding jobs to apply to.
+// for Paul's OK comes first; otherwise, finding jobs to apply to. The count is the Queue's own
+// (`GET /approvals`, as Today counts it), never the pipeline's: a filter would hide some, and a
+// turned-down application still reads "awaiting you" but isn't in the Queue. Unreadable is null.
 export type PageAction = { href: string; label: string };
-export function pipelineAction(apps: ApplicationView[]): PageAction {
-  const waiting = apps.filter((a) => a.status === "awaiting_approval").length;
-  if (waiting === 0) return { href: "/jobs", label: "Find jobs to apply to" };
+export function pipelineAction(waiting: number | null): PageAction {
+  if (waiting === null || waiting === 0) return { href: "/jobs", label: "Find jobs to apply to" };
   return {
     href: "/approvals",
     label: waiting === 1 ? "Review 1 waiting for your OK" : `Review ${waiting} waiting for your OK`,
   };
 }
 
-// An application's page has a main action only while it waits for Paul (NS-301).
-export function detailAction(status: ApplicationStatus): PageAction | null {
-  return status === "awaiting_approval"
+// An application's page has a main action only while it waits in the Queue (NS-301). One Paul
+// turned down still reads "awaiting you" but isn't in the Queue: its next step is "Prepare it
+// again", so it gets no main action here.
+export function detailAction(
+  status: ApplicationStatus,
+  canPrepareAgain: boolean | undefined,
+): PageAction | null {
+  return status === "awaiting_approval" && canPrepareAgain !== true
     ? { href: "/approvals", label: "Review it in To approve" }
     : null;
 }
+
+// What the pipeline shows (NS-301): a first visit's empty state, "nothing matches" when filters
+// hide everything (the filters stay open, so they can be changed), or the applications.
+export type PipelineView = "empty" | "no_match" | "list";
+export const pipelineView = (count: number, filtered: boolean): PipelineView =>
+  count > 0 ? "list" : filtered ? "no_match" : "empty";
 
 // What an empty pipeline says (NS-301): what will appear here, and how to start.
 export const PIPELINE_EMPTY =
   "Every application Northstar prepares for you shows up here, from the first draft to an offer. To start one, pick a job you like.";
 
-// When something happened, short and in the reader's own language and time zone.
+// When something happened, short. The page renders on the server, so this is the server's
+// language and time zone (on Paul's own machine, his).
 export const whenText = (iso: string): string =>
   new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
