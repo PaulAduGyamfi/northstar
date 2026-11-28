@@ -176,7 +176,7 @@ const KINDS: Record<string, KindWords> = {
       retry: "The next pass, within minutes, queues and starts again on its own.",
       skip: "Nothing more is done about this pass. The next pass still runs.",
       hand_off:
-        "Northstar tries again on its next round. If it keeps failing, turn off preparing applications in your settings and restart Northstar.",
+        "Northstar tries again on its next round. If it keeps failing, the setup guide shows how to turn off preparing applications.",
     },
   },
   // NS-294: a pass of the worker's board poll. It reads the boards again on every pass, so
@@ -187,7 +187,7 @@ const KINDS: Record<string, KindWords> = {
       retry: "The next check, within a minute, looks at your boards again on its own.",
       skip: "Nothing more is done about this check. The next one still runs.",
       hand_off:
-        "Northstar checks again on its next round. If it keeps failing, turn off checking job boards in your settings and restart Northstar.",
+        "Northstar checks again on its next round. If it keeps failing, the setup guide shows how to turn off checking job boards.",
     },
   },
   // NS-281 slice 3c-2: a form question the job pipeline couldn't draft an answer to. Later runs
