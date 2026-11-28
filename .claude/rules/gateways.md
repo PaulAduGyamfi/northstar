@@ -132,7 +132,9 @@ and never hand its `gmail.modify` token to code that reads mail.
   Feed (`boards/feed.ts`, slice 2) is read the same way: XML only through `fast-xml-parser` with
   `processEntities: false`, any DOCTYPE refused, and its items' links kept only when https and not
   on a prohibited site. Never expand entities, never follow an item's link at poll time, and keep
-  the untrusted-text rules in `boards/text.ts` for both.
+  the untrusted-text rules in `boards/text.ts` for both. Every YC host but `news.ycombinator.com`
+  and every Work at a Startup host are `prohibited` (NS-288): changing that needs their terms read
+  and quoted first (#477).
   A company's own site (NS-283, `research/site.ts`) is read only through `readCompanySite`: a
   domain Paul entered, `companySiteTerms` declared first, `robots.txt` asked first, the home page
   only, through `safeFetch`, and dropped unless it ends on that domain or its `www.` name (whose own
