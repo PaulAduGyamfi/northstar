@@ -69,7 +69,7 @@ export function RevealButton({ tenantKey }: { tenantKey: string }) {
   if (password !== null) {
     return (
       <span>
-        Password: <code style={{ userSelect: "all" }}>{password}</code>{" "}
+        Password: <code className="select-all">{password}</code>{" "}
         {/* Announced once; the ticking count below is not a live region. */}
         <span className="visually-hidden" role="status">
           Password shown for {Math.round(MASK_AFTER_MS / 1000)} seconds.

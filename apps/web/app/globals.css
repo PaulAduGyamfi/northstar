@@ -1,5 +1,8 @@
 /* B · Momentum tokens (docs/design/tokens.md, ADR-0009). Colors only from this list; light and
    night themes follow the system setting. packages/ui takes these over when it lands. */
+/* Tokens: every color, radius, shadow, space, type size and motion value lives here; rules below
+   only use var(--…). Colors are tokens.md's except the two text colors darkened for AA on
+   --surface-2 (NS-292, UX-019): --coral-text and --success-text. */
 :root {
   --bg: #fff8f0;
   --surface: #ffffff;
@@ -8,15 +11,40 @@
   --ink: #1b1530;
   --muted: #6c6580;
   --coral: #ff5a4e;
-  --coral-text: #e0362b;
+  --coral-text: #c8302a;
   --lime: #b6f24a;
   --iris: #5b5bf7;
+  --sky: #3cc8f0;
   --success: #3d8a00;
+  --success-text: #357a00;
   --closed: #8c86a0;
+  --handoff: #7b4fe0;
+  /* Text on a lime or coral fill: ink in both themes (lime is never text on light). */
+  --on-accent: #1b1530;
   --radius-card: 22px;
+  --radius-hero: 26px;
   --radius-tile: 14px;
   --radius-pill: 999px;
   --shadow-card: 0 1px 0 #1b153010, 0 12px 30px #1b15300d;
+  --shadow-hero: 0 20px 50px #1b153022;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 28px;
+  --text-display: 32px;
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-exit: ease-in;
+  --duration-spring: 300ms;
+  --duration-exit: 180ms;
   /* The token fonts when installed; nothing is downloaded at build time. */
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --font-body: "DM Sans", ui-sans-serif, system-ui, sans-serif;
@@ -36,8 +64,11 @@
     --coral-text: #ff8a80;
     --lime: #b6f24a;
     --iris: #8b8bff;
+    --sky: #5ed3f5;
     --success: #8fd14f;
+    --success-text: #8fd14f;
     --closed: #7d7690;
+    --handoff: #b18cff;
   }
 }
 
@@ -51,7 +82,22 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
-  font-size: 15px;
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+a {
+  color: var(--iris);
+}
+
+/* One visible focus ring for keyboard users on every control (UX-019, WCAG 2.4.7). */
+:focus-visible {
+  outline: 3px solid var(--iris);
+  outline-offset: 2px;
+  border-radius: var(--radius-tile);
+}
+.pill-nav :focus-visible {
+  outline-color: var(--lime);
 }
 
 h1,
@@ -62,8 +108,14 @@ h2 {
 
 h1 {
   font-weight: 800;
-  font-size: 32px;
-  margin: 0 0 8px;
+  font-size: var(--text-display);
+  margin: 0 0 var(--space-2);
+}
+
+h2 {
+  font-weight: 600;
+  font-size: var(--text-lg);
+  margin: 0 0 var(--space-3);
 }
 
 .page {
@@ -106,7 +158,7 @@ h1 {
 /* Active tab: lime fill with ink text (lime is never text on a light background). */
 .pill-nav [aria-current="page"] {
   background: var(--lime);
-  color: #1b1530;
+  color: var(--on-accent);
 }
 
 .pill-nav [aria-disabled="true"] {
@@ -127,26 +179,67 @@ h1 {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
+  color: inherit;
 }
 
-.primary {
-  background: var(--coral);
-  color: #1b1530;
-  border: 0;
-  border-radius: var(--radius-pill);
-  padding: 10px 20px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.secondary {
+/* A button with no class looks like .secondary, never the browser's default grey box. */
+button:not([class]),
+button.secondary {
   background: transparent;
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
-  padding: 8px 16px;
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+select,
+textarea {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  text-align: left;
+  padding: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+/* Replace the old inline styles (NS-292): long text keeps its line breaks, a field fills its
+   row, and a revealed password selects in one click. */
+.pre-wrap {
+  white-space: pre-wrap;
+}
+.full-width {
+  width: 100%;
+}
+.select-all {
+  user-select: all;
+}
+
+.primary {
+  background: var(--coral);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 10px 20px;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -170,8 +263,18 @@ input {
 }
 
 /* HealthDot (tokens.md, RES-013): working, needs a look, down. Colors only, never red. */
+/* The dot sits on a surface-colored chip, so each status color keeps 3:1 against what is
+   behind it in both themes (WCAG 1.4.11): the nav pill itself is ink, light in night mode. */
 .pill-nav .health-dot {
   padding: 8px 12px;
+  background: var(--surface);
+}
+/* The dot glyph takes the link's status color, not the tab text color. */
+.pill-nav .health-dot span {
+  padding: 0;
+  color: inherit;
+}
+.pill-nav .health-dot[data-status="healthy"] {
   color: var(--success);
 }
 .pill-nav .health-dot[data-status="degraded"] {
@@ -226,7 +329,7 @@ input {
 }
 [data-health="healthy"] .status-label,
 .status-label[data-on="true"] {
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .feed li {

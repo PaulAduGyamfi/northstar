@@ -1,0 +1,126 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { AppShell } from "./app-shell";
+
+// The UI foundation (NS-292 slice 1, UX-019, UX-040): one shell, the full token set in both
+// themes, a focus ring, AA text colors and no inline styles.
+
+const APP = join(import.meta.dirname, "..", "app");
+const CSS = readFileSync(join(APP, "globals.css"), "utf8");
+
+function filesUnder(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? filesUnder(path) : [path];
+  });
+}
+const TSX = filesUnder(APP).filter((f) => f.endsWith(".tsx"));
+
+// The custom properties set in a CSS block, by name.
+function tokens(block: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of block.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g))
+    out.set(m[1] ?? "", (m[2] ?? "").trim());
+  return out;
+}
+const lightEnd = CSS.indexOf("}", CSS.indexOf(":root {"));
+const LIGHT = tokens(CSS.slice(CSS.indexOf(":root {"), lightEnd));
+const darkStart = CSS.indexOf(":root {", CSS.indexOf("prefers-color-scheme: dark"));
+const DARK = tokens(CSS.slice(darkStart, CSS.indexOf("}", darkStart)));
+
+// WCAG 2.x relative luminance and contrast ratio for #rrggbb colors.
+function channel(hex: string, i: number): number {
+  const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+function luminance(hex: string): number {
+  return 0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5);
+}
+function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+// A token's value, failing the test when it is missing.
+function token(theme: Map<string, string>, name: string): string {
+  const value = theme.get(name);
+  if (value === undefined) throw new Error(`${name} is not defined`);
+  return value;
+}
+
+describe("the page shell", () => {
+  it("renders the nav before one main element holding the page", () => {
+    const html = renderToStaticMarkup(
+      <AppShell current="/grow" health="healthy">
+        Body
+      </AppShell>,
+    );
+    expect(html).toMatch(/^<nav class="pill-nav"[\s\S]*<\/nav><main class="page">Body<\/main>$/);
+  });
+
+  it("is the only way a page under app/ renders the nav", () => {
+    const direct = TSX.filter((f) =>
+      /<PillNav\b|from "[./]*src\/pill-nav"/.test(readFileSync(f, "utf8")),
+    );
+    expect(direct).toEqual([]);
+  });
+});
+
+describe("the design tokens", () => {
+  const COLORS = ["bg", "surface", "surface-2", "line", "ink", "muted", "coral", "coral-text"]
+    .concat(["lime", "iris", "sky", "success", "success-text", "closed", "handoff"])
+    .map((n) => `--${n}`);
+
+  it("define every tokens.md color in the light and the night theme", () => {
+    for (const name of COLORS) {
+      expect(LIGHT.get(name), `${name} light`).toMatch(/^#[0-9a-f]{6}$/);
+      expect(DARK.get(name), `${name} dark`).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+
+  it("define the hero radius and shadow and the spacing, type and motion scales", () => {
+    const scales = ["--radius-hero", "--shadow-hero", "--space-1", "--space-8", "--text-xs"].concat(
+      ["--text-display", "--ease-spring", "--duration-spring", "--duration-exit"],
+    );
+    for (const name of scales) expect(LIGHT.has(name), name).toBe(true);
+  });
+
+  it("keep hard-coded colors inside the token blocks", () => {
+    const rules = CSS.slice(CSS.indexOf("}", darkStart) + 1);
+    expect(rules.match(/#[0-9a-f]{3,8}\b/gi)).toBeNull();
+    const inTsx = TSX.filter((f) => /#[0-9a-f]{6}\b/i.test(readFileSync(f, "utf8")));
+    // The root layout's theme-color meta repeats --bg for the browser chrome.
+    expect(inTsx.map((f) => f.slice(APP.length))).toEqual(["/layout.tsx"]);
+  });
+
+  it("give status and chip text at least 4.5:1 on the inset surface in both themes", () => {
+    for (const theme of [LIGHT, DARK]) {
+      for (const text of ["--ink", "--muted", "--coral-text", "--success-text", "--iris"]) {
+        const ratio = contrast(token(theme, text), token(theme, "--surface-2"));
+        expect(ratio, text).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("give the health dot at least 3:1 on its chip in both themes", () => {
+    for (const theme of [LIGHT, DARK]) {
+      for (const dot of ["--success", "--iris", "--coral-text"]) {
+        expect(contrast(token(theme, dot), token(theme, "--surface")), dot).toBeGreaterThanOrEqual(
+          3,
+        );
+      }
+    }
+  });
+});
+
+describe("the page styles", () => {
+  it("show a focus ring for keyboard users", () => {
+    expect(CSS).toMatch(/:focus-visible\s*\{[^}]*outline:\s*3px solid var\(--iris\)/);
+  });
+
+  it("have no inline style attribute anywhere under app/", () => {
+    const inline = TSX.filter((f) => readFileSync(f, "utf8").includes("style={"));
+    expect(inline).toEqual([]);
+  });
+});

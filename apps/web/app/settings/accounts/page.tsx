@@ -8,8 +8,8 @@ import {
   noticeRows,
   PolicyBody,
 } from "../../../src/accounts";
+import { AppShell } from "../../../src/app-shell";
 import { webConfig } from "../../../src/config";
-import { PillNav } from "../../../src/pill-nav";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { ConsentPolicyForm } from "./consent-policy-form";
@@ -36,85 +36,79 @@ export default async function AccountsPage() {
   // The API is down: say so and show nothing else (web.md), as the pipeline page does.
   if (accounts.kind === "unreachable") {
     return (
-      <>
-        <PillNav current="/settings/accounts" health={dotStatus(health)} />
-        <main className="page">
-          <div className="card">
-            <h1>Accounts</h1>
-            <p className="muted">
-              The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start.
-            </p>
-          </div>
-        </main>
-      </>
+      <AppShell current="/settings/accounts" health={dotStatus(health)}>
+        <div className="card">
+          <h1>Accounts</h1>
+          <p className="muted">
+            The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start.
+          </p>
+        </div>
+      </AppShell>
     );
   }
   const rows = accounts.kind === "ok" ? accountRows(accounts.body.items) : [];
   const notices = consents.kind === "ok" ? noticeRows(consents.body.items) : [];
   return (
-    <>
-      <PillNav current="/settings/accounts" health={dotStatus(health)} />
-      <main className="page">
-        <div className="card">
-          <h1>Accounts</h1>
-          {accounts.kind !== "ok" ? (
-            <p className="muted">Your employer accounts can't be read right now.</p>
-          ) : rows.length === 0 ? (
-            <p className="muted">
-              No employer accounts yet. One appears when an application needs a sign-up.
-            </p>
-          ) : (
-            <ul className="switch-list">
-              {rows.map((r) => (
-                <li key={r.key}>
-                  <span>
-                    {r.key} <span className="muted">({r.ats})</span>
-                  </span>
-                  <span className="status-label">{r.status}</span>
-                  <span className="muted">
-                    added {r.created}, last changed {r.changed}
-                  </span>
-                  <RevealButton tenantKey={r.key} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div className="card">
-          <h2>Candidate terms and privacy notices</h2>
-          {policy.kind === "ok" ? (
-            <ConsentPolicyForm current={policy.body.policy} />
-          ) : (
-            <p className="muted">Your choice can't be read right now.</p>
-          )}
-          <p className="muted">{MARKETING_NOTE}</p>
-        </div>
-        <div className="card">
-          <h2>Accepted notices</h2>
-          {consents.kind !== "ok" ? (
-            <p className="muted">The accepted notices can't be read right now.</p>
-          ) : notices.length === 0 ? (
-            <p className="muted">Nothing accepted yet.</p>
-          ) : (
-            <ul className="switch-list">
-              {notices.map((n) => (
-                <li key={n.recordId}>
-                  <span>
-                    {n.kind} on {n.tenant}
-                  </span>
-                  <span className="muted">accepted {n.accepted}</span>
-                  {n.link ? (
-                    <a href={n.link} target="_blank" rel="noopener noreferrer">
-                      Open the notice
-                    </a>
-                  ) : null}
-                  <NoticeText recordId={n.recordId} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </main>
-    </>
+    <AppShell current="/settings/accounts" health={dotStatus(health)}>
+      <div className="card">
+        <h1>Accounts</h1>
+        {accounts.kind !== "ok" ? (
+          <p className="muted">Your employer accounts can't be read right now.</p>
+        ) : rows.length === 0 ? (
+          <p className="muted">
+            No employer accounts yet. One appears when an application needs a sign-up.
+          </p>
+        ) : (
+          <ul className="switch-list">
+            {rows.map((r) => (
+              <li key={r.key}>
+                <span>
+                  {r.key} <span className="muted">({r.ats})</span>
+                </span>
+                <span className="status-label">{r.status}</span>
+                <span className="muted">
+                  added {r.created}, last changed {r.changed}
+                </span>
+                <RevealButton tenantKey={r.key} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="card">
+        <h2>Candidate terms and privacy notices</h2>
+        {policy.kind === "ok" ? (
+          <ConsentPolicyForm current={policy.body.policy} />
+        ) : (
+          <p className="muted">Your choice can't be read right now.</p>
+        )}
+        <p className="muted">{MARKETING_NOTE}</p>
+      </div>
+      <div className="card">
+        <h2>Accepted notices</h2>
+        {consents.kind !== "ok" ? (
+          <p className="muted">The accepted notices can't be read right now.</p>
+        ) : notices.length === 0 ? (
+          <p className="muted">Nothing accepted yet.</p>
+        ) : (
+          <ul className="switch-list">
+            {notices.map((n) => (
+              <li key={n.recordId}>
+                <span>
+                  {n.kind} on {n.tenant}
+                </span>
+                <span className="muted">accepted {n.accepted}</span>
+                {n.link ? (
+                  <a href={n.link} target="_blank" rel="noopener noreferrer">
+                    Open the notice
+                  </a>
+                ) : null}
+                <NoticeText recordId={n.recordId} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </AppShell>
   );
 }

@@ -19,7 +19,13 @@ are CSS variables in `apps/web/app/globals.css`.
 - A status is always shown in words as well as color (`.status-label`), never color alone.
 - Fonts are never downloaded at build time: the build runs offline in CI.
 
-- Use the tokens and components in `docs/design/tokens.md`. No ad hoc colors, fonts or radii.
+- Every signed-in page renders through `AppShell` (`src/app-shell.tsx`, NS-292): the nav, its
+  health dot and `main.page`. Never render `PillNav` or a page's own `<main>` directly.
+- Use the tokens and components in `docs/design/tokens.md`. No ad hoc colors, fonts or radii:
+  every color is a `var(--…)` from `globals.css`, whose token blocks are the only place a hex
+  color appears, and new spacing, type and motion use its `--space-*`, `--text-*` and motion
+  tokens. No inline `style={…}`: add a class.
+  `src/shell.test.tsx` checks all of this, the AA text colors and the `:focus-visible` ring.
 - Light and night themes both work. WCAG 2.2 AA contrast. Never put lime text on a light background.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { AppShell } from "../../src/app-shell";
 import {
   DirectionsBody,
   directionRow,
@@ -18,7 +19,6 @@ import {
 } from "../../src/career-dna";
 import { webConfig } from "../../src/config";
 import { jobsForRole } from "../../src/jobs";
-import { PillNav } from "../../src/pill-nav";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 
@@ -43,94 +43,91 @@ export default async function CareerDnaPage() {
   const report = dna.kind === "ok" ? dna.body.report : null;
   const where = directions.kind === "ok" ? directions.body.directions : null;
   return (
-    <>
-      <PillNav current="/career-dna" health={dotStatus(health)} />
-      <main className="page">
-        <div className="card">
-          <h1>Career DNA</h1>
-          {dna.kind !== "ok" ? (
-            <p className="muted">
-              {dna.kind === "unreachable"
-                ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
-                : "Your Career DNA report can't be read right now."}
-            </p>
-          ) : report === null ? (
-            <p className="muted">{NO_REPORT}</p>
-          ) : (
-            <>
-              <p className="muted">{versionLine(report)}</p>
-              {report.label === null ? null : <p>{report.label}</p>}
-            </>
-          )}
-        </div>
-        {report === null ? null : (
+    <AppShell current="/career-dna" health={dotStatus(health)}>
+      <div className="card">
+        <h1>Career DNA</h1>
+        {dna.kind !== "ok" ? (
+          <p className="muted">
+            {dna.kind === "unreachable"
+              ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
+              : "Your Career DNA report can't be read right now."}
+          </p>
+        ) : report === null ? (
+          <p className="muted">{NO_REPORT}</p>
+        ) : (
           <>
-            <section className="card" aria-labelledby="dimensions">
-              <h2 id="dimensions">Dimensions</h2>
+            <p className="muted">{versionLine(report)}</p>
+            {report.label === null ? null : <p>{report.label}</p>}
+          </>
+        )}
+      </div>
+      {report === null ? null : (
+        <>
+          <section className="card" aria-labelledby="dimensions">
+            <h2 id="dimensions">Dimensions</h2>
+            <ul>
+              {report.dimensions.map(dimensionRow).map((d) => (
+                <li key={d.key}>
+                  {d.name}: <span className="status-label">{d.band}</span> · {d.evidence}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className="card" aria-labelledby="changes">
+            <h2 id="changes">What changed</h2>
+            <ul>
+              {changeSummary(report).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+      {dna.kind !== "ok" ? null : (
+        <>
+          <section className="card" aria-labelledby="directions">
+            <h2 id="directions">Directions</h2>
+            {directions.kind !== "ok" ? (
+              <p className="muted">Directions can't be read right now.</p>
+            ) : where === null ? (
+              <p className="muted">{NO_RESUME_DIRECTIONS}</p>
+            ) : where.list.length === 0 ? (
+              <p className="muted">{NO_DIRECTIONS}</p>
+            ) : (
               <ul>
-                {report.dimensions.map(dimensionRow).map((d) => (
+                {where.list.map(directionRow).map((d) => (
                   <li key={d.key}>
-                    {d.name}: <span className="status-label">{d.band}</span> · {d.evidence}
+                    <a href={jobsForRole(d.role)}>
+                      <strong>{d.role}</strong>
+                    </a>
+                    : {d.coverage}. {d.evidence}. {d.fresh}.
+                    {d.gaps.length === 0 ? null : (
+                      <> Asked for, not yet proven: {d.gaps.join(", ")}.</>
+                    )}
                   </li>
                 ))}
               </ul>
-            </section>
-            <section className="card" aria-labelledby="changes">
-              <h2 id="changes">What changed</h2>
-              <ul>
-                {changeSummary(report).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </section>
-          </>
-        )}
-        {dna.kind !== "ok" ? null : (
-          <>
-            <section className="card" aria-labelledby="directions">
-              <h2 id="directions">Directions</h2>
-              {directions.kind !== "ok" ? (
-                <p className="muted">Directions can't be read right now.</p>
-              ) : where === null ? (
-                <p className="muted">{NO_RESUME_DIRECTIONS}</p>
-              ) : where.list.length === 0 ? (
-                <p className="muted">{NO_DIRECTIONS}</p>
+            )}
+          </section>
+          {where === null ? null : (
+            <section className="card" aria-labelledby="proof">
+              <h2 id="proof">Proof to build</h2>
+              {where.gaps.length === 0 ? (
+                <p className="muted">{NO_GAPS}</p>
               ) : (
                 <ul>
-                  {where.list.map(directionRow).map((d) => (
-                    <li key={d.key}>
-                      <a href={jobsForRole(d.role)}>
-                        <strong>{d.role}</strong>
-                      </a>
-                      : {d.coverage}. {d.evidence}. {d.fresh}.
-                      {d.gaps.length === 0 ? null : (
-                        <> Asked for, not yet proven: {d.gaps.join(", ")}.</>
-                      )}
+                  {where.gaps.map(gapLine).map((g) => (
+                    <li key={g.key}>
+                      {g.what} <span className="muted">· {g.why}</span>
                     </li>
                   ))}
                 </ul>
               )}
+              {where.hasReport ? null : <p className="muted">{NO_REPORT_GAPS}</p>}
             </section>
-            {where === null ? null : (
-              <section className="card" aria-labelledby="proof">
-                <h2 id="proof">Proof to build</h2>
-                {where.gaps.length === 0 ? (
-                  <p className="muted">{NO_GAPS}</p>
-                ) : (
-                  <ul>
-                    {where.gaps.map(gapLine).map((g) => (
-                      <li key={g.key}>
-                        {g.what} <span className="muted">· {g.why}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {where.hasReport ? null : <p className="muted">{NO_REPORT_GAPS}</p>}
-              </section>
-            )}
-          </>
-        )}
-      </main>
-    </>
+          )}
+        </>
+      )}
+    </AppShell>
   );
 }
