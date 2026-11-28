@@ -23,6 +23,12 @@ const config: NextConfig = {
     ];
   },
   poweredByHeader: false,
+  experimental: {
+    // How long the /api/* proxy waits for the API. Next's default is 30 s; adding a resume
+    // (NS-299) waits for the model, whose own limit is 180 s, so give it 4 minutes. Every other
+    // browser call still ends at apiFetch's own 15 s limit.
+    proxyTimeout: 240_000,
+  },
   // Paul opens the app at its own name (ADR-0018), which `next dev` must allow.
   allowedDevOrigins: ["northstar.localhost"],
   // `pnpm typecheck` runs tsc (TypeScript 7, ADR-0011); Next's own build-time check uses the

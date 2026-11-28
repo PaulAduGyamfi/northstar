@@ -231,7 +231,7 @@ export {
   type TailorValidation,
   validateTailoredResume,
 } from "./tailor/validate.js";
-export { fileToText, pdfToText } from "./text.js";
+export { fileToText, pdfToText, RESUME_EXTENSIONS, resumeBytesToText } from "./text.js";
 export {
   checkThesis,
   THESIS_MAX_LENGTH,

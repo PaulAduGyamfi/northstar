@@ -38,13 +38,7 @@ const ITEMS: readonly SetupItem[] = [
     key: "resume",
     title: "Add your resume",
     why: "Northstar builds every application from it.",
-    step: {
-      kind: "commands",
-      label: TERMINAL,
-      commands: [
-        'pnpm --filter @northstar/profile profile import-resume "data/<your resume file>"',
-      ],
-    },
+    step: { kind: "page", href: "/settings/resume", label: "Add it in Settings, Your resume" },
   },
   {
     key: "contact",

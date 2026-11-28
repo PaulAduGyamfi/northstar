@@ -1,0 +1,85 @@
+import { z } from "zod";
+
+// "Add your resume" (NS-299): the words the Settings page shows and its checks before sending.
+// Plain code, so tests need no browser. The API (`POST /profile/resume`) checks everything again:
+// these checks only save a person from waiting on a file that can't be taken.
+
+// What the file picker offers, and the size the API takes.
+export const RESUME_ACCEPT = ".pdf,.docx,.txt,.md";
+export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+// The model can take a few minutes on a long resume: wait for it (the API's own limit is 3 min).
+export const RESUME_TIMEOUT_MS = 240_000;
+
+export const READING = "Reading your resume…";
+
+// The API's answer for a file it read: a fixed outcome and counts, nothing else.
+export const ResumeResult = z.discriminatedUnion("outcome", [
+  z.object({
+    outcome: z.literal("added"),
+    jobs: z.number().int().nonnegative(),
+    lines: z.number().int().nonnegative(),
+  }),
+  z.object({ outcome: z.enum(["unchanged", "unreadable", "not_matched"]) }),
+]);
+export type ResumeResult = z.infer<typeof ResumeResult>;
+
+const TYPE_FIX = "Northstar reads PDF, Word (.docx) and plain text files. Try saving it as a PDF.";
+const SIZE_FIX = "That file is bigger than 5 MB. Try saving it as a PDF without pictures.";
+const UNREADABLE = "Northstar couldn't read that file. Try saving it as a PDF.";
+const PAUSED = "Northstar is paused; try again later.";
+const UNAVAILABLE = "Northstar couldn't finish reading it right now. Try again in a few minutes.";
+const UNREACHABLE = "Couldn't reach Northstar. Nothing was added.";
+export const SIGNED_OUT = "You've been signed out. Sign in again, then add your resume.";
+
+// What's wrong with the chosen file before it is sent, or null when it can go.
+export function fileProblem(file: { name: string; size: number }): string | null {
+  const dot = file.name.lastIndexOf(".");
+  const ext = dot < 0 ? "" : file.name.slice(dot).toLowerCase();
+  if (![".pdf", ".docx", ".txt", ".md"].includes(ext)) return TYPE_FIX;
+  if (file.size === 0) return UNREADABLE;
+  if (file.size > MAX_RESUME_BYTES) return SIZE_FIX;
+  return null;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+// The API's answer in words: its status and, for a file it read, the parsed body.
+export function resumeResultWords(
+  status: number,
+  body: ResumeResult | null,
+  error?: string,
+): string {
+  if (status === 200 && body !== null) {
+    switch (body.outcome) {
+      case "added":
+        return `Added: ${plural(body.jobs, "job", "jobs")} and ${plural(body.lines, "line", "lines")} of experience.`;
+      case "unchanged":
+        return "This is the resume you already added. Nothing changed.";
+      case "unreadable":
+        return UNREADABLE;
+      case "not_matched":
+        return "Northstar couldn't match everything it read to your file. Try saving it as a PDF, or try again.";
+    }
+  }
+  if (status === 401) return SIGNED_OUT;
+  if (status === 413) return SIZE_FIX;
+  if (status === 400) {
+    if (error === "too_large") return SIZE_FIX;
+    if (error === "empty") return UNREADABLE;
+    return TYPE_FIX;
+  }
+  if (status === 503 && error === "paused") return PAUSED;
+  return UNAVAILABLE;
+}
+
+export { UNREACHABLE };
+
+// The base64 part of a FileReader data URL ("data:<type>;base64,<content>"), or null when it
+// isn't one. An empty file's data URL has nothing after the comma.
+export function dataUrlBase64(url: string): string | null {
+  // indexOf, not a regex: the content is several megabytes.
+  const marker = ";base64,";
+  const at = url.indexOf(marker);
+  if (!url.startsWith("data:") || at < 0 || url.lastIndexOf(",", at) > 4) return null;
+  return url.slice(at + marker.length);
+}

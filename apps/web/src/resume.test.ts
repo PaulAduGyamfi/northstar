@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import {
+  dataUrlBase64,
+  fileProblem,
+  MAX_RESUME_BYTES,
+  READING,
+  type ResumeResult,
+  resumeResultWords,
+  SIGNED_OUT,
+  UNREACHABLE,
+} from "./resume";
+
+// "Add your resume" (NS-299): the page's checks and words. Plain code, no browser.
+const BANNED = [
+  "package",
+  "payload",
+  "gate",
+  "kill switch",
+  "breaker",
+  "dead letter",
+  "subsystem",
+  "worker",
+  "temporal",
+  "atom",
+  "canonical",
+  "tenant",
+  "ats",
+  "idempotency",
+  "migration",
+  "api",
+];
+
+const ok = (body: ResumeResult) => resumeResultWords(200, body);
+
+describe("resumeResultWords", () => {
+  it("says how many jobs and lines of experience it added", () => {
+    expect(ok({ outcome: "added", jobs: 4, lines: 37 })).toBe(
+      "Added: 4 jobs and 37 lines of experience.",
+    );
+    expect(ok({ outcome: "added", jobs: 1, lines: 1 })).toBe(
+      "Added: 1 job and 1 line of experience.",
+    );
+  });
+
+  it("says nothing changed when it's the resume already added", () => {
+    expect(ok({ outcome: "unchanged" })).toBe(
+      "This is the resume you already added. Nothing changed.",
+    );
+  });
+
+  it("gives a fix to try when the file couldn't be read or matched", () => {
+    expect(ok({ outcome: "unreadable" })).toBe(
+      "Northstar couldn't read that file. Try saving it as a PDF.",
+    );
+    expect(ok({ outcome: "not_matched" })).toBe(
+      "Northstar couldn't match everything it read to your file. Try saving it as a PDF, or try again.",
+    );
+  });
+
+  it("says Northstar is paused when the model was held back", () => {
+    expect(resumeResultWords(503, null, "paused")).toBe("Northstar is paused; try again later.");
+  });
+
+  it("says to try again later when Northstar couldn't finish", () => {
+    expect(resumeResultWords(503, null, "unavailable")).toBe(
+      "Northstar couldn't finish reading it right now. Try again in a few minutes.",
+    );
+    expect(resumeResultWords(500, null)).toBe(
+      "Northstar couldn't finish reading it right now. Try again in a few minutes.",
+    );
+  });
+
+  it("words each refusal as a fix, never a code", () => {
+    expect([
+      resumeResultWords(400, null, "file_type"),
+      resumeResultWords(400, null, "file_name"),
+      resumeResultWords(400, null, "too_large"),
+      resumeResultWords(413, null, "too_large"),
+      resumeResultWords(400, null, "empty"),
+      resumeResultWords(401, null, "unauthenticated"),
+    ]).toEqual([
+      "Northstar reads PDF, Word (.docx) and plain text files. Try saving it as a PDF.",
+      "Northstar reads PDF, Word (.docx) and plain text files. Try saving it as a PDF.",
+      "That file is bigger than 5 MB. Try saving it as a PDF without pictures.",
+      "That file is bigger than 5 MB. Try saving it as a PDF without pictures.",
+      "Northstar couldn't read that file. Try saving it as a PDF.",
+      SIGNED_OUT,
+    ]);
+  });
+});
+
+describe("fileProblem", () => {
+  it("lets a PDF, Word or text file up to 5 MB through", () => {
+    for (const name of ["Resume.PDF", "cv.docx", "me.txt", "me.md"]) {
+      expect(fileProblem({ name, size: MAX_RESUME_BYTES })).toBeNull();
+    }
+  });
+
+  it("stops another file type, an empty file and one over 5 MB before sending", () => {
+    expect([
+      fileProblem({ name: "resume.pages", size: 10 }),
+      fileProblem({ name: "resume", size: 10 }),
+      fileProblem({ name: "resume.pdf", size: 0 }),
+      fileProblem({ name: "resume.pdf", size: MAX_RESUME_BYTES + 1 }),
+    ]).toEqual([
+      "Northstar reads PDF, Word (.docx) and plain text files. Try saving it as a PDF.",
+      "Northstar reads PDF, Word (.docx) and plain text files. Try saving it as a PDF.",
+      "Northstar couldn't read that file. Try saving it as a PDF.",
+      "That file is bigger than 5 MB. Try saving it as a PDF without pictures.",
+    ]);
+  });
+});
+
+describe("dataUrlBase64", () => {
+  it("takes the content out of a data URL", () => {
+    expect([
+      dataUrlBase64("data:application/pdf;base64,JVBERi0="),
+      dataUrlBase64("data:;base64,QQ=="),
+      dataUrlBase64("data:application/octet-stream;base64,"),
+    ]).toEqual(["JVBERi0=", "QQ==", ""]);
+  });
+
+  it("refuses anything that isn't a base64 data URL", () => {
+    expect([
+      dataUrlBase64("https://example.com/;base64,QQ=="),
+      dataUrlBase64("data:text/plain,hello"),
+      dataUrlBase64("data:text/plain,x;base64,QQ=="),
+    ]).toEqual([null, null, null]);
+  });
+});
+
+describe("the page's words", () => {
+  it("uses none of the words a non-technical person would have to ask about", () => {
+    const texts = [
+      READING,
+      UNREACHABLE,
+      SIGNED_OUT,
+      ok({ outcome: "added", jobs: 2, lines: 9 }),
+      ok({ outcome: "unchanged" }),
+      ok({ outcome: "unreadable" }),
+      ok({ outcome: "not_matched" }),
+      resumeResultWords(503, null, "paused"),
+      resumeResultWords(503, null, "unavailable"),
+      resumeResultWords(400, null, "file_type"),
+      resumeResultWords(400, null, "too_large"),
+    ];
+    for (const text of texts) {
+      for (const word of BANNED) {
+        expect(new RegExp(`\\b${word}\\b`, "i").test(text), `"${word}" in "${text}"`).toBe(false);
+      }
+    }
+  });
+});

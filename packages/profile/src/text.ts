@@ -6,12 +6,14 @@ import { type PositionedText, pageText } from "./pdf-layout.js";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
+export const RESUME_EXTENSIONS = [".txt", ".md", ".docx", ".pdf"] as const;
+
 // Reads a resume file as plain text (CPG-001): .txt and .md as UTF-8, .docx with mammoth, .pdf
 // with unpdf (pdf.js). Errors name the file only, never its contents.
 export async function fileToText(path: string): Promise<string> {
   const name = basename(path);
   const ext = extname(path).toLowerCase();
-  if (![".txt", ".md", ".docx", ".pdf"].includes(ext)) {
+  if (!isResumeExtension(ext)) {
     throw new Error(`${name}: only .txt, .md, .docx and .pdf resumes are supported`);
   }
   // The full path, so running from the wrong folder is obvious (it names a location, not contents).
@@ -20,26 +22,45 @@ export async function fileToText(path: string): Promise<string> {
   // A resume is a few hundred KB; a size cap before parsing keeps a zip bomb or a huge PDF from
   // exhausting memory in mammoth or pdf.js.
   if (info.size > MAX_BYTES) throw new Error(`${name}: larger than 10 MB`);
+  return resumeBytesToText(name, new Uint8Array(await readFile(path)));
+}
+
+// The same reading from bytes already in memory (NS-299: a file uploaded in the app), so the CLI
+// and the app read a resume the same way. The caller checks the size first; this refuses anything
+// over the CLI's cap too. Errors name the file only, never its contents.
+export async function resumeBytesToText(fileName: string, bytes: Uint8Array): Promise<string> {
+  const name = basename(fileName);
+  const ext = extname(name).toLowerCase();
+  if (!isResumeExtension(ext)) {
+    throw new Error(`${name}: only .txt, .md, .docx and .pdf resumes are supported`);
+  }
+  if (bytes.byteLength > MAX_BYTES) throw new Error(`${name}: larger than 10 MB`);
   let text: string;
   if (ext === ".txt" || ext === ".md") {
-    text = await readFile(path, "utf8");
+    // ignoreBOM keeps a leading byte-order mark, as readFile(…, "utf8") does, so the text and its
+    // hash match what the CLI read before (an unchanged resume stays unchanged).
+    text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
   } else if (ext === ".docx") {
     try {
-      text = (await mammoth.extractRawText({ path })).value;
+      // mammoth reads a Node Buffer; a view over the same bytes, no copy.
+      const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      text = (await mammoth.extractRawText({ buffer })).value;
     } catch {
       throw new Error(`${name}: could not read the DOCX`);
     }
-  } else if (ext === ".pdf") {
+  } else {
     try {
-      text = await pdfToText(new Uint8Array(await readFile(path)));
+      text = await pdfToText(bytes);
     } catch {
       throw new Error(`${name}: could not read the PDF`);
     }
-  } else {
-    throw new Error(`${name}: only .txt, .md, .docx and .pdf resumes are supported`);
   }
   if (text.trim() === "") throw new Error(`${name}: no text found`);
   return text;
+}
+
+function isResumeExtension(ext: string): ext is (typeof RESUME_EXTENSIONS)[number] {
+  return (RESUME_EXTENSIONS as readonly string[]).includes(ext);
 }
 
 // A PDF's text, the way the resume import reads it: one string per page, pages joined by a blank

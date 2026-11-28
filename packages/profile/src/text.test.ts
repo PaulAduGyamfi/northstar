@@ -1,9 +1,9 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { fileToText } from "./text.js";
+import { fileToText, resumeBytesToText } from "./text.js";
 import { normalize } from "./validate.js";
 
 const fixture = (name: string) =>
@@ -99,5 +99,47 @@ describe("fileToText", () => {
     const dir = mkdtempSync(join(tmpdir(), "resume-"));
     writeFileSync(join(dir, "empty.txt"), "  \n");
     await expect(fileToText(join(dir, "empty.txt"))).rejects.toThrow("empty.txt: no text found");
+  });
+});
+
+describe("resumeBytesToText", () => {
+  it("reads PDF and DOCX bytes exactly as fileToText reads the same file", async () => {
+    for (const name of ["sample.pdf", "two-column.pdf", "sample.docx"]) {
+      const bytes = new Uint8Array(readFileSync(fixture(name)));
+      expect(await resumeBytesToText(name, bytes)).toBe(await fileToText(fixture(name)));
+    }
+  });
+
+  it("reads text bytes as UTF-8 and keeps a leading byte-order mark, as reading the file did", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "resume-"));
+    const content = "\uFEFF# Alex Example\n\n- Wrote the “on-call” runbook.\n";
+    writeFileSync(join(dir, "r.md"), content);
+    const bytes = new TextEncoder().encode(content);
+    expect(await resumeBytesToText("r.md", bytes)).toBe(content);
+    expect(await resumeBytesToText("r.md", bytes)).toBe(await fileToText(join(dir, "r.md")));
+  });
+
+  it("refuses other file types by name before reading anything", async () => {
+    await expect(resumeBytesToText("resume.pages", new Uint8Array([1]))).rejects.toThrow(
+      "resume.pages: only .txt, .md, .docx and .pdf resumes are supported",
+    );
+  });
+
+  it("names only the file's base name, never a path the caller sent", async () => {
+    await expect(
+      resumeBytesToText("../../secret/broken.pdf", new TextEncoder().encode("not a pdf")),
+    ).rejects.toThrow(/^broken\.pdf: could not read the PDF$/);
+  });
+
+  it("refuses bytes over 10 MB before parsing them", async () => {
+    await expect(
+      resumeBytesToText("huge.pdf", new Uint8Array(10 * 1024 * 1024 + 1)),
+    ).rejects.toThrow("huge.pdf: larger than 10 MB");
+  });
+
+  it("refuses bytes with no text", async () => {
+    await expect(resumeBytesToText("empty.txt", new TextEncoder().encode("  \n"))).rejects.toThrow(
+      "empty.txt: no text found",
+    );
   });
 });
