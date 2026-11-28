@@ -8,7 +8,7 @@ import {
   settingsFacts,
   switchList,
 } from "./facts.js";
-import { checkItems, renderReport } from "./report.js";
+import { checkItems, renderProblems, renderReport, settingsCheckItems } from "./report.js";
 import { reachOf } from "./run.js";
 
 // `pnpm beta:check` (NS-295) on fakes: no files, database or Temporal. Every secret-looking value
@@ -166,7 +166,9 @@ describe("the setup check's report (NS-295)", () => {
       r.failed,
       r.text.includes("Northstar's database isn't answering."),
       r.text.includes("The part that runs Northstar's background work isn't answering."),
-      r.text.includes("Run: docker compose -f docker-compose.yml up -d --wait (it starts them)."),
+      r.text.includes(
+        "Make sure Docker Desktop is open, then run: pnpm start (it starts them and checks again).",
+      ),
     ]).toEqual([true, true, true, true]);
   });
 
@@ -263,7 +265,7 @@ describe("the setup check's report, after review (NS-295)", () => {
     expect([
       r.failed,
       r.text.includes("Northstar's database isn't set up yet."),
-      r.text.includes("Run: pnpm --filter @northstar/db db:migrate (it applies them)."),
+      r.text.includes("Run: pnpm start (it applies them)."),
     ]).toEqual([true, true, true]);
   });
 
@@ -337,5 +339,49 @@ describe("switchList (NS-295)", () => {
       { subsystem: "source:lever", on: false },
       { subsystem: "agent:mail-classify", on: false },
     ]);
+  });
+});
+
+describe("pnpm start's two stages of the check (NS-295 slice 2)", () => {
+  const facts = (over: Partial<CheckPorts> = {}) => gatherFacts(ports(over));
+
+  it("prints nothing for the settings stage when the settings are fine", async () => {
+    expect(renderProblems(settingsCheckItems(await facts()))).toEqual({ text: "", failed: false });
+  });
+
+  it("lists only what stops Northstar from starting, with its fix, in the settings stage", async () => {
+    const r = renderProblems(settingsCheckItems(await facts({ appFileExists: async () => false })));
+    expect([
+      r.failed,
+      r.text.startsWith("Northstar can't start yet:\n  ✗ "),
+      r.text.includes("✓"),
+    ]).toEqual([true, true, false]);
+  });
+
+  it("leaves the database and background work out of the settings stage", async () => {
+    const r = settingsCheckItems(
+      await facts({
+        database: async () => ({ reach: "unreachable" }),
+        temporal: async () => "unreachable",
+      }),
+    );
+    expect(r.some((i) => i.text.includes("database") || i.text.includes("background work"))).toBe(
+      false,
+    );
+  });
+
+  it("says in one line where to see what's still to set up, once Northstar can start", async () => {
+    const env = { ...GOOD_ENV, ANTHROPIC_API_KEY: "" };
+    expect(renderProblems(checkItems(await facts({ env })), true)).toEqual({
+      text: "Some of Northstar isn't set up yet. To see what, run: pnpm beta:check",
+      failed: false,
+    });
+  });
+
+  it("never prints a setting's value among the problems", async () => {
+    const env = { ...GOOD_ENV, NORTHSTAR_SIGNIN_KEY_SHA256: SECRET };
+    expect(renderProblems(checkItems(await facts({ env })), true).text.includes(SECRET)).toBe(
+      false,
+    );
   });
 });

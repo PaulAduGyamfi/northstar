@@ -1,6 +1,6 @@
 # NS-295: Beta readiness: one command to start, a setup check, key helpers and a runbook
 
-Status: in progress (slice 1)
+Status: in progress (slice 1 merged; slice 2)
 Requirements: RES-013 (health in plain words), OBS-002, NFR-SEC (secrets never printed), UX-045 (plain,
 no-guilt copy), issue #497 and its added-scope comment (parent #493)
 Rules that apply: AGENTS.md (Secrets, Commands, Never), ADR-0018 (sign-in key), ADR-0019 (extension
@@ -31,11 +31,12 @@ the terminal too: plain sentences, and each problem says what to do.
     and every safety switch, on or off, `auto_apply` first.
   Items are "needed to start" (settings, database, Temporal) or "to do" (profile); only a "needed to
   start" problem fails the command.
-- `pnpm start` (slice 2): runs the settings checks, starts the local stack through the exact allowed
+- `pnpm start` (slice 2, `apps/worker/src/launch/`, run by `bin.ts launch`): runs the settings checks, starts the local stack through the exact allowed
   form (`docker compose -f docker-compose.yml up -d --wait`), applies new database updates
   (`db:migrate`, which loads only `.env`), runs the rest of the checks, then runs the API, the web
   app and the worker in one terminal with short labelled lines, and prints the web address. A
-  problem stops it with one plain sentence and the fix, never a stack trace. Ctrl-C stops all
+  problem in one of its own steps stops it with one plain sentence and the fix, never a stack
+  trace (an app's own lines, a crash's included, are shown labelled, as when run by hand). Ctrl-C stops all
   three. `pnpm stop` stops the stack and keeps the data (`docker compose -f docker-compose.yml
   stop`); it never removes volumes.
 - `docs/runbooks/beta.md` (slice 3): first-time setup, every day (`pnpm start`, open the link),
@@ -49,8 +50,10 @@ the terminal too: plain sentences, and each problem says what to do.
    `northstar_applied_migrations()`, a SECURITY DEFINER function that returns only how many
    migrations are applied, which the app role may run (it can't read Drizzle's table). Missing
    function = older than 0118 = updates pending.
-2. **Start and stop.** `scripts/start.mjs`-style launcher in plain Node (no dependency), root
-   `start`/`stop` scripts.
+2. **Start and stop.** A launcher in plain Node (no dependency) in `apps/worker/src/launch/`
+   (plain steps over ports in `run.ts`, child processes in `node-ports.ts`, labels and filtering in
+   `output.ts`), run by `bin.ts launch|stop`; root `start`/`stop` scripts. The check gains a
+   settings-only stage (`check --settings`) and a ready stage (`check --ready`), both problems only.
 3. **Runbook, README, preset.**
 
 ## Acceptance criteria (slice 1)
@@ -64,10 +67,29 @@ the terminal too: plain sentences, and each problem says what to do.
 - [ ] Only "needed to start" problems make the command fail.
 - [ ] README, AGENTS.md commands table, `.claude/rules/worker.md` and `db.md` updated.
 
+## Acceptance criteria (slice 2)
+- [x] `pnpm start` runs, in order: the settings stage, `docker compose -f docker-compose.yml up -d
+      --wait`, `db:migrate`, the ready stage, a build, then the API, web app and worker (test).
+- [x] It prints the link once the app answers, or a plain "taking longer" line with the link (tests).
+- [x] Each step's failure stops it with its own plain sentence and the command with the details;
+      Docker not installed has its own sentence (tests).
+- [x] Ctrl-C stops all three, ends any still running after 10 s, says the data is kept and exits 0;
+      an exit seen just before Ctrl-C counts as a stop (tests).
+- [x] An app that stops by itself stops the rest and says which, exit 1 (test).
+- [x] Apps' info lines and Next.js's own address are left out; an error shows only the setting it
+      names, never its raw reason (tests).
+- [x] `pnpm stop` runs `docker compose -f docker-compose.yml stop`, never `down` (tests).
+- [x] The settings stage reads no database or Temporal and prints nothing when all is well (tests).
+- [x] AGENTS.md, README and `.claude/rules/worker.md` updated.
+
 ## Failure modes
 - Database or Temporal down: the item says so and names the fix (`pnpm start` starts them).
 - A settings file missing: one line naming the file and the fix (`cp .env.example …`, the runbook).
 - The check's own error: one plain line with the error's class, never its message.
+- `pnpm start`: Docker not installed or not running, the database updates or the build failing,
+  an app stopping: one plain sentence each, with the command that shows the details. pnpm itself
+  adds a two-line header and, on a failure, an `ELIFECYCLE` line, which a script can't hide
+  (`pnpm -s start` does).
 
 ## Observability
 None new: the check only reads. The keys helper writes nothing.
@@ -78,5 +100,5 @@ None new: the check only reads. The keys helper writes nothing.
 - Turning anything on by default.
 
 ## Open questions
-- Whether `pnpm start` should run `db:migrate` every time or only when the check says updates are
-  pending (slice 2; every time is idempotent and simpler).
+- Decided in slice 2: `pnpm start` runs `db:migrate` every time (idempotent, and simpler than
+  reading the count first).

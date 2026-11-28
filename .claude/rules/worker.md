@@ -73,6 +73,11 @@ Since NS-295 `bin.ts check` runs the setup check (`src/check/`, `pnpm beta:check
 it connects as the app and never creates the candidate; it handles names, yes/no answers and counts
 only (a setting's value is tested where it is read and never kept or printed; `.env` is read for
 names only), and every problem's line names the one command that fixes it, in plain words.
+Since NS-295 slice 2 `bin.ts launch` is `pnpm start` and `bin.ts stop` is `pnpm stop`
+(`src/launch/`): plain steps over ports, tested on fakes. The launcher loads no settings file
+(each app it starts loads its own), runs compose only as `docker compose -f docker-compose.yml
+up -d --wait` and `… stop` (never `down`), and every failure is one plain sentence with the
+command that shows the details; keep it that way.
 Since NS-224 `src/temporal.test.ts` runs the real workflow bundle on Temporal's time-skipping
 test server (worker restarts, a retry after a mid-submit crash, not-found over both clients), in
 the normal `test` script so CI runs it; its test-only workflow lives in `src/test/` (excluded from

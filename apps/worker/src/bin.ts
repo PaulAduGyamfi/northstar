@@ -1,16 +1,27 @@
-import { runCheck } from "./check/run.js";
+import { type CheckStage, runCheck } from "./check/run.js";
+import { nodePorts } from "./launch/node-ports.js";
+import { launch, stopStack } from "./launch/run.js";
 import { main } from "./main.js";
 
 // The worker process's entry point (NS-225): the only file that reads process.env, which it
 // hands to the config loaders. `pnpm --filter @northstar/worker start` loads the apps' settings
-// file, like the API. `… check` (NS-295, `pnpm beta:check`) runs the read-only setup check instead.
+// file, like the API. `… check` (NS-295, `pnpm beta:check`) runs the read-only setup check instead
+// (`--settings` and `--ready`: `pnpm start`'s two stages of it), `… launch` is `pnpm start` and
+// `… stop` is `pnpm stop` (slice 2). The launcher is run without the settings file: it holds no
+// secret, and each app it starts loads its own.
 
 // dist/bin.js is three folders under the repo root, where the settings files live.
 const ROOT = new URL("../../../", import.meta.url);
 
 try {
-  if (process.argv[2] === "check") {
-    process.exitCode = await runCheck(process.env, ROOT);
+  const command = process.argv[2];
+  if (command === "check") {
+    process.exitCode = await runCheck(process.env, ROOT, undefined, stageOf(process.argv[3]));
+  } else if (command === "launch") {
+    // Exits at once when done: a wait for the app to answer may still be pending.
+    process.exit(await launch(nodePorts(process.env, ROOT)));
+  } else if (command === "stop") {
+    process.exitCode = await stopStack(nodePorts(process.env, ROOT));
   } else {
     await main(process.env);
   }
@@ -22,9 +33,19 @@ try {
     // The check's own failure, in one plain line: its class only, never a message that could
     // quote a setting.
     const name = error instanceof Error ? error.constructor.name : "an unknown error";
-    console.error(`The setup check couldn't finish (${name}). Try again, or run: pnpm start`);
+    console.error(`The setup check couldn't finish (${name}). Try again in a moment.`);
+  } else if (process.argv[2] === "launch" || process.argv[2] === "stop") {
+    // Its class only, as for the check.
+    const name = error instanceof Error ? error.constructor.name : "an unknown error";
+    console.error(`Northstar couldn't finish (${name}). Try again in a moment.`);
   } else {
     console.error(JSON.stringify({ level: "error", msg: "worker stopped", reason: message }));
   }
   process.exitCode = 1;
+}
+
+function stageOf(flag: string | undefined): CheckStage {
+  if (flag === "--settings") return "settings";
+  if (flag === "--ready") return "ready";
+  return "full";
 }

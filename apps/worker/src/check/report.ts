@@ -49,11 +49,12 @@ export type CheckItem =
   | { kind: "needed" | "todo"; text: string; fix: string }
   | { kind: "info"; text: string };
 
-// Where first-time setup is written down, and the commands that fix the stack. Slice 2 (`pnpm
-// start`) and slice 3 (the runbook) replace these with the one-command start.
+// Where first-time setup is written down (slice 3 moves it to the runbook), and the one command
+// that starts the database and services and applies its updates (`pnpm start`, slice 2).
 const GUIDE = 'the "Getting started" section of README.md';
-const START = "Run: docker compose -f docker-compose.yml up -d --wait (it starts them).";
-const MIGRATE = "Run: pnpm --filter @northstar/db db:migrate (it applies them).";
+const START =
+  "Make sure Docker Desktop is open, then run: pnpm start (it starts them and checks again).";
+const MIGRATE = "Run: pnpm start (it applies them).";
 
 // Settings the apps can't start without; the rest are "to do".
 const NEEDED_APP_SETTINGS = ["DATABASE_URL"];
@@ -81,6 +82,34 @@ export function checkItems(f: CheckFacts): CheckItem[] {
     ...switchItems(f.switches),
   ];
 }
+
+// The settings items only: what `pnpm start` checks before it starts anything (NS-295 slice 2).
+export function settingsCheckItems(f: CheckFacts): CheckItem[] {
+  return [...settingsItems(f.settings), ...badSettingItems(f.badWorkerSetting)];
+}
+
+// Only the problems, for `pnpm start` (its settings step and its check once the database is
+// up): a setup with none prints nothing, so a good start stays quiet. With `todoHint`, one line
+// says when something is still to set up, and where to see it.
+export function renderProblems(
+  items: CheckItem[],
+  todoHint = false,
+): { text: string; failed: boolean } {
+  const problems = items.filter((i) => i.kind === "needed");
+  if (problems.length === 0) {
+    const todos = todoHint && items.some((i) => i.kind === "todo");
+    return { text: todos ? TODO_HINT : "", failed: false };
+  }
+  return {
+    text: [
+      "Northstar can't start yet:",
+      ...problems.map((p) => `  ✗ ${p.text}\n      ${"fix" in p ? p.fix : ""}`),
+    ].join("\n"),
+    failed: true,
+  };
+}
+
+const TODO_HINT = "Some of Northstar isn't set up yet. To see what, run: pnpm beta:check";
 
 function badSettingItems(name: string | null): CheckItem[] {
   if (name === null) return [];
@@ -191,7 +220,7 @@ function databaseItems(f: CheckFacts): CheckItem[] {
         {
           kind: "needed",
           text: "The database didn't accept Northstar's password.",
-          fix: `Check DATABASE_URL in .env.app and the database password step in ${GUIDE}. The first time, apply the database updates first: pnpm --filter @northstar/db db:migrate`,
+          fix: `Check DATABASE_URL in .env.app and the database password step in ${GUIDE}. The first time, run pnpm start, which applies the database updates first.`,
         },
       ];
     case "ok": {
