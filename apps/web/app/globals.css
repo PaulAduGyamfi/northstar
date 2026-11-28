@@ -148,23 +148,67 @@ h2 {
   border-radius: var(--radius-pill);
 }
 
+.pill-nav {
+  align-items: center;
+  position: relative;
+  z-index: 10;
+}
+
 .pill-nav a,
-.pill-nav span {
-  padding: 8px 16px;
+.pill-nav span,
+.pill-nav summary {
+  padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-pill);
   color: var(--bg);
   text-decoration: none;
   font-weight: 500;
 }
 
-/* Active tab: lime fill with ink text (lime is never text on a light background). */
-.pill-nav [aria-current="page"] {
+/* Active tab, and "More" while the page lives inside it: lime fill with ink text (lime is never
+   text on a light background). */
+.pill-nav [aria-current="page"],
+.pill-nav summary[data-active="true"] {
   background: var(--lime);
   color: var(--on-accent);
 }
 
-.pill-nav [aria-disabled="true"] {
-  color: var(--closed);
+/* "More" (NS-292 slice 2): a disclosure whose list drops below the pill on a surface card. */
+.more-menu {
+  position: relative;
+}
+.more-menu summary {
+  display: block;
+  cursor: pointer;
+  list-style: none;
+}
+.more-menu summary::-webkit-details-marker {
+  display: none;
+}
+.more-menu summary::after {
+  content: " ▾";
+}
+.more-menu ul {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  min-width: 180px;
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  background: var(--surface);
+  border-radius: var(--radius-tile);
+  box-shadow: var(--shadow-hero);
+}
+.pill-nav .more-menu ul a {
+  display: block;
+  color: var(--ink);
+  border-radius: var(--radius-tile);
+}
+.pill-nav .more-menu ul a[aria-current="page"] {
+  color: var(--on-accent);
+}
+.pill-nav .more-menu ul :focus-visible {
+  outline-color: var(--iris);
 }
 
 @media (max-width: 640px) {
@@ -175,8 +219,24 @@ h2 {
     right: 0;
     width: auto;
     margin: 0;
+    gap: 0;
     justify-content: space-around;
     border-radius: 0;
+  }
+  /* Six items have to fit 320px: tighter padding and type in the bottom bar. */
+  .pill-nav a,
+  .pill-nav summary {
+    padding: var(--space-2) var(--space-2);
+    font-size: var(--text-sm);
+  }
+  /* The bar sits at the bottom, so the list opens upward. */
+  .more-menu ul {
+    top: auto;
+    bottom: calc(100% + var(--space-2));
+  }
+  /* Status is in "More" on a phone; the dot would push the tabs off a narrow screen. */
+  .pill-nav .health-dot {
+    display: none;
   }
 }
 

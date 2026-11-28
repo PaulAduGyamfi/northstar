@@ -54,18 +54,7 @@ export default async function TodayPage() {
         <AddPasskey />
         {/* Web push (NS-193): a notification when an application needs Paul's hands. */}
         <Notifications />
-        {/* Settings → Accounts (NS-198): employer accounts and the consent policy. */}
-        <p>
-          <Link href="/settings/accounts">Settings → Accounts</Link>
-        </p>
-        {/* Settings → Search (NS-199 slice 3): quiet hours and the tier-1 rule for alerts. */}
-        <p>
-          <Link href="/settings/search">Settings → Search</Link>
-        </p>
-        {/* Interviews found on the calendar (NS-240 slice 5): Paul confirms or dismisses each. */}
-        <p>
-          <Link href="/interviews">Interviews</Link>
-        </p>
+        {/* Settings, Interviews and the other pages are in the nav's "More" menu (NS-292). */}
       </div>
       <div className="card">
         <h2>What needs you</h2>

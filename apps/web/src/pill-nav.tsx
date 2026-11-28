@@ -1,17 +1,39 @@
 import Link from "next/link";
 import type { DotStatus } from "./system";
 
-// The five tabs from tokens.md (PillNav). Today, Queue (the approval queue, NS-139), Pipeline
-// (NS-168), Grow (NS-214) and Inbox (NS-165) exist; each other tab becomes a link when its page lands with its ticket, and until then
-// says so instead of leading nowhere.
-// Typed wide so a tab without a page yet (href null) still fits, though all five exist now.
-const TABS: readonly { label: string; href: string | null }[] = [
-  { label: "Today", href: "/" },
-  { label: "Queue", href: "/approvals" },
-  { label: "Pipeline", href: "/pipeline" },
-  { label: "Grow", href: "/grow" },
-  { label: "Inbox", href: "/inbox" },
+// The PillNav (tokens.md, UX-013): five primary tabs, then "More" for every other page, so each
+// page can be reached from the nav and the place it lives is marked (NS-292 slice 2).
+type NavItem = { label: string; href: string; section: string };
+
+export const TABS: readonly NavItem[] = [
+  { label: "Today", href: "/", section: "/" },
+  { label: "Queue", href: "/approvals", section: "/approvals" },
+  { label: "Pipeline", href: "/pipeline", section: "/pipeline" },
+  { label: "Grow", href: "/grow", section: "/grow" },
+  { label: "Inbox", href: "/inbox", section: "/inbox" },
 ];
+
+// Pages outside the five tabs. Each `section` owns its path and every path under it.
+export const MORE: readonly NavItem[] = [
+  { label: "Jobs", href: "/jobs", section: "/jobs" },
+  { label: "Interviews", href: "/interviews", section: "/interviews" },
+  { label: "Career DNA", href: "/career-dna", section: "/career-dna" },
+  { label: "Status", href: "/health", section: "/health" },
+  { label: "Settings", href: "/settings", section: "/settings" },
+];
+
+// The nav item a page lives under: Today only for "/" itself, any other section for its path and
+// the paths under it (/pipeline/metrics is Pipeline). Null when no item owns the path.
+export function sectionOf(path: string): NavItem | null {
+  for (const item of [...TABS, ...MORE]) {
+    if (item.section === "/") {
+      if (path === "/") return item;
+    } else if (path === item.section || path.startsWith(`${item.section}/`)) {
+      return item;
+    }
+  }
+  return null;
+}
 
 // The HealthDot (tokens.md, RES-013): the overall status as a dot, with words for screen readers.
 const DOT_LABEL: Record<DotStatus, string> = {
@@ -21,23 +43,29 @@ const DOT_LABEL: Record<DotStatus, string> = {
 };
 
 export function PillNav({ current, health }: { current: string; health?: DotStatus | null }) {
+  const active = sectionOf(current);
+  const inMore = active !== null && MORE.includes(active);
   return (
     <nav className="pill-nav" aria-label="Main">
-      {TABS.map((tab) =>
-        tab.href === null ? (
-          <span key={tab.label} aria-disabled="true" title="Not built yet">
-            {tab.label}
-          </span>
-        ) : (
-          <Link
-            key={tab.label}
-            href={tab.href}
-            aria-current={tab.href === current ? "page" : undefined}
-          >
-            {tab.label}
-          </Link>
-        ),
-      )}
+      {TABS.map((tab) => (
+        <Link key={tab.href} href={tab.href} aria-current={tab === active ? "page" : undefined}>
+          {tab.label}
+        </Link>
+      ))}
+      {/* A disclosure, not a script-driven menu: it works without JavaScript and with the
+          keyboard (Enter or Space on "More"). Its summary is lit when the page lives inside. */}
+      <details className="more-menu">
+        <summary data-active={inMore ? "true" : undefined}>More</summary>
+        <ul>
+          {MORE.map((item) => (
+            <li key={item.href}>
+              <Link href={item.href} aria-current={item === active ? "page" : undefined}>
+                {item.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </details>
       {health ? (
         <Link
           href="/health"

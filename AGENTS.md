@@ -520,7 +520,7 @@ Exists now:
   `@northstar/profile` for `diffCareerDna`, `careerDnaChangeLines` and `CAREER_DNA_RUBRIC`) serves the newest stored
   version's label and each dimension's band, points and evidence count, field by field (never an
   atom or story id), and what changed since the version before it; the web app's `/career-dna`
-  (`src/career-dna.ts`) says it in words. No nav link (the five tabs are fixed) or chart yet.
+  (`src/career-dna.ts`) says it in words. No chart yet; since NS-292 it is in the nav's "More" menu.
   Since slice 9 also directions and evidence gaps there: the API's `GET /career-dna/directions`
   (session only, `apps/api/src/career-directions.ts`, wired in `bin.ts`) runs `careerDirections`
   over ready, open jobs (dated by posting, else first seen) and the current resume import, then
@@ -1073,7 +1073,7 @@ Exists now:
   the app: the API's `GET` and `POST /settings/alerts` (session only, `apps/api/src/alert-settings.ts`;
   a value is checked by `alertChange`, the same function as `jobs alerts set`, a null value resets
   it, and bad `ALERT_*` defaults fail only these routes with `503 alert_defaults_invalid`) and the
-  web app's `/settings/search` (`src/search-settings.ts`, linked from Today): each setting in words,
+  web app's `/settings/search` (`src/search-settings.ts`, linked from `/settings`): each setting in words,
   "set here" or "default", with Save and "Use the default". Since NS-199 item 1 (slice 1) the push's
   storage and words exist, and since slice 2 the worker pushes each alert once (under Web push,
   below).
@@ -1391,7 +1391,7 @@ Exists now:
   - The consent policy (`auto` by default, or `ask_per_tenant`; `decideConsent` always declines
     marketing) and `consent_record`, every accepted notice with its text and SHA-256.
   - The API's `GET /accounts` lists tenants and statuses, never the email or URL.
-  - Since NS-198 also Settings → Accounts in the app (`/settings/accounts`, linked from Today):
+  - Since NS-198 also Settings → Accounts in the app (`/settings/accounts`, linked from `/settings`):
     each tenant's status in words, the consent policy (`GET`/`POST /settings/consent-policy`,
     session only, Paul's change), and the accepted notices (`GET /accounts/consents`, never the
     text; `GET /accounts/consents/text` gives one notice's text on request). `listConsentRecords`
@@ -1467,7 +1467,11 @@ Exists now:
   `jobs score` or poll pass.
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
-  holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`) with
+  holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;
+  since NS-292 slice 2 the nav has the five tabs plus a "More" menu with Jobs, Interviews, Career DNA,
+  Status and Settings (`/settings`, an index of the settings pages), `sectionOf` in
+  `src/pill-nav.tsx` marks where each page lives, and `src/nav.test.tsx` checks every page is
+  reachable) with
   Today, since NS-153 `/health`, since NS-139 the Queue (`/approvals`), and since NS-168 the
   Pipeline (`/pipeline`: a board by status in UX-020's words, and `/pipeline/<id>`, an
   application's timeline from `listApplications` and `readApplicationTimeline` in `packages/db`,
