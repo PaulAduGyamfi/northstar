@@ -386,7 +386,7 @@ function ReplyPreview({ requestId, isEdited }: { requestId: string; isEdited: bo
             value={draft}
             maxLength={MAX_REPLY_BODY}
             rows={8}
-            style={{ width: "100%" }}
+            className="full-width"
             onChange={(e) => setDraft(e.target.value)}
           />
         </label>
@@ -418,7 +418,7 @@ function ReplyPreview({ requestId, isEdited }: { requestId: string; isEdited: bo
           // Lines are in a fixed order and never reorder, so the index is a stable key.
           // pre-wrap keeps the body's line breaks, so Paul reads it laid out as it will be written.
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
-          <p key={i} style={{ whiteSpace: "pre-wrap" }}>
+          <p key={i} className="pre-wrap">
             {line}
           </p>
         ))}
@@ -516,7 +516,7 @@ function PackagePreview({ requestId, isEdited }: { requestId: string; isEdited: 
               value={drafts.get(a.fieldName) ?? a.value}
               maxLength={MAX_ANSWER}
               rows={4}
-              style={{ width: "100%" }}
+              className="full-width"
               onChange={(e) => setDrafts(new Map(drafts).set(a.fieldName, e.target.value))}
             />
           </label>
@@ -548,7 +548,7 @@ function PackagePreview({ requestId, isEdited }: { requestId: string; isEdited: 
         {lines.map((line, i) => (
           // Lines are in a fixed order and never reorder, so the index is a stable key.
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
-          <p key={i} style={{ whiteSpace: "pre-wrap" }}>
+          <p key={i} className="pre-wrap">
             {line}
           </p>
         ))}

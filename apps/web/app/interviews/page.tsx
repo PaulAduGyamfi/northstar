@@ -1,8 +1,8 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { AppShell } from "../../src/app-shell";
 import { webConfig } from "../../src/config";
 import { InterviewsBody, NO_INTERVIEWS } from "../../src/interviews";
-import { PillNav } from "../../src/pill-nav";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { Interviews } from "./interview-list";
@@ -24,27 +24,24 @@ export default async function InterviewsPage() {
   if (interviews.kind === "signed_out") redirect("/sign-in");
   const items = interviews.kind === "ok" ? interviews.body.items : [];
   return (
-    <>
-      <PillNav current="/interviews" health={dotStatus(health)} />
-      <main className="page">
-        <div className="card">
-          <h1>Interviews</h1>
+    <AppShell current="/interviews" health={dotStatus(health)}>
+      <div className="card">
+        <h1>Interviews</h1>
+        <p className="muted">
+          Found on your calendar. An invite can come from anyone, so each one waits for you to
+          confirm it. Confirming doesn't change an application's status.
+        </p>
+        {interviews.kind !== "ok" ? (
           <p className="muted">
-            Found on your calendar. An invite can come from anyone, so each one waits for you to
-            confirm it. Confirming doesn't change an application's status.
+            {interviews.kind === "unreachable"
+              ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
+              : "Interviews can't be read right now."}
           </p>
-          {interviews.kind !== "ok" ? (
-            <p className="muted">
-              {interviews.kind === "unreachable"
-                ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
-                : "Interviews can't be read right now."}
-            </p>
-          ) : interviews.body.items.length === 0 ? (
-            <p className="muted">{NO_INTERVIEWS}</p>
-          ) : null}
-        </div>
-        {items.length === 0 ? null : <Interviews items={items} />}
-      </main>
-    </>
+        ) : interviews.body.items.length === 0 ? (
+          <p className="muted">{NO_INTERVIEWS}</p>
+        ) : null}
+      </div>
+      {items.length === 0 ? null : <Interviews items={items} />}
+    </AppShell>
   );
 }
