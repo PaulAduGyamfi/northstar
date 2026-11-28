@@ -25,6 +25,7 @@ export {
 export * as answerDraftSchema from "./answer-draft-schema.js";
 export {
   type AnswerDraftInput,
+  type AnswerDraftKey,
   APPROVED_ANSWER_LIMIT,
   type ApprovedAnswerDraft,
   type BankDraftError,
@@ -33,6 +34,7 @@ export {
   fileAnswerDraft,
   missingAnswerDrafts,
   readAnswerDraft,
+  readAnswerDraftKeys,
   readApprovedAnswerDrafts,
   type StoredAnswerDraft,
 } from "./answer-draft-write.js";

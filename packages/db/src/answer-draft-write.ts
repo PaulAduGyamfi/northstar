@@ -182,6 +182,43 @@ export async function missingAnswerDrafts(
   return rows.map((r) => r.id);
 }
 
+export type AnswerDraftKey = { applicationId: string; canonicalId: string; open: boolean };
+
+type KeyRow = { application_id: string; canonical_id: string; open: boolean };
+
+// Every answer draft the candidate has filed, as its application and canonical question, with
+// whether it is still open (NS-281 slice 3c): its request isn't withdrawn and no decision on it is
+// a live rejection. A drafter reads it so it never files a second draft for an application's
+// question, nor one for a question an open draft already answers. Ids only.
+export async function readAnswerDraftKeys(
+  db: Db,
+  candidateId: CandidateId,
+): Promise<AnswerDraftKey[]> {
+  const result = (await db.execute(sql`
+    select ad.application_id, ad.canonical_id,
+      (
+        not exists (
+          select 1 from approval_withdrawal w
+          where w.request_id = ad.request_id and w.candidate_id = ad.candidate_id
+        )
+        and not exists (
+          select 1 from approval_decision d
+          where d.request_id = ad.request_id and d.candidate_id = ad.candidate_id
+            and d.decision = 'rejected'
+            and not exists (select 1 from approval_undo u where u.decision_id = d.id)
+        )
+      ) as open
+    from answer_draft ad
+    where ad.candidate_id = ${candidateId}
+    order by ad.created_at, ad.id
+  `)) as unknown as { rows: KeyRow[] };
+  return result.rows.map((r) => ({
+    applicationId: r.application_id,
+    canonicalId: r.canonical_id,
+    open: r.open,
+  }));
+}
+
 // At most this many approved drafts a run, newest first.
 export const APPROVED_ANSWER_LIMIT = 50;
 
