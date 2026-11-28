@@ -158,15 +158,20 @@ function narrativeMatch(q: FormQuestion, input: AssemblyInput): NarrativeMatch |
   return { match, confirmedBy };
 }
 
-// A question a drafter may draft an answer to for Paul's approval (NS-281 slice 3c). The label is
-// the employer's form text: it stays in this process, never in an event, span or Temporal history.
+// A question a drafter may draft an answer to for Paul's approval (NS-281 slice 3c). `question` is
+// the canonical question's own wording, never the employer's label: a label that adds its own ask
+// ("…and also describe X") can't shape an answer banked under the canonical question, and no
+// employer text reaches the model. Every slot reads "the company", "the skill"…, never the
+// employer's name, since a banked answer is reused for other companies.
 export type DraftableQuestion = {
   fieldName: string;
   canonicalId: string;
   confidence: number;
-  label: string;
+  question: string;
   maxLength: number | null;
 };
+
+const genericWording = (text: string) => text.replace(/\{([a-z]+)\}/g, "the $1");
 
 // The unanswered questions a drafter may draft for: required free-text questions left at
 // `no_bank_answer` whose narrative question code itself matched. Never a model's pick (NS-233: it
@@ -188,7 +193,7 @@ export function draftableQuestions(
       fieldName: q.fieldName,
       canonicalId: narrative.match.canonical.id,
       confidence: narrative.match.confidence,
-      label: q.label,
+      question: genericWording(narrative.match.canonical.text),
       maxLength: q.maxLength,
     });
   }

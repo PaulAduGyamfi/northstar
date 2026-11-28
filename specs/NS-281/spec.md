@@ -56,7 +56,9 @@ Slice 3: **answer drafts** (ANS-004, ANS-005, ANS-006), in three PRs:
   answer is never auto-approved: it waits for Paul as its own `answer` request. Two PRs:
   - 3c-1 (packages/pipeline, one read-only reader in packages/db): `draftableQuestions` (required
     free-text questions left at `no_bank_answer` whose narrative question code itself matched; never
-    a model's pick, a choice field, or a negated or disguised label), `preparePackage`'s optional
+    a model's pick, a choice field, or a negated or disguised label; each asked as the canonical
+    question's wording with slots read as "the company", never the employer's label or name),
+    `preparePackage`'s optional
     `onDraftable` callback (its result is unchanged), `draftMissingAnswers` over ports (at most one
     draft per application and question ever, none while an open draft answers the question, at most
     `MAX_DRAFTS_PER_RUN` (3) model calls a run, a draft with follow-up questions is Paul's, a

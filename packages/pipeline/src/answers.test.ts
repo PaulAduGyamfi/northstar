@@ -22,7 +22,7 @@ const question = (
   fieldName,
   canonicalId,
   confidence: 0.9,
-  label: "Why do you want to work at Example Co?",
+  question: "Why do you want to work at the company?",
   maxLength: 500,
 });
 
@@ -101,7 +101,7 @@ describe("draftMissingAnswers", () => {
       ],
       [
         {
-          question: "Why do you want to work at Example Co?",
+          question: "Why do you want to work at the company?",
           limit: 500,
           voiceGuide: "Short sentences.",
           avoid: ["synergy"],

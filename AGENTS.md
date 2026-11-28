@@ -238,8 +238,10 @@ Exists now:
   slice 3c-1 the producer exists as plain code in `packages/pipeline` (`answers.ts`), with no
   caller yet (slice 3c-2, the worker): `draftableQuestions` (`assemble.ts`) picks the required
   free-text questions a package left at `no_bank_answer` whose narrative question code itself
-  matched (never a model's pick, a choice field or a negated or disguised label), and
-  `preparePackage` hands them to its optional `onDraftable` callback (its result is unchanged).
+  matched (never a model's pick, a choice field or a negated or disguised label), each asked as
+  the canonical question's own wording with every slot read as "the company" (never the
+  employer's label or name, so no employer text reaches the model and a banked answer stays
+  reusable), and `preparePackage` hands them to its optional `onDraftable` callback (its result is unchanged).
   `draftMissingAnswers` drafts each through `draftAnswer` and files it with `fileAnswerDraft`
   under `answerIdFor` (one bank id per application and question): never twice for an
   application's question (`readAnswerDraftKeys`), none while an open draft answers it, at most

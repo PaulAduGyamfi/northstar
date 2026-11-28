@@ -105,7 +105,7 @@ export async function draftMissingAnswers(
     let result: DraftResult;
     try {
       result = await ports.draft({
-        question: q.label,
+        question: q.question,
         limit: q.maxLength,
         voiceGuide: evidence.voiceGuide,
         avoid: evidence.avoid,

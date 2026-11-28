@@ -94,7 +94,7 @@ export async function preparePackage(
   db: Db,
   input: { candidateId: CandidateId; applicationId: string },
   // Told the questions an answer drafter may draft for when assembly stops for Paul (NS-281 slice
-  // 3c). Called in this process only: labels never leave it in the result.
+  // 3c). Called in this process only; each carries the canonical wording, never the label.
   onDraftable?: (questions: DraftableQuestion[]) => void,
 ): Promise<PrepareResult> {
   const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
