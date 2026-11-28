@@ -13,7 +13,7 @@ const APP_SETTINGS = [
   "GOOGLE_OAUTH_CLIENT_ID",
   "GOOGLE_OAUTH_CLIENT_SECRET",
 ];
-const OWNER_SETTINGS = ["DATABASE_MIGRATION_URL", "POSTGRES_PASSWORD"];
+export const OWNER_SETTINGS = ["DATABASE_MIGRATION_URL", "POSTGRES_PASSWORD"];
 const SIGNIN_KEY = "NORTHSTAR_SIGNIN_KEY_SHA256";
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 // The example file's placeholder: a value holding it was never filled in.

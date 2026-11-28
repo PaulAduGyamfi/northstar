@@ -13,7 +13,7 @@ import {
 } from "@northstar/db";
 import { CandidateId } from "@northstar/domain";
 import { Connection } from "@temporalio/client";
-import { type DatabaseFacts, gatherFacts, settingNames } from "./facts.js";
+import { type DatabaseFacts, gatherFacts, OWNER_SETTINGS, settingNames } from "./facts.js";
 import { checkItems, type Reachable, renderReport } from "./report.js";
 
 // `pnpm beta:check` on the real files, database and Temporal (NS-295). Read-only: it connects as
@@ -36,7 +36,8 @@ export async function runCheck(
     // Names only: `settingNames` keeps the text before each `=` and drops the rest.
     ownerFileNames: async () => {
       const text = await readFile(new URL(".env", root), "utf8").catch(() => null);
-      return text === null ? null : settingNames(text);
+      // Only whether each owner setting is named: no other name from the file is kept either.
+      return text === null ? null : settingNames(text).filter((n) => OWNER_SETTINGS.includes(n));
     },
     database: () => readDatabase(env),
     temporal: (address) => temporalAnswers(address),
