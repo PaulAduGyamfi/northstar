@@ -10,6 +10,7 @@ import {
   type LinkTargetView,
   type QueueChoice,
 } from "../../src/inbox";
+import { REACH_FAILED } from "../../src/plain-words";
 
 // Link and Dismiss for one thread in the confirm queue (NS-262). The API records the choice as
 // Paul's for every queued message in the thread; linking never changes a status. The words after
@@ -55,9 +56,7 @@ export function QueueActions({
       setMessage(decidedMessage(choice, typeof recorded === "number" ? recorded : 0));
       router.refresh();
     } catch (caught) {
-      setError(
-        isTimeout(caught) ? TIMED_OUT_MESSAGE : "Couldn't reach Northstar. Is the API running?",
-      );
+      setError(isTimeout(caught) ? TIMED_OUT_MESSAGE : REACH_FAILED);
     } finally {
       setBusy(false);
     }

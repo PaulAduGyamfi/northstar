@@ -24,7 +24,7 @@ describe("alertRows", () => {
       { field: "zone", label: "Time zone", value: "America/New_York", source: "set here" },
       {
         field: "tier1",
-        label: "Tier-1 boards alert in quiet hours",
+        label: "Your top job boards can alert in quiet hours",
         value: "yes",
         source: "default",
       },

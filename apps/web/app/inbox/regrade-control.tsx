@@ -9,6 +9,7 @@ import {
   regradedMessage,
   regradeProblem,
 } from "../../src/inbox";
+import { REACH_FAILED } from "../../src/plain-words";
 
 // Paul's own letter for a graded thread (NS-238 item 3, REC-003). The API records it as his and
 // nothing else happens: no draft, send or archive. The words show here, then the page reloads.
@@ -55,9 +56,7 @@ export function RegradeControl({
       );
       router.refresh();
     } catch (caught) {
-      setError(
-        isTimeout(caught) ? TIMED_OUT_MESSAGE : "Couldn't reach Northstar. Is the API running?",
-      );
+      setError(isTimeout(caught) ? TIMED_OUT_MESSAGE : REACH_FAILED);
     } finally {
       setBusy(false);
     }

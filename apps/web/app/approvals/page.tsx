@@ -32,7 +32,7 @@ export default async function ApprovalsPage({
   return (
     <AppShell current="/approvals" health={dotStatus(health)}>
       <div className="card">
-        <h1>Queue</h1>
+        <h1>Waiting for your OK</h1>
         {queue.kind !== "ok" ? (
           <p className="muted">
             {queue.kind === "unreachable"
@@ -41,7 +41,7 @@ export default async function ApprovalsPage({
           </p>
         ) : queue.body.items.length === 0 ? (
           <p className="muted" role="status">
-            {focus ?? "Queue clear. Nothing is waiting for you."}
+            {focus ?? "All done. Nothing is waiting for you."}
           </p>
         ) : (
           <>

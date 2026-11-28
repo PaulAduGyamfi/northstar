@@ -19,7 +19,7 @@ export type HandoffCard = { handoffId: string; title: string; href: string | nul
 
 // The challenge codes (NEEDS_HUMAN_REASONS) in plain words.
 const REASONS: Record<string, string> = {
-  captcha: "a CAPTCHA",
+  captcha: "a check that you're a person",
   login: "a sign-in",
   mfa: "a verification code",
   account: "an account sign-up",
@@ -77,12 +77,12 @@ export function countdown(seconds: number): string {
 
 // The grant endpoint's refusals (apps/api/src/prefill.ts) in plain words.
 const GRANT_REFUSALS: Record<string, string> = {
-  not_found: "Northstar doesn't know that handoff.",
-  closed: "That handoff is already closed.",
-  no_package: "There is no approved package to pre-fill for this application.",
+  not_found: "Northstar doesn't know that item.",
+  closed: "That item is already done.",
+  no_package: "There are no approved answers to fill in for this application.",
   not_approved:
     "The approval behind this application is no longer live, so it can't be pre-filled.",
-  changed: "The package changed after you approved it, so it can't be pre-filled.",
+  changed: "The application changed after you approved it, so it can't be filled in.",
 };
 
 export function grantMessage(status: number, error: string | null): string {

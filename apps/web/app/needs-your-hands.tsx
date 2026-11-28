@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
 import type { HandoffCard } from "../src/handoffs";
+import { REACH_FAILED } from "../src/plain-words";
 import { PrefillCode } from "./prefill-code";
 
 type Outcome = "submitted" | "gave_up";
@@ -42,9 +43,7 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
       }
       router.refresh();
     } catch (error) {
-      setError(
-        isTimeout(error) ? TIMED_OUT_MESSAGE : "Couldn't reach Northstar. Is the API running?",
-      );
+      setError(isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED);
     } finally {
       setBusy(null);
     }

@@ -61,8 +61,8 @@ export function postedWords(hours: number): string {
 
 // The MAT-003 band in Paul's words.
 const BAND_WORDS = {
-  queue: "in the queue",
-  suggest: "suggested",
+  queue: "strong match",
+  suggest: "worth a look",
   skip: "below your bar",
 } as const;
 
@@ -190,7 +190,7 @@ export const SEE_IN_PIPELINE = "See it in Pipeline";
 export function queueResultWords(code: unknown): string {
   switch (code) {
     case "added":
-      return "Added to your list. Northstar prepares it on its next run. Nothing is sent until you approve it.";
+      return "Added to your list. Northstar prepares it shortly. Nothing is sent until you approve it.";
     case "already_added":
       return "Already added. Northstar is preparing this application.";
     case "already_applied":

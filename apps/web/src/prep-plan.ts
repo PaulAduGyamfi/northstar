@@ -27,7 +27,7 @@ const BLOCK_WORDS: Record<PrepPlanBody["blocks"][number]["kind"], string> = {
 };
 
 export const RESCHEDULED_LINE =
-  "The interview moved after this plan was made: reject it, and the next funnel prep plans for the new time.";
+  "The interview moved after this plan was made: turn it down, and Northstar plans prep for the new time next time.";
 
 // "Tue, Dec 1, 10:00" in the given zone, 24-hour, so no AM/PM to misread.
 function dayAndTime(iso: string, timeZone: string): string {

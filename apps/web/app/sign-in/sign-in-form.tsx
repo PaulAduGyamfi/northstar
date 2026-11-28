@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { apiFetch } from "../../src/client-fetch";
 import { signInWithPasskey } from "../../src/passkey";
+import { REACH_FAILED } from "../../src/plain-words";
 
 // What each API answer means for Paul, in plain words.
 const MESSAGES: Record<number, string> = {
@@ -48,9 +49,9 @@ export function SignInForm() {
         router.replace("/");
         return;
       }
-      setError(MESSAGES[res.status] ?? "Couldn't sign in. Is the API running?");
+      setError(MESSAGES[res.status] ?? "Couldn't sign in. Try again in a minute.");
     } catch {
-      setError("Couldn't reach Northstar. Is the API running?");
+      setError(REACH_FAILED);
     } finally {
       setBusy(false);
     }

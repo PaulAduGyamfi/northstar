@@ -32,6 +32,7 @@ import {
   waitedFor,
 } from "../../src/approvals";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
+import { REACH_FAILED } from "../../src/plain-words";
 import { hasPlanPreview } from "../../src/prep-plan";
 import { AnswerPreview } from "./answer-preview";
 import { PrepPlanPreview } from "./prep-plan-preview";
@@ -124,11 +125,7 @@ export function ApprovalQueue({
         outcomes.push(...body.data.outcomes);
       }
     } catch (error) {
-      setError(
-        isTimeout(error)
-          ? TIMED_OUT_MESSAGE
-          : "Couldn't reach Northstar. Is the API running? Nothing more was decided.",
-      );
+      setError(isTimeout(error) ? TIMED_OUT_MESSAGE : `${REACH_FAILED} Nothing more was decided.`);
     } finally {
       const decided = outcomes.flatMap((o) =>
         o.outcome === "approved" || o.outcome === "rejected" ? [o] : [],
@@ -181,9 +178,7 @@ export function ApprovalQueue({
         }
       }
     } catch (error) {
-      failure = isTimeout(error)
-        ? TIMED_OUT_MESSAGE
-        : "Couldn't reach Northstar. Is the API running?";
+      failure = isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED;
       left.push(...batch.decisionIds.slice(undone));
     } finally {
       setBatches((bs) =>
@@ -192,7 +187,7 @@ export function ApprovalQueue({
         ),
       );
       if (undone > 0) {
-        setMessage(`Undone ${undone}. ${undone === 1 ? "It's" : "They're"} back in the queue.`);
+        setMessage(`Undone ${undone}. ${undone === 1 ? "It's" : "They're"} back in your list.`);
         router.refresh();
       }
       if (failure) setError(failure);
@@ -246,9 +241,7 @@ export function ApprovalQueue({
                 </>
               ) : null}
               <strong>{KIND_WORDS[item.kind]}</strong>{" "}
-              <span className="muted">
-                {item.subject}, waiting {waitedFor(item.requestedAt, now)}
-              </span>
+              <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
               {item.edited ? (
                 <>
                   {" "}
@@ -458,7 +451,7 @@ function PackagePreview({ requestId, isEdited }: { requestId: string; isEdited: 
         `/api/approvals/package?requestId=${encodeURIComponent(requestId)}`,
       );
       if (res.status === 404) {
-        setError("No package is stored for this application. Reject it to clear it.");
+        setError("This application's answers weren't saved. Turn it down to clear it.");
         return;
       }
       const parsed = res.ok ? PackageBody.safeParse(await res.json()) : null;

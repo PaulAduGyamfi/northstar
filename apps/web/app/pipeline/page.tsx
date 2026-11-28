@@ -50,7 +50,7 @@ export default async function PipelinePage({
         ) : apps.body.items.length === 0 ? (
           <p className="muted">
             {filterQuery(filters) === ""
-              ? "No applications yet. Jobs you queue show up here."
+              ? "No applications yet. Jobs you ask Northstar to prepare show up here."
               : "No applications match these filters."}
           </p>
         ) : null}

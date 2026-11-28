@@ -50,9 +50,9 @@ describe("letterLine for a submission", () => {
 describe("nextStep", () => {
   it("says what happens next for every action on the sweep", () => {
     expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("apply.stale_sweep", a))).toEqual([
-      "Nothing runs now: the sweep already tries again on every pass, every few minutes. If it keeps failing, a new item shows here.",
+      "Nothing runs now: Northstar tries again every few minutes on its own. If it keeps failing, a new item shows here.",
       "Nothing more is done about this pass. Later passes still run.",
-      "Nothing runs now: the sweep keeps trying on its own passes. There's no page for open claims yet, so check the Apply ledger in the database if this keeps happening.",
+      "Nothing runs now: Northstar keeps trying on its own every few minutes. If this keeps happening, tell whoever set Northstar up.",
     ]);
   });
 
@@ -124,9 +124,9 @@ describe("nextStep", () => {
       "record_refused",
     ];
     expect(reasons.map((reasonCode) => letterLine({ ...grade, reasonCode }).why)).toEqual([
-      "Stopped after 1 attempt: the model declined to read it",
-      "Stopped after 1 attempt: the model's answer was cut off",
-      "Stopped after 1 attempt: the model's answer was malformed",
+      "Stopped after 1 attempt: the writing help declined to read it",
+      "Stopped after 1 attempt: the writing help's answer was cut off",
+      "Stopped after 1 attempt: the writing help's answer couldn't be used",
       "Stopped after 1 attempt: Gmail wouldn't give the email",
       "Stopped after 1 attempt: grading it failed",
       "Stopped after 1 attempt: its result couldn't be stored",
@@ -147,7 +147,7 @@ describe("nextStep", () => {
       "Stopped after 1 attempt: Gmail wouldn't give the email",
       "Stopped after 1 attempt: its sender, subject or thread headers can't be replied to safely",
       "Stopped after 1 attempt: it came from a no-reply address",
-      "Stopped after 1 attempt: your approval queue refused the reply",
+      "Stopped after 1 attempt: Northstar's approval check refused the reply",
       "Stopped after 1 attempt: its stored grade isn't one this version knows",
     ]);
     expect(letterLine(reply).what).toBe("Preparing a reply to a recruiter email");
@@ -169,7 +169,7 @@ describe("nextStep", () => {
     ]).toEqual([
       "Putting an approved reply in your Gmail drafts",
       "Stopped after 1 attempt: every attempt to write the Gmail draft failed",
-      "Stopped after 1 attempt: too many runs stopped part-way",
+      "Stopped after 1 attempt: too many tries stopped part-way",
       "Stopped after 1 attempt: its stored reply wasn't found",
       "Stopped after 1 attempt: its stored reply changed after you approved it",
       "Stopped after 1 attempt: its approval no longer stands",
@@ -179,8 +179,8 @@ describe("nextStep", () => {
 
   it("says a retried draft is tried on the next drafts run and a skipped one is left out", () => {
     expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("mail.draft_write", a)).slice(0, 2)).toEqual([
-      "The next `funnel drafts` run tries this reply again. A draft already in Gmail isn't added twice.",
-      "Later `funnel drafts` runs leave this reply out. Nothing was sent.",
+      "Next time you put approved replies into Gmail, Northstar tries this reply again. A draft already in Gmail isn't added twice.",
+      "Northstar won't put this reply in your Gmail drafts. Nothing was sent.",
     ]);
   });
 
@@ -193,7 +193,7 @@ describe("nextStep", () => {
     ]).toEqual([
       "Preparing a follow-up on an application",
       "Stopped after 1 attempt: it came from a no-reply address",
-      "Later `funnel inbox` runs prepare no follow-up on this email.",
+      "Later inbox checks prepare no follow-up on this email.",
     ]);
   });
 
@@ -211,11 +211,11 @@ describe("nextStep", () => {
       nextStep("pipeline.answer_draft", "skip"),
     ]).toEqual([
       "Drafting an answer to an application question",
-      "Stopped after 1 attempt: none of your stories or atoms speak to the question",
-      "Stopped after 1 attempt: the draft quoted something your stories and atoms don't say",
+      "Stopped after 1 attempt: none of your stories or resume lines answer the question",
+      "Stopped after 1 attempt: the draft said something your stories and resume don't",
       "Stopped after 1 attempt: the draft used a phrase you keep deleting",
       "Stopped after 1 attempt: the draft needed more from you first",
-      "Stopped after 1 attempt: your approval queue refused the answer",
+      "Stopped after 1 attempt: Northstar's approval check refused the answer",
       "Stopped after 1 attempt: the drafted answer couldn't be stored",
       "Later runs leave this question for you to answer.",
     ]);
@@ -223,16 +223,16 @@ describe("nextStep", () => {
 
   it("says a retried reply is tried on the next inbox run and a skipped one gets none", () => {
     expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("mail.reply", a)).slice(0, 2)).toEqual([
-      "The next `funnel inbox` run tries to prepare this reply again.",
-      "Later `funnel inbox` runs prepare no reply to this email.",
+      "The next inbox check tries to prepare this reply again.",
+      "Later inbox checks prepare no reply to this email.",
     ]);
   });
 
   it("says a retried email is tried on the next inbox run and a skipped one is passed over", () => {
     expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("mail.poll", a))).toEqual([
-      "The next `funnel inbox` run reads this email again.",
-      "Later `funnel inbox` runs pass over this email.",
-      "Later `funnel inbox` runs pass over this email. Look through your recent job mail in Gmail yourself: one email in it can't be read here.",
+      "The next inbox check reads this email again.",
+      "Later inbox checks pass over this email.",
+      "Later inbox checks pass over this email. Look through your recent job mail in Gmail yourself: one email in it can't be read here.",
     ]);
   });
 
@@ -243,9 +243,9 @@ describe("nextStep", () => {
       why: "Stopped after 3 attempts: every attempt failed",
     });
     expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("apply.signal_relay", a))).toEqual([
-      "Nothing runs now: the relay already tries again every minute. If it keeps failing, a new item shows here.",
+      "Nothing runs now: Northstar tries again every minute. If it keeps failing, a new item shows here.",
       "Nothing more is done about this pass. Later passes still run.",
-      "Nothing runs now: the relay keeps trying on its own. If items keep showing here, an approved application may be waiting; check the worker on this page.",
+      "Nothing more to do now: Northstar keeps trying on its own. If this keeps showing up, an approved application may be waiting; check Background work on this page.",
     ]);
   });
 

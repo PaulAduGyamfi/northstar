@@ -33,6 +33,12 @@ are CSS variables in `apps/web/app/globals.css`.
   (`src/pill-nav.tsx`) and passes its own path as `current`, so `sectionOf` marks exactly one tab
   or "More" entry. A new page needs a nav entry or a section that owns its path:
   `src/nav.test.tsx` fails otherwise. On a phone the health dot is hidden; Status is in "More".
+- Plain words (NS-292 slice 4, #493): every visible string makes sense to someone who has never
+  seen a terminal. No engineering word (package, gate, kill switch, breaker, dead letter, worker,
+  atom, tenant, ATS, API, pnpm and the rest of `BANNED` in `src/plain-words.test.ts`, which fails
+  on any in visible text), no command, id or code on screen: a server's own reason goes behind
+  "Show details". Northstar's codes are named through `partName` (`src/plain-words.ts`), and a
+  browser call with no answer says `REACH_FAILED`.
 - Light and night themes both work. WCAG 2.2 AA contrast. Never put lime text on a light background.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).

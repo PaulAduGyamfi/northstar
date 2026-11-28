@@ -50,7 +50,7 @@ export default async function TodayPage() {
     <AppShell current="/" health={dotStatus(health)}>
       <div className="card">
         <h1>Today</h1>
-        <p className="muted">Signed in. Your queue, replies and quests will show up here.</p>
+        <p className="muted">What needs you is below, then what Northstar did today.</p>
         <SignOutButton />
         <AddPasskey />
         {/* Web push (NS-193): a notification when an application needs Paul's hands. */}
@@ -82,9 +82,7 @@ export default async function TodayPage() {
       <div className="card">
         <h2>Activity</h2>
         {feed.kind === "ok" ? null : (
-          <p className="muted">
-            The activity feed can't be read right now. It fills in once it can.
-          </p>
+          <p className="muted">Your activity can't be read right now. It fills in once it can.</p>
         )}
         {/* Always mounted, so polling picks the feed up once the API can read it again. */}
         <LiveFeed initial={feed.kind === "ok" ? feed.body.items : []} />

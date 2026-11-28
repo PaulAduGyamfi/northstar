@@ -35,15 +35,14 @@ export default async function GrowPage() {
           </p>
         ) : grow.body.tracks.length === 0 ? (
           <p className="muted">
-            No growth tracks yet. Add them with pnpm --filter @northstar/profile profile growth
-            tracks set data/&lt;file&gt;.
+            No growth tracks yet. The setup guide shows how to add the skills you're working on.
           </p>
         ) : (
           <p className="muted">
-            Week of {grow.body.weekStart} (weeks start Monday, UTC)
+            Week of {grow.body.weekStart} (weeks start on Monday)
             {grow.body.planStored
               ? ""
-              : ". No plan stored for this week yet, so planned minutes are a preview: run profile growth plan to keep one."}
+              : ". No plan stored for this week yet, so planned minutes are a preview: plan your week to keep one."}
           </p>
         )}
       </div>

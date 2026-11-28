@@ -22,7 +22,7 @@ export function todayCounts(
   handoffs: ApiResult<{ items: unknown[] }>,
 ): TodayCount[] {
   return [
-    { label: "Approvals waiting", href: "/approvals", value: countOf(approvals) },
+    { label: "Waiting for your OK", href: "/approvals", value: countOf(approvals) },
     {
       label: "Needs your hands",
       // The card is on Today only while there is something in it.
