@@ -14,6 +14,7 @@ import {
   filterQuery,
   parseFilters,
   SOURCES,
+  sourceWords,
   tableRows,
 } from "../../src/pipeline";
 import { SESSION_COOKIE } from "../../src/session";
@@ -58,7 +59,7 @@ export default async function PipelinePage({
               when the pipeline could be read: an unreachable API shows nothing else (web.md). */}
         {apps.kind === "ok" ? (
           <>
-            <form method="get" action="/pipeline">
+            <form method="get" action="/pipeline" className="filters">
               <label>
                 Company{" "}
                 <input name="company" defaultValue={filters.company ?? ""} maxLength={100} />
@@ -80,7 +81,7 @@ export default async function PipelinePage({
                   <option value="">any</option>
                   {SOURCES.map((src) => (
                     <option key={src} value={src}>
-                      {src}
+                      {sourceWords(src)}
                     </option>
                   ))}
                 </select>
@@ -116,7 +117,7 @@ export default async function PipelinePage({
       </div>
       {apps.kind === "ok" && view === "table" && apps.body.items.length > 0 ? (
         <div className="card">
-          <table>
+          <table className="stack-table">
             <thead>
               <tr>
                 <th scope="col">Job</th>
@@ -129,15 +130,17 @@ export default async function PipelinePage({
             <tbody>
               {tableRows(apps.body.items, now).map((r) => (
                 <tr key={r.applicationId}>
-                  <td>
+                  <td data-label="Job">
                     <Link href={`/pipeline/${r.applicationId}`}>{r.title}</Link>
                   </td>
-                  <td>{r.company}</td>
-                  <td>
+                  <td data-label="Company">{r.company}</td>
+                  <td data-label="Status">
                     <span className="status-label">{r.status}</span>
                   </td>
-                  <td>{r.fit}</td>
-                  <td className="muted">{r.changed}</td>
+                  <td data-label="Fit">{r.fit}</td>
+                  <td data-label="Last change" className="muted">
+                    {r.changed}
+                  </td>
                 </tr>
               ))}
             </tbody>

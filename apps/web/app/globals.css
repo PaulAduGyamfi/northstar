@@ -285,6 +285,75 @@ td {
   border-top: 1px solid var(--line);
 }
 
+/* Filters (NS-292 slice 5): each field with its label above it, wrapping onto new lines rather
+   than running off a narrow screen. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.filters label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* On a phone (NS-292 slice 5) a table's rows become cards: each cell on its own line, named by
+   its column header (data-label). The header row stays for screen readers but is hidden. */
+@media (max-width: 640px) {
+  .filters label {
+    flex: 1 1 100%;
+  }
+  .filters input,
+  .filters select {
+    width: 100%;
+  }
+  /* The same rule as .visually-hidden: the header row stays for screen readers that still read
+     the cards as a table; the label each line shows covers those that don't. */
+  .stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .stack-table tr {
+    display: block;
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--line);
+  }
+  .stack-table td {
+    display: grid;
+    grid-template-columns: 7.5em 1fr;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+    border-top: none;
+  }
+  /* A pill or link keeps its own width instead of filling the value column. */
+  .stack-table td > * {
+    justify-self: start;
+  }
+  .stack-table td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--ink);
+  }
+}
+
+/* The narrowest phones (320px): six items still fit the bottom bar. */
+@media (max-width: 360px) {
+  .pill-nav > a,
+  .pill-nav summary {
+    padding: var(--space-2) var(--space-1);
+    font-size: var(--text-xs);
+  }
+}
+
 /* Replace the old inline styles (NS-292): long text keeps its line breaks, a field fills its
    row, and a revealed password selects in one click. */
 .pre-wrap {
