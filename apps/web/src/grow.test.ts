@@ -117,6 +117,22 @@ describe("growMessage", () => {
 });
 
 describe("the Grow tab for a first-time user (NS-301)", () => {
+  it("puts removed skills that weren't reached on one line, so no two lines are the same", () => {
+    expect(
+      reviewLines({
+        weekStart: "2026-11-16",
+        moved: [],
+        notReached: [
+          { key: "a", name: null },
+          { key: "b", name: null },
+          { key: "c", name: "Side project" },
+        ],
+      }),
+    ).toEqual([
+      "Side project: not reached this week",
+      "2 skills you've since removed: not reached this week",
+    ]);
+  });
   it("says what Grow is for when there are no skills yet", () => {
     expect(GROW_EMPTY).toBe(
       "Grow helps you set aside time each week for the skills you're building, and keeps count of what you put in. You haven't added any skills yet: the setup guide shows how.",

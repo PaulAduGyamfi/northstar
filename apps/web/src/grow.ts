@@ -100,6 +100,11 @@ export function trackCard(row: GrowRow): TrackCard {
   };
 }
 
+const removedNotReached = (n: number): string[] =>
+  n === 0
+    ? []
+    : [`${n === 1 ? "A skill" : `${n} skills`} you've since removed: not reached this week`];
+
 // A review's plain lines: what moved, then what wasn't reached (never "missed").
 export function reviewLines(review: ReviewView): string[] {
   // A removed track has no name: say so, never show its key (NS-301).
@@ -111,7 +116,11 @@ export function reviewLines(review: ReviewView): string[] {
           m.plannedMinutes > 0 ? `of ${m.plannedMinutes} ` : ""
         }min`,
     ),
-    ...review.notReached.map((n) => `${label(n.key, n.name)}: not reached this week`),
+    ...review.notReached.flatMap((n) =>
+      n.name === null ? [] : [`${n.name}: not reached this week`],
+    ),
+    // Removed skills not reached share one line, so two never read (or key) the same.
+    ...removedNotReached(review.notReached.filter((n) => n.name === null).length),
   ];
 }
 

@@ -408,8 +408,8 @@ a.primary {
   margin-bottom: var(--space-3);
 }
 
-/* An email in the Inbox (NS-301): what it is first, then its count and time, then what to do,
-   one per line so a phone needs no sideways room. */
+/* A stacked list for the Inbox and Jobs (NS-301): what each item is first, then its details, then
+   what to do, one per line so a phone needs no sideways room. */
 .mail-list {
   list-style: none;
   margin: 0;

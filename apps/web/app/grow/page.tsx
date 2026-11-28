@@ -29,9 +29,7 @@ export default async function GrowPage() {
         <h1>Grow</h1>
         {grow.kind !== "ok" ? (
           <p className="muted">
-            {grow.kind === "unreachable"
-              ? CANT_REACH
-              : "Your growth tracks can't be read right now."}
+            {grow.kind === "unreachable" ? CANT_REACH : "Your skills can't be read right now."}
           </p>
         ) : grow.body.tracks.length === 0 ? (
           <p>{GROW_EMPTY}</p>
@@ -84,8 +82,10 @@ export default async function GrowPage() {
             </>
           ) : (
             <ul>
-              {reviewLines(grow.body.lastWeek.review).map((line) => (
-                <li key={line}>{line}</li>
+              {reviewLines(grow.body.lastWeek.review).map((line, i) => (
+                // A fixed, read-only list: its place is its key, since two lines may read alike.
+                // biome-ignore lint/suspicious/noArrayIndexKey: the list never reorders.
+                <li key={i}>{line}</li>
               ))}
               {reviewLines(grow.body.lastWeek.review).length === 0 ? (
                 <li>Nothing was planned or logged that week.</li>

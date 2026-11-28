@@ -97,8 +97,9 @@ export default async function JobsPage({
                   <details>
                     <summary>Why this match</summary>
                     <ul className="muted" aria-label="Why this score">
-                      {j.why.map((line) => (
-                        <li key={line}>{line}</li>
+                      {j.why.map((line, i) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list that never reorders.
+                        <li key={i}>{line}</li>
                       ))}
                     </ul>
                   </details>
