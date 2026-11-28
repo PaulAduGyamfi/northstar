@@ -275,7 +275,7 @@ function profileItems(p: ProfileFacts | null): CheckItem[] {
     p.contact,
     "Your contact details are in.",
     "Add your contact details for application forms.",
-    'Run: pnpm --filter @northstar/profile profile contact set --first "<first name>" --last "<last name>" --email <email> --phone "<phone>"',
+    "Open Northstar, then Settings, Your contact details (http://northstar.localhost:3100/settings/contact).",
   );
   todo(
     p.settings > 0,
@@ -287,13 +287,13 @@ function profileItems(p: ProfileFacts | null): CheckItem[] {
     p.preferences,
     "Your job preferences are set.",
     "Tell Northstar which jobs you want.",
-    'Run: pnpm --filter @northstar/sources jobs prefs set titles "<job title>, <another title>"',
+    "Open Northstar, then Settings, What jobs you want (http://northstar.localhost:3100/settings/jobs).",
   );
   todo(
     p.watches > 0,
-    `You're watching ${p.watches} job board${p.watches === 1 ? "" : "s"}.`,
-    "Pick at least one job board to watch for new jobs.",
-    "Run: pnpm --filter @northstar/sources jobs watch add <the board's link> --tier 1",
+    `You're watching ${p.watches} compan${p.watches === 1 ? "y" : "ies"}.`,
+    "Pick at least one company to watch for new jobs.",
+    "Open Northstar, then Settings, Companies to watch (http://northstar.localhost:3100/settings/companies).",
   );
   return items;
 }

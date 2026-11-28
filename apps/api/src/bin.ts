@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import {
   acquireCall,
+  addWatch,
   canPrepareAgain,
   connectDb,
   countLivePushSubscriptions,
@@ -19,6 +20,7 @@ import {
   listOpenHandoffs,
   listPasskeys,
   listTenants,
+  listWatches,
   loadDbConfig,
   queueJobForUser,
   readAlertSettings,
@@ -58,14 +60,18 @@ import {
   recordCheckIn,
   recordHandoffPrefill,
   recordPasskeyUse,
+  recordRescore,
   regradeThread,
   removePushSubscription,
+  removeWatch,
   requeueTurnedDown,
   resolveDeadLetter,
   resolveHandoff,
+  retryWatch,
   saveFitScore,
   saveIngestedJob,
   savePasskey,
+  savePreferences,
   saveWeekReview,
   setAlertSettings,
   setConsentPolicy,
@@ -112,6 +118,7 @@ import { handoffEndpoints } from "./handoffs.js";
 import { inboxEndpoints } from "./inbox.js";
 import { interviewBriefEndpoints } from "./interview-brief.js";
 import { interviewEndpoints } from "./interviews.js";
+import { jobPreferenceEndpoints } from "./job-preferences.js";
 import { jobsEndpoints } from "./jobs.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
 import { pipelineEndpoints } from "./pipeline.js";
@@ -126,6 +133,7 @@ import { setupEndpoints } from "./setup.js";
 import { spendEndpoints } from "./spend.js";
 import { systemEndpoints } from "./system.js";
 import { vaultRevealEndpoints } from "./vault-reveal.js";
+import { watchEndpoints } from "./watches.js";
 
 // Entry point for `pnpm --filter @northstar/api start`. The only place in this app that reads
 // process.env. Listens on loopback only: Northstar is local first (NS-156, ADR-0018).
@@ -197,21 +205,23 @@ try {
       save: async (input) => saveIngestedJob(db, { candidateId: await candidateId(), ...input }),
     },
   };
+  // The same scoring pass `jobs add` and `jobs prefs set` run (NS-186), on the same
+  // packages/db paths: after a capture, and after a change on "What jobs you want" (NS-298).
+  const scoreAll = async () => {
+    const owner = await candidateId();
+    return scorePending({
+      preferences: () => readPreferences(db, owner),
+      profile: () => readScoringProfile(db, owner),
+      jobs: () => readScorableJobs(db, owner),
+      keys: (preferenceId, profileSourceId) =>
+        readScoreKeys(db, { candidateId: owner, preferenceId, profileSourceId }),
+      save: (input) => saveFitScore(db, { ...input, candidateId: owner, now: new Date() }),
+    });
+  };
   const capture = captureEndpoint({
     byUrl: (url) => ingestUrl(ingest, url),
     byText: (url, text) => ingestText(ingest, url, text),
-    // The same scoring pass `jobs add` runs after saving (NS-186), on the same packages/db paths.
-    score: async () => {
-      const owner = await candidateId();
-      return scorePending({
-        preferences: () => readPreferences(db, owner),
-        profile: () => readScoringProfile(db, owner),
-        jobs: () => readScorableJobs(db, owner),
-        keys: (preferenceId, profileSourceId) =>
-          readScoreKeys(db, { candidateId: owner, preferenceId, profileSourceId }),
-        save: (input) => saveFitScore(db, { ...input, candidateId: owner, now: new Date() }),
-      });
-    },
+    score: scoreAll,
   });
   // System Health, the feed and kill switches (NS-153), on packages/db's read paths and its one
   // kill-switch write path. A flip from the app is always Paul's (actor "user", ADR-0002).
@@ -271,6 +281,37 @@ try {
   const contact = contactEndpoints({
     read: async () => readContact(db, await candidateId()),
     save: async (details) => setContact(db, { candidateId: await candidateId(), contact: details }),
+  });
+  // "Companies to watch" on Settings (NS-298 slice 3): `jobs watch add|list|remove|retry`'s own
+  // write path; the link is checked by `detectBoard` in the endpoint.
+  const watches = watchEndpoints({
+    list: async () => listWatches(db, await candidateId()),
+    add: async (watch) =>
+      addWatch(db, { candidateId: await candidateId(), now: new Date(), watch }),
+    remove: async (watchId) =>
+      removeWatch(db, { candidateId: await candidateId(), watchId, now: new Date() }),
+    retry: async (watchId) =>
+      retryWatch(db, { candidateId: await candidateId(), watchId, now: new Date() }),
+    now: () => new Date(),
+  });
+  // "What jobs you want" on Settings (NS-298 slice 2): each field checked by `jobs prefs set`'s own
+  // `applyPreference`, saved as a new version, then every open job re-scored and the re-score
+  // recorded, as the CLI does.
+  const jobPreferences = jobPreferenceEndpoints({
+    read: async () => readPreferences(db, await candidateId()),
+    save: async (values) =>
+      savePreferences(db, { candidateId: await candidateId(), values, now: new Date() }),
+    rescore: async (saved) => {
+      const run = await scoreAll();
+      if (run.status !== "done") return null;
+      await recordRescore(db, {
+        candidateId: await candidateId(),
+        preference: saved,
+        counts: run.counts,
+        now: new Date(),
+      });
+      return run.counts.jobs;
+    },
   });
   // The approval queue (NS-139): the only path to decideApprovals and undoDecision, behind
   // Paul's session, so every decision is his (ADR-0002).
@@ -454,6 +495,8 @@ try {
       ...consent,
       ...alertSettings,
       ...contact,
+      ...jobPreferences,
+      ...watches,
       ...approvals,
       ...prepPlan,
       ...pipeline,

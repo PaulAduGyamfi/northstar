@@ -115,6 +115,22 @@ describe("setupChecklist", () => {
     });
   });
 
+  it("sends a person to Settings, What jobs you want to choose jobs, not to a terminal", () => {
+    expect(setupChecklist(nothing).find((i) => i.key === "preferences")?.step).toEqual({
+      kind: "page",
+      href: "/settings/jobs",
+      label: "Choose them in Settings, What jobs you want",
+    });
+  });
+
+  it("sends a person to Settings, Companies to watch to pick companies, not to a terminal", () => {
+    expect(setupChecklist(nothing).find((i) => i.key === "watchedBoard")?.step).toEqual({
+      kind: "page",
+      href: "/settings/companies",
+      label: "Add them in Settings, Companies to watch",
+    });
+  });
+
   it("names the steps in everyday words", () => {
     const titles = setupChecklist(nothing).map((i) => i.title);
     expect(titles).toContain("Add your resume");

@@ -201,9 +201,15 @@ describe("the setup check's report (NS-295)", () => {
     expect([
       r.failed,
       r.text.includes("Add your resume"),
-      r.text.includes("profile contact set"),
-      r.text.includes("jobs prefs set titles"),
-      r.text.includes("jobs watch add"),
+      r.text.includes(
+        "Settings, Your contact details (http://northstar.localhost:3100/settings/contact)",
+      ),
+      r.text.includes(
+        "Settings, What jobs you want (http://northstar.localhost:3100/settings/jobs)",
+      ),
+      r.text.includes(
+        "Settings, Companies to watch (http://northstar.localhost:3100/settings/companies)",
+      ),
       r.text.includes("5 things marked ○ still need setting up."),
     ]).toEqual([false, true, true, true, true, true]);
   });

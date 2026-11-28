@@ -34,6 +34,18 @@ export default async function SettingsPage() {
               <span className="muted">Your name, email and phone, for application forms.</span>
             </li>
             <li>
+              <Link href="/settings/jobs">What jobs you want</Link>
+              <span className="muted">
+                Job titles, places, pay and what rules a job out, so Northstar knows which jobs fit.
+              </span>
+            </li>
+            <li>
+              <Link href="/settings/companies">Companies to watch</Link>
+              <span className="muted">
+                The companies whose job lists Northstar checks for new jobs.
+              </span>
+            </li>
+            <li>
               <Link href="/settings/accounts">Accounts</Link>
               <span className="muted">
                 Your accounts on company job sites and what you agreed to.
