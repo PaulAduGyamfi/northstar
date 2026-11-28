@@ -38,12 +38,12 @@ export default async function TodayPage() {
   if ("redirect" in view) redirect(view.redirect);
   if (view.render === "unreachable") {
     return (
-      <main className="page">
+      <AppShell current="/">
         <div className="card">
           <h1>Today</h1>
           <CantReach />
         </div>
-      </main>
+      </AppShell>
     );
   }
   return (

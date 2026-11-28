@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
+import { CANT_REACH } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { cardTitle, STATUS_WORDS, TimelineBody } from "../../../src/pipeline";
 import { SESSION_COOKIE } from "../../../src/session";
@@ -56,9 +57,11 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
           </>
         ) : (
           <p className="muted">
-            {found.kind === "error" && found.status === 404
-              ? "That application doesn't exist."
-              : "This application can't be read right now."}
+            {found.kind === "unreachable"
+              ? CANT_REACH
+              : found.kind === "error" && found.status === 404
+                ? "That application doesn't exist."
+                : "This application can't be read right now."}
           </p>
         )}
       </div>
