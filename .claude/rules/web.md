@@ -9,12 +9,12 @@ paths:
 `apps/web` exists since NS-156 (a Next.js shell; Today, `/health` since NS-153, the Queue,
 `/approvals`, since NS-139, the Pipeline, `/pipeline`, since NS-168, and Settings → Accounts,
 `/settings/accounts`, since NS-198, Settings → Search, `/settings/search`, since NS-199, and "Your
-contact details", `/settings/contact`, since NS-298, all linked from Today because the nav's five
-tabs are fixed). A setup page saves only through its API session endpoint, which uses the CLI's
-own write path and checks, and says what to fix for each refused field, never a code.
+contact details", `/settings/contact`, and "What jobs you want", `/settings/jobs`, since NS-298,
+listed on the Settings index, `/settings` (`SETTINGS_LINKS`), all linked from Today because the
+nav's five tabs are fixed). A setup page saves only through its API session endpoint, which uses
+the CLI's own write path and checks, and says what to fix for each refused field, never a code.
 `packages/ui` doesn't exist yet: if you are about to create it outside its ticket, stop and ask
-Paul. Until it lands, the color tokens
-are CSS variables in `apps/web/app/globals.css`.
+Paul. Until it lands, the color tokens are CSS variables in `apps/web/app/globals.css`.
 
 - Every page that shows Paul's data checks the session with `readSession` (`src/session.ts`, the
   API's `GET /me`) or `readApi` (`src/system.ts`), and renders nothing else when the API is
