@@ -470,6 +470,8 @@ export {
   readMailCursor,
   saveMailCursor,
 } from "./mail-poll-write.js";
+// Whether the database's updates are applied (NS-295, beta:check).
+export { type MigrationState, readMigrationState, updatesWaiting } from "./migration-state.js";
 // Which applications are due a follow-up nudge (NS-237 slice 3).
 export { readNudgeCandidates } from "./nudge-read.js";
 // Application origin and the credit report (NS-188, INB-007, INB-010).
