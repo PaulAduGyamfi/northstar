@@ -4,10 +4,12 @@ import {
   type DatabaseFacts,
   gatherFacts,
   settingNames,
+  settingOf,
   settingsFacts,
   switchList,
 } from "./facts.js";
 import { checkItems, renderReport } from "./report.js";
+import { reachOf } from "./run.js";
 
 // `pnpm beta:check` (NS-295) on fakes: no files, database or Temporal. Every secret-looking value
 // below is invented, and each test that sees one checks it never reaches the printed report.
@@ -153,7 +155,7 @@ describe("the setup check's report (NS-295)", () => {
     ]).toEqual([true, true]);
   });
 
-  it("tells you to run pnpm start when the database or the background work isn't answering", async () => {
+  it("names the command that starts the database and the background work when they aren't answering", async () => {
     const r = await report(
       ports({
         database: async () => ({ reach: "unreachable" }),
@@ -164,7 +166,7 @@ describe("the setup check's report (NS-295)", () => {
       r.failed,
       r.text.includes("Northstar's database isn't answering."),
       r.text.includes("The part that runs Northstar's background work isn't answering."),
-      r.text.includes("Run: pnpm start (it starts it for you)."),
+      r.text.includes("Run: docker compose -f docker-compose.yml up -d --wait (it starts them)."),
     ]).toEqual([true, true, true, true]);
   });
 
@@ -232,8 +234,87 @@ describe("the setup check's report (NS-295)", () => {
       }),
     );
     const lines = r.text.split("\n").filter((l) => l.startsWith("    "));
-    expect(lines.slice(0, 2)).toEqual(["    Sending applications: off", "    Sending emails: on"]);
-    expect(r.text).toContain("Reading greenhouse job boards: on");
+    expect(lines.slice(0, 2)).toEqual([
+      "    Sending applications (auto_apply): off",
+      "    Sending emails (outreach_send): on",
+    ]);
+    expect(r.text).toContain("Reading Greenhouse job boards (source:greenhouse): on");
+  });
+});
+
+describe("the setup check's report, after review (NS-295)", () => {
+  it("names a bad worker setting whose error has no colon", async () => {
+    const r = await report(ports({ env: { ...GOOD_ENV, APPLY_DAILY_CAP: "99" } }));
+    expect([
+      r.failed,
+      r.text.includes("The setting APPLY_DAILY_CAP in .env.app has a value Northstar can't use."),
+    ]).toEqual([true, true]);
+  });
+
+  it("says one worker setting is wrong, in a whole sentence, when the error names none", async () => {
+    const items = checkItems({ ...(await gatherFacts(ports())), badWorkerSetting: "" });
+    expect(renderReport(items).text).toContain(
+      "One of the worker settings in .env.app has a value Northstar can't use.",
+    );
+  });
+
+  it("says the database isn't set up yet and how to set it up", async () => {
+    const r = await report(ports({ database: async () => ({ reach: "not_set_up" }) }));
+    expect([
+      r.failed,
+      r.text.includes("Northstar's database isn't set up yet."),
+      r.text.includes("Run: pnpm --filter @northstar/db db:migrate (it applies them)."),
+    ]).toEqual([true, true, true]);
+  });
+
+  it("asks for the two Google settings once, as one thing to set up", async () => {
+    const env = { ...GOOD_ENV, GOOGLE_OAUTH_CLIENT_ID: "", GOOGLE_OAUTH_CLIENT_SECRET: "" };
+    const r = await report(ports({ env }));
+    expect([
+      r.text.split("isn't set up to sign in to Google yet").length - 1,
+      r.text.includes("Set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET in .env.app"),
+      r.text.includes("One thing marked ○ still needs setting up."),
+    ]).toEqual([1, true, true]);
+  });
+
+  it("names both settings needed to turn on sending in the browser", async () => {
+    const r = await report(ports());
+    expect(r.text).toContain(
+      "set WORKER_APPLY_BROWSER=on in .env.app and WORKER_CHROMIUM_PATH to where Chromium is installed.",
+    );
+  });
+
+  it("points at the README, not a runbook or command that doesn't exist yet", async () => {
+    const r = await report(ports({ appFileExists: async () => false, env: {} }));
+    expect([
+      r.text.includes('the "Getting started" section of README.md'),
+      r.text.includes("docs/runbooks"),
+      r.text.includes("pnpm start"),
+    ]).toEqual([true, false, false]);
+  });
+});
+
+describe("settingOf (NS-295)", () => {
+  it("takes the setting name a config error starts with, with or without a colon", () => {
+    expect([
+      settingOf(new Error("WORKER_BOARD_POLL: on or off")),
+      settingOf(new Error("APPLY_DAILY_CAP must be a whole number")),
+      settingOf(new Error("PUSH_VAPID_SUBJECT must be a mailto: or https: URL")),
+      settingOf(new Error("something else went wrong")),
+      settingOf("not an error"),
+    ]).toEqual(["WORKER_BOARD_POLL", "APPLY_DAILY_CAP", "PUSH_VAPID_SUBJECT", "", ""]);
+  });
+});
+
+describe("reachOf (NS-295)", () => {
+  it("reads a refused login, a database not set up yet and no answer apart", () => {
+    expect([
+      reachOf("28P01"),
+      reachOf("28000"),
+      reachOf("3D000"),
+      reachOf("42P01"),
+      reachOf(""),
+    ]).toEqual(["refused", "refused", "not_set_up", "not_set_up", "unreachable"]);
   });
 });
 

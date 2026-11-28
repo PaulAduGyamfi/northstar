@@ -36,7 +36,7 @@ export type CheckPorts = {
 };
 
 export type DatabaseFacts =
-  | { reach: "unreachable" | "refused" }
+  | { reach: "unreachable" | "refused" | "not_set_up" }
   | {
       reach: "ok";
       migrations: { applied: number | null; expected: number };
@@ -79,8 +79,9 @@ export function settingsFacts(
   };
 }
 
-// Every check, in order. A problem that stops one read never stops the report: later items say
-// they weren't checked instead.
+// Every check, in order. A settings problem that keeps the database or Temporal from being read
+// doesn't stop the report: those items say they weren't checked. A read that throws stops the
+// whole check, and bin.ts prints its class only.
 export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
   const settings = settingsFacts(
     ports.env,
@@ -138,9 +139,9 @@ export function switchList(
   }));
 }
 
-// The setting a config error names: the text before its first colon, when that is a setting name.
-function settingOf(error: unknown): string {
+// The setting a config error names: the setting-shaped word it starts with ("WORKER_X: on or off",
+// "APPLY_DAILY_CAP must be …"), or "" when it starts with none. Nothing after the name is kept.
+export function settingOf(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
-  const name = message.split(":")[0]?.trim() ?? "";
-  return /^[A-Z][A-Z0-9_]*$/.test(name) ? name : "a worker setting";
+  return /^[A-Z][A-Z0-9_]{2,}\b/.exec(message)?.[0] ?? "";
 }

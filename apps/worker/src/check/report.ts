@@ -17,7 +17,9 @@ export type SettingsFacts = {
   ownerMissing: string[];
 };
 
-export type Reachable = "ok" | "unreachable" | "refused";
+// "not_set_up": the database answers but Northstar's tables or login aren't made yet (its updates
+// have never been applied).
+export type Reachable = "ok" | "unreachable" | "refused" | "not_set_up";
 
 export type ProfileFacts = {
   resume: boolean;
@@ -29,7 +31,7 @@ export type ProfileFacts = {
 
 export type CheckFacts = {
   settings: SettingsFacts;
-  // A worker setting with a bad value, by name, or null.
+  // A worker setting with a bad value: its name, "" when the error didn't name one, or null.
   badWorkerSetting: string | null;
   database: Reachable | "skipped";
   // How many migrations are applied (null: unknown) and committed; null when not read.
@@ -47,13 +49,17 @@ export type CheckItem =
   | { kind: "needed" | "todo"; text: string; fix: string }
   | { kind: "info"; text: string };
 
-const RUNBOOK = "docs/runbooks/beta.md";
-const START = "Run: pnpm start (it starts it for you).";
+// Where first-time setup is written down, and the commands that fix the stack. Slice 2 (`pnpm
+// start`) and slice 3 (the runbook) replace these with the one-command start.
+const GUIDE = 'the "Getting started" section of README.md';
+const START = "Run: docker compose -f docker-compose.yml up -d --wait (it starts them).";
+const MIGRATE = "Run: pnpm --filter @northstar/db db:migrate (it applies them).";
 
 // Settings the apps can't start without; the rest are "to do".
 const NEEDED_APP_SETTINGS = ["DATABASE_URL"];
 
-// The switches, in the words the Health page uses, `auto_apply` first.
+// What each switch does, in words; the report shows the switch's own name beside it, as the Health
+// page lists it.
 const SWITCH_WORDS: Record<string, string> = {
   auto_apply: "Sending applications",
   outreach_send: "Sending emails",
@@ -67,20 +73,32 @@ const SWITCH_WORDS: Record<string, string> = {
 export function checkItems(f: CheckFacts): CheckItem[] {
   return [
     ...settingsItems(f.settings),
-    ...(f.badWorkerSetting === null
-      ? []
-      : [
-          {
-            kind: "needed" as const,
-            text: `The setting ${f.badWorkerSetting} in .env.app has a value Northstar can't use.`,
-            fix: `Look up ${f.badWorkerSetting} in .env.example and set it the way it shows.`,
-          },
-        ]),
+    ...badSettingItems(f.badWorkerSetting),
     ...databaseItems(f),
     temporalItem(f.temporal),
     ...profileItems(f.profile),
     ...flagItems(f.flags),
     ...switchItems(f.switches),
+  ];
+}
+
+function badSettingItems(name: string | null): CheckItem[] {
+  if (name === null) return [];
+  if (name === "") {
+    return [
+      {
+        kind: "needed",
+        text: "One of the worker settings in .env.app has a value Northstar can't use.",
+        fix: "Compare the WORKER_, APPLY_, LLM_ and PUSH_ lines in .env.app with .env.example.",
+      },
+    ];
+  }
+  return [
+    {
+      kind: "needed",
+      text: `The setting ${name} in .env.app has a value Northstar can't use.`,
+      fix: `Look up ${name} in .env.example and set it the way it shows.`,
+    },
   ];
 }
 
@@ -90,7 +108,7 @@ function settingsItems(s: SettingsFacts): CheckItem[] {
       {
         kind: "needed",
         text: "Northstar's settings file (.env.app) isn't there yet.",
-        fix: `Follow "First time" in ${RUNBOOK}.`,
+        fix: `See ${GUIDE}.`,
       },
     ];
   }
@@ -109,26 +127,35 @@ function settingsItems(s: SettingsFacts): CheckItem[] {
       fix: "Run: pnpm keys, and follow the two steps it shows.",
     });
   }
-  for (const name of s.appMissing) {
+  // The two Google settings are one thing to set up: one line for both.
+  const google = s.appMissing.filter((name) => name.startsWith("GOOGLE_OAUTH_"));
+  for (const name of s.appMissing.filter((n) => !n.startsWith("GOOGLE_OAUTH_"))) {
     const needed = NEEDED_APP_SETTINGS.includes(name);
     items.push({
       kind: needed ? "needed" : "todo",
       text: settingWords(name),
-      fix: `Set ${name} in .env.app (see "First time" in ${RUNBOOK}).`,
+      fix: `Set ${name} in .env.app (see ${GUIDE}).`,
+    });
+  }
+  if (google.length > 0) {
+    items.push({
+      kind: "todo",
+      text: settingWords("GOOGLE_OAUTH_CLIENT_ID"),
+      fix: `Set ${google.join(" and ")} in .env.app (see ${GUIDE}).`,
     });
   }
   if (!s.ownerFile) {
     items.push({
       kind: "needed",
       text: "The database's own settings file (.env) isn't there yet.",
-      fix: `Follow "First time" in ${RUNBOOK}.`,
+      fix: `See ${GUIDE}.`,
     });
   } else {
     for (const name of s.ownerMissing) {
       items.push({
         kind: "needed",
         text: `The database's settings file (.env) doesn't set ${name}.`,
-        fix: `Set ${name} in .env (see "First time" in ${RUNBOOK}).`,
+        fix: `Set ${name} in .env (see ${GUIDE}).`,
       });
     }
   }
@@ -157,12 +184,14 @@ function databaseItems(f: CheckFacts): CheckItem[] {
       return [];
     case "unreachable":
       return [{ kind: "needed", text: "Northstar's database isn't answering.", fix: START }];
+    case "not_set_up":
+      return [{ kind: "needed", text: "Northstar's database isn't set up yet.", fix: MIGRATE }];
     case "refused":
       return [
         {
           kind: "needed",
           text: "The database didn't accept Northstar's password.",
-          fix: `Check DATABASE_URL in .env.app, and the database password step in "First time" in ${RUNBOOK}.`,
+          fix: `Check DATABASE_URL in .env.app and the database password step in ${GUIDE}. The first time, apply the database updates first: pnpm --filter @northstar/db db:migrate`,
         },
       ];
     case "ok": {
@@ -173,7 +202,7 @@ function databaseItems(f: CheckFacts): CheckItem[] {
           {
             kind: "needed",
             text: "Northstar's database has updates waiting.",
-            fix: "Run: pnpm start (it applies them for you).",
+            fix: MIGRATE,
           },
         ];
       }
@@ -241,11 +270,11 @@ function profileItems(p: ProfileFacts | null): CheckItem[] {
 }
 
 function flagItems(flags: CheckFacts["flags"]): CheckItem[] {
-  const line = (on: boolean, what: string, name: string): CheckItem => ({
+  const line = (on: boolean, what: string, name: string, also = ""): CheckItem => ({
     kind: "info",
     text: on
       ? `${what}: on (${name}=on in .env.app).`
-      : `${what}: off. To turn it on, set ${name}=on in .env.app.`,
+      : `${what}: off. To turn it on, set ${name}=on in .env.app${also}.`,
   });
   return [
     line(flags.boardPoll, "Checking your job boards for new jobs", "WORKER_BOARD_POLL"),
@@ -254,6 +283,8 @@ function flagItems(flags: CheckFacts["flags"]): CheckItem[] {
       flags.applyBrowser,
       "Filling in and sending approved applications",
       "WORKER_APPLY_BROWSER",
+      // It can't run without the browser's location (config.ts refuses it).
+      " and WORKER_CHROMIUM_PATH to where Chromium is installed",
     ),
     line(
       flags.answerDrafts,
@@ -274,7 +305,7 @@ function switchItems(switches: CheckFacts["switches"]): CheckItem[] {
     ...ordered.map(
       (s): CheckItem => ({
         kind: "info",
-        text: `  ${switchWords(s.subsystem)}: ${s.on ? "on" : "off"}`,
+        text: `  ${switchWords(s.subsystem)} (${s.subsystem}): ${s.on ? "on" : "off"}`,
       }),
     ),
   ];
@@ -284,10 +315,13 @@ function switchItems(switches: CheckFacts["switches"]): CheckItem[] {
 function switchWords(subsystem: string): string {
   const known = SWITCH_WORDS[subsystem];
   if (known !== undefined) return known;
-  if (subsystem.startsWith("source:")) return `Reading ${subsystem.slice(7)} job boards`;
-  if (subsystem.startsWith("agent:")) return `Claude's ${subsystem.slice(6)} step`;
-  return subsystem;
+  if (subsystem.startsWith("source:"))
+    return `Reading ${capitalize(subsystem.slice(7))} job boards`;
+  if (subsystem.startsWith("agent:")) return "A step that uses Claude";
+  return "Another switch";
 }
+
+const capitalize = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
 // The printed report and whether the command fails: only a "needed" problem fails it.
 export function renderReport(items: CheckItem[]): { text: string; failed: boolean } {
@@ -303,7 +337,7 @@ export function renderReport(items: CheckItem[]): { text: string; failed: boolea
     needed > 0
       ? `Northstar can't start yet: fix the ${needed === 1 ? "problem" : `${needed} problems`} marked ✗ above.`
       : todo > 0
-        ? `Northstar is ready to start. ${todo === 1 ? "One thing" : `${todo} things`} marked ○ still need setting up.`
+        ? `Northstar is ready to start. ${todo === 1 ? "One thing marked ○ still needs" : `${todo} things marked ○ still need`} setting up.`
         : "Northstar is ready to start, and everything is set up.";
   return {
     text: ["Checking Northstar's setup…", "", ...lines, "", summary].join("\n"),

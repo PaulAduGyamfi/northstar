@@ -1,6 +1,7 @@
 import { access, readFile } from "node:fs/promises";
 import {
   connectDb,
+  type Db,
   listWatches,
   loadDbConfig,
   readContact,
@@ -24,6 +25,8 @@ import { checkItems, type Reachable, renderReport } from "./report.js";
 const TEMPORAL_TIMEOUT = "3 seconds";
 // Postgres refusing the login itself (wrong password, a role that can't log in), not a down server.
 const LOGIN_REFUSED = /^28/;
+// No such database (3D000) or table (42P01): the database answers, but isn't set up yet.
+const NOT_SET_UP = new Set(["3D000", "42P01"]);
 
 export async function runCheck(
   env: Record<string, string | undefined>,
@@ -33,10 +36,10 @@ export async function runCheck(
   const facts = await gatherFacts({
     env,
     appFileExists: () => exists(new URL(".env.app", root)),
-    // Names only: `settingNames` keeps the text before each `=` and drops the rest.
+    // Names only: `settingNames` keeps the text before each `=`, and only the owner's two names
+    // are kept from that; every value is dropped where it is read.
     ownerFileNames: async () => {
       const text = await readFile(new URL(".env", root), "utf8").catch(() => null);
-      // Only whether each owner setting is named: no other name from the file is kept either.
       return text === null ? null : settingNames(text).filter((n) => OWNER_SETTINGS.includes(n));
     },
     database: () => readDatabase(env),
@@ -56,51 +59,64 @@ const exists = (url: URL) =>
 async function readDatabase(env: Record<string, string | undefined>): Promise<DatabaseFacts> {
   const { db, close } = connectDb(loadDbConfig(env));
   try {
-    let rows: { id: string }[];
-    try {
-      // The first read also tells whether the database answers and takes the app's login.
-      rows = await db.select({ id: schema.candidate.id }).from(schema.candidate).limit(1);
-    } catch (error) {
-      return { reach: LOGIN_REFUSED.test(pgCode(error)) ? "refused" : "unreachable" };
-    }
-    const migrations = await readMigrationState(db);
-    const row = rows[0];
-    if (row === undefined) {
-      // Nothing set up yet: the first command Paul runs creates the candidate.
-      return {
-        reach: "ok",
-        migrations,
-        profile: { resume: false, contact: false, settings: 0, preferences: false, watches: 0 },
-        switched: [],
-        watchedSources: [],
-      };
-    }
-    const candidateId = CandidateId.parse(row.id);
-    const [resume, contact, settings, preferences, watches, switches] = await Promise.all([
-      readScoringProfile(db, candidateId),
-      readContact(db, candidateId),
-      readProfileSettings(db, candidateId),
-      readPreferences(db, candidateId),
-      listWatches(db, candidateId),
-      readKillSwitches(db, candidateId),
-    ]);
-    return {
-      reach: "ok",
-      migrations,
-      profile: {
-        resume: resume !== null,
-        contact: contact !== null,
-        settings: settings.length,
-        // Preferences count once they name at least one job title to look for.
-        preferences: (preferences?.titles.length ?? 0) > 0,
-        watches: watches.length,
-      },
-      switched: switches.map((s) => ({ subsystem: s.subsystem, on: s.enabled })),
-      watchedSources: watches.map((w) => w.ats),
-    };
+    return await readDatabaseFacts(db);
   } finally {
     await close().catch(() => {});
   }
+}
+
+// What the check reads from the database, as the app, select only. Exported for its PGlite test.
+export async function readDatabaseFacts(db: Db): Promise<DatabaseFacts> {
+  let rows: { id: string }[];
+  try {
+    // The first read also tells whether the database answers and takes the app's login.
+    rows = await db.select({ id: schema.candidate.id }).from(schema.candidate).limit(1);
+  } catch (error) {
+    return { reach: reachOf(pgCode(error)) };
+  }
+  const migrations = await readMigrationState(db);
+  const row = rows[0];
+  if (row === undefined) {
+    // Nothing set up yet: the first command Paul runs creates the candidate.
+    return {
+      reach: "ok",
+      migrations,
+      profile: { resume: false, contact: false, settings: 0, preferences: false, watches: 0 },
+      switched: [],
+      watchedSources: [],
+    };
+  }
+  const candidateId = CandidateId.parse(row.id);
+  const [resume, contact, settings, preferences, watches, switches] = await Promise.all([
+    readScoringProfile(db, candidateId),
+    readContact(db, candidateId),
+    readProfileSettings(db, candidateId),
+    readPreferences(db, candidateId),
+    listWatches(db, candidateId),
+    readKillSwitches(db, candidateId),
+  ]);
+  return {
+    reach: "ok",
+    migrations,
+    profile: {
+      resume: resume !== null,
+      contact: contact !== null,
+      settings: settings.length,
+      // Preferences count once they name at least one job title to look for.
+      preferences: (preferences?.titles.length ?? 0) > 0,
+      watches: watches.length,
+    },
+    switched: switches.map((s) => ({ subsystem: s.subsystem, on: s.enabled })),
+    watchedSources: watches.map((w) => w.ats),
+  };
+}
+
+// A failed first read, by its SQLSTATE: no such database or table (Northstar's updates were never
+// applied), the login refused (28…, which is also a role that doesn't exist yet before the first
+// updates), or no answer at all.
+export function reachOf(code: string): "refused" | "not_set_up" | "unreachable" {
+  if (NOT_SET_UP.has(code)) return "not_set_up";
+  return LOGIN_REFUSED.test(code) ? "refused" : "unreachable";
 }
 
 async function temporalAnswers(address: string): Promise<Reachable> {

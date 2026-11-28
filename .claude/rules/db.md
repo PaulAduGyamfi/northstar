@@ -31,7 +31,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   extensions and triggers), reviewed and committed. Never edit an applied migration; add a new one.
 - The owner's credentials (`DATABASE_MIGRATION_URL`, `POSTGRES_PASSWORD`) live only in the root
   `.env`, for compose and `db:migrate` (NS-235). Apps load `.env.app`, and `loadDbConfig` refuses
-  to start while either is set; never read the owner's settings anywhere but `src/migrate.ts`.
+  to start while either is set; never read the owner's settings anywhere but `src/migrate.ts`. The
+  one exception is the setup check (NS-295, `apps/worker/src/check/run.ts`), which reads `.env`
+  only to learn whether `DATABASE_MIGRATION_URL` and `POSTGRES_PASSWORD` are named in it: it keeps
+  those two names and nothing else, never a value, and never connects as the owner.
 - The apps connect as `northstar_app` (NS-212, migration 0065), which owns nothing. A migration
   that adds a table, or an append-only trigger, ends with `SELECT northstar_grant_app_role();`:
   it grants SELECT and INSERT on tables a `*_reject_change` trigger guards on UPDATE or DELETE

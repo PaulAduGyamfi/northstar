@@ -15,7 +15,7 @@
     "test": "vitest run",
     "build": "tsc -p tsconfig.build.json",
     "start": "turbo run build --filter=@northstar/worker && node --env-file-if-exists=../../.env.app dist/bin.js",
-    "check": "turbo run build --filter=@northstar/worker && node --env-file-if-exists=../../.env.app dist/bin.js check"
+    "check": "turbo run build --filter=@northstar/worker --output-logs=errors-only && node --env-file-if-exists=../../.env.app dist/bin.js check"
   },
   "dependencies": {
     "@northstar/db": "workspace:*",

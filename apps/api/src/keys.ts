@@ -49,7 +49,8 @@ export function keysText(keys: NewKeys): string {
     `  NORTHSTAR_SIGNIN_KEY_SHA256=${keys.signinKeySha256}`,
     `  NORTHSTAR_EXTENSION_TOKEN_SHA256=${keys.extensionTokenSha256}`,
     "",
-    "Then start Northstar again with: pnpm start",
+    "Then restart Northstar's API (stop it with Ctrl-C if it is running, then run:",
+    "pnpm --filter @northstar/api start), so it uses the new key.",
     "",
     "Running this again makes new keys, and the old ones stop working once you update .env.app.",
   ].join("\n");

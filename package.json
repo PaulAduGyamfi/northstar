@@ -13,8 +13,8 @@
     "test": "turbo run test",
     "build": "turbo run build",
     "check": "turbo run lint typecheck test build",
-    "keys": "pnpm --filter @northstar/api keys",
-    "beta:check": "pnpm --filter @northstar/worker check"
+    "keys": "pnpm --silent --filter @northstar/api keys",
+    "beta:check": "pnpm --silent --filter @northstar/worker check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",
