@@ -7,6 +7,8 @@ import { webConfig } from "../../src/config";
 import {
   applicationTitle,
   type GradeView,
+  INBOX_EMPTY,
+  INBOX_INTRO,
   InboxBody,
   LinkTargetsBody,
   originBadge,
@@ -38,6 +40,8 @@ export default async function InboxPage() {
   const linkTargets = targets.kind === "ok" ? targets.body.items : [];
   if (inbox.kind === "signed_out") redirect("/sign-in");
   const now = Date.now();
+  const empty =
+    inbox.kind === "ok" && inbox.body.applications.length === 0 && inbox.body.queued.length === 0;
   return (
     <AppShell current="/inbox" health={dotStatus(health)}>
       <div className="card">
@@ -46,37 +50,43 @@ export default async function InboxPage() {
           <p className="muted">
             {inbox.kind === "unreachable" ? CANT_REACH : "The inbox can't be read right now."}
           </p>
-        ) : inbox.body.applications.length === 0 && inbox.body.queued.length === 0 ? (
-          <p className="muted">No job mail linked yet.</p>
-        ) : null}
+        ) : empty ? (
+          <>
+            <p>{INBOX_EMPTY}</p>
+            <p>
+              <Link href="/pipeline">See your applications</Link>
+            </p>
+          </>
+        ) : (
+          <p className="muted">{INBOX_INTRO}</p>
+        )}
       </div>
       {inbox.kind === "ok" && inbox.body.queued.length > 0 ? (
         <section className="card" aria-labelledby="needs-link">
-          <h2 id="needs-link">Needs you to link it</h2>
+          <h2 id="needs-link">Which job is this about?</h2>
           <p className="muted">
-            Link each to the application it belongs to, or dismiss it. Linking never changes a
-            status.
+            Northstar couldn't tell which application these emails belong to. Pick the job and
+            choose Link, or Dismiss one that isn't about a job. Linking doesn't change where an
+            application stands.
           </p>
-          <ul>
+          <ul className="mail-list">
             {queuedRows(inbox.body.queued, now).map((q, i) => (
               <li key={q.key}>
-                {q.why} · {q.messages}, {q.received}
-                {q.grade ? ` · ${q.grade}` : ""}
-                {q.paulGrade ? ` · ${q.paulGrade}` : ""}
-                {q.href ? (
-                  <>
-                    {" · "}
-                    <a href={q.href} target="_blank" rel="noopener noreferrer">
-                      Open in Gmail
-                    </a>
-                  </>
-                ) : null}{" "}
-                <QueueActions gmailThreadId={q.key} targets={linkTargets} label={q.why} />
-                <Regrade
-                  gmailThreadId={q.key}
-                  grade={inbox.body.queued[i]?.recruiterGrade}
-                  label={q.why}
-                />
+                <strong>{q.why}</strong>
+                <span className="muted">
+                  {q.messages}, {q.received}
+                </span>
+                {q.grade ? <span>{q.grade}</span> : null}
+                {q.paulGrade ? <span>{q.paulGrade}</span> : null}
+                <GmailLink href={q.href} />
+                <span>
+                  <QueueActions gmailThreadId={q.key} targets={linkTargets} label={q.why} />
+                  <Regrade
+                    gmailThreadId={q.key}
+                    grade={inbox.body.queued[i]?.recruiterGrade}
+                    label={q.why}
+                  />
+                </span>
               </li>
             ))}
           </ul>
@@ -91,21 +101,24 @@ export default async function InboxPage() {
               <p>
                 <span className="status-label">{statusWord(a)}</span> · {originBadge(a)}
               </p>
-              <ul>
+              <ul className="mail-list">
                 {threadRows(a, now).map((t, i) => (
                   <li key={t.key}>
-                    {t.kind} · {t.messages}, {t.received} · {t.linked}
-                    {t.unverified ? ` · ${t.unverified}` : ""}
-                    {t.grade ? ` · ${t.grade}` : ""}
-                    {t.paulGrade ? ` · ${t.paulGrade}` : ""}
-                    {t.href ? (
-                      <>
-                        {" · "}
-                        <a href={t.href} target="_blank" rel="noopener noreferrer">
-                          Open in Gmail
-                        </a>
-                      </>
-                    ) : null}{" "}
+                    <strong>{t.kind}</strong>
+                    <span className="muted">
+                      {t.messages}, {t.received}
+                    </span>
+                    {t.grade ? <span>{t.grade}</span> : null}
+                    {t.paulGrade ? <span>{t.paulGrade}</span> : null}
+                    <GmailLink href={t.href} />
+                    {/* How it was matched matters only when something looks wrong (NS-301). */}
+                    <details>
+                      <summary>Show details</summary>
+                      <span className="muted">
+                        {t.linked}
+                        {t.unverified ? `. ${t.unverified}.` : "."}
+                      </span>
+                    </details>
                     <Regrade
                       gmailThreadId={t.key}
                       applicationId={a.applicationId}
@@ -120,6 +133,15 @@ export default async function InboxPage() {
         : null}
     </AppShell>
   );
+}
+
+// "Open in Gmail", only for a link gmailHref accepted (https, mail.google.com).
+function GmailLink({ href }: { href: string | null }) {
+  return href ? (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      Open in Gmail
+    </a>
+  ) : null;
 }
 
 // The Regrade control, only on a graded thread (NS-238 item 3): it starts at Paul's own letter, else

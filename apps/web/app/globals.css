@@ -408,6 +408,22 @@ a.primary {
   margin-bottom: var(--space-3);
 }
 
+/* An email in the Inbox (NS-301): what it is first, then its count and time, then what to do,
+   one per line so a phone needs no sideways room. */
+.mail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mail-list > li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
 .field {
   display: block;
   width: 100%;
