@@ -67,6 +67,13 @@ describe("the nav", () => {
     expect(lit("/")).toBe(false);
   });
 
+  it("tells a screen reader which More page it is on, since the menu starts closed", () => {
+    expect(renderToStaticMarkup(<PillNav current="/interviews" />)).toContain(
+      '<span class="visually-hidden">, you are on Interviews</span>',
+    );
+    expect(renderToStaticMarkup(<PillNav current="/grow" />)).not.toContain("you are on");
+  });
+
   it("files a path under its own section only, never one that merely starts the same way", () => {
     expect(sectionOf("/pipeline/metrics")?.label).toBe("Pipeline");
     expect(sectionOf("/settings/accounts")?.label).toBe("Settings");

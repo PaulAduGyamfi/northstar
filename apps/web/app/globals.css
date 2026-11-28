@@ -196,6 +196,8 @@ h2 {
   padding: var(--space-2);
   list-style: none;
   background: var(--surface);
+  /* The shadow barely shows on the night background; the line sets the menu apart there. */
+  border: 1px solid var(--line);
   border-radius: var(--radius-tile);
   box-shadow: var(--shadow-hero);
 }
@@ -223,7 +225,7 @@ h2 {
     justify-content: space-around;
     border-radius: 0;
   }
-  /* Six items have to fit 320px: tighter padding and type in the bottom bar. */
+  /* Six items have to fit a 390px phone: tighter padding and type in the bottom bar. */
   .pill-nav a,
   .pill-nav summary {
     padding: var(--space-2) var(--space-2);

@@ -536,8 +536,8 @@ Exists now:
   flag, and its link only when https (`listJobs` now gives `url`). `?role=` keeps one role family
   (`roleFamily`, the directions' own grouping). The web app's `/jobs` (`src/jobs.ts`) words each
   job (`jobRow`, the reason through `reasonWords`; an unknown code is left out) with the posting's
-  link through `safeHref`, and each direction on `/career-dna` links to `/jobs?role=<role>`. No
-  nav link. Since slice 11 each scored job also has a `why` (UX-014): `readFitWhy` (`packages/db`,
+  link through `safeHref`, and each direction on `/career-dna` links to `/jobs?role=<role>`. In
+  the nav's "More" menu (NS-292). Since slice 11 each scored job also has a `why` (UX-014): `readFitWhy` (`packages/db`,
   `fit-why-read.ts`, read-only) gives the listed jobs' newest score evidence, and
   `jobWhy` (`apps/api/src/jobs.ts`) keeps the title, pay and place check codes, the must-haves
   matched of total, at most 5 unmatched must-haves (the posting's words, through `postingText`)
@@ -771,8 +771,8 @@ Exists now:
   `readFeedNames`; never the calendar event id, an invite's title, an address or a name) and
   `POST /interviews/decide` (one `confirmed` or `dismissed` per detection through
   `decideInterview`; `not_found`, `superseded`, `already_decided`), session only
-  (`apps/api/src/interviews.ts`), and the web app's `/interviews` (`src/interviews.ts`, linked
-  from Today): waiting detections marked "Not verified" with Confirm and Dismiss, then decided
+  (`apps/api/src/interviews.ts`), and the web app's `/interviews` (`src/interviews.ts`, in the
+  nav's "More" menu): waiting detections marked "Not verified" with Confirm and Dismiss, then decided
   ones. Neither choice moves a status.
   Since slice 6 the run's caller is a command Paul runs, `funnel interviews` (`packages/funnel`,
   `interviews.ts`; the one package that already depends on both `inbox` and `db`): consent on that

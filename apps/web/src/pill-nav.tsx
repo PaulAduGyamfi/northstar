@@ -55,7 +55,12 @@ export function PillNav({ current, health }: { current: string; health?: DotStat
       {/* A disclosure, not a script-driven menu: it works without JavaScript and with the
           keyboard (Enter or Space on "More"). Its summary is lit when the page lives inside. */}
       <details className="more-menu">
-        <summary data-active={inMore ? "true" : undefined}>More</summary>
+        <summary data-active={inMore ? "true" : undefined}>
+          More
+          {/* The current item sits inside a closed disclosure, out of a screen reader's reach,
+              so the summary says where the page is too. */}
+          {inMore ? <span className="visually-hidden">, you are on {active?.label}</span> : null}
+        </summary>
         <ul>
           {MORE.map((item) => (
             <li key={item.href}>
