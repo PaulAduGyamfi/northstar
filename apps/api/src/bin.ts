@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import {
   acquireCall,
+  canPrepareAgain,
   connectDb,
   countLivePushSubscriptions,
   dbSpendMeter,
@@ -56,6 +57,7 @@ import {
   recordPasskeyUse,
   regradeThread,
   removePushSubscription,
+  requeueTurnedDown,
   resolveDeadLetter,
   resolveHandoff,
   saveFitScore,
@@ -268,6 +270,13 @@ try {
     timeline: async (id) => readApplicationTimeline(db, await candidateId(), id),
     // The funnel and breakdowns (NS-208): plain code over the status histories.
     metrics: async () => pipelineMetrics(await readApplicationHistories(db, await candidateId())),
+    // "Prepare it again" (NS-293): only Paul's signed-in path reaches it, so the move is his.
+    canPrepareAgain: async (id) => canPrepareAgain(db, await candidateId(), id),
+    requeue: async (id) => {
+      const r = await requeueTurnedDown(db, await candidateId(), id);
+      if (r.ok) return "queued";
+      return r.error.kind === "NotFound" ? "not_found" : "not_turned_down";
+    },
   });
   // The unified job inbox (NS-165), and Paul's link or dismiss on a queued thread (NS-262).
   const inbox = inboxEndpoints({

@@ -47,21 +47,25 @@ Delivered in two slices (two pull requests).
   when the newest stored package's Gate request has a live rejection that took effect (past its
   undo window, by the Gate's clock) and no withdrawal; otherwise `NotRejected`.
 - Feed: "You asked Northstar to prepare an application again".
-- `preparePackage` never files a package unchanged from an earlier round: before opening a new
-  round it checks each earlier round's package id against `packageIdFor(app, r, draft sha256)`.
-  A match means the same inputs as that round: it records `package.needs_human` with
-  `unchanged_since_turned_down` and files nothing, so the application waits at `queued` until
-  Paul changes an input (an answer, a setting, the resume).
+- Web `/pipeline/<id>`: when it can, a line ("You turned this application down. If you want another
+  try, change anything you like first…") and a "Prepare it again" button.
+- A turned-down package is never filed again as it was: its Gate request stays rejected (never
+  pending again or replayed), and the starter never restarts its round (`readPipelineWork` leaves
+  rejections out, and `preparePackage` refuses an application at `awaiting_approval`). Only after
+  Paul's "Prepare it again" does a new round run, and it files a new package under a new id
+  (`packageIdFor` takes the round), built from the inputs as they are then. The existing pipeline
+  test "files a new package in the next round after a rejection, even for the same content" keeps
+  its assertion (decision in the PR: a stricter "refuse identical content" would change it).
 - API: `POST /applications/requeue` (session only, `{ applicationId }`): `{ result: "queued" }`, or
   404 `not_found`, 409 `not_turned_down`, 503. `GET /applications/timeline` says whether the
   application can be prepared again (`canPrepareAgain`).
-- Web `/pipeline/<id>`: a "Prepare it again" button when it can, saying what happens next.
 
 ## Acceptance criteria
 - [ ] db tests: `queueJobForUser` creates a queued application by `user` and refuses each case;
       a racing pair makes one; the rule's key replays Paul's; `countQueuedToday` leaves Paul's out.
-- [ ] db/pipeline test: after a rejection and "prepare again", the same inputs file nothing and
-      record `unchanged_since_turned_down`; changed inputs file a new package under a new id.
+- [ ] db/pipeline test: a turned-down round never restarts on its own; after "Prepare it again" a
+      new package under a new id and a new Gate request is filed, and the rejected request stays
+      rejected; asking twice moves once; each refusal (waiting, undo window, not found).
 - [ ] API tests for both routes: each answer and refusal, session required.
 - [ ] Web tests: the button's words for each answer.
 - [ ] Feed tests for both new lines.

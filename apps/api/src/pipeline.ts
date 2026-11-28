@@ -14,6 +14,11 @@ export type PipelinePorts = {
   ) => Promise<{ application: ApplicationRow; items: TimelineItem[] } | null>;
   // The funnel and breakdowns (NS-208), computed from the status histories.
   metrics: () => Promise<PipelineMetrics>;
+  // Whether a turned-down application can be prepared again now (NS-293, canPrepareAgain).
+  // Absent: the timeline never offers it.
+  canPrepareAgain?: (applicationId: string) => Promise<boolean>;
+  // Paul's "Prepare it again" (NS-293, requeueTurnedDown). Absent: the route answers 503.
+  requeue?: (applicationId: string) => Promise<"queued" | "not_found" | "not_turned_down">;
 };
 
 const Rate = z.object({
@@ -136,7 +141,12 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
     path: "/applications/timeline",
     auth: "session",
     input: z.object({ id: z.uuid() }),
-    output: z.object({ application: Application, items: z.array(Item) }),
+    output: z.object({
+      application: Application,
+      items: z.array(Item),
+      // Paul turned its package down and can send it back to be prepared (NS-293).
+      canPrepareAgain: z.boolean(),
+    }),
     handler: async ({ id }) => {
       let found: Awaited<ReturnType<PipelinePorts["timeline"]>>;
       try {
@@ -145,6 +155,10 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
         return { ok: false, status: 503, error: "unavailable" };
       }
       if (found === null) return { ok: false, status: 404, error: "not_found" };
+      // A failed read only hides the button: the timeline still answers.
+      const again = await (ports.canPrepareAgain?.(id) ?? Promise.resolve(false)).catch(
+        () => false,
+      );
       return {
         ok: true,
         body: {
@@ -155,6 +169,7 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
             actor: i.actor,
             line: i.line,
           })),
+          canPrepareAgain: again,
         },
       };
     },
@@ -175,5 +190,27 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
     },
   });
 
-  return [list, timeline, metrics];
+  // "Prepare it again" (NS-293): a turned-down application goes back to be prepared, as a new
+  // package for Paul's approval. Nothing is sent from here.
+  const requeue = endpoint({
+    method: "POST",
+    path: "/applications/requeue",
+    auth: "session",
+    input: z.object({ applicationId: z.uuid() }),
+    output: z.object({ result: z.literal("queued") }),
+    handler: async ({ applicationId }) => {
+      if (!ports.requeue) return { ok: false, status: 503, error: "unavailable" };
+      let answer: Awaited<ReturnType<NonNullable<PipelinePorts["requeue"]>>>;
+      try {
+        answer = await ports.requeue(applicationId);
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      if (answer === "queued") return { ok: true, body: { result: "queued" } };
+      if (answer === "not_found") return { ok: false, status: 404, error: "not_found" };
+      return { ok: false, status: 409, error: "not_turned_down" };
+    },
+  });
+
+  return [list, timeline, metrics, requeue];
 }

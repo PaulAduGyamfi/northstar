@@ -247,6 +247,10 @@ const TEMPLATES: Record<string, Template> = {
     if (to === "withdrawn" && p.reasonCode === "posting_closed") {
       return "Application withdrawn: the job's posting closed";
     }
+    // Paul's "Prepare it again" on a turned-down application (NS-293).
+    if (to === "queued" && p.reasonCode === "prepare_again") {
+      return "You asked Northstar to prepare an application again";
+    }
     if (from && to) return `Application moved from ${words(from)} to ${words(to)}`;
     return to ? `Application is now ${words(to)}` : "Application status changed";
   },

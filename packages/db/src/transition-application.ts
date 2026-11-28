@@ -46,8 +46,9 @@ export type TransitionInput = {
 };
 
 // Why a move happened, when it isn't the usual reason for that move. NS-218: the job's posting
-// closed before the application went out.
-export type TransitionReasonCode = "posting_closed";
+// closed before the application went out. NS-293: Paul sent a turned-down application back to
+// be prepared again.
+export type TransitionReasonCode = "posting_closed" | "prepare_again";
 
 export type StaleStatus = {
   kind: "StaleStatus";
