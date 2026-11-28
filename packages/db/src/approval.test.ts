@@ -458,6 +458,29 @@ describe("one open request per subject", () => {
     });
   });
 
+  it("keeps a new round for an application waiting for Paul once he rejected an earlier round (NS-293)", async () => {
+    const fx = await packages();
+    const first = await fx.file({ packageId: randomUUID() });
+    if (!first.ok) throw new Error(first.error.kind);
+    await reject(first.value.requestId);
+    await setApprovalPolicies(db, { candidateId, rules: [rule] });
+    // "Prepare it again" files a new round: a new package id, so a new subject.
+    const next = await fx.file({ packageId: randomUUID() });
+    if (!next.ok) throw new Error(next.error.kind);
+    expect([next.value.outcome, next.value.decision]).toEqual([
+      { auto: false, why: "declined_before" },
+      null,
+    ]);
+  });
+
+  it("still lets a policy approve a new round for an application Paul never turned down", async () => {
+    await setApprovalPolicies(db, { candidateId, rules: [rule] });
+    const fx = await packages();
+    const next = await fx.file({ packageId: randomUUID() });
+    if (!next.ok) throw new Error(next.error.kind);
+    expect([next.value.outcome?.auto, next.value.decision?.decision]).toEqual([true, "approved"]);
+  });
+
   it("lets a rejected subject be requested again, and then it always waits for Paul", async () => {
     await setApprovalPolicies(db, { candidateId, rules: [rule] });
     const fx = await packages();

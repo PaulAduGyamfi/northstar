@@ -41,11 +41,12 @@ Delivered in two slices (two pull requests).
   applied to this job before.") with a link to it on the Pipeline.
 
 ### Slice 2: "Prepare again" on a turned-down application
-- `requeueRejectedApplication` (`packages/db`) moves an `awaiting_approval` application back to
+- `requeueTurnedDown` (`packages/db`, `requeue-write.ts`) moves an `awaiting_approval` application back to
   `queued` through `transitionApplication`, by `user`, with `reasonCode: "prepare_again"`, keyed
   `application:<id>:requeue:<request id>` (one per turned-down round: a repeat replays it). Only
   when the newest stored package's Gate request has a live rejection that took effect (past its
-  undo window, by the Gate's clock) and no withdrawal; otherwise `NotRejected`.
+  undo window, by the Gate's clock) and no withdrawal; otherwise `NotTurnedDown` (or `NotFound`). `canPrepareAgain` gives the page the
+  same answer.
 - Feed: "You asked Northstar to prepare an application again".
 - Web `/pipeline/<id>`: when it can, a line ("You turned this application down. If you want another
   try, change anything you like first…") and a "Prepare it again" button.
@@ -53,9 +54,13 @@ Delivered in two slices (two pull requests).
   pending again or replayed), and the starter never restarts its round (`readPipelineWork` leaves
   rejections out, and `preparePackage` refuses an application at `awaiting_approval`). Only after
   Paul's "Prepare it again" does a new round run, and it files a new package under a new id
-  (`packageIdFor` takes the round), built from the inputs as they are then. The existing pipeline
-  test "files a new package in the next round after a rejection, even for the same content" keeps
-  its assertion (decision in the PR: a stricter "refuse identical content" would change it).
+  (`packageIdFor` takes the round), built from the inputs as they are then (the same content if
+  Paul changed nothing; decision in the PR, with the stricter option for Paul).
+- The Gate never lets a policy approve that new round: `requestPackageApproval` passes the
+  package's application to `requestApprovalWithFacts`, and any earlier package of that application
+  Paul rejected, undid or withdrew (`applicationDeclinedBefore`) makes it `declined_before`, so it
+  waits for him. (Found by the security review: each round has its own subject, which the
+  per-subject `declinedBefore` can't see across.)
 - API: `POST /applications/requeue` (session only, `{ applicationId }`): `{ result: "queued" }`, or
   404 `not_found`, 409 `not_turned_down`, 503. `GET /applications/timeline` says whether the
   application can be prepared again (`canPrepareAgain`).
@@ -79,8 +84,7 @@ Delivered in two slices (two pull requests).
 
 ## Observability
 `application.created` (actor `user`) and `application.queued` (`reasonCode: prepare_again`) with
-their feed lines; `package.needs_human` with the new reason; the existing `db.application.*` and
-`api.request` spans.
+their feed lines; the existing `db.application.*`, `approval.request` and `api.request` spans.
 
 ## Out of scope
 Re-queueing on rejection automatically; editing a package before re-queueing (the Queue's edit

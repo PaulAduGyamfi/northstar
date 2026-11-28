@@ -1598,7 +1598,18 @@ Exists now:
   `countQueuedToday` counts only the rule's (`actor = system`). The API's `POST /jobs/queue`
   (session only) serves it, `GET /jobs` gives each job its id and application
   (`readJobApplications`), and `/jobs` has "Prepare an application" (`app/jobs/queue-button.tsx`,
-  `queueResultWords`), or a link to the job's application on the Pipeline. It submits nothing. Its caller is the worker's job pipeline starter
+  `queueResultWords`), or a link to the job's application on the Pipeline. Since NS-293 slice 2
+  (#474 superseded: by hand only) Paul can also send an application whose package he turned down
+  back to be prepared: `requeueTurnedDown` (`packages/db`, `requeue-write.ts`) moves it
+  `awaiting_approval` → `queued` through `transitionApplication` by `user` with
+  `reasonCode: "prepare_again"` (feed "You asked Northstar to prepare an application again"), keyed
+  per turned-down request, only when the newest stored package's request has a rejection past its
+  undo window and no withdrawal (`canPrepareAgain` for the page). The next round is a new package
+  under a new id; the rejected request stays rejected. The Gate never lets a policy approve a round
+  of an application Paul rejected, undid or withdrew before (`applicationDeclinedBefore`, given the
+  package's application by `requestPackageApproval`). The API's `POST /applications/requeue`
+  (session only) serves it, `GET /applications/timeline` gives `canPrepareAgain`, and
+  `/pipeline/<id>` has "Prepare it again" (`prepare-again.tsx`, `prepareAgainWords`). It submits nothing. Its caller is the worker's job pipeline starter
   (NS-280 slice 3, off by default). Since slice 2 `preparePackage`'s `filed` result also carries the package's
   `packageSha256`, which names its submission round.
 - `apps/worker/` (NS-157, ADR-0001): Temporal workflows and activities. The domain task queues
@@ -1709,8 +1720,8 @@ Exists now:
   `pipeline-state-read.ts`, read-only, at most 50 of each): it starts a pipeline run for each
   `queued` or `package_ready` application, freshest first (`startJobPipeline`, id
   `pipeline:<applicationId>:<round>:<UTC day>`, so one Paul unblocked runs again the next day; the
-  round keeps a later round apart once something moves a rejected application back to `queued`,
-  which nothing does yet; at most 10 new runs a pass) and the submission run of each open round (an
+  round keeps a later round apart once Paul's "Prepare it again" (NS-293) moves a rejected
+  application back to `queued`; at most 10 new runs a pass) and the submission run of each open round (an
   application at `awaiting_approval` whose newest stored package's request isn't withdrawn and
   either waits for a decision or was approved within the last hour, `OPEN_ROUND_APPROVED_HOURS`, so
   an edited package's round starts too, but a round whose run already ended is never restarted

@@ -535,6 +535,26 @@ describe("requeueTurnedDown (NS-293)", () => {
     ]);
   });
 
+  it("doesn't say it was sent back when a repeat comes after the application moved on", async () => {
+    await complete();
+    await prepare();
+    await reject();
+    await setGateClock(db, PAST_UNDO());
+    await requeue();
+    await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "queued",
+      to: "withdrawn",
+      actor: "user",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: `application:${applicationId}:test:withdrawn`,
+    });
+    expect(await requeue()).toEqual({ ok: false, error: { kind: "NotTurnedDown" } });
+  });
+
   it("refuses an application that isn't the candidate's or doesn't exist", async () => {
     const [other] = await db.insert(schema.candidate).values({ displayName: "Other" }).returning();
     const otherId = CandidateId.parse(other?.id ?? "");

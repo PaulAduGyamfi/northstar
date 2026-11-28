@@ -6,12 +6,15 @@ import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetc
 import { PREPARE_AGAIN_BUTTON, PREPARE_AGAIN_HINT, prepareAgainWords } from "../../../src/pipeline";
 
 // "Prepare it again" on a turned-down application (NS-293). The API sends it back to be
-// prepared as a new version for Paul's approval; the answer shows here, then the page reloads so
-// the timeline shows the move.
+// prepared as a new version for Paul's approval; the answer shows here (a refusal that changed
+// the page reloads it).
 export function PrepareAgain({ applicationId }: { applicationId: string }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Once sent back, the button stays down and its words stay up: reloading at once would drop
+  // this card (the timeline no longer offers it) before Paul reads what happens next.
+  const [done, setDone] = useState(false);
 
   async function prepareAgain() {
     setBusy(true);
@@ -27,7 +30,8 @@ export function PrepareAgain({ applicationId }: { applicationId: string }) {
         ? (reply as { result?: unknown } | null)?.result
         : (reply as { error?: unknown } | null)?.error;
       setMessage(prepareAgainWords(code));
-      if (res.ok || code === "not_turned_down") router.refresh();
+      if (res.ok) setDone(true);
+      else if (code === "not_turned_down" || code === "not_found") router.refresh();
     } catch (caught) {
       setMessage(isTimeout(caught) ? TIMED_OUT_MESSAGE : prepareAgainWords(null));
     } finally {
@@ -38,7 +42,7 @@ export function PrepareAgain({ applicationId }: { applicationId: string }) {
   return (
     <div>
       <p>{PREPARE_AGAIN_HINT}</p>
-      <button type="button" disabled={busy} onClick={prepareAgain}>
+      <button type="button" disabled={busy || done} onClick={prepareAgain}>
         {PREPARE_AGAIN_BUTTON}
       </button>
       {message === null ? null : (

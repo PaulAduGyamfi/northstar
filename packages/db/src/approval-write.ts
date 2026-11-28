@@ -304,6 +304,34 @@ async function declinedBefore(tx: Tx, candidateId: CandidateId, subject: string)
   return withdrawn !== undefined;
 }
 
+// Has Paul rejected, undone a decision on, or withdrawn any earlier package for this application
+// (NS-293)? Each round has its own package id and so its own subject, which declinedBefore can't
+// see across. The earlier rounds are found through their stored packages (application_package,
+// written in the same transaction as each request); the round being filed has none yet.
+async function applicationDeclinedBefore(
+  tx: Tx,
+  candidateId: CandidateId,
+  applicationId: string,
+): Promise<boolean> {
+  const result = (await tx.execute(sql`
+    select 1 as yes
+    from application_package p
+    where p.candidate_id = ${candidateId} and p.application_id = ${applicationId}
+      and (
+        exists (
+          select 1 from approval_decision d
+          where d.request_id = p.request_id and d.candidate_id = p.candidate_id
+            and (d.decision = 'rejected'
+              or exists (select 1 from approval_undo u where u.decision_id = d.id)))
+        or exists (
+          select 1 from approval_withdrawal w
+          where w.request_id = p.request_id and w.candidate_id = p.candidate_id
+            and w.withdrawn_by = 'user'))
+    limit 1
+  `)) as unknown as { rows: unknown[] };
+  return result.rows.length > 0;
+}
+
 async function insertDecision(
   tx: Tx,
   span: Span,
@@ -379,11 +407,16 @@ export async function requestApproval(
 // requestPackageApproval's way in (NS-213, NS-249): the facts it derived from storage. Exported
 // from this module for package-approval.ts only, never from the package's index, so no code
 // outside packages/db can hand the Gate facts.
+//
+// `applicationId` is the package's own application (NS-293): once Paul has rejected, undone or
+// withdrawn any earlier package for it, a new round (a new package id, so a new subject) still
+// always waits for him, so "Prepare it again" can never let a policy approve what he turned down.
 export function requestApprovalWithFacts(
   db: Db,
   input: Omit<RequestInputs, "facts"> & { kind: "application_package"; facts: PackageFacts },
+  applicationId: string,
 ): Promise<Result<RequestResult, RequestError>> {
-  return fileRequest(db, input, true);
+  return fileRequest(db, input, true, applicationId);
 }
 
 // `allowFacts` is true only for requestApprovalWithFacts. The check runs on the parsed copy, the
@@ -393,6 +426,7 @@ async function fileRequest(
   db: Db,
   input: Omit<RequestInputs, "facts"> & { facts: PackageFacts | null },
   allowFacts: boolean,
+  applicationId: string | null = null,
 ): Promise<Result<RequestResult, RequestError>> {
   return inSpan("approval.request", { "northstar.approval.kind": input.kind }, async (span) => {
     const parsed = RequestInput.safeParse(input);
@@ -409,7 +443,7 @@ async function fileRequest(
       return err({ kind: "InvalidRequest", fields: ["kind"] });
     }
     try {
-      return await requestOnce(db, span, input.candidateId, parsed.data);
+      return await requestOnce(db, span, input.candidateId, parsed.data, applicationId);
     } catch (error) {
       const code = pgCode(error);
       // A concurrent call committed first. With the same key (23505), or with the same key and
@@ -417,7 +451,7 @@ async function fileRequest(
       // its replay; running again checks the key first and returns the first request, or
       // reports SubjectAlreadyRequested as a value when it was a different request.
       if (code === UNIQUE_VIOLATION || code === EXCLUSION_VIOLATION) {
-        return requestOnce(db, span, input.candidateId, parsed.data);
+        return requestOnce(db, span, input.candidateId, parsed.data, applicationId);
       }
       throw error;
     }
@@ -429,6 +463,7 @@ async function requestOnce(
   span: Span,
   candidateId: CandidateId,
   req: z.infer<typeof RequestInput>,
+  applicationId: string | null,
 ): Promise<Result<RequestResult, RequestError>> {
   return db.transaction(async (tx) => {
     const [existing] = await tx
@@ -500,7 +535,12 @@ async function requestOnce(
     // Plain code decides whether Paul may be skipped; no set means everything waits.
     const set = await currentPolicySet(tx, candidateId, span);
     let outcome = evaluatePolicies(req.kind, req.facts, set?.rules ?? []);
-    if (outcome.auto && (await declinedBefore(tx, candidateId, req.subject))) {
+    if (
+      outcome.auto &&
+      ((await declinedBefore(tx, candidateId, req.subject)) ||
+        (applicationId !== null &&
+          (await applicationDeclinedBefore(tx, candidateId, applicationId))))
+    ) {
       outcome = { auto: false, why: "declined_before" };
     }
     if (!outcome.auto || !set) {
@@ -1156,16 +1196,23 @@ async function editOnce(
   // The same kind and subject, so the edit replaces exactly what the old request would have let
   // out. A reply has no facts; a package has the facts derived for it, in which every answer is
   // `new`, so no policy can approve it, and one that did would roll the edit back below.
-  const filed = await requestOnce(scoped, span, input.candidateId, {
-    kind: request.kind as ApprovalKind,
-    subject: request.subject,
-    contentSha256: input.newContentSha256,
-    facts: input.packageFacts ?? null,
-    // Paul's own edit: deliberately outside RequestInput's agent/system actors, which describe
-    // producers. Only this path files a request as `user`.
-    actor: "user",
-    idempotencyKey: `edit:${request.id}`,
-  });
+  const filed = await requestOnce(
+    scoped,
+    span,
+    input.candidateId,
+    {
+      kind: request.kind as ApprovalKind,
+      subject: request.subject,
+      contentSha256: input.newContentSha256,
+      facts: input.packageFacts ?? null,
+      // Paul's own edit: deliberately outside RequestInput's agent/system actors, which describe
+      // producers. Only this path files a request as `user`.
+      actor: "user",
+      idempotencyKey: `edit:${request.id}`,
+    },
+    // Same subject, which Paul just withdrew, so declinedBefore already keeps it waiting.
+    null,
+  );
   if (!filed.ok || filed.value.decision !== null) throw new EditRollback({ kind: "NotPending" });
   // edited_at is overwritten by the trigger from the database clock.
   await tx.insert(approvalEdit).values({
