@@ -114,6 +114,15 @@ describe("the design tokens", () => {
   });
 });
 
+describe("the nav focus ring", () => {
+  it("takes the tabs' text color, at least 3:1 on the nav pill in both themes", () => {
+    expect(CSS).toMatch(/\.pill-nav :focus-visible\s*\{\s*outline-color: var\(--bg\);/);
+    for (const theme of [LIGHT, DARK]) {
+      expect(contrast(token(theme, "--bg"), token(theme, "--ink"))).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
 describe("the page styles", () => {
   it("show a focus ring for keyboard users", () => {
     expect(CSS).toMatch(/:focus-visible\s*\{[^}]*outline:\s*3px solid var\(--iris\)/);

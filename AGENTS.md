@@ -1465,7 +1465,9 @@ Exists now:
   owner controls. Since NS-186 a capture that saves a job runs a Fit Score pass (`scorePending`) before
   it answers; a scoring failure never fails the capture. Fresh-job alerts for it come on the next
   `jobs score` or poll pass.
-- `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables) with
+- `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
+  NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
+  holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`) with
   Today, since NS-153 `/health`, since NS-139 the Queue (`/approvals`), and since NS-168 the
   Pipeline (`/pipeline`: a board by status in UX-020's words, and `/pipeline/<id>`, an
   application's timeline from `listApplications` and `readApplicationTimeline` in `packages/db`,

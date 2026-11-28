@@ -1,8 +1,8 @@
 /* B · Momentum tokens (docs/design/tokens.md, ADR-0009). Colors only from this list; light and
    night themes follow the system setting. packages/ui takes these over when it lands. */
 /* Tokens: every color, radius, shadow, space, type size and motion value lives here; rules below
-   only use var(--…). Colors are tokens.md's except the two text colors darkened for AA on
-   --surface-2 (NS-292, UX-019): --coral-text and --success-text. */
+   only use var(--…). Colors are tokens.md's (NS-292 darkened --coral-text and added
+   --success-text for AA on --surface-2, UX-019). */
 :root {
   --bg: #fff8f0;
   --surface: #ffffff;
@@ -96,8 +96,10 @@ a {
   outline-offset: 2px;
   border-radius: var(--radius-tile);
 }
+/* On the nav pill the ring takes the tabs' own text color, which contrasts with the pill in
+   both themes (lime would vanish on the light night-mode pill). */
 .pill-nav :focus-visible {
-  outline-color: var(--lime);
+  outline-color: var(--bg);
 }
 
 h1,

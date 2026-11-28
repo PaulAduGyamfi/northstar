@@ -20,6 +20,7 @@ Source of truth for the UI. Implemented as CSS variables plus a Tailwind theme i
 | `--success-text` | `#357A00` | `#8FD14F` | Success used as text (AA-safe on `--surface-2`, NS-292) |
 | `--closed` | `#8C86A0` | `#7D7690` | Closed or rejected. Neutral, **never red** |
 | `--handoff` | `#7B4FE0` | `#B18CFF` | "Needs your hands" |
+| `--on-accent` | `#1B1530` | `#1B1530` | Text on a lime or coral fill (active tab, primary button) |
 
 Application states use one color + icon + label everywhere (UX-020): found (ink) · queued (iris) · awaiting you (coral) · submitting (sky, animated) · submitted (iris solid) · replied (sky) · screen/interview (success) · offer (success + lime) · closed (closed gray) · needs hands (handoff).
 
