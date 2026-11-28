@@ -329,6 +329,8 @@ export {
   type SetIndependentWorkResult,
   setIndependentWork,
 } from "./independent-work-write.js";
+// What an interview brief is about: the application's job and company (NS-283 slice 3a).
+export { readBriefTarget } from "./interview-brief-read.js";
 // Proposed interview prep (NS-241).
 export {
   type PrepBlockKind,

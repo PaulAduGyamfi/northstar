@@ -21,6 +21,7 @@ import {
   readAlertSettings,
   readApplicationHistories,
   readApplicationTimeline,
+  readBriefTarget,
   readCareerDnaHistory,
   readCheckIns,
   readConsentPolicy,
@@ -42,6 +43,8 @@ import {
   readScorableJobs,
   readScoreKeys,
   readScoringProfile,
+  readSnapshotJobs,
+  readStories,
   readSystemHealth,
   readWeekPlan,
   readWeekReview,
@@ -96,6 +99,7 @@ import { growthEndpoints } from "./growth.js";
 import { markHandoffSubmitted } from "./handoff-ports.js";
 import { handoffEndpoints } from "./handoffs.js";
 import { inboxEndpoints } from "./inbox.js";
+import { interviewBriefEndpoints } from "./interview-brief.js";
 import { interviewEndpoints } from "./interviews.js";
 import { jobsEndpoints } from "./jobs.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
@@ -289,6 +293,14 @@ try {
     names: async (aggregates) => readFeedNames(db, await candidateId(), aggregates),
     decide: async (input) => decideInterview(db, { candidateId: await candidateId(), ...input }),
   });
+  // The interview brief (NS-283 slice 3a): read-only, built and checked from stored rows.
+  const interviewBrief = interviewBriefEndpoints({
+    interviews: async () => listInterviews(db, await candidateId()),
+    target: async (applicationId) => readBriefTarget(db, await candidateId(), applicationId),
+    jobs: async (companyId) => readSnapshotJobs(db, await candidateId(), companyId),
+    profile: async () => readScoringProfile(db, await candidateId()),
+    stories: async () => readStories(db, await candidateId()),
+  });
   // The Grow tab (NS-214): check-ins, the dashboard and the weekly review, on packages/db's
   // growth write path.
   const growth = growthEndpoints({
@@ -388,6 +400,7 @@ try {
       ...jobsPage,
       ...deadLetters,
       ...interviews,
+      ...interviewBrief,
       ...push,
       ...spend,
       ...passkeys,
