@@ -52,12 +52,15 @@ function stripComments(source: string): string {
 
 // Code shapes a string literal can have that a person never reads: a comparison or switch case
 // (`kind === "worker"`), a schema enum or literal, an object key, a path, URL, class list or code
-// with separators ("application_package", "source:greenhouse", "agent:mail-classify").
+// with separators ("application_package", "source:greenhouse", "agent:mail-classify"), or a
+// whole command shown so it can be copied ("pnpm start", NS-297's setup steps). A sentence that
+// mentions a command is still text.
 const CODE_LINE = /z\.(enum|literal)\(/;
 const CODE_BEFORE =
   /(===|!==|\bcase|\bkind:|\[|data-[\w-]+=|className=|\bhref=|\bkey=|\bname=|\bhtmlFor=|\bid=|\btype=|\brole=|aria-[\w-]+=|\bmethod:|"content-type":)\s*$/;
 const CODE_AFTER = /^\s*(===|!==|\]|:\s)/;
-const CODE_SHAPE = /^(\/|https?:|mailto:|#)|^[\w.:*/-]*[_:./*][\w.:*/-]*$|^[a-z][\w-]*-[\w-]+$/;
+const CODE_SHAPE =
+  /^(\/|https?:|mailto:|#|pnpm\s)|^[\w.:*/-]*[_:./*][\w.:*/-]*$|^[a-z][\w-]*-[\w-]+$/;
 
 // The text a person could see: every string literal that isn't a code shape, every template's
 // text, and JSX text between tags, split around {expressions}.
@@ -67,7 +70,15 @@ export function visibleText(source: string): string[] {
     .filter((line) => !/^\s*(import|export \* from|\} from)\b/.test(line))
     .join("\n");
   const found: string[] = [];
-  const lines = code.split("\n");
+  // Templates first, then blanked out (newlines kept), so a quote inside one (`company's`) can't
+  // start a string in the line scan below.
+  const blanked = code.replace(/`([^`]*)`/g, (whole, body: string) => {
+    for (const part of body.split(/\$\{[^}]*\}/)) {
+      if (/[A-Za-z]/.test(part) && !CODE_SHAPE.test(part.trim())) found.push(part);
+    }
+    return whole.replace(/[^\n]/g, " ");
+  });
+  const lines = blanked.split("\n");
   lines.forEach((line) => {
     for (const m of line.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/g)) {
       const text = m[1] ?? m[2] ?? "";
@@ -78,13 +89,13 @@ export function visibleText(source: string): string[] {
       found.push(text);
     }
   });
-  for (const m of code.matchAll(/`([^`]*)`/g)) {
-    for (const part of (m[1] ?? "").split(/\$\{[^}]*\}/)) {
-      if (/[A-Za-z]/.test(part) && !CODE_SHAPE.test(part.trim())) found.push(part);
-    }
-  }
   // JSX text sits between a tag's ">" and the next "<"; an arrow's "=>" and code are not text.
+  // A ">" inside a double-quoted string ("<your resume file>") ends no tag: an odd number of
+  // double quotes before it on its line.
   for (const m of code.matchAll(/(?<![=-])>([^<>]*)</g)) {
+    const at = m.index ?? 0;
+    const lineStart = code.lastIndexOf("\n", at) + 1;
+    if ((code.slice(lineStart, at).match(/"/g) ?? []).length % 2 === 1) continue;
     for (const part of (m[1] ?? "").split(/\{[^{}]*\}/)) {
       if (/[A-Za-z]/.test(part) && !/;|=>|\bconst\b|\breturn\b|[{}()]\s*$|^\s*[{}()]/.test(part)) {
         found.push(part);
@@ -115,6 +126,17 @@ describe("plain words", () => {
     expect(
       visibleText('const r = "retry: the worker failed";').some((t) => BANNED_RE.test(t)),
     ).toBe(true);
+    // An apostrophe inside a template is text, not the start of a string; a whole command to copy
+    // is code, but a sentence naming one is text.
+    expect(visibleText("const t = `the company's jobs page`;")).toEqual([
+      "the company's jobs page",
+    ]);
+    expect(visibleText('const c = "pnpm start";')).toEqual([]);
+    expect(visibleText(`const c = ['go "<a file>"', 'go "<b>"'];`)).toEqual([]);
+    expect(visibleText("<p>Don't stop the worker</p>").some((t) => BANNED_RE.test(t))).toBe(true);
+    expect(visibleText('const l = "start it with pnpm start";')).toEqual([
+      "start it with pnpm start",
+    ]);
   });
 
   it("keeps every page and its words free of engineering terms", () => {
