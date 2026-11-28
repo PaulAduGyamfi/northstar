@@ -6,8 +6,10 @@ import {
   boardColumns,
   cardTitle,
   changedAgo,
+  detailAction,
   filterQuery,
   parseFilters,
+  pipelineAction,
   prepareAgainWords,
   STATUS_WORDS,
   sourceWords,
@@ -200,5 +202,38 @@ describe("sourceWords (NS-292 slice 5)", () => {
       sourceWords("smartrecruiters"),
       sourceWords("other"),
     ]).toEqual(["Greenhouse", "SmartRecruiters", "somewhere else"]);
+  });
+});
+
+describe("pipelineAction and detailAction (NS-301)", () => {
+  const app = (status: ApplicationView["status"]): ApplicationView => ({
+    applicationId: "a",
+    status,
+    jobTitle: "Engineer",
+    company: "Acme",
+    ats: null,
+    fitScore: null,
+    fitBand: null,
+    createdAt: "2026-11-01T00:00:00Z",
+    updatedAt: "2026-11-01T00:00:00Z",
+  });
+  it("sends Paul to what waits for his OK first, else to find jobs", () => {
+    expect([
+      pipelineAction([]),
+      pipelineAction([app("in_process")]),
+      pipelineAction([app("awaiting_approval")]),
+      pipelineAction([app("awaiting_approval"), app("awaiting_approval"), app("rejected")]),
+    ]).toEqual([
+      { href: "/jobs", label: "Find jobs to apply to" },
+      { href: "/jobs", label: "Find jobs to apply to" },
+      { href: "/approvals", label: "Review 1 waiting for your OK" },
+      { href: "/approvals", label: "Review 2 waiting for your OK" },
+    ]);
+  });
+  it("gives an application's page an action only while it waits for Paul", () => {
+    expect([detailAction("awaiting_approval"), detailAction("in_process")]).toEqual([
+      { href: "/approvals", label: "Review it in To approve" },
+      null,
+    ]);
   });
 });

@@ -376,6 +376,27 @@ td {
   cursor: pointer;
 }
 
+/* A page's main action as a link (NS-301): it looks like the main button, not a text link. */
+a.primary {
+  display: inline-block;
+  text-decoration: none;
+}
+
+/* A section folded away until asked for (NS-301), such as the Pipeline's filters. */
+.fold {
+  margin: var(--space-3) 0;
+}
+.fold > summary {
+  display: inline-block;
+  cursor: pointer;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+.fold[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
 .field {
   display: block;
   width: 100%;

@@ -117,6 +117,33 @@ export function changedAgo(updatedAt: string, nowMs: number): string {
   return waited === "just now" ? "changed just now" : `changed ${waited} ago`;
 }
 
+// The page's one main action (NS-301): what someone is most likely to do next. Anything waiting
+// for Paul's OK comes first; otherwise, finding jobs to apply to.
+export type PageAction = { href: string; label: string };
+export function pipelineAction(apps: ApplicationView[]): PageAction {
+  const waiting = apps.filter((a) => a.status === "awaiting_approval").length;
+  if (waiting === 0) return { href: "/jobs", label: "Find jobs to apply to" };
+  return {
+    href: "/approvals",
+    label: waiting === 1 ? "Review 1 waiting for your OK" : `Review ${waiting} waiting for your OK`,
+  };
+}
+
+// An application's page has a main action only while it waits for Paul (NS-301).
+export function detailAction(status: ApplicationStatus): PageAction | null {
+  return status === "awaiting_approval"
+    ? { href: "/approvals", label: "Review it in To approve" }
+    : null;
+}
+
+// What an empty pipeline says (NS-301): what will appear here, and how to start.
+export const PIPELINE_EMPTY =
+  "Every application Northstar prepares for you shows up here, from the first draft to an offer. To start one, pick a job you like.";
+
+// When something happened, short and in the reader's own language and time zone.
+export const whenText = (iso: string): string =>
+  new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 // The pipeline's filters and view (NS-207, DSH-001), kept in the URL so a view can be bookmarked.
 // The API applies them; the page only reads and writes the query string.
 export const FIT_BANDS = ["queue", "suggest", "skip"] as const;

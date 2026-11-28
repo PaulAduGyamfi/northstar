@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { keyWords, MetricsBody, medianText, rateText } from "./metrics";
+import {
+  keyWords,
+  MetricsBody,
+  type MetricsView,
+  medianText,
+  metricsEmpty,
+  rateText,
+} from "./metrics";
 
 // The metrics page's words (NS-208). Synthetic numbers only.
 
@@ -30,8 +37,22 @@ describe("medianText and keyWords", () => {
       "1 day (from 1)",
       "no data yet",
       "Applied within a day of posting",
-      "greenhouse",
+      "Greenhouse",
     ]);
+  });
+});
+
+describe("metricsEmpty (NS-301)", () => {
+  const funnel = (found: number): MetricsView["funnel"] => [
+    { stage: "discovered", count: found, fromPrevious: null },
+  ];
+  const view = (found: number): MetricsView => ({
+    funnel: funnel(found),
+    timeInStage: { toApply: { days: null, n: 0 }, toResponse: { days: null, n: 0 } },
+    responseBy: { source: [], band: [], timeToApply: [] },
+  });
+  it("is empty until Northstar has found a job, and not after", () => {
+    expect([metricsEmpty(view(0)), metricsEmpty(view(3))]).toEqual([true, false]);
   });
 });
 
