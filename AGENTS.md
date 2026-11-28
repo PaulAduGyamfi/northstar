@@ -27,7 +27,9 @@ Read before you build anything:
 Exists now:
 
 - `docs/`: vision, `requirements/`, `architecture/`, `adr/` (`NNNN-title.md`), `design/`
-  (research brief, tokens, mockups), `cost-model.md`, `roadmap.md`, `open-questions.md`.
+  (research brief, tokens, mockups), `cost-model.md`, `roadmap.md`, `open-questions.md`, and since
+  NS-295 `runbooks/beta.md` (Paul's routine: first-time setup, every day `pnpm start`, turning
+  the worker's settings on one at a time with `auto_apply` switched off first, and Stuck work).
 - `specs/TEMPLATE/`: spec, plan and tasks templates. `specs/<ticket>/spec.md` per ticket.
 - `.claude/`: the agent harness (settings, hooks, subagents, skills, path rules).
 - `.github/`: `workflows/checks.yml` (commit checks, hook tests, lint/typecheck/test/build and
@@ -1773,7 +1775,7 @@ with the ticket that needs it.
 
 ```
 packages/agents  ats-adapters  ui
-ops/  docs/runbooks/
+ops/
 ```
 
 ## Commands
