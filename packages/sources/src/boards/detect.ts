@@ -42,7 +42,9 @@ export function detectBoard(raw: string): BoardTarget | null {
   if (u.hostname.toLowerCase() === "news.ycombinator.com") return hnBoard(u);
   const workday = workdayBoard(u);
   if (workday !== undefined) return workday;
-  const host = HOSTS[u.hostname.toLowerCase()];
+  // Own keys only: a host named like an object property ("constructor") is no board.
+  const name = u.hostname.toLowerCase();
+  const host = Object.hasOwn(HOSTS, name) ? HOSTS[name] : undefined;
   if (!host) return null;
   const parts = u.pathname.split("/").filter(Boolean);
   // Exactly one path part: a longer path is a single posting (that's `jobs add`).
