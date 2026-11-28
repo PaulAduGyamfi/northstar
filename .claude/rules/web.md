@@ -9,7 +9,7 @@ paths:
 `apps/web` exists since NS-156 (a Next.js shell; Today, `/health` since NS-153, the Queue,
 `/approvals`, since NS-139, the Pipeline, `/pipeline`, since NS-168, and Settings → Accounts,
 `/settings/accounts`, since NS-198, and Settings → Search, `/settings/search`, since NS-199, both
-linked from Today because the nav's five tabs are fixed). `packages/ui` doesn't exist yet: if
+listed on `/settings`). `packages/ui` doesn't exist yet: if
 you are about to create it outside its ticket, stop and ask Paul. Until it lands, the color tokens
 are CSS variables in `apps/web/app/globals.css`.
 
@@ -26,6 +26,10 @@ are CSS variables in `apps/web/app/globals.css`.
   color appears, and new spacing, type and motion use its `--space-*`, `--text-*` and motion
   tokens. No inline `style={…}`: add a class.
   `src/shell.test.tsx` checks all of this, the AA text colors and the `:focus-visible` ring.
+- Navigation (NS-292 slice 2, UX-013): the five tabs stay fixed; every other page goes in `MORE`
+  (`src/pill-nav.tsx`) and passes its own path as `current`, so `sectionOf` marks exactly one tab
+  or "More" entry. A new page needs a nav entry or a section that owns its path:
+  `src/nav.test.tsx` fails otherwise. On a phone the health dot is hidden; Status is in "More".
 - Light and night themes both work. WCAG 2.2 AA contrast. Never put lime text on a light background.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).
@@ -114,7 +118,7 @@ are CSS variables in `apps/web/app/globals.css`.
   `whyLines` (codes in words, an unknown one left out): the checks, must-haves backed of total and
   the unmatched must-haves the API sends. Never show which atom backs a requirement or Paul's
   dealbreaker words on the page; `jobs why <id>` keeps those.
-- Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, linked from Today) shows each
+- Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not
   verified" (an invite isn't authenticated) with Confirm and Dismiss through

@@ -67,4 +67,4 @@ No new events or spans: presentation only.
 - The Jobs "Queue it" and Pipeline "Prepare again" buttons (#495).
 
 ## Open questions
-- Settings has two pages and no index. "More → Settings" links to Accounts until a Settings index exists (decided in slice 2).
+- Settings had two pages and no index. Decided in slice 2: a `/settings` index page lists both, and "More → Settings" opens it.
