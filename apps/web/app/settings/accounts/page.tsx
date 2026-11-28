@@ -9,7 +9,9 @@ import {
   PolicyBody,
 } from "../../../src/accounts";
 import { AppShell } from "../../../src/app-shell";
+import { CantReach } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
+import { accountName } from "../../../src/plain-words";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { ConsentPolicyForm } from "./consent-policy-form";
@@ -39,9 +41,7 @@ export default async function AccountsPage() {
       <AppShell current="/settings/accounts" health={dotStatus(health)}>
         <div className="card">
           <h1>Accounts</h1>
-          <p className="muted">
-            The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start.
-          </p>
+          <CantReach />
         </div>
       </AppShell>
     );
@@ -62,9 +62,7 @@ export default async function AccountsPage() {
           <ul className="switch-list">
             {rows.map((r) => (
               <li key={r.key}>
-                <span>
-                  {r.key} <span className="muted">({r.ats})</span>
-                </span>
+                <span>{accountName(r.key)}</span>
                 <span className="status-label">{r.status}</span>
                 <span className="muted">
                   added {r.created}, last changed {r.changed}
@@ -95,7 +93,7 @@ export default async function AccountsPage() {
             {notices.map((n) => (
               <li key={n.recordId}>
                 <span>
-                  {n.kind} on {n.tenant}
+                  {n.kind} for {accountName(n.tenant)}
                 </span>
                 <span className="muted">accepted {n.accepted}</span>
                 {n.link ? (

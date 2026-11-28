@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
+import { CantReach } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { JobPreferencesBody } from "../../../src/job-settings";
 import { SESSION_COOKIE } from "../../../src/session";
@@ -27,7 +28,7 @@ export default async function JobSettingsPage() {
         <h1>What jobs you want</h1>
         {prefs.kind === "unreachable" ? (
           // The API is down: say so and show nothing else (web.md).
-          <p className="muted">Northstar isn't answering right now. Try again in a moment.</p>
+          <CantReach />
         ) : prefs.kind !== "ok" ? (
           <p className="muted">Your choices can't be read right now.</p>
         ) : (

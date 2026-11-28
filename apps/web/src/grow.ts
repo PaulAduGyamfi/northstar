@@ -119,7 +119,7 @@ export const GROW_MESSAGES: Record<string, string> = {
   unknown_track: "That track isn't in your current tracks file. Reload the page.",
   invalid_input: "Minutes must be 1 to 600, and the percent 0 to 100.",
   no_plan:
-    "Last week had no stored plan, so there's nothing to review. Run profile growth plan each week.",
+    "Last week had no stored plan, so there's nothing to review. The setup guide shows how to plan each week, so there's one to review.",
   unavailable: "Northstar couldn't save that right now. Try again.",
   unauthenticated: "You've been signed out. Sign in again.",
 };

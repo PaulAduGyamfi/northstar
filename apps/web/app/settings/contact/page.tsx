@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
+import { CantReach } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { ContactBody } from "../../../src/contact-settings";
 import { SESSION_COOKIE } from "../../../src/session";
@@ -27,7 +28,7 @@ export default async function ContactSettingsPage() {
         <h1>Your contact details</h1>
         {contact.kind === "unreachable" ? (
           // The API is down: say so and show nothing else (web.md).
-          <p className="muted">Northstar isn't answering right now. Try again in a moment.</p>
+          <CantReach />
         ) : contact.kind !== "ok" ? (
           <p className="muted">Your contact details can't be read right now.</p>
         ) : (

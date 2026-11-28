@@ -128,9 +128,7 @@ export function JobForm({ values }: { values: JobPreferences }) {
         value={form.currency}
         onChange={setText("currency")}
       />
-      <label htmlFor="jobs-dealbreakers">
-        Deal-breakers: words that rule a job out (one per line)
-      </label>
+      <label htmlFor="jobs-dealbreakers">Words that rule a job out (one per line)</label>
       <textarea
         id="jobs-dealbreakers"
         className="field"

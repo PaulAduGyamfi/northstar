@@ -45,7 +45,7 @@ describe("handoffCards", () => {
     expect(handoffCards([item(), second])).toEqual([
       {
         handoffId: "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01",
-        title: "Greenhouse form: a CAPTCHA",
+        title: "Greenhouse form: a check that you're a person",
         href: "https://boards.greenhouse.io/example/jobs/123",
       },
       {
@@ -110,8 +110,8 @@ describe("grantMessage", () => {
       grantMessage(500, null),
     ]).toEqual([
       "You've been signed out. Sign in again.",
-      "That handoff is already closed.",
-      "The package changed after you approved it, so it can't be pre-filled.",
+      "That item is already done.",
+      "The application changed after you approved it, so it can't be filled in.",
       "Couldn't get a pre-fill code. Try again.",
     ]);
   });

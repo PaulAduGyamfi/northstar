@@ -84,7 +84,7 @@ const FIX: Record<string, string> = {
   seniority: "Level: at most 50, each up to 100 characters.",
   locations: "Places: at most 50, each up to 100 characters.",
   remote: "Ways of working: choose from the three boxes.",
-  dealbreakers: "Deal-breakers: at most 50, each up to 100 characters.",
+  dealbreakers: "Words that rule a job out: at most 50, each up to 100 characters.",
   currency: "Currency: three letters, like USD or EUR.",
   compFloor: "Lowest pay: a whole number per year, like 90000, or leave it empty.",
   compTarget:

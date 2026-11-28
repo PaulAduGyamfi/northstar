@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { focusLine, focusRequestId, QueueBody } from "../../src/approvals";
+import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
@@ -31,16 +32,16 @@ export default async function ApprovalsPage({
   return (
     <AppShell current="/approvals" health={dotStatus(health)}>
       <div className="card">
-        <h1>Queue</h1>
+        <h1>Waiting for your OK</h1>
         {queue.kind !== "ok" ? (
           <p className="muted">
             {queue.kind === "unreachable"
-              ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
-              : "The queue can't be read right now. Nothing has been decided."}
+              ? CANT_REACH
+              : "This list can't be read right now. Nothing has been decided."}
           </p>
         ) : queue.body.items.length === 0 ? (
           <p className="muted" role="status">
-            {focus ?? "Queue clear. Nothing is waiting for you."}
+            {focus ?? "All done. Nothing is waiting for you."}
           </p>
         ) : (
           <>

@@ -23,7 +23,7 @@ describe("answerLines", () => {
       "Question: Why do you want to work at the company?",
       "Answer: I led a billing migration and want to do that work here.",
       "Written for this company only.",
-      "It cites 1 story and 2 atoms of yours.",
+      "It uses 1 story and 2 resume lines of yours.",
     ]);
   });
 
@@ -41,7 +41,7 @@ describe("answerLines", () => {
       "Answer: I led a billing migration and want to do that work here.",
       "Longer version: A longer telling.",
       "Reused for other companies once you approve it.",
-      "It cites 2 stories and 1 atom of yours.",
+      "It uses 2 stories and 1 resume line of yours.",
     ]);
   });
 
@@ -50,7 +50,7 @@ describe("answerLines", () => {
       "Question: a question Northstar no longer knows",
       "Answer: I led a billing migration and want to do that work here.",
       "Written for this company only.",
-      "It cites none of your stories or atoms.",
+      "It uses none of your stories or resume lines.",
     ]);
   });
 });

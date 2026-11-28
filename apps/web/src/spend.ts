@@ -21,7 +21,7 @@ export type Spend = z.infer<typeof SpendBody>;
 
 const WORK = {
   low: "sorting job mail",
-  normal: "drafting and other model work",
+  normal: "drafting and other AI help",
   fresh: "reading new postings, matching jobs and verification emails",
 } as const;
 
@@ -54,6 +54,8 @@ export function spendView(s: Spend): { usage: string[]; paused: string[]; summar
     ],
     paused,
     summary:
-      paused.length === 0 ? "Nothing is paused." : "Some model work is paused by the spend cap.",
+      paused.length === 0
+        ? "Nothing is paused."
+        : "Some AI help is paused because it reached your spending limit.",
   };
 }

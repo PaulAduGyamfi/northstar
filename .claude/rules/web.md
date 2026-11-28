@@ -10,15 +10,18 @@ paths:
 `/approvals`, since NS-139, the Pipeline, `/pipeline`, since NS-168, and Settings → Accounts,
 `/settings/accounts`, since NS-198, Settings → Search, `/settings/search`, since NS-199, and "Your
 contact details", `/settings/contact`, and "What jobs you want", `/settings/jobs`, since NS-298,
-listed on the Settings index, `/settings` (`SETTINGS_LINKS`), all linked from Today because the
-nav's five tabs are fixed). A setup page saves only through its API session endpoint, which uses
-the CLI's own write path and checks, and says what to fix for each refused field, never a code.
-`packages/ui` doesn't exist yet: if you are about to create it outside its ticket, stop and ask
-Paul. Until it lands, the color tokens are CSS variables in `apps/web/app/globals.css`.
+all listed on `/settings`). A setup page saves
+only through its API session endpoint, which uses the CLI's own write path and checks, and says
+what to fix for each refused field, never a code. `packages/ui` doesn't exist yet: if you are
+about to create it outside its ticket, stop and ask Paul. Until it lands, the color tokens
+are CSS variables in `apps/web/app/globals.css`.
 
 - Every page that shows Paul's data checks the session with `readSession` (`src/session.ts`, the
   API's `GET /me`) or `readApi` (`src/system.ts`), and renders nothing else when the API is
   unreachable (ADR-0018).
+  That one line is `CantReach` / `CANT_REACH` (`src/cant-reach.tsx`, NS-292 slice 3), never a
+  page's own words or a command. `app/loading.tsx`, `app/error.tsx` (never shows the error's text)
+  and `app/not-found.tsx` cover every route; `src/states.test.tsx` checks them.
 - A status is always shown in words as well as color (`.status-label`), never color alone.
 - Fonts are never downloaded at build time: the build runs offline in CI.
 
@@ -29,6 +32,16 @@ Paul. Until it lands, the color tokens are CSS variables in `apps/web/app/global
   color appears, and new spacing, type and motion use its `--space-*`, `--text-*` and motion
   tokens. No inline `style={…}`: add a class.
   `src/shell.test.tsx` checks all of this, the AA text colors and the `:focus-visible` ring.
+- Navigation (NS-292 slice 2, UX-013): the five tabs stay fixed; every other page goes in `MORE`
+  (`src/pill-nav.tsx`) and passes its own path as `current`, so `sectionOf` marks exactly one tab
+  or "More" entry. A new page needs a nav entry or a section that owns its path:
+  `src/nav.test.tsx` fails otherwise. On a phone the health dot is hidden; Status is in "More".
+- Plain words (NS-292 slice 4, #493): every visible string makes sense to someone who has never
+  seen a terminal. No engineering word (package, gate, kill switch, breaker, dead letter, worker,
+  atom, tenant, ATS, API, pnpm and the rest of `BANNED` in `src/plain-words.test.ts`, which fails
+  on any in visible text), no command, id or code on screen: a server's own reason goes behind
+  "Show details". Northstar's codes are named through `partName` (`src/plain-words.ts`), and a
+  browser call with no answer says `REACH_FAILED`.
 - Light and night themes both work. WCAG 2.2 AA contrast. Never put lime text on a light background.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).
@@ -117,7 +130,7 @@ Paul. Until it lands, the color tokens are CSS variables in `apps/web/app/global
   `whyLines` (codes in words, an unknown one left out): the checks, must-haves backed of total and
   the unmatched must-haves the API sends. Never show which atom backs a requirement or Paul's
   dealbreaker words on the page; `jobs why <id>` keeps those.
-- Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, linked from Today) shows each
+- Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not
   verified" (an invite isn't authenticated) with Confirm and Dismiss through

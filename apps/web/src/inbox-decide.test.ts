@@ -11,7 +11,7 @@ describe("decidedMessage", () => {
       decidedMessage("link", 0),
     ]).toEqual([
       "Linked 2 emails to the application. It stays as it is: linking never changes a status.",
-      "Dismissed 1 email. They leave the queue.",
+      "Dismissed 1 email. They leave this list.",
       "Already decided: nothing in that thread was waiting.",
     ]);
   });

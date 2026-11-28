@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
+import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
   applicationTitle,
@@ -43,9 +44,7 @@ export default async function InboxPage() {
         <h1>Inbox</h1>
         {inbox.kind !== "ok" ? (
           <p className="muted">
-            {inbox.kind === "unreachable"
-              ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
-              : "The inbox can't be read right now."}
+            {inbox.kind === "unreachable" ? CANT_REACH : "The inbox can't be read right now."}
           </p>
         ) : inbox.body.applications.length === 0 && inbox.body.queued.length === 0 ? (
           <p className="muted">No job mail linked yet.</p>

@@ -1,6 +1,6 @@
 # NS-298: Set Northstar up in the app, not the terminal
 
-Status: in progress (slice 1 in review; slice 2)
+Status: in progress (slice 1 merged; slice 2)
 Requirements: APPLY-001 (contact details), MAT-001/MAT-003 (search preferences), SRC-012/SRC-013
 (watched boards), ANS-001 (factual answers), UX-020 (plain words), #493 (beta direction)
 Rules that apply: ADR-0002 (every change is Paul's, behind his session), ADR-0018 (session sign-in),
@@ -49,8 +49,7 @@ its own feed line. A refused value says in words what to fix, never a code.
       are (tests).
 - [x] `/settings/jobs` in plain words: lists one per line, the ways of working as boxes, pay with
       the separators people type dropped, and what to fix for each refused field (tests).
-- [x] A Settings index (`/settings`) lists every setup page with a plain line, including "Your
-      resume" (`/settings/resume`, #510); Today links to it (tests).
+- [x] Listed on Settings (NS-292's `/settings`). "Your resume" is added there by #510.
 
 ## Failure modes
 - API down: the page says Northstar isn't answering and shows no form.

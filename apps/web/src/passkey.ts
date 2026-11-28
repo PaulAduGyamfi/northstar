@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "./client-fetch";
+import { REACH_FAILED } from "./plain-words";
 
 // The browser side of passkeys (NS-178 slice 2, ADR-0022): turn the API's JSON options into what
 // navigator.credentials wants, and the authenticator's answer back into JSON. Written by hand
@@ -153,7 +154,7 @@ function errorMessage(error: unknown, ceremony: "sign-in" | "add"): string {
     if (error.name === "SecurityError") return WRONG_ADDRESS;
     return "Something went wrong with the passkey. Try again.";
   }
-  return "Couldn't reach Northstar. Is the API running?";
+  return REACH_FAILED;
 }
 
 export async function signInWithPasskey(

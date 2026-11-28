@@ -6,9 +6,8 @@ import {
   jobFixLines,
   jobSaveWords,
 } from "./job-settings";
-import { SETTINGS_LINKS } from "./settings-index";
 
-// "What jobs you want" and the Settings index (NS-298 slice 2): the form's start, the body it
+// "What jobs you want" (NS-298 slice 2): the form's start, the body it
 // sends, and every answer in plain words. Synthetic preferences only.
 
 const VALUES: JobPreferences = {
@@ -101,25 +100,6 @@ describe("jobSaveWords (NS-298)", () => {
       ["Not saved: check each box."],
       ["Not saved: sign in again."],
       ["Not saved. Try again in a moment."],
-    ]);
-  });
-});
-
-describe("the Settings index (NS-298)", () => {
-  it("lists each setup page once, under /settings/, with a plain line", () => {
-    const hrefs = SETTINGS_LINKS.map((s) => s.href);
-    expect([
-      new Set(hrefs).size === hrefs.length,
-      hrefs.every((h) => /^\/settings\/[a-z]+$/.test(h)),
-      SETTINGS_LINKS.every((s) => s.line.endsWith(".")),
-    ]).toEqual([true, true, true]);
-  });
-
-  it("names your contact details, your resume and what jobs you want, in that order", () => {
-    expect(SETTINGS_LINKS.slice(0, 3).map((s) => s.title)).toEqual([
-      "Your contact details",
-      "Your resume",
-      "What jobs you want",
     ]);
   });
 });

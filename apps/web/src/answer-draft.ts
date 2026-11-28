@@ -39,8 +39,8 @@ export function answerLines(answer: AnswerBody): string[] {
   const { storyCount: s, atomCount: a } = answer;
   lines.push(
     s + a === 0
-      ? "It cites none of your stories or atoms."
-      : `It cites ${count(s, "story", "stories")} and ${count(a, "atom", "atoms")} of yours.`,
+      ? "It uses none of your stories or resume lines."
+      : `It uses ${count(s, "story", "stories")} and ${count(a, "resume line", "resume lines")} of yours.`,
   );
   return lines;
 }

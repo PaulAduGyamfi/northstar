@@ -93,8 +93,8 @@ Then:
    pnpm --filter @northstar/sources jobs watch add <a company's job board link> --tier 2
    ```
 
-   In the app, on Today, choose **Settings**. Add your name, email and phone under **Your contact
-   details**, and the jobs you're looking for under **What jobs you want**.
+   In the app, open **More**, then **Settings**, and add your name, email and phone under **Your
+   contact details**, and the jobs you want under **What jobs you want**.
 
    A job board link is a company's careers page on Greenhouse, Lever, Ashby, SmartRecruiters,
    Workable or Workday (for example `https://boards.greenhouse.io/<company>`). `pnpm beta:check`

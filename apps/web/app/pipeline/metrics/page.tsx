@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
+import { CANT_REACH } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { keyWords, MetricsBody, medianText, rateText, STAGE_WORDS } from "../../../src/metrics";
 import { SESSION_COOKIE } from "../../../src/session";
@@ -27,9 +28,7 @@ export default async function MetricsPage() {
         <div className="card">
           <h1>Pipeline metrics</h1>
           <p className="muted">
-            {metrics.kind === "unreachable"
-              ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
-              : "The metrics can't be read right now."}
+            {metrics.kind === "unreachable" ? CANT_REACH : "The metrics can't be read right now."}
           </p>
         </div>
       </AppShell>
@@ -38,7 +37,7 @@ export default async function MetricsPage() {
   const m = metrics.body;
   const breakdowns: [string, typeof m.responseBy.source][] = [
     ["By source", m.responseBy.source],
-    ["By fit band", m.responseBy.band],
+    ["By how well the job matched", m.responseBy.band],
     ["By time from posting to applying", m.responseBy.timeToApply],
   ];
   return (
