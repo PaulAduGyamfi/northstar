@@ -96,6 +96,10 @@ export function visibleText(source: string): string[] {
     const at = m.index ?? 0;
     const lineStart = code.lastIndexOf("\n", at) + 1;
     if ((code.slice(lineStart, at).match(/"/g) ?? []).length % 2 === 1) continue;
+    // A generic's ">" ends no tag either (NS-300): its "<" sits right after a name (Array<Row>,
+    // useState<Body>), where a JSX tag's "<" follows a space or punctuation.
+    const opener = code.lastIndexOf("<", at);
+    if (opener > 0 && code[opener + 1] !== "/" && /[\w$.]/.test(code[opener - 1] ?? "")) continue;
     for (const part of (m[1] ?? "").split(/\{[^{}]*\}/)) {
       if (/[A-Za-z]/.test(part) && !/;|=>|\bconst\b|\breturn\b|[{}()]\s*$|^\s*[{}()]/.test(part)) {
         found.push(part);
@@ -134,6 +138,16 @@ describe("plain words", () => {
     expect(visibleText('const c = "pnpm start";')).toEqual([]);
     expect(visibleText(`const c = ['go "<a file>"', 'go "<b>"'];`)).toEqual([]);
     expect(visibleText("<p>Don't stop the worker</p>").some((t) => BANNED_RE.test(t))).toBe(true);
+    // A generic's ">" (Array<Row>) ends no tag (NS-300): the code after it isn't text, but JSX
+    // after a generic still is.
+    expect(visibleText("type Rows = Array<Row>\nexport default worker\n<p>Hi</p>")).toEqual(["Hi"]);
+    expect(
+      visibleText("const r = useState<Row>(x)\n<p>The worker</p>").some((t) => BANNED_RE.test(t)),
+    ).toBe(true);
+    // A closing tag's "<" can follow a word ("Board</strong>"): the text after it is still read.
+    expect(
+      visibleText("<p><strong>Board</strong> the worker</p>").some((t) => BANNED_RE.test(t)),
+    ).toBe(true);
     expect(visibleText('const l = "start it with pnpm start";')).toEqual([
       "start it with pnpm start",
     ]);

@@ -1,6 +1,6 @@
 # NS-300: The plain-words test reads a TypeScript generic's ">" as the end of a tag
 
-Status: draft
+Status: done
 Requirements: UX-013 (plain words, #493); issue #516, parent #494
 Rules that apply: `.claude/rules/web.md` (Plain words), `.claude/rules/tests.md`
 
@@ -16,9 +16,9 @@ The JSX-text pass skips a `>` whose `<` sits directly after an identifier charac
 so tags are still read.
 
 ## Acceptance criteria
-- [ ] `type Rows = Array<Row>\nexport default worker\n<p>Hi</p>` reads as `["Hi"]` (fails today).
-- [ ] JSX right after a generic is still read: `const r = useState<Row>(x)\n<p>The worker</p>` flags "worker".
-- [ ] Every existing self-test still passes, and the tree-wide check finds nothing.
+- [x] `type Rows = Array<Row>\nexport default worker\n<p>Hi</p>` reads as `["Hi"]` (fails today).
+- [x] JSX right after a generic is still read: `const r = useState<Row>(x)\n<p>The worker</p>` flags "worker".
+- [x] Every existing self-test still passes, and the tree-wide check finds nothing.
 
 ## Failure modes
 None at run time: test-only code.
