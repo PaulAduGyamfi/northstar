@@ -84,4 +84,17 @@ describe("htmlToText", () => {
     htmlToText(html);
     expect(performance.now() - started).toBeLessThan(1_000);
   });
+
+  it("drops a comment whole, so a script commented out never reaches the text", () => {
+    expect(htmlToText("<!-- <script>evil()</script> --><p>A</p><!-- <p>old text</p> -->")).toBe(
+      "A",
+    );
+  });
+
+  it("reads a page of 200,000 unclosed comments in one pass", () => {
+    const html = `<p>Acme.</p>${"<!--".repeat(200_000)}`;
+    const started = performance.now();
+    htmlToText(html);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });

@@ -14,7 +14,7 @@ unclosed `<li` (`<li[^>]*>`). A 2 MB page could stall the run that read it for m
 ## Behavior
 - `htmlToText` strips tags in one forward pass (`stripTags`). Each search starts at or after the
   current position, and a search that found nothing is remembered.
-- Output on well-formed pages is unchanged:
+- Output on well-formed pages is unchanged, except comments (below):
   - script, style and noscript elements are dropped with their content (a space in their
     place);
   - `<br>` and closing `p`, `div`, `li`, `h1`–`h6`, `ul`, `ol`, `tr` and `section` tags are line
@@ -22,14 +22,18 @@ unclosed `<li` (`<li[^>]*>`). A 2 MB page could stall the run that read it for m
   - `<li…>` is `- `, and any other tag is a space;
   - an unclosed script, or a `<` with no `>` after it, stays text as before;
   - entities and whitespace are handled as before.
-- Only malformed pages where two tags overlap (`<a <br>`) may read differently, and still with no
-  tag in the text.
+- Where output differs from the old chain:
+  - A comment now goes whole, from `<!--` to its own `-->`, so a script commented out on a career
+    page never reaches the text, and neither does a commented-out paragraph.
+  - Malformed pages where two tags overlap (`<a <br>`) may read differently.
+  - So may a tag whose attribute value holds `<script` (`<a title="<script>">`).
+  - Neither of the last two puts a tag in the text.
 
 ## Acceptance criteria
 - [ ] A parity test: the new `htmlToText` equals the earlier regex chain (kept in the test) on
       well-formed pages.
-- [ ] 200,000 unclosed `<script>` tags, 500,000 lone `<` and 200,000 unclosed `<li` each read in
-      under a second. The old chain needs about 70 s for the first.
+- [ ] 200,000 unclosed `<script>` tags, 500,000 lone `<`, 200,000 unclosed `<li` and 200,000
+      unclosed `<!--` each read in under a second. The old chain needs about 70 s for the first.
 - [ ] The existing sources tests pass unchanged; no assertion loosened.
 
 ## Failure modes

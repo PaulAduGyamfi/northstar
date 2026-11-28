@@ -59,7 +59,8 @@ export function decodeEntities(s: string): string {
 // "- ", other tags as a space, entities decoded. The page is untrusted (a pasted link, a capture,
 // a feed item), so it is walked once, forward only (NS-289, #484): the earlier chain of regexes
 // rescanned the rest of the page for every unclosed `<script>` and every `<` with no `>` after
-// it, so a hostile 2 MB page could stall the run. Output on well-formed pages is unchanged.
+// it, so a hostile 2 MB page could stall the run. Output on well-formed pages is unchanged, except
+// that a comment now goes whole up to its "-->" (its text was never meant to be shown).
 export function htmlToText(html: string): string {
   return decodeEntities(stripTags(html))
     .replace(/[ \t\f\v]+/g, " ")
@@ -88,6 +89,8 @@ function stripTags(html: string): string {
     style: true,
     noscript: true,
   };
+  // Whether a comment's end ("-->") is still ahead (false once a search found none).
+  let commentEndAhead = true;
   let i = 0;
   while (i < html.length) {
     const lt = html.indexOf("<", i);
@@ -96,6 +99,17 @@ function stripTags(html: string): string {
       break;
     }
     out.push(html.slice(i, lt));
+    // A comment runs to its own "-->" and goes whole, so a script commented out on a page never
+    // reaches the text. With no "-->" ahead it is an ordinary tag, as before.
+    if (commentEndAhead && html.startsWith("<!--", lt)) {
+      const end = html.indexOf("-->", lt + 4);
+      if (end >= 0) {
+        out.push(" ");
+        i = end + 3;
+        continue;
+      }
+      commentEndAhead = false;
+    }
     // A dropped element: its content up to its closing tag goes, replaced by a space. With no
     // closing tag ahead it is an ordinary tag, as before.
     const dropped = DROPPED.find((name) => lower.startsWith(`<${name}`, lt));
