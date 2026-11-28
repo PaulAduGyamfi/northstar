@@ -59,7 +59,9 @@ const { preparePackage } = proxyActivities<PipelineActivities>({
 
 // NS-281 slice 3c-2: up to 3 answer-draft model calls (each up to 120 s, retried twice by the
 // client) and their filings. One attempt only: a retry overlapping a timed-out attempt would pay for
-// the same calls twice and file against a request already open.
+// the same calls twice and file against a request already open. A timed-out attempt isn't stopped
+// (no heartbeat), so it may still file a draft after the run recorded its letter; the draft's id is
+// fixed per application and question, so a later run counts it as drafted, never files it twice.
 const { draftAnswers } = proxyActivities<PipelineActivities>({
   taskQueue: PIPELINE_QUEUE,
   startToCloseTimeout: "20 minutes",

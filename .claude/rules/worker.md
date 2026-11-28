@@ -53,7 +53,7 @@ Since NS-281 slice 3c-2 the `preparePackage` activity banks Paul's approved answ
 builds a package, and while `WORKER_ANSWER_DRAFTS=on` (default off; never default it on) drafts
 answers for the questions a stopped package left, in its own `draftAnswers` activity (one attempt,
 20 minutes, behind `patched("ns-281-answer-drafts")`; a failure is the run's letter, never a failed
-run; `src/activities/answers.ts`, `answerDraftPorts` in `wiring.ts`): about
+run, though a timed-out attempt may still file its draft, which a later run counts as drafted; `src/activities/answers.ts`, `answerDraftPorts` in `wiring.ts`): about
 `MAX_ANSWER_DRAFT_CALLS_PER_DAY` a UTC day (concurrent runs may go a few over), through the
 gateway behind `agent:answer-draft`, the breaker and the spend cap, each draft filed with the Gate
 for Paul (never auto-approved). A question it gave up on is a `pipeline.answer_draft` letter, passed
