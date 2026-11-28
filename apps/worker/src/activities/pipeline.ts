@@ -5,7 +5,7 @@ import type {
   SaveJobFormResult,
 } from "@northstar/db";
 import { CandidateId, type Result } from "@northstar/domain";
-import type { PrepareResult } from "@northstar/pipeline";
+import type { BankReport, DraftableQuestion, PrepareResult } from "@northstar/pipeline";
 import type { GreenhouseFormRead, PollGuard } from "@northstar/sources";
 import { ApplicationFailure } from "@temporalio/common";
 import type { StartError } from "../client.js";
@@ -49,7 +49,23 @@ export type PipelinePorts = {
     jobId: string,
     questions: JobFormQuestion[],
   ) => Promise<SaveJobFormResult>;
-  prepare: (candidateId: CandidateId, applicationId: string) => Promise<PrepareResult>;
+  // preparePackage, told the questions an answer drafter may draft for (NS-281 slice 3c-2).
+  prepare: (
+    candidateId: CandidateId,
+    applicationId: string,
+    onDraftable?: (questions: DraftableQuestion[]) => void,
+  ) => Promise<PrepareResult>;
+  // Banks the answer drafts Paul approved (bankApprovedDrafts), before a package is built, so
+  // the package reuses them. Runs whether drafting is on or off.
+  bankAnswers: (candidateId: CandidateId) => Promise<BankReport>;
+  // Drafts and files answers for the questions a stopped package left (runAnswerDrafts), or does
+  // nothing while WORKER_ANSWER_DRAFTS is off. Labels stay in this process: nothing it returns
+  // goes into Temporal's history.
+  draftAnswers: (
+    candidateId: CandidateId,
+    applicationId: string,
+    questions: DraftableQuestion[],
+  ) => Promise<void>;
   start: (input: SubmissionInput) => Promise<Result<{ workflowId: string }, StartError>>;
   recordLetter: (letter: {
     candidateId: CandidateId;
@@ -143,11 +159,19 @@ export function createPipelineActivities(ports: PipelinePorts) {
           ? { kind: "stopped", reasonCode: "stored_package_missing" }
           : { kind: "filed", packageSha256: state.packageSha256 };
       }
-      const prepared = await ports.prepare(candidateId, applicationId);
+      // Answers Paul approved since the last run go into the bank first, so this package uses them.
+      await ports.bankAnswers(candidateId);
+      let draftable: DraftableQuestion[] = [];
+      const prepared = await ports.prepare(candidateId, applicationId, (questions) => {
+        draftable = questions;
+      });
       switch (prepared.kind) {
         case "filed":
           return { kind: "filed", packageSha256: prepared.packageSha256 };
         case "needs_human":
+          // The package's needs-you line is recorded first; drafts then wait in Paul's Queue, and
+          // a later run, once he approves them, builds the package with them.
+          if (draftable.length > 0) await ports.draftAnswers(candidateId, applicationId, draftable);
           return { kind: "needs_human" };
         case "refused":
           return { kind: "skipped", reason: prepared.reason };

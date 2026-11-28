@@ -235,8 +235,8 @@ Exists now:
   cites (never an id), the web app's "Show the answer" words it (`answerLines`,
   `src/answer-draft.ts`), and `POST /approvals/decide` never approves an `answer` request with no
   stored draft (`missing_answer`, via `missingAnswerDrafts`); a reject still clears one. Since
-  slice 3c-1 the producer exists as plain code in `packages/pipeline` (`answers.ts`), with no
-  caller yet (slice 3c-2, the worker): `draftableQuestions` (`assemble.ts`) picks the required
+  slice 3c-1 the producer exists as plain code in `packages/pipeline` (`answers.ts`), and since
+  slice 3c-2 the worker's job pipeline calls it (below): `draftableQuestions` (`assemble.ts`) picks the required
   free-text questions a package left at `no_bank_answer` whose narrative question code itself
   matched (never a model's pick, a choice field or a negated or disguised label), each asked as
   the canonical question's own wording with every slot read as "the company" (never the
@@ -248,7 +248,19 @@ Exists now:
   `MAX_DRAFTS_PER_RUN` (3) model calls a run, a draft with follow-up questions or one that needs
   Paul files nothing, and a held-back or failed call stops drafting without throwing.
   `bankApprovedDrafts` banks each approved draft through `bankApprovedAnswer`, going on past
-  refusals and failures.
+  refusals and failures. `draftMissingAnswers` also takes a caller's `maxCalls` budget and names
+  each question it gave up on (`gaveUp`: answer id and reason code only).
+  Since slice 3c-2 the worker's `preparePackage` activity (`apps/worker/src/activities/pipeline.ts`)
+  banks approved drafts before building a package, and when the package stops for Paul it hands
+  the draftable questions to `runAnswerDrafts` (`src/activities/answers.ts`), only while
+  `WORKER_ANSWER_DRAFTS=on` (`loadWorkerConfig`; default off, reads `ANTHROPIC_API_KEY` and the
+  `LLM_*_CAP_USD` caps only then). It drafts at most `MAX_ANSWER_DRAFT_CALLS_PER_DAY` (10) a UTC day
+  across all runs (`countRouteCallsToday` over `llm_spend`, `packages/db`), through the gateway
+  behind `agent:answer-draft`, the `anthropic` breaker and the spend cap (`answerDraftPorts`,
+  `wiring.ts`), with Paul's approved stories, his resume's imported atom quotes and his reviewed
+  voice as evidence. A question it gave up on is a `pipeline.answer_draft` dead letter (key
+  `pipeline.answer_draft:<answer id>:<n>`, subject the application), passed over until Paul
+  retries it. Labels stay in the process: nothing about a question enters Temporal's history.
 - The positioning thesis check (NS-127, DX-009): `checkThesis` in `packages/profile`
   (`thesis.ts`, plain code: one sentence, cites atoms, every number and capitalised name backed by
   the cited quotes, roles or skills, a plain "N years" by the roles' locked dates). Since NS-155
@@ -300,7 +312,7 @@ Exists now:
     (`checkText`), as the app does; the v2 recordings scored 6/8 under it (two quoted a title).
     Prompt v3 adds "never quote a story's title", recorded from the real model at 8/8.
 
-  It has no caller, CLI or storage yet.
+  Since NS-281 its caller is the worker's job pipeline (answer drafts, below), off by default.
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no

@@ -105,4 +105,33 @@ describe("loadWorkerConfig", () => {
       /^WORKER_JOB_PIPELINE: on or off$/,
     );
   });
+
+  it("keeps answer drafts off by default without reading the Claude key (NS-281)", () => {
+    expect(loadWorkerConfig({ ANTHROPIC_API_KEY: "change-me" }).answerDrafts).toEqual({
+      on: false,
+    });
+  });
+
+  it("turns answer drafts on with the Claude key and the spend caps", () => {
+    expect(
+      loadWorkerConfig({
+        WORKER_ANSWER_DRAFTS: "on",
+        ANTHROPIC_API_KEY: "test-key",
+        LLM_DAILY_CAP_USD: "5",
+      }).answerDrafts,
+    ).toEqual({
+      on: true,
+      llm: { apiKey: "test-key" },
+      budget: { dailyUsd: 5, monthlyUsd: null },
+    });
+  });
+
+  it("refuses answer drafts on without a key, and any other value, naming the setting only", () => {
+    expect(() => loadWorkerConfig({ WORKER_ANSWER_DRAFTS: "on" })).toThrow(
+      /^ANTHROPIC_API_KEY is missing$/,
+    );
+    expect(() => loadWorkerConfig({ WORKER_ANSWER_DRAFTS: "yes" })).toThrow(
+      /^WORKER_ANSWER_DRAFTS: on or off$/,
+    );
+  });
 });

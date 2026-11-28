@@ -1,6 +1,6 @@
 # NS-281: Give the drafts their callers: reply drafts to Gmail drafts, follow-up nudges, answer drafts
 
-Status: slices 1 (#471), 2 (#479) and 3a (#482) merged; slice 3b in review
+Status: slices 1 (#471), 2 (#479), 3a (#482), 3b (#487) and 3c-1 (#488) merged; slice 3c-2 in review
 Requirements: RPL-002, RPL-004 (parent #117 cites RPL-001…004); ANS-004 and INB-004 are named on
 #459 but not on its parent (see Open questions)
 Rules that apply: ADR-0002, ADR-0014, ADR-0025, ADR-0016, `.claude/rules/db.md`, Paul's decision on
@@ -88,16 +88,25 @@ Slice 3a:
 - [ ] An approved draft past its undo window is listed, banked once, then listed no more; a
       withdrawn or pending one is never banked.
 
+Slice 3c-2:
+- [ ] `WORKER_ANSWER_DRAFTS` is off by default and reads the Claude key and caps only when on;
+      another value is refused by name.
+- [ ] The package step banks approved drafts before building, and drafts only what a stopped
+      package left (activity fakes).
+- [ ] At most 10 answer-draft model calls a UTC day across runs (`countRouteCallsToday`); a question
+      drafting gave up on is a `pipeline.answer_draft` letter, passed over until Paul retries it.
+- [ ] On PGlite: a draft is filed for Paul, banked once he approves it, and never drafted again.
+
 Slice 3c-1:
-- [ ] Only code-matched, required, free-text `no_bank_answer` questions are offered; a model's pick
+- [x] Only code-matched, required, free-text `no_bank_answer` questions are offered; a model's pick
       and a negated label never are (assemble tests).
-- [ ] `preparePackage` tells `onDraftable` the questions and returns what it returned before.
-- [ ] One checked draft filed per question, stories and atoms cited apart; off drafts nothing; never
+- [x] `preparePackage` tells `onDraftable` the questions and returns what it returned before.
+- [x] One checked draft filed per question, stories and atoms cited apart; off drafts nothing; never
       twice for an application's question or while an open draft answers it; at most 3 calls a run;
       follow-ups and needs-human file nothing; held back or failed stops without throwing (fakes).
-- [ ] `readAnswerDraftKeys` marks rejected and withdrawn drafts closed, scoped to the candidate
+- [x] `readAnswerDraftKeys` marks rejected and withdrawn drafts closed, scoped to the candidate
       (PGlite).
-- [ ] `bankApprovedDrafts` banks each approved draft and goes on past refusals and failures.
+- [x] `bankApprovedDrafts` banks each approved draft and goes on past refusals and failures.
 
 Slice 3b:
 - [x] `GET /approvals/answer` (session only) answers the question in the canon's words, the kind,
@@ -167,6 +176,16 @@ Sending mail. A stored refresh token or a scheduled run (#400). A worker caller.
 3. `readAnswerDraftKeys` (`packages/db`, read-only).
 4. `answers.ts`: `draftMissingAnswers`, `answerIdFor`, `bankApprovedDrafts`, over ports.
 5. AGENTS.md.
+
+## Plan (slice 3c-2)
+1. `draftMissingAnswers` takes a `maxCalls` budget and reports `gaveUp` (ids and codes only).
+2. `countRouteCallsToday` (`packages/db`, `spend-write.ts`); `pipeline.answer_draft` in
+   `DEAD_LETTER_KINDS` (shape-only CHECK: no migration) and its words in the web app.
+3. `WORKER_ANSWER_DRAFTS` in `loadWorkerConfig` and `.env.example`.
+4. `runAnswerDrafts` (`apps/worker/src/activities/answers.ts`): the daily cap and the letters.
+5. The `preparePackage` activity: `bankAnswers` first, `draftAnswers` on a stop; `answerDraftPorts`
+   in `wiring.ts` (the gateway with the stored guard and spend cap).
+6. AGENTS.md, `.claude/rules/worker.md`, README.
 
 ## Decisions made without Paul
 - **Scope beyond the parent's requirements.** #459 cites ANS-004 and INB-004, which its parent #117

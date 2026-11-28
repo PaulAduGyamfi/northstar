@@ -49,6 +49,14 @@ nothing while off): it queues ready jobs at `WORKER_QUEUE_DAILY_CAP` (never over
 pipeline run per queued (or `package_ready`) application and UTC day, and starts each open round's submission run (pending, or approved within the hour: never restart an older approval's round, whose run may have ended). Off stops
 new runs only: runs already started finish, and `auto_apply` is the immediate stop. Never default
 it on.
+Since NS-281 slice 3c-2 the `preparePackage` activity banks Paul's approved answer drafts before it
+builds a package, and while `WORKER_ANSWER_DRAFTS=on` (default off; never default it on) drafts
+answers for the questions a stopped package left (`src/activities/answers.ts`,
+`answerDraftPorts` in `wiring.ts`): at most `MAX_ANSWER_DRAFT_CALLS_PER_DAY` a UTC day, through the
+gateway behind `agent:answer-draft`, the breaker and the spend cap, each draft filed with the Gate
+for Paul (never auto-approved). A question it gave up on is a `pipeline.answer_draft` letter, passed
+over until Paul retries it. Labels and drafts stay in the activity: never in a workflow input,
+result or error.
 Since NS-224 `src/temporal.test.ts` runs the real workflow bundle on Temporal's time-skipping
 test server (worker restarts, a retry after a mid-submit crash, not-found over both clients), in
 the normal `test` script so CI runs it; its test-only workflow lives in `src/test/` (excluded from

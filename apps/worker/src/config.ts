@@ -1,6 +1,7 @@
 import { isAbsolute } from "node:path";
 import { type ApplyLimits, loadApplyLimits } from "@northstar/db";
 import { loadVapidConfig, type VapidConfig } from "@northstar/gateways";
+import { type LlmBudget, type LlmConfig, loadLlmBudget, loadLlmConfig } from "@northstar/llm";
 import { loadPoolLimits, type PoolLimits } from "./pools.js";
 
 // The worker process's settings (NS-225), read in one place. The entry point passes its
@@ -21,6 +22,11 @@ export type WorkerConfig = {
   // jobs in the queue band (at most dailyCap a UTC day, never over APPLY-007's 25) and starts a
   // pipeline run per queued application. Nothing is submitted without the Gate's approval.
   jobPipeline: { on: false } | { on: true; dailyCap: number };
+  // Answer drafts in the job pipeline (NS-281 slice 3c-2): off until Paul turns it on. On, the
+  // package step drafts an answer for a question the bank can't answer yet and files it with the
+  // Gate for him (never auto-approved), through the Claude API with the spend cap. Approved drafts
+  // are banked either way.
+  answerDrafts: { on: false } | { on: true; llm: LlmConfig; budget: LlmBudget };
 };
 
 const DEFAULT_ADDRESS = "127.0.0.1:7233";
@@ -86,6 +92,21 @@ function jobPipeline(env: Record<string, string | undefined>): WorkerConfig["job
   return { on: true, dailyCap };
 }
 
+// Read only while drafting is on: the key and the caps stay unread otherwise.
+function answerDrafts(env: Record<string, string | undefined>): WorkerConfig["answerDrafts"] {
+  const value = raw(env, "WORKER_ANSWER_DRAFTS") ?? "off";
+  if (value === "off") return { on: false };
+  if (value !== "on") throw new Error("WORKER_ANSWER_DRAFTS: on or off");
+  return {
+    on: true,
+    llm: loadLlmConfig({ ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY }),
+    budget: loadLlmBudget({
+      LLM_DAILY_CAP_USD: env.LLM_DAILY_CAP_USD,
+      LLM_MONTHLY_CAP_USD: env.LLM_MONTHLY_CAP_USD,
+    }),
+  };
+}
+
 export function loadWorkerConfig(env: Record<string, string | undefined>): WorkerConfig {
   return {
     temporalAddress: address(env),
@@ -95,5 +116,6 @@ export function loadWorkerConfig(env: Record<string, string | undefined>): Worke
     applyLimits: loadApplyLimits(env),
     push: loadVapidConfig(env),
     jobPipeline: jobPipeline(env),
+    answerDrafts: answerDrafts(env),
   };
 }

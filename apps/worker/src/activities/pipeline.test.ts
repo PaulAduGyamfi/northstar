@@ -1,6 +1,6 @@
 import type { JobFormQuestion, PipelineState } from "@northstar/db";
 import { err, ok } from "@northstar/domain";
-import type { PrepareResult } from "@northstar/pipeline";
+import type { DraftableQuestion, PrepareResult } from "@northstar/pipeline";
 import type { GreenhouseFormRead, PollGuard } from "@northstar/sources";
 import { ApplicationFailure } from "@temporalio/common";
 import { describe, expect, it } from "vitest";
@@ -30,6 +30,9 @@ type Calls = {
   prepare: number;
   reports: unknown[];
   letters: unknown[];
+  // NS-281 slice 3c-2: banking runs and the drafter's calls.
+  banked: number;
+  drafted: unknown[];
 };
 
 function fakes(options: {
@@ -40,8 +43,17 @@ function fakes(options: {
   read?: () => Promise<GreenhouseFormRead>;
   prepared?: PrepareResult;
   start?: PipelinePorts["start"];
+  draftable?: DraftableQuestion[];
 }) {
-  const calls: Calls = { tailor: 0, read: 0, prepare: 0, reports: [], letters: [] };
+  const calls: Calls = {
+    tailor: 0,
+    read: 0,
+    prepare: 0,
+    reports: [],
+    letters: [],
+    banked: 0,
+    drafted: [],
+  };
   const guard: PollGuard = {
     isOn: async () => options.on ?? true,
     acquire: async () =>
@@ -69,9 +81,17 @@ function fakes(options: {
       return options.read ? options.read() : { kind: "form", questions: [QUESTION] };
     },
     saveForm: async () => ({ status: "stored", questions: 1 }),
-    prepare: async () => {
+    prepare: async (_c, _a, onDraftable) => {
       calls.prepare++;
+      if (options.draftable && onDraftable) onDraftable(options.draftable);
       return options.prepared ?? { kind: "needs_human", reasons: { no_form: 1 }, recorded: true };
+    },
+    bankAnswers: async () => {
+      calls.banked++;
+      return { banked: 0, refused: {}, failed: 0 };
+    },
+    draftAnswers: async (_c, applicationId, questions) => {
+      calls.drafted.push([applicationId, questions.map((q) => q.canonicalId)]);
     },
     start: options.start ?? (async () => ok({ workflowId: `submission:${APP}:${SHA}` })),
     recordLetter: async (letter) => {
@@ -174,6 +194,47 @@ describe("readJobForm (NS-280 slice 2)", () => {
       await later.activities.readJobForm(args),
       later.calls.read,
     ]).toEqual([{ kind: "unreadable" }, { kind: "skipped" }, 0]);
+  });
+});
+
+describe("preparePackage's answer drafts (NS-281 slice 3c-2)", () => {
+  const WHY: DraftableQuestion = {
+    fieldName: "question_2",
+    canonicalId: "why-this-company",
+    confidence: 0.9,
+    question: "Why do you want to work at the company?",
+    maxLength: null,
+  };
+
+  it("banks approved answers before building, and drafts what a stopped package left", async () => {
+    const { activities, calls } = fakes({
+      draftable: [WHY],
+      prepared: { kind: "needs_human", reasons: { no_bank_answer: 1 }, recorded: true },
+    });
+    expect([await activities.preparePackage(args), calls.banked, calls.drafted]).toEqual([
+      { kind: "needs_human" },
+      1,
+      [[APP, ["why-this-company"]]],
+    ]);
+  });
+
+  it("drafts nothing for a filed package or a stop with nothing to draft", async () => {
+    const filed = fakes({
+      draftable: [WHY],
+      prepared: {
+        kind: "filed",
+        packageId: APP,
+        packageSha256: SHA,
+        requestId: RUN,
+        autoApproved: false,
+        decision: null,
+        replayed: false,
+      },
+    });
+    const nothing = fakes({});
+    await filed.activities.preparePackage(args);
+    await nothing.activities.preparePackage(args);
+    expect([filed.calls.drafted, nothing.calls.drafted, nothing.calls.banked]).toEqual([[], [], 1]);
   });
 });
 
