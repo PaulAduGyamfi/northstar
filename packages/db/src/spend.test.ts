@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { llmSpend } from "./resilience-schema.js";
 import { candidate } from "./schema.js";
-import { readLlmSpend, recordLlmSpend } from "./spend-write.js";
+import { countRouteCallsToday, readLlmSpend, recordLlmSpend } from "./spend-write.js";
 import { createTestDb, sqlState } from "./test/pglite.js";
 
 // LLM spend (NS-176 slice 2, ADR-0021). Synthetic amounts only.
@@ -54,6 +54,21 @@ describe("readLlmSpend", () => {
   it("is zero with nothing spent, and counts each candidate's own spend only", async () => {
     await at("2026-11-26T01:00:00Z", 9, await newCandidate());
     expect(await readLlmSpend(db, candidateId, NOW)).toEqual({ todayUsd: 0, monthUsd: 0 });
+  });
+});
+
+describe("countRouteCallsToday", () => {
+  it("counts one route's replies today by the UTC calendar, the candidate's own only", async () => {
+    const row = (iso: string, route: string, owner = candidateId) =>
+      db
+        .insert(llmSpend)
+        .values({ candidateId: owner, route, costMicroUsd: 10, spentAt: new Date(iso) });
+    await row("2026-11-26T00:00:00Z", "answer-draft");
+    await row("2026-11-26T11:00:00Z", "answer-draft");
+    await row("2026-11-25T23:59:59Z", "answer-draft");
+    await row("2026-11-26T10:00:00Z", "job-extract");
+    await row("2026-11-26T10:00:00Z", "answer-draft", await newCandidate());
+    expect(await countRouteCallsToday(db, candidateId, "answer-draft", NOW)).toBe(2);
   });
 });
 

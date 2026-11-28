@@ -179,6 +179,17 @@ const KINDS: Record<string, KindWords> = {
         "The next pass still runs. Check /health; if passes keep failing, turn WORKER_JOB_PIPELINE off and restart the worker.",
     },
   },
+  // NS-281 slice 3c-2: a form question the job pipeline couldn't draft an answer to. Later runs
+  // pass over it until Paul retries it.
+  "pipeline.answer_draft": {
+    what: "Drafting an answer to an application question",
+    next: {
+      retry: "The application's next pipeline run, the next day, drafts this answer again.",
+      skip: "Later runs leave this question for you to answer.",
+      hand_off:
+        "Later runs leave this question for you. The application waits on the Pipeline; answer the question on the job's own form yourself.",
+    },
+  },
   // NS-238 item 1: a recorded email `funnel inbox` couldn't read or sort.
   "mail.classify": {
     what: "Sorting a job email",
@@ -231,6 +242,11 @@ const REASONS: Record<string, string> = {
   start_failed: "every attempt to start the submission failed",
   stored_package_missing: "its filed package wasn't found",
   start_pass_failed: "every attempt failed",
+  no_evidence: "none of your stories or atoms speak to the question",
+  provenance: "the draft quoted something your stories and atoms don't say",
+  voice: "the draft used a phrase you keep deleting",
+  follow_ups: "the draft needed more from you first",
+  answer_refused: "your approval queue refused the answer",
 };
 
 // Own keys only: a code such as "constructor" must not find Object's built-ins.

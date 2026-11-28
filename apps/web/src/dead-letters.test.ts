@@ -197,6 +197,28 @@ describe("nextStep", () => {
     ]);
   });
 
+  it("names a form question it couldn't draft an answer to, with each reason", () => {
+    const draft = { ...ITEM, kind: "pipeline.answer_draft", attempts: 1 };
+    const why = (reasonCode: string) => letterLine({ ...draft, reasonCode }).why;
+    expect([
+      letterLine(draft).what,
+      why("no_evidence"),
+      why("provenance"),
+      why("voice"),
+      why("follow_ups"),
+      why("answer_refused"),
+      nextStep("pipeline.answer_draft", "skip"),
+    ]).toEqual([
+      "Drafting an answer to an application question",
+      "Stopped after 1 attempt: none of your stories or atoms speak to the question",
+      "Stopped after 1 attempt: the draft quoted something your stories and atoms don't say",
+      "Stopped after 1 attempt: the draft used a phrase you keep deleting",
+      "Stopped after 1 attempt: the draft needed more from you first",
+      "Stopped after 1 attempt: your approval queue refused the answer",
+      "Later runs leave this question for you to answer.",
+    ]);
+  });
+
   it("says a retried reply is tried on the next inbox run and a skipped one gets none", () => {
     expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("mail.reply", a)).slice(0, 2)).toEqual([
       "The next `funnel inbox` run tries to prepare this reply again.",

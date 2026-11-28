@@ -50,6 +50,9 @@ export const DEAD_LETTER_KINDS = [
   // NS-280 slice 3: a pass of the job pipeline's starter (queueing and starting runs) that kept
   // failing (apps/worker starter.ts).
   "pipeline.start",
+  // NS-281 slice 3c-2: a form question the job pipeline couldn't draft an answer to (the draft
+  // needed Paul, or the Gate refused it). Passed over until Paul retries it.
+  "pipeline.answer_draft",
 ] as const;
 export type DeadLetterKind = (typeof DEAD_LETTER_KINDS)[number];
 
