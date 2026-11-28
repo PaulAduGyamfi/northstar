@@ -6,7 +6,9 @@ import {
   WorkflowIdReusePolicy,
   WorkflowNotFoundError,
 } from "@temporalio/client";
+import type { WorkerConfig } from "./config.js";
 import { PIPELINE_QUEUE } from "./queues.js";
+import type { BoardPollInput } from "./workflows/board-poll.js";
 import { inputProblem } from "./workflows/ending.js";
 import type { NotifyInput } from "./workflows/notify.js";
 import { type PipelineInput, pipelineInputProblem } from "./workflows/pipeline-plan.js";
@@ -59,6 +61,8 @@ export const SWEEP_WORKFLOW_ID = "stale-claim-sweep";
 export const RELAY_WORKFLOW_ID = "package-signal-relay";
 // The one job pipeline starter (NS-280 slice 3).
 export const STARTER_WORKFLOW_ID = "job-pipeline-starter";
+// The one board poll (NS-294).
+export const BOARD_POLL_WORKFLOW_ID = "board-poll";
 // The one handoff notifier (NS-193 slice 3).
 export const NOTIFY_WORKFLOW_ID = "handoff-push-notifier";
 
@@ -229,6 +233,35 @@ export async function ensureJobPipelineStarter(
     args: [input],
     reuse: "existing",
   });
+}
+
+// Starts the one board poll (NS-294), or keeps the one already running.
+export async function ensureBoardPoll(port: TemporalPort, input: BoardPollInput): Promise<void> {
+  for (const id of input.candidateIds) {
+    if (!UUID.test(id)) throw new Error("candidateIds: every id must be a uuid");
+  }
+  await port.start("boardPollWorkflow", {
+    workflowId: BOARD_POLL_WORKFLOW_ID,
+    args: [input],
+    reuse: "existing",
+  });
+}
+
+// The long-running workflows a worker start ensures (NS-294 gathered them from main.ts): the
+// stale-claim sweep and the package decision relay always, the handoff notifier only while push is
+// set up, and the job pipeline's starter and the board poll only while Paul has turned each on.
+// Each is started once and kept when already running.
+export async function ensureLoops(
+  port: TemporalPort,
+  config: Pick<WorkerConfig, "push" | "jobPipeline" | "boardPoll">,
+  candidateIds: string[],
+): Promise<void> {
+  await ensureStaleSweep(port, { candidateIds });
+  await ensureSignalRelay(port, { candidateIds });
+  if (config.push !== null) await ensureHandoffNotifier(port, { candidateIds });
+  if (config.jobPipeline.on) await ensureJobPipelineStarter(port, { candidateIds });
+  // Off, `jobs run` in a terminal still polls the boards.
+  if (config.boardPoll.on) await ensureBoardPoll(port, { candidateIds });
 }
 
 // Whether a package round's submission workflow still waits for its decision.

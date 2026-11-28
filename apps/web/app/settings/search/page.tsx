@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { AppShell } from "../../../src/app-shell";
 import { webConfig } from "../../../src/config";
-import { PillNav } from "../../../src/pill-nav";
 import { AlertSettingsBody, alertRows } from "../../../src/search-settings";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
@@ -23,44 +23,41 @@ export default async function SearchSettingsPage() {
   ]);
   if (alerts.kind === "signed_out") redirect("/sign-in");
   return (
-    <>
-      <PillNav current="/settings/search" health={dotStatus(health)} />
-      <main className="page">
-        <div className="card">
-          <h1>Fresh-job alerts</h1>
-          {alerts.kind === "unreachable" ? (
-            // The API is down: say so and show nothing else (web.md).
+    <AppShell current="/settings/search" health={dotStatus(health)}>
+      <div className="card">
+        <h1>Fresh-job alerts</h1>
+        {alerts.kind === "unreachable" ? (
+          // The API is down: say so and show nothing else (web.md).
+          <p className="muted">
+            The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start.
+          </p>
+        ) : alerts.kind !== "ok" ? (
+          <p className="muted">Your alert settings can't be read right now.</p>
+        ) : (
+          <>
             <p className="muted">
-              The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start.
+              Inside quiet hours a new job's alert waits until they end. A change applies on the
+              next alert pass.
             </p>
-          ) : alerts.kind !== "ok" ? (
-            <p className="muted">Your alert settings can't be read right now.</p>
-          ) : (
-            <>
-              <p className="muted">
-                Inside quiet hours a new job's alert waits until they end. A change applies on the
-                next alert pass.
-              </p>
-              <ul className="switch-list">
-                {alertRows(alerts.body).map((r) => (
-                  <li key={r.field}>
-                    <span>
-                      {r.label}: {r.value}
-                    </span>
-                    <span className="muted">{r.source}</span>
-                    {/* Keyed by the value, so a save that changed it starts the form afresh. */}
-                    <AlertSettingForm
-                      key={`${r.field}:${r.value}:${r.source}`}
-                      field={r.field}
-                      settings={alerts.body}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      </main>
-    </>
+            <ul className="switch-list">
+              {alertRows(alerts.body).map((r) => (
+                <li key={r.field}>
+                  <span>
+                    {r.label}: {r.value}
+                  </span>
+                  <span className="muted">{r.source}</span>
+                  {/* Keyed by the value, so a save that changed it starts the form afresh. */}
+                  <AlertSettingForm
+                    key={`${r.field}:${r.value}:${r.source}`}
+                    field={r.field}
+                    settings={alerts.body}
+                  />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </AppShell>
   );
 }

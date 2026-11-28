@@ -1,8 +1,8 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { AppShell } from "../../src/app-shell";
 import { focusLine, focusRequestId, QueueBody } from "../../src/approvals";
 import { webConfig } from "../../src/config";
-import { PillNav } from "../../src/pill-nav";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { ApprovalQueue } from "./approval-queue";
@@ -29,37 +29,33 @@ export default async function ApprovalsPage({
   // What to say about the request a notification opened, if one did.
   const focus = queue.kind === "ok" ? focusLine(queue.body.items, focusId) : null;
   return (
-    <>
-      <PillNav current="/approvals" health={dotStatus(health)} />
-      <main className="page">
-        <div className="card">
-          <h1>Queue</h1>
-          {queue.kind !== "ok" ? (
+    <AppShell current="/approvals" health={dotStatus(health)}>
+      <div className="card">
+        <h1>Queue</h1>
+        {queue.kind !== "ok" ? (
+          <p className="muted">
+            {queue.kind === "unreachable"
+              ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
+              : "The queue can't be read right now. Nothing has been decided."}
+          </p>
+        ) : queue.body.items.length === 0 ? (
+          <p className="muted" role="status">
+            {focus ?? "Queue clear. Nothing is waiting for you."}
+          </p>
+        ) : (
+          <>
             <p className="muted">
-              {queue.kind === "unreachable"
-                ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
-                : "The queue can't be read right now. Nothing has been decided."}
+              Nothing here goes out until you approve it. A decision can be undone for two minutes.
             </p>
-          ) : queue.body.items.length === 0 ? (
-            <p className="muted" role="status">
-              {focus ?? "Queue clear. Nothing is waiting for you."}
-            </p>
-          ) : (
-            <>
-              <p className="muted">
-                Nothing here goes out until you approve it. A decision can be undone for two
-                minutes.
+            {focus === null ? null : (
+              <p className="muted" role="status">
+                {focus}
               </p>
-              {focus === null ? null : (
-                <p className="muted" role="status">
-                  {focus}
-                </p>
-              )}
-              <ApprovalQueue items={queue.body.items} focusId={focusId} />
-            </>
-          )}
-        </div>
-      </main>
-    </>
+            )}
+            <ApprovalQueue items={queue.body.items} focusId={focusId} />
+          </>
+        )}
+      </div>
+    </AppShell>
   );
 }

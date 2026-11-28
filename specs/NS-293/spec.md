@@ -36,8 +36,8 @@ Delivered in two slices (two pull requests).
   `unavailable`. `GET /jobs` gives each job its `id` (for the button only, never shown) and its
   `application` (`{ id, open }` or null).
 - Web `/jobs`: a "Prepare an application" button on each job without an application. After a
-  click it says "Added. Northstar will prepare this application. Nothing is sent until you approve
-  it." or why not, in plain words; a job with one says "You're applying to this job." (or "You
+  click it says "Added to your list. Northstar prepares it on its next run. Nothing is sent until
+  you approve it." (the button stays down; the next visit shows the Pipeline link) or why not, in plain words; a job with one says "You're applying to this job." (or "You
   applied to this job before.") with a link to it on the Pipeline.
 
 ### Slice 2: "Prepare again" on a turned-down application

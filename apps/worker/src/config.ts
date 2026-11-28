@@ -2,6 +2,7 @@ import { isAbsolute } from "node:path";
 import { type ApplyLimits, loadApplyLimits } from "@northstar/db";
 import { loadVapidConfig, type VapidConfig } from "@northstar/gateways";
 import { type LlmBudget, type LlmConfig, loadLlmBudget, loadLlmConfig } from "@northstar/llm";
+import { type AlertConfig, loadAlertConfig } from "@northstar/sources";
 import { loadPoolLimits, type PoolLimits } from "./pools.js";
 
 // The worker process's settings (NS-225), read in one place. The entry point passes its
@@ -27,6 +28,10 @@ export type WorkerConfig = {
   // Gate for him (never auto-approved), through the Claude API with the spend cap. Approved drafts
   // are banked either way.
   answerDrafts: { on: false } | { on: true; llm: LlmConfig; budget: LlmBudget };
+  // Board polling in the worker (NS-294): off until Paul turns it on. On, it reads each watched
+  // board when its tier says it is due, as `jobs run` does, then scores and runs the fresh-job
+  // alert pass with these ALERT_* defaults (Paul's stored alert settings still win, field by field).
+  boardPoll: { on: false } | { on: true; alerts: AlertConfig };
 };
 
 const DEFAULT_ADDRESS = "127.0.0.1:7233";
@@ -92,6 +97,20 @@ function jobPipeline(env: Record<string, string | undefined>): WorkerConfig["job
   return { on: true, dailyCap };
 }
 
+// Read only while board polling is on: the ALERT_* defaults matter only to its alert pass. The
+// machine's own zone is the default zone, as for the jobs CLI.
+function boardPoll(
+  env: Record<string, string | undefined>,
+  machineZone: string,
+): WorkerConfig["boardPoll"] {
+  const value = raw(env, "WORKER_BOARD_POLL") ?? "off";
+  if (value === "off") return { on: false };
+  if (value !== "on") throw new Error("WORKER_BOARD_POLL: on or off");
+  const alerts = loadAlertConfig(env, machineZone);
+  if (!alerts.ok) throw new Error(`${alerts.setting}: not a valid value; see .env.example`);
+  return { on: true, alerts: alerts.value };
+}
+
 // Read only while drafting is on: the key and the caps stay unread otherwise.
 function answerDrafts(env: Record<string, string | undefined>): WorkerConfig["answerDrafts"] {
   const value = raw(env, "WORKER_ANSWER_DRAFTS") ?? "off";
@@ -107,7 +126,10 @@ function answerDrafts(env: Record<string, string | undefined>): WorkerConfig["an
   };
 }
 
-export function loadWorkerConfig(env: Record<string, string | undefined>): WorkerConfig {
+export function loadWorkerConfig(
+  env: Record<string, string | undefined>,
+  machineZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
+): WorkerConfig {
   return {
     temporalAddress: address(env),
     temporalNamespace: namespace(env),
@@ -117,5 +139,6 @@ export function loadWorkerConfig(env: Record<string, string | undefined>): Worke
     push: loadVapidConfig(env),
     jobPipeline: jobPipeline(env),
     answerDrafts: answerDrafts(env),
+    boardPoll: boardPoll(env, machineZone),
   };
 }

@@ -32,7 +32,7 @@ export function NoticeText({ recordId }: { recordId: string }) {
     return (
       <details open>
         <summary>Text you accepted</summary>
-        <p style={{ whiteSpace: "pre-wrap" }}>{text}</p>
+        <p className="pre-wrap">{text}</p>
       </details>
     );
   }

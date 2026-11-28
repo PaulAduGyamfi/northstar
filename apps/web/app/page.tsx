@@ -1,10 +1,10 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AppShell } from "../src/app-shell";
 import { QueueBody } from "../src/approvals";
 import { webConfig } from "../src/config";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
-import { PillNav } from "../src/pill-nav";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
 import { todayCounts } from "../src/today";
@@ -46,62 +46,59 @@ export default async function TodayPage() {
     );
   }
   return (
-    <>
-      <PillNav current="/" health={dotStatus(health)} />
-      <main className="page">
-        <div className="card">
-          <h1>Today</h1>
-          <p className="muted">Signed in. Your queue, replies and quests will show up here.</p>
-          <SignOutButton />
-          <AddPasskey />
-          {/* Web push (NS-193): a notification when an application needs Paul's hands. */}
-          <Notifications />
-          {/* Settings → Accounts (NS-198): employer accounts and the consent policy. */}
-          <p>
-            <Link href="/settings/accounts">Settings → Accounts</Link>
+    <AppShell current="/" health={dotStatus(health)}>
+      <div className="card">
+        <h1>Today</h1>
+        <p className="muted">Signed in. Your queue, replies and quests will show up here.</p>
+        <SignOutButton />
+        <AddPasskey />
+        {/* Web push (NS-193): a notification when an application needs Paul's hands. */}
+        <Notifications />
+        {/* Settings → Accounts (NS-198): employer accounts and the consent policy. */}
+        <p>
+          <Link href="/settings/accounts">Settings → Accounts</Link>
+        </p>
+        {/* Settings → Search (NS-199 slice 3): quiet hours and the tier-1 rule for alerts. */}
+        <p>
+          <Link href="/settings/search">Settings → Search</Link>
+        </p>
+        {/* Interviews found on the calendar (NS-240 slice 5): Paul confirms or dismisses each. */}
+        <p>
+          <Link href="/interviews">Interviews</Link>
+        </p>
+      </div>
+      <div className="card">
+        <h2>What needs you</h2>
+        <ul className="switch-list">
+          {counts.map((c) => (
+            <li key={c.label}>
+              {c.href ? <Link href={c.href}>{c.label}</Link> : <span>{c.label}</span>}
+              <span className={/^\d+$/.test(c.value) ? "status-label" : "muted"}>{c.value}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {/* Shown only when a challenge stopped an application (NS-121). */}
+      {cards.length > 0 ? (
+        <div className="card" id="needs-your-hands">
+          <h2>Needs your hands</h2>
+          <p className="muted">
+            A check only you can pass stopped these. Open the page, finish it yourself, then say
+            what happened.
           </p>
-          {/* Settings → Search (NS-199 slice 3): quiet hours and the tier-1 rule for alerts. */}
-          <p>
-            <Link href="/settings/search">Settings → Search</Link>
+          <NeedsYourHands cards={cards} />
+        </div>
+      ) : null}
+      <div className="card">
+        <h2>Activity</h2>
+        {feed.kind === "ok" ? null : (
+          <p className="muted">
+            The activity feed can't be read right now. It fills in once it can.
           </p>
-          {/* Interviews found on the calendar (NS-240 slice 5): Paul confirms or dismisses each. */}
-          <p>
-            <Link href="/interviews">Interviews</Link>
-          </p>
-        </div>
-        <div className="card">
-          <h2>What needs you</h2>
-          <ul className="switch-list">
-            {counts.map((c) => (
-              <li key={c.label}>
-                {c.href ? <Link href={c.href}>{c.label}</Link> : <span>{c.label}</span>}
-                <span className={/^\d+$/.test(c.value) ? "status-label" : "muted"}>{c.value}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        {/* Shown only when a challenge stopped an application (NS-121). */}
-        {cards.length > 0 ? (
-          <div className="card" id="needs-your-hands">
-            <h2>Needs your hands</h2>
-            <p className="muted">
-              A check only you can pass stopped these. Open the page, finish it yourself, then say
-              what happened.
-            </p>
-            <NeedsYourHands cards={cards} />
-          </div>
-        ) : null}
-        <div className="card">
-          <h2>Activity</h2>
-          {feed.kind === "ok" ? null : (
-            <p className="muted">
-              The activity feed can't be read right now. It fills in once it can.
-            </p>
-          )}
-          {/* Always mounted, so polling picks the feed up once the API can read it again. */}
-          <LiveFeed initial={feed.kind === "ok" ? feed.body.items : []} />
-        </div>
-      </main>
-    </>
+        )}
+        {/* Always mounted, so polling picks the feed up once the API can read it again. */}
+        <LiveFeed initial={feed.kind === "ok" ? feed.body.items : []} />
+      </div>
+    </AppShell>
   );
 }
