@@ -160,7 +160,7 @@ describe("Prepare an application (NS-293)", () => {
         "x",
       ].map(queueResultWords),
     ).toEqual([
-      "Added. Northstar will prepare this application. Nothing is sent until you approve it.",
+      "Added to your list. Northstar prepares it on its next run. Nothing is sent until you approve it.",
       "Already added. Northstar is preparing this application.",
       "You already applied to this job.",
       "This job's posting has closed, so there's nothing to apply to.",

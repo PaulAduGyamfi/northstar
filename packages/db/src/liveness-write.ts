@@ -364,6 +364,5 @@ export async function isPostingClosed(
     .from(application)
     .where(and(eq(application.candidateId, candidateId), eq(application.id, applicationId)));
   if (!row) return false;
-  const c = (await readChecks(db, candidateId, row.jobId)).get(row.jobId);
-  return c !== undefined && isClosed(c.answers);
+  return isJobPostingClosed(db, candidateId, row.jobId);
 }
