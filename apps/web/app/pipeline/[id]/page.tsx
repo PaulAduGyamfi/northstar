@@ -4,7 +4,13 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { CANT_REACH } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
-import { cardTitle, STATUS_WORDS, TimelineBody } from "../../../src/pipeline";
+import {
+  cardTitle,
+  detailAction,
+  STATUS_WORDS,
+  TimelineBody,
+  whenText,
+} from "../../../src/pipeline";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { PrepareAgain } from "./prepare-again";
@@ -40,10 +46,24 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             <p>
               <span className="status-label">{STATUS_WORDS[found.body.application.status]}</span>
             </p>
+            {(() => {
+              // Its one main action while it waits for Paul (NS-301).
+              const action = detailAction(
+                found.body.application.status,
+                found.body.canPrepareAgain,
+              );
+              return action ? (
+                <p>
+                  <Link href={action.href} className="primary">
+                    {action.label}
+                  </Link>
+                </p>
+              ) : null;
+            })()}
             {found.body.canPrepareAgain === true ? (
               <PrepareAgain applicationId={found.body.application.applicationId} />
             ) : null}
-            <h2>Timeline</h2>
+            <h2>What happened</h2>
             {found.body.items.length === 0 ? (
               <p className="muted">Nothing has happened to it yet.</p>
             ) : (
@@ -52,8 +72,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                   // Events have no id here; their order is fixed (oldest first).
                   // biome-ignore lint/suspicious/noArrayIndexKey: the list is static and ordered
                   <li key={n}>
-                    <span className="muted">{new Date(i.occurredAt).toLocaleString()}</span>{" "}
-                    {i.line}
+                    <span className="muted">{whenText(i.occurredAt)}</span> {i.line}
                   </li>
                 ))}
               </ol>

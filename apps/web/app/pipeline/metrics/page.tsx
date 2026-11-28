@@ -4,7 +4,15 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { CANT_REACH } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
-import { keyWords, MetricsBody, medianText, rateText, STAGE_WORDS } from "../../../src/metrics";
+import {
+  keyWords,
+  METRICS_EMPTY,
+  MetricsBody,
+  medianText,
+  metricsEmpty,
+  rateText,
+  STAGE_WORDS,
+} from "../../../src/metrics";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 
@@ -26,7 +34,7 @@ export default async function MetricsPage() {
     return (
       <AppShell current="/pipeline" health={dotStatus(health)}>
         <div className="card">
-          <h1>Pipeline metrics</h1>
+          <h1>How your applications are doing</h1>
           <p className="muted">
             {metrics.kind === "unreachable" ? CANT_REACH : "The metrics can't be read right now."}
           </p>
@@ -35,24 +43,45 @@ export default async function MetricsPage() {
     );
   }
   const m = metrics.body;
+  // A first visit (NS-301): one plain line and the way to start, not rows of zeros.
+  if (metricsEmpty(m)) {
+    return (
+      <AppShell current="/pipeline" health={dotStatus(health)}>
+        <div className="card">
+          <h1>How your applications are doing</h1>
+          <p>{METRICS_EMPTY}</p>
+          <p>
+            <Link href="/jobs" className="primary">
+              Find jobs to apply to
+            </Link>
+          </p>
+          <p>
+            <Link href="/pipeline">Back to the pipeline</Link>
+          </p>
+        </div>
+      </AppShell>
+    );
+  }
   const breakdowns: [string, typeof m.responseBy.source][] = [
-    ["By source", m.responseBy.source],
+    ["By job site", m.responseBy.source],
     ["By how well the job matched", m.responseBy.band],
-    ["By time from posting to applying", m.responseBy.timeToApply],
+    ["By how soon you applied", m.responseBy.timeToApply],
   ];
   return (
     <AppShell current="/pipeline" health={dotStatus(health)}>
       <div className="card">
-        <h1>Pipeline metrics</h1>
+        <h1>How your applications are doing</h1>
         <p>
           <Link href="/pipeline">Back to the pipeline</Link>
         </p>
-        <h2>Funnel</h2>
+        <h2>From found to offer</h2>
         <ul className="switch-list">
           {m.funnel.map((f) => (
             <li key={f.stage}>
-              <span>{STAGE_WORDS[f.stage]}</span>
-              <span className="status-label">{f.count}</span>
+              {/* The step and its count together, so the number reads with its name. */}
+              <span>
+                {STAGE_WORDS[f.stage]}: <strong>{f.count}</strong>
+              </span>
               {f.fromPrevious ? (
                 <span className="muted">{rateText(f.fromPrevious)} of the step before</span>
               ) : null}
@@ -64,7 +93,8 @@ export default async function MetricsPage() {
         </p>
       </div>
       <div className="card">
-        <h2>Time in stage (median)</h2>
+        <h2>How long things take</h2>
+        <p className="muted">The typical time, from your own applications.</p>
         <ul className="switch-list">
           <li>
             <span>Found to applied</span>
@@ -96,8 +126,6 @@ export default async function MetricsPage() {
             )}
           </div>
         ))}
-        <h3>By resume version</h3>
-        <p className="muted">Not tracked yet: applications don't record which version they sent.</p>
       </div>
     </AppShell>
   );

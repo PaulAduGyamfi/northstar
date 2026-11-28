@@ -6,8 +6,12 @@ import {
   boardColumns,
   cardTitle,
   changedAgo,
+  detailAction,
   filterQuery,
+  PIPELINE_EMPTY,
   parseFilters,
+  pipelineAction,
+  pipelineView,
   prepareAgainWords,
   STATUS_WORDS,
   sourceWords,
@@ -200,5 +204,41 @@ describe("sourceWords (NS-292 slice 5)", () => {
       sourceWords("smartrecruiters"),
       sourceWords("other"),
     ]).toEqual(["Greenhouse", "SmartRecruiters", "somewhere else"]);
+  });
+});
+
+describe("pipelineAction and detailAction (NS-301)", () => {
+  it("sends Paul to the Queue's waiting items first, else to find jobs", () => {
+    expect([pipelineAction(null), pipelineAction(0), pipelineAction(1), pipelineAction(2)]).toEqual(
+      [
+        { href: "/jobs", label: "Find jobs to apply to" },
+        { href: "/jobs", label: "Find jobs to apply to" },
+        { href: "/approvals", label: "Review 1 waiting for your OK" },
+        { href: "/approvals", label: "Review 2 waiting for your OK" },
+      ],
+    );
+  });
+  it("gives an application's page an action only while it waits in the Queue", () => {
+    expect([
+      detailAction("awaiting_approval", false),
+      detailAction("awaiting_approval", undefined),
+      detailAction("awaiting_approval", true),
+      detailAction("in_process", false),
+    ]).toEqual([
+      { href: "/approvals", label: "Review it in To approve" },
+      { href: "/approvals", label: "Review it in To approve" },
+      null,
+      null,
+    ]);
+  });
+  it("shows a first visit's empty state, or nothing matches under a filter, or the list", () => {
+    expect([pipelineView(0, false), pipelineView(0, true), pipelineView(2, true)]).toEqual([
+      "empty",
+      "no_match",
+      "list",
+    ]);
+    expect(PIPELINE_EMPTY).toBe(
+      "Every application Northstar prepares for you shows up here, from the first draft to an offer. To start one, pick a job you like.",
+    );
   });
 });

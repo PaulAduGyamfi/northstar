@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
+import { QueueBody } from "../../src/approvals";
 import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
@@ -12,7 +13,11 @@ import {
   changedAgo,
   FIT_BANDS,
   filterQuery,
+  type PageAction,
+  PIPELINE_EMPTY,
   parseFilters,
+  pipelineAction,
+  pipelineView,
   SOURCES,
   sourceWords,
   tableRows,
@@ -26,6 +31,17 @@ export const dynamic = "force-dynamic";
 // The pipeline board (NS-168, DSH-001): Paul's applications by status, in words (UX-020).
 // Read-only. Signed out redirects to sign-in; nothing renders without his session. Since NS-207
 // also filters (in the URL, applied by the API) and a table view.
+// The page's one main action, as a link styled as the main button.
+function PrimaryLink({ action }: { action: PageAction }) {
+  return (
+    <p>
+      <Link href={action.href} className="primary">
+        {action.label}
+      </Link>
+    </p>
+  );
+}
+
 export default async function PipelinePage({
   searchParams,
 }: {
@@ -34,12 +50,17 @@ export default async function PipelinePage({
   const { filters, view } = parseFilters(await searchParams);
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [apps, health] = await Promise.all([
+  const [apps, health, queue] = await Promise.all([
     readApi(deps, `/applications${filterQuery(filters)}`, ApplicationsBody),
     readApi(deps, "/system/health", HealthBody),
+    // The main action's count is the Queue's own list, as on Today (NS-301).
+    readApi(deps, "/approvals", QueueBody),
   ]);
   if (apps.kind === "signed_out") redirect("/sign-in");
   const now = Date.now();
+  const filtered = filterQuery(filters) !== "";
+  const shown = apps.kind === "ok" ? pipelineView(apps.body.items.length, filtered) : null;
+  const action = pipelineAction(queue.kind === "ok" ? queue.body.items.length : null);
   return (
     <AppShell current="/pipeline" health={dotStatus(health)}>
       <div className="card">
@@ -48,58 +69,64 @@ export default async function PipelinePage({
           <p className="muted">
             {apps.kind === "unreachable" ? CANT_REACH : "The pipeline can't be read right now."}
           </p>
-        ) : apps.body.items.length === 0 ? (
-          <p className="muted">
-            {filterQuery(filters) === ""
-              ? "No applications yet. Jobs you ask Northstar to prepare show up here."
-              : "No applications match these filters."}
-          </p>
-        ) : null}
-        {/* A GET form, so the filters live in the URL and a view can be bookmarked. Shown only
-              when the pipeline could be read: an unreachable API shows nothing else (web.md). */}
-        {apps.kind === "ok" ? (
+        ) : shown === "empty" ? (
+          // A first visit (NS-301): what will appear here, and the one way to start. No filters
+          // or views yet: there is nothing to filter.
           <>
-            <form method="get" action="/pipeline" className="filters">
-              <label>
-                Company{" "}
-                <input name="company" defaultValue={filters.company ?? ""} maxLength={100} />
-              </label>
-              <label>
-                Fit{" "}
-                <select name="band" defaultValue={filters.band ?? ""}>
-                  <option value="">any</option>
-                  {FIT_BANDS.map((b) => (
-                    <option key={b} value={b}>
-                      {BAND_WORDS[b]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Source{" "}
-                <select name="source" defaultValue={filters.source ?? ""}>
-                  <option value="">any</option>
-                  {SOURCES.map((src) => (
-                    <option key={src} value={src}>
-                      {sourceWords(src)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                From <input type="date" name="from" defaultValue={filters.from ?? ""} />
-              </label>
-              <label>
-                To <input type="date" name="to" defaultValue={filters.to ?? ""} />
-              </label>
-              {view === "table" ? <input type="hidden" name="view" value="table" /> : null}
-              <button type="submit">Filter</button> <Link href="/pipeline">Clear</Link>
-            </form>
+            <p>{PIPELINE_EMPTY}</p>
+            <PrimaryLink action={action} />
+          </>
+        ) : (
+          <>
+            <PrimaryLink action={action} />
+            {shown === "no_match" ? (
+              <p className="muted">No applications match these filters.</p>
+            ) : null}
+            {/* A GET form, so the filters live in the URL and a view can be bookmarked. Folded
+                away until Paul wants it (NS-301); open while a filter is set. */}
+            <details className="fold" open={filtered}>
+              <summary>Show filters</summary>
+              <form method="get" action="/pipeline" className="filters">
+                <label>
+                  Company
+                  <input name="company" defaultValue={filters.company ?? ""} maxLength={100} />
+                </label>
+                <label>
+                  How well it matches
+                  <select name="band" defaultValue={filters.band ?? ""}>
+                    <option value="">Any</option>
+                    {FIT_BANDS.map((b) => (
+                      <option key={b} value={b}>
+                        {BAND_WORDS[b]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Job site
+                  <select name="source" defaultValue={filters.source ?? ""}>
+                    <option value="">Any</option>
+                    {SOURCES.map((src) => (
+                      <option key={src} value={src}>
+                        {sourceWords(src)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Started on or after
+                  <input type="date" name="from" defaultValue={filters.from ?? ""} />
+                </label>
+                <label>
+                  Started on or before
+                  <input type="date" name="to" defaultValue={filters.to ?? ""} />
+                </label>
+                {view === "table" ? <input type="hidden" name="view" value="table" /> : null}
+                <button type="submit">Filter</button> <Link href="/pipeline">Clear</Link>
+              </form>
+            </details>
             <p>
-              <Link href="/pipeline/metrics">Funnel and reply rates</Link>
-            </p>
-            <p>
-              View:{" "}
+              Show as:{" "}
               {view === "board" ? (
                 <strong>Board</strong>
               ) : (
@@ -107,13 +134,15 @@ export default async function PipelinePage({
               )}{" "}
               ·{" "}
               {view === "table" ? (
-                <strong>Table</strong>
+                <strong>List</strong>
               ) : (
-                <Link href={`/pipeline${filterQuery(filters, "table")}`}>Table</Link>
+                <Link href={`/pipeline${filterQuery(filters, "table")}`}>List</Link>
               )}
+              {" · "}
+              <Link href="/pipeline/metrics">How your applications are doing</Link>
             </p>
           </>
-        ) : null}
+        )}
       </div>
       {apps.kind === "ok" && view === "table" && apps.body.items.length > 0 ? (
         <div className="card">

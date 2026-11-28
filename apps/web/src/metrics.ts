@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { siteName } from "./plain-words";
 
 // The pipeline metrics page (NS-208, DSH-002, DSH-004): the API's answer and the plain words it
 // is shown in. Every rate shows its count, and one with too few data points says so (DX-003).
@@ -53,7 +54,15 @@ const KEY_WORDS: Record<string, string> = {
   other: "Other (not a known job site)",
 };
 
-export const keyWords = (key: string): string => KEY_WORDS[key] ?? key;
+// A key with no words of its own is a job site's code (NS-301): named as the site, never the code.
+export const keyWords = (key: string): string => KEY_WORDS[key] ?? siteName(key);
+
+// Nothing to measure until there is an application (NS-301): the funnel's first step counts
+// applications, not saved jobs. One plain line, not rows of zeros.
+export const METRICS_EMPTY =
+  "Nothing to measure yet. Once Northstar has started applications for you, you'll see here how many hear back and how long it takes.";
+export const metricsEmpty = (m: MetricsView): boolean =>
+  (m.funnel.find((f) => f.stage === "discovered")?.count ?? 0) === 0;
 
 const pct = (x: number): string => `${Math.round(x * 100)}%`;
 
