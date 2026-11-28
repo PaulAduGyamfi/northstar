@@ -105,6 +105,9 @@ importers:
       '@northstar/sources':
         specifier: workspace:*
         version: link:../../packages/sources
+      '@opentelemetry/api':
+        specifier: 1.9.1
+        version: 1.9.1
       '@temporalio/activity':
         specifier: 1.25.0
         version: 1.25.0(long@5.3.2)(protobufjs@8.8.1)

@@ -24,6 +24,7 @@
     "@northstar/pipeline": "workspace:*",
     "@northstar/profile": "workspace:*",
     "@northstar/sources": "workspace:*",
+    "@opentelemetry/api": "1.9.1",
     "@temporalio/activity": "1.25.0",
     "@temporalio/client": "1.25.0",
     "@temporalio/common": "1.25.0",
