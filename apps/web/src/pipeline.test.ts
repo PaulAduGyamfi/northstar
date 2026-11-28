@@ -157,7 +157,7 @@ describe("tableRows (NS-207)", () => {
         now,
       ).map((r) => [r.title, r.company, r.status, r.fit, r.changed]),
     ).toEqual([
-      ["Backend Engineer", "Example Corp", "closed", "88 · Queue", "changed 3 h ago"],
+      ["Backend Engineer", "Example Corp", "closed", "88 · Strong match", "changed 3 h ago"],
       ["Untitled job", "Unknown company", "queued", "not scored", "changed 3 h ago"],
     ]);
   });
@@ -184,7 +184,7 @@ describe("Prepare it again (NS-293)", () => {
 
   it("words every answer plainly, and anything unknown as a try-again", () => {
     expect(["queued", "not_turned_down", "not_found", "x"].map(prepareAgainWords)).toEqual([
-      "Done. Northstar will prepare a new version and send it to your Queue. Nothing is sent until you approve it.",
+      "Done. Northstar will prepare a new version and send it to you for your OK. Nothing is sent until you approve it.",
       "This application isn't turned down any more, so there's nothing to redo.",
       "This application doesn't exist any more.",
       "Couldn't do that right now. Try again in a minute.",

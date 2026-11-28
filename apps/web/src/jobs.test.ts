@@ -32,9 +32,9 @@ describe("fitWords", () => {
       fitWords({ score: 30, band: "skip", reason: "below_threshold:mustHave", stretch: false }),
       fitWords(null),
     ]).toEqual([
-      "Fit 88 · in the queue",
-      "Fit 64 · suggested · a stretch",
-      "Fit 30 · below your bar (weakest on must-have skills)",
+      "Fit 88 · strong match",
+      "Fit 64 · worth a look · a stretch",
+      "Fit 30 · weak match (weakest on must-have skills)",
       "Not scored yet",
     ]);
   });
@@ -84,7 +84,7 @@ describe("jobRow", () => {
       title: "Backend Engineer",
       where: "Initech · New York, NY · Hybrid",
       posted: "Posted 5 h ago",
-      fit: "Fit 80 · in the queue",
+      fit: "Fit 80 · strong match",
       why: [],
       link: "https://boards.greenhouse.io/initech/jobs/1",
       queueId: null,
@@ -160,7 +160,7 @@ describe("Prepare an application (NS-293)", () => {
         "x",
       ].map(queueResultWords),
     ).toEqual([
-      "Added to your list. Northstar prepares it on its next run. Nothing is sent until you approve it.",
+      "Added to your list. Nothing is sent until you approve it.",
       "Already added. Northstar is preparing this application.",
       "You already applied to this job.",
       "This job's posting has closed, so there's nothing to apply to.",

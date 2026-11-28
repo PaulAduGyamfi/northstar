@@ -42,15 +42,15 @@ export const STAGE_WORDS: Record<MetricsView["funnel"][number]["stage"], string>
 
 // Group keys in words: bands, time-to-apply buckets and "other" for a job with no ATS.
 const KEY_WORDS: Record<string, string> = {
-  queue: "Queue band",
-  suggest: "Suggest band",
-  skip: "Skip band",
+  queue: "Strong matches",
+  suggest: "Worth a look",
+  skip: "Weak matches",
   unscored: "Not scored",
   under_1d: "Applied within a day of posting",
   "1_3d": "Applied 1–3 days after posting",
   over_3d: "Applied more than 3 days after posting",
   unknown: "Posting time unknown",
-  other: "Other (no ATS)",
+  other: "Other (not a known job site)",
 };
 
 export const keyWords = (key: string): string => KEY_WORDS[key] ?? key;

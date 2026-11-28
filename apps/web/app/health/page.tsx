@@ -4,6 +4,7 @@ import { AppShell } from "../../src/app-shell";
 import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { DeadLettersBody } from "../../src/dead-letters";
+import { partName } from "../../src/plain-words";
 import { SESSION_COOKIE } from "../../src/session";
 import { SpendBody, spendView } from "../../src/spend";
 import { dotStatus, HealthBody, readApi, switchList } from "../../src/system";
@@ -13,7 +14,7 @@ import { StuckWork } from "./stuck-work";
 // Asked for on every request: health changes by the minute and depends on Paul's session.
 export const dynamic = "force-dynamic";
 
-const WORDS = { healthy: "Working", degraded: "Needs a look", down: "Down" } as const;
+const WORDS = { healthy: "Working", degraded: "Needs a look", down: "Stopped" } as const;
 
 // System Health (NS-153, RES-013): every subsystem worst first, with its reason, the kill
 // switches (RES-008), since NS-215 stuck work (RES-007) and since NS-219 model spend (RES-009). Signed out redirects to sign-in; nothing renders without Paul's session.
@@ -31,11 +32,11 @@ export default async function HealthPage() {
     return (
       <AppShell current="/health" health="down">
         <div className="card">
-          <h1>System health: down</h1>
+          <h1>Status: can't be read</h1>
           <p className="muted">
             {result.kind === "unreachable"
               ? CANT_REACH
-              : "The API can't read Northstar's state. Check that Postgres is running and the database is migrated."}
+              : "Northstar can't read its saved information right now. Restarting Northstar usually fixes this."}
           </p>
         </div>
       </AppShell>
@@ -45,7 +46,7 @@ export default async function HealthPage() {
   return (
     <AppShell current="/health" health={dotStatus(result)}>
       <div className="card">
-        <h1>System health</h1>
+        <h1>Status</h1>
         <p className="muted">
           {health.overall === "healthy"
             ? "Everything is working."
@@ -58,40 +59,44 @@ export default async function HealthPage() {
             {health.subsystems.map((s) => (
               <li key={s.subsystem} data-health={s.health}>
                 <span className="status-label">{WORDS[s.health]}</span>
-                <strong>{s.subsystem}</strong>
-                <span className="muted">
+                <strong>{partName(s.subsystem)}</strong>
+                {/* The reason is the server's own wording: kept one click away (#493). */}
+                <details className="muted">
+                  <summary>Show details</summary>
                   {s.reason}
-                  {s.retryAt ? `, retrying at ${new Date(s.retryAt).toLocaleTimeString()}` : ""}
-                </span>
+                  {s.retryAt ? `, trying again at ${new Date(s.retryAt).toLocaleTimeString()}` : ""}
+                </details>
               </li>
             ))}
           </ul>
         )}
       </div>
+      {/* What waits on Paul comes first: the one thing to do on this page (#493). */}
       <div className="card">
-        <h2>Model spend</h2>
-        {spend.kind === "ok" ? (
-          <SpendCard view={spendView(spend.body)} />
-        ) : (
-          <p className="muted">Spend can't be read right now.</p>
-        )}
-      </div>
-      <div className="card">
-        <h2>Kill switches</h2>
+        <h2>Needs your attention</h2>
         <p className="muted">
-          Switching something off stops it at its next step. The change shows in the feed.
-        </p>
-        <KillSwitches items={switchList(health)} />
-      </div>
-      <div className="card">
-        <h2>Stuck work</h2>
-        <p className="muted">
-          Work that ran out of retries waits here until you retry, skip or hand it off.
+          Things Northstar tried several times and couldn't finish. Try again, skip, or do it
+          yourself.
         </p>
         {letters.kind === "ok" ? (
           <StuckWork items={letters.body.items} />
         ) : (
-          <p className="muted">Stuck work can't be read right now.</p>
+          <p className="muted">This list can't be read right now.</p>
+        )}
+      </div>
+      <div className="card">
+        <h2>Pause or resume</h2>
+        <p className="muted">
+          Pausing something stops it at its next step. You'll see the change in your activity.
+        </p>
+        <KillSwitches items={switchList(health)} />
+      </div>
+      <div className="card">
+        <h2>AI help costs</h2>
+        {spend.kind === "ok" ? (
+          <SpendCard view={spendView(spend.body)} />
+        ) : (
+          <p className="muted">Costs can't be read right now.</p>
         )}
       </div>
     </AppShell>

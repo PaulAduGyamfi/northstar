@@ -9,7 +9,7 @@ describe("todayCounts", () => {
   it("counts the Queue's and the handoffs' own lists and links to them", () => {
     const rows = todayCounts(list(3), list(1));
     expect(rows.slice(0, 2)).toEqual([
-      { label: "Approvals waiting", href: "/approvals", value: "3" },
+      { label: "Waiting for your OK", href: "/approvals", value: "3" },
       { label: "Needs your hands", href: "#needs-your-hands", value: "1" },
     ]);
   });

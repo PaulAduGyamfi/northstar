@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { apiFetch, isTimeout } from "./client-fetch";
 import { authenticationJson, type Credentials, type RequestJson, requestOptions } from "./passkey";
+import { REACH_FAILED } from "./plain-words";
 
 // Revealing one of Paul's vault passwords on Settings → Accounts (NS-246 slice 1, CRD-002,
 // ADR-0024). The API does the checking: a session, a fresh passkey assertion bound to this tenant,
@@ -31,7 +32,7 @@ const REVEAL_MESSAGES: Record<number, string> = {
   403: WRONG_ADDRESS,
   404: "No password is saved for this account.",
   429: TOO_MANY,
-  503: "The vault is locked. Turn it on in Health, then try again.",
+  503: "Saved passwords are paused. Resume them on the Status page, then try again.",
 };
 const UNREADABLE = "The answer couldn't be read. Try again.";
 // Like TIMED_OUT_MESSAGE (web.md): it may have gone through, and been logged.
@@ -66,7 +67,7 @@ function errorMessage(error: unknown): string {
     if (error.name === "SecurityError") return WRONG_ADDRESS;
     return "Something went wrong with the passkey. Try again.";
   }
-  return "Couldn't reach Northstar. Is the API running?";
+  return REACH_FAILED;
 }
 
 export async function revealPassword(

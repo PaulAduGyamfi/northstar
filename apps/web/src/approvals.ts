@@ -125,7 +125,7 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   if (approved > 0) parts.push(`Approved ${approved}.`);
   if (rejected > 0) parts.push(`Rejected ${rejected}.`);
   if (already > 0) parts.push(`${already} ${already === 1 ? "was" : "were"} already decided.`);
-  if (gone > 0) parts.push(`${gone} ${gone === 1 ? "is" : "are"} no longer in the queue.`);
+  if (gone > 0) parts.push(`${gone} ${gone === 1 ? "is" : "are"} no longer waiting for you.`);
   if (empty > 0) {
     parts.push(
       `${empty} ${empty === 1 ? "reply has" : "replies have"} no draft to show, so ${empty === 1 ? "it wasn't" : "they weren't"} approved.`,
@@ -175,7 +175,9 @@ export function replyLines(reply: ReplyBody, edited = false): string[] {
   }
   const n = reply.cites.length;
   lines.push(
-    n === 0 ? "It cites none of your stories or atoms." : `It cites ${n} of your stories or atoms.`,
+    n === 0
+      ? "It uses none of your stories or resume lines."
+      : `It uses ${n} of your stories or resume lines.`,
   );
   return lines;
 }

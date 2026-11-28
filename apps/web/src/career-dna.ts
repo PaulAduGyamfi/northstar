@@ -72,5 +72,4 @@ export function versionLine(report: NonNullable<CareerDnaView["report"]>): strin
 }
 
 // What the page says before any report is stored.
-export const NO_REPORT =
-  "No Career DNA report yet. Import your resume, then run pnpm --filter @northstar/profile profile dna.";
+export const NO_REPORT = "No Career DNA report yet. It appears once your resume is in Northstar.";

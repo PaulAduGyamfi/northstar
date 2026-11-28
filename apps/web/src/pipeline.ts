@@ -84,7 +84,7 @@ export const PREPARE_AGAIN_HINT =
 export function prepareAgainWords(code: unknown): string {
   switch (code) {
     case "queued":
-      return "Done. Northstar will prepare a new version and send it to your Queue. Nothing is sent until you approve it.";
+      return "Done. Northstar will prepare a new version and send it to you for your OK. Nothing is sent until you approve it.";
     case "not_turned_down":
       return "This application isn't turned down any more, so there's nothing to redo.";
     case "not_found":
@@ -121,9 +121,9 @@ export function changedAgo(updatedAt: string, nowMs: number): string {
 export const FIT_BANDS = ["queue", "suggest", "skip"] as const;
 export type FitBand = (typeof FIT_BANDS)[number];
 export const BAND_WORDS: Record<FitBand, string> = {
-  queue: "Queue",
-  suggest: "Suggest",
-  skip: "Skip",
+  queue: "Strong match",
+  suggest: "Worth a look",
+  skip: "Weak match",
 };
 // The ATS names the sources know (a copy of ATS_KINDS in packages/db/src/schema.ts: add a new
 // ATS here in the same PR), plus "other" for a job with none.

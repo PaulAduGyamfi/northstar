@@ -43,7 +43,7 @@ export function alertRows(s: AlertSettings): SettingRow[] {
     },
     {
       field: "tier1",
-      label: "Tier-1 boards alert in quiet hours",
+      label: "Your top job boards can alert in quiet hours",
       value: s.tier1InQuietHours ? "yes" : "no",
       source: from(s.sources.tier1),
     },

@@ -3,12 +3,13 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
+import { partName, REACH_FAILED } from "../../src/plain-words";
 import type { SwitchItem } from "../../src/system";
 
 // What each refusal from POST /system/kill-switches means, in plain words.
 const MESSAGES: Record<string, string> = {
   reason_required: "Add a reason, then try again.",
-  invalid_subsystem: "Northstar doesn't know that switch.",
+  invalid_subsystem: "Northstar doesn't know that part.",
   invalid_input: "Add a reason (up to 200 characters), then try again.",
   unauthenticated: "You've been signed out. Sign in again.",
 };
@@ -47,9 +48,7 @@ export function KillSwitches({ items }: { items: SwitchItem[] }) {
       setEditing(null);
       router.refresh();
     } catch (error) {
-      setError(
-        isTimeout(error) ? TIMED_OUT_MESSAGE : "Couldn't reach Northstar. Is the API running?",
-      );
+      setError(isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED);
     } finally {
       setBusy(false);
     }
@@ -60,15 +59,15 @@ export function KillSwitches({ items }: { items: SwitchItem[] }) {
       {items.map((item) => (
         <li key={item.subsystem}>
           <span>
-            <strong>{item.subsystem}</strong>{" "}
+            <strong>{partName(item.subsystem)}</strong>{" "}
             <span className="status-label" data-on={item.on}>
-              {item.on ? "On" : "Off"}
+              {item.on ? "On" : "Paused"}
             </span>
           </span>
           {editing === item.subsystem ? (
             <form onSubmit={(e) => void flip(e, item)}>
               <label htmlFor={`reason-${item.subsystem}`}>
-                Why switch it {item.on ? "off" : "on"}?
+                Why {item.on ? "pause" : "resume"} it?
               </label>
               <input
                 id={`reason-${item.subsystem}`}
@@ -83,7 +82,7 @@ export function KillSwitches({ items }: { items: SwitchItem[] }) {
                 </p>
               ) : null}
               <button type="submit" className="primary" disabled={busy}>
-                Switch {item.on ? "off" : "on"}
+                {item.on ? "Pause" : "Resume"}
               </button>{" "}
               <button type="button" className="secondary" onClick={() => setEditing(null)}>
                 Cancel
@@ -98,7 +97,7 @@ export function KillSwitches({ items }: { items: SwitchItem[] }) {
                 setEditing(item.subsystem);
               }}
             >
-              Switch {item.on ? "off" : "on"}
+              {item.on ? "Pause" : "Resume"}
             </button>
           )}
         </li>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
 import { countdown, GrantBody, grantMessage, prefillCode, secondsLeft } from "../src/handoffs";
+import { REACH_FAILED } from "../src/plain-words";
 
 // "Pre-fill" on a "Needs your hands" card (NS-192 slice 4, ADR-0030): asks the API for a one-time
 // grant and shows it as a code for Paul to paste into the extension on the application's tab, with
@@ -55,9 +56,7 @@ export function PrefillCode({ handoffId }: { handoffId: string }) {
       setLeft(secondsLeft(parsed.data.expiresAt, Date.now()));
       setCode({ value, expiresAt: parsed.data.expiresAt });
     } catch (error) {
-      setNote(
-        isTimeout(error) ? TIMED_OUT_MESSAGE : "Couldn't reach Northstar. Is the API running?",
-      );
+      setNote(isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED);
     } finally {
       setBusy(false);
     }
