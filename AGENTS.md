@@ -27,7 +27,9 @@ Read before you build anything:
 Exists now:
 
 - `docs/`: vision, `requirements/`, `architecture/`, `adr/` (`NNNN-title.md`), `design/`
-  (research brief, tokens, mockups), `cost-model.md`, `roadmap.md`, `open-questions.md`.
+  (research brief, tokens, mockups), `cost-model.md`, `roadmap.md`, `open-questions.md`, and since
+  NS-295 `runbooks/beta.md` (Paul's routine: first-time setup, every day `pnpm start`, turning
+  the worker's settings on one at a time with `auto_apply` switched off first, and Stuck work).
 - `specs/TEMPLATE/`: spec, plan and tasks templates. `specs/<ticket>/spec.md` per ticket.
 - `.claude/`: the agent harness (settings, hooks, subagents, skills, path rules).
 - `.github/`: `workflows/checks.yml` (commit checks, hook tests, lint/typecheck/test/build and
@@ -531,7 +533,7 @@ Exists now:
   `@northstar/profile` for `diffCareerDna`, `careerDnaChangeLines` and `CAREER_DNA_RUBRIC`) serves the newest stored
   version's label and each dimension's band, points and evidence count, field by field (never an
   atom or story id), and what changed since the version before it; the web app's `/career-dna`
-  (`src/career-dna.ts`) says it in words. No nav link (the five tabs are fixed) or chart yet.
+  (`src/career-dna.ts`) says it in words. No chart yet; since NS-292 it is in the nav's "More" menu.
   Since slice 9 also directions and evidence gaps there: the API's `GET /career-dna/directions`
   (session only, `apps/api/src/career-directions.ts`, wired in `bin.ts`) runs `careerDirections`
   over ready, open jobs (dated by posting, else first seen) and the current resume import, then
@@ -547,8 +549,8 @@ Exists now:
   flag, and its link only when https (`listJobs` now gives `url`). `?role=` keeps one role family
   (`roleFamily`, the directions' own grouping). The web app's `/jobs` (`src/jobs.ts`) words each
   job (`jobRow`, the reason through `reasonWords`; an unknown code is left out) with the posting's
-  link through `safeHref`, and each direction on `/career-dna` links to `/jobs?role=<role>`. No
-  nav link. Since slice 11 each scored job also has a `why` (UX-014): `readFitWhy` (`packages/db`,
+  link through `safeHref`, and each direction on `/career-dna` links to `/jobs?role=<role>`. In
+  the nav's "More" menu (NS-292). Since slice 11 each scored job also has a `why` (UX-014): `readFitWhy` (`packages/db`,
   `fit-why-read.ts`, read-only) gives the listed jobs' newest score evidence, and
   `jobWhy` (`apps/api/src/jobs.ts`) keeps the title, pay and place check codes, the must-haves
   matched of total, at most 5 unmatched must-haves (the posting's words, through `postingText`)
@@ -782,8 +784,8 @@ Exists now:
   `readFeedNames`; never the calendar event id, an invite's title, an address or a name) and
   `POST /interviews/decide` (one `confirmed` or `dismissed` per detection through
   `decideInterview`; `not_found`, `superseded`, `already_decided`), session only
-  (`apps/api/src/interviews.ts`), and the web app's `/interviews` (`src/interviews.ts`, linked
-  from Today): waiting detections marked "Not verified" with Confirm and Dismiss, then decided
+  (`apps/api/src/interviews.ts`), and the web app's `/interviews` (`src/interviews.ts`, in the
+  nav's "More" menu): waiting detections marked "Not verified" with Confirm and Dismiss, then decided
   ones. Neither choice moves a status.
   Since slice 6 the run's caller is a command Paul runs, `funnel interviews` (`packages/funnel`,
   `interviews.ts`; the one package that already depends on both `inbox` and `db`): consent on that
@@ -1084,7 +1086,7 @@ Exists now:
   the app: the API's `GET` and `POST /settings/alerts` (session only, `apps/api/src/alert-settings.ts`;
   a value is checked by `alertChange`, the same function as `jobs alerts set`, a null value resets
   it, and bad `ALERT_*` defaults fail only these routes with `503 alert_defaults_invalid`) and the
-  web app's `/settings/search` (`src/search-settings.ts`, linked from Today): each setting in words,
+  web app's `/settings/search` (`src/search-settings.ts`, linked from `/settings`): each setting in words,
   "set here" or "default", with Save and "Use the default". Since NS-199 item 1 (slice 1) the push's
   storage and words exist, and since slice 2 the worker pushes each alert once (under Web push,
   below).
@@ -1402,7 +1404,7 @@ Exists now:
   - The consent policy (`auto` by default, or `ask_per_tenant`; `decideConsent` always declines
     marketing) and `consent_record`, every accepted notice with its text and SHA-256.
   - The API's `GET /accounts` lists tenants and statuses, never the email or URL.
-  - Since NS-198 also Settings → Accounts in the app (`/settings/accounts`, linked from Today):
+  - Since NS-198 also Settings → Accounts in the app (`/settings/accounts`, linked from `/settings`):
     each tenant's status in words, the consent policy (`GET`/`POST /settings/consent-policy`,
     session only, Paul's change), and the accepted notices (`GET /accounts/consents`, never the
     text; `GET /accounts/consents/text` gives one notice's text on request). `listConsentRecords`
@@ -1478,7 +1480,11 @@ Exists now:
   `jobs score` or poll pass.
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
-  holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`) with
+  holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;
+  since NS-292 slice 2 the nav has the five tabs plus a "More" menu with Jobs, Interviews, Career DNA,
+  Status and Settings (`/settings`, an index of the settings pages), `sectionOf` in
+  `src/pill-nav.tsx` marks where each page lives, and `src/nav.test.tsx` checks every page is
+  reachable) with
   Today, since NS-153 `/health`, since NS-139 the Queue (`/approvals`), and since NS-168 the
   Pipeline (`/pipeline`: a board by status in UX-020's words, and `/pipeline/<id>`, an
   application's timeline from `listApplications` and `readApplicationTimeline` in `packages/db`,
@@ -1780,7 +1786,7 @@ with the ticket that needs it.
 
 ```
 packages/agents  ats-adapters  ui
-ops/  docs/runbooks/
+ops/
 ```
 
 ## Commands

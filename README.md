@@ -134,17 +134,15 @@ under "Layout" in [AGENTS.md](AGENTS.md).
 
 ## Getting started (local)
 
+Follow **[docs/runbooks/beta.md](docs/runbooks/beta.md)**: setting up once, then every day
+`pnpm start` and open the link it prints. `pnpm beta:check` says what is still to set up.
+
+To work on the code:
+
 ```bash
 nvm use && corepack enable pnpm            # Node 24, pnpm from package.json
 pnpm install --frozen-lockfile
 pnpm turbo run lint typecheck test build   # what CI runs
 ```
 
-`pnpm keys` makes your sign-in key, and `pnpm beta:check` says in plain words what is set up and
-what still needs doing, with the command for each. Once it's set up, `pnpm start` runs everything
-in one terminal and prints the link to open; Ctrl-C stops it, and `pnpm stop` stops the database
-and services too, keeping your data.
-
-Running the stack, migrations and the apps needs the settings files described in
-[AGENTS.md](AGENTS.md)'s Commands table: the owner's file for compose and `db:migrate`, and the
-apps' own file (NS-235). Every command, and who may run it, is listed there.
+Every command, and who may run it, is in [AGENTS.md](AGENTS.md)'s Commands table.

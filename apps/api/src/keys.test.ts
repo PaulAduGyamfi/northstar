@@ -54,3 +54,9 @@ describe("keysText (NS-295)", () => {
     ]).toEqual([1, 1, true, true, true]);
   });
 });
+
+describe("keysText's restart line (NS-295 slice 3)", () => {
+  it("tells you to restart with pnpm start, the one command for everything", () => {
+    expect(keysText(newKeys(fixedRandom())).includes("then run: pnpm start")).toBe(true);
+  });
+});
