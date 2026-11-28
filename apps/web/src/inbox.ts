@@ -54,11 +54,11 @@ export type InboxView = z.infer<typeof InboxBody>;
 
 // The origin badge (INB-008): who started the application and how it went out.
 export function originBadge(a: Pick<InboxApplicationView, "startedBy" | "submittedVia">): string {
-  if (a.startedBy === null) return "Origin unknown";
+  if (a.startedBy === null) return "Not sure who started it";
   if (a.startedBy === "outside") return "Outside Northstar";
   if (a.startedBy === "recruiter_inbound") return "From a recruiter";
   if (a.submittedVia === "by_hand") return "Started by Northstar · you applied by hand";
-  if (a.submittedVia === "auto") return "Started by Northstar · auto-approved";
+  if (a.submittedVia === "auto") return "Started by Northstar · sent by a rule you set";
   if (a.submittedVia === "approved") return "Started by Northstar · you approved";
   if (a.submittedVia === "handoff") return "Started by Northstar · you finished it";
   return "Started by Northstar";
@@ -82,8 +82,10 @@ const REASON_WORDS = {
 } as const;
 
 // What an empty inbox says (NS-301): what will appear here, in a newcomer's words.
+// Mail comes in only when Paul checks his inbox from Northstar (`funnel inbox`, #400: Gmail consent
+// each run, no schedule), so the empty state says that, without the command.
 export const INBOX_EMPTY =
-  "Emails about your applications show up here, grouped by job: replies from companies, interview invites and messages from recruiters. Nothing has come in yet.";
+  "Emails about your applications show up here, grouped by job: replies from companies, interview invites and messages from recruiters. Northstar looks for them each time you check your inbox with it (the setup guide shows how). Nothing has come in yet.";
 // The page's intro once there is mail: where to read an email, since its text never comes here.
 export const INBOX_INTRO =
   "Emails about your job search, grouped by the job they're about. Open one in Gmail to read it.";
@@ -246,16 +248,16 @@ export type QueueChoice = "link" | "dismiss";
 
 // What Paul's choice did, in words: a repeat (nothing left to decide) says so.
 export function decidedMessage(choice: QueueChoice, recorded: number): string {
-  if (recorded === 0) return "Already decided: nothing in that thread was waiting.";
+  if (recorded === 0) return "Already decided: nothing in that conversation was waiting.";
   const what = recorded === 1 ? "1 email" : `${recorded} emails`;
   return choice === "link"
-    ? `Linked ${what} to the application. It stays as it is: linking never changes a status.`
+    ? `Linked ${what} to the application. Linking doesn't change where the application stands.`
     : `Dismissed ${what}. They leave this list.`;
 }
 
 // Why the choice didn't go through, from the API's error code.
 export function decideProblem(code: unknown): string {
-  if (code === "not_found") return "That thread isn't waiting anymore. The list is reloaded.";
+  if (code === "not_found") return "That email isn't waiting anymore. The list is reloaded.";
   if (code === "unknown_application") return "That application isn't one of yours anymore.";
   if (code === "application_closed")
     return "That application is closed (rejected or withdrawn): pick another.";
@@ -275,7 +277,7 @@ export function regradedMessage(grade: RegradeLetter, recorded: boolean): string
 }
 
 export function regradeProblem(code: unknown): string {
-  if (code === "not_graded") return "That thread has no graded email to regrade.";
+  if (code === "not_graded") return "That conversation has no graded email to regrade.";
   if (code === "unavailable") return "Northstar couldn't save that right now. Try again.";
   return "That didn't go through. Try again.";
 }

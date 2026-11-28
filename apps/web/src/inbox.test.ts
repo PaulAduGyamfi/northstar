@@ -120,14 +120,14 @@ describe("originBadge", () => {
       badge("recruiter_inbound", null),
       badge(null, null),
     ]).toEqual([
-      "Started by Northstar · auto-approved",
+      "Started by Northstar · sent by a rule you set",
       "Started by Northstar · you approved",
       "Started by Northstar · you finished it",
       "Started by Northstar · you applied by hand",
       "Started by Northstar",
       "Outside Northstar",
       "From a recruiter",
-      "Origin unknown",
+      "Not sure who started it",
     ]);
   });
 });
@@ -257,9 +257,25 @@ describe("kindWords (NS-301)", () => {
       "Not sorted yet",
     ]);
   });
+  it("has its own words for every mail kind, never a code", () => {
+    // MailKind in packages/domain (mail-status.ts); a kind added there must get words here.
+    const kinds = [
+      "confirmation",
+      "rejection",
+      "assessment",
+      "interview_request",
+      "scheduling",
+      "recruiter_inbound",
+      "follow_up_needed",
+      "offer",
+      "info_other",
+    ];
+    const words = kinds.map(kindWords);
+    expect([new Set(words).size, words.some((w) => /_/.test(w))]).toEqual([9, false]);
+  });
   it("says what an empty inbox will show", () => {
     expect(INBOX_EMPTY).toBe(
-      "Emails about your applications show up here, grouped by job: replies from companies, interview invites and messages from recruiters. Nothing has come in yet.",
+      "Emails about your applications show up here, grouped by job: replies from companies, interview invites and messages from recruiters. Northstar looks for them each time you check your inbox with it (the setup guide shows how). Nothing has come in yet.",
     );
   });
 });

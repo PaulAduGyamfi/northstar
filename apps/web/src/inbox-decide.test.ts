@@ -10,9 +10,9 @@ describe("decidedMessage", () => {
       decidedMessage("dismiss", 1),
       decidedMessage("link", 0),
     ]).toEqual([
-      "Linked 2 emails to the application. It stays as it is: linking never changes a status.",
+      "Linked 2 emails to the application. Linking doesn't change where the application stands.",
       "Dismissed 1 email. They leave this list.",
-      "Already decided: nothing in that thread was waiting.",
+      "Already decided: nothing in that conversation was waiting.",
     ]);
   });
 });
@@ -24,7 +24,7 @@ describe("decideProblem", () => {
         decideProblem,
       ),
     ).toEqual([
-      "That thread isn't waiting anymore. The list is reloaded.",
+      "That email isn't waiting anymore. The list is reloaded.",
       "That application isn't one of yours anymore.",
       "That application is closed (rejected or withdrawn): pick another.",
       "Northstar couldn't save that right now. Try again.",

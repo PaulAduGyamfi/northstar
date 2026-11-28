@@ -110,14 +110,13 @@ export default async function InboxPage() {
                     </span>
                     {t.grade ? <span>{t.grade}</span> : null}
                     {t.paulGrade ? <span>{t.paulGrade}</span> : null}
+                    {/* Who sent it is Paul's to judge (INB-011), so it stays in view. */}
+                    {t.unverified ? <span>{t.unverified}.</span> : null}
                     <GmailLink href={t.href} />
                     {/* How it was matched matters only when something looks wrong (NS-301). */}
                     <details>
                       <summary>Show details</summary>
-                      <span className="muted">
-                        {t.linked}
-                        {t.unverified ? `. ${t.unverified}.` : "."}
-                      </span>
+                      <span className="muted">{t.linked}.</span>
                     </details>
                     <Regrade
                       gmailThreadId={t.key}
