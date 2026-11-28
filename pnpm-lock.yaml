@@ -93,6 +93,9 @@ importers:
       '@northstar/gateways':
         specifier: workspace:*
         version: link:../../packages/gateways
+      '@northstar/llm':
+        specifier: workspace:*
+        version: link:../../packages/llm
       '@northstar/pipeline':
         specifier: workspace:*
         version: link:../../packages/pipeline
