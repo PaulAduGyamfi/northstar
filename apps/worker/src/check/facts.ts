@@ -1,0 +1,147 @@
+import { loadWorkerConfig } from "../config.js";
+import type { CheckFacts, ProfileFacts, Reachable, SettingsFacts } from "./report.js";
+
+// What `pnpm beta:check` finds (NS-295), through ports so tests need no files, database or
+// Temporal. Every reader here hands back names, yes/no answers and counts only: a setting's value
+// is compared where it is read and never kept, returned or printed.
+
+// Settings the apps need in `.env.app`, the owner's that must stay in `.env` only (NS-235), and the
+// owner's that `.env` must name (compose and `db:migrate`).
+const APP_SETTINGS = [
+  "DATABASE_URL",
+  "ANTHROPIC_API_KEY",
+  "GOOGLE_OAUTH_CLIENT_ID",
+  "GOOGLE_OAUTH_CLIENT_SECRET",
+];
+export const OWNER_SETTINGS = ["DATABASE_MIGRATION_URL", "POSTGRES_PASSWORD"];
+const SIGNIN_KEY = "NORTHSTAR_SIGNIN_KEY_SHA256";
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+// The example file's placeholder: a value holding it was never filled in.
+const PLACEHOLDER = "change-me";
+
+// The switches always shown, as on the Health page (apps/web `switchList`).
+const FIXED_SWITCHES = ["auto_apply", "outreach_send", "inbox_auto_label", "push"];
+
+export type CheckPorts = {
+  // The apps' environment, as the worker loads it from `.env.app`.
+  env: Record<string, string | undefined>;
+  // Whether each settings file exists at the repo root.
+  appFileExists: () => Promise<boolean>;
+  // The names `.env` sets (never its values), or null when there is no `.env`.
+  ownerFileNames: () => Promise<string[] | null>;
+  // The database as the app: whether it answers, and what the check reads from it.
+  database: () => Promise<DatabaseFacts>;
+  // Whether Temporal answers at the worker's address.
+  temporal: (address: string) => Promise<Reachable>;
+};
+
+export type DatabaseFacts =
+  | { reach: "unreachable" | "refused" | "not_set_up" }
+  | {
+      reach: "ok";
+      migrations: { applied: number | null; expected: number };
+      profile: ProfileFacts;
+      switched: { subsystem: string; on: boolean }[];
+      watchedSources: string[];
+    };
+
+// The names a settings file sets: the text before each `=`, on lines that aren't comments. The
+// rest of each line, the value, is dropped where it is read.
+export function settingNames(text: string): string[] {
+  const names: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim().replace(/^export\s+/, "");
+    if (line === "" || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq > 0) names.push(line.slice(0, eq).trim());
+  }
+  return names;
+}
+
+// The settings items from the apps' environment and `.env`'s names. Values are only tested.
+export function settingsFacts(
+  env: Record<string, string | undefined>,
+  appFile: boolean,
+  ownerNames: string[] | null,
+): SettingsFacts {
+  const filled = (name: string) => {
+    const value = env[name]?.trim() ?? "";
+    return value !== "" && !value.includes(PLACEHOLDER);
+  };
+  return {
+    appFile,
+    ownerFile: ownerNames !== null,
+    appMissing: APP_SETTINGS.filter((name) => !filled(name)),
+    signinKeyShape: SHA256_HEX.test(env[SIGNIN_KEY]?.trim() ?? ""),
+    ownerInApps: OWNER_SETTINGS.filter((name) => (env[name]?.trim() ?? "") !== ""),
+    ownerMissing:
+      ownerNames === null ? [] : OWNER_SETTINGS.filter((name) => !ownerNames.includes(name)),
+  };
+}
+
+// Every check, in order. A settings problem that keeps the database or Temporal from being read
+// doesn't stop the report: those items say they weren't checked. A read that throws stops the
+// whole check, and bin.ts prints its class only.
+export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
+  const settings = settingsFacts(
+    ports.env,
+    await ports.appFileExists(),
+    await ports.ownerFileNames(),
+  );
+  let badWorkerSetting: string | null = null;
+  let config: ReturnType<typeof loadWorkerConfig> | null = null;
+  try {
+    config = loadWorkerConfig(ports.env);
+  } catch (error) {
+    // Config errors start with the setting's name, never its value.
+    badWorkerSetting = settingOf(error);
+  }
+  // The database is read only when the apps could connect at all: the URL is set and the
+  // owner's credentials are not in their environment (loadDbConfig refuses either).
+  const canConnect =
+    settings.appFile &&
+    settings.ownerInApps.length === 0 &&
+    !settings.appMissing.includes("DATABASE_URL");
+  const db: DatabaseFacts | null = canConnect ? await ports.database() : null;
+  const temporal: CheckFacts["temporal"] =
+    config === null ? "skipped" : await ports.temporal(config.temporalAddress);
+  return {
+    settings,
+    badWorkerSetting,
+    database: db === null ? "skipped" : db.reach,
+    migrations: db?.reach === "ok" ? db.migrations : null,
+    temporal,
+    profile: db?.reach === "ok" ? db.profile : null,
+    flags: {
+      boardPoll: config?.boardPoll.on ?? false,
+      jobPipeline: config?.jobPipeline.on ?? false,
+      applyBrowser: config?.applyBrowser.on ?? false,
+      answerDrafts: config?.answerDrafts.on ?? false,
+    },
+    switches: db?.reach === "ok" ? switchList(db.switched, db.watchedSources) : [],
+  };
+}
+
+// The Health page's list: the fixed switches, a source switch per watched kind of board, then any
+// other switch ever flipped. No stored row means on.
+export function switchList(
+  switched: { subsystem: string; on: boolean }[],
+  watchedSources: string[],
+): { subsystem: string; on: boolean }[] {
+  const state = new Map(switched.map((s) => [s.subsystem, s.on]));
+  const sources = [...new Set(watchedSources.map((s) => `source:${s}`))].sort();
+  const others = [...state.keys()]
+    .filter((name) => !FIXED_SWITCHES.includes(name) && !sources.includes(name))
+    .sort();
+  return [...FIXED_SWITCHES, ...sources, ...others].map((subsystem) => ({
+    subsystem,
+    on: state.get(subsystem) ?? true,
+  }));
+}
+
+// The setting a config error names: the setting-shaped word it starts with ("WORKER_X: on or off",
+// "APPLY_DAILY_CAP must be …"), or "" when it starts with none. Nothing after the name is kept.
+export function settingOf(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  return /^[A-Z][A-Z0-9_]{2,}\b/.exec(message)?.[0] ?? "";
+}

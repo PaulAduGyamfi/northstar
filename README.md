@@ -140,6 +140,9 @@ pnpm install --frozen-lockfile
 pnpm turbo run lint typecheck test build   # what CI runs
 ```
 
+`pnpm keys` makes your sign-in key, and `pnpm beta:check` says in plain words what is set up and
+what still needs doing, with the command for each.
+
 Running the stack, migrations and the apps needs the settings files described in
 [AGENTS.md](AGENTS.md)'s Commands table: the owner's file for compose and `db:migrate`, and the
 apps' own file (NS-235). Every command, and who may run it, is listed there.
