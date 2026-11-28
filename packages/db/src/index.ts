@@ -409,6 +409,7 @@ export * as livenessSchema from "./liveness-schema.js";
 export {
   CHECKABLE_ATS,
   type CheckableAts,
+  isJobPostingClosed,
   isPostingClosed,
   type JobToCheck,
   type PostingOutcome,
@@ -470,6 +471,8 @@ export {
   readMailCursor,
   saveMailCursor,
 } from "./mail-poll-write.js";
+// Whether the database's updates are applied (NS-295, beta:check).
+export { type MigrationState, readMigrationState, updatesWaiting } from "./migration-state.js";
 // Which applications are due a follow-up nudge (NS-237 slice 3).
 export { readNudgeCandidates } from "./nudge-read.js";
 // Application origin and the credit report (NS-188, INB-007, INB-010).
@@ -631,6 +634,14 @@ export {
 } from "./push-write.js";
 // The queueing rule's reads (NS-280 slice 1).
 export { countQueuedToday, MAX_QUEUE_READ, readQueueCandidates } from "./queue-read.js";
+// Paul's own "Queue it" on Jobs (NS-293).
+export {
+  type Queued,
+  type QueueRefusal,
+  queueJobForUser,
+  queueKey,
+  readJobApplications,
+} from "./queue-write.js";
 export { readEventsAfter } from "./read-events.js";
 // Recruiter grades (NS-238, REC-001/002).
 export * as recruiterGradeSchema from "./recruiter-grade-schema.js";
@@ -685,6 +696,13 @@ export {
   otherDomainReplies,
   readReplyDraft,
 } from "./reply-write.js";
+// Paul's "Prepare it again" on a turned-down application (NS-293).
+export {
+  canPrepareAgain,
+  type RequeueRefusal,
+  requeueKey,
+  requeueTurnedDown,
+} from "./requeue-write.js";
 export * as resilienceSchema from "./resilience-schema.js";
 export {
   MAX_RUN_STEPS,

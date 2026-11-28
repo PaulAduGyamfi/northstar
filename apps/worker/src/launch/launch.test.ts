@@ -1,0 +1,318 @@
+import { describe, expect, it } from "vitest";
+import { lineSplitter, shownLine } from "./output.js";
+import {
+  APP_LINK,
+  type Child,
+  type Command,
+  type Exit,
+  type LaunchPorts,
+  launch,
+  type RunResult,
+  stopStack,
+  WORDS,
+} from "./run.js";
+
+// `pnpm start` and `pnpm stop` (NS-295 slice 2) on fakes: no Docker, pnpm, child process or
+// network. Each fake child exits only when the test (or a stop) says so.
+
+type FakeChild = Child & { name: string; exit: (e: Exit) => void; stops: boolean[] };
+
+function fakes(options: {
+  results?: Partial<Record<string, RunResult>>;
+  answers?: boolean;
+  // Children that ignore a polite stop (they end only when forced).
+  stubborn?: string[];
+  // The short wait after an app's exit (by default it passes at once).
+  settle?: () => Promise<void>;
+}) {
+  const ran: string[] = [];
+  const printed: string[] = [];
+  const children: FakeChild[] = [];
+  let stop: () => void = () => {};
+  let afterReady: () => void = () => {};
+  const readySeen = new Promise<void>((resolve) => {
+    afterReady = resolve;
+  });
+  const keyOf = (c: Command) => [c.program, ...c.args].join(" ");
+  const ports: LaunchPorts = {
+    node: "node",
+    run: async (command) => {
+      const key = keyOf(command);
+      ran.push(key);
+      const match = Object.entries(options.results ?? {}).find(([part]) => key.includes(part));
+      return match?.[1] ?? { code: 0 };
+    },
+    spawn: (command, onLine) => {
+      let resolveExit: (e: Exit) => void = () => {};
+      const exited = new Promise<Exit>((resolve) => {
+        resolveExit = resolve;
+      });
+      const name = command.cwd;
+      const child: FakeChild = {
+        name,
+        exited,
+        stops: [],
+        exit: (e) => resolveExit(e),
+        stop: (force) => {
+          child.stops.push(force);
+          if (force || !(options.stubborn ?? []).includes(name)) {
+            resolveExit({ code: null, signal: force ? "SIGKILL" : "SIGTERM" });
+          }
+        },
+      };
+      onLine(JSON.stringify({ level: "info", msg: "listening" }));
+      children.push(child);
+      return child;
+    },
+    waitFor: async () => {
+      afterReady();
+      return options.answers ?? true;
+    },
+    // The settle wait passes at once; the stop wait only after the apps had a turn to stop.
+    sleep: (ms) => (ms < 1_000 ? (options.settle?.() ?? Promise.resolve()) : tick()),
+    onStop: (handler) => {
+      stop = handler;
+    },
+    print: (text) => printed.push(text),
+  };
+  return { ports, ran, printed, children, readySeen, pressCtrlC: () => stop() };
+}
+
+// Lets the launcher reach its next wait.
+const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+describe("pnpm start (NS-295 slice 2)", () => {
+  it("runs the settings check, the stack, the updates, the full check and a build, in that order", async () => {
+    const f = fakes({});
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.pressCtrlC();
+    await done;
+    expect(f.ran).toEqual([
+      "node --env-file-if-exists=.env.app apps/worker/dist/bin.js check --settings",
+      "docker compose -f docker-compose.yml up -d --wait",
+      "pnpm --silent --filter @northstar/db db:migrate",
+      "node --env-file-if-exists=.env.app apps/worker/dist/bin.js check --ready",
+      "pnpm --silent turbo run build --filter=@northstar/api --filter=@northstar/web --filter=@northstar/worker --output-logs=errors-only",
+    ]);
+  });
+
+  it("starts the server, the app and the worker, each from its own folder", async () => {
+    const f = fakes({});
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.pressCtrlC();
+    await done;
+    expect(f.children.map((c) => c.name)).toEqual(["apps/api", "apps/web", "apps/worker"]);
+  });
+
+  it("prints the link to open once the app answers", async () => {
+    const f = fakes({});
+    const done = launch(f.ports);
+    await f.readySeen;
+    await tick();
+    f.pressCtrlC();
+    await done;
+    expect(f.printed).toContain(WORDS.open);
+  });
+
+  it("names northstar.localhost as the link, where sign-in works", () => {
+    expect(APP_LINK).toBe("http://northstar.localhost:3100");
+  });
+
+  it("says the app is slow, with the link, when it doesn't answer in time", async () => {
+    const f = fakes({ answers: false });
+    const done = launch(f.ports);
+    await f.readySeen;
+    await tick();
+    f.pressCtrlC();
+    await done;
+    expect(f.printed).toContain(WORDS.slow);
+  });
+
+  it("stops every app on Ctrl-C, says the data is kept and exits cleanly", async () => {
+    const f = fakes({});
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.pressCtrlC();
+    expect([await done, f.children.map((c) => c.stops), f.printed.at(-1)]).toEqual([
+      0,
+      [[false], [false], [false]],
+      WORDS.stopped,
+    ]);
+  });
+
+  it("ends an app that doesn't stop when asked", async () => {
+    const f = fakes({ stubborn: ["apps/worker"] });
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.pressCtrlC();
+    await done;
+    expect(f.children.map((c) => c.stops)).toEqual([
+      [false, true],
+      [false, true],
+      [false, true],
+    ]);
+  });
+
+  it("stops the rest and says so in plain words when one app stops unexpectedly", async () => {
+    const f = fakes({});
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.children[0]?.exit({ code: 1, signal: null });
+    expect([await done, f.printed.at(-1), f.children.map((c) => c.stops.length)]).toEqual([
+      1,
+      WORDS.crashed("server"),
+      [1, 1, 1],
+    ]);
+  });
+
+  it("calls the worker the background worker when it stops unexpectedly", () => {
+    expect(WORDS.crashed("worker")).toBe(
+      "Northstar's background worker stopped unexpectedly, so Northstar is stopping. The lines above may say why. To try again, run: pnpm start",
+    );
+  });
+
+  it("treats an app's exit seen just before Ctrl-C as a stop, not a crash", async () => {
+    let settle: () => void = () => {};
+    const settled = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    const f = fakes({ settle: () => settled });
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.children[2]?.exit({ code: 0, signal: null });
+    // The launcher sees the exit first and is waiting out the settle time when Ctrl-C lands.
+    await tick();
+    f.pressCtrlC();
+    settle();
+    expect([await done, f.printed.at(-1)]).toEqual([0, WORDS.stopped]);
+  });
+
+  it("leaves the app's info lines out of the terminal", async () => {
+    const f = fakes({});
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.pressCtrlC();
+    await done;
+    expect(f.printed.some((p) => p.includes("listening"))).toBe(false);
+  });
+
+  it("starts nothing more when the settings check finds a problem (it printed the fix)", async () => {
+    const f = fakes({ results: { "--settings": { code: 1 } } });
+    expect([await launch(f.ports), f.ran.length, f.children.length]).toEqual([1, 1, 0]);
+  });
+
+  it("asks for Docker Desktop when Docker isn't installed", async () => {
+    const f = fakes({ results: { "docker compose": { missing: true } } });
+    expect([await launch(f.ports), f.printed.at(-1), f.ran.length]).toEqual([1, WORDS.noDocker, 2]);
+  });
+
+  it("asks to open Docker Desktop, and names the command with the details, when the stack won't start", async () => {
+    const f = fakes({ results: { "docker compose": { code: 1 } } });
+    expect([await launch(f.ports), f.printed.at(-1)]).toEqual([
+      1,
+      "Northstar couldn't start its database and services. Make sure Docker Desktop is open and running, then run: pnpm start\n  To see the details, run: docker compose -f docker-compose.yml up -d --wait",
+    ]);
+  });
+
+  it("names the command with the details when the database updates fail", async () => {
+    const f = fakes({ results: { "db:migrate": { code: 1 } } });
+    expect([await launch(f.ports), f.printed.at(-1), f.ran.length]).toEqual([
+      1,
+      WORDS.migrateFailed,
+      3,
+    ]);
+  });
+
+  it("starts no app when the full check finds a problem", async () => {
+    const f = fakes({ results: { "--ready": { code: 1 } } });
+    expect([await launch(f.ports), f.ran.length, f.children.length]).toEqual([1, 4, 0]);
+  });
+
+  it("starts no app and names the command with the details when the build fails", async () => {
+    const f = fakes({ results: { "turbo run build": { code: 2 } } });
+    expect([await launch(f.ports), f.printed.at(-1), f.children.length]).toEqual([
+      1,
+      WORDS.buildFailed,
+      0,
+    ]);
+  });
+});
+
+describe("pnpm stop (NS-295 slice 2)", () => {
+  it("stops the database and services with compose stop, which keeps the data", async () => {
+    const f = fakes({});
+    expect([await stopStack(f.ports), f.ran, f.printed]).toEqual([
+      0,
+      ["docker compose -f docker-compose.yml stop"],
+      [WORDS.stackStopped],
+    ]);
+  });
+
+  it("never runs down, which removes the containers, or down -v, which deletes the data", async () => {
+    const f = fakes({});
+    await stopStack(f.ports);
+    expect(f.ran.some((r) => r.includes("down"))).toBe(false);
+  });
+
+  it("asks to open Docker Desktop when the stack won't stop", async () => {
+    const f = fakes({ results: { "docker compose": { code: 1 } } });
+    expect([await stopStack(f.ports), f.printed]).toEqual([1, [WORDS.stopFailed]]);
+  });
+});
+
+describe("what pnpm start shows from the apps (NS-295 slice 2)", () => {
+  it("labels a plain line with the app's name", () => {
+    expect(shownLine("worker", "something happened")).toBe("[worker] something happened");
+  });
+
+  it("leaves out structured info lines", () => {
+    expect(shownLine("server", '{"level":"info","msg":"api listening","port":8787}')).toBe(null);
+  });
+
+  it("keeps a structured error as its message and the setting its reason names", () => {
+    expect(
+      shownLine(
+        "server",
+        '{"level":"error","msg":"api did not start","reason":"NORTHSTAR_SIGNIN_KEY_SHA256: required"}',
+      ),
+    ).toBe("[server] api did not start (check the setting NORTHSTAR_SIGNIN_KEY_SHA256)");
+  });
+
+  it("never shows an error's raw reason, which may quote an address or a parameter", () => {
+    expect(
+      shownLine(
+        "worker",
+        '{"level":"error","msg":"worker stopped","reason":"connect ECONNREFUSED to db.example.com as someone"}',
+      ),
+    ).toBe("[worker] worker stopped");
+  });
+
+  it("keeps a structured warning without a reason as its message", () => {
+    expect(shownLine("worker", '{"level":"warn","msg":"heartbeat failed","errorClass":"X"}')).toBe(
+      "[worker] heartbeat failed",
+    );
+  });
+
+  it("leaves out the web app's own address, which sign-in doesn't use", () => {
+    expect(shownLine("app", "   - Local:        http://127.0.0.1:3100")).toBe(null);
+  });
+
+  it("keeps the same words from another app", () => {
+    expect(shownLine("worker", "- Local: x")).toBe("[worker] - Local: x");
+  });
+
+  it("leaves out blank lines", () => {
+    expect(shownLine("app", "   ")).toBe(null);
+  });
+
+  it("joins a line split across chunks and keeps the unfinished last one for the end", () => {
+    const lines: string[] = [];
+    const s = lineSplitter((l) => lines.push(l));
+    s.push("one\ntw");
+    s.push("o\nthr");
+    s.end();
+    expect(lines).toEqual(["one", "two", "thr"]);
+  });
+});

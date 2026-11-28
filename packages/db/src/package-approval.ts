@@ -85,15 +85,20 @@ export async function requestPackageApproval(
   // as a savepoint).
   return db.transaction(async (tx) => {
     const scoped = tx as unknown as Db;
-    const filed = await requestApprovalWithFacts(scoped, {
-      candidateId: input.candidateId,
-      kind: "application_package",
-      subject: packageSubject(pkg),
-      contentSha256: sha,
-      facts,
-      actor: input.actor,
-      idempotencyKey: input.idempotencyKey,
-    });
+    const filed = await requestApprovalWithFacts(
+      scoped,
+      {
+        candidateId: input.candidateId,
+        kind: "application_package",
+        subject: packageSubject(pkg),
+        contentSha256: sha,
+        facts,
+        actor: input.actor,
+        idempotencyKey: input.idempotencyKey,
+      },
+      // Its own application: an earlier round Paul turned down keeps this one waiting for him.
+      pkg.applicationId,
+    );
     if (!filed.ok) return filed;
     await storePackage(scoped, input.candidateId, filed.value.requestId, pkg);
     return filed;

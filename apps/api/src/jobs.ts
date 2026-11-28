@@ -38,7 +38,18 @@ export type JobsPorts = {
   // Each listed job's newest score's evidence (readFitWhy), at most 100 ids.
   why: (jobIds: string[]) => Promise<Map<string, FitWhy>>;
   now: () => Date;
+  // Jobs that already have their one application, and whether it is still open (NS-293,
+  // readJobApplications). Absent: every job shows as not applied to.
+  applications?: () => Promise<{ jobId: string; applicationId: string; open: boolean }[]>;
+  // Paul's own "Queue it" (NS-293, queueJobForUser). Absent: POST /jobs/queue answers 503.
+  queue?: (jobId: string) => Promise<QueueAnswer>;
 };
+
+// What queueing a job came to, as the route needs it (bin.ts maps queueJobForUser onto it).
+export type QueueAnswer =
+  | { kind: "added"; applicationId: string }
+  | { kind: "already_added"; applicationId: string }
+  | { kind: "already_applied" | "not_found" | "draft" | "posting_closed" };
 
 // A link the page may show: https only, so a stored `javascript:` or `http:` link never renders.
 // Normalized (`href`), the same form the page's safeHref gives, and never with a user name or
@@ -55,6 +66,10 @@ export function postingLink(url: string): string | null {
 const Job = z.object({
   // Its place in the queue, 1 first: also the page's row key.
   rank: z.number().int(),
+  // The job's id, for "Apply to this job" only (NS-293); the page never shows it.
+  id: z.string().min(1),
+  // Its one application, if it has one: still in the pipeline (`open`) or finished.
+  application: z.object({ id: z.string().min(1), open: z.boolean() }).nullable(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   location: z.string().nullable(),
@@ -172,6 +187,15 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       const shown = ranked.slice(0, JOBS_PAGE_MAX);
       // A separate read from listJobs: a rescore in between can pair one score with the next
       // score's why for that request only; the next load reads them together again.
+      // Which jobs already have an application. A failed read leaves every job without one, so
+      // the button still shows; the queue route refuses a second application anyway.
+      let applied = new Map<string, { id: string; open: boolean }>();
+      try {
+        const rows = (await ports.applications?.()) ?? [];
+        applied = new Map(rows.map((r) => [r.jobId, { id: r.applicationId, open: r.open }]));
+      } catch {
+        applied = new Map();
+      }
       let whys = new Map<string, FitWhy>();
       try {
         whys = await ports.why(shown.filter(({ j }) => j.fit !== null).map(({ j }) => j.id));
@@ -185,6 +209,8 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           role: role ?? null,
           jobs: shown.map(({ j, age }, i) => ({
             rank: i + 1,
+            id: j.id,
+            application: applied.get(j.id) ?? null,
             title: text(j.title),
             company: text(j.company),
             location: text(j.location),
@@ -207,5 +233,31 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       };
     },
   });
-  return [list];
+  // "Apply to this job" (NS-293): the job becomes a queued application, so the next pipeline run
+  // prepares its package for Paul's approval. Nothing is sent from here.
+  const queue = endpoint({
+    method: "POST",
+    path: "/jobs/queue",
+    auth: "session",
+    input: z.object({ jobId: z.uuid() }),
+    output: z.object({
+      result: z.enum(["added", "already_added"]),
+      applicationId: z.uuid(),
+    }),
+    handler: async ({ jobId }) => {
+      if (!ports.queue) return { ok: false, status: 503, error: "unavailable" };
+      let answer: QueueAnswer;
+      try {
+        answer = await ports.queue(jobId);
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      if (answer.kind === "added" || answer.kind === "already_added") {
+        return { ok: true, body: { result: answer.kind, applicationId: answer.applicationId } };
+      }
+      if (answer.kind === "not_found") return { ok: false, status: 404, error: "not_found" };
+      return { ok: false, status: 409, error: answer.kind };
+    },
+  });
+  return [list, queue];
 }

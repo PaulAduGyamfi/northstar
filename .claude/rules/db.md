@@ -31,7 +31,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   extensions and triggers), reviewed and committed. Never edit an applied migration; add a new one.
 - The owner's credentials (`DATABASE_MIGRATION_URL`, `POSTGRES_PASSWORD`) live only in the root
   `.env`, for compose and `db:migrate` (NS-235). Apps load `.env.app`, and `loadDbConfig` refuses
-  to start while either is set; never read the owner's settings anywhere but `src/migrate.ts`.
+  to start while either is set; never read the owner's settings anywhere but `src/migrate.ts`. The
+  one exception is the setup check (NS-295, `apps/worker/src/check/run.ts`), which reads `.env`
+  only to learn whether `DATABASE_MIGRATION_URL` and `POSTGRES_PASSWORD` are named in it: it keeps
+  those two names and nothing else, never a value, and never connects as the owner.
 - The apps connect as `northstar_app` (NS-212, migration 0065), which owns nothing. A migration
   that adds a table, or an append-only trigger, ends with `SELECT northstar_grant_app_role();`:
   it grants SELECT and INSERT on tables a `*_reject_change` trigger guards on UPDATE or DELETE
@@ -41,6 +44,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `<something>_reject_change`. `app-role.test.ts` fails on any table whose grants don't match,
   and locks every table as the role. The role can't make temporary tables: guard triggers name
   their tables without a schema.
+- The app role reads how many migrations are applied only through
+  `northstar_applied_migrations()` (migration 0118, NS-295): SECURITY DEFINER with
+  `search_path = pg_catalog, pg_temp`, `drizzle.__drizzle_migrations` named in full, `count(*)`
+  only, `EXECUTE` revoked from PUBLIC and granted to `northstar_app` alone. Never widen it to rows,
+  hashes or times, and never give the app role Drizzle's schema.
 - Backward-compatible changes: expand, migrate, contract (RES-011).
 - The database guards the data: NOT NULL, CHECK, foreign keys and unique constraints
   (requisition dedupe, idempotency keys) in the schema, not only in TypeScript.
@@ -483,7 +491,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `readQueueCandidates` and `countQueuedToday` (`queue-read.ts`, NS-280 slice 1) are the queueing
   rule's read-only readers: ready jobs whose newest score is `queue`, with no application and an
   open posting (ids only), and today's `application.created` events started by Northstar at
-  `queued` (a count, by the Gate's clock).
+  `queued` by `system` (a count, by the Gate's clock; Paul's own picks, NS-293, don't count).
+  Paul's "Prepare an application" is `queueJobForUser` (`queue-write.ts`): `createApplication`
+  with actor `user` under the rule's `queueKey`, so one job never gets two applications
+  (`application_one_per_job`).
+  Paul's "Prepare it again" (NS-293 slice 2) is `requeueTurnedDown` (`requeue-write.ts`): a move
+  `awaiting_approval` → `queued` by `user` (`reasonCode: "prepare_again"`, keyed
+  `application:<id>:requeue:<request id>`) only while the newest stored package's request has a
+  rejection past its undo window by `northstar_gate_now()` and no withdrawal. The Gate's
+  `requestApprovalWithFacts` takes the package's application, and `applicationDeclinedBefore`
+  keeps any round of an application Paul rejected, undid or withdrew before waiting for him.
   `readPipelineState` (`pipeline-state-read.ts`, NS-280 slice 2) is the job pipeline's read-only
   reader: an application's status, job and the newest round's stored package hash (the round's
   package id from `readPackageRounds`, the newest `application_package` row for it), never the

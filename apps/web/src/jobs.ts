@@ -37,6 +37,10 @@ const Job = z.object({
     })
     .nullable()
     .optional(),
+  // The job's id, for "Prepare an application" only (NS-293), and its one application if it has
+  // one. Optional so a page served before the API's NS-293 still reads (no button then).
+  id: z.string().optional(),
+  application: z.object({ id: z.string(), open: z.boolean() }).nullable().optional(),
 });
 export type JobView = z.infer<typeof Job>;
 
@@ -146,6 +150,11 @@ export type JobRow = {
   fit: string;
   why: string[];
   link: string | null;
+  // The job's id for "Prepare an application", or null where the button shouldn't show (it has
+  // an application, or the API didn't say).
+  queueId: string | null;
+  // A line about the job's application and a link to it on the Pipeline, when it has one.
+  application: { words: string; link: string } | null;
 };
 
 // One job in words: what it is, where, how fresh and how well it fits.
@@ -161,7 +170,40 @@ export function jobRow(j: JobView): JobRow {
     fit: fitWords(j.fit),
     why: whyLines(j.why),
     link: safeLink(j.url),
+    queueId: j.id !== undefined && j.application === null ? j.id : null,
+    application: j.application
+      ? {
+          words: j.application.open ? APPLYING : APPLIED_BEFORE,
+          link: `/pipeline/${encodeURIComponent(j.application.id)}`,
+        }
+      : null,
   };
+}
+
+// "Prepare an application" (NS-293): the button, the lines for a job that has an application,
+// and what the page says after a click. Plain words: nothing is sent until Paul approves.
+export const QUEUE_BUTTON = "Prepare an application";
+export const APPLYING = "You're applying to this job.";
+export const APPLIED_BEFORE = "You applied to this job before.";
+export const SEE_IN_PIPELINE = "See it in Pipeline";
+
+export function queueResultWords(code: unknown): string {
+  switch (code) {
+    case "added":
+      return "Added to your list. Northstar prepares it on its next run. Nothing is sent until you approve it.";
+    case "already_added":
+      return "Already added. Northstar is preparing this application.";
+    case "already_applied":
+      return "You already applied to this job.";
+    case "posting_closed":
+      return "This job's posting has closed, so there's nothing to apply to.";
+    case "draft":
+      return "This job is missing its title or company. Add them first, then try again.";
+    case "not_found":
+      return "This job isn't saved any more.";
+    default:
+      return "Couldn't add this job right now. Try again in a minute.";
+  }
 }
 
 // The heading for a filtered list, and the link from a direction on the Career DNA page.

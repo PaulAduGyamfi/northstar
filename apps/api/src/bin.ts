@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import {
   acquireCall,
+  canPrepareAgain,
   connectDb,
   countLivePushSubscriptions,
   dbSpendMeter,
@@ -18,6 +19,7 @@ import {
   listPasskeys,
   listTenants,
   loadDbConfig,
+  queueJobForUser,
   readAlertSettings,
   readApplicationHistories,
   readApplicationTimeline,
@@ -35,6 +37,7 @@ import {
   readGrowthTracks,
   readHandoffPackage,
   readInboxThreads,
+  readJobApplications,
   readLinkTargets,
   readPasskey,
   readPreferences,
@@ -54,6 +57,7 @@ import {
   recordPasskeyUse,
   regradeThread,
   removePushSubscription,
+  requeueTurnedDown,
   resolveDeadLetter,
   resolveHandoff,
   saveFitScore,
@@ -266,6 +270,13 @@ try {
     timeline: async (id) => readApplicationTimeline(db, await candidateId(), id),
     // The funnel and breakdowns (NS-208): plain code over the status histories.
     metrics: async () => pipelineMetrics(await readApplicationHistories(db, await candidateId())),
+    // "Prepare it again" (NS-293): only Paul's signed-in path reaches it, so the move is his.
+    canPrepareAgain: async (id) => canPrepareAgain(db, await candidateId(), id),
+    requeue: async (id) => {
+      const r = await requeueTurnedDown(db, await candidateId(), id);
+      if (r.ok) return "queued";
+      return r.error.kind === "NotFound" ? "not_found" : "not_turned_down";
+    },
   });
   // The unified job inbox (NS-165), and Paul's link or dismiss on a queued thread (NS-262).
   const inbox = inboxEndpoints({
@@ -352,6 +363,23 @@ try {
     open: async () => readScorableJobs(db, await candidateId()),
     why: async (jobIds) => readFitWhy(db, { candidateId: await candidateId(), jobIds }),
     now: () => new Date(),
+    // "Apply to this job" (NS-293): only Paul's signed-in path reaches it, so the event is his.
+    applications: async () => readJobApplications(db, await candidateId()),
+    queue: async (jobId) => {
+      const r = await queueJobForUser(db, await candidateId(), jobId);
+      if (r.ok) {
+        const kind = r.value.replayed ? "already_added" : "added";
+        return { kind, applicationId: r.value.applicationId };
+      }
+      if (r.error.kind === "AlreadyApplied") {
+        return r.error.open
+          ? { kind: "already_added", applicationId: r.error.applicationId }
+          : { kind: "already_applied" };
+      }
+      if (r.error.kind === "JobNotReady") return { kind: "draft" };
+      if (r.error.kind === "PostingClosed") return { kind: "posting_closed" };
+      return { kind: "not_found" };
+    },
   });
   // One set of sessions for the sign-in key and passkeys, so both open the same kind of session
   // and their failures count toward one throttle (ADR-0022).

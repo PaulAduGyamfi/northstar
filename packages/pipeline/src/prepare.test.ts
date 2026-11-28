@@ -1,5 +1,6 @@
 import {
   applicationPackageSchema,
+  canPrepareAgain,
   type Db,
   decideApprovals,
   type JobFormQuestion,
@@ -9,6 +10,8 @@ import {
   readEventsAfter,
   readPackageInputs,
   readPipelineState,
+  requeueKey,
+  requeueTurnedDown,
   saveJobForm,
   saveTailoredResume,
   schema,
@@ -17,7 +20,7 @@ import {
   transitionApplication,
   writeProfileImport,
 } from "@northstar/db";
-import { createTestDb, seedApplication } from "@northstar/db/testing";
+import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
 import { ApplicationId, CandidateId, type ContactDetails } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -443,5 +446,137 @@ describe("preparePackage", () => {
       { kind: "needs_human", reasons: { no_bank_answer: 1 }, recorded: false },
       1,
     ]);
+  });
+});
+
+// "Prepare it again" (NS-293, supersedes #474): Paul sends a turned-down application back to be
+// prepared, by hand only. A turned-down package is never filed again as it was: its Gate request
+// stays rejected, and a new round is a new package under a new id.
+describe("requeueTurnedDown (NS-293)", () => {
+  const PAST_UNDO = () => new Date(Date.now() + 10 * 60_000);
+  const reject = async () => {
+    const [pending] = await listPendingApprovals(db, candidateId);
+    const requestId = pending?.requestId ?? "";
+    await decideApprovals(db, {
+      candidateId,
+      requestIds: [requestId],
+      decision: "reject",
+      reason: "not this one",
+    });
+    return requestId;
+  };
+  const requeue = () => requeueTurnedDown(db, candidateId, applicationId);
+  const queuedMoves = async () =>
+    (await readEventsAfter(db, candidateId, 0n, 500))
+      .filter((e) => e.event.type === "application.queued")
+      .map((e) => [e.event.actor, e.event.payload.reasonCode ?? null]);
+
+  it("never files a turned-down package again: its round stays shut until Paul asks, then a new package goes in", async () => {
+    await complete();
+    const first = await prepare();
+    const rejected = await reject();
+    await setGateClock(db, PAST_UNDO());
+    const before = await prepare();
+    expect(await requeue()).toEqual({ ok: true, value: { replayed: false } });
+    const second = await prepare();
+    const pending = await listPendingApprovals(db, candidateId);
+    expect([
+      before,
+      second.kind === "filed" && first.kind === "filed" && second.packageId !== first.packageId,
+      second.kind === "filed" && second.requestId !== rejected,
+      pending.map((p) => p.requestId),
+      await status(),
+    ]).toEqual([
+      { kind: "refused", reason: "not_queued" },
+      true,
+      true,
+      [second.kind === "filed" ? second.requestId : "none"],
+      "awaiting_approval",
+    ]);
+  });
+
+  it("moves the application back to queued as Paul's, with a reason the feed words", async () => {
+    await complete();
+    await prepare();
+    await reject();
+    await setGateClock(db, PAST_UNDO());
+    await requeue();
+    expect([await status(), await queuedMoves()]).toEqual(["queued", [["user", "prepare_again"]]]);
+  });
+
+  it("asking twice moves it once, under one key per turned-down request", async () => {
+    await complete();
+    await prepare();
+    const rejected = await reject();
+    await setGateClock(db, PAST_UNDO());
+    const results = [await requeue(), await requeue()];
+    const keys = (await readEventsAfter(db, candidateId, 0n, 500))
+      .filter((e) => e.event.type === "application.queued")
+      .map((e) => e.event.idempotencyKey);
+    expect([results, keys]).toEqual([
+      [
+        { ok: true, value: { replayed: false } },
+        { ok: true, value: { replayed: true } },
+      ],
+      [requeueKey(applicationId, rejected)],
+    ]);
+  });
+
+  it("refuses while the package still waits for Paul, and while the rejection can still be undone", async () => {
+    await complete();
+    await prepare();
+    const waiting = await requeue();
+    await reject();
+    const undoable = await requeue();
+    expect([waiting, undoable, await status()]).toEqual([
+      { ok: false, error: { kind: "NotTurnedDown" } },
+      { ok: false, error: { kind: "NotTurnedDown" } },
+      "awaiting_approval",
+    ]);
+  });
+
+  it("doesn't say it was sent back when a repeat comes after the application moved on", async () => {
+    await complete();
+    await prepare();
+    await reject();
+    await setGateClock(db, PAST_UNDO());
+    await requeue();
+    await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "queued",
+      to: "withdrawn",
+      actor: "user",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: `application:${applicationId}:test:withdrawn`,
+    });
+    expect(await requeue()).toEqual({ ok: false, error: { kind: "NotTurnedDown" } });
+  });
+
+  it("refuses an application that isn't the candidate's or doesn't exist", async () => {
+    const [other] = await db.insert(schema.candidate).values({ displayName: "Other" }).returning();
+    const otherId = CandidateId.parse(other?.id ?? "");
+    expect([
+      await requeueTurnedDown(db, otherId, applicationId),
+      await requeueTurnedDown(db, candidateId, "not-a-uuid"),
+    ]).toEqual([
+      { ok: false, error: { kind: "NotFound" } },
+      { ok: false, error: { kind: "NotFound" } },
+    ]);
+  });
+
+  it("says it can be prepared again only once the rejection took effect", async () => {
+    await complete();
+    await prepare();
+    const waiting = await canPrepareAgain(db, candidateId, applicationId);
+    await reject();
+    const undoable = await canPrepareAgain(db, candidateId, applicationId);
+    await setGateClock(db, PAST_UNDO());
+    const ready = await canPrepareAgain(db, candidateId, applicationId);
+    await requeue();
+    const moved = await canPrepareAgain(db, candidateId, applicationId);
+    expect([waiting, undoable, ready, moved]).toEqual([false, false, true, false]);
   });
 });
