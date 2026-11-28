@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../src/app-shell";
 import { QueueBody } from "../src/approvals";
+import { CantReach } from "../src/cant-reach";
 import { webConfig } from "../src/config";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
@@ -37,12 +38,12 @@ export default async function TodayPage() {
   if ("redirect" in view) redirect(view.redirect);
   if (view.render === "unreachable") {
     return (
-      <main className="page">
+      <AppShell current="/">
         <div className="card">
-          <h1>Northstar API unreachable</h1>
-          <p className="muted">Start it with pnpm --filter @northstar/api start, then reload.</p>
+          <h1>Today</h1>
+          <CantReach />
         </div>
-      </main>
+      </AppShell>
     );
   }
   return (
@@ -54,22 +55,7 @@ export default async function TodayPage() {
         <AddPasskey />
         {/* Web push (NS-193): a notification when an application needs Paul's hands. */}
         <Notifications />
-        {/* Your contact details (NS-298 slice 1), until #494's "More" menu lands. */}
-        <p>
-          <Link href="/settings/contact">Your contact details</Link>
-        </p>
-        {/* Settings → Accounts (NS-198): employer accounts and the consent policy. */}
-        <p>
-          <Link href="/settings/accounts">Settings → Accounts</Link>
-        </p>
-        {/* Settings → Search (NS-199 slice 3): quiet hours and the tier-1 rule for alerts. */}
-        <p>
-          <Link href="/settings/search">Settings → Search</Link>
-        </p>
-        {/* Interviews found on the calendar (NS-240 slice 5): Paul confirms or dismisses each. */}
-        <p>
-          <Link href="/interviews">Interviews</Link>
-        </p>
+        {/* Settings, Interviews and the other pages are in the nav's "More" menu (NS-292). */}
       </div>
       <div className="card">
         <h2>What needs you</h2>

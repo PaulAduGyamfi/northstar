@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
+import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { GrowBody, reviewLines, trackCard } from "../../src/grow";
 import { SESSION_COOKIE } from "../../src/session";
@@ -29,7 +30,7 @@ export default async function GrowPage() {
         {grow.kind !== "ok" ? (
           <p className="muted">
             {grow.kind === "unreachable"
-              ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
+              ? CANT_REACH
               : "Your growth tracks can't be read right now."}
           </p>
         ) : grow.body.tracks.length === 0 ? (

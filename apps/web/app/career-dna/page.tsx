@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
+import { CANT_REACH } from "../../src/cant-reach";
 import {
   DirectionsBody,
   directionRow,
@@ -49,7 +50,7 @@ export default async function CareerDnaPage() {
         {dna.kind !== "ok" ? (
           <p className="muted">
             {dna.kind === "unreachable"
-              ? "The Northstar API isn't answering. Start it with pnpm --filter @northstar/api start."
+              ? CANT_REACH
               : "Your Career DNA report can't be read right now."}
           </p>
         ) : report === null ? (
