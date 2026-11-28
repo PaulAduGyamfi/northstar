@@ -859,7 +859,17 @@ Exists now:
   - A snapshot's about lines may cite the page (`source: "site"`, its URL), checked against the
     page's text; nothing else may. No caller yet.
 
-  Storage, the `/interviews` page and an off-by-default model summary are later slices.
+  Since slice 2 snapshots are stored (`packages/db`, `company-snapshot-write.ts`, migrations
+  0116–0117): append-only `company_snapshot`, one version per change per company (the newest
+  current), holding the about, roles and stack lines with their `job` or `site` cites, and, when
+  the site was read, its page URL and the SHA-256 of its text (never the text).
+  `readSnapshotJobs` gives a company's ready jobs as `SnapshotJob`s (freshest first, at most 200,
+  closed by posting liveness). `saveCompanySnapshot` reads them itself under the company's row
+  lock, refuses another company's name, a site page off the company's domains Paul entered (or
+  their `www.` name) and any `checkSnapshot` problem, and stores nothing when the lines and site
+  URL equal the newest version's; `company.snapshot_saved` carries ids, the version and counts
+  (feed "Updated a company snapshot"). `readCompanySnapshot` gives the newest. No caller yet.
+  The `/interviews` brief and an off-by-default model summary are later slices.
 - Recruiter grading (NS-167, REC-001/002), slice 1:
   - The `recruiter-extract` route (`packages/inbox`, `src/recruiter/`) reads a recruiter email's
     stated facts: title, seniority, company, place, remote kind, pay range, agency or in-house,
