@@ -5,6 +5,12 @@ import {
   type PreferenceValues,
   type SavePreferencesResult,
 } from "@northstar/db";
+import { trace } from "@opentelemetry/api";
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from "@opentelemetry/sdk-trace-base";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { applyPage, type JobPreferencePorts, jobPreferenceEndpoints } from "./job-preferences.js";
@@ -202,6 +208,41 @@ describe("saving what jobs Paul wants (NS-298)", () => {
     };
     const res = await post(FORM);
     expect(JSON.parse(res.body)).toEqual({ saved: true, rescored: null });
+  });
+
+  it("puts the failed re-score's error class, never its message, on the span", async () => {
+    const exporter = new InMemorySpanExporter();
+    trace.setGlobalTracerProvider(
+      new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+    );
+    try {
+      ports.rescore = async () => {
+        throw new TypeError("connection to db-host refused");
+      };
+      await post(FORM);
+      const span = exporter.getFinishedSpans().at(-1);
+      expect(span?.attributes["northstar.settings_jobs.rescore_error"]).toBe("TypeError");
+    } finally {
+      trace.disable();
+    }
+  });
+
+  it("refuses a place with a comma in it, rather than saving it as two places", async () => {
+    const res = await post({ ...FORM, locations: ["Austin, TX"] });
+    expect([res.status, res.body, saves]).toEqual([
+      400,
+      JSON.stringify({ error: "invalid:locations" }),
+      [],
+    ]);
+  });
+
+  it("refuses a line of only a dash, rather than clearing the whole list", async () => {
+    const res = await post({ ...FORM, titles: ["Backend Engineer", "-"] });
+    expect([res.status, res.body, saves]).toEqual([
+      400,
+      JSON.stringify({ error: "invalid:titles" }),
+      [],
+    ]);
   });
 
   it("answers 503 when the change can't be stored", async () => {

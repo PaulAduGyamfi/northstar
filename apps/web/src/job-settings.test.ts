@@ -48,6 +48,11 @@ describe("jobBody (NS-298)", () => {
     expect([body.compFloor, body.compTarget]).toEqual(["90000", "120000"]);
   });
 
+  it("keeps a dot in pay, so 95000.00 is refused rather than saved as 9500000", () => {
+    const form = { ...initialJobForm(VALUES), compFloor: "95000.00" };
+    expect(JSON.parse(jobBody(form)).compFloor).toBe("95000.00");
+  });
+
   it("sends an empty pay as empty, which clears it", () => {
     expect(JSON.parse(jobBody(initialJobForm(VALUES))).compTarget).toBe("");
   });
@@ -63,7 +68,7 @@ describe("jobFixLines (NS-298)", () => {
 
   it("leaves out a field it doesn't know, never showing it raw", () => {
     expect(jobFixLines("invalid:queueAt,titles")).toEqual([
-      "Job titles: at most 50, each up to 100 characters.",
+      "Job titles: one per line, no commas, at most 50, each up to 100 characters.",
     ]);
   });
 });
@@ -81,12 +86,14 @@ describe("jobSaveWords (NS-298)", () => {
 
   it("says jobs will be checked again later when scoring didn't run", () => {
     expect(jobSaveWords(200, { saved: true, rescored: null })).toEqual([
-      "Saved. Your jobs will be checked again against it shortly.",
+      "Saved. Your jobs will be checked again against your new choices when Northstar next can.",
     ]);
   });
 
   it("says it was already saved", () => {
-    expect(jobSaveWords(200, { saved: false, rescored: null })).toEqual(["Already saved."]);
+    expect(jobSaveWords(200, { saved: false, rescored: null })).toEqual([
+      "Nothing changed: your choices were already saved.",
+    ]);
   });
 
   it("lists what to fix on a refusal, and asks to sign in again or try later", () => {

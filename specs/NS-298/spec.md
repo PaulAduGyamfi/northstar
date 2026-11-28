@@ -46,7 +46,8 @@ its own feed line. A refused value says in words what to fix, never a code.
       check `jobs prefs set` uses; every refused field named (`400 invalid:<fields>`); a saved
       change re-scores every open job and records it, and answers how many; an unchanged one
       re-scores nothing; a failed re-score still answers saved. The score thresholds stay as they
-      are (tests).
+      are. A line holding a comma, or only "-", refuses its field rather than becoming two
+      choices or clearing the list (tests).
 - [x] `/settings/jobs` in plain words: lists one per line, the ways of working as boxes, pay with
       the separators people type dropped, and what to fix for each refused field (tests).
 - [x] Listed on Settings (NS-292's `/settings`). "Your resume" is added there by #510.
@@ -55,6 +56,9 @@ its own feed line. A refused value says in words what to fix, never a code.
 - API down: the page says Northstar isn't answering and shows no form.
 - Database error: `503 unavailable`, and the page says "Not saved. Try again in a moment."
 - A refused value: the fields to fix, in words. Nothing is stored.
+- A slow re-score after saving your jobs: the browser's 15 s limit may say "may have gone
+  through"; the save stands and the next scoring pass catches up. A re-score that fails puts its
+  error's class name (never its message) on the `api.request` span.
 
 ## Observability
 Nothing new: `setContact` already writes `profile.contact_set` (fixed words, a phone flag only) and

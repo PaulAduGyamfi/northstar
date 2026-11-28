@@ -7,6 +7,7 @@ import {
 import { applyPreference, type PreferenceField } from "@northstar/sources";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import { errorClassOf } from "./prefill.js";
 
 // "What jobs you want" on Settings (NS-298 slice 2, MAT-001/MAT-003, SRC-017): job titles,
 // seniority, places, remote or not, pay and deal-breakers. Session only, and a change is always
@@ -63,11 +64,14 @@ const Input = z.object({
 type Input = z.infer<typeof Input>;
 
 // One field as `jobs prefs set` takes it: a list joined by commas (the CLI's own separator), and
-// "-" for an empty one, which clears it.
-function rawOf(input: Input, field: (typeof PAGE_FIELDS)[number]): string {
+// "-" for an empty one, which clears it. A line holding a comma would be split into two choices
+// Paul never typed ("Austin, TX" as "Austin" and "TX"), and a line of only "-" would clear the
+// whole list, so either refuses the field (null) instead.
+function rawOf(input: Input, field: (typeof PAGE_FIELDS)[number]): string | null {
   const value = input[field];
   if (Array.isArray(value)) {
     const items = value.map((v) => v.trim()).filter((v) => v !== "");
+    if (items.some((v) => v.includes(",") || v === "-")) return null;
     return items.length === 0 ? "-" : items.join(", ");
   }
   return value.trim() === "" && field !== "currency" ? "-" : value;
@@ -83,8 +87,9 @@ export function applyPage(
   let values: PreferenceValues = { ...current, compFloor: null, compTarget: null };
   const refused: string[] = [];
   for (const field of PAGE_FIELDS) {
-    const next = applyPreference(values, field, rawOf(input, field));
-    if (next.ok) values = next.value;
+    const raw = rawOf(input, field);
+    const next = raw === null ? null : applyPreference(values, field, raw);
+    if (next?.ok) values = next.value;
     else refused.push(field);
   }
   return refused.length > 0 ? { ok: false, fields: refused } : { ok: true, values };
@@ -100,6 +105,9 @@ const view = (p: PreferenceValues) => ({
   compTarget: p.compTarget,
   currency: p.currency,
 });
+
+// When the re-score pass throws: the error's class name only, never its message.
+const RESCORE_ERROR = "northstar.settings_jobs.rescore_error";
 
 const unavailable = { ok: false, status: 503, error: "unavailable" } as const;
 
@@ -132,7 +140,7 @@ export function jobPreferenceEndpoints(ports: JobPreferencePorts): AnyEndpoint[]
     input: Input,
     // `rescored`: jobs re-scored for the change; null when nothing changed or scoring couldn't run.
     output: z.object({ saved: z.boolean(), rescored: z.number().int().nullable() }),
-    handler: async (input) => {
+    handler: async (input, { span }) => {
       let current: Preferences | null;
       try {
         current = await ports.read();
@@ -156,7 +164,8 @@ export function jobPreferenceEndpoints(ports: JobPreferencePorts): AnyEndpoint[]
       let rescored: number | null;
       try {
         rescored = await ports.rescore(result.current);
-      } catch {
+      } catch (error) {
+        span.setAttribute(RESCORE_ERROR, errorClassOf(error));
         rescored = null;
       }
       return { ok: true, body: { saved: true, rescored } };

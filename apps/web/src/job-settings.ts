@@ -61,8 +61,9 @@ const lines = (text: string) =>
     .map((l) => l.trim())
     .filter((l) => l !== "");
 
-// Spaces and the thousands separators people type ("90,000", "90 000") are dropped from pay.
-const pay = (text: string) => text.replace(/[\s,.]/g, "");
+// Spaces and the thousands separators people type ("90,000", "90 000") are dropped from pay. A dot
+// is kept: "95000.00" would otherwise become 100 times the pay, so it is refused instead.
+const pay = (text: string) => text.replace(/[\s,]/g, "");
 
 // The POST body for the whole form.
 export function jobBody(form: JobForm): string {
@@ -80,11 +81,12 @@ export function jobBody(form: JobForm): string {
 
 // What to fix for each field the API refused, in the page's own words.
 const FIX: Record<string, string> = {
-  titles: "Job titles: at most 50, each up to 100 characters.",
-  seniority: "Level: at most 50, each up to 100 characters.",
-  locations: "Places: at most 50, each up to 100 characters.",
+  titles: "Job titles: one per line, no commas, at most 50, each up to 100 characters.",
+  seniority: "Level: one per line, no commas, at most 50, each up to 100 characters.",
+  locations: "Places: one per line, no commas, at most 50, each up to 100 characters.",
   remote: "Ways of working: choose from the three boxes.",
-  dealbreakers: "Words that rule a job out: at most 50, each up to 100 characters.",
+  dealbreakers:
+    "Words that rule a job out: one per line, no commas, at most 50, each up to 100 characters.",
   currency: "Currency: three letters, like USD or EUR.",
   compFloor: "Lowest pay: a whole number per year, like 90000, or leave it empty.",
   compTarget:
@@ -109,11 +111,11 @@ export function jobSaveWords(
   body: { saved?: unknown; rescored?: unknown; error?: unknown },
 ): string[] {
   if (status === 200) {
-    if (body.saved !== true) return ["Already saved."];
+    if (body.saved !== true) return ["Nothing changed: your choices were already saved."];
     return [
       typeof body.rescored === "number"
         ? `Saved. ${jobs(body.rescored)} checked again against your new choices.`
-        : "Saved. Your jobs will be checked again against it shortly.",
+        : "Saved. Your jobs will be checked again against your new choices when Northstar next can.",
     ];
   }
   if (status === 400) {
