@@ -21,17 +21,17 @@ describe("letterLine", () => {
 
   it("never finds an object's built-in names as words", () => {
     expect(letterLine({ ...ITEM, kind: "constructor", reasonCode: "constructor" })).toEqual({
-      what: "constructor",
-      why: "Stopped after 3 attempts: constructor",
+      what: "Something Northstar was doing",
+      why: "Stopped after 3 attempts: a problem Northstar has no words for yet",
     });
   });
 
-  it("shows an unknown kind and reason as themselves", () => {
+  it("shows an unknown kind and reason in fallback words, never as their codes", () => {
     expect(
       letterLine({ ...ITEM, kind: "llm.route:story-draft", reasonCode: "held_back", attempts: 1 }),
     ).toEqual({
-      what: "llm.route:story-draft",
-      why: "Stopped after 1 attempt: held back",
+      what: "Something Northstar was doing",
+      why: "Stopped after 1 attempt: a problem Northstar has no words for yet",
     });
   });
 });

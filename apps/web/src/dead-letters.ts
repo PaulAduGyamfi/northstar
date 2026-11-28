@@ -266,10 +266,14 @@ const REASONS: Record<string, string> = {
 const own = <T>(map: Record<string, T>, key: string): T | undefined =>
   Object.hasOwn(map, key) ? map[key] : undefined;
 
+export const UNKNOWN_KIND = "Something Northstar was doing";
+export const UNKNOWN_REASON = "a problem Northstar has no words for yet";
+
 // One letter as shown: what stopped, why, after how many attempts and when.
 export function letterLine(item: DeadLetterItem): { what: string; why: string } {
-  const what = own(KINDS, item.kind)?.what ?? item.kind;
-  const reason = own(REASONS, item.reasonCode) ?? item.reasonCode.replaceAll("_", " ");
+  // A kind or reason with no words yet reads as a plain fallback, never as its code (NS-292).
+  const what = own(KINDS, item.kind)?.what ?? UNKNOWN_KIND;
+  const reason = own(REASONS, item.reasonCode) ?? UNKNOWN_REASON;
   const attempts = item.attempts === 1 ? "1 attempt" : `${item.attempts} attempts`;
   return { what, why: `Stopped after ${attempts}: ${reason}` };
 }
