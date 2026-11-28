@@ -90,10 +90,12 @@ Then:
    running in the first one.
 
    ```bash
-   pnpm --filter @northstar/profile profile contact set --first "<first name>" --last "<last name>" --email <email> --phone "<phone>"
    pnpm --filter @northstar/sources jobs prefs set titles "<job title>,<job title>"
    pnpm --filter @northstar/sources jobs watch add <a company's job board link> --tier 2
    ```
+
+   In the app, open **More**, then **Settings**, and add your name, email and phone under **Your
+   contact details**.
 
    A job board link is a company's careers page on Greenhouse, Lever, Ashby, SmartRecruiters,
    Workable or Workday (for example `https://boards.greenhouse.io/<company>`). `pnpm beta:check`

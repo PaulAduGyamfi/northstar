@@ -492,7 +492,11 @@ Exists now:
   append-only `profile_contact` in `packages/db` (`contact-schema.ts`, `contact-write.ts`:
   `setContact`, `readContact`; newest wins, the same details store nothing), checked with the
   package's own `ContactDetails` schema (`packages/domain`), and `profile contact set|show`
-  (`contact-cli.ts`). `profile.contact_set` carries a phone flag only. It is read by
+  (`contact-cli.ts`). Since NS-298 (slice 1) also in the app: the API's `GET` and
+  `POST /settings/contact` (session only, `apps/api/src/contact.ts`, through `setContact`; a refusal
+  is `400 invalid:<fields>`, field names only) and the web app's `/settings/contact`
+  (`src/contact-settings.ts`, linked from Today), which says what to fix for each refused field.
+  `profile.contact_set` carries a phone flag only. It is read by
   `preparePackage` (slice 6, through `readPackageInputs`; no caller yet, #230) and by the Gate's
   `requestPackageApproval`, which checks a package's contact against it.
 - Career DNA (NS-130, DNA-001…003), slice 1, plain code in `packages/profile/src/career-dna/`, no

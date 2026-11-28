@@ -29,6 +29,7 @@ import {
   readCheckIns,
   readConsentPolicy,
   readConsentText,
+  readContact,
   readDedupeCandidates,
   readFeed,
   readFeedAfter,
@@ -68,6 +69,7 @@ import {
   saveWeekReview,
   setAlertSettings,
   setConsentPolicy,
+  setContact,
   setKillSwitch,
   soleCandidate,
   subscribePush,
@@ -102,6 +104,7 @@ import { careerDnaEndpoints } from "./career-dna.js";
 import { careerDnaWording } from "./career-dna-wording.js";
 import { loadApiConfig, loadExtensionTokenHash, loadPushPublicKey } from "./config.js";
 import { consentEndpoints } from "./consent.js";
+import { contactEndpoints } from "./contact.js";
 import { deadLetterEndpoints } from "./dead-letters.js";
 import { growthEndpoints } from "./growth.js";
 import { markHandoffSubmitted } from "./handoff-ports.js";
@@ -262,6 +265,12 @@ try {
     defaults: loadAlertConfig(process.env, Intl.DateTimeFormat().resolvedOptions().timeZone),
     read: async () => readAlertSettings(db, await candidateId()),
     save: async (change) => setAlertSettings(db, { candidateId: await candidateId(), change }),
+  });
+  // "Your contact details" on Settings (NS-298 slice 1): read and saved through the same
+  // `setContact` as `profile contact set`, behind Paul's session.
+  const contact = contactEndpoints({
+    read: async () => readContact(db, await candidateId()),
+    save: async (details) => setContact(db, { candidateId: await candidateId(), contact: details }),
   });
   // The approval queue (NS-139): the only path to decideApprovals and undoDecision, behind
   // Paul's session, so every decision is his (ADR-0002).
@@ -444,6 +453,7 @@ try {
       ...accounts,
       ...consent,
       ...alertSettings,
+      ...contact,
       ...approvals,
       ...prepPlan,
       ...pipeline,

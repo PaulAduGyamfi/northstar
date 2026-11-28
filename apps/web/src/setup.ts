@@ -34,11 +34,9 @@ const ITEMS: readonly SetupItem[] = [
     title: "Add your contact details",
     why: "Your name, email and phone go on each application.",
     step: {
-      kind: "commands",
-      label: TERMINAL,
-      commands: [
-        'pnpm --filter @northstar/profile profile contact set --first "<first name>" --last "<last name>" --email "<email>" --phone "<phone>"',
-      ],
+      kind: "page",
+      href: "/settings/contact",
+      label: "Add them in Settings, Your contact details",
     },
   },
   {
