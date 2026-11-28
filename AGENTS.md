@@ -1480,7 +1480,9 @@ Exists now:
   reachable; since slice 3 root `loading.tsx`, `error.tsx` and `not-found.tsx`, and one
   "can't reach Northstar" line, `src/cant-reach.tsx`; since slice 4 every visible string in plain
   words, held by `src/plain-words.test.ts`, and Northstar's codes named by `partName`,
-  `src/plain-words.ts`) with
+  `src/plain-words.ts`; since slice 5 no page scrolls sideways at 390 or 320 wide: tables are
+  `stack-table`s that turn into labelled cards under 640px, filters wrap, held by
+  `src/phone.test.tsx`) with
   Today, since NS-153 `/health`, since NS-139 the Queue (`/approvals`), and since NS-168 the
   Pipeline (`/pipeline`: a board by status in UX-020's words, and `/pipeline/<id>`, an
   application's timeline from `listApplications` and `readApplicationTimeline` in `packages/db`,
