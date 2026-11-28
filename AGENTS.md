@@ -488,6 +488,12 @@ Exists now:
   field's qualifier as a whole word in the question, or says why not (`not_factual`,
   `no_setting`, `no_qualifier`, `form_mismatch`). Every answer shows the canonical question and
   the setting used and is marked for review. No form filling yet (NS-161).
+  Since NS-298 (slice 4) also in the app: the API's `GET` and `POST /settings/answers` (session
+  only, `apps/api/src/answers.ts`): each answer is checked by `parseSettingValue` and, for a keyed
+  field, `parseQualifier` (the `profile settings set` checks, exported by `packages/profile`), then
+  stored through `setProfileSetting`; a refusal is `400 invalid:<check>`, never the value. The web
+  app's "Answers for application forms" (`/settings/answers`, `src/answers.ts`), listed on
+  `/settings`; Today's checklist and `pnpm beta:check` point to it.
 - Paul's contact details (NS-227 slice 3, APPLY-001), for an application package's `contact`:
   append-only `profile_contact` in `packages/db` (`contact-schema.ts`, `contact-write.ts`:
   `setContact`, `readContact`; newest wins, the same details store nothing), checked with the

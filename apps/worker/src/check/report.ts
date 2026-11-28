@@ -281,7 +281,7 @@ function profileItems(p: ProfileFacts | null): CheckItem[] {
     p.settings > 0,
     `You've answered ${p.settings} common application question${p.settings === 1 ? "" : "s"}.`,
     "Answer the common application questions, such as whether you can work in a country.",
-    "Run: pnpm --filter @northstar/profile profile settings set work_authorization yes --for <country>",
+    "Open Northstar, then Settings, Answers for application forms (http://northstar.localhost:3100/settings/answers).",
   );
   todo(
     p.preferences,

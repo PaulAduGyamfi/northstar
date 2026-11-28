@@ -44,12 +44,9 @@ const ITEMS: readonly SetupItem[] = [
     title: "Answer two questions every form asks",
     why: "Whether you can work in the country, and whether you need a visa sponsor.",
     step: {
-      kind: "commands",
-      label: TERMINAL,
-      commands: [
-        'pnpm --filter @northstar/profile profile settings set work_authorization yes --for "<country>"',
-        "pnpm --filter @northstar/profile profile settings set needs_sponsorship no",
-      ],
+      kind: "page",
+      href: "/settings/answers",
+      label: "Answer them in Settings, Answers for application forms",
     },
   },
   {

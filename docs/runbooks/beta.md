@@ -88,15 +88,12 @@ Then:
    5 MB) and press Add. Northstar sends your resume's text to Claude to read it, and nowhere else.
 
    Then, still under **More** → **Settings**, add your name, email and phone under **Your contact
-   details**, the jobs you want under **What jobs you want**, and the companies whose jobs you want
-   to hear about under **Companies to watch**. For a company, paste the link to its job list on
-   Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday (for example
-   `https://boards.greenhouse.io/<company>`).
-
-   Two questions every application form asks (whether you can work in the country, and whether
-   you need a visa sponsor) still need a command for now. Open a second Ubuntu terminal,
-   `cd ~/projects/northstar`, and leave `pnpm start` running in the first one. There,
-   `pnpm beta:check` lists what is still to set up, with the command for each.
+   details**, the jobs you want under **What jobs you want**, the companies whose jobs you want
+   to hear about under **Companies to watch**, and whether you can work in the country and need a
+   visa sponsor under **Answers for application forms**. For a company, paste the link to its job
+   list on Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday (for example
+   `https://boards.greenhouse.io/<company>`). `pnpm start` says when something is still to set
+   up.
 
 ## Every day
 

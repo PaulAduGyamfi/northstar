@@ -46,6 +46,7 @@ import {
   readPasskey,
   readPreferences,
   readPrepPlanView,
+  readProfileSettings,
   readRun,
   readScorableJobs,
   readScoreKeys,
@@ -77,6 +78,7 @@ import {
   setConsentPolicy,
   setContact,
   setKillSwitch,
+  setProfileSetting,
   soleCandidate,
   subscribePush,
   writeProfileImport,
@@ -102,6 +104,7 @@ import {
 } from "@northstar/sources";
 import { accountsEndpoints } from "./accounts.js";
 import { alertSettingsEndpoints } from "./alert-settings.js";
+import { answerEndpoints } from "./answers.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { approvalEndpoints } from "./approvals.js";
 import { captureEndpoint } from "./capture.js";
@@ -284,6 +287,13 @@ try {
   });
   // "Companies to watch" on Settings (NS-298 slice 3): `jobs watch add|list|remove|retry`'s own
   // write path; the link is checked by `detectBoard` in the endpoint.
+  // "Answers for application forms" on Settings (NS-298 slice 4): `profile settings set`'s own
+  // checks in the endpoint, then its write path.
+  const answers = answerEndpoints({
+    read: async () => readProfileSettings(db, await candidateId()),
+    save: async (field, value, qualifier) =>
+      setProfileSetting(db, { candidateId: await candidateId(), field, value, qualifier }),
+  });
   const watches = watchEndpoints({
     list: async () => listWatches(db, await candidateId()),
     add: async (watch) =>
@@ -497,6 +507,7 @@ try {
       ...contact,
       ...jobPreferences,
       ...watches,
+      ...answers,
       ...approvals,
       ...prepPlan,
       ...pipeline,

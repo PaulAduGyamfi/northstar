@@ -489,3 +489,16 @@ td {
   white-space: nowrap;
   border: 0;
 }
+
+/* One question on "Answers for application forms" (NS-298 slice 4). */
+.answer {
+  padding-block: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.answer h3 {
+  margin: 0 0 var(--space-2);
+}
+.answer-list {
+  margin: 0 0 var(--space-2);
+  padding-left: var(--space-5);
+}
