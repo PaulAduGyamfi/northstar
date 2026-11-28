@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import {
+  runningLine,
+  SETUP_UNREADABLE,
+  SetupBody,
+  type SetupView,
+  setupChecklist,
+} from "./setup.js";
+
+const nothing: SetupView = {
+  resume: false,
+  contact: false,
+  factualAnswers: false,
+  preferences: false,
+  watchedBoard: false,
+  notifications: false,
+  running: false,
+};
+const everything: SetupView = Object.fromEntries(
+  Object.keys(nothing).map((k) => [k, true]),
+) as SetupView;
+
+// #494's list of words a non-technical person would have to ask about.
+const BANNED = [
+  "package",
+  "payload",
+  "gate",
+  "kill switch",
+  "breaker",
+  "dead letter",
+  "subsystem",
+  "worker",
+  "temporal",
+  "atom",
+  "canonical",
+  "tenant",
+  "ats",
+  "idempotency",
+  "migration",
+  "api",
+];
+
+function allWords(): string[] {
+  const items = setupChecklist(nothing);
+  const texts = items.flatMap((i) => [
+    i.title,
+    i.why,
+    i.step.label,
+    ...(i.step.kind === "commands" ? i.step.commands : []),
+  ]);
+  return [
+    ...texts,
+    runningLine({ running: true }),
+    runningLine({ running: false }),
+    SETUP_UNREADABLE,
+  ];
+}
+
+describe("setupChecklist", () => {
+  it("lists every step in the order a new person does them when nothing is set up", () => {
+    expect(setupChecklist(nothing).map((i) => i.key)).toEqual([
+      "resume",
+      "contact",
+      "factualAnswers",
+      "preferences",
+      "watchedBoard",
+      "notifications",
+      "running",
+    ]);
+  });
+
+  it("drops the steps that are done and keeps the rest in order", () => {
+    const left = setupChecklist({ ...nothing, resume: true, preferences: true, running: true });
+    expect(left.map((i) => i.key)).toEqual([
+      "contact",
+      "factualAnswers",
+      "watchedBoard",
+      "notifications",
+    ]);
+  });
+
+  it("is empty when everything is set up", () => {
+    expect(setupChecklist(everything)).toEqual([]);
+  });
+
+  it("gives each step one next step, a page or what to type", () => {
+    for (const item of setupChecklist(nothing)) {
+      if (item.step.kind === "page") expect(item.step.href.startsWith("/")).toBe(true);
+      else expect(item.step.commands.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("names the steps in everyday words", () => {
+    const titles = setupChecklist(nothing).map((i) => i.title);
+    expect(titles).toContain("Add your resume");
+    expect(titles).toContain("Add your contact details");
+    expect(titles).toContain("Tell Northstar what jobs you want");
+    expect(titles).toContain("Pick companies to watch");
+    expect(titles).toContain("Turn on notifications");
+    expect(titles).toContain("Start Northstar");
+  });
+
+  it("uses none of the words a non-technical person would have to ask about", () => {
+    for (const text of allWords()) {
+      for (const word of BANNED) {
+        expect(new RegExp(`\\b${word}\\b`, "i").test(text), `"${word}" in "${text}"`).toBe(false);
+      }
+    }
+  });
+});
+
+describe("runningLine", () => {
+  it("says whether Northstar is running and how to start it", () => {
+    expect(runningLine({ running: true })).toBe("Northstar is running");
+    expect(runningLine({ running: false })).toBe("Northstar is paused: start it with pnpm start");
+  });
+});
+
+describe("SetupBody", () => {
+  it("accepts the seven yes-or-no answers and drops anything else", () => {
+    const parsed = SetupBody.parse({ ...nothing, email: "someone@example.com" });
+    expect(parsed).toEqual(nothing);
+  });
+
+  it("refuses an answer that isn't yes or no", () => {
+    expect(SetupBody.safeParse({ ...nothing, resume: "yes" }).success).toBe(false);
+  });
+});

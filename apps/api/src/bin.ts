@@ -46,6 +46,7 @@ import {
   readScorableJobs,
   readScoreKeys,
   readScoringProfile,
+  readSetupFacts,
   readSnapshotJobs,
   readStories,
   readSystemHealth,
@@ -114,6 +115,7 @@ import { pushEndpoints } from "./push.js";
 import { runEndpoints } from "./run.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
+import { setupEndpoints } from "./setup.js";
 import { spendEndpoints } from "./spend.js";
 import { systemEndpoints } from "./system.js";
 import { vaultRevealEndpoints } from "./vault-reveal.js";
@@ -326,6 +328,8 @@ try {
     saveReview: async (input) => saveWeekReview(db, { candidateId: await candidateId(), ...input }),
   });
   // Model spend on Health (NS-219): the same caps and stored spend the gateway holds calls by.
+  // What's set up, for the first-run checklist (NS-297): booleans only.
+  const setup = setupEndpoints({ read: async () => readSetupFacts(db, await candidateId()) });
   const spend = spendEndpoints({
     caps: llmBudget,
     spent: dbSpendMeter(db, candidateId).spent,
@@ -431,6 +435,7 @@ try {
       ...interviewBrief,
       ...push,
       ...spend,
+      ...setup,
       ...passkeys,
       ...vaultReveal,
     ],
