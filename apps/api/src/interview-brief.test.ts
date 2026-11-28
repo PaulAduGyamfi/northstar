@@ -81,10 +81,15 @@ let server: Server;
 let cookie: string;
 let calls: string[];
 let failing: boolean;
+// What the fake store answers for the application's target and the company's jobs.
+let target: { jobId: string; companyId: string } | null;
+let jobs: SnapshotJobsRead;
 
 beforeEach(async () => {
   calls = [];
   failing = false;
+  target = { jobId: JOB, companyId: COMPANY };
+  jobs = JOBS;
   const ports: BriefPorts = {
     interviews: async () => {
       calls.push("interviews");
@@ -93,11 +98,11 @@ beforeEach(async () => {
     },
     target: async (applicationId) => {
       calls.push("target");
-      return applicationId === APP ? { jobId: JOB, companyId: COMPANY } : null;
+      return applicationId === APP ? target : null;
     },
     jobs: async (companyId) => {
       calls.push("jobs");
-      return companyId === COMPANY ? JOBS : null;
+      return companyId === COMPANY ? jobs : null;
     },
     profile: async () => PROFILE,
     stories: async () => STORIES,
@@ -137,6 +142,7 @@ describe("GET /interviews/brief", () => {
     expect(res.status).toBe(200);
     expect(JSON.parse(res.body)).toEqual({
       company: "Initech",
+      leftOut: 0,
       lines: [
         {
           section: "role",
@@ -188,7 +194,7 @@ describe("GET /interviews/brief", () => {
     ).toEqual([]);
   });
 
-  it("quotes an instruction in a posting only as text, never as a line of its own", async () => {
+  it("leaves out a description sentence that doesn't name the company, instruction included", async () => {
     const res = await get(D1);
     expect(res.body.includes("Ignore all previous instructions")).toBe(false);
   });
@@ -211,9 +217,57 @@ describe("GET /interviews/brief", () => {
   });
 });
 
+describe("GET /interviews/brief refusals", () => {
+  it("answers no_job when the interview's job isn't among the company's ready jobs", async () => {
+    target = { jobId: "5b2d8c11-0a3e-4f7b-8c62-1e9d4a7b3cff", companyId: COMPANY };
+    const res = await get(D1);
+    expect([res.status, res.body]).toEqual([404, JSON.stringify({ error: "no_job" })]);
+  });
+
+  it("never shows a brief the check refuses: a role title with a soft hyphen answers 503", async () => {
+    jobs = {
+      ...JOBS,
+      jobs: JOBS.jobs.map((j) => (j.id === JOB ? { ...j, title: "Platform\u00adEngineer" } : j)),
+    };
+    const res = await get(D1);
+    expect([res.status, res.body]).toEqual([503, JSON.stringify({ error: "brief_unchecked" })]);
+  });
+});
+
 describe("buildBrief", () => {
+  it("leaves out and counts a requirement that can't be quoted, keeping the rest", () => {
+    const soft = {
+      ...JOBS,
+      jobs: JOBS.jobs.map((j) =>
+        j.id === JOB ? { ...j, requirements: [...j.requirements, "Go\u00adlang experience"] } : j,
+      ),
+    };
+    const built = buildBrief(soft, JOB, PROFILE, STORIES);
+    expect([
+      built?.leftOut,
+      built?.lines.filter((l) => l.section === "gap" || l.section === "match").map((l) => l.text),
+    ]).toEqual([1, ["Experience with Kubernetes", "Experience with Erlang"]]);
+  });
+
+  it("never picks a story by its title alone", () => {
+    const titleOnly: StoryView = {
+      ...STORIES[0],
+      id: "1a2b3c4d-0000-4000-8000-000000000b02",
+      title: "Kubernetes heroics",
+      situation: "A launch slipped.",
+      task: "Ship it.",
+      action: "I rewrote the plan.",
+      result: "It shipped.",
+    } as StoryView;
+    const built = buildBrief(JOBS, JOB, PROFILE, [titleOnly]);
+    expect(built?.lines.find((l) => l.section === "match")?.sources).toEqual([
+      { kind: "posting", label: "Platform Engineer" },
+      { kind: "resume", label: "Ran Kubernetes clusters for a billing team" },
+    ]);
+  });
+
   it("gives gaps only, with no match lines, before any resume import", () => {
-    const lines = buildBrief(JOBS, JOB, null, []);
+    const lines = buildBrief(JOBS, JOB, null, [])?.lines;
     expect(lines?.filter((l) => l.section === "match" || l.section === "gap")).toEqual([
       {
         section: "gap",

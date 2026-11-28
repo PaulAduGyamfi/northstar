@@ -58,16 +58,19 @@ exist. A brief must only say what a stored source or Paul's own profile backs.
 3. The brief on `/interviews`, in three PRs. Nothing is sent anywhere.
    - 3a, the API: `GET /interviews/brief?detectionId=` (session only, read-only,
      `apps/api/src/interview-brief.ts`). Only for a current detection Paul confirmed (else
-     `not_found` or `not_confirmed`). It reads the application's job and company
+     `not_found` or `not_confirmed`; a job no longer ready or with no company answers `no_job`). It reads the application's job and company
      (`readBriefTarget`, `packages/db`), the company's ready jobs (`readSnapshotJobs`), the current
      resume import's atoms (`readScoringProfile`) and Paul's approved stories (`readStories`). It
      builds the snapshot in memory from stored jobs (no site, nothing saved on a GET), matches the
      job's requirements with `matchRequirements`, and takes as proof the matched atom plus up to 2
      approved stories that `selectEvidence` finds for that requirement. Unmatched requirements are
-     gaps. `buildInterviewBrief` builds the brief and `checkInterviewBrief` checks it: a brief with
-     any problem is never shown (`503 brief_unchecked`). Each line answers its section, its text
-     (posting text through `postingText`) and its sources as words: a posting by its job's title, a
-     resume line by the atom's text, a story by its title. Never a job, atom or story id.
+     gaps. A requirement `quotable` refuses (a soft hyphen, over 300 characters) is left out and
+     counted (`leftOut`) instead of refusing the whole brief (decided in review: fail small).
+     Stories are picked by their four parts, never their title (NS-265). `buildInterviewBrief`
+     builds the brief and `checkInterviewBrief` checks it: a brief with any problem is never shown
+     (`503 brief_unchecked`). Each line answers its section, its text (shown whole: the check held
+     it to `quotable`) and its sources as words through `postingText`: a posting by its job's title,
+     a resume line by the atom's text, a story by its title. Never a job, atom or story id.
    - 3b, the web page words it under each confirmed interview.
    - 3c, a "Refresh from the company's site" action: `readCompanySite` for the company's domain,
      then `saveCompanySnapshot` with that page passed through unchanged (security review of

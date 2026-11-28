@@ -5,6 +5,7 @@ import {
   buildInterviewBrief,
   type Citation,
   checkInterviewBrief,
+  quotable,
 } from "@northstar/domain";
 import { selectEvidence, storyEvidence } from "@northstar/profile";
 import { matchRequirements } from "@northstar/sources";
@@ -44,6 +45,9 @@ const Source = z.object({
 
 const Brief = z.object({
   company: z.string(),
+  // Requirements left out because they hold hidden characters or run over 300 characters: they
+  // can't be quoted safely, and one of them must not keep the rest of the brief from Paul.
+  leftOut: z.number(),
   lines: z.array(
     z.object({ section: z.enum(SECTIONS), text: z.string(), sources: z.array(Source) }),
   ),
@@ -73,9 +77,9 @@ export function interviewBriefEndpoints(ports: BriefPorts): AnyEndpoint[] {
         if (!read || !job) return { ok: false, status: 404, error: "no_job" };
         const profile = await ports.profile();
         const stories = await ports.stories();
-        const lines = buildBrief(read, job.id, profile, stories);
-        if (lines === null) return { ok: false, status: 503, error: "brief_unchecked" };
-        return { ok: true, body: { company: postingText(read.company), lines } };
+        const built = buildBrief(read, job.id, profile, stories);
+        if (built === null) return { ok: false, status: 503, error: "brief_unchecked" };
+        return { ok: true, body: { company: postingText(read.company), ...built } };
       } catch {
         // An unreadable store says so; it never reads as an empty brief.
         return { ok: false, status: 503, error: "unavailable" };
@@ -85,22 +89,27 @@ export function interviewBriefEndpoints(ports: BriefPorts): AnyEndpoint[] {
   return [brief];
 }
 
-// The checked brief's lines in words, or null when checkInterviewBrief finds any problem.
+// The checked brief's lines in words and how many requirements were left out, or null when
+// checkInterviewBrief finds any problem (the check stays the backstop: nothing unchecked is shown).
 export function buildBrief(
   read: SnapshotJobsRead,
   jobId: string,
   profile: ScoringProfile | null,
   stories: readonly StoryView[],
-): Line[] | null {
+): { lines: Line[]; leftOut: number } | null {
   const job = read.jobs.find((j) => j.id === jobId);
   if (!job) return null;
+  // A requirement that can't be quoted (a soft hyphen from the ATS's HTML, a run-on paragraph)
+  // is left out and counted, so it fails small instead of refusing the whole brief.
+  const requirements = job.requirements.filter(quotable);
   const snapshot = buildCompanySnapshot({ company: read.company, jobs: read.jobs });
   const atoms = profile?.atoms ?? [];
   const { matched, unmatched } = matchRequirements(
-    job.requirements.map((text) => ({ text, kind: "must" as const })),
+    requirements.map((text) => ({ text, kind: "must" as const })),
     profile ?? { sourceId: "", atoms: [], skills: [] },
   );
-  const storyItems = stories.map(storyEvidence);
+  // Stories are picked by their four parts only: a story's title is no evidence (NS-265).
+  const storyItems = stories.map(storyEvidence).map((s) => ({ ...s, text: s.checkText ?? s.text }));
   const brief = buildInterviewBrief({
     job,
     snapshot,
@@ -131,11 +140,12 @@ export function buildBrief(
     if (c.source === "atom") return { kind: "resume", label: atomText.get(c.id) ?? "" };
     return { kind: "story", label: storyTitle.get(c.id) ?? "" };
   };
-  return brief.lines.map((l: BriefLine) => ({
+  const lines = brief.lines.map((l: BriefLine) => ({
     section: l.section,
-    // Every section but match and gap quotes a posting or the site; match and gap lines are the
-    // job's own requirements. All of it is posting text: shown back only, cleaned and bounded.
-    text: postingText(l.text),
+    // Posting or site text, shown back only. The check already held every line to `quotable` (no
+    // hidden characters, at most 300 characters) or to a fixed stack term, so it is shown whole.
+    text: l.text,
     sources: l.cites.map(label),
   }));
+  return { lines, leftOut: job.requirements.length - requirements.length };
 }

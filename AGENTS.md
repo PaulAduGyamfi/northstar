@@ -889,14 +889,15 @@ Exists now:
   (feed "Updated a company snapshot"). `readCompanySnapshot` gives the newest. No caller yet.
   Since slice 3a the brief has an API: `GET /interviews/brief?detectionId=` (session only,
   read-only, `apps/api/src/interview-brief.ts`), only for a current detection Paul confirmed
-  (`not_confirmed`, `not_found`). It reads the application's job and company (`readBriefTarget`,
+  (`not_confirmed`, `not_found`; `no_job` when its job is no longer ready). It reads the application's job and company (`readBriefTarget`,
   `packages/db`), the company's ready jobs, the current resume import's atoms and his approved
   stories, builds the snapshot in memory from stored jobs (no site read, nothing saved), matches the
-  job's requirements with `matchRequirements` (now exported by `packages/sources`), takes the matched
-  atom plus up to 2 stories `selectEvidence` finds as proof, and answers only a brief
+  job's requirements with `matchRequirements` (now exported by `packages/sources`; a requirement
+  `quotable` refuses is left out and counted as `leftOut`), takes the matched atom plus up to 2
+  stories `selectEvidence` finds by their parts (never their title) as proof, and answers only a brief
   `checkInterviewBrief` accepts (else `503 brief_unchecked`). Each line's sources are words (a
-  posting's title, a resume line, a story's title), never an id; posting text goes through
-  `postingText`. The web page (3b), a site refresh (3c) and an off-by-default model summary are
+  posting's title, a resume line, a story's title), never an id; labels go through `postingText`,
+  and line text is shown whole since the check held it to `quotable`. The web page (3b), a site refresh (3c) and an off-by-default model summary are
   later slices.
 - Recruiter grading (NS-167, REC-001/002), slice 1:
   - The `recruiter-extract` route (`packages/inbox`, `src/recruiter/`) reads a recruiter email's
