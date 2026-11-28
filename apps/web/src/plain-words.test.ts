@@ -97,9 +97,15 @@ export function visibleText(source: string): string[] {
     const lineStart = code.lastIndexOf("\n", at) + 1;
     if ((code.slice(lineStart, at).match(/"/g) ?? []).length % 2 === 1) continue;
     // A generic's ">" ends no tag either (NS-300): its "<" sits right after a name (Array<Row>,
-    // useState<Body>), where a JSX tag's "<" follows a space or punctuation.
+    // useState<Body>) and code follows it (a new line or a code character). A tag glued to a word
+    // ("Board<strong>the worker") is followed by text, and a closing tag ("</") is never generic.
     const opener = code.lastIndexOf("<", at);
-    if (opener > 0 && code[opener + 1] !== "/" && /[\w$.]/.test(code[opener - 1] ?? "")) continue;
+    const generic =
+      opener > 0 &&
+      code[opener + 1] !== "/" &&
+      /[\w$.]/.test(code[opener - 1] ?? "") &&
+      /^[ \t]*(\n|[(;,)>={[|&?:.]|$)/.test(m[1] ?? "");
+    if (generic) continue;
     for (const part of (m[1] ?? "").split(/\{[^{}]*\}/)) {
       if (/[A-Za-z]/.test(part) && !/;|=>|\bconst\b|\breturn\b|[{}()]\s*$|^\s*[{}()]/.test(part)) {
         found.push(part);
@@ -144,6 +150,11 @@ describe("plain words", () => {
     expect(
       visibleText("const r = useState<Row>(x)\n<p>The worker</p>").some((t) => BANNED_RE.test(t)),
     ).toBe(true);
+    // A tag glued to a word is still a tag: the text after it is read.
+    expect(
+      visibleText("<p>Board<strong>the worker</strong></p>").some((t) => BANNED_RE.test(t)),
+    ).toBe(true);
+    expect(visibleText("<p>Hello<br />the worker</p>").some((t) => BANNED_RE.test(t))).toBe(true);
     // A closing tag's "<" can follow a word ("Board</strong>"): the text after it is still read.
     expect(
       visibleText("<p><strong>Board</strong> the worker</p>").some((t) => BANNED_RE.test(t)),
