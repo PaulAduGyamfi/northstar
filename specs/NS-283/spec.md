@@ -36,8 +36,25 @@ exist. A brief must only say what a stored source or Paul's own profile backs.
   atom or story, and a gap line that cites an atom or story (a gap has no proof by definition).
 
 ### Later slices (each its own PR)
-2. Storage: a versioned, append-only `company_snapshot` (one row per change per company, ids and
-   cited text only) and the readers that feed slice 1 from stored jobs.
+2. Storage (`packages/db`, migrations 0116–0117):
+   - Append-only `company_snapshot`: one row per change per company (version 1, 2, …; the newest is
+     current), holding the about, roles and stack lines with their cites (`job` or `site` only),
+     the content's SHA-256 (an unchanged snapshot stores nothing), and, when a site page was read,
+     its URL and the SHA-256 of its text. The page text itself is not stored (decision: the
+     smallest option; the quoted sentences are in the lines, the hash says which page they came
+     from).
+   - `readSnapshotJobs(db, candidateId, companyId)`: the company's name and its ready jobs as
+     `SnapshotJob`s (title, description, requirements, `coalesce(posted_at, first_seen_at)`,
+     closed by posting liveness' two-closed rule), freshest first, at most 200.
+   - `saveCompanySnapshot`: under the company's row lock it reads those jobs itself, refuses a
+     snapshot whose company isn't the stored name, a site page whose host isn't one of the
+     company's domains Paul entered (or its `www.` name), and any `checkSnapshot` problem; then
+     writes the row and `company.snapshot_saved` (ids, version and counts only; feed "Updated a
+     company snapshot") in one transaction.
+   - `readCompanySnapshot`: the newest stored snapshot for a company, or null.
+   - No caller yet (slice 3). The site text is trusted from the caller (only its hash is stored),
+     so slice 3 must pass `readCompanySite`'s page straight through and test it (security review
+     of slice 2).
 3. The brief on `/interviews`: the API reads a confirmed interview's job, the current resume
    import's atoms and Paul's approved stories, builds and checks the brief, and answers it
    read-only; the web page words it. Nothing is sent anywhere.

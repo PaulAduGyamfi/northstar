@@ -49,6 +49,7 @@ export default defineConfig({
     "./src/prep-plan-schema.ts",
     "./src/push-schema.ts",
     "./src/job-embedding-schema.ts",
+    "./src/company-snapshot-schema.ts",
   ],
   out: "./migrations",
 });
