@@ -20,12 +20,14 @@ describe("termsFor", () => {
     expect(termsFor("https://news.ycombinator.com/item?id=1001").terms).not.toBe("prohibited");
   });
 
-  it("refuses a prohibited host written with a trailing dot", () => {
+  it("refuses a prohibited host written with trailing dots", () => {
     expect(
-      ["https://www.linkedin.com./jobs/view/1", "https://www.workatastartup.com./jobs/1"].map(
-        (url) => termsFor(url).terms,
-      ),
-    ).toEqual(["prohibited", "prohibited"]);
+      [
+        "https://www.linkedin.com./jobs/view/1",
+        "https://www.workatastartup.com./jobs/1",
+        "https://www.ycombinator.com../jobs",
+      ].map((url) => termsFor(url).terms),
+    ).toEqual(["prohibited", "prohibited", "prohibited"]);
   });
 
   it("matches YC by host, not by a lookalike that only contains its name", () => {

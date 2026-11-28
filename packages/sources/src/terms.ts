@@ -37,8 +37,8 @@ const PUBLIC_FEEDS: [RegExp, string][] = [[/^apply\.workable\.com$/, "workable"]
 export function termsFor(url: string): SourceTerms {
   let host: string;
   try {
-    // A trailing dot names the same host (`www.linkedin.com.`), so it must not slip past a pattern.
-    host = new URL(url).hostname.toLowerCase().replace(/\.$/, "");
+    // Trailing dots name the same host (`www.linkedin.com.`), so it must not slip past a pattern.
+    host = new URL(url).hostname.toLowerCase().replace(/\.+$/, "");
   } catch {
     return { source: "invalid", terms: "prohibited" };
   }
