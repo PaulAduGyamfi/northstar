@@ -4,13 +4,18 @@
 // The three apps, by the name each line is labelled with.
 export type ServiceName = "server" | "app" | "worker";
 
+// A setting's name at the start of a config error ("NORTHSTAR_SIGNIN_KEY_SHA256: required").
+const SETTING = /^[A-Z][A-Z0-9_]{2,}\b/;
+
 // Next.js's start-up banner: its own address (127.0.0.1) would mislead, since sign-in works only
 // at northstar.localhost, which the launcher prints itself.
 const WEB_BANNER = [/^▲ /, /^- (Local|Network):/, /^✓ (Starting|Ready)/];
 
 // One output line of a service to the line to print, or null to leave it out. Structured JSON
-// lines are kept only at warn or error, as their message (and reason, which names a setting at
-// most: the apps never log a value); info lines ("api listening", heartbeats) are dropped.
+// lines are kept only at warn or error, as their message. Their reason is the raw error message,
+// which a library error can fill with a host, user name or query parameter, so only the setting it
+// starts with is shown (the apps' config errors name the setting first, never its value);
+// info lines ("api listening", heartbeats) are dropped.
 export function shownLine(service: ServiceName, line: string): string | null {
   const text = line.trimEnd();
   if (text.trim() === "") return null;
@@ -19,8 +24,10 @@ export function shownLine(service: ServiceName, line: string): string | null {
     if (parsed !== null) {
       if (parsed.level !== "warn" && parsed.level !== "error") return null;
       const msg = typeof parsed.msg === "string" ? parsed.msg : "a problem";
-      const reason = typeof parsed.reason === "string" ? `: ${parsed.reason}` : "";
-      return `[${service}] ${msg}${reason}`;
+      const setting =
+        typeof parsed.reason === "string" ? SETTING.exec(parsed.reason)?.[0] : undefined;
+      const about = setting === undefined ? "" : ` (check the setting ${setting})`;
+      return `[${service}] ${msg}${about}`;
     }
   }
   if (service === "app" && WEB_BANNER.some((p) => p.test(text.trim()))) return null;

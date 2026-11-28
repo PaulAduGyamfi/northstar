@@ -167,7 +167,7 @@ describe("pnpm start (NS-295 slice 2)", () => {
 
   it("calls the worker the background worker when it stops unexpectedly", () => {
     expect(WORDS.crashed("worker")).toBe(
-      "Northstar's background worker stopped unexpectedly, so Northstar is stopping. The lines above say why. To try again, run: pnpm start",
+      "Northstar's background worker stopped unexpectedly, so Northstar is stopping. The lines above may say why. To try again, run: pnpm start",
     );
   });
 
@@ -262,13 +262,22 @@ describe("what pnpm start shows from the apps (NS-295 slice 2)", () => {
     expect(shownLine("server", '{"level":"info","msg":"api listening","port":8787}')).toBe(null);
   });
 
-  it("keeps a structured error as its message and reason", () => {
+  it("keeps a structured error as its message and the setting its reason names", () => {
     expect(
       shownLine(
         "server",
         '{"level":"error","msg":"api did not start","reason":"NORTHSTAR_SIGNIN_KEY_SHA256: required"}',
       ),
-    ).toBe("[server] api did not start: NORTHSTAR_SIGNIN_KEY_SHA256: required");
+    ).toBe("[server] api did not start (check the setting NORTHSTAR_SIGNIN_KEY_SHA256)");
+  });
+
+  it("never shows an error's raw reason, which may quote an address or a parameter", () => {
+    expect(
+      shownLine(
+        "worker",
+        '{"level":"error","msg":"worker stopped","reason":"connect ECONNREFUSED to db.example.com as someone"}',
+      ),
+    ).toBe("[worker] worker stopped");
   });
 
   it("keeps a structured warning without a reason as its message", () => {

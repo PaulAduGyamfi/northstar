@@ -144,7 +144,7 @@ export const WORDS = {
   stopped:
     "Northstar has stopped. Your data is kept.\nThe database and services are still running; to stop them too, run: pnpm stop",
   crashed: (name: ServiceName) =>
-    `Northstar's ${SERVICE_WORDS[name]} stopped unexpectedly, so Northstar is stopping. The lines above say why. To try again, run: pnpm start`,
+    `Northstar's ${SERVICE_WORDS[name]} stopped unexpectedly, so Northstar is stopping. The lines above may say why. To try again, run: pnpm start`,
   stackStopped: "The database and services have stopped. Your data is kept.",
   stopFailed:
     "Northstar couldn't stop its database and services. Make sure Docker Desktop is open, then run: pnpm stop",
