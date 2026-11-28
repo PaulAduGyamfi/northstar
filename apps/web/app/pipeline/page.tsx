@@ -14,9 +14,9 @@ import {
   filterQuery,
   parseFilters,
   SOURCES,
+  sourceWords,
   tableRows,
 } from "../../src/pipeline";
-import { siteName } from "../../src/plain-words";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 
@@ -81,7 +81,7 @@ export default async function PipelinePage({
                   <option value="">any</option>
                   {SOURCES.map((src) => (
                     <option key={src} value={src}>
-                      {src === "other" ? "somewhere else" : siteName(src)}
+                      {sourceWords(src)}
                     </option>
                   ))}
                 </select>

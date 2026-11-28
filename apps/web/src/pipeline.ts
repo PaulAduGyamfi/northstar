@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { waitedFor } from "./approvals";
+import { siteName } from "./plain-words";
 
 // The pipeline page (NS-168, DSH-001, DSH-006): the API's answers and the plain decisions made
 // from them.
@@ -136,6 +137,11 @@ export const SOURCES = [
   "workable",
   "other",
 ] as const;
+
+// A source as a person names it in the filter (NS-292 slice 5): the site's own name, or
+// "somewhere else" for a job with none.
+export const sourceWords = (source: string): string =>
+  source === "other" ? "somewhere else" : siteName(source);
 
 export type Filters = {
   company?: string;

@@ -14,8 +14,8 @@ function filesUnder(dir: string): string[] {
     return statSync(path).isDirectory() ? filesUnder(path) : [path];
   });
 }
-const TSX = filesUnder(APP)
-  .filter((f) => f.endsWith(".tsx"))
+const TSX = [...filesUnder(APP), ...filesUnder(join(APP, "..", "src"))]
+  .filter((f) => f.endsWith(".tsx") && !f.endsWith(".test.tsx"))
   .map((f) => ({ f, text: readFileSync(f, "utf8") }));
 
 // The body of the first `@media (<query>) { … }` block holding `needle`, matched by braces.
@@ -33,6 +33,8 @@ function mediaBlock(query: string, needle: string): string {
         break;
       }
     }
+    // Unbalanced braces: fail the test rather than loop on the same block forever.
+    if (end === start) return "";
     const body = CSS.slice(start, end);
     if (body.includes(needle)) return body;
     from = end;
@@ -68,14 +70,18 @@ describe("tables on a phone", () => {
 describe("filters and the nav on a phone", () => {
   it("filter fields wrap, and take the full width under 640px", () => {
     const phone = mediaBlock("max-width: 640px", ".filters");
-    expect([CSS.includes("flex-wrap: wrap"), phone.includes(".filters label")]).toEqual([
+    const filters = CSS.slice(
+      CSS.indexOf(".filters {"),
+      CSS.indexOf("}", CSS.indexOf(".filters {")),
+    );
+    expect([filters.includes("flex-wrap: wrap"), phone.includes(".filters label")]).toEqual([
       true,
       true,
     ]);
   });
 
   it("the bottom bar's items get tighter at 360px, so all six fit a 320px phone", () => {
-    expect(mediaBlock("max-width: 360px", ".pill-nav a")).toContain("font-size: var(--text-xs)");
+    expect(mediaBlock("max-width: 360px", ".pill-nav > a")).toContain("font-size: var(--text-xs)");
   });
 
   it("the pipeline's filters use the wrapping layout", () => {

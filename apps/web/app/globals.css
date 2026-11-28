@@ -309,10 +309,15 @@ td {
   .filters select {
     width: 100%;
   }
+  /* The same rule as .visually-hidden: the header row stays for screen readers that still read
+     the cards as a table; the label each line shows covers those that don't. */
   .stack-table thead {
     position: absolute;
     width: 1px;
     height: 1px;
+    padding: 0;
+    margin: -1px;
+    border: 0;
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
@@ -329,6 +334,10 @@ td {
     padding: var(--space-1) 0;
     border-top: none;
   }
+  /* A pill or link keeps its own width instead of filling the value column. */
+  .stack-table td > * {
+    justify-self: start;
+  }
   .stack-table td::before {
     content: attr(data-label);
     font-weight: 600;
@@ -338,7 +347,7 @@ td {
 
 /* The narrowest phones (320px): six items still fit the bottom bar. */
 @media (max-width: 360px) {
-  .pill-nav a,
+  .pill-nav > a,
   .pill-nav summary {
     padding: var(--space-2) var(--space-1);
     font-size: var(--text-xs);
