@@ -29,6 +29,23 @@ describe("apiFetch", () => {
     expect(isTimeout(await result)).toBe(true);
   });
 
+  it("waits for a caller's longer limit before giving up", async () => {
+    vi.useFakeTimers();
+    let aborted = false;
+    const hanging = ((_: string, init?: RequestInit) =>
+      new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          aborted = true;
+          reject(init.signal?.reason);
+        });
+      })) as unknown as typeof fetch;
+    const result = apiFetch("/api/profile/resume", {}, hanging, 60_000).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(CLIENT_TIMEOUT_MS);
+    expect(aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000 - CLIENT_TIMEOUT_MS);
+    expect(isTimeout(await result)).toBe(true);
+  });
+
   it("tells a timeout from any other failure", () => {
     expect([
       isTimeout(new DOMException("timed out", "TimeoutError")),

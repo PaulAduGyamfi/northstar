@@ -36,6 +36,9 @@ are CSS variables in `apps/web/app/globals.css`.
   (`src/pill-nav.tsx`) and passes its own path as `current`, so `sectionOf` marks exactly one tab
   or "More" entry. A new page needs a nav entry or a section that owns its path:
   `src/nav.test.tsx` fails otherwise. On a phone the health dot is hidden; Status is in "More".
+- Phone width (NS-292 slice 5): no page scrolls sideways at 390 or 320 wide. A table is a
+  `stack-table` with a `data-label` on every cell (its rows become cards under 640px); a filter
+  form is `.filters` (fields wrap). `src/phone.test.tsx` checks both.
 - Plain words (NS-292 slice 4, #493): every visible string makes sense to someone who has never
   seen a terminal. No engineering word (package, gate, kill switch, breaker, dead letter, worker,
   atom, tenant, ATS, API, pnpm and the rest of `BANNED` in `src/plain-words.test.ts`, which fails
@@ -61,7 +64,13 @@ are CSS variables in `apps/web/app/globals.css`.
   one always asks for the sign-in key again; the key form stays on the sign-in page.
 - Browser calls to the app's own API (`/api/*`) go through `apiFetch` (`src/client-fetch.ts`,
   NS-176): a 15 s limit. A POST that timed out may still have been applied, so its message is
-  `TIMED_OUT_MESSAGE` ("may have gone through"), never "nothing was done".
+  `TIMED_OUT_MESSAGE` ("may have gone through"), never "nothing was done". A call that waits on
+  the model passes its own longer limit (adding a resume, NS-299: `RESUME_TIMEOUT_MS`, 4 minutes,
+  with `next.config.ts`'s `proxyTimeout` to match).
+- Settings → Your resume (NS-299, `/settings/resume`, `src/resume.ts`) checks the file's type and
+  size in the browser (`fileProblem`), sends it once to `POST /profile/resume` and words the
+  answer with `resumeResultWords`: counts only, never the resume's text or the file's name. The
+  file is held in the page's memory only while it is sent.
 - Settings → Accounts (NS-198) never shows an account email: rows are built field by field
   (`accountRows`, `noticeRows` in `src/accounts.ts`), and a notice's text is fetched only when
   Paul asks for it. A password shows only when Paul clicks "Reveal password" (NS-246): a fresh

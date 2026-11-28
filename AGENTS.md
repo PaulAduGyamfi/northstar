@@ -142,6 +142,16 @@ Exists now:
   `profile-extract` route, with a deterministic provenance check (every atom quotes the resume
   verbatim; no invented numbers, employers, titles or dates). `packages/db` holds the profile
   tables; roles' and education's facts are locked by a trigger (CPG-004).
+  Since NS-299 also from the app: `resumeBytesToText` (`text.ts`) reads a resume from bytes the
+  same way `fileToText` reads a file (which now calls it), and the API's `POST /profile/resume`
+  (session only, `apps/api/src/resume-upload.ts`) takes `{ fileName, contentBase64 }`, refuses a
+  wrong type, a renamed file (its first bytes), an empty one or one over 5 MiB before anything
+  reads it, then runs `importResume` through the API's gateway (the `agent:profile-extract`
+  switch, the `anthropic` breaker and the spend cap; held back is `503 paused`). It answers a
+  fixed outcome (`added` with jobs and lines, `unchanged`, `unreadable`, `not_matched`) and
+  never text, the file's name or an id; the file is never stored as a file. The web app's
+  Settings → Your resume (`/settings/resume`, `src/resume.ts`) sends it and words the answer.
+  The Career DNA report isn't refreshed after an upload yet (the CLI does it).
   Since NS-134 a two-column PDF page reads one column at a time (`pdf-layout.ts`, plain code
   over pdf.js positions); any other page reads exactly as before.
   Since NS-133 also Paul's LinkedIn data export (`linkedin.ts`, plain code, no model): his
@@ -1497,7 +1507,9 @@ Exists now:
   reachable; since slice 3 root `loading.tsx`, `error.tsx` and `not-found.tsx`, and one
   "can't reach Northstar" line, `src/cant-reach.tsx`; since slice 4 every visible string in plain
   words, held by `src/plain-words.test.ts`, and Northstar's codes named by `partName`,
-  `src/plain-words.ts`) with
+  `src/plain-words.ts`; since slice 5 no page scrolls sideways at 390 or 320 wide: tables are
+  `stack-table`s that turn into labelled cards under 640px, filters wrap, held by
+  `src/phone.test.tsx`) with
   Today, since NS-153 `/health`, since NS-139 the Queue (`/approvals`), and since NS-168 the
   Pipeline (`/pipeline`: a board by status in UX-020's words, and `/pipeline/<id>`, an
   application's timeline from `listApplications` and `readApplicationTimeline` in `packages/db`,

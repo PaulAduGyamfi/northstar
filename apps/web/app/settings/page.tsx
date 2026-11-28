@@ -26,6 +26,10 @@ export default async function SettingsPage() {
         ) : (
           <ul className="status-list">
             <li>
+              <Link href="/settings/resume">Your resume</Link>
+              <span className="muted">Add your resume so Northstar can fill in applications.</span>
+            </li>
+            <li>
               <Link href="/settings/contact">Your contact details</Link>
               <span className="muted">Your name, email and phone, for application forms.</span>
             </li>

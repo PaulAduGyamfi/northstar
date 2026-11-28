@@ -1,0 +1,263 @@
+import { createServer, type Server } from "node:http";
+import type { ProfileImportInput } from "@northstar/db";
+import { CandidateId } from "@northstar/domain";
+import type { CallRecord, LlmGateway, LlmOutcome } from "@northstar/llm";
+import { HeldBack } from "@northstar/llm";
+import { importResume, profileExtractRoute } from "@northstar/profile";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ApiConfig } from "./config.js";
+import { MAX_RESUME_BYTES, type ResumeUploadPorts, resumeUploadEndpoint } from "./resume-upload.js";
+import { createApi } from "./server.js";
+import { createSessions } from "./sessions.js";
+import { portOf, type Sent, send } from "./test/http.js";
+
+// "Add your resume" (NS-299) over a real http server: the real importResume (its unchanged check
+// included) with a fake model and an in-memory store, and the reader faked.
+const HASH = "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef"; // sha256("test-key")
+// The real SHA-256 of "test-extension-token": a 401 below proves the session route ignores it.
+const EXT_HASH = "2f50a0607c1fb6606c98272169b134502f7c188b1e17f3d1579320aa3e3fb6c4";
+const WEB = "http://northstar.localhost:3100";
+const candidateId = CandidateId.parse("11111111-1111-4111-8111-111111111111");
+const RESUME = "Alex Example\nSenior Software Engineer, Example Payments\n";
+
+const record: CallRecord = {
+  route: "profile-extract",
+  promptId: "profile-extract",
+  promptVersion: 1,
+  modelRequested: "claude-opus-5-5",
+  modelServed: "claude-opus-5-5",
+  effort: "medium",
+  inputTokens: 10,
+  outputTokens: 10,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  latencyMs: 1,
+  costUsd: 0,
+  stopReason: "end_turn",
+  refusalCategory: null,
+  fallbackUsed: false,
+};
+// An extraction that claims nothing, so the provenance check passes it.
+const EMPTY = { roles: [], education: [], atoms: [], skills: [], certifications: [], links: [] };
+
+let server: Server;
+let cookie: string;
+let reads: string[];
+let modelCalls: number;
+let outcome: LlmOutcome<unknown> | Error;
+let readText: ResumeUploadPorts["readText"];
+let stored: ProfileImportInput[];
+
+beforeEach(async () => {
+  reads = [];
+  modelCalls = 0;
+  stored = [];
+  outcome = { kind: "Ok", output: EMPTY, record };
+  readText = async (_name, bytes) => new TextDecoder().decode(bytes);
+  const gateway: LlmGateway = {
+    async call<_I, O>(): Promise<LlmOutcome<O>> {
+      modelCalls++;
+      if (outcome instanceof Error) throw outcome;
+      return outcome as LlmOutcome<O>;
+    },
+  };
+  const sessions = createSessions(() => 0);
+  cookie = `ns_session=${sessions.open().token}`;
+  server = createServer();
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const config: ApiConfig = { signinKeySha256: HASH, port: portOf(server), webOrigin: WEB };
+  server.on(
+    "request",
+    createApi({
+      config,
+      sessions,
+      extensionTokenSha256: EXT_HASH,
+      extra: [
+        resumeUploadEndpoint({
+          readText: (name, bytes) => {
+            reads.push(name);
+            return readText(name, bytes);
+          },
+          runImport: (fileName, text) =>
+            importResume(
+              {
+                gateway,
+                route: profileExtractRoute(),
+                currentHash: async () => stored.at(-1)?.textSha256 ?? null,
+                store: async (input) => {
+                  stored.push(input);
+                  return {
+                    status: "imported",
+                    sourceId: "22222222-2222-4222-8222-222222222222",
+                    counts: {
+                      roles: 4,
+                      education: 1,
+                      atoms: 37,
+                      skills: 9,
+                      certifications: 0,
+                      links: 1,
+                    },
+                  };
+                },
+              },
+              { candidateId, fileName, text },
+            ),
+        }),
+      ],
+    }),
+  );
+});
+
+afterEach(async () => {
+  await new Promise<void>((done) => server.close(() => done()));
+});
+
+const b64 = (bytes: Uint8Array | string) =>
+  Buffer.from(typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes).toString(
+    "base64",
+  );
+
+const upload = (body: unknown, headers: Record<string, string> = { cookie }): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path: "/profile/resume",
+    headers: { "content-type": "application/json", origin: WEB, ...headers },
+    body: JSON.stringify(body),
+  });
+
+const parsed = async (p: Promise<Sent>) => {
+  const res = await p;
+  return [res.status, JSON.parse(res.body)];
+};
+
+describe("POST /profile/resume (NS-299)", () => {
+  it("refuses no session and the extension token with 401, reading nothing", async () => {
+    const body = { fileName: "resume.txt", contentBase64: b64(RESUME) };
+    expect([
+      (await upload(body, {})).status,
+      (await upload(body, { authorization: "Bearer test-extension-token" })).status,
+      reads.length,
+      modelCalls,
+    ]).toEqual([401, 401, 0, 0]);
+  });
+
+  it("adds a resume and answers how many jobs and lines it found, and nothing else", async () => {
+    expect(await parsed(upload({ fileName: "resume.txt", contentBase64: b64(RESUME) }))).toEqual([
+      200,
+      { outcome: "added", jobs: 4, lines: 37 },
+    ]);
+    expect([reads, modelCalls, stored.length]).toEqual([["resume.txt"], 1, 1]);
+  });
+
+  it("stores nothing new and calls no model when the same file comes again", async () => {
+    const body = { fileName: "resume.txt", contentBase64: b64(RESUME) };
+    await upload(body);
+    expect(await parsed(upload(body))).toEqual([200, { outcome: "unchanged" }]);
+    expect([modelCalls, stored.length]).toEqual([1, 1]);
+  });
+
+  it("refuses a file type it doesn't read before anything reads it", async () => {
+    for (const fileName of ["resume.pages", "resume", "resume.exe"]) {
+      expect(await parsed(upload({ fileName, contentBase64: b64(RESUME) }))).toEqual([
+        400,
+        { error: "file_type" },
+      ]);
+    }
+    expect([reads.length, modelCalls]).toEqual([0, 0]);
+  });
+
+  it("refuses a file whose first bytes don't match its name before anything reads it", async () => {
+    const cases = [
+      { fileName: "resume.pdf", contentBase64: b64(RESUME) },
+      { fileName: "resume.docx", contentBase64: b64("%PDF-1.7 not a zip") },
+      { fileName: "resume.txt", contentBase64: b64(new Uint8Array([0x41, 0x00, 0x42])) },
+      { fileName: "resume.md", contentBase64: b64(new Uint8Array([0xff, 0xfe, 0x41])) },
+    ];
+    for (const body of cases) {
+      expect(await parsed(upload(body))).toEqual([400, { error: "file_type" }]);
+    }
+    expect([reads.length, modelCalls]).toEqual([0, 0]);
+  });
+
+  it("refuses content that isn't base64", async () => {
+    expect(await parsed(upload({ fileName: "resume.txt", contentBase64: "not base64!" }))).toEqual([
+      400,
+      { error: "file_type" },
+    ]);
+    expect(reads.length).toBe(0);
+  });
+
+  it("refuses an empty file", async () => {
+    expect(await parsed(upload({ fileName: "resume.txt", contentBase64: "" }))).toEqual([
+      400,
+      { error: "empty" },
+    ]);
+    expect(reads.length).toBe(0);
+  });
+
+  it("refuses a file over 5 MiB before anything reads it", async () => {
+    const big = new Uint8Array(MAX_RESUME_BYTES + 1).fill(0x41);
+    expect(await parsed(upload({ fileName: "resume.txt", contentBase64: b64(big) }))).toEqual([
+      400,
+      { error: "too_large" },
+    ]);
+    expect(reads.length).toBe(0);
+  });
+
+  it("takes a file of exactly 5 MiB", async () => {
+    const most = new Uint8Array(MAX_RESUME_BYTES).fill(0x41);
+    expect((await upload({ fileName: "resume.txt", contentBase64: b64(most) })).status).toBe(200);
+  });
+
+  it("refuses a name with a control character, and keeps only the last part of a path", async () => {
+    expect(
+      await parsed(upload({ fileName: "re\u0000sume.txt", contentBase64: b64(RESUME) })),
+    ).toEqual([400, { error: "file_name" }]);
+    await upload({ fileName: "../../etc/resume.txt", contentBase64: b64(RESUME) });
+    expect([reads, stored.map((s) => s.fileName)]).toEqual([["resume.txt"], ["resume.txt"]]);
+  });
+
+  it("says the file couldn't be read when the reader fails, without the reader's message", async () => {
+    readText = async () => {
+      throw new Error("resume.txt: no text found in Alex Example's resume");
+    };
+    const res = await upload({ fileName: "resume.txt", contentBase64: b64(RESUME) });
+    expect([res.status, JSON.parse(res.body)]).toEqual([200, { outcome: "unreadable" }]);
+    expect(res.body).not.toContain("Alex");
+    expect(modelCalls).toBe(0);
+  });
+
+  it("answers paused with 503 when the switch, breaker or spend cap holds the model back", async () => {
+    outcome = new HeldBack("kill_switch", "agent:profile-extract");
+    expect(await parsed(upload({ fileName: "resume.txt", contentBase64: b64(RESUME) }))).toEqual([
+      503,
+      { error: "paused" },
+    ]);
+    expect(stored.length).toBe(0);
+  });
+
+  it("answers unavailable with 503 and no detail when the import fails another way", async () => {
+    outcome = new Error("connection refused: Alex Example's resume text");
+    const res = await upload({ fileName: "resume.txt", contentBase64: b64(RESUME) });
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+    expect(res.body).not.toContain("Alex");
+  });
+
+  it("says it couldn't match what it read when the model's answer isn't usable, storing nothing", async () => {
+    outcome = { kind: "InvalidOutput", reason: "schema", fields: ["roles"], record };
+    expect(await parsed(upload({ fileName: "resume.txt", contentBase64: b64(RESUME) }))).toEqual([
+      200,
+      { outcome: "not_matched" },
+    ]);
+    expect(stored.length).toBe(0);
+  });
+
+  it("says it couldn't match what it read when the extraction claims a line the resume doesn't have", async () => {
+    outcome = { kind: "Ok", output: { ...EMPTY, skills: ["Fortran"] }, record };
+    expect(await parsed(upload({ fileName: "resume.txt", contentBase64: b64(RESUME) }))).toEqual([
+      200,
+      { outcome: "not_matched" },
+    ]);
+    expect(stored.length).toBe(0);
+  });
+});

@@ -10,6 +10,7 @@ import {
   parseFilters,
   prepareAgainWords,
   STATUS_WORDS,
+  sourceWords,
   TimelineBody,
   tableRows,
 } from "./pipeline";
@@ -189,5 +190,15 @@ describe("Prepare it again (NS-293)", () => {
       "This application doesn't exist any more.",
       "Couldn't do that right now. Try again in a minute.",
     ]);
+  });
+});
+
+describe("sourceWords (NS-292 slice 5)", () => {
+  it("names a source by its site, and a job with none as somewhere else", () => {
+    expect([
+      sourceWords("greenhouse"),
+      sourceWords("smartrecruiters"),
+      sourceWords("other"),
+    ]).toEqual(["Greenhouse", "SmartRecruiters", "somewhere else"]);
   });
 });
