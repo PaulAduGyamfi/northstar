@@ -55,9 +55,23 @@ exist. A brief must only say what a stored source or Paul's own profile backs.
    - No caller yet (slice 3). The site text is trusted from the caller (only its hash is stored),
      so slice 3 must pass `readCompanySite`'s page straight through and test it (security review
      of slice 2).
-3. The brief on `/interviews`: the API reads a confirmed interview's job, the current resume
-   import's atoms and Paul's approved stories, builds and checks the brief, and answers it
-   read-only; the web page words it. Nothing is sent anywhere.
+3. The brief on `/interviews`, in three PRs. Nothing is sent anywhere.
+   - 3a, the API: `GET /interviews/brief?detectionId=` (session only, read-only,
+     `apps/api/src/interview-brief.ts`). Only for a current detection Paul confirmed (else
+     `not_found` or `not_confirmed`). It reads the application's job and company
+     (`readBriefTarget`, `packages/db`), the company's ready jobs (`readSnapshotJobs`), the current
+     resume import's atoms (`readScoringProfile`) and Paul's approved stories (`readStories`). It
+     builds the snapshot in memory from stored jobs (no site, nothing saved on a GET), matches the
+     job's requirements with `matchRequirements`, and takes as proof the matched atom plus up to 2
+     approved stories that `selectEvidence` finds for that requirement. Unmatched requirements are
+     gaps. `buildInterviewBrief` builds the brief and `checkInterviewBrief` checks it: a brief with
+     any problem is never shown (`503 brief_unchecked`). Each line answers its section, its text
+     (posting text through `postingText`) and its sources as words: a posting by its job's title, a
+     resume line by the atom's text, a story by its title. Never a job, atom or story id.
+   - 3b, the web page words it under each confirmed interview.
+   - 3c, a "Refresh from the company's site" action: `readCompanySite` for the company's domain,
+     then `saveCompanySnapshot` with that page passed through unchanged (security review of
+     slice 2), and the brief built with that page.
 4. Company site read (done before slice 2, which waits for the migration lane; PR after #481):
    - `readCompanySite(deps, domain)` (`packages/sources`, `research/site.ts`) reads one company's
      home page, `https://<domain>/`, from a domain Paul entered (`jobs domains`), never one taken

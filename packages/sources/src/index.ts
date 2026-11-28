@@ -49,6 +49,8 @@ export {
   MIN_DIRECTION_JOBS,
   roleFamily,
 } from "./fit/directions.js";
+// The Fit Score's requirement matcher (NS-116), for the interview brief (NS-283 slice 3a).
+export { matchRequirements } from "./fit/match.js";
 // Model-assisted requirement matching (NS-138): the job-match route, its provenance check and the
 // assist step scorePending can take. Off by default.
 export {
