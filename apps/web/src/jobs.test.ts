@@ -34,7 +34,7 @@ describe("fitWords", () => {
     ]).toEqual([
       "Fit 88 · strong match",
       "Fit 64 · worth a look · a stretch",
-      "Fit 30 · below your bar (weakest on must-have skills)",
+      "Fit 30 · weak match (weakest on must-have skills)",
       "Not scored yet",
     ]);
   });
@@ -160,7 +160,7 @@ describe("Prepare an application (NS-293)", () => {
         "x",
       ].map(queueResultWords),
     ).toEqual([
-      "Added to your list. Northstar prepares it shortly. Nothing is sent until you approve it.",
+      "Added to your list. Nothing is sent until you approve it.",
       "Already added. Northstar is preparing this application.",
       "You already applied to this job.",
       "This job's posting has closed, so there's nothing to apply to.",

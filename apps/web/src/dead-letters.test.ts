@@ -124,9 +124,9 @@ describe("nextStep", () => {
       "record_refused",
     ];
     expect(reasons.map((reasonCode) => letterLine({ ...grade, reasonCode }).why)).toEqual([
-      "Stopped after 1 attempt: the writing help declined to read it",
-      "Stopped after 1 attempt: the writing help's answer was cut off",
-      "Stopped after 1 attempt: the writing help's answer couldn't be used",
+      "Stopped after 1 attempt: Claude declined to read it",
+      "Stopped after 1 attempt: Claude's answer was cut off",
+      "Stopped after 1 attempt: Claude's answer couldn't be used",
       "Stopped after 1 attempt: Gmail wouldn't give the email",
       "Stopped after 1 attempt: grading it failed",
       "Stopped after 1 attempt: its result couldn't be stored",

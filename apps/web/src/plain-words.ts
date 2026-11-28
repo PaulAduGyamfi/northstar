@@ -16,7 +16,7 @@ const PARTS: Record<string, string> = {
   gmail_labels: "Gmail labels",
   calendar: "Your Google Calendar",
   calendar_writes: "Adding prep time to your calendar",
-  anthropic: "Writing help (Claude)",
+  anthropic: "AI help (Claude)",
   openai: "Spotting duplicate jobs",
   "worker:pipeline": "Background work",
   "worker:apply-browser": "Filling in applications",
@@ -33,7 +33,8 @@ const SITES: Record<string, string> = {
   hn_hiring: "Hacker News hiring posts",
   feed: "job feeds",
 };
-const site = (code: string) => SITES[code] ?? code.replaceAll("_", " ");
+export const siteName = (code: string) => SITES[code] ?? code.replaceAll("_", " ");
+const site = siteName;
 
 // The name a person sees for one part of Northstar. A code it doesn't know is spelled out in
 // words (separators become spaces) rather than shown as code.
@@ -44,10 +45,17 @@ export function partName(code: string): string {
   if (kind === "source") return `New jobs from ${site(rest)}`;
   if (kind === "adapter") return `Applying on ${site(rest)}`;
   if (kind === "ats") return `${site(rest)} application pages`;
-  if (kind === "agent") return `Writing help: ${rest.replaceAll("-", " ")}`;
-  if (kind === "board") {
-    const [ats = "", board = ""] = rest.split(":");
-    return `${board.replaceAll(/[-_]/g, " ")} job board (${site(ats)})`;
-  }
+  if (kind === "agent") return `AI help: ${rest.replaceAll("-", " ")}`;
+  // A board's code ends in its watch id, which means nothing to a person: name its site only.
+  if (kind === "board") return `A job board on ${site(rest.split(":")[0] ?? "")}`;
   return code.replaceAll(/[:_.-]+/g, " ");
+}
+
+// An employer account by its key, "<site>:<employer>" (the vault's tenant key), as words:
+// "acme on Workday". The key itself is never shown.
+export function accountName(key: string): string {
+  const [ats = "", employer = ""] = key.split(/:(.*)/s);
+  return employer === ""
+    ? siteName(ats)
+    : `${employer.replaceAll(/[-_]/g, " ")} on ${siteName(ats)}`;
 }

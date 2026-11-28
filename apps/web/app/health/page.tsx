@@ -92,7 +92,7 @@ export default async function HealthPage() {
         <KillSwitches items={switchList(health)} />
       </div>
       <div className="card">
-        <h2>Writing help costs</h2>
+        <h2>AI help costs</h2>
         {spend.kind === "ok" ? (
           <SpendCard view={spendView(spend.body)} />
         ) : (

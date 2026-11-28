@@ -37,7 +37,7 @@ export default async function ApprovalsPage({
           <p className="muted">
             {queue.kind === "unreachable"
               ? CANT_REACH
-              : "The queue can't be read right now. Nothing has been decided."}
+              : "This list can't be read right now. Nothing has been decided."}
           </p>
         ) : queue.body.items.length === 0 ? (
           <p className="muted" role="status">

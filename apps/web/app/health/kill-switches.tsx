@@ -61,7 +61,7 @@ export function KillSwitches({ items }: { items: SwitchItem[] }) {
           <span>
             <strong>{partName(item.subsystem)}</strong>{" "}
             <span className="status-label" data-on={item.on}>
-              {item.on ? "Running" : "Paused"}
+              {item.on ? "On" : "Paused"}
             </span>
           </span>
           {editing === item.subsystem ? (

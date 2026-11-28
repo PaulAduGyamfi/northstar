@@ -39,10 +39,10 @@ export default async function GrowPage() {
           </p>
         ) : (
           <p className="muted">
-            Week of {grow.body.weekStart} (weeks start on Monday)
+            Week of {grow.body.weekStart} (weeks start on Monday, UTC)
             {grow.body.planStored
               ? ""
-              : ". No plan stored for this week yet, so planned minutes are a preview: plan your week to keep one."}
+              : ". No plan stored for this week yet, so planned minutes are a preview: the setup guide shows how to keep one."}
           </p>
         )}
       </div>

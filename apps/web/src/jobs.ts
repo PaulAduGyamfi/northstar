@@ -63,7 +63,7 @@ export function postedWords(hours: number): string {
 const BAND_WORDS = {
   queue: "strong match",
   suggest: "worth a look",
-  skip: "below your bar",
+  skip: "weak match",
 } as const;
 
 export function fitWords(fit: JobView["fit"]): string {
@@ -190,7 +190,7 @@ export const SEE_IN_PIPELINE = "See it in Pipeline";
 export function queueResultWords(code: unknown): string {
   switch (code) {
     case "added":
-      return "Added to your list. Northstar prepares it shortly. Nothing is sent until you approve it.";
+      return "Added to your list. Nothing is sent until you approve it.";
     case "already_added":
       return "Already added. Northstar is preparing this application.";
     case "already_applied":

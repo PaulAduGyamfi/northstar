@@ -451,7 +451,7 @@ function PackagePreview({ requestId, isEdited }: { requestId: string; isEdited: 
         `/api/approvals/package?requestId=${encodeURIComponent(requestId)}`,
       );
       if (res.status === 404) {
-        setError("This application's answers weren't saved. Turn it down to clear it.");
+        setError("This application's answers weren't saved. Reject it to clear it.");
         return;
       }
       const parsed = res.ok ? PackageBody.safeParse(await res.json()) : null;
