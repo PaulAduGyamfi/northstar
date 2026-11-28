@@ -171,6 +171,17 @@ export {
   readCompanyDomains,
   setCompanyDomain,
 } from "./company-domain-write.js";
+// Company snapshots, the Research Service's stored snapshot per company (NS-283 slice 2).
+export * as companySnapshotSchema from "./company-snapshot-schema.js";
+export {
+  readCompanySnapshot,
+  readSnapshotJobs,
+  type SaveSnapshotError,
+  SNAPSHOT_JOB_LIMIT,
+  type SnapshotJobsRead,
+  type StoredCompanySnapshot,
+  saveCompanySnapshot,
+} from "./company-snapshot-write.js";
 // loadMigrationConfig (the owner's URL) is not exported: only src/migrate.ts reads it.
 export { type DbConfig, loadDbConfig } from "./config.js";
 export { connectDb } from "./connect.js";

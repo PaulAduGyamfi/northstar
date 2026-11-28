@@ -813,6 +813,20 @@
       "when": 1795870200887,
       "tag": "0115_answer_draft_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1795873637649,
+      "tag": "0116_company_snapshot",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1795873639586,
+      "tag": "0117_company_snapshot_append_only",
+      "breakpoints": true
     }
   ]
 }
