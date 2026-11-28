@@ -8,8 +8,12 @@ import { MAX_DOCX_EXPANDED_BYTES, zipWithinLimit } from "./zip-limit.js";
 // The zip-bomb guard (NS-299), on hand-built zips and the real sample DOCX.
 type Entry = { name: string; data: Buffer; method?: 0 | 8; claimedSize?: number };
 
+// How a crafted zip lies about itself: the end record's counts and directory size, and a gap
+// between the directory and the end record.
+type Lies = { count?: number; dirSize?: number; gap?: number };
+
 // A minimal zip: local headers with their data, then the central directory and its end record.
-function zip(entries: Entry[]): Uint8Array {
+function zip(entries: Entry[], lies: Lies = {}): Uint8Array {
   const locals: Buffer[] = [];
   const centrals: Buffer[] = [];
   let offset = 0;
@@ -37,11 +41,11 @@ function zip(entries: Entry[]): Uint8Array {
   const dir = Buffer.concat(centrals);
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(entries.length, 8);
-  end.writeUInt16LE(entries.length, 10);
-  end.writeUInt32LE(dir.length, 12);
+  end.writeUInt16LE(lies.count ?? entries.length, 8);
+  end.writeUInt16LE(lies.count ?? entries.length, 10);
+  end.writeUInt32LE(lies.dirSize ?? dir.length, 12);
   end.writeUInt32LE(offset, 16);
-  return new Uint8Array(Buffer.concat([...locals, dir, end]));
+  return new Uint8Array(Buffer.concat([...locals, dir, Buffer.alloc(lies.gap ?? 0), end]));
 }
 
 const sampleDocx = () =>
@@ -84,6 +88,31 @@ describe("zipWithinLimit", () => {
   it("counts a stored entry's bytes too", () => {
     const bytes = zip([{ name: "a", data: Buffer.alloc(1001), method: 0 }]);
     expect(zipWithinLimit(bytes, 1000)).toBe(false);
+  });
+
+  // Each zip below would be read differently by jszip (mammoth's unzipper) than by a walk that
+  // trusts the end record, and would hand mammoth an entry the walk never inflated.
+  const small = { name: "word/styles.xml", data: Buffer.alloc(100) };
+  const bomb = { name: "word/document.xml", data: Buffer.alloc(MAX_DOCX_EXPANDED_BYTES + 1) };
+
+  it("refuses a zip that says it has no entries, since jszip reads them anyway", () => {
+    expect(zipWithinLimit(zip([bomb], { count: 0 }))).toBe(false);
+  });
+
+  it("refuses a zip that counts fewer entries than its directory holds", () => {
+    expect(zipWithinLimit(zip([small, bomb], { count: 1 }))).toBe(false);
+  });
+
+  it("refuses a zip64 marker in the directory size, which sends jszip elsewhere", () => {
+    expect(zipWithinLimit(zip([small], { dirSize: 0xffffffff }))).toBe(false);
+  });
+
+  it("refuses a gap between the directory and the end record, which shifts jszip's offsets", () => {
+    expect(zipWithinLimit(zip([small], { gap: 64 }))).toBe(false);
+  });
+
+  it("passes the same small zip when it tells the truth", () => {
+    expect(zipWithinLimit(zip([small]))).toBe(true);
   });
 
   it("refuses what isn't a readable zip", () => {

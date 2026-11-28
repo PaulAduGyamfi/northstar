@@ -21,14 +21,27 @@ export function zipWithinLimit(bytes: Uint8Array, limit = MAX_DOCX_EXPANDED_BYTE
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const end = findEndRecord(buf);
   if (end < 0) return false;
+  // Every field of the end record, read the way jszip (mammoth's unzipper) reads it, so the walk
+  // below checks exactly the entries jszip will load. Anything jszip would read differently is
+  // refused: a zip64 marker in any field (jszip then reads the directory from somewhere else),
+  // counts that disagree, or a directory that doesn't end right at the end record (jszip then
+  // shifts every offset by the gap).
+  const disk = buf.readUInt16LE(end + 4);
+  const dirDisk = buf.readUInt16LE(end + 6);
+  const entriesOnDisk = buf.readUInt16LE(end + 8);
   const entries = buf.readUInt16LE(end + 10);
+  const dirSize = buf.readUInt32LE(end + 12);
   const dirOffset = buf.readUInt32LE(end + 16);
-  if (entries > MAX_ENTRIES || dirOffset === 0xffffffff) return false;
+  if (disk !== 0 || dirDisk !== 0) return false;
+  if (entries === 0 || entries > MAX_ENTRIES || entriesOnDisk !== entries) return false;
+  if (dirSize === 0xffffffff || dirOffset === 0xffffffff || dirOffset + dirSize !== end) {
+    return false;
+  }
 
   let used = 0;
   let at = dirOffset;
   for (let i = 0; i < entries; i++) {
-    if (at + 46 > buf.length || buf.readUInt32LE(at) !== CENTRAL) return false;
+    if (at + 46 > end || buf.readUInt32LE(at) !== CENTRAL) return false;
     const method = buf.readUInt16LE(at + 10);
     const compressed = buf.readUInt32LE(at + 20);
     const nameLength = buf.readUInt16LE(at + 28);
@@ -42,7 +55,9 @@ export function zipWithinLimit(bytes: Uint8Array, limit = MAX_DOCX_EXPANDED_BYTE
     used += size;
     at += 46 + nameLength + extraLength + commentLength;
   }
-  return true;
+  // jszip reads central records until one doesn't start with the signature, whatever the count
+  // says: the counted records must fill the directory exactly, so there is no other one.
+  return at === end;
 }
 
 // The entry's data inflated with at most `room` bytes of output, or null when it would pass that,
@@ -60,9 +75,12 @@ function inflatedSize(
   const data = buf.subarray(start, start + compressed);
   if (method === 0) return data.length <= room ? data.length : null;
   if (method !== 8) return null;
+  // No room left: only an entry that inflates to nothing fits (zlib needs a cap of at least 1).
+  const cap = Math.max(room, 1);
   try {
     // maxOutputLength stops inflating at the cap and throws, so a bomb never fills memory.
-    return inflateRawSync(data, { maxOutputLength: Math.max(room, 1) }).length;
+    const size = inflateRawSync(data, { maxOutputLength: cap }).length;
+    return size <= room ? size : null;
   } catch {
     return null;
   }
