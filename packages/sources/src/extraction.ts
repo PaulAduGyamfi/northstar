@@ -55,20 +55,125 @@ export function decodeEntities(s: string): string {
   });
 }
 
-// HTML as readable text: scripts and styles dropped, block ends as line breaks, entities decoded.
+// HTML as readable text: scripts and styles dropped, block ends as line breaks, list items as
+// "- ", other tags as a space, entities decoded. The page is untrusted (a pasted link, a capture,
+// a feed item), so it is walked once, forward only (NS-289, #484): the earlier chain of regexes
+// rescanned the rest of the page for every unclosed `<script>` and every `<` with no `>` after
+// it, so a hostile 2 MB page could stall the run. Output on well-formed pages is unchanged, except
+// that a comment now goes whole up to its "-->" (its text was never meant to be shown).
 export function htmlToText(html: string): string {
-  return decodeEntities(
-    html
-      .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ")
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/(p|div|li|h[1-6]|ul|ol|tr|section)>/gi, "\n")
-      .replace(/<li[^>]*>/gi, "- ")
-      .replace(/<[^>]+>/g, " "),
-  )
+  return decodeEntities(stripTags(html))
     .replace(/[ \t\f\v]+/g, " ")
     .replace(/ *\n */g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+// Elements dropped whole with their content, up to their own closing tag.
+const DROPPED = ["script", "style", "noscript"] as const;
+
+// The tags out of the page in the earlier chain's order, each step one forward pass:
+// 1. comments and script, style and noscript elements go whole (so a stray "<" earlier in the text
+//    can never make a script's content look like text);
+// 2. `<br>` and closing block tags become line breaks (these two patterns can't backtrack: they
+//    never search past the tag they start at);
+// 3. `<li…>` tags become "- ";
+// 4. every remaining tag becomes a space.
+// In steps 1, 3 and 4 each search starts at or after the current position, and a search that found
+// nothing is remembered, so no part of the page is scanned twice for the same thing.
+function stripTags(html: string): string {
+  const lines = dropHidden(html)
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|h[1-6]|ul|ol|tr|section)>/gi, "\n");
+  return replaceTags(replaceTags(lines, "<li", "- "), "<", " ");
+}
+
+// Pass 1: comments and dropped elements out, each replaced by a space. A comment runs to its own
+// "-->" (an empty "<!-->" or "<!--->" closes at once), so a script commented out on a page never
+// reaches the text. An element or comment with no end ahead stays as it is, as before.
+function dropHidden(html: string): string {
+  const lower = asciiLower(html);
+  const out: string[] = [];
+  // Per dropped element, whether a closing tag is still ahead (false once a search found none).
+  const closeAhead: Record<(typeof DROPPED)[number], boolean> = {
+    script: true,
+    style: true,
+    noscript: true,
+  };
+  let commentEndAhead = true;
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf("<", i);
+    if (lt < 0) {
+      out.push(html.slice(i));
+      break;
+    }
+    out.push(html.slice(i, lt));
+    if (commentEndAhead && html.startsWith("<!--", lt)) {
+      // From just after "<!": "<!-->" and "<!--->" end at their own "-->".
+      const end = html.indexOf("-->", lt + 2);
+      if (end >= 0) {
+        out.push(" ");
+        i = end + 3;
+        continue;
+      }
+      commentEndAhead = false;
+    }
+    const dropped = DROPPED.find((name) => lower.startsWith(`<${name}`, lt));
+    if (dropped && closeAhead[dropped]) {
+      const close = lower.indexOf(`</${dropped}>`, lt);
+      if (close >= 0) {
+        out.push(" ");
+        i = close + dropped.length + 3;
+        continue;
+      }
+      closeAhead[dropped] = false;
+    }
+    // Anything else: the "<" stays for pass 2.
+    out.push("<");
+    i = lt + 1;
+  }
+  return out.join("");
+}
+
+// Each tag starting with `prefix` (ASCII case aside), from it up to its next ">", becomes
+// `replacement`; a tag with no ">" after it stays as text. The same as the regex
+// `<prefix[^>]*>` for "<li", and `<[^>]+>` for "<" (a bare "<>" is no tag there), in one pass.
+function replaceTags(html: string, prefix: string, replacement: string): string {
+  const lower = asciiLower(html);
+  const out: string[] = [];
+  // The next ">" after the current tag's start; -1 once none is left.
+  let nextGt = -2;
+  let i = 0;
+  while (i < html.length) {
+    const lt = lower.indexOf(prefix, i);
+    if (lt < 0) {
+      out.push(html.slice(i));
+      break;
+    }
+    out.push(html.slice(i, lt));
+    if (nextGt !== -1 && nextGt <= lt) nextGt = html.indexOf(">", lt + 1);
+    // No ">" left: nothing from here on is a tag.
+    if (nextGt < 0) {
+      out.push(html.slice(lt));
+      break;
+    }
+    // A generic tag needs at least one character between "<" and ">".
+    if (prefix === "<" && nextGt === lt + 1) {
+      out.push("<");
+      i = lt + 1;
+      continue;
+    }
+    out.push(replacement);
+    i = nextGt + 1;
+  }
+  return out.join("");
+}
+
+// ASCII letters lower-cased, every other character as it is, so indexes stay the same as the
+// page's (toLowerCase can change a string's length for some letters).
+function asciiLower(s: string): string {
+  return s.replace(/[A-Z]+/g, (m) => m.toLowerCase());
 }
 
 // "Remote", "Hybrid" or an office location, from the words a posting uses. null if unclear.

@@ -21,6 +21,23 @@ export {
   recordAlertHeld,
   recordFreshAlert,
 } from "./alert-write.js";
+// Answer drafts filed with the Gate and banked once approved (NS-281 slice 3).
+export * as answerDraftSchema from "./answer-draft-schema.js";
+export {
+  type AnswerDraftInput,
+  type AnswerDraftKey,
+  APPROVED_ANSWER_LIMIT,
+  type ApprovedAnswerDraft,
+  type BankDraftError,
+  bankApprovedAnswer,
+  type FiledAnswer,
+  fileAnswerDraft,
+  missingAnswerDrafts,
+  readAnswerDraft,
+  readAnswerDraftKeys,
+  readApprovedAnswerDrafts,
+  type StoredAnswerDraft,
+} from "./answer-draft-write.js";
 export * as answerSchema from "./answer-schema.js";
 export { BANK_KINDS, type BankKind } from "./answer-schema.js";
 export {
@@ -154,6 +171,17 @@ export {
   readCompanyDomains,
   setCompanyDomain,
 } from "./company-domain-write.js";
+// Company snapshots, the Research Service's stored snapshot per company (NS-283 slice 2).
+export * as companySnapshotSchema from "./company-snapshot-schema.js";
+export {
+  readCompanySnapshot,
+  readSnapshotJobs,
+  type SaveSnapshotError,
+  SNAPSHOT_JOB_LIMIT,
+  type SnapshotJobsRead,
+  type StoredCompanySnapshot,
+  saveCompanySnapshot,
+} from "./company-snapshot-write.js";
 // loadMigrationConfig (the owner's URL) is not exported: only src/migrate.ts reads it.
 export { type DbConfig, loadDbConfig } from "./config.js";
 export { connectDb } from "./connect.js";

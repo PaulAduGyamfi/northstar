@@ -373,6 +373,29 @@ describe("preparePackage", () => {
     ]);
   });
 
+  it("tells the drafter which questions it may draft, keeping the result as it was", async () => {
+    await complete([
+      ...STANDARD,
+      SPONSORSHIP,
+      {
+        fieldName: "question_2",
+        label: "Why do you want to work here?",
+        required: true,
+        kind: "textarea",
+        choices: null,
+        group: 5,
+      },
+    ]);
+    const told: unknown[] = [];
+    const result = await preparePackage(db, { candidateId, applicationId }, (qs) =>
+      told.push(...qs.map((x) => [x.fieldName, x.canonicalId])),
+    );
+    expect([result, told]).toEqual([
+      { kind: "needs_human", reasons: { no_bank_answer: 1 }, recorded: true },
+      [["question_2", "why-this-company"]],
+    ]);
+  });
+
   it("names an unanswered question's reason, and records the line once for the same inputs", async () => {
     await complete([
       ...STANDARD,

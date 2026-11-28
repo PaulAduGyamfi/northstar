@@ -1,6 +1,6 @@
 # NS-281: Give the drafts their callers: reply drafts to Gmail drafts, follow-up nudges, answer drafts
 
-Status: draft
+Status: slices 1 (#471), 2 (#479) and 3a (#482) merged; slice 3b in review
 Requirements: RPL-002, RPL-004 (parent #117 cites RPL-001…004); ANS-004 and INB-004 are named on
 #459 but not on its parent (see Open questions)
 Rules that apply: ADR-0002, ADR-0014, ADR-0025, ADR-0016, `.claude/rules/db.md`, Paul's decision on
@@ -29,10 +29,47 @@ Slice 1 (this PR): **approved reply → Gmail draft.**
   no letter. A grant without compose stops it with `scope_missing`.
 - It prints counts only.
 
-Slice 2: **follow-up nudges.** `funnel inbox` files nudges for applications `nudgesDue` picks,
-through `nudgePackage` and `fileReplyDraft`, only while a setting turns it on (off by default).
+Slice 2: **follow-up nudges** (RPL-004). `funnel inbox` runs a nudge step after the recruiter
+replies, only while `FOLLOW_UP_NUDGES=on` (default off):
+- `runNudges` (`packages/funnel`, `nudge.ts`) takes `nudgesDue` over `readNudgeCandidates` with
+  `DEFAULT_NUDGE_DAYS` (7 applied, 5 interview), passing over lettered applications.
+- It files at most 10 a run, looking at no more than 30. It skips one Paul already followed up on
+  (a `SENT` message later in the thread, read by headers only, `paulAnswered` shared with the
+  recruiter replies).
+- It reads the reply headers, builds `nudgePackage` (fixed text per stage, nothing to cite) and
+  files it through `fileReplyDraft` (Gate, `email_reply`). A filed nudge is the message's one live
+  reply, so the next run's `nudgesDue` drops it.
+- A failed read, bad headers, a no-reply sender or a refused filing is a `mail.nudge` dead letter;
+  Gmail not answering stops the step with no letter. Nothing is sent.
 
-Slice 3: **answer drafts** (ANS-004), pending the scope question below.
+Slice 3: **answer drafts** (ANS-004, ANS-005, ANS-006), in three PRs:
+- 3a (packages/db, migrations 0114–0115): append-only `answer_draft`, one row per Gate `answer`
+  request (its foreign key pins the request's id, kind and hash). `fileAnswerDraft` files the
+  request (subject `answer:<answerId>`, `answerContentSha256`, no policy facts) and stores the
+  draft in one transaction; `readAnswerDraft`; `readApprovedAnswerDrafts`; `bankApprovedAnswer`
+  through `saveApprovedAnswer`.
+- 3b (apps/api, apps/web): the Queue shows an answer's stored draft, and an `answer` request with
+  no stored draft is never approved.
+- 3c (packages/pipeline, apps/worker): when the package step leaves a required question
+  `no_bank_answer`, `draftAnswer` drafts it (the `agent:answer-draft` switch plus a setting, both off
+  by default) and files it; approved drafts are banked, so the next round reuses them. A drafted
+  answer is never auto-approved: it waits for Paul as its own `answer` request. Two PRs:
+  - 3c-1 (packages/pipeline, one read-only reader in packages/db): `draftableQuestions` (required
+    free-text questions left at `no_bank_answer` whose narrative question code itself matched; never
+    a model's pick, a choice field, or a negated or disguised label; each asked as the canonical
+    question's wording with slots read as "the company", never the employer's label or name),
+    `preparePackage`'s optional
+    `onDraftable` callback (its result is unchanged), `draftMissingAnswers` over ports (at most one
+    draft per application and question ever, none while an open draft answers the question, at most
+    `MAX_DRAFTS_PER_RUN` (3) model calls a run, a draft with follow-up questions is Paul's, a
+    held-back or failed call stops drafting without throwing), `answerIdFor` (one bank id per
+    application and question), `bankApprovedDrafts`, and `readAnswerDraftKeys` (`packages/db`).
+  - 3c-2 (apps/worker): the preparePackage activity banks approved drafts first, then drafts what
+    the package step left, behind `WORKER_ANSWER_DRAFTS=on` (default off) and `agent:answer-draft`.
+    It must also: cap model calls across the whole worker pass or day, not only per call of
+    `draftMissingAnswers` (security review of 3c-1); decide how a draft that needs Paul is kept from
+    being redrafted every day (3c-1 asks a question once a run only); turn a thrown `file` or
+    `evidence` port into a dead letter; and record a span with the report's counts.
 
 ## Acceptance criteria
 - [ ] `readApprovedReplies` lists only approved, effective, not undone, not withdrawn, unwritten
@@ -43,15 +80,58 @@ Slice 3: **answer drafts** (ANS-004), pending the scope question below.
       answers `already_created`).
 - [ ] `funnel drafts` is wired in `bin.ts` and named in AGENTS.md and the README.
 
+Slice 3a:
+- [ ] A filed draft is a pending `answer` request with no policy facts, and its stored row is what
+      Paul approves; filing it twice stores nothing.
+- [ ] The table refuses an update, a delete, a truncate, a row no request pins and another
+      candidate's application.
+- [ ] An approved draft past its undo window is listed, banked once, then listed no more; a
+      withdrawn or pending one is never banked.
+
+Slice 3c-1:
+- [ ] Only code-matched, required, free-text `no_bank_answer` questions are offered; a model's pick
+      and a negated label never are (assemble tests).
+- [ ] `preparePackage` tells `onDraftable` the questions and returns what it returned before.
+- [ ] One checked draft filed per question, stories and atoms cited apart; off drafts nothing; never
+      twice for an application's question or while an open draft answers it; at most 3 calls a run;
+      follow-ups and needs-human file nothing; held back or failed stops without throwing (fakes).
+- [ ] `readAnswerDraftKeys` marks rejected and withdrawn drafts closed, scoped to the candidate
+      (PGlite).
+- [ ] `bankApprovedDrafts` banks each approved draft and goes on past refusals and failures.
+
+Slice 3b:
+- [x] `GET /approvals/answer` (session only) answers the question in the canon's words, the kind,
+      texts and cite counts, never an id; 404 with no draft; 401 without a session.
+- [x] Approving an `answer` request with no stored draft answers `missing_answer` and never reaches
+      the Gate; a reject still goes through (`missingAnswerDrafts`, PGlite).
+- [x] The Queue's "Show the answer" words it through `answerLines`, and the batch summary words
+      `missing_answer`.
+
+Slice 2:
+- [ ] Off by default: `runNudges` reads, builds and files nothing (fakes); `FOLLOW_UP_NUDGES`
+      accepts only on/off, refusing others by name.
+- [ ] One nudge per due application, built with its stage; none for one not yet due or silent over
+      60 days (`MAX_NUDGE_SILENT_DAYS`).
+- [ ] Run twice: once a nudge is filed (`replyFiled`), the next run files nothing.
+- [ ] Skipped when Paul already followed up; a newly due application is filed even when 30+
+      answered ones wait (most recently due first).
+- [ ] A letter for each of `read_failed`, `invalid_headers`, `no_reply_address`, `file_refused`;
+      Gmail or the filing's dependency failing stops the step with no letter.
+- [ ] At most 10 filed and 30 looked at a run.
+
 ## Failure modes
 - Consent cancelled or timed out: the run stops, prints the error's class name, nothing written.
 - Gmail down / rate limited: stop, no letter; the claim's lease lets a later run continue.
 - Kill switch off or breaker open: `HeldBack`, skipped this run.
 - Database refuses: the command prints the error's class name and exits 1.
 
+Slice 2: Gmail down or a breaker stops the nudge step (the run prints why and exits 1); a bad
+`FOLLOW_UP_NUDGES` stops the run before Gmail consent.
+
 ## Observability
 `writeReplyDraft`'s `gmail.write_reply_draft` span and `reply.draft_created` event (existing);
-`dead_letter.recorded` for each letter. No new event types.
+`dead_letter.recorded` for each letter. No new event types. Slice 2: each filed nudge is the
+Gate's `approval.requested`; each letter `dead_letter.recorded` (`mail.nudge`).
 
 ## Out of scope
 Sending mail. A stored refresh token or a scheduled run (#400). A worker caller.
@@ -64,6 +144,29 @@ Sending mail. A stored refresh token or a scheduled run (#400). A worker caller.
 4. `funnel drafts` in `cli.ts`, wired in `bin.ts` (`authorizeCompose`, `writeReplyDraft`,
    `dbMailLedger`, `verifyApproval`, the stored guard), loaded only when a reply is waiting.
 5. AGENTS.md, README and `.claude/rules/db.md`.
+
+## Plan (slice 2)
+1. `mail.nudge` in `DEAD_LETTER_KINDS` (shape-only CHECK: no migration), words in the web app.
+2. `loadFollowUpNudges` (`FOLLOW_UP_NUDGES`, default off) and `.env.example`.
+3. `runNudges` (`nudge.ts`) over ports; `paulAnswered` exported from `reply.ts`.
+4. The step in `runInbox` after the replies, its report fields and printed lines; wired in `bin.ts`.
+5. AGENTS.md and README.
+
+## Plan (slice 3b)
+1. `missingAnswerDrafts` (`packages/db`, `answer-draft-write.ts`), like `missingReplyDrafts`.
+2. API ports `readAnswer` and `missingAnswers`; `GET /approvals/answer`; the decide guard with its
+   own outcome, `missing_answer`, so the reply wording stays as it is.
+3. Web: `answerLines` and `hasAnswerPreview` (`src/answer-draft.ts`), `AnswerPreview`, and the
+   outcome's words in `summarizeOutcomes`.
+4. AGENTS.md and `.claude/rules/web.md`.
+
+## Plan (slice 3c-1)
+1. `narrativeMatch` split out of `assemble.ts`'s answer step (no behavior change) and
+   `draftableQuestions` on it.
+2. `preparePackage(db, input, onDraftable?)`.
+3. `readAnswerDraftKeys` (`packages/db`, read-only).
+4. `answers.ts`: `draftMissingAnswers`, `answerIdFor`, `bankApprovedDrafts`, over ports.
+5. AGENTS.md.
 
 ## Decisions made without Paul
 - **Scope beyond the parent's requirements.** #459 cites ANS-004 and INB-004, which its parent #117

@@ -221,6 +221,34 @@ Exists now:
   `bank_answer_use`. `saveApprovedAnswer` stores an answer only with a live Gate approval by Paul
   of kind `answer`, subject `answer:<id>` and `answerContentSha256`; `readBankAnswer` and
   `recordAnswerReuse` serve reuse. No CLI or UI yet.
+  Since NS-281 (slice 3a, migrations 0114–0115) a drafted answer can wait for Paul and then be
+  banked: append-only `answer_draft` (`answer-draft-schema.ts`, `answer-draft-write.ts`), one row
+  per Gate `answer` request (its foreign key pins the request's id, kind and hash, as
+  `reply_draft`'s does; the application is the candidate's own). `fileAnswerDraft` files the
+  request (subject `answer:<answerId>`, `answerContentSha256`, no policy facts, so it always waits
+  for Paul) and stores the draft in one transaction (a replay stores nothing); `readAnswerDraft`;
+  `readApprovedAnswerDrafts` (approved past the undo window by the Gate's clock, not undone or
+  withdrawn, not yet banked; ids only, at most 50); `bankApprovedAnswer` banks one through
+  `saveApprovedAnswer`, which verifies the approval again (a repeat stores nothing). Since
+  slice 3b the Queue shows it: the API's `GET /approvals/answer` (session only) gives an answer
+  request's question in the canon's words, its kind, texts and counts of the stories and atoms it
+  cites (never an id), the web app's "Show the answer" words it (`answerLines`,
+  `src/answer-draft.ts`), and `POST /approvals/decide` never approves an `answer` request with no
+  stored draft (`missing_answer`, via `missingAnswerDrafts`); a reject still clears one. Since
+  slice 3c-1 the producer exists as plain code in `packages/pipeline` (`answers.ts`), with no
+  caller yet (slice 3c-2, the worker): `draftableQuestions` (`assemble.ts`) picks the required
+  free-text questions a package left at `no_bank_answer` whose narrative question code itself
+  matched (never a model's pick, a choice field or a negated or disguised label), each asked as
+  the canonical question's own wording with every slot read as "the company" (never the
+  employer's label or name, so no employer text reaches the model and a banked answer stays
+  reusable), and `preparePackage` hands them to its optional `onDraftable` callback (its result is unchanged).
+  `draftMissingAnswers` drafts each through `draftAnswer` and files it with `fileAnswerDraft`
+  under `answerIdFor` (one bank id per application and question): never twice for an
+  application's question (`readAnswerDraftKeys`), none while an open draft answers it, at most
+  `MAX_DRAFTS_PER_RUN` (3) model calls a run, a draft with follow-up questions or one that needs
+  Paul files nothing, and a held-back or failed call stops drafting without throwing.
+  `bankApprovedDrafts` banks each approved draft through `bankApprovedAnswer`, going on past
+  refusals and failures.
 - The positioning thesis check (NS-127, DX-009): `checkThesis` in `packages/profile`
   (`thesis.ts`, plain code: one sentence, cites atoms, every number and capitalised name backed by
   the cited quotes, roles or skills, a plain "N years" by the roles' locked dates). Since NS-155
@@ -350,6 +378,19 @@ Exists now:
     (`NUDGE_SENTENCES`, no claims; the greeting only from the From header's own name), refuses a
     no-reply recipient, and `fileReplyDraft` files it like any reply. A company that goes quiet
     after Paul's reply isn't nudged yet (one live reply per message).
+  - Since NS-281 (slice 2) its caller is `funnel inbox`, only while `FOLLOW_UP_NUDGES=on`
+    (`loadFollowUpNudges`; default off). After the recruiter replies, `runNudges`
+    (`packages/funnel`, `nudge.ts`) runs `nudgesDue` over `readNudgeCandidates` with
+    `DEFAULT_NUDGE_DAYS`, leaves out any silent over 60 days (`MAX_NUDGE_SILENT_DAYS`: an answer,
+    and stale mail when the step is first turned on), takes the most recently due first (so ones
+    Paul followed up on himself, which stay due, can't crowd out new ones), files at most 10 a run
+    (looking at no more than 30), skips one Paul
+    already followed up on (a `SENT` message later in the thread, headers only), reads the reply
+    headers (`getReplyHeaders`), builds `nudgePackage` and files it through `fileReplyDraft`. A
+    filed nudge is the message's one live reply, so a rerun files nothing. A read that fails, bad
+    headers, a no-reply sender or a refused filing is a `mail.nudge` dead letter (the same
+    pass-over rule); Gmail not answering stops the step with no letter. Nothing is sent: each nudge
+    waits in the Queue, and `funnel drafts` puts an approved one in Gmail drafts.
   Since slice 4 also the Gmail draft writer (ADR-0025, Accepted), a Mail Gateway module in
   `packages/gateways/src/mail/`. `writeReplyDraft` works in this order:
   - It reads the stored `reply_draft`, re-hashes it (`replyContentSha256`) and calls
@@ -800,6 +841,53 @@ Exists now:
   `plan_changed`, `approval_not_valid`, `rescheduled` when the Gate wouldn't close the old
   approval); either is passed over until Paul retries it. Google not answering stops the writing
   with no letter.
+- Company snapshots and interview briefs (NS-283, #461, CAL-005), slice 1, plain code in
+  `packages/domain` with no I/O, model, storage or caller yet:
+  - `buildCompanySnapshot` (`company-snapshot.ts`, the Research Service's snapshot) reads only
+    what its caller hands it from storage: the company's name and its saved jobs. It gives up to 2
+    "about" sentences quoted verbatim from postings that name the company, the open jobs' titles
+    (freshest first, at most 10) and the stack: technologies from the fixed `STACK_TERMS` list the
+    postings name as whole words (everyday words such as Go, Rust or React only with their
+    capital), most named first, at most 15. Posting text is untrusted: it is only ever quoted with
+    its job, and a sentence with hidden characters (controls, `\p{Cf}`, blank-looking ones, the
+    grapheme joiner, variation selectors, unusual spaces, 3+ combining marks in a row) or over 300
+    characters is skipped. `checkSnapshot` holds any snapshot to the builder's rules: it refuses a
+    line that cites nothing, cites an unknown job or says what the cited job doesn't, an about line
+    that doesn't name the company, a role whose job is closed, and a section past its maximum.
+  - `buildInterviewBrief` (`interview-brief.ts`, the Prep Coach's brief) puts together the job's
+    title, the snapshot, the must-haves the caller matched (`matchRequirements`) with the proof it
+    picked (`selectEvidence`'s atom and story ids) and the unmatched must-haves as gaps.
+    `checkInterviewBrief` refuses an uncited line, an unknown job, atom or story, a role, match or
+    gap line citing another job than the interview's, a match line with no proof or not among the
+    job's requirements, and a gap line citing an atom or story.
+
+  Since its site slice also the company's own home page: `readCompanySite` (`packages/sources`,
+  `research/site.ts`) reads `https://<domain>/` for a domain Paul entered (`jobs domains`), checked
+  again with `normalizeDomain` and `isSharedDomain`.
+  - Its terms are declared first (`companySiteTerms`: prohibited sites and ATS hosts refused).
+  - `robots.txt` is asked first: a site-wide `Disallow: /` for `*`, a 5xx or a 429 stops it. A
+    robots.txt that redirected to another host counts as no rules.
+  - Both reads go through `safeFetch`. The page must end on that domain or its `www.` name (whose
+    own robots.txt is asked too), answer 200 and be HTML.
+  - `htmlText` turns it into visible text in one linear pass: scripts, styles, templates and the
+    page title dropped whole, a tag's end found outside quoted attributes, only `svg` closing
+    itself, at most 50,000 characters.
+  - Every failure is a `SiteRefusal`, never a throw; its `research.site_read` span holds the
+    domain and the outcome only.
+  - A snapshot's about lines may cite the page (`source: "site"`, its URL), checked against the
+    page's text; nothing else may. No caller yet.
+
+  Since slice 2 snapshots are stored (`packages/db`, `company-snapshot-write.ts`, migrations
+  0116–0117): append-only `company_snapshot`, one version per change per company (the newest
+  current), holding the about, roles and stack lines with their `job` or `site` cites, and, when
+  the site was read, its page URL and the SHA-256 of its text (never the text).
+  `readSnapshotJobs` gives a company's ready jobs as `SnapshotJob`s (freshest first, at most 200,
+  closed by posting liveness). `saveCompanySnapshot` reads them itself under the company's row
+  lock, refuses another company's name, a site page off the company's domains Paul entered (or
+  their `www.` name) and any `checkSnapshot` problem, and stores nothing when the lines and site
+  URL equal the newest version's; `company.snapshot_saved` carries ids, the version and counts
+  (feed "Updated a company snapshot"). `readCompanySnapshot` gives the newest. No caller yet.
+  The `/interviews` brief and an off-by-default model summary are later slices.
 - Recruiter grading (NS-167, REC-001/002), slice 1:
   - The `recruiter-extract` route (`packages/inbox`, `src/recruiter/`) reads a recruiter email's
     stated facts: title, seniority, company, place, remote kind, pay range, agency or in-house,
@@ -1028,7 +1116,7 @@ Exists now:
   `recordDeadLetter` takes only a kind on `DEAD_LETTER_KINDS` (`apply.stale_sweep`,
   `apply.submission`, `calendar.interview_detection`, since NS-213 slice 2
   `apply.signal_relay`, since NS-241 slice 4 `calendar.prep_write`, since NS-193 slice 3
-  `push.notify`, and since NS-281 `mail.draft_write`); a new producer adds its own.
+  `push.notify`, and since NS-281 `mail.draft_write` and `mail.nudge`); a new producer adds its own.
 - Health and feed (NS-125, RES-013, OBS-002): `systemHealth` (`packages/domain`, `health.ts`)
   turns breakers, kill switches and board watches into `healthy / degraded / down` per subsystem
   with a plain reason, and `feedLine` (`feed.ts`) turns an event into one plain sentence from
@@ -1644,7 +1732,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/funnel funnel import data/<file>.csv` | import a tracker export (`company, role, applied_on, stage_reached, outcome` plus optional `outcome_on, channel, notes`); a file with any bad row stores nothing. Paul only |
 | repo root | `pnpm --filter @northstar/funnel funnel review` | place or discard the messages the backfill couldn't decide, with a link to each in Gmail. Paul only |
 | repo root | `pnpm --filter @northstar/funnel funnel interviews` | sign in to Google Calendar read-only (browser consent every run, no stored token), detect interviews in the next 30 days against open applications whose company domains you entered (`jobs domains`), store them for `/interviews` and print counts only. Safe to rerun. Paul only: his real calendar, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*`; agents never run it |
-| repo root | `pnpm --filter @northstar/funnel funnel inbox` | sign in to Gmail read-only (browser consent every run, no stored token), link new job mail from the stored cursor (the first run reads 7 days back), sort up to 25 recorded emails with the rules or the `mail-classify` model behind its switch, breaker and the spend cap, grade up to 10 recruiter emails when `RECRUITER_EXTRACT=on` (off by default), send up to 10 reply drafts by grade to your Queue for approval when `RECRUITER_REPLIES=on` (off by default; nothing is sent), and print counts only; emails that keep failing go to Stuck work on `/health`. Safe to rerun. Paul only: his real mail, needs `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_*` and `ANTHROPIC_API_KEY`; agents never run it |
+| repo root | `pnpm --filter @northstar/funnel funnel inbox` | sign in to Gmail read-only (browser consent every run, no stored token), link new job mail from the stored cursor (the first run reads 7 days back), sort up to 25 recorded emails with the rules or the `mail-classify` model behind its switch, breaker and the spend cap, grade up to 10 recruiter emails when `RECRUITER_EXTRACT=on` (off by default), send up to 10 reply drafts by grade to your Queue for approval when `RECRUITER_REPLIES=on` (off by default; nothing is sent), send up to 10 follow-ups on applications that went quiet to your Queue when `FOLLOW_UP_NUDGES=on` (off by default; nothing is sent), and print counts only; emails that keep failing go to Stuck work on `/health`. Safe to rerun. Paul only: his real mail, needs `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_*` and `ANTHROPIC_API_KEY`; agents never run it |
 | repo root | `pnpm --filter @northstar/funnel funnel prep [--busy-from-calendar]` | plan prep blocks for each confirmed, upcoming interview inside your working hours (`PREP_TIME_ZONE` or `ALERT_TIME_ZONE`, `PREP_WORKING_HOURS`), around your other interviews and their prep (with `--busy-from-calendar`, also around your calendar's events: a second, read-only Google consent that run, only when something is to be planned; times only, nothing kept), send each plan to your Queue, and, when one is approved, sign in to Google for your Northstar calendar only (browser consent that run, no stored token) and add its blocks once each; prints counts only, and plans that keep failing go to Stuck work on `/health`. Safe to rerun. Paul only: his real calendar, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*` with `calendar.app.created` on the consent screen (and `calendar.events.readonly`, as for `funnel interviews`, with `--busy-from-calendar`); agents never run it |
 | repo root | `pnpm --filter @northstar/funnel funnel drafts` | put each reply you approved in the Queue into your Gmail drafts, once per approval: only when one is waiting, sign in to Google for Gmail drafts only (browser consent that run, no stored token); it never sends, so you send each draft from Gmail yourself; prints counts only, and replies that keep failing go to Stuck work on `/health`. Safe to rerun. Paul only: his real mail, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*` with `gmail.compose` on the consent screen; agents never run it |
 | repo root | `pnpm --filter @northstar/funnel funnel report` / `funnel hypotheses` | the funnel report and the hypothesis board. Paul only: they print his real applications; agents never run them |

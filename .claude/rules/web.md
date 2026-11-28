@@ -62,6 +62,11 @@ are CSS variables in `apps/web/app/globals.css`.
   (a choice field says it isn't editable here), sends only the changed ones (`changedAnswers`)
   through `POST /approvals/edit-package` after `packageEditProblem`, and words the result with
   `packageEditResultWords`; the edited package then counts every answer as new.
+- An "Answer" in the Queue (NS-281 slice 3b) shows its stored draft only when Paul asks ("Show
+  the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
+  text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,
+  whether it is reused, and counts of what it cites, never an id. An approve of an answer with no
+  draft comes back `missing_answer` and stays in the queue. It has no Edit yet.
 - The run inspector (NS-154) fetches a feed line's run (`GET /feed/run`) only when Paul asks, and
   shows it as plain text through `src/run.ts` (`callLine`, `totalsLine`).
 - Pipeline filters (NS-207) live in the URL (`parseFilters`, `filterQuery` in `src/pipeline.ts`)

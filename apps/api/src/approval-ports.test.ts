@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type Db, fileReplyDraft, requestApproval } from "@northstar/db";
+import { type Db, fileAnswerDraft, fileReplyDraft, requestApproval } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -11,10 +11,13 @@ const NOW = new Date("2026-11-25T12:00:00Z");
 let db: Db;
 let close: () => Promise<void>;
 let candidateId: CandidateId;
+let applicationId: string;
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
-  candidateId = CandidateId.parse((await seedApplication(db, "awaiting_approval")).candidateId);
+  const seeded = await seedApplication(db, "awaiting_approval");
+  candidateId = CandidateId.parse(seeded.candidateId);
+  applicationId = seeded.applicationId;
   await setGateClock(db, NOW);
 });
 
@@ -100,6 +103,45 @@ describe("dbApprovalPorts", () => {
       null,
       [],
       [],
+    ]);
+  });
+
+  it("reads an answer's stored draft as counts and texts, and finds the answers with none (NS-281)", async () => {
+    const ports = dbApprovalPorts(db, async () => candidateId);
+    const filed = await fileAnswerDraft(db, {
+      candidateId,
+      answerId: randomUUID(),
+      applicationId,
+      fieldName: "question_7",
+      canonicalId: "why-this-company",
+      kind: "company_specific",
+      shortText: "I want to build billing tools here.",
+      longText: null,
+      confidence: 0.8,
+      storyIds: [randomUUID()],
+      atomIds: [randomUUID(), randomUUID()],
+    });
+    const draftId = filed.ok ? filed.value.requestId : "";
+    const bare = await pending("answer");
+    const otherCandidate = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    expect([
+      await ports.readAnswer(draftId),
+      await ports.readAnswer(bare),
+      await ports.missingAnswers([draftId, bare]),
+      // Another candidate's server reads nothing of it.
+      await dbApprovalPorts(db, async () => otherCandidate).readAnswer(draftId),
+    ]).toEqual([
+      {
+        canonicalId: "why-this-company",
+        kind: "company_specific",
+        shortText: "I want to build billing tools here.",
+        longText: null,
+        storyCount: 1,
+        atomCount: 2,
+      },
+      null,
+      [bare],
+      null,
     ]);
   });
 

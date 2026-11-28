@@ -106,6 +106,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `answer-write.ts`. An answer is stored only with a live Gate approval by Paul (kind `answer`,
   subject `answer:<id>`, `answerContentSha256`). The answer text is Paul's words: never copy it
   into events, spans, logs or fixtures.
+  Answer drafts (NS-281 slice 3a, migrations 0114–0115) are `answer_draft`, one per Gate `answer`
+  request and per bank answer id, append-only (a trigger), written only through
+  `answer-draft-write.ts` (`fileAnswerDraft`: `requestApproval` and the insert in one transaction).
+  Its foreign key names the request's id, candidate, kind and content hash
+  (`answerContentSha256`), and the application is the candidate's own. The texts are drafted from
+  Paul's stories and atoms: never in an event, span or error. Bank one only through
+  `bankApprovedAnswer`, which calls `saveApprovedAnswer` (the approval verified again).
 - Resilience state (NS-126, ADR-0007) is `dependency_breaker` (one row per dependency, written
   only through `breaker-write.ts`) and `kill_switch` (append-only, written only through
   `kill-switch-write.ts`; the newest row per subsystem is its state, no row means on). Breaker
@@ -398,6 +405,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   when the snapshot's SHA-256 differs from the newest). A row is a snapshot of scores and cited atom
   and story ids, checked by `CareerDnaSnapshot`: never atom or story text or the report's
   sentences. `career_dna.saved` carries the row id, version and a dimension count only.
+- Company snapshots (NS-283 slice 2, CAL-005, migrations 0116–0117) are `company_snapshot`, one
+  row per version per company (the highest is current), append-only (a trigger), written only
+  through `company-snapshot-write.ts`. `saveCompanySnapshot` locks the company row, reads the
+  company's jobs itself (`readSnapshotJobs`) and runs `checkSnapshot` against them, so every stored
+  line quotes a stored job or the site page the caller read; a site page must be https on one of
+  the company's `company_domain`s or its `www.` name. Only the page's URL and the SHA-256 of its
+  text are stored, never the text, and only when a line quotes the page; the hash is of the read
+  that stored the version (a later read with unchanged quotes stores nothing). Cites are `job` or
+  `site` only. `company.snapshot_saved`
+  carries ids, the version and counts: never a quote, title, company name, domain or URL.
 - Verification windows (NS-151) are `verification_window`, `verification_window_restart` (one
   per window), `verification_window_close` (one per window) and `verification_used_message` (one
   per candidate and Gmail id), append-only (triggers), written only through
