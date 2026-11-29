@@ -2,7 +2,15 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { feedLine } from "./feed.js";
-import { inSentence, PARTS, partName, ROUTES, SITES, siteName } from "./part-names.js";
+import {
+  inSentence,
+  isPluralPart,
+  PARTS,
+  partName,
+  ROUTES,
+  SITES,
+  siteName,
+} from "./part-names.js";
 
 // Plain names for Northstar's parts (NS-308). The lists of known codes live in packages/db and
 // packages/prompts, which this package can't import, so their source is read as text.
@@ -101,6 +109,29 @@ describe("feed lines name boards by their site (NS-308)", () => {
       "You started watching the Hacker News hiring posts",
       "You started watching a job feed",
       "You started watching a board",
+    ]);
+  });
+});
+
+describe("isPluralPart (NS-309)", () => {
+  it("marks exactly the parts whose name is plural, among every known code", () => {
+    const codes = [
+      ...Object.keys(PARTS),
+      ...Object.keys(SITES).flatMap((s) => [`source:${s}`, `adapter:${s}`, `ats:${s}`]),
+      ...Object.keys(ROUTES).map((r) => `agent:${r}`),
+      "board:greenhouse:1",
+      "something_new",
+    ];
+    const plural = codes.filter(isPluralPart).map(partName);
+    expect(plural).toEqual([
+      "Notifications",
+      "Saved passwords",
+      "Gmail drafts",
+      "Gmail labels",
+      ...Object.values(SITES).flatMap((site) => [
+        `New jobs from ${site}`,
+        `${site[0]?.toUpperCase()}${site.slice(1)} application pages`,
+      ]),
     ]);
   });
 });

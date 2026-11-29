@@ -41,7 +41,7 @@ describe("systemHealth: breakers", () => {
       breakers: [breaker("gmail", { status: "half_open", retryAt: RETRY })],
     });
     expect(h.subsystems.map((s) => [s.health, s.reason, s.retryAt])).toEqual([
-      ["degraded", "Recovering: one test call allowed", null],
+      ["degraded", "Trying again with one test call", null],
     ]);
   });
 
@@ -110,7 +110,8 @@ describe("systemHealth: board watches", () => {
         subsystem: "board:greenhouse:8f14e45f-ceea-4e7a-9d3b-1c2a3b4c5d6e",
         kind: "board",
         health: "degraded",
-        reason: "Quarantined after 5 failed reads; put it back with jobs watch retry",
+        reason:
+          "Stopped checking this company's job board after 5 tries that didn't work. Open Companies to watch to try again",
         retryAt: null,
       },
     ]);
@@ -119,7 +120,7 @@ describe("systemHealth: board watches", () => {
   it("reports a board that is backing off as degraded", () => {
     const h = systemHealth({ ...NONE, watches: [watch("backing_off", 2)] });
     expect(h.subsystems.map((s) => [s.health, s.reason])).toEqual([
-      ["degraded", "Backing off after 2 failed reads"],
+      ["degraded", "Checking this company's job board less often after 2 tries that didn't work"],
     ]);
   });
 

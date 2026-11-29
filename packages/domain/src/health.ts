@@ -42,7 +42,7 @@ function fromBreaker(b: HealthInput["breakers"][number]): SubsystemHealth {
     return {
       ...base,
       health: "degraded",
-      reason: "Recovering: one test call allowed",
+      reason: "Trying again with one test call",
       retryAt: null,
     };
   }
@@ -61,15 +61,21 @@ function fromSwitch(s: HealthInput["switches"][number]): SubsystemHealth {
 function fromWatch(w: HealthInput["watches"][number]): SubsystemHealth {
   const base = { subsystem: `board:${w.ats}:${w.id}`, kind: "board" as const, retryAt: null };
   const n = w.consecutiveFailures;
+  // Plain words that point to the page where Paul acts (NS-309), never a command.
+  const tries = `${n} ${n === 1 ? "try" : "tries"} that didn't work`;
   if (w.status === "quarantined") {
     return {
       ...base,
       health: "degraded",
-      reason: `Quarantined after ${n} failed reads; put it back with jobs watch retry`,
+      reason: `Stopped checking this company's job board after ${tries}. Open Companies to watch to try again`,
     };
   }
   if (w.status === "backing_off") {
-    return { ...base, health: "degraded", reason: `Backing off after ${n} failed reads` };
+    return {
+      ...base,
+      health: "degraded",
+      reason: `Checking this company's job board less often after ${tries}`,
+    };
   }
   return { ...base, health: "healthy", reason: "Reading" };
 }

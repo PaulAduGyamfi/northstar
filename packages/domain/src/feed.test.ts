@@ -50,6 +50,17 @@ describe("feedLine: human handoffs (NS-121)", () => {
     expect(feedLine(ev("handoff.opened", {}))).toBe("Needs your hands: a form stopped at a check");
   });
 
+  it("names the form's site as people know it, never a spelled-out code (NS-309)", () => {
+    expect(
+      ["smartrecruiters", "brand_new"].map((ats) =>
+        feedLine(ev("handoff.opened", { ats, reason: "captcha" })),
+      ),
+    ).toEqual([
+      "Needs your hands: a SmartRecruiters form stopped at a CAPTCHA",
+      "Needs your hands: a form stopped at a CAPTCHA",
+    ]);
+  });
+
   it("says Paul closed an application that needed him, in plain words (NS-305)", () => {
     expect(feedLine(ev("handoff.resolved", {}, { actor: "user" }))).toBe(
       "You closed an application that needed you",
@@ -152,7 +163,9 @@ describe("feedLine: resilience", () => {
           lastError: "RateLimited",
         }),
       ),
-    ).toBe("Paused AI help (Claude) after 5 failed calls (RateLimited)");
+    ).toBe(
+      "AI help (Claude) stopped working after 5 failed tries (RateLimited). Northstar will try again soon",
+    );
   });
 
   it("says a dependency is being tried again, and that it recovered", () => {
@@ -162,6 +175,25 @@ describe("feedLine: resilience", () => {
     expect(feedLine(ev("breaker.closed", { dependency: "gmail" }))).toBe(
       "Your Gmail is working again",
     );
+  });
+
+  it("agrees with a plural part's name when it recovers (NS-309)", () => {
+    const closed = (dependency: string) => feedLine(ev("breaker.closed", { dependency }));
+    expect(
+      ["source:lever", "ats:greenhouse", "push", "anthropic", "something_new"].map(closed),
+    ).toEqual([
+      "New jobs from Lever are working again",
+      "Greenhouse application pages are working again",
+      "Notifications are working again",
+      "AI help (Claude) is working again",
+      "A part of Northstar is working again",
+    ]);
+  });
+
+  it("says a part stopped working without a verb to agree with (NS-309)", () => {
+    expect(
+      feedLine(ev("breaker.opened", { dependency: "source:lever", consecutiveFailures: 1 })),
+    ).toBe("New jobs from Lever stopped working after 1 failed try. Northstar will try again soon");
   });
 
   it("says who switched a subsystem on or off", () => {
@@ -206,10 +238,10 @@ describe("feedLine: sourcing and scoring", () => {
       "You started watching a Lever board",
     ]);
     expect(feedLine(ev("source.quarantined", { ats: "workable", failures: 5 }))).toBe(
-      "Quarantined a Workable board after 5 failed reads",
+      "Stopped checking a Workable board after 5 tries that didn't work",
     );
     expect(feedLine(ev("source.retried", { ats: "lever" }, { actor: "user" }))).toBe(
-      "You put a Lever board back",
+      "You started checking a Lever board again",
     );
     expect(feedLine(ev("source.unwatched", { ats: "lever" }, { actor: "user" }))).toBe(
       "You stopped watching a Lever board",
@@ -223,6 +255,16 @@ describe("feedLine: sourcing and scoring", () => {
     expect(feedLine(ev("job.ingested", { method: "ats_api", ats: "ashby" }))).toBe(
       "Added a job from an Ashby posting",
     );
+    expect(
+      ["smartrecruiters", "hn_hiring", "feed", "brand_new"].map((ats) =>
+        feedLine(ev("job.ingested", { method: "board", ats })),
+      ),
+    ).toEqual([
+      "Added a job from a SmartRecruiters posting",
+      "Added a job from a Hacker News hiring post",
+      "Added a job from a job feed",
+      "Added a job from a posting",
+    ]);
     expect(feedLine(ev("job.ingested", { method: "text", draft: true }))).toBe(
       "Added a job from a link as a draft: some fields are missing",
     );
@@ -388,7 +430,9 @@ describe("feedLine: fallbacks and bad payloads", () => {
           lastError: "see https://evil.example",
         }),
       ),
-    ).toBe("Paused a part of Northstar after repeated failures");
+    ).toBe(
+      "A part of Northstar stopped working after repeated failures. Northstar will try again soon",
+    );
     expect(feedLine(ev("source.polled", { ats: { nested: true }, outcome: "ok" }))).toBe(
       "Read a board",
     );
