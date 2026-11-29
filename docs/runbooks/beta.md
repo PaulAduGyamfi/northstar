@@ -82,7 +82,7 @@ Then:
    **Pause or resume**, choose **Pause** next to **Sending applications**, write why (for example
    "not ready yet") and choose **Pause** again. Everything starts on,
    and that one lets an approved application actually be sent. Keep it paused until you've watched
-   a few applications go through your Queue.
+   a few applications go through **To approve**.
 
 7. Tell Northstar about you. Add your resume in the app first: open Settings, then Your resume
    (`http://northstar.localhost:3100/settings/resume`), pick the file (PDF, Word or text, up to
@@ -128,9 +128,9 @@ Each one is a line in `.env.app` (remove the `#` at the start and set it to `on`
    scores them and tells you about fresh ones.
 2. `WORKER_JOB_PIPELINE=on` (preparing applications): for good matches, Northstar tailors your
    resume, fills in the
-   application and puts it in your **Queue**. Nothing is sent at this step.
+   application and puts it in **To approve** for your OK. Nothing is sent at this step.
 3. `WORKER_ANSWER_DRAFTS=on`: when an application asks a question you haven't answered before,
-   Northstar drafts an answer from your own stories and puts it in your Queue for you to approve.
+   Northstar drafts an answer from your own stories and puts it in **To approve** for your OK.
 4. `WORKER_APPLY_BROWSER=on`: approved applications (by you, or by a rule you set to approve some
    for you) can now be sent, but only while **Sending applications** on the Status page isn't
    paused. It also needs `WORKER_CHROMIUM_PATH`, the place Chromium is installed; ask for help with
@@ -232,4 +232,4 @@ again.
 An application that needs your hands (a CAPTCHA, a sign-in or a code to type in) shows on Today
 under **Needs your hands**, with what to do. An application waiting for an answer only you can
 give shows in Today's feed ("The application package needs you"), or, with answer drafts on, as a
-drafted answer in your Queue.
+drafted answer in **To approve**.
