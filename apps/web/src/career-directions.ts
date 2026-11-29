@@ -106,5 +106,6 @@ export function gapLine(g: ProofGap): { key: string; what: string; why: string }
 export const NO_RESUME_DIRECTIONS = "Add your resume to see which roles your work points to.";
 export const NO_DIRECTIONS =
   "Roles show here once Northstar has found at least 2 jobs with the same kind of title.";
-export const NO_GAPS = "Nothing to suggest right now: your evidence covers what most jobs ask for.";
+export const NO_GAPS =
+  "Nothing to suggest right now: your resume and stories cover what most jobs ask for.";
 export const NO_REPORT_GAPS = "More suggestions appear once your Career DNA is built.";

@@ -86,6 +86,33 @@ export function versionLine(report: NonNullable<CareerDnaView["report"]>): strin
 export const NO_REPORT =
   "Career DNA shows what your experience is strongest at and which kinds of roles it points to. It appears once you add your resume.";
 export const ADD_RESUME = { href: "/settings/resume", text: "Add your resume" };
+// A resume is in but no report exists: adding one in the app doesn't build the report yet (NS-299
+// left that to the command line), so the page says so instead of sending Paul back to add it.
+export const NOT_BUILT_YET =
+  "Your resume is in. Northstar doesn't build Career DNA from the app yet, so it appears once it's built on the computer that runs Northstar.";
+
+// What the directions read said: no resume yet (the API's `directions: null`), a list, or no
+// answer at all.
+export type DirectionsRead = "no_resume" | "ok" | "unreadable";
+
+// The empty state with no report: "Add your resume" only when there truly is none, since an
+// upload doesn't build the report; when the directions can't be read, the plain description.
+export function emptyReport(read: DirectionsRead): {
+  text: string;
+  link: typeof ADD_RESUME | null;
+} {
+  if (read === "no_resume") return { text: NO_REPORT, link: ADD_RESUME };
+  if (read === "ok") return { text: NOT_BUILT_YET, link: null };
+  return { text: NO_REPORT, link: null };
+}
+
+// Whether the Directions and What to build next cards show: hidden only when the report is
+// missing because there is no resume, so the one empty card is all a newcomer sees. A failed
+// directions read still shows its own "can't be read" line.
+export function showDirections(dnaOk: boolean, hasReport: boolean, read: DirectionsRead): boolean {
+  return dnaOk && (hasReport || read !== "no_resume");
+}
+
 // The page's intro once there is a report.
 export const CAREER_DNA_INTRO =
   "What your resume and stories show you're strongest at, and the kinds of roles your work points to.";

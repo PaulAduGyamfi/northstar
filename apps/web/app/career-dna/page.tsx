@@ -12,12 +12,13 @@ import {
   NO_RESUME_DIRECTIONS,
 } from "../../src/career-directions";
 import {
-  ADD_RESUME,
   CAREER_DNA_INTRO,
   CareerDnaBody,
   changeSummary,
+  type DirectionsRead,
   dimensionRow,
-  NO_REPORT,
+  emptyReport,
+  showDirections,
   versionLine,
 } from "../../src/career-dna";
 import { webConfig } from "../../src/config";
@@ -45,6 +46,9 @@ export default async function CareerDnaPage() {
   if (dna.kind === "signed_out") redirect("/sign-in");
   const report = dna.kind === "ok" ? dna.body.report : null;
   const where = directions.kind === "ok" ? directions.body.directions : null;
+  const read: DirectionsRead =
+    directions.kind !== "ok" ? "unreadable" : where === null ? "no_resume" : "ok";
+  const empty = emptyReport(read);
   return (
     <AppShell current="/career-dna" health={dotStatus(health)}>
       <div className="card">
@@ -57,12 +61,14 @@ export default async function CareerDnaPage() {
           </p>
         ) : report === null ? (
           <>
-            <p>{NO_REPORT}</p>
-            <p>
-              <a className="primary" href={ADD_RESUME.href}>
-                {ADD_RESUME.text}
-              </a>
-            </p>
+            <p>{empty.text}</p>
+            {empty.link === null ? null : (
+              <p>
+                <a className="primary" href={empty.link.href}>
+                  {empty.link.text}
+                </a>
+              </p>
+            )}
           </>
         ) : (
           <>
@@ -98,8 +104,7 @@ export default async function CareerDnaPage() {
           </section>
         </>
       )}
-      {/* Without a report or a resume there is nothing to show: one empty state, not three. */}
-      {dna.kind !== "ok" || (report === null && where === null) ? null : (
+      {!showDirections(dna.kind === "ok", report !== null, read) ? null : (
         <>
           <section className="card" aria-labelledby="directions">
             <h2 id="directions">Roles your work points to</h2>

@@ -110,10 +110,11 @@ export function waitingFirst(items: readonly InterviewItem[]): {
 }
 
 // What the page says before any interview is found (NS-302). Northstar reads the calendar only
-// when Paul checks it with Northstar (`funnel interviews`, consent each run, no schedule), so the
-// empty state says so, without the command.
+// when it is checked by hand (`funnel interviews`, consent each run, no schedule, #400), and only
+// for companies whose email domains were entered (NS-252), so the empty state says it doesn't
+// look on its own, without the command or a guide step that doesn't exist.
 export const NO_INTERVIEWS =
-  "Interviews on your calendar for jobs you applied to show up here, for you to confirm. Northstar looks for them each time you check your calendar with it (the setup guide shows how). None found yet.";
+  "Interviews on your calendar with companies you've applied to show up here, for you to confirm. Northstar doesn't check your calendar on its own yet, so none show until it's checked on the computer that runs Northstar.";
 // The intro once there are some: why each one waits for Paul, and what confirming does.
 export const INTERVIEWS_INTRO =
   "Found on your calendar. An invite can come from anyone, so each one waits for you to confirm it. Confirming doesn't change where an application stands.";

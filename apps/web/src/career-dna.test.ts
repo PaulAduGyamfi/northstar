@@ -4,7 +4,10 @@ import {
   type CareerDnaView,
   changeSummary,
   dimensionRow,
+  emptyReport,
   NO_REPORT,
+  NOT_BUILT_YET,
+  showDirections,
   versionLine,
 } from "./career-dna";
 
@@ -99,5 +102,27 @@ describe("the Career DNA page for a first-time user (NS-302)", () => {
       "Career DNA shows what your experience is strongest at and which kinds of roles it points to. It appears once you add your resume.",
       "people skills",
     ]);
+  });
+});
+
+describe("the empty Career DNA page (NS-302)", () => {
+  it("offers to add a resume only when there is none, since adding one doesn't build the report", () => {
+    expect([emptyReport("no_resume"), emptyReport("ok"), emptyReport("unreadable")]).toEqual([
+      { text: NO_REPORT, link: { href: "/settings/resume", text: "Add your resume" } },
+      { text: NOT_BUILT_YET, link: null },
+      { text: NO_REPORT, link: null },
+    ]);
+  });
+  it("hides the other cards only when there is no report because there is no resume", () => {
+    expect([
+      showDirections(true, false, "no_resume"),
+      showDirections(true, false, "ok"),
+      showDirections(true, false, "unreadable"),
+      showDirections(true, true, "no_resume"),
+      showDirections(false, true, "ok"),
+    ]).toEqual([false, true, true, true, false]);
+  });
+  it("says a date it can't read as recently", () => {
+    expect(versionLine({ ...REPORT, createdAt: "not a date" })).toBe("Updated recently");
   });
 });
