@@ -1,8 +1,9 @@
 // Feed lines (OBS-002): one plain sentence per domain event, for the activity feed. Pure code.
 // A line uses only named payload fields of known event types, each checked for shape first, so
 // a payload written wrong (or by a future writer) can't break the feed or put free text on
-// screen. Ids are never shown. Events whose writers already give a full sentence as `reason`
-// (stories, answers, the funnel) need no template; any type without one shows its reason.
+// screen. Ids are never shown. Events whose writers already give a full sentence in the second
+// person as `reason` (the funnel, mail sorting) need no template; any type without one shows
+// its reason (NS-311).
 
 import {
   inSentence,

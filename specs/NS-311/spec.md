@@ -1,6 +1,6 @@
 # NS-311: Feed lines speak to you: no "Paul … his", no "profile graph"
 
-Status: in progress
+Status: done
 Issue: #543 (Parent: #493)
 Requirements: OBS-002 (the feed), UX-033 (one voice), UX-020 (plain words)
 Rules that apply: `.claude/rules/web.md` (plain words), `.claude/rules/db.md` (feed text comes only from `feedLine`), AGENTS.md
@@ -39,9 +39,9 @@ A test runs every templated type over an empty payload and the payloads above, a
 no line holds "Paul", " his ", "profile graph" or "atom".
 
 ## Acceptance criteria
-- [ ] An exact-string test for each new template.
-- [ ] The no-third-person test above.
-- [ ] Stored reasons and payloads are unchanged (their db tests are untouched).
+- [x] An exact-string test for each new template.
+- [x] The no-third-person test above.
+- [x] Stored reasons and payloads are unchanged (their db tests are untouched).
 
 ## Out of scope
 - Rewording stored `reason`s in `packages/db`. They stay as the fallback for older clients and

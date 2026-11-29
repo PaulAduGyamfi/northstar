@@ -698,6 +698,9 @@ describe("feedLine: lines speak to you (NS-311)", () => {
       feedLine(ev(type, {})),
       feedLine(ev(type, {}, { actor: "user" })),
     ]);
-    expect(lines.filter((l) => /\bPaul\b|\bhis\b|profile graph|\batom/i.test(l))).toEqual([]);
+    const withPayloads = LOG_REASONS.map(([type, p, reason]) => feedLine(ev(type, p, { reason })));
+    expect(
+      [...lines, ...withPayloads].filter((l) => /\bPaul\b|\bhis\b|profile graph|\batom/i.test(l)),
+    ).toEqual([]);
   });
 });
