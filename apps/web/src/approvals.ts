@@ -396,6 +396,10 @@ export type QueueKeyEvent = {
   typing: boolean;
   // Focus is inside "Decide several at once", which has no keys.
   inBatch: boolean;
+  // Focus is on the card itself (its heading or one of its buttons). Approve and "Not this one"
+  // act on the card's request, so they never act while focus is on a row, elsewhere or nowhere:
+  // the request decided is always the one in front of Paul's focus, never one he only scrolled past.
+  onCard: boolean;
   repeat: boolean;
   isComposing: boolean;
   // Ctrl, Meta (Cmd) or Alt held: the browser's or the system's shortcut, never ours.
@@ -416,13 +420,14 @@ export type QueueKeyState = {
 
 // The action a key asks for, or null. It refuses whenever the key could decide by accident: while
 // typing, held down, with a modifier, mid-composition, busy, in the batch section or the reason
-// form, or on a request Paul hasn't opened ("Show it" first). Plain code, so every refusal is tested.
+// form, or on a request Paul hasn't opened ("Show it" first); and a and n only with focus on the card. Plain code, so every refusal is tested.
 export function queueKey(event: QueueKeyEvent, state: QueueKeyState): QueueKeyAction | null {
   if (event.typing || event.inBatch || event.repeat || event.isComposing || event.modified) {
     return null;
   }
   if (state.declining) return null;
-  const canDecide = !state.busy && state.card === "deciding" && !state.unopenedNotification;
+  const canDecide =
+    event.onCard && !state.busy && state.card === "deciding" && !state.unopenedNotification;
   switch (event.key) {
     case "a":
       return canDecide ? "approve" : null;

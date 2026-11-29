@@ -307,6 +307,7 @@ export function ApprovalQueue({
           target !== null &&
           (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable),
         inBatch: target?.closest(".queue-batch") != null,
+        onCard: target?.closest(".decision-card") != null,
         repeat: event.repeat,
         isComposing: event.isComposing,
         modified: event.ctrlKey || event.metaKey || event.altKey,

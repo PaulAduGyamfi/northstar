@@ -448,6 +448,7 @@ describe("the Queue's keys (NS-296 slice 3)", () => {
     key,
     typing: false,
     inBatch: false,
+    onCard: true,
     repeat: false,
     isComposing: false,
     modified: false,
@@ -543,6 +544,18 @@ describe("the Queue's keys (NS-296 slice 3)", () => {
         queueKey(press(e.key, { inBatch: true }), ready),
       ),
     ).toEqual([null, null, null]);
+  });
+
+  it("decides nothing with focus on a row: the card's request isn't the one in front of Paul", () => {
+    expect(
+      [press("a", { onCard: false }), press("n", { onCard: false })].map((e) => queueKey(e, ready)),
+    ).toEqual([null, null]);
+  });
+
+  it("still moves between rows and undoes with focus off the card", () => {
+    expect(
+      [press("j", { onCard: false }), press("u", { onCard: false })].map((e) => queueKey(e, ready)),
+    ).toEqual(["next_row", "undo"]);
   });
 
   it("undoes nothing when no undo is open", () => {

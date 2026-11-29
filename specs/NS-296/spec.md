@@ -72,6 +72,8 @@ request with every control at once.
 - `queueKey` (plain code, tested) refuses a key while typing in a field, held down, with Ctrl, Cmd
   or Alt, mid-composition, while a choice is going through, with the reason box open, inside
   "Decide several at once", on a Next up card, and on a notification's request Paul hasn't opened.
+  `a` and `n` also need focus on the card itself (its heading or a button on it, where "Show it" and
+  "Look at this one" put it), so a key never decides the card's request while focus is on a row.
 - A notification's request now waits behind "Show it" like any other, for a click as for a key, and
   "Decide several at once" no longer starts with it ticked.
 - Focus: after a choice, the next card's "Show it" (or the empty line); after "Show it" or "Look at
