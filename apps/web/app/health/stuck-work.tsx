@@ -12,6 +12,7 @@ import {
   nextStep,
   resolveMessage,
 } from "../../src/dead-letters";
+import { shortTime } from "../../src/health";
 import { REACH_FAILED } from "../../src/plain-words";
 
 // Stuck work (NS-215, RES-007): each open dead letter with Retry, Skip and Hand off buttons. The
@@ -75,7 +76,7 @@ export function StuckWork({ items }: { items: DeadLetterItem[] }) {
                 <span className="status-label">Stuck</span>
                 <strong>{line.what}</strong>
                 <span className="muted">
-                  {line.why}, {new Date(item.deadAt).toLocaleString()}
+                  {line.why}, {shortTime(item.deadAt)}
                 </span>
                 <span>
                   {DEAD_LETTER_ACTIONS.map((action) => (

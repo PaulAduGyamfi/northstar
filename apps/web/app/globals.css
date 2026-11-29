@@ -487,6 +487,12 @@ a.primary {
 
 .switch-list li {
   justify-content: space-between;
+  align-items: center;
+}
+
+/* The part's name takes the room, so every Pause or Resume button lines up at the end (NS-302). */
+.switch-list li > span:first-child {
+  flex: 1 1 12rem;
 }
 
 .switch-list form {
