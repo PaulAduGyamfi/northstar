@@ -22,8 +22,9 @@ import { RevealButton } from "./reveal-button";
 export const dynamic = "force-dynamic";
 
 // Settings → Job site accounts (NS-198, ACC-001, ACC-008; plain words since NS-303): each
-// employer account and its status in words, the consent policy, and the notices accepted for Paul. Never an account email; a password only
-// when Paul reveals it with a fresh passkey check (NS-246), and a notice's text only on request.
+// employer account and its status in words, the consent policy, and the notices accepted for
+// Paul. Never an account email; a password only when Paul reveals it with a fresh passkey check
+// (NS-246), and a notice's text only on request.
 // Signed out redirects to sign-in.
 export default async function AccountsPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;

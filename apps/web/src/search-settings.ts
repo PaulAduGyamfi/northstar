@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-// Settings → Fresh-job alerts (NS-199 slice 3, SRC-015/017; reworded in NS-303): the fresh-job alert settings as the API
-// answers them, in words, and the request bodies the page sends. The API checks every value with
-// the same function as `jobs alerts set`; the checks here only keep an obviously bad value from
-// being sent.
+// Settings → Fresh-job alerts (NS-199 slice 3, SRC-015/017; reworded in NS-303): the fresh-job
+// alert settings as the API answers them, in words, and the request bodies the page sends. The API
+// checks every value with the same function as `jobs alerts set`; the checks here only keep an
+// obviously bad value from being sent.
 
 // The setting words: a copy of ALERT_FIELD_WORDS in packages/sources (the web app holds no server
 // package).

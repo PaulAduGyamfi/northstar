@@ -52,7 +52,7 @@ describe("alertRows", () => {
 
   it("never says tier, IANA, default or set here", () => {
     const text = JSON.stringify(alertRows(settings));
-    expect(/tier|IANA|default|set here/i.test(text.replace('"tier1"', ""))).toBe(false);
+    expect(/tier|IANA|default|set here/i.test(text.replaceAll('"tier1"', ""))).toBe(false);
   });
 });
 

@@ -45,12 +45,9 @@ export default async function SearchSettingsPage() {
                     {r.label}: {r.value}
                   </span>
                   <span className="muted">{r.source}</span>
-                  {/* Keyed by the value, so a save that changed it starts the form afresh. */}
-                  <AlertSettingForm
-                    key={`${r.field}:${r.value}:${r.source}`}
-                    field={r.field}
-                    settings={alerts.body}
-                  />
+                  {/* Keyed by the field only, so the refresh after a save keeps "Saved." on
+                      screen; the form takes the new values itself (NS-303). */}
+                  <AlertSettingForm key={r.field} field={r.field} settings={alerts.body} />
                 </li>
               ))}
             </ul>

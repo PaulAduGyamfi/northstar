@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 import {
   type AlertField,
@@ -11,9 +11,9 @@ import {
   saveWords,
 } from "../../../src/search-settings";
 
-// One alert setting's form (NS-199 slice 3): its input, Save and "Use the default". It goes only
-// through the API's session endpoint, which checks the value like `jobs alerts set`; the change
-// shows in the feed.
+// One alert setting's form (NS-199 slice 3): its input, Save and "Go back to the starting
+// setting". It goes only through the API's session endpoint, which checks the value like
+// `jobs alerts set`; the change shows in the feed.
 export function AlertSettingForm({
   field,
   settings,
@@ -30,6 +30,17 @@ export function AlertSettingForm({
   const [tier1, setTier1] = useState(settings.tier1InQuietHours);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  // After a save the page refreshes with the stored settings: show them in the inputs too (the
+  // starting setting after "Go back", say), while the message from the save stays.
+  useEffect(() => {
+    const r = settings.quiet === "off" ? null : settings.quiet.split("-");
+    setOff(settings.quiet === "off");
+    setStart(r?.[0] ?? "22:00");
+    setEnd(r?.[1] ?? "07:00");
+    setZone(settings.timeZone);
+    setTier1(settings.tier1InQuietHours);
+  }, [settings.quiet, settings.timeZone, settings.tier1InQuietHours]);
 
   // The value this form would send, or null when it can't be sent yet.
   const value =
@@ -119,7 +130,8 @@ export function AlertSettingForm({
       >
         Go back to the starting setting
       </button>
-      {/* One message area that stays mounted, so a refresh after Save can't hide its answer. */}
+      {/* One message area that stays mounted; the page keys this form by field, so a refresh
+          after Save keeps its answer. */}
       <p role="status">{message}</p>
     </form>
   );
