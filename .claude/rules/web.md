@@ -49,8 +49,12 @@ are CSS variables in `apps/web/app/globals.css`.
   on any in visible text), no command, id or code on screen: a server's own reason goes behind
   "Show details". Northstar's codes are named through `partName` (`src/plain-words.ts`), and a
   browser call with no answer says `REACH_FAILED`. Since NS-305 the same test also reads
-  `packages/domain`'s `feed.ts` and `health.ts` (`SHOWN_FROM_DOMAIN`), since feed lines and
+  `packages/domain`'s `feed.ts`, `health.ts` and (NS-308) `part-names.ts` (`SHOWN_FROM_DOMAIN`), since feed lines and
   health reasons are shown as the API sends them; a new domain file shown word for word joins it.
+  Since NS-308 the names behind `partName` and `siteName` (`PARTS`, `SITES`, `ROUTES`, and
+  "A part of Northstar" / "a job site" for unknown codes) are an exact copy of
+  `packages/domain/src/part-names.ts`, which the API's feed lines use; `part-names-parity.test.ts`
+  fails when they differ, so change both.
 - Light and night themes both work. WCAG 2.2 AA contrast. Never put lime text on a light background.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).

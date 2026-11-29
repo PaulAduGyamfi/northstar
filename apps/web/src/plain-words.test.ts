@@ -190,4 +190,4 @@ describe("plain words", () => {
 });
 
 // packages/domain files whose text the web app shows as the API sends it (NS-305).
-const SHOWN_FROM_DOMAIN = ["feed.ts", "health.ts"];
+const SHOWN_FROM_DOMAIN = ["feed.ts", "health.ts", "part-names.ts"];

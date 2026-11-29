@@ -152,14 +152,16 @@ describe("feedLine: resilience", () => {
           lastError: "RateLimited",
         }),
       ),
-    ).toBe("Paused anthropic after 5 failed calls (RateLimited)");
+    ).toBe("Paused AI help (Claude) after 5 failed calls (RateLimited)");
   });
 
   it("says a dependency is being tried again, and that it recovered", () => {
     expect(feedLine(ev("breaker.probing", { dependency: "gmail" }))).toBe(
-      "Trying gmail again with one test call",
+      "Trying your Gmail again with one test call",
     );
-    expect(feedLine(ev("breaker.closed", { dependency: "gmail" }))).toBe("gmail is working again");
+    expect(feedLine(ev("breaker.closed", { dependency: "gmail" }))).toBe(
+      "Your Gmail is working again",
+    );
   });
 
   it("says who switched a subsystem on or off", () => {
@@ -167,9 +169,9 @@ describe("feedLine: resilience", () => {
       feedLine(
         ev("kill_switch.set", { subsystem: "auto_apply", enabled: false }, { actor: "user" }),
       ),
-    ).toBe("You switched off auto_apply");
+    ).toBe("You switched off sending applications");
     expect(feedLine(ev("kill_switch.set", { subsystem: "source:lever", enabled: true }))).toBe(
-      "Northstar switched on source:lever",
+      "Northstar switched on new jobs from Lever",
     );
   });
 
@@ -386,7 +388,7 @@ describe("feedLine: fallbacks and bad payloads", () => {
           lastError: "see https://evil.example",
         }),
       ),
-    ).toBe("Paused a dependency after repeated failures");
+    ).toBe("Paused a part of Northstar after repeated failures");
     expect(feedLine(ev("source.polled", { ats: { nested: true }, outcome: "ok" }))).toBe(
       "Read a board",
     );

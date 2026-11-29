@@ -4,6 +4,8 @@
 // screen. Ids are never shown. Events whose writers already give a full sentence as `reason`
 // (stories, answers, the funnel) need no template; any type without one shows its reason.
 
+import { inSentence, partName, siteName, UNKNOWN_PART, UNKNOWN_SITE } from "./part-names.js";
+
 export type FeedEvent = {
   type: string;
   actor: string;
@@ -57,7 +59,13 @@ const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
 function board(p: Payload): string {
   const ats = name(p, "ats");
   if (!ats) return "a board";
-  return `${article(ats)} ${capitalize(ats)} board`;
+  // NS-308: the site's own name ("SmartRecruiters"); the two watch kinds that aren't job sites
+  // read as what they are.
+  if (ats === "hn_hiring") return "the Hacker News hiring posts";
+  if (ats === "feed") return "a job feed";
+  const site = siteName(ats);
+  if (site === UNKNOWN_SITE) return "a board";
+  return `${article(site)} ${site} board`;
 }
 
 // "a Greenhouse form", or "a form" when the ATS is unknown (human handoffs, NS-121).
@@ -96,11 +104,18 @@ const TIER_WORDS: Record<number, string> = {
   3: "checked every hour",
 };
 
+// A switch's or breaker's code in plain words for inside a sentence (NS-308, `partName`), never
+// the code itself; "a part of Northstar" when it's missing or unknown.
+function part(p: Payload, key: string): string {
+  const code = name(p, key);
+  return inSentence(code === undefined ? UNKNOWN_PART : partName(code));
+}
+
 type Template = (p: Payload, e: FeedEvent) => string;
 
 const TEMPLATES: Record<string, Template> = {
   "breaker.opened": (p) => {
-    const dep = name(p, "dependency") ?? "a dependency";
+    const dep = part(p, "dependency");
     const n = count(p, "consecutiveFailures");
     const after = n === undefined ? "repeated failures" : `${n} failed calls`;
     const e = p.lastError;
@@ -186,12 +201,11 @@ const TEMPLATES: Record<string, Template> = {
     }
     return `${who(e.actor)} changed the consent policy`;
   },
-  "breaker.probing": (p) =>
-    `Trying ${name(p, "dependency") ?? "a dependency"} again with one test call`,
-  "breaker.closed": (p) => `${name(p, "dependency") ?? "A dependency"} is working again`,
+  "breaker.probing": (p) => `Trying ${part(p, "dependency")} again with one test call`,
+  "breaker.closed": (p) => `${capitalize(part(p, "dependency"))} is working again`,
   "kill_switch.set": (p, e) => {
     const on = p.enabled === true ? "on" : p.enabled === false ? "off" : undefined;
-    const subsystem = name(p, "subsystem") ?? "a part of Northstar";
+    const subsystem = part(p, "subsystem");
     return on
       ? `${who(e.actor)} switched ${on} ${subsystem}`
       : `${who(e.actor)} changed ${subsystem}`;

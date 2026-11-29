@@ -4,8 +4,18 @@
 // A browser call that got no answer: what happened and what to do, never a component's name.
 export const REACH_FAILED = "Couldn't reach Northstar. Try again in a minute.";
 
-// Fixed parts of Northstar, by their code.
-const PARTS: Record<string, string> = {
+// The tables and functions below are an exact copy of packages/domain/src/part-names.ts
+// (NS-308): the API's feed lines use that one, and this app doesn't depend on that package.
+// part-names-parity.test.ts holds the two together, so change both.
+
+// The fallback for a code this table doesn't know: never the code itself.
+export const UNKNOWN_PART = "A part of Northstar";
+// The fallback for a job site this table doesn't know.
+export const UNKNOWN_SITE = "a job site";
+
+// Fixed parts of Northstar, by their code: kill switches (RES-008), breakers (RES-002) and the
+// worker's pools (NS-225).
+export const PARTS: Record<string, string> = {
   auto_apply: "Sending applications",
   outreach_send: "Sending messages to people",
   inbox_auto_label: "Labelling your email",
@@ -22,8 +32,8 @@ const PARTS: Record<string, string> = {
   "worker:apply-browser": "Filling in applications",
 };
 
-// A job site by its code, as people know it.
-const SITES: Record<string, string> = {
+// A job site by its code (ATS_KINDS and WATCH_KINDS in packages/db), as people know it.
+export const SITES: Record<string, string> = {
   greenhouse: "Greenhouse",
   lever: "Lever",
   ashby: "Ashby",
@@ -33,23 +43,47 @@ const SITES: Record<string, string> = {
   hn_hiring: "Hacker News hiring posts",
   feed: "job feeds",
 };
-export const siteName = (code: string) => SITES[code] ?? code.replaceAll("_", " ");
-const site = siteName;
 
-// The name a person sees for one part of Northstar. A code it doesn't know is spelled out in
-// words (separators become spaces) rather than shown as code.
+// What each model route does for Paul (its `agent:<route>` switch), by the route's name: one per
+// folder in packages/prompts/prompts, plus the embedding route.
+export const ROUTES: Record<string, string> = {
+  "answer-draft": "Drafting answers to application questions",
+  "job-extract": "Reading job postings",
+  "job-match": "Matching jobs to your experience",
+  "mail-classify": "Sorting your email",
+  "positioning-thesis": "Drafting your positioning statement",
+  "profile-extract": "Reading your resume",
+  "question-confirm": "Matching application questions",
+  "recruiter-extract": "Reading recruiter emails",
+  "reply-draft": "Drafting email replies",
+  "resume-tailor": "Tailoring your resume",
+  "story-draft": "Drafting your stories",
+  "verification-extract": "Reading email codes",
+  "job-embed": "Spotting duplicate jobs",
+};
+
+// Own keys only, so "constructor" or "toString" never reach Object's prototype.
+const own = (table: Record<string, string>, key: string): string | undefined =>
+  Object.hasOwn(table, key) ? table[key] : undefined;
+
+// A job site's name, or plain words when it isn't one this table knows.
+export const siteName = (code: string): string => own(SITES, code) ?? UNKNOWN_SITE;
+
+// The name a person sees for one part of Northstar, from its code.
 export function partName(code: string): string {
-  const fixed = PARTS[code];
+  const fixed = own(PARTS, code);
   if (fixed) return fixed;
   const [kind, rest = ""] = code.split(/:(.*)/s);
-  if (kind === "source") return `New jobs from ${site(rest)}`;
-  if (kind === "adapter") return `Applying on ${site(rest)}`;
-  if (kind === "ats") return `${site(rest)} application pages`;
-  if (kind === "agent") return `AI help: ${rest.replaceAll("-", " ")}`;
+  if (kind === "source") return `New jobs from ${siteName(rest)}`;
+  if (kind === "adapter") return `Applying on ${siteName(rest)}`;
+  if (kind === "ats") return `${capitalize(siteName(rest))} application pages`;
+  if (kind === "agent") return own(ROUTES, rest) ?? "AI help";
   // A board's code ends in its watch id, which means nothing to a person: name its site only.
-  if (kind === "board") return `A job board on ${site(rest.split(":")[0] ?? "")}`;
-  return code.replaceAll(/[:_.-]+/g, " ");
+  if (kind === "board") return `A job board on ${siteName(rest.split(":")[0] ?? "")}`;
+  return UNKNOWN_PART;
 }
+
+const capitalize = (s: string) => (s === "" ? s : s[0]?.toUpperCase() + s.slice(1));
 
 // An employer account by its key, "<site>:<employer>" (the vault's tenant key), as words:
 // "acme on Workday". The key itself is never shown.

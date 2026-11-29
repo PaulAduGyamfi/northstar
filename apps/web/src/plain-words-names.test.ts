@@ -14,7 +14,7 @@ describe("partName", () => {
     expect(partName("source:greenhouse")).toBe("New jobs from Greenhouse");
     expect(partName("adapter:lever")).toBe("Applying on Lever");
     expect(partName("ats:ashby")).toBe("Ashby application pages");
-    expect(partName("agent:mail-classify")).toBe("AI help: mail classify");
+    expect(partName("agent:mail-classify")).toBe("Sorting your email");
   });
 
   it("names a job board by its site and leaves its watch id out", () => {
@@ -23,8 +23,8 @@ describe("partName", () => {
     );
   });
 
-  it("spells an unknown code out in words rather than showing separators", () => {
-    expect(partName("something_new:part")).toBe("something new part");
+  it("names an unknown code as a part of Northstar, never the code (NS-308)", () => {
+    expect(partName("something_new:part")).toBe("A part of Northstar");
   });
 });
 
