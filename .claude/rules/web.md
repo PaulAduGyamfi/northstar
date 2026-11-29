@@ -126,7 +126,7 @@ are CSS variables in `apps/web/app/globals.css`.
   and a review through `reviewLines`, every status in words and no guilt copy (UX-032: never
   "missed", "behind" or a broken streak). A check-in form keeps one idempotency key until a save
   succeeds, so a double submit stores one.
-- "Needs your attention" (NS-215 as Stuck work, renamed in NS-302; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
+- "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
   in words (`letterLine`), never its subject, and after Retry, Skip or Hand off says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.
 - The Inbox (NS-165, `/inbox`, `src/inbox.ts`) shows Gmail ids, counts, steps and flags only:
@@ -136,7 +136,7 @@ are CSS variables in `apps/web/app/globals.css`.
   `verification`) reads "Verification email, left alone".
   A thread's recruiter grade (NS-238) shows as words through `gradeWords`, with every reason
   (UX-014); an unknown reason code is left out, never shown raw.
-- "AI help costs" (NS-219 as Model spend, renamed in NS-302; on `/health`, `src/spend.ts`) shows spend against each cap and every
+- "AI help costs" (NS-219 as Model spend, renamed in NS-292; on `/health`, `src/spend.ts`) shows spend against each cap and every
   paused kind of work in words (`spendView`), from the API's `GET /system/spend`, whose paused
   list comes from `pausedPriorities`, the gateway's own rule. Unreadable spend says so, never
   "nothing is paused".

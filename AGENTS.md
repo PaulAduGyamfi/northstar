@@ -29,7 +29,7 @@ Exists now:
 - `docs/`: vision, `requirements/`, `architecture/`, `adr/` (`NNNN-title.md`), `design/`
   (research brief, tokens, mockups), `cost-model.md`, `roadmap.md`, `open-questions.md`, and since
   NS-295 `runbooks/beta.md` (Paul's routine: first-time setup, every day `pnpm start`, turning
-  the worker's settings on one at a time with `auto_apply` (**Sending applications**) paused first, and "Needs your attention";
+  the worker's settings on one at a time with `auto_apply` (**Sending applications**) paused first, and "When something gets stuck";
   since NS-307 also "Steps you run yourself": checking the inbox and the calendar, adding growth
   skills and planning the week, and turning on notifications). A web page that points to it names
   one of its headings through `inGuide` (`apps/web/src/setup-guide.ts`), checked by a test.
@@ -1148,7 +1148,7 @@ Exists now:
   Since NS-139 the queue is in the app: the API's `GET /approvals`, `POST /approvals/decide`
   (one or up to 100 at once, reject with a reason) and `POST /approvals/undo`, session only and
   the only callers of `decideApprovals`/`undoDecision` (`approvals.ts`, `approval-ports.ts`), and
-  the web app's Queue tab (`/approvals`) with an undo countdown to `effectiveAt`. No inline edit
+  the web app's Queue (the **To approve** tab, `/approvals`) with an undo countdown to `effectiveAt`. No inline edit
   or push approve yet.
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per
@@ -1183,7 +1183,7 @@ Exists now:
   `spend-write.ts`: `recordLlmSpend`, `readLlmSpend`, `dbSpendMeter`); the CLIs and the API wire
   it. Since NS-219 `/health` shows it too: the API's `GET /system/spend` (session only,
   `apps/api/src/spend.ts`) gives today's and this month's spend, the caps and the priorities
-  held back now (`pausedPriorities`, the gateway's own rule), and the "AI help costs" card (NS-302) says it in
+  held back now (`pausedPriorities`, the gateway's own rule), and the "AI help costs" card (named so since NS-292) says it in
   words (`src/spend.ts`). Each worker pool also has a limit (`apps/worker/src/pools.ts`:
   `loadPoolLimits` reads `WORKER_PIPELINE_CONCURRENCY`, default 4, at most 16, and
   `WORKER_APPLY_BROWSER_CONCURRENCY`, default 1, at most 4; `workerOptions` gives a pool's
@@ -1195,7 +1195,7 @@ Exists now:
   `resolveDeadLetter` records Paul's retry, skip or hand-off once. Its first producer is the
   stale-claim sweep (NS-220, `apply.stale_sweep`). Since NS-215 also the view: the API's
   `GET /dead-letters` (never the subject) and `POST /dead-letters/resolve` (session only, always
-  as Paul; `apps/api/src/dead-letters.ts`), and "Needs your attention" (titled "Stuck work" before NS-302) on the Status page (`/health`) with Retry, Skip and
+  as Paul; `apps/api/src/dead-letters.ts`), and "Needs your attention" (titled "Stuck work" before NS-292) on the Status page (`/health`) with Retry, Skip and
   Hand off buttons that say what happens next (`src/dead-letters.ts`). Since NS-236
   `recordDeadLetter` takes only a kind on `DEAD_LETTER_KINDS` (`apply.stale_sweep`,
   `apply.submission`, `calendar.interview_detection`, since NS-213 slice 2
@@ -1209,7 +1209,7 @@ Exists now:
   (newest first, paged by position) and `readFeedAfter` (what's new after a position).
   Since NS-153 they're in the app: the API's `GET /system/health`, `GET /feed` and
   `POST /system/kill-switches` (session only; a flip is Paul's, ADR-0002), the web app's
-  `/health` page (titled **Status** since NS-302, in the nav's "More") with kill-switch toggles under "Pause or resume", the nav's health dot, and a feed on Today that polls
+  `/health` page (titled **Status** since NS-292, in the nav's "More") with kill-switch toggles under "Pause or resume", the nav's health dot, and a feed on Today that polls
   every 3 s (no pushed stream yet). Since NS-189 each `GET /feed` item also carries `jobTitle`
   and `company` (or `null`), read per page by `readFeedNames` from Paul's own job rows for
   `job:<id>` and `application:<id>` aggregates; never stored in events or put in the line text.
@@ -1425,8 +1425,8 @@ Exists now:
   the handoffs, under the same rules (claimed before sent, nothing claimed while `push` is off or
   no browser listens, the switch asked before each claim, a held-back push stops the pass, a push
   no browser took and a stale claim are `push.notify` letters on `job:<id>`), through its
-  `freshToNotify` and `claimFresh` ports; the stale-claim report reads both key kinds. Stuck
-  work's `push.notify` words now cover a handoff or a fresh job.
+  `freshToNotify` and `claimFresh` ports; the stale-claim report reads both key kinds. The
+  `push.notify` words under "Needs your attention" now cover a handoff or a fresh job.
 - Verification windows (NS-151, VER-001…006) in `packages/db` (`verification-schema.ts`,
   `verification-write.ts`, append-only): `verification_window`, one `verification_window_restart`
   and one `verification_window_close` per window, and `verification_used_message` (one window per

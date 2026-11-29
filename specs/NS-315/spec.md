@@ -4,7 +4,7 @@ Status: in review
 Requirements: UX-013; issue #551, parent #493
 
 ## Why
-Today's PRs renamed things on screen:
+NS-292 (#512, #502) renamed things on screen:
 - "Stuck work" is now "Needs your attention".
 - The Health page is now **Status** (More → Status).
 - "Model spend" is now "AI help costs".
