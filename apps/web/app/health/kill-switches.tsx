@@ -60,7 +60,7 @@ export function KillSwitches({ items }: { items: SwitchItem[] }) {
         <li key={item.subsystem}>
           <span>
             <strong>{partName(item.subsystem)}</strong>{" "}
-            <span className="status-label" data-on={item.on}>
+            <span className="status-label status-word" data-on={item.on}>
               {item.on ? "On" : "Paused"}
             </span>
           </span>

@@ -138,7 +138,7 @@ describe("application words", () => {
       applicationTitle(APP),
       applicationTitle({ jobTitle: null, company: null }),
       statusWord(APP),
-    ]).toEqual(["Backend Engineer at Example Corp", "Untitled job", "closed"]);
+    ]).toEqual(["Backend Engineer at Example Corp", "Untitled job", "Closed"]);
   });
 });
 

@@ -99,7 +99,7 @@ export default async function InboxPage() {
                 <Link href={`/pipeline/${a.applicationId}`}>{applicationTitle(a)}</Link>
               </h2>
               <p>
-                <span className="status-label">{statusWord(a)}</span> · {originBadge(a)}
+                <span className="status-label status-word">{statusWord(a)}</span> · {originBadge(a)}
               </p>
               <ul className="mail-list">
                 {threadRows(a, now).map((t, i) => (

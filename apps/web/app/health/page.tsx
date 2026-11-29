@@ -52,7 +52,7 @@ export default async function HealthPage() {
           <ul className="status-list">
             {status.problems.map((p) => (
               <li key={p.key} data-health={p.health}>
-                <span className="status-label">{p.label}</span>
+                <span className="status-label status-word">{p.label}</span>
                 <span>{p.meaning}</span>
                 {p.link ? <Link href={p.link.href}>{p.link.text}</Link> : null}
                 {/* The server's own reason: kept one click away (#493). */}
@@ -77,7 +77,7 @@ export default async function HealthPage() {
             <ul className="status-list">
               {status.working.map((name) => (
                 <li key={name} data-health="healthy">
-                  <span className="status-label">Working</span>
+                  <span className="status-label status-word">Working</span>
                   <span>{name}</span>
                 </li>
               ))}
@@ -128,7 +128,7 @@ function SpendCard({ view }: { view: ReturnType<typeof spendView> }) {
         ))}
         {view.paused.map((line) => (
           <li key={line} data-health="degraded">
-            <span className="status-label">Paused</span>
+            <span className="status-label status-word">Paused</span>
             <span>{line}</span>
           </li>
         ))}

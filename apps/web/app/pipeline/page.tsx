@@ -164,7 +164,7 @@ export default async function PipelinePage({
                   </td>
                   <td data-label="Company">{r.company}</td>
                   <td data-label="Status">
-                    <span className="status-label">{r.status}</span>
+                    <span className="status-label status-word">{r.status}</span>
                   </td>
                   <td data-label="Fit">{r.fit}</td>
                   <td data-label="Last change" className="muted">
@@ -180,7 +180,8 @@ export default async function PipelinePage({
         ? boardColumns(apps.body.items).map((column) => (
             <div className="card" key={column.word}>
               <h2>
-                <span className="status-label">{column.word}</span> {column.items.length}
+                <span className="status-label status-word">{column.word}</span>{" "}
+                {column.items.length}
               </h2>
               <ul className="switch-list">
                 {column.items.map((a) => (

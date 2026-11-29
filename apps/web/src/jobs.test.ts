@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   fitWords,
+  type JobView,
   jobRow,
   jobsForRole,
   NO_JOBS,
@@ -9,6 +10,8 @@ import {
   reasonWords,
   roleHeading,
   safeLink,
+  scoreBlock,
+  scoreHelp,
   WATCH_COMPANIES_LINK,
   whyLines,
 } from "./jobs";
@@ -27,7 +30,7 @@ describe("postedWords", () => {
 });
 
 describe("fitWords", () => {
-  it("says the score and band in words, a stretch, or that it isn't scored", () => {
+  it("says the score and band in words, a stretch, or that a score is coming", () => {
     expect([
       fitWords({ score: 88, band: "queue", reason: "ok", stretch: false }),
       fitWords({ score: 64, band: "suggest", reason: "ok", stretch: true }),
@@ -37,7 +40,43 @@ describe("fitWords", () => {
       "Fit 88 · strong match",
       "Fit 64 · worth a look · a stretch",
       "Fit 30 · weak match (weakest on must-have skills)",
-      "Not scored yet",
+      "Scoring soon",
+    ]);
+  });
+
+  it("says what to add when nothing can be scored yet (NS-312)", () => {
+    expect([fitWords(null, "resume"), fitWords(null, "preferences")]).toEqual([
+      "No match score: add your resume",
+      "No match score: say what jobs you want",
+    ]);
+  });
+});
+
+describe("scoreBlock (NS-312)", () => {
+  it("names the resume first, then the preferences, and nothing when setup can't be read", () => {
+    expect([
+      scoreBlock({ resume: false, preferences: false }),
+      scoreBlock({ resume: true, preferences: false }),
+      scoreBlock({ resume: true, preferences: true }),
+      scoreBlock(null),
+    ]).toEqual(["resume", "preferences", null, null]);
+  });
+});
+
+describe("scoreHelp (NS-312)", () => {
+  it("links to what to add only when something blocks scoring and some job has no score", () => {
+    const scored = { fit: { score: 70, band: "suggest", reason: "ok", stretch: false } };
+    const unscored = { fit: null };
+    expect([
+      scoreHelp([unscored] as JobView[], "resume"),
+      scoreHelp([unscored] as JobView[], "preferences")?.href,
+      scoreHelp([unscored] as JobView[], null),
+      scoreHelp([scored] as JobView[], "resume"),
+    ]).toEqual([
+      { href: "/settings/resume", text: "Add your resume to see how well each job fits you." },
+      "/settings/jobs",
+      null,
+      null,
     ]);
   });
 });

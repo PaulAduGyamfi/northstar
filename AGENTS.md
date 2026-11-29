@@ -1547,7 +1547,7 @@ Exists now:
   each track's week in words, a check-in form, last week's review). Since NS-208 also `/pipeline/metrics`: the funnel (found →
   applied → heard back → interviewing → offer), median days to apply and to the first reply, and
   reply rates by source, fit band and time from posting to applying, each with its count and a
-  Wilson interval, or "not enough data yet" under 20 (`pipelineMetrics` in `packages/domain`,
+  Wilson interval, or "too few yet for a percentage" under 20 (`pipelineMetrics` in `packages/domain`,
   over `readApplicationHistories`; the API's `GET /pipeline/metrics`). `wilson` lives in
   `packages/domain` (`stats.ts`); `packages/funnel` re-exports it. Since NS-165 also the Inbox tab
   (`/inbox`, INB-006): linked job-mail threads grouped by application with each one's origin badge

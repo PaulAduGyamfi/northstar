@@ -12,10 +12,13 @@ import {
   NO_ROLE_JOBS,
   roleHeading,
   SEE_IN_PIPELINE,
+  scoreBlock,
+  scoreHelp,
   WATCH_COMPANIES,
   WATCH_COMPANIES_LINK,
 } from "../../src/jobs";
 import { SESSION_COOKIE } from "../../src/session";
+import { SetupBody } from "../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { QueueButton } from "./queue-button";
 
@@ -39,12 +42,16 @@ export default async function JobsPage({
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
   const path = role === null ? "/jobs" : `/jobs?role=${encodeURIComponent(role)}`;
-  const [jobs, health] = await Promise.all([
+  const [jobs, health, setup] = await Promise.all([
     readApi(deps, path, JobsBody),
     readApi(deps, "/system/health", HealthBody),
+    readApi(deps, "/setup", SetupBody),
   ]);
   if (jobs.kind === "signed_out") redirect("/sign-in");
   const list = jobs.kind === "ok" ? jobs.body.jobs : [];
+  // Unreadable setup blocks nothing, so an unknown never asks for what Paul added (NS-312).
+  const block = scoreBlock(setup.kind === "ok" ? setup.body : null);
+  const help = scoreHelp(list, block);
   return (
     <AppShell current="/jobs" health={dotStatus(health)}>
       <div className="card">
@@ -72,6 +79,12 @@ export default async function JobsPage({
         ) : (
           <>
             <p className="muted">{JOBS_INTRO}</p>
+            {help ? (
+              // No job can get a match score until this is added: say so once, as a link.
+              <p>
+                <a href={help.href}>{help.text}</a>
+              </p>
+            ) : null}
             {jobs.body.more ? <p className="muted">{MORE_JOBS}</p> : null}
           </>
         )}
@@ -79,40 +92,42 @@ export default async function JobsPage({
       {list.length === 0 ? null : (
         <section className="card" aria-label="Jobs">
           <ul className="mail-list">
-            {list.map(jobRow).map((j) => (
-              <li key={j.key}>
-                {j.link === null ? (
-                  <strong>{j.title}</strong>
-                ) : (
-                  <a href={j.link} target="_blank" rel="noopener noreferrer">
+            {list
+              .map((job) => jobRow(job, block))
+              .map((j) => (
+                <li key={j.key}>
+                  {j.link === null ? (
                     <strong>{j.title}</strong>
-                  </a>
-                )}
-                <span className="muted">
-                  {j.where} · {j.posted}
-                </span>
-                <span className="status-label">{j.fit}</span>
-                {/* Why it matched matters once Paul is deciding, not at a glance (NS-301). */}
-                {j.why.length === 0 ? null : (
-                  <details>
-                    <summary>Why this match</summary>
-                    <ul className="muted" aria-label="Why this score">
-                      {j.why.map((line, i) => (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list that never reorders.
-                        <li key={i}>{line}</li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-                {j.application !== null ? (
-                  <span>
-                    {j.application.words} <a href={j.application.link}>{SEE_IN_PIPELINE}</a>
+                  ) : (
+                    <a href={j.link} target="_blank" rel="noopener noreferrer">
+                      <strong>{j.title}</strong>
+                    </a>
+                  )}
+                  <span className="muted">
+                    {j.where} · {j.posted}
                   </span>
-                ) : j.queueId !== null ? (
-                  <QueueButton jobId={j.queueId} label={j.title} />
-                ) : null}
-              </li>
-            ))}
+                  <span className="status-label status-word">{j.fit}</span>
+                  {/* Why it matched matters once Paul is deciding, not at a glance (NS-301). */}
+                  {j.why.length === 0 ? null : (
+                    <details>
+                      <summary>Why this match</summary>
+                      <ul className="muted" aria-label="Why this score">
+                        {j.why.map((line, i) => (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list that never reorders.
+                          <li key={i}>{line}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                  {j.application !== null ? (
+                    <span>
+                      {j.application.words} <a href={j.application.link}>{SEE_IN_PIPELINE}</a>
+                    </span>
+                  ) : j.queueId !== null ? (
+                    <QueueButton jobId={j.queueId} label={j.title} />
+                  ) : null}
+                </li>
+              ))}
           </ul>
         </section>
       )}

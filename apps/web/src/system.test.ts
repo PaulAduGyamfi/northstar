@@ -83,8 +83,6 @@ describe("switchList", () => {
   it("always offers the fixed switches, on when nothing switched them", () => {
     expect(switchList(health([]))).toEqual([
       { subsystem: "auto_apply", on: true },
-      { subsystem: "outreach_send", on: true },
-      { subsystem: "inbox_auto_label", on: true },
       { subsystem: "push", on: true },
     ]);
   });
@@ -117,8 +115,6 @@ describe("switchList", () => {
     );
     expect(list.map((s) => s.subsystem)).toEqual([
       "auto_apply",
-      "outreach_send",
-      "inbox_auto_label",
       "push",
       "source:greenhouse",
       "source:lever",
@@ -146,10 +142,47 @@ describe("switchList", () => {
     );
     expect(list).toEqual([
       { subsystem: "auto_apply", on: false },
-      { subsystem: "outreach_send", on: true },
-      { subsystem: "inbox_auto_label", on: true },
       { subsystem: "push", on: true },
       { subsystem: "agent:mail-classify", on: true },
+    ]);
+  });
+});
+
+describe("switchList for features Northstar doesn't have (NS-312)", () => {
+  it("never offers a switch whose feature isn't built while it is on", () => {
+    const list = switchList(
+      health(
+        ["outreach_send", "inbox_auto_label"].map((subsystem) => ({
+          subsystem,
+          kind: "switch" as const,
+          health: "healthy" as const,
+          reason: "Switched on",
+          retryAt: null,
+        })),
+      ),
+    );
+    expect(list).toEqual([
+      { subsystem: "auto_apply", on: true },
+      { subsystem: "push", on: true },
+    ]);
+  });
+
+  it("offers one still paused from before, so it can be resumed once", () => {
+    const list = switchList(
+      health([
+        {
+          subsystem: "outreach_send",
+          kind: "switch",
+          health: "down",
+          reason: "Switched off by you: x",
+          retryAt: null,
+        },
+      ]),
+    );
+    expect(list).toEqual([
+      { subsystem: "auto_apply", on: true },
+      { subsystem: "push", on: true },
+      { subsystem: "outreach_send", on: false },
     ]);
   });
 });

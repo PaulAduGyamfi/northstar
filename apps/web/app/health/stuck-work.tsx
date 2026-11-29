@@ -73,7 +73,7 @@ export function StuckWork({ items }: { items: DeadLetterItem[] }) {
             const line = letterLine(item);
             return (
               <li key={item.deadLetterId}>
-                <span className="status-label">Stuck</span>
+                <span className="status-label status-word">Stuck</span>
                 <strong>{line.what}</strong>
                 <span className="muted">
                   {line.why}, {shortTime(item.deadAt)}

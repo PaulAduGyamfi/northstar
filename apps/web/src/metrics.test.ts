@@ -6,6 +6,7 @@ import {
   medianText,
   metricsEmpty,
   rateText,
+  stepText,
 } from "./metrics";
 
 // The metrics page's words (NS-208). Synthetic numbers only.
@@ -17,10 +18,38 @@ describe("rateText", () => {
     );
   });
 
-  it("says not enough data yet below the minimum, never a percentage", () => {
+  it("says there are too few yet below the minimum, never a percentage", () => {
     expect(rateText({ k: 3, n: 5, enough: false, rate: null, low: null, high: null })).toBe(
-      "not enough data yet (3 of 5)",
+      "3 of 5, too few yet for a percentage",
     );
+  });
+});
+
+describe("stepText (NS-312)", () => {
+  it("reads a funnel step against the one before as one sentence", () => {
+    expect(stepText({ k: 8, n: 20, enough: true, rate: 0.4, low: 0.219, high: 0.613 })).toBe(
+      "40% of the step before (8 of 20; 22–61%)",
+    );
+  });
+
+  it("says a small step is too few for a percentage, in one sentence", () => {
+    expect(stepText({ k: 2, n: 5, enough: false, rate: null, low: null, high: null })).toBe(
+      "2 of 5 from the step before, too few yet for a percentage",
+    );
+  });
+});
+
+describe("stepText with nothing before it", () => {
+  it("never says 0 of 0", () => {
+    expect(stepText({ k: 0, n: 0, enough: false, rate: null, low: null, high: null })).toBe(
+      "None at the step before yet",
+    );
+  });
+});
+
+describe("keyWords for jobs with no match score (NS-312)", () => {
+  it("names them as having no match score, not as not scored", () => {
+    expect(keyWords("unscored")).toBe("No match score");
   });
 });
 

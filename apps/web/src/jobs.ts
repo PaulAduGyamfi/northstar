@@ -66,8 +66,20 @@ const BAND_WORDS = {
   skip: "weak match",
 } as const;
 
-export function fitWords(fit: JobView["fit"]): string {
-  if (fit === null) return "Not scored yet";
+// What keeps every job from getting a match score (NS-312): no resume to match against, or no
+// search preferences (scoring then stops before it starts, `no_preferences`). null when nothing
+// does, or when setup can't be read, so an unknown never asks for something Paul already added.
+export type ScoreBlock = "resume" | "preferences" | null;
+export const scoreBlock = (setup: { resume: boolean; preferences: boolean } | null): ScoreBlock =>
+  setup === null ? null : !setup.resume ? "resume" : !setup.preferences ? "preferences" : null;
+
+// A job with no score yet says why and what to add, or that a score is on its way.
+const UNSCORED: Record<"resume" | "preferences", string> = {
+  resume: "No match score: add your resume",
+  preferences: "No match score: say what jobs you want",
+};
+export function fitWords(fit: JobView["fit"], block: ScoreBlock = null): string {
+  if (fit === null) return block === null ? "Scoring soon" : UNSCORED[block];
   const why = reasonWords(fit.reason);
   return `Fit ${fit.score} · ${BAND_WORDS[fit.band]}${why ? ` (${why})` : ""}${fit.stretch ? " · a stretch" : ""}`;
 }
@@ -158,7 +170,7 @@ export type JobRow = {
 };
 
 // One job in words: what it is, where, how fresh and how well it fits.
-export function jobRow(j: JobView): JobRow {
+export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
   const place = [j.company, j.location, j.remote === null ? null : REMOTE_WORDS[j.remote]].filter(
     (p): p is string => p !== null,
   );
@@ -167,7 +179,7 @@ export function jobRow(j: JobView): JobRow {
     title: j.title ?? "Untitled job",
     where: place.length === 0 ? "Company and place unknown" : place.join(" · "),
     posted: postedWords(j.ageHours),
-    fit: fitWords(j.fit),
+    fit: fitWords(j.fit, block),
     why: whyLines(j.why),
     link: safeLink(j.url),
     queueId: j.id !== undefined && j.application === null ? j.id : null,
@@ -220,4 +232,16 @@ export const WATCH_COMPANIES_LINK = "/settings/companies";
 export const JOBS_INTRO =
   "Jobs from the companies you watch, newest and best-matching first. Pick one to have Northstar prepare an application: nothing is sent until you approve it.";
 export const NO_ROLE_JOBS = "No ready jobs in this role right now.";
+// The page's one line when no job can get a score until Paul adds something (NS-312): the
+// sentence itself is the link, so its words aren't said twice.
+export type ScoreHelp = { href: string; text: string };
+const SCORE_HELP: Record<"resume" | "preferences", ScoreHelp> = {
+  resume: { href: "/settings/resume", text: "Add your resume to see how well each job fits you." },
+  preferences: {
+    href: "/settings/jobs",
+    text: "Say what jobs you want to see how well each job fits you.",
+  },
+};
+export const scoreHelp = (jobs: readonly JobView[], block: ScoreBlock): ScoreHelp | null =>
+  block !== null && jobs.some((j) => j.fit === null) ? SCORE_HELP[block] : null;
 export const MORE_JOBS = "Showing the first 100: the freshest and best-fitting.";

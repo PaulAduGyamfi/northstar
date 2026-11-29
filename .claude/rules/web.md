@@ -71,7 +71,8 @@ are CSS variables in `apps/web/app/globals.css`.
 - Approvals are decided only through the API's session endpoints (`/approvals/*`, NS-139). An
   undo countdown reads the API's `effectiveAt` (the database clock); the browser only counts down.
 - Application statuses are shown only through `STATUS_WORDS` (`src/pipeline.ts`, UX-020): every
-  ending but an offer reads "closed" (UX-020, tokens.md).
+  ending but an offer reads "Closed" (UX-020, tokens.md). Status words are in sentence case and
+  show in the body font (`.status-word`, NS-312), never like code.
 - Passkeys (NS-178, ADR-0022) go through `src/passkey.ts` (`signInWithPasskey`, `addPasskey`),
   which takes the credentials container and fetch as arguments so tests need no browser. Adding
   one always asks for the sign-in key again; the key form stays on the sign-in page.
@@ -118,7 +119,8 @@ are CSS variables in `apps/web/app/globals.css`.
   and are applied by the API, never only in the browser. Today's counts (`src/today.ts`) come from
   the same lists their pages show; one that can't be read says so, never 0.
 - Pipeline metrics (NS-208, `/pipeline/metrics`, `src/metrics.ts`): every rate shows its count,
-  and one with too few data points reads "not enough data yet", never a percentage (DX-003).
+  and one with too few data points reads "3 of 5, too few yet for a percentage", never a
+  percentage (DX-003, NS-312).
 - The Grow tab (NS-214, `/grow`, `src/grow.ts`) shows each track's figures through `trackCard`
   and a review through `reviewLines`, every status in words and no guilt copy (UX-032: never
   "missed", "behind" or a broken streak). A check-in form keeps one idempotency key until a save

@@ -46,7 +46,8 @@ const KEY_WORDS: Record<string, string> = {
   queue: "Strong matches",
   suggest: "Worth a look",
   skip: "Weak matches",
-  unscored: "Not scored",
+  // A job Northstar never gave a match score (NS-312: "Not scored" read like a test result).
+  unscored: "No match score",
   under_1d: "Applied within a day of posting",
   "1_3d": "Applied 1–3 days after posting",
   over_3d: "Applied more than 3 days after posting",
@@ -66,12 +67,29 @@ export const metricsEmpty = (m: MetricsView): boolean =>
 
 const pct = (x: number): string => `${Math.round(x * 100)}%`;
 
-// "40% (8 of 20; 22–61%)", or "not enough data yet (3 of 5)".
-export function rateText(r: RateView): string {
-  if (!r.enough || r.rate === null) return `not enough data yet (${r.k} of ${r.n})`;
+// The count and its likely range: "8 of 20; 22–61%".
+const countText = (r: RateView): string => {
   const range =
     r.low !== null && r.high !== null ? `; ${Math.round(r.low * 100)}–${pct(r.high)}` : "";
-  return `${pct(r.rate)} (${r.k} of ${r.n}${range})`;
+  return `${r.k} of ${r.n}${range}`;
+};
+
+// A count too small to give a percentage says so in a whole sentence (NS-312).
+const TOO_FEW = "too few yet for a percentage";
+
+// "40% (8 of 20; 22–61%)", or "3 of 5, too few yet for a percentage".
+export function rateText(r: RateView): string {
+  if (!r.enough || r.rate === null) return `${r.k} of ${r.n}, ${TOO_FEW}`;
+  return `${pct(r.rate)} (${countText(r)})`;
+}
+
+// A funnel step against the one before it, as one sentence (NS-312): "40% of the step before
+// (8 of 20; 22–61%)", or "2 of 5 from the step before, too few yet for a percentage".
+export function stepText(r: RateView): string {
+  // "0 of 0" says nothing: nothing has reached the step before.
+  if (r.n === 0) return "None at the step before yet";
+  if (!r.enough || r.rate === null) return `${r.k} of ${r.n} from the step before, ${TOO_FEW}`;
+  return `${pct(r.rate)} of the step before (${countText(r)})`;
 }
 
 // "2.5 days (from 12)", or "no data yet".

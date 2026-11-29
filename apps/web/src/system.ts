@@ -77,7 +77,14 @@ export async function readApi<T>(
 
 // The switches always offered (RES-008), before any source or other switch. `push` since NS-193:
 // it stops every web push (ADR-0032).
-const FIXED = ["auto_apply", "outreach_send", "inbox_auto_label", "push"];
+const FIXED = ["auto_apply", "push"];
+
+// Switches for features Northstar doesn't have (NS-312): nothing sends messages to people or
+// labels email yet (ADR-0027 was rejected, so the label writer has no caller). Pausing one would
+// change nothing, so the Status page leaves them out, except one still paused from before: that
+// one shows until it is resumed, so the page always explains the health dot.
+export const NOT_BUILT = new Set(["outreach_send", "inbox_auto_label", "gmail_labels"]);
+export const isBuilt = (subsystem: string): boolean => !NOT_BUILT.has(subsystem);
 
 export type SwitchItem = { subsystem: string; on: boolean };
 
@@ -97,7 +104,10 @@ export function switchList(health: HealthView): SwitchItem[] {
   const names = [
     ...FIXED,
     ...[...sources].sort(),
-    ...[...switched.keys()].filter((n) => !FIXED.includes(n) && !sources.has(n)).sort(),
+    ...[...switched.keys()]
+      .filter((n) => !FIXED.includes(n) && !sources.has(n))
+      .filter((n) => isBuilt(n) || switched.get(n)?.health === "down")
+      .sort(),
   ];
   return names.map((subsystem) => ({
     subsystem,
