@@ -1,6 +1,6 @@
 # NS-301: Polish the Pipeline, Inbox, Jobs and Grow screens for a first-time user
 
-Status: in progress (slice 1 in review)
+Status: in progress (slice 1 merged, slice 2 in review, slice 3 built)
 Requirements: UX-013, UX-014, UX-020, UX-032; issue #519, parent #493
 Rules that apply: `.claude/rules/web.md` (shell, plain words, phone width), ADR-0009 (tokens)
 

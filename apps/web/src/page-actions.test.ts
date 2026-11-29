@@ -13,6 +13,8 @@ const PAGES = [
   "pipeline/[id]/page.tsx",
   "pipeline/metrics/page.tsx",
   "inbox/page.tsx",
+  "jobs/page.tsx",
+  "grow/page.tsx",
 ];
 
 describe("one main action per page", () => {

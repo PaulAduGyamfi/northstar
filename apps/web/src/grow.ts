@@ -100,9 +100,15 @@ export function trackCard(row: GrowRow): TrackCard {
   };
 }
 
+const removedNotReached = (n: number): string[] =>
+  n === 0
+    ? []
+    : [`${n === 1 ? "A skill" : `${n} skills`} you've since removed: not reached this week`];
+
 // A review's plain lines: what moved, then what wasn't reached (never "missed").
 export function reviewLines(review: ReviewView): string[] {
-  const label = (key: string, name: string | null) => name ?? `${key} (no longer a track)`;
+  // A removed track has no name: say so, never show its key (NS-301).
+  const label = (_key: string, name: string | null) => name ?? "A skill you've since removed";
   return [
     ...review.moved.map(
       (m) =>
@@ -110,13 +116,43 @@ export function reviewLines(review: ReviewView): string[] {
           m.plannedMinutes > 0 ? `of ${m.plannedMinutes} ` : ""
         }min`,
     ),
-    ...review.notReached.map((n) => `${label(n.key, n.name)}: not reached this week`),
+    ...review.notReached.flatMap((n) =>
+      n.name === null ? [] : [`${n.name}: not reached this week`],
+    ),
+    // Removed skills not reached share one line, so two never read (or key) the same.
+    ...removedNotReached(review.notReached.filter((n) => n.name === null).length),
   ];
+}
+
+// What an empty Grow tab says (NS-301): what it is for, and where skills come from. Skills are
+// added during setup (`profile growth tracks set`), so the page points to the setup guide.
+export const GROW_EMPTY =
+  "Grow helps you set aside time each week for the skills you're building, and keeps count of what you put in. You haven't added any skills yet: the setup guide shows how.";
+
+// "Monday, Nov 23" from the API's YYYY-MM-DD, read as a calendar day (weeks start on Monday, UTC),
+// so the reader's time zone can't move it to Sunday. Anything else is shown as it came.
+export function weekDay(isoDate: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate;
+  const day = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(day.getTime())) return isoDate;
+  return day.toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+// The line under the heading: which week, and, before this week's plan exists, that planned
+// minutes are only an estimate. No "UTC" and no "stored" (NS-301).
+export function weekLine(weekStart: string, planStored: boolean): string {
+  const week = `This week, from ${weekDay(weekStart)}.`;
+  return planStored ? week : `${week} Planned time is an estimate until this week's plan is made.`;
 }
 
 // What each refusal from the Grow endpoints means, in plain words.
 export const GROW_MESSAGES: Record<string, string> = {
-  unknown_track: "That track isn't in your current tracks file. Reload the page.",
+  unknown_track: "That skill isn't one of yours any more. Reload the page.",
   invalid_input: "Minutes must be 1 to 600, and the percent 0 to 100.",
   no_plan:
     "Last week had no stored plan, so there's nothing to review. The setup guide shows how to plan each week, so there's one to review.",

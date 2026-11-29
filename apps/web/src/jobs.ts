@@ -210,8 +210,14 @@ export function queueResultWords(code: unknown): string {
 export const roleHeading = (role: string) => `Jobs for ${role}`;
 export const jobsForRole = (role: string) => `/jobs?role=${encodeURIComponent(role)}`;
 
-// What the page says when there is nothing to list.
+// What the page says when there is nothing to list (NS-301): what will appear here and the one
+// way to start from the app, never a command.
 export const NO_JOBS =
-  "No ready jobs yet. Watch a board with jobs watch add, or add one with jobs add <link>.";
+  "New jobs from the companies you watch show up here, freshest and best-matching first. Nothing has come in yet: tell Northstar which companies to watch.";
+export const WATCH_COMPANIES = "Choose companies to watch";
+export const WATCH_COMPANIES_LINK = "/settings/companies";
+// The page's intro once there are jobs.
+export const JOBS_INTRO =
+  "Jobs from the companies you watch, newest and best-matching first. Pick one to have Northstar prepare an application: nothing is sent until you approve it.";
 export const NO_ROLE_JOBS = "No ready jobs in this role right now.";
 export const MORE_JOBS = "Showing the first 100: the freshest and best-fitting.";

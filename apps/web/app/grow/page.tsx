@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
-import { GrowBody, reviewLines, trackCard } from "../../src/grow";
+import { GROW_EMPTY, GrowBody, reviewLines, trackCard, weekDay, weekLine } from "../../src/grow";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { CheckInForm } from "./check-in-form";
@@ -29,27 +29,18 @@ export default async function GrowPage() {
         <h1>Grow</h1>
         {grow.kind !== "ok" ? (
           <p className="muted">
-            {grow.kind === "unreachable"
-              ? CANT_REACH
-              : "Your growth tracks can't be read right now."}
+            {grow.kind === "unreachable" ? CANT_REACH : "Your skills can't be read right now."}
           </p>
         ) : grow.body.tracks.length === 0 ? (
-          <p className="muted">
-            No growth tracks yet. The setup guide shows how to add the skills you're working on.
-          </p>
+          <p>{GROW_EMPTY}</p>
         ) : (
-          <p className="muted">
-            Week of {grow.body.weekStart} (weeks start on Monday, UTC)
-            {grow.body.planStored
-              ? ""
-              : ". No plan stored for this week yet, so planned minutes are a preview: the setup guide shows how to keep one."}
-          </p>
+          <p className="muted">{weekLine(grow.body.weekStart, grow.body.planStored)}</p>
         )}
       </div>
       {grow.kind === "ok" && grow.body.tracks.length > 0 ? (
         <>
           <section className="card" aria-labelledby="check-in">
-            <h2 id="check-in">Log time</h2>
+            <h2 id="check-in">Log time you spent</h2>
             <CheckInForm tracks={grow.body.tracks.map((t) => ({ key: t.key, name: t.name }))} />
           </section>
           {grow.body.tracks.map(trackCard).map((c) => (
@@ -79,9 +70,11 @@ export default async function GrowPage() {
           ))}
         </>
       ) : null}
-      {grow.kind === "ok" ? (
+      {/* Last week matters once there is something to look back on (NS-301): no skills and no
+          review means a newcomer sees only what Grow is for. */}
+      {grow.kind === "ok" && (grow.body.tracks.length > 0 || grow.body.lastWeek.review !== null) ? (
         <section className="card" aria-labelledby="review">
-          <h2 id="review">Week of {grow.body.lastWeek.weekStart}</h2>
+          <h2 id="review">Last week, from {weekDay(grow.body.lastWeek.weekStart)}</h2>
           {grow.body.lastWeek.review === null ? (
             <>
               <p className="muted">Not reviewed yet.</p>
@@ -89,8 +82,10 @@ export default async function GrowPage() {
             </>
           ) : (
             <ul>
-              {reviewLines(grow.body.lastWeek.review).map((line) => (
-                <li key={line}>{line}</li>
+              {reviewLines(grow.body.lastWeek.review).map((line, i) => (
+                // A fixed, read-only list: its place is its key, since two lines may read alike.
+                // biome-ignore lint/suspicious/noArrayIndexKey: the list never reorders.
+                <li key={i}>{line}</li>
               ))}
               {reviewLines(grow.body.lastWeek.review).length === 0 ? (
                 <li>Nothing was planned or logged that week.</li>
