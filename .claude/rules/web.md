@@ -118,7 +118,11 @@ are CSS variables in `apps/web/app/globals.css`.
   shows it as plain text through `src/run.ts` (`callLine`, `totalsLine`).
 - Pipeline filters (NS-207) live in the URL (`parseFilters`, `filterQuery` in `src/pipeline.ts`)
   and are applied by the API, never only in the browser. Today's counts (`src/today.ts`) come from
-  the same lists their pages show; one that can't be read says so, never 0.
+  the same lists their pages show; one that can't be read says so, never 0, and a feature that
+  isn't built has no row (NS-296). Today opens with whether Northstar is running and, until
+  everything is set up, "Get started" (`todaySetup`, `src/setup.ts`, from `GET /setup`: yes-or-no
+  facts only). Notifications are one button whose words follow this browser's state
+  (`pushControl`, `pushedHere` in `src/push.ts`).
 - Pipeline metrics (NS-208, `/pipeline/metrics`, `src/metrics.ts`): every rate shows its count,
   and one with too few data points reads "3 of 5, too few yet for a percentage", never a
   percentage (DX-003, NS-312).

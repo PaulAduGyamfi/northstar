@@ -26,11 +26,10 @@ describe("todayCounts", () => {
     ]);
   });
 
-  it("shows what isn't built yet as not set up, with no link", () => {
-    expect(todayCounts(list(0), list(0)).slice(2)).toEqual([
-      { label: "Interviews coming up", href: null, value: "not set up yet" },
-      { label: "Follow-ups due", href: null, value: "not set up yet" },
-      { label: "Today's growth block", href: null, value: "not set up yet" },
+  it("lists only what is built: no row says it isn't set up yet (NS-296)", () => {
+    expect(todayCounts(list(0), list(0)).map((r) => r.label)).toEqual([
+      "Waiting for your OK",
+      "Needs your hands",
     ]);
   });
 });

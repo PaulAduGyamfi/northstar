@@ -41,16 +41,37 @@ export const supported = (b: PushBrowser): boolean =>
 // Notifications need keys only Paul can add; the guide's "Turn on notifications" says how.
 export const PUSH_NOT_SET_UP = `Notifications aren't set up on this computer yet. ${inGuide("notifications")} shows how.`;
 
-export function pushStatusLine(key: PushKey | null): string {
-  if (key === null) return "Couldn't check notifications.";
-  if (key.publicKey === null) {
-    return PUSH_NOT_SET_UP;
+// One control on Today (NS-296): a line saying whether notifications are on in this browser, and
+// the one button that changes it. `here` is whether this browser holds a subscription (null when
+// it can't tell). No button when notifications can't work on this computer yet.
+export type PushControl = {
+  line: string;
+  button: { label: string; action: "enable" | "disable" } | null;
+};
+
+const TURN_ON = { label: "Turn on notifications", action: "enable" as const };
+
+export function pushControl(key: PushKey | null, here: boolean | null): PushControl {
+  if (key === null) return { line: "Couldn't check notifications.", button: TURN_ON };
+  if (key.publicKey === null) return { line: PUSH_NOT_SET_UP, button: null };
+  if (here === true) {
+    return {
+      line: "Notifications are on in this browser.",
+      button: { label: "Turn off notifications in this browser", action: "disable" },
+    };
   }
-  if (key.subscriptions === null) return "Couldn't count the browsers with notifications on.";
-  if (key.subscriptions === 0) return "Notifications are off in every browser.";
-  return key.subscriptions === 1
-    ? "Notifications are on in 1 browser."
-    : `Notifications are on in ${key.subscriptions} browsers.`;
+  return { line: "Notifications are off in this browser.", button: TURN_ON };
+}
+
+// Whether this browser holds a notifications subscription, or null when it can't tell.
+export async function pushedHere(b: PushBrowser): Promise<boolean | null> {
+  try {
+    const registration = await b.serviceWorker?.getRegistration(SW_PATH);
+    if (!registration) return false;
+    return (await registration.pushManager.getSubscription()) !== null;
+  } catch {
+    return null;
+  }
 }
 
 export async function readPushKey(fetchFn: typeof fetch = fetch): Promise<PushKey | null> {

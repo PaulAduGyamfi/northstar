@@ -31,6 +31,8 @@ export const BANNED = [
   "pool",
   "env",
   "pnpm",
+  "handoffs?",
+  "tiers?",
 ];
 const BANNED_RE = new RegExp(`\\b(${BANNED.join("|")})\\b`, "i");
 
