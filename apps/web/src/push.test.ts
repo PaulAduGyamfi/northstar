@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { disablePush, enablePush, type PushBrowser, pushStatusLine, vapidKeyBytes } from "./push";
+import {
+  disablePush,
+  enablePush,
+  type PushBrowser,
+  pushControl,
+  pushedHere,
+  vapidKeyBytes,
+} from "./push";
 
 // "Turn on notifications" (NS-193 slice 2) with the browser and API faked. Synthetic keys only.
 
@@ -138,23 +145,74 @@ describe("disablePush (NS-193 slice 2)", () => {
   });
 });
 
-describe("pushStatusLine (NS-193 slice 2)", () => {
-  it("words each state, and an unknown count is never 0", () => {
+describe("pushControl (NS-296)", () => {
+  const key = { publicKey: PUBLIC_KEY, subscriptions: 1 };
+
+  it("offers one button that turns notifications off when this browser has them on", () => {
+    expect(pushControl(key, true)).toEqual({
+      line: "Notifications are on in this browser.",
+      button: { label: "Turn off notifications in this browser", action: "disable" },
+    });
+  });
+
+  it("offers one button that turns them on when this browser has them off", () => {
+    expect(pushControl(key, false)).toEqual({
+      line: "Notifications are off in this browser.",
+      button: { label: "Turn on notifications", action: "enable" },
+    });
+  });
+
+  it("reads as off when this browser holds a subscription Northstar no longer has", () => {
+    expect(pushControl({ publicKey: PUBLIC_KEY, subscriptions: 0 }, true)).toEqual({
+      line: "Notifications are off in this browser.",
+      button: { label: "Turn on notifications", action: "enable" },
+    });
+  });
+
+  it("says it couldn't check this browser, never off, and still offers to turn them on", () => {
+    expect(pushControl(key, null)).toEqual({
+      line: "Couldn't check this browser's notifications.",
+      button: { label: "Turn on notifications", action: "enable" },
+    });
+  });
+
+  it("offers no button when notifications aren't set up on this computer, and says where to read how", () => {
+    expect(pushControl({ publicKey: null, subscriptions: 0 }, false)).toEqual({
+      line: 'Notifications aren\'t set up on this computer yet. "Turn on notifications" in the setup guide shows how.',
+      button: null,
+    });
+  });
+
+  it("still offers to turn them on when the check couldn't be read", () => {
+    expect(pushControl(null, false)).toEqual({
+      line: "Couldn't check notifications.",
+      button: { label: "Turn on notifications", action: "enable" },
+    });
+  });
+});
+
+describe("pushedHere (NS-296)", () => {
+  it("is true when this browser holds a subscription and false when it doesn't", async () => {
     expect([
-      pushStatusLine(null),
-      pushStatusLine({ publicKey: null, subscriptions: 0 }),
-      pushStatusLine({ publicKey: PUBLIC_KEY, subscriptions: null }),
-      pushStatusLine({ publicKey: PUBLIC_KEY, subscriptions: 0 }),
-      pushStatusLine({ publicKey: PUBLIC_KEY, subscriptions: 1 }),
-      pushStatusLine({ publicKey: PUBLIC_KEY, subscriptions: 3 }),
-    ]).toEqual([
-      "Couldn't check notifications.",
-      'Notifications aren\'t set up on this computer yet. "Turn on notifications" in the setup guide shows how.',
-      "Couldn't count the browsers with notifications on.",
-      "Notifications are off in every browser.",
-      "Notifications are on in 1 browser.",
-      "Notifications are on in 3 browsers.",
-    ]);
+      await pushedHere(fakeBrowser([])),
+      await pushedHere(fakeBrowser([], { existing: false })),
+    ]).toEqual([true, false]);
+  });
+
+  it("is false with no service worker registered, and null when the browser call fails", async () => {
+    const none = { ...fakeBrowser([]), serviceWorker: { getRegistration: async () => undefined } };
+    const broken = {
+      ...fakeBrowser([]),
+      serviceWorker: {
+        getRegistration: async () => {
+          throw new Error("blocked");
+        },
+      },
+    };
+    expect([
+      await pushedHere(none as unknown as PushBrowser),
+      await pushedHere(broken as unknown as PushBrowser),
+    ]).toEqual([false, null]);
   });
 });
 

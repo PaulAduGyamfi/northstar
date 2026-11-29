@@ -7,6 +7,7 @@ import { CantReach } from "../src/cant-reach";
 import { webConfig } from "../src/config";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
+import { SetupBody, todaySetup } from "../src/setup";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
 import { todayCounts } from "../src/today";
 import { AddPasskey } from "./add-passkey";
@@ -20,20 +21,24 @@ export const dynamic = "force-dynamic";
 
 // Today (NS-156). The guard is todayView (src/session.ts): signed out redirects, an unreachable
 // API shows a notice, and only Paul gets the page. Since NS-153 it also shows the health dot and
-// the live activity feed.
+// the live activity feed. Since NS-296 it opens with whether Northstar is running and, until
+// everything is set up, what to do next; the account buttons sit at the bottom.
 export default async function TodayPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [session, health, feed, handoffs, approvals] = await Promise.all([
+  const [session, health, feed, handoffs, approvals, setupFacts] = await Promise.all([
     readSession(deps),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/feed?limit=20", FeedBody),
     readApi(deps, "/handoffs", HandoffsBody),
     readApi(deps, "/approvals", QueueBody),
+    readApi(deps, "/setup", SetupBody),
   ]);
   // What needs Paul (NS-207, DSH-003), counted from the same lists their pages show.
   const counts = todayCounts(approvals, handoffs);
   const cards = handoffs.kind === "ok" ? handoffCards(handoffs.body.items) : [];
+  // Whether Northstar is running and what's left to set up (NS-296, from NS-297's GET /setup).
+  const setup = todaySetup(setupFacts);
   const view = todayView(session);
   if ("redirect" in view) redirect(view.redirect);
   if (view.render === "unreachable") {
@@ -50,13 +55,43 @@ export default async function TodayPage() {
     <AppShell current="/" health={dotStatus(health)}>
       <div className="card">
         <h1>Today</h1>
-        <p className="muted">What needs you is below, then what Northstar did today.</p>
-        <SignOutButton />
-        <AddPasskey />
-        {/* Web push (NS-193): a notification when an application needs Paul's hands. */}
-        <Notifications />
-        {/* Settings, Interviews and the other pages are in the nav's "More" menu (NS-292). */}
+        {setup.kind === "read" ? <p className="running-line">{setup.running}</p> : null}
       </div>
+      {setup.kind === "unreadable" ? (
+        <div className="card">
+          <h2>Get started</h2>
+          <p className="muted">{setup.line}</p>
+        </div>
+      ) : setup.left.length > 0 ? (
+        <div className="card" id="get-started">
+          <h2>Get started</h2>
+          <p className="muted">
+            {setup.left.length === 1
+              ? "One thing left to set up."
+              : `${setup.left.length} things left to set up, in this order.`}
+          </p>
+          <ol className="setup-list">
+            {setup.left.map((item) => (
+              <li key={item.key}>
+                <strong>{item.title}</strong>
+                <p className="muted">{item.why}</p>
+                {item.step.kind === "page" ? (
+                  <Link href={item.step.href}>{item.step.label}</Link>
+                ) : (
+                  <>
+                    <p>{item.step.label}</p>
+                    {item.step.commands.map((command) => (
+                      <pre key={command} className="command">
+                        <code>{command}</code>
+                      </pre>
+                    ))}
+                  </>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
       <div className="card">
         <h2>What needs you</h2>
         <ul className="switch-list">
@@ -86,6 +121,19 @@ export default async function TodayPage() {
         )}
         {/* Always mounted, so polling picks the feed up once the API can read it again. */}
         <LiveFeed initial={feed.kind === "ok" ? feed.body.items : []} />
+      </div>
+      {/* Account and this browser's settings: needed rarely, so last and quiet (NS-296). */}
+      <div className="card">
+        <h2>Your account</h2>
+        {/* Web push (NS-193): a notification when something is waiting for Paul. The setup
+            checklist's "Turn on notifications" step links here. */}
+        <div id="notifications">
+          <Notifications />
+        </div>
+        <div className="account-actions">
+          <AddPasskey />
+          <SignOutButton />
+        </div>
       </div>
     </AppShell>
   );

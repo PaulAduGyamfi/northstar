@@ -5,6 +5,7 @@ import {
   SetupBody,
   type SetupView,
   setupChecklist,
+  todaySetup,
 } from "./setup.js";
 
 const nothing: SetupView = {
@@ -164,6 +165,41 @@ describe("runningLine", () => {
     expect(runningLine({ running: false })).toBe(
       "Northstar is paused. The last step below shows how to start it.",
     );
+  });
+});
+
+describe("todaySetup (NS-296)", () => {
+  it("says Northstar is running and lists nothing when everything is set up", () => {
+    expect(todaySetup({ kind: "ok", body: everything })).toEqual({
+      kind: "read",
+      running: "Northstar is running",
+      left: [],
+    });
+  });
+
+  it("lists what's left in order, with the paused line pointing at the last step", () => {
+    const view = todaySetup({ kind: "ok", body: { ...nothing, resume: true } });
+    expect(view.kind === "read" ? [view.running, view.left.map((i) => i.key)] : view).toEqual([
+      "Northstar is paused. The last step below shows how to start it.",
+      ["contact", "factualAnswers", "preferences", "watchedBoard", "notifications", "running"],
+    ]);
+  });
+
+  it("says the setup can't be checked when the read failed, whatever the reason", () => {
+    const failed = [
+      todaySetup({ kind: "error", status: 503 }),
+      todaySetup({ kind: "unreachable" }),
+      todaySetup({ kind: "signed_out" }),
+    ];
+    expect(failed).toEqual(Array(3).fill({ kind: "unreadable", line: SETUP_UNREADABLE }));
+  });
+
+  it("sends a person to the notifications control further down Today", () => {
+    expect(setupChecklist(nothing).find((i) => i.key === "notifications")?.step).toEqual({
+      kind: "page",
+      href: "/#notifications",
+      label: "Use “Turn on notifications” further down this page",
+    });
   });
 });
 

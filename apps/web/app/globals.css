@@ -545,8 +545,16 @@ a.primary {
   margin: -1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
+  clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+/* In the nav, `.pill-nav span`'s padding outranks the rule above: put it back, so the hidden
+   "you are on …" words stay 1px and never widen a phone's page (NS-296). */
+.pill-nav .visually-hidden {
+  padding: 0;
+  margin: -1px;
 }
 
 /* One question on "Answers for application forms" (NS-298 slice 4); since NS-314 a fieldset
@@ -569,4 +577,44 @@ a.primary {
 .answer-list {
   margin: 0 0 var(--space-2);
   padding-left: var(--space-5);
+}
+
+/* Today (NS-296): whether Northstar is running, under the title. */
+.running-line {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-lg);
+}
+
+/* Today's "Get started": what's left to set up, one numbered step per row. */
+.setup-list {
+  margin: var(--space-4) 0 0;
+  padding-left: var(--space-6);
+}
+.setup-list li {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+.setup-list li p {
+  margin: var(--space-1) 0 var(--space-2);
+}
+
+/* A command shown whole so it can be copied; it wraps rather than widening a phone's page. */
+.command {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* "Your account" at the bottom of Today: the passkey and sign-out buttons side by side. */
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin-top: var(--space-4);
 }

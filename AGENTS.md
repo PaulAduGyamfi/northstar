@@ -92,7 +92,9 @@ Exists now:
   push subscription, and the `pipeline` pool's heartbeat within `WORKER_STALE_SECONDS`), never a
   value, id or count. The API's `GET /setup` (session only, `apps/api/src/setup.ts`) serves them,
   and `setupChecklist` / `runningLine` (`apps/web/src/setup.ts`) word what's left, each with one
-  next step (a page, or the command to type); no page shows it yet (#498).
+  next step (a page, or the command to type). Since NS-296 (slice 1) Today shows them: the running
+  line under its title and, until everything is set up, a "Get started" card (`todaySetup`); a
+  failed read says it can't check, and the rest of Today renders as before.
   Since NS-188 also application origin (INB-007), stored in events: `createApplication`
   (`origin-write.ts`) writes the row and `application.created` with `startedBy` in one
   transaction; a move to `submitted` must carry `submittedVia` (`auto` or `approved` from the
@@ -1542,8 +1544,8 @@ Exists now:
   served by the API's `GET /applications` and `GET /applications/timeline`). Read-only. Since NS-207 the
   Pipeline also filters by company, fit band, source (the job's ATS, or `other`) and creation day,
   applied in `listApplications`' SQL and kept in the URL, has a table view, and Today shows counts
-  of approvals waiting and needs-your-hands items (`src/today.ts`), with interviews, follow-ups
-  and growth blocks marked not set up yet. Since NS-214 also the Grow tab (`/grow`, `src/grow.ts`:
+  of approvals waiting and needs-your-hands items (`src/today.ts`); since NS-296 nothing unbuilt
+  is listed, and the account buttons and notifications sit in a "Your account" card at the bottom. Since NS-214 also the Grow tab (`/grow`, `src/grow.ts`:
   each track's week in words, a check-in form, last week's review). Since NS-208 also `/pipeline/metrics`: the funnel (found →
   applied → heard back → interviewing → offer), median days to apply and to the first reply, and
   reply rates by source, fit band and time from posting to applying, each with its count and a

@@ -84,6 +84,27 @@ describe("filters and the nav on a phone", () => {
     expect(mediaBlock("max-width: 360px", ".pill-nav > a")).toContain("font-size: var(--text-xs)");
   });
 
+  // NS-296: `.pill-nav span`'s padding outranked `.visually-hidden`'s, so "you are on …" took
+  // 32px and ended 6px past a 390px phone's edge.
+  it("the nav's padding never reaches its hidden words, which are clipped to nothing", () => {
+    const rule = (selector: string) => {
+      const at = CSS.indexOf(`${selector} {`);
+      return at < 0 ? "" : CSS.slice(at, CSS.indexOf("}", at));
+    };
+    const nav = rule(".pill-nav .visually-hidden");
+    expect([
+      rule(".visually-hidden").includes("clip-path: inset(50%)"),
+      nav.includes("padding: 0"),
+      nav.includes("margin: -1px"),
+    ]).toEqual([true, true, true]);
+  });
+
+  // NS-296: the setup checklist's "Turn on notifications" step links to `/#notifications`.
+  it("Today keeps the notifications control under the id the setup step links to", () => {
+    const today = TSX.find(({ f }) => f === join(APP, "page.tsx"));
+    expect(today?.text).toContain('id="notifications"');
+  });
+
   it("the pipeline's filters use the wrapping layout", () => {
     const page = TSX.find(({ f }) => f.endsWith(join("pipeline", "page.tsx")));
     expect(page?.text).toContain('className="filters"');

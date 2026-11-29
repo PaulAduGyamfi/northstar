@@ -1,7 +1,8 @@
 import { z } from "zod";
+import type { ApiResult } from "./system";
 
 // The first-run checklist (NS-297, #506): what's left to set up, in everyday words, each with one
-// next step. Plain code with no page yet; Today shows it (#498). The facts are yes or no only
+// next step. Plain code; Today shows it (NS-296, #498). The facts are yes or no only
 // (`GET /setup`), so nothing here can show Paul's data. Commands are typed in a terminal: they
 // are the only way to do some steps today, and each is shown whole so it can be copied.
 
@@ -73,7 +74,12 @@ const ITEMS: readonly SetupItem[] = [
     key: "notifications",
     title: "Turn on notifications",
     why: "So you hear when something is waiting for your OK.",
-    step: { kind: "page", href: "/", label: "Use “Turn on notifications” on Today" },
+    // The control is further down Today itself (NS-296).
+    step: {
+      kind: "page",
+      href: "/#notifications",
+      label: "Use “Turn on notifications” further down this page",
+    },
   },
   {
     key: "running",
@@ -111,3 +117,14 @@ export function runningLine(facts: Pick<SetupView, "running">): string {
 // Shown when the checklist can't be read (the database didn't answer).
 export const SETUP_UNREADABLE =
   "Northstar can't check your setup right now. Try again in a minute.";
+
+// What Today shows from `GET /setup` (NS-296): whether Northstar is running, and what's left to set
+// up. A read that failed shows SETUP_UNREADABLE instead, and the rest of Today renders as before.
+export type TodaySetup =
+  | { kind: "read"; running: string; left: SetupItem[] }
+  | { kind: "unreadable"; line: string };
+
+export function todaySetup(result: ApiResult<SetupView>): TodaySetup {
+  if (result.kind !== "ok") return { kind: "unreadable", line: SETUP_UNREADABLE };
+  return { kind: "read", running: runningLine(result.body), left: setupChecklist(result.body) };
+}
