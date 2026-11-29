@@ -39,6 +39,7 @@ beforeEach(async () => {
         },
       ];
     },
+    names: async () => new Map(),
     decide: async (input) => {
       calls.push(["decide", input]);
       if (input.decision === "reject" && !input.reason?.trim()) {
@@ -110,6 +111,7 @@ beforeEach(async () => {
       extensionTokenSha256: EXT_HASH,
       extra: approvalEndpoints({
         list: (k) => ports.list(k),
+        names: (ids) => ports.names(ids),
         decide: (i) => ports.decide(i),
         undo: (d) => ports.undo(d),
         readReply: (id) => ports.readReply(id),
@@ -185,11 +187,32 @@ describe("GET /approvals", () => {
             subject: `application_package:${R1}`,
             requestedAt: "2026-11-25T12:00:00.000Z",
             edited: false,
+            jobTitle: null,
+            company: null,
           },
         ],
       },
     ]);
     expect(calls).toEqual([["list", undefined]]);
+  });
+
+  it("says who each request is for, in words cleaned like posting text (NS-296 slice 2b)", async () => {
+    ports.names = async (ids) =>
+      new Map([[ids[0] ?? "", { jobTitle: "Backend\u200b Engineer", company: "Example Corp" }]]);
+    const item = JSON.parse((await get("/approvals")).body).items[0];
+    expect([item.jobTitle, item.company]).toEqual(["Backend Engineer", "Example Corp"]);
+  });
+
+  it("still lists the queue, without names, when names can't be read", async () => {
+    ports.names = async () => {
+      throw new Error("db down: select title from job where …");
+    };
+    const res = await get("/approvals");
+    expect([
+      res.status,
+      JSON.parse(res.body).items[0].jobTitle,
+      res.body.includes("db down"),
+    ]).toEqual([200, null, false]);
   });
 
   it("says which waiting request replaced one Paul edited (NS-203 slice 3)", async () => {

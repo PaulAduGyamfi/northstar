@@ -61,3 +61,23 @@ describe("the Queue's card (NS-296 slice 2)", () => {
     ]).toEqual([false, false, false]);
   });
 });
+
+describe("who each request is for (NS-296 slice 2b)", () => {
+  it("names the job on the card and on each row, as text", () => {
+    const named = items.map((i, n) => ({
+      ...i,
+      jobTitle: n === 0 ? "Backend Engineer" : "Data <b>Engineer</b>",
+      company: "Example Corp",
+    }));
+    const html = renderToStaticMarkup(<ApprovalQueue items={named} focusId={null} />);
+    expect([
+      html.includes('<p class="who-for">For Backend Engineer at Example Corp</p>'),
+      html.includes("for Data &lt;b&gt;Engineer&lt;/b&gt; at Example Corp"),
+      html.includes("<b>Engineer</b>"),
+    ]).toEqual([true, true, false]);
+  });
+
+  it("shows no line at all when the names aren't known", () => {
+    expect(render().includes("who-for")).toBe(false);
+  });
+});

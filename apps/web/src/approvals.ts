@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { feedSubject } from "./system";
 
 // The approval queue page (NS-139, APR-001…003): the API's answers and the plain decisions made
 // from them. The browser talks only to the API; every decision goes through Paul's session.
@@ -36,6 +37,10 @@ const Item = z.object({
   requestedAt: z.string(),
   // The request replaced one Paul edited (NS-203 slice 3).
   edited: z.boolean(),
+  // Who it is for (NS-296 slice 2b): the job posting's words, or null when unknown. Optional, so
+  // a page served before the API has them still reads the queue.
+  jobTitle: z.string().nullable().optional(),
+  company: z.string().nullable().optional(),
 });
 export type QueueItem = z.infer<typeof Item>;
 export const QueueBody = z.object({ items: z.array(Item) });
@@ -385,4 +390,10 @@ const EditedBody = z.object({ requestId: z.string().min(1).max(64) });
 export function editedRequestId(answer: unknown): string | null {
   const parsed = EditedBody.safeParse(answer);
   return parsed.success ? parsed.data.requestId : null;
+}
+
+// Who a request is for, as one line ("Backend Engineer at Example Corp"), or null when unknown
+// (NS-296 slice 2b). Text only: the words come from a job posting.
+export function whoFor(item: Pick<QueueItem, "jobTitle" | "company">): string | null {
+  return feedSubject({ jobTitle: item.jobTitle ?? null, company: item.company ?? null });
 }

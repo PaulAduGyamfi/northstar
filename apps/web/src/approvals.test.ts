@@ -29,6 +29,7 @@ import {
   undoErrorWords,
   undoLabel,
   waitedFor,
+  whoFor,
 } from "./approvals";
 
 describe("batchUndoLabel", () => {
@@ -451,5 +452,16 @@ describe("following an edited request (NS-296 slice 2)", () => {
       null,
       null,
     ]);
+  });
+});
+
+describe("who a request is for (NS-296 slice 2b)", () => {
+  it("says the job and company, either one alone, or nothing when neither is known", () => {
+    expect([
+      whoFor({ jobTitle: "Backend Engineer", company: "Example Corp" }),
+      whoFor({ jobTitle: null, company: "Example Corp" }),
+      whoFor({ jobTitle: null, company: null }),
+      whoFor({}),
+    ]).toEqual(["Backend Engineer at Example Corp", "Example Corp", null, null]);
   });
 });

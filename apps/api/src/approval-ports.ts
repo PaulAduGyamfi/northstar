@@ -9,6 +9,7 @@ import {
   otherDomainReplies,
   readAnswerDraft,
   readPackageAnswers,
+  readQueueNames,
   readReplyDraft,
   undoDecision,
 } from "@northstar/db";
@@ -20,6 +21,7 @@ import type { ApprovalPorts } from "./approvals.js";
 export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>): ApprovalPorts {
   return {
     list: async (kind) => listPendingApprovals(db, await candidateId(), kind),
+    names: async (requestIds) => readQueueNames(db, await candidateId(), requestIds),
     // The server's candidate comes last, so nothing in the input can ever replace it.
     decide: async (input) => decideApprovals(db, { ...input, candidateId: await candidateId() }),
     undo: async (decisionId) => undoDecision(db, { candidateId: await candidateId(), decisionId }),

@@ -632,6 +632,8 @@ export {
   type SubscribeResult,
   subscribePush,
 } from "./push-write.js";
+// Who each waiting Queue request is for (NS-296 slice 2b): job title and company, read-only.
+export { readQueueNames } from "./queue-names-read.js";
 // The queueing rule's reads (NS-280 slice 1).
 export { countQueuedToday, MAX_QUEUE_READ, readQueueCandidates } from "./queue-read.js";
 // Paul's own "Queue it" on Jobs (NS-293).

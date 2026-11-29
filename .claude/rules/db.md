@@ -239,7 +239,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   give a new event type a template in `feed.ts`, or (like the fresh-job alerts, NS-163) a
   `reason` built only from numbers and fixed words.
   Names (NS-189) are read at display time only: `readFeedNames` maps `job:<id>` and
-  `application:<id>` aggregates to the candidate's own job title and company. Never copy them
+  `application:<id>` aggregates to the candidate's own job title and company. `readQueueNames`
+  (`queue-names-read.ts`, NS-296 slice 2b) does the same for waiting Queue requests, reaching each
+  one's application through its own stored row (package, answer draft, reply draft and mail link,
+  prep plan and interview), read-only and candidate-scoped. Never copy them
   into an event, a `reason` or a span (its span carries a count only).
   The run inspector (NS-154) is `readRun` (`run-read.ts`), read-only: one candidate's events
   with the same `traceId`, lines from `feedLine`, and `payload.call` copied field by field
