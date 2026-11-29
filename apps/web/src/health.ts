@@ -74,8 +74,9 @@ const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 // Worst first, as the API sends them; the server's reason and retry time go to details only.
 export function statusView(health: HealthView, timeText: (iso: string) => string): StatusView {
-  // A switch for a feature Northstar doesn't have stays off the page (NS-312), even when paused.
-  const parts = health.subsystems.filter((s) => isBuilt(s.subsystem));
+  // A switch for a feature Northstar doesn't have stays off the page (NS-312) unless it is still
+  // paused from before, so the nav's health dot never turns amber with nothing here to explain it.
+  const parts = health.subsystems.filter((s) => isBuilt(s.subsystem) || s.health !== "healthy");
   const problems = parts
     .filter((s) => s.health !== "healthy")
     .map((s) => ({

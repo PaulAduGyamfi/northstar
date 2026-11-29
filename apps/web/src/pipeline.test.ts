@@ -72,7 +72,7 @@ describe("nextStep", () => {
     ).toEqual([
       "Northstar found this job. It hasn't started an application for it yet.",
       "Northstar is preparing the application. It shows up in To approve when it's ready.",
-      "The application is ready. Nothing is sent until you OK it in To approve.",
+      "The application is ready for your OK in To approve.",
       "Northstar is sending the application now.",
       "Northstar needs you to finish this one yourself. Today shows what to do.",
     ]);

@@ -149,14 +149,14 @@ describe("switchList", () => {
 });
 
 describe("switchList for features Northstar doesn't have (NS-312)", () => {
-  it("never offers a switch whose feature isn't built, even one switched before", () => {
+  it("never offers a switch whose feature isn't built while it is on", () => {
     const list = switchList(
       health(
-        ["outreach_send", "inbox_auto_label", "gmail_labels"].map((subsystem) => ({
+        ["outreach_send", "inbox_auto_label"].map((subsystem) => ({
           subsystem,
           kind: "switch" as const,
-          health: "down" as const,
-          reason: "Switched off by you: x",
+          health: "healthy" as const,
+          reason: "Switched on",
           retryAt: null,
         })),
       ),
@@ -164,6 +164,25 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
     expect(list).toEqual([
       { subsystem: "auto_apply", on: true },
       { subsystem: "push", on: true },
+    ]);
+  });
+
+  it("offers one still paused from before, so it can be resumed once", () => {
+    const list = switchList(
+      health([
+        {
+          subsystem: "outreach_send",
+          kind: "switch",
+          health: "down",
+          reason: "Switched off by you: x",
+          retryAt: null,
+        },
+      ]),
+    );
+    expect(list).toEqual([
+      { subsystem: "auto_apply", on: true },
+      { subsystem: "push", on: true },
+      { subsystem: "outreach_send", on: false },
     ]);
   });
 });

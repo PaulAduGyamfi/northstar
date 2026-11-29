@@ -114,14 +114,12 @@ describe("statusView", () => {
     ]);
   });
 
-  it("leaves out a switch for a feature Northstar doesn't have, even a paused one (NS-312)", () => {
+  it("leaves out a switch for a feature Northstar doesn't have while it is on (NS-312)", () => {
     const view = statusView(
       {
-        overall: "degraded",
+        overall: "healthy",
         subsystems: [
-          part("outreach_send", "switch", "down", "Switched off by you: x."),
           part("inbox_auto_label", "switch", "healthy"),
-          part("gmail_labels", "switch", "down", "Switched off by you: y."),
           part("push", "switch", "healthy"),
         ],
       },
@@ -132,6 +130,19 @@ describe("statusView", () => {
       problems: [],
       working: ["Notifications"],
     });
+  });
+
+  it("still shows such a switch while it is paused, so the health dot has an explanation", () => {
+    const view = statusView(
+      {
+        overall: "degraded",
+        subsystems: [part("outreach_send", "switch", "down", "Switched off by you: x.")],
+      },
+      () => "",
+    );
+    expect(view.problems.map((p) => [p.label, p.meaning])).toEqual([
+      ["Paused", "Sending messages to people is paused. You can resume it below."],
+    ]);
   });
 
   it("says nothing has run yet when there are no parts", () => {

@@ -81,7 +81,8 @@ const FIXED = ["auto_apply", "push"];
 
 // Switches for features Northstar doesn't have (NS-312): nothing sends messages to people or
 // labels email yet (ADR-0027 was rejected, so the label writer has no caller). Pausing one would
-// change nothing, so the Status page never shows them, even if one was switched before.
+// change nothing, so the Status page leaves them out, except one still paused from before: that
+// one shows until it is resumed, so the page always explains the health dot.
 export const NOT_BUILT = new Set(["outreach_send", "inbox_auto_label", "gmail_labels"]);
 export const isBuilt = (subsystem: string): boolean => !NOT_BUILT.has(subsystem);
 
@@ -104,7 +105,8 @@ export function switchList(health: HealthView): SwitchItem[] {
     ...FIXED,
     ...[...sources].sort(),
     ...[...switched.keys()]
-      .filter((n) => !FIXED.includes(n) && !sources.has(n) && isBuilt(n))
+      .filter((n) => !FIXED.includes(n) && !sources.has(n))
+      .filter((n) => isBuilt(n) || switched.get(n)?.health === "down")
       .sort(),
   ];
   return names.map((subsystem) => ({

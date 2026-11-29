@@ -59,7 +59,7 @@ export function nextStep(status: ApplicationStatus, canPrepareAgain: boolean | u
     case "Awaiting you":
       return canPrepareAgain === true
         ? "You turned this application down. Choose Prepare it again if you'd like a new one."
-        : "The application is ready. Nothing is sent until you OK it in To approve.";
+        : "The application is ready for your OK in To approve.";
     case "Submitting":
       return "Northstar is sending the application now.";
     case "Needs your hands":
