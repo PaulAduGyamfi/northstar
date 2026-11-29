@@ -29,7 +29,10 @@ Exists now:
 - `docs/`: vision, `requirements/`, `architecture/`, `adr/` (`NNNN-title.md`), `design/`
   (research brief, tokens, mockups), `cost-model.md`, `roadmap.md`, `open-questions.md`, and since
   NS-295 `runbooks/beta.md` (Paul's routine: first-time setup, every day `pnpm start`, turning
-  the worker's settings on one at a time with `auto_apply` switched off first, and Stuck work).
+  the worker's settings on one at a time with `auto_apply` switched off first, and Stuck work;
+  since NS-307 also "Steps you run yourself": checking the inbox and the calendar, adding growth
+  skills and planning the week, and turning on notifications). A web page that points to it names
+  one of its headings through `inGuide` (`apps/web/src/setup-guide.ts`), checked by a test.
 - `specs/TEMPLATE/`: spec, plan and tasks templates. `specs/<ticket>/spec.md` per ticket.
 - `.claude/`: the agent harness (settings, hooks, subagents, skills, path rules).
 - `.github/`: `workflows/checks.yml` (commit checks, hook tests, lint/typecheck/test/build and

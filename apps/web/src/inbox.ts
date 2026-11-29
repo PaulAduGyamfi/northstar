@@ -2,6 +2,7 @@ import { z } from "zod";
 import { waitedFor } from "./approvals";
 import { safeHref } from "./handoffs";
 import { APPLICATION_STATUSES, STATUS_WORDS } from "./pipeline";
+import { inGuide } from "./setup-guide";
 
 // The unified job inbox (NS-165, INB-006): the API's answer and the plain words the page shows.
 // Gmail ids, counts, steps and flags only: no subject, sender or body exists to show.
@@ -84,8 +85,7 @@ const REASON_WORDS = {
 // What an empty inbox says (NS-301): what will appear here, in a newcomer's words.
 // Mail comes in only when Paul checks his inbox from Northstar (`funnel inbox`, #400: Gmail consent
 // each run, no schedule), so the empty state says that, without the command.
-export const INBOX_EMPTY =
-  "Emails about your applications show up here, grouped by job: replies from companies, interview invites and messages from recruiters. Northstar looks for them each time you check your inbox with it (the setup guide shows how). Nothing has come in yet.";
+export const INBOX_EMPTY = `Emails about your applications show up here, grouped by job: replies from companies, interview invites and messages from recruiters. Northstar looks for them each time you check your inbox with it (${inGuide("inbox")} shows how). Nothing has come in yet.`;
 // The page's intro once there is mail: where to read an email, since its text never comes here.
 export const INBOX_INTRO =
   "Emails about your job search, grouped by the job they're about. Open one in Gmail to read it.";

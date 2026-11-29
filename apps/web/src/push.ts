@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "./client-fetch";
+import { inGuide } from "./setup-guide";
 
 // "Turn on notifications" on Today (NS-193 slice 2, ADR-0032): registers the service worker
 // (public/sw.js), asks the browser's permission, subscribes with the API's VAPID public key and
@@ -37,9 +38,8 @@ export const supported = (b: PushBrowser): boolean =>
   b.serviceWorker !== null && b.requestPermission !== null;
 
 // What Today says about notifications, from GET /push/key.
-// Notifications need keys only Paul can add; the setup guide (docs/runbooks/beta.md) says how.
-export const PUSH_NOT_SET_UP =
-  "Notifications aren't set up on this computer yet. The setup guide shows how to turn them on.";
+// Notifications need keys only Paul can add; the guide's "Turn on notifications" says how.
+export const PUSH_NOT_SET_UP = `Notifications aren't set up on this computer yet. ${inGuide("notifications")} shows how.`;
 
 export function pushStatusLine(key: PushKey | null): string {
   if (key === null) return "Couldn't check notifications.";

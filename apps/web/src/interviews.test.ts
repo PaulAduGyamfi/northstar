@@ -92,9 +92,9 @@ describe("InterviewsBody", () => {
 });
 
 describe("the Interviews page for a first-time user (NS-302)", () => {
-  it("says what will show up and that Northstar doesn't look on its own, never a command or a guide step", () => {
-    expect([NO_INTERVIEWS, /funnel|pnpm|run |setup guide/.test(NO_INTERVIEWS)]).toEqual([
-      "Interviews on your calendar with companies you've applied to show up here, for you to confirm. Northstar doesn't check your calendar on its own yet, so none show until it's checked on the computer that runs Northstar.",
+  it("says what will show up and points to the guide's calendar step, never a command", () => {
+    expect([NO_INTERVIEWS, /funnel|pnpm|run /.test(NO_INTERVIEWS)]).toEqual([
+      'Interviews on your calendar with companies you\'ve applied to show up here, for you to confirm. Northstar looks for them each time you check your calendar with it ("Check your calendar for interviews" in the setup guide shows how). None found yet.',
       false,
     ]);
   });

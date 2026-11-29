@@ -1,6 +1,6 @@
 # Running Northstar (beta)
 
-This page is the whole routine: setting Northstar up once, starting it each day, turning its
+This is the setup guide the app points to. It is the whole routine: setting Northstar up once, starting it each day, turning its
 parts on, and dealing with anything that gets stuck. Every command runs in the Ubuntu terminal,
 from the `northstar` folder unless it says otherwise.
 
@@ -78,10 +78,11 @@ Then:
 5. Open the link it prints (`http://northstar.localhost:3100`) and sign in with your key. On Today,
    choose "Add a passkey" so you can sign in without the key next time.
 
-6. **Switch off sending before anything else.** On the Health page (`/health`), under Kill
-   switches, turn **auto_apply** off. Every switch starts on, and auto_apply is the one that lets an
-   approved application actually be sent. Keep it off until you've watched a few applications go
-   through your Queue.
+6. **Switch off sending before anything else.** Open **More** → **Status** (`/health`). Under
+   **Pause or resume**, choose **Pause** next to **Sending applications**, write why (for example
+   "not ready yet") and choose **Pause** again. Everything starts on,
+   and that one lets an approved application actually be sent. Keep it paused until you've watched
+   a few applications go through your Queue.
 
 7. Tell Northstar about you. Add your resume in the app first: open Settings, then Your resume
    (`http://northstar.localhost:3100/settings/resume`), pick the file (PDF, Word or text, up to
@@ -125,24 +126,105 @@ Each one is a line in `.env.app` (remove the `#` at the start and set it to `on`
 
 1. `WORKER_BOARD_POLL=on`: Northstar checks the job boards you watch for new jobs on its own,
    scores them and tells you about fresh ones.
-2. `WORKER_JOB_PIPELINE=on`: for good matches, Northstar tailors your resume, fills in the
+2. `WORKER_JOB_PIPELINE=on` (preparing applications): for good matches, Northstar tailors your
+   resume, fills in the
    application and puts it in your **Queue**. Nothing is sent at this step.
 3. `WORKER_ANSWER_DRAFTS=on`: when an application asks a question you haven't answered before,
    Northstar drafts an answer from your own stories and puts it in your Queue for you to approve.
 4. `WORKER_APPLY_BROWSER=on`: approved applications (by you, or by a rule you set to approve some
-   for you) can now be sent, but only while **auto_apply** on the Health page is on. It also needs
-   `WORKER_CHROMIUM_PATH`, the place Chromium is installed; ask for help with this step. Turn
-   auto_apply on last, when you're ready. Applications you approved while it was off waited for a
-   while; any that gave up show in Stuck work.
+   for you) can now be sent, but only while **Sending applications** on the Status page isn't
+   paused. It also needs `WORKER_CHROMIUM_PATH`, the place Chromium is installed; ask for help with
+   this step. Resume **Sending applications** last, when you're ready. Applications you approved
+   while it was paused waited for a while; any that gave up show under **Needs your attention**.
 
-**To stop sending at once**, turn **auto_apply** off on the Health page: nothing is sent from the
-next step on, with no restart. The Health page also has a switch for each kind of job board you
-watch. To stop anything else, set its line in `.env.app` back to `off` and restart; work already
-under way finishes, but nothing is sent while auto_apply is off.
+**To stop sending at once**, pause **Sending applications** on the Status page: nothing is sent
+from the next step on, with no restart. The Status page can also pause new jobs from each kind of
+job board you watch. To stop anything else (for example preparing applications, or checking job
+boards), set its line in `.env.app` back to `off` and restart; work already under way finishes,
+but nothing is sent while Sending applications is paused.
+
+## Steps you run yourself
+
+These aren't automatic yet: run each one when you want it, in a second Ubuntu terminal
+(`cd ~/projects/northstar`), while `pnpm start` keeps running in the first. The inbox and calendar
+steps sign in to your Google account each time (a browser window opens and asks), so they need
+Northstar's Google sign-in set up once: `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`
+in `.env.app`. Ask for help with that the first time, but never paste the secret itself into a
+chat or a message: it goes only in `.env.app`.
+
+### Check your inbox
+
+Finds new emails about your applications since the last check, sorts them (a reply, an interview
+invite, a recruiter) and puts them in the **Inbox** tab. It only reads your email; nothing is
+sent or changed in Gmail. To sort them, it sends the text of job-related emails to Claude, and
+nowhere else.
+
+```bash
+pnpm --filter @northstar/funnel funnel inbox
+```
+
+It prints how many emails it found and sorted. Then open the **Inbox** tab. The first check reads
+the last 7 days.
+
+### Check your calendar for interviews
+
+Looks at the next 30 days of your Google Calendar for interviews with companies you've applied to,
+and lists them under **More** → **Interviews** for you to confirm. It only reads your calendar.
+
+It knows a company only by its email address, so first tell it each company's email domain (the
+part after the `@`, such as `example.com`). List your companies and their ids, then add a domain:
+
+```bash
+pnpm --filter @northstar/sources jobs domains
+pnpm --filter @northstar/sources jobs domains add <company id> <domain>
+```
+
+Then check the calendar:
+
+```bash
+pnpm --filter @northstar/funnel funnel interviews
+```
+
+### Add the skills you're building
+
+The **Grow** tab tracks time on the skills you're building. Make a folder called `data` inside the
+`northstar` folder if there isn't one (`mkdir -p data`; it's never shared), and write your skills
+in a file there, one per line: a short name in lowercase letters, numbers and dashes (no spaces),
+the name you'll see, the kind (`skill`, `course`, `cert` or `project`), `active`, and how much it
+matters from 1 to 5. For example, `data/growth.txt`:
+
+```text
+cloud-cert | Cloud certification | cert | active | 4
+side-app | Budget app | project | active | 3
+```
+
+Then add them, and plan the week. Plan each Monday, so Grow has a plan to count against and last
+week has a review:
+
+```bash
+pnpm --filter @northstar/profile profile growth tracks set data/growth.txt
+pnpm --filter @northstar/profile profile growth plan
+```
+
+To change your skills later, edit the file and run the first command again.
+
+### Turn on notifications
+
+Notifications tell your browser on this computer when something needs you. They need a pair of
+keys you make once:
+
+1. In `.env.example`, under "Web push", find the line that starts with `#   node -e`. Copy it
+   without the `#` and the spaces after it, and run it. It prints two lines.
+2. In `.env.app`, find the three `PUSH_VAPID_` lines. Remove the `#` at the start of each. Replace
+   the first two with the two lines the command printed, and set `PUSH_VAPID_SUBJECT` to `mailto:`
+   followed by your email address. Set all three together: with only some of them, Northstar stops
+   and names the one that's missing.
+3. Restart Northstar, then choose **Turn on notifications** on Today.
 
 ## When something gets stuck
 
-The Health page shows a **Stuck work** list: things Northstar tried several times and gave up on.
+The Status page (**More** → **Status**) shows a **Needs your attention** list: things Northstar
+tried several times and gave up on.
 Each says what it was and why it stopped. For each one, choose **Retry**, **Skip** or
 **Hand off**; the page says what happens next after you choose. Skip means it won't be tried
 again.

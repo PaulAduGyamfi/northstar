@@ -275,7 +275,7 @@ describe("kindWords (NS-301)", () => {
   });
   it("says what an empty inbox will show", () => {
     expect(INBOX_EMPTY).toBe(
-      "Emails about your applications show up here, grouped by job: replies from companies, interview invites and messages from recruiters. Northstar looks for them each time you check your inbox with it (the setup guide shows how). Nothing has come in yet.",
+      'Emails about your applications show up here, grouped by job: replies from companies, interview invites and messages from recruiters. Northstar looks for them each time you check your inbox with it ("Check your inbox" in the setup guide shows how). Nothing has come in yet.',
     );
   });
 });

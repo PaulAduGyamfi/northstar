@@ -55,6 +55,9 @@ are CSS variables in `apps/web/app/globals.css`.
   "A part of Northstar" / "a job site" for unknown codes) are an exact copy of
   `packages/domain/src/part-names.ts`, which the API's feed lines use; `part-names-parity.test.ts`
   fails when they differ, so change both.
+- A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
+  `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
+  fails on a pointer written by hand or a section the guide has no heading for.
 - Light and night themes both work. WCAG 2.2 AA contrast. Never put lime text on a light background.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).
