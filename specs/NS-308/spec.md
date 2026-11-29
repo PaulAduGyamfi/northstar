@@ -27,11 +27,12 @@ Only words change. Codes, payloads, events and the API's answers are unchanged.
      - `ats:<site>` is "<site> application pages".
      - `agent:<route>` is the route's words.
      - `board:<site>:<id>` is "A job board on <site>".
-     - An unknown code is "a part of Northstar". It is never the code itself.
+     - An unknown code is "A part of Northstar". It is never the code itself.
    - `siteName(code)` gives a site's name. An unknown site is "a job site".
 2. **`feedLine`** uses `partName` for a switch's subsystem and a breaker's dependency, and
-   `siteName` for a board's site. Two examples: "You switched off New jobs from Lever" and "AI help
-   (Claude) is working again". A line that starts with the name capitalises it.
+   `siteName` for a board's site. Inside a sentence a name's first word is lowercased unless it
+   is a proper name (`inSentence`). Two examples: "You switched off new jobs from Lever" and "AI
+   help (Claude) is working again". A line that starts with the name capitalises it.
 3. **`systemHealth`** doesn't change. Its reasons name no part. Each row's `subsystem` code is
    worded on the page by the web app's `partName`.
 4. **The web app's copy** (`apps/web/src/plain-words.ts`). `apps/web` doesn't depend on
@@ -39,7 +40,7 @@ Only words change. Codes, payloads, events and the API's answers are unchanged.
    Next.js. So the web keeps its own copy of the three tables and the two functions, and a parity
    test (`apps/web/src/part-names-parity.test.ts`) imports the domain file and checks that the
    tables match and that both functions give the same answer for every known code. The web's own
-   fallbacks then match the domain's: "a part of Northstar" and "a job site".
+   fallbacks then match the domain's: "A part of Northstar" and "a job site".
 5. **Coverage test** (`packages/domain`).
    - Every fixed name in `SUBSYSTEM_PATTERN` and every site in `ATS_KINDS` / `WATCH_KINDS` has an
      entry. Both lists are read from `packages/db/src/*` as text, because domain can't import db.

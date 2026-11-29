@@ -27,7 +27,7 @@ describe("partName covers every known part (NS-308)", () => {
 
   it("names every job site a watch or a job can have", () => {
     const schema = read("packages", "db", "src", "schema.ts");
-    const sites = [...arrayIn(schema, "ATS_KINDS"), "hn_hiring", "feed"];
+    const sites = [...arrayIn(schema, "ATS_KINDS"), ...arrayIn(schema, "WATCH_KINDS")];
     expect([sites.length >= 8, sites.filter((code) => !(code in SITES))]).toEqual([true, []]);
   });
 
