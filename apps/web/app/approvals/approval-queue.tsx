@@ -13,6 +13,7 @@ import {
   DecideBody,
   EDITED_MARK,
   editableAnswers,
+  editedRequestId,
   editProblem,
   editResultWords,
   initialSelection,
@@ -133,7 +134,7 @@ export function ApprovalQueue({
         if (!res.ok || !body.success) {
           setError(
             res.status === 400 && decision === "reject"
-              ? "Add a reason, then reject again."
+              ? "Add a reason, then choose it again."
               : "That didn't go through. Nothing more was decided.",
           );
           break;
@@ -163,7 +164,13 @@ export function ApprovalQueue({
         setRejecting(false);
         setDeclining(false);
         setDecidedLast(true);
-        router.refresh();
+        // Deciding the request a notification opened ends that visit: drop `?request=`, so the page
+        // doesn't then say the notification's request isn't waiting any more (NS-296).
+        if (focusId !== null && decided.some((d) => d.requestId === focusId)) {
+          router.replace("/approvals");
+        } else {
+          router.refresh();
+        }
       }
       setNow(Date.now());
       setBusy(false);
@@ -274,7 +281,13 @@ export function ApprovalQueue({
           </p>
           <h2 id="decision-title">{KIND_WORDS[current.kind]}</h2>
           <p>{APPROVE_MEANS[current.kind]}</p>
-          <RequestDetails item={current} />
+          <RequestDetails
+            item={current}
+            onEdited={(newId, words) => {
+              open_(newId);
+              setMessage(words);
+            }}
+          />
           {declining ? (
             <form
               onSubmit={(e) => {
@@ -367,7 +380,7 @@ export function ApprovalQueue({
                 Why not {chosen.length === 1 ? "this one" : "these"}?
               </label>
               <input id="reject-reason" name="reason" className="field" maxLength={500} required />
-              <button type="submit" className="primary" disabled={busy || chosen.length === 0}>
+              <button type="submit" className="secondary" disabled={busy || chosen.length === 0}>
                 Turn down {chosen.length}
               </button>{" "}
               <button type="button" className="secondary" onClick={() => setRejecting(false)}>
@@ -409,13 +422,38 @@ export function ApprovalQueue({
 }
 
 // What can be read about one request before deciding, by kind; nothing for a kind with no view.
-function RequestDetails({ item }: { item: QueueItem }) {
+type PreviewProps = {
+  requestId: string;
+  isEdited: boolean;
+  // Paul saved an edit: the new request's id and the words saying so.
+  onEdited: (newId: string, words: string) => void;
+};
+
+function RequestDetails({
+  item,
+  onEdited,
+}: {
+  item: QueueItem;
+  onEdited: (newId: string, words: string) => void;
+}) {
   if (item.kind === "email_reply") {
-    return <ReplyPreview key={item.requestId} requestId={item.requestId} isEdited={item.edited} />;
+    return (
+      <ReplyPreview
+        key={item.requestId}
+        requestId={item.requestId}
+        isEdited={item.edited}
+        onEdited={onEdited}
+      />
+    );
   }
   if (item.kind === "application_package") {
     return (
-      <PackagePreview key={item.requestId} requestId={item.requestId} isEdited={item.edited} />
+      <PackagePreview
+        key={item.requestId}
+        requestId={item.requestId}
+        isEdited={item.edited}
+        onEdited={onEdited}
+      />
     );
   }
   if (hasPlanPreview(item.kind))
@@ -428,7 +466,7 @@ function RequestDetails({ item }: { item: QueueItem }) {
 // "Show the reply" for one email reply (NS-237): fetched only when Paul asks, shown as plain text.
 // Since NS-203 slice 2 it also has "Edit": Paul changes the body, and saving files the edit with
 // the Gate (POST /approvals/edit-reply), which withdraws this request and files the edited one.
-function ReplyPreview({ requestId, isEdited }: { requestId: string; isEdited: boolean }) {
+function ReplyPreview({ requestId, isEdited, onEdited }: PreviewProps) {
   const router = useRouter();
   const [reply, setReply] = useState<ReplyBody | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -472,9 +510,18 @@ function ReplyPreview({ requestId, isEdited }: { requestId: string; isEdited: bo
         answer !== null && typeof answer === "object" && "error" in answer
           ? answer.error
           : undefined;
-      setError(editResultWords(res.status, code));
-      // Saved, or already gone (a second click): this request is no longer the waiting one, so
-      // the queue reloads to show the edited request in its place.
+      const words = editResultWords(res.status, code);
+      // Saved: the card follows the edited request (NS-296), with the saved line in the queue's
+      // own message, since this view goes with the old request.
+      const newId = res.ok ? editedRequestId(answer) : null;
+      if (newId !== null) {
+        onEdited(newId, words);
+        router.refresh();
+        return;
+      }
+      setError(words);
+      // Already gone (a second click): this request is no longer the waiting one, so the queue
+      // reloads.
       if (res.ok || code === "not_pending") {
         setDraft(null);
         setReply(null);
@@ -554,7 +601,7 @@ function ReplyPreview({ requestId, isEdited }: { requestId: string; isEdited: bo
 // shown as plain text. "Edit" lets him change text answers; saving files the edit with the Gate
 // (POST /approvals/edit-package), which withdraws this request and files the edited package, every
 // answer then counting as new. Choice answers and the contact, resume and posting stay as filed.
-function PackagePreview({ requestId, isEdited }: { requestId: string; isEdited: boolean }) {
+function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
   const router = useRouter();
   const [answers, setAnswers] = useState<PackageAnswer[] | null>(null);
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string> | null>(null);
@@ -601,8 +648,16 @@ function PackagePreview({ requestId, isEdited }: { requestId: string; isEdited: 
         answer !== null && typeof answer === "object" && "error" in answer
           ? answer.error
           : undefined;
-      setError(packageEditResultWords(res.status, code));
-      // Saved, or already gone (a second click): the queue reloads to show the edited request.
+      const words = packageEditResultWords(res.status, code);
+      // Saved: the card follows the edited request (NS-296), as for a reply.
+      const newId = res.ok ? editedRequestId(answer) : null;
+      if (newId !== null) {
+        onEdited(newId, words);
+        router.refresh();
+        return;
+      }
+      setError(words);
+      // Already gone (a second click): the queue reloads.
       if (res.ok || code === "not_pending") {
         setDrafts(null);
         setAnswers(null);

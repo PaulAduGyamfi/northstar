@@ -7,6 +7,7 @@ import {
   changedAnswers,
   currentRequest,
   editableAnswers,
+  editedRequestId,
   editProblem,
   editResultWords,
   focusLine,
@@ -134,7 +135,7 @@ describe("summarizeOutcomes", () => {
       summarizeOutcomes([
         { requestId: "a", outcome: "rejected", decisionId: "d1", effectiveAt: "x" },
       ]),
-    ).toBe("Rejected 1.");
+    ).toBe("Turned down 1.");
   });
 });
 
@@ -398,11 +399,11 @@ describe("one decision at a time (NS-296 slice 2)", () => {
       APPROVE_MEANS.prep_plan,
       APPROVE_MEANS.outreach,
     ]).toEqual([
-      "If you approve, Northstar can send this application for you.",
+      "If you approve, Northstar can send this application for you, or ask you to finish it yourself.",
       "If you approve, Northstar saves this answer and reuses it on later forms.",
-      "If you approve, this reply goes to your Gmail drafts. You send it yourself.",
-      "If you approve, Northstar adds these prep times to your Northstar calendar.",
-      "Nothing happens until you approve it.",
+      "If you approve, this reply is kept ready for your Gmail drafts. Nothing is sent, and you send it yourself.",
+      "If you approve, these prep times are kept ready for your Northstar calendar. Nothing is added yet.",
+      "Approving this doesn't send or change anything yet.",
     ]);
   });
 
@@ -437,5 +438,18 @@ describe("the card never swaps under Paul's click (NS-296 slice 2)", () => {
       kind: "next",
       line: "The request you were looking at changed or was closed. If you edited it, the edited one is in the list.",
     });
+  });
+});
+
+describe("following an edited request (NS-296 slice 2)", () => {
+  it("reads the edited request's id from the edit's answer", () => {
+    expect(editedRequestId({ requestId: "new-id" })).toBe("new-id");
+  });
+
+  it("reads nothing from an answer that isn't one", () => {
+    expect([editedRequestId(null), editedRequestId({ error: "not_pending" })]).toEqual([
+      null,
+      null,
+    ]);
   });
 });

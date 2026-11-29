@@ -123,7 +123,7 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   const noAnswer = outcomes.filter((o) => o.outcome === "missing_answer").length;
   const parts: string[] = [];
   if (approved > 0) parts.push(`Approved ${approved}.`);
-  if (rejected > 0) parts.push(`Rejected ${rejected}.`);
+  if (rejected > 0) parts.push(`Turned down ${rejected}.`);
   if (already > 0) parts.push(`${already} ${already === 1 ? "was" : "were"} already decided.`);
   if (gone > 0) parts.push(`${gone} ${gone === 1 ? "is" : "are"} no longer waiting for you.`);
   if (empty > 0) {
@@ -336,18 +336,22 @@ export function currentRequest(
   return waiting(chosenId) ?? waiting(focusId) ?? items[0] ?? null;
 }
 
-// What approving does, said on the card before Paul decides. Only what Northstar actually does next:
-// a reply goes to Gmail drafts and is never sent for him.
-const NOTHING_UNTIL = "Nothing happens until you approve it.";
+// What approving does, said on the card before Paul decides. Only what Northstar actually does next,
+// by itself: a reply or prep plan waits for a step Paul runs, and nothing is ever sent for him.
+const NOT_YET = "Approving this doesn't send or change anything yet.";
 export const APPROVE_MEANS: Record<ApprovalKind, string> = {
-  application_package: "If you approve, Northstar can send this application for you.",
+  application_package:
+    "If you approve, Northstar can send this application for you, or ask you to finish it yourself.",
   answer: "If you approve, Northstar saves this answer and reuses it on later forms.",
-  email_reply: "If you approve, this reply goes to your Gmail drafts. You send it yourself.",
-  prep_plan: "If you approve, Northstar adds these prep times to your Northstar calendar.",
-  outreach: NOTHING_UNTIL,
-  profile_fix: NOTHING_UNTIL,
-  growth_plan: NOTHING_UNTIL,
-  vault_reveal: NOTHING_UNTIL,
+  // These two wait for a step Paul runs (`funnel drafts`, `funnel prep`): nothing happens by itself.
+  email_reply:
+    "If you approve, this reply is kept ready for your Gmail drafts. Nothing is sent, and you send it yourself.",
+  prep_plan:
+    "If you approve, these prep times are kept ready for your Northstar calendar. Nothing is added yet.",
+  outreach: NOT_YET,
+  profile_fix: NOT_YET,
+  growth_plan: NOT_YET,
+  vault_reveal: NOT_YET,
 };
 
 // The line above the rest of the list, or null when the card is the only one.
@@ -374,4 +378,11 @@ export function cardState(currentId: string, seenId: string | null, decided: boo
       ? null
       : "The request you were looking at changed or was closed. If you edited it, the edited one is in the list.",
   };
+}
+
+// The edited request's id from an edit's answer (`{ requestId }`), or null when it isn't one.
+const EditedBody = z.object({ requestId: z.string().min(1).max(64) });
+export function editedRequestId(answer: unknown): string | null {
+  const parsed = EditedBody.safeParse(answer);
+  return parsed.success ? parsed.data.requestId : null;
 }
