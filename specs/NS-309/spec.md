@@ -17,6 +17,8 @@ Only words change. Codes, payloads, events and the API's shapes are unchanged.
    site through `siteName` (as `board()` does): "a SmartRecruiters form", "an Ashby posting". An
    unknown site reads "a form" / "a posting"; a Hacker News or feed job reads "a Hacker News
    hiring post" / "a job feed". A missing site still reads "a link".
+   The push words and the service worker (`push-payload.ts`, `sw.js`) drop the same
+   "Smartrecruiters" misspelling, which the push parity test caught.
 2. **Breaker lines agree with every part name.** `isPluralPart(code)` (`part-names.ts`) says
    whether a part's name is plural (`push`, `vault`, `gmail_drafts`, `gmail_labels`, every
    `source:` and `ats:` code).

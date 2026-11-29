@@ -76,7 +76,8 @@ function board(p: Payload): string {
 }
 
 // "a SmartRecruiters form", by the site's own name (NS-309), or null when the site is missing or
-// unknown. The two watch kinds that aren't job sites read as what they are.
+// unknown. The two watch kinds that aren't job sites read as what they are (only `job.ingested`
+// can carry them: a handoff's site is always an apply ATS).
 function siteThing(p: Payload, noun: string): string | null {
   const ats = name(p, "ats");
   if (!ats) return null;

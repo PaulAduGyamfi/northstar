@@ -106,7 +106,11 @@ describe("readFeed", () => {
     const feed = await readFeed(db, candidateId, { limit: 10 });
     expect(feed.map((f) => [f.type, f.actor, f.line])).toEqual([
       ["kill_switch.set", "user", "You switched off sending applications"],
-      ["breaker.opened", "system", "AI help (Claude) stopped working after 5 failed tries (RateLimited). Northstar will try again soon"],
+      [
+        "breaker.opened",
+        "system",
+        "AI help (Claude) stopped working after 5 failed tries (RateLimited). Northstar will try again soon",
+      ],
     ]);
   });
 
