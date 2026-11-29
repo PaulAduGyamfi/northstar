@@ -99,6 +99,12 @@ describe("filters and the nav on a phone", () => {
     ]).toEqual([true, true, true]);
   });
 
+  // NS-296: the setup checklist's "Turn on notifications" step links to `/#notifications`.
+  it("Today keeps the notifications control under the id the setup step links to", () => {
+    const today = TSX.find(({ f }) => f === join(APP, "page.tsx"));
+    expect(today?.text).toContain('id="notifications"');
+  });
+
   it("the pipeline's filters use the wrapping layout", () => {
     const page = TSX.find(({ f }) => f.endsWith(join("pipeline", "page.tsx")));
     expect(page?.text).toContain('className="filters"');

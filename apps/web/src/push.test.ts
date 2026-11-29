@@ -155,12 +155,25 @@ describe("pushControl (NS-296)", () => {
     });
   });
 
-  it("offers one button that turns them on when this browser has them off or can't tell", () => {
-    const off = {
+  it("offers one button that turns them on when this browser has them off", () => {
+    expect(pushControl(key, false)).toEqual({
       line: "Notifications are off in this browser.",
       button: { label: "Turn on notifications", action: "enable" },
-    };
-    expect([pushControl(key, false), pushControl(key, null)]).toEqual([off, off]);
+    });
+  });
+
+  it("reads as off when this browser holds a subscription Northstar no longer has", () => {
+    expect(pushControl({ publicKey: PUBLIC_KEY, subscriptions: 0 }, true)).toEqual({
+      line: "Notifications are off in this browser.",
+      button: { label: "Turn on notifications", action: "enable" },
+    });
+  });
+
+  it("says it couldn't check this browser, never off, and still offers to turn them on", () => {
+    expect(pushControl(key, null)).toEqual({
+      line: "Couldn't check this browser's notifications.",
+      button: { label: "Turn on notifications", action: "enable" },
+    });
   });
 
   it("offers no button when notifications aren't set up on this computer, and says where to read how", () => {

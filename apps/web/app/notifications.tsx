@@ -26,7 +26,8 @@ function browser(): PushBrowser {
 export function Notifications() {
   const [canPush, setCanPush] = useState(false);
   const [key, setKey] = useState<PushKey | null | undefined>(undefined);
-  const [here, setHere] = useState<boolean | null>(null);
+  // undefined until the browser answers; null when it couldn't tell.
+  const [here, setHere] = useState<boolean | null | undefined>(undefined);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -57,7 +58,7 @@ export function Notifications() {
 
   if (!canPush) return null;
   // Nothing to say until the first check answers: a wrong "off" would flash for a moment.
-  const control = key === undefined ? null : pushControl(key, here);
+  const control = key === undefined || here === undefined ? null : pushControl(key, here);
   return (
     <div>
       {control && <p className="muted">{control.line}</p>}

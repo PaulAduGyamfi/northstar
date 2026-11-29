@@ -54,12 +54,16 @@ const TURN_ON = { label: "Turn on notifications", action: "enable" as const };
 export function pushControl(key: PushKey | null, here: boolean | null): PushControl {
   if (key === null) return { line: "Couldn't check notifications.", button: TURN_ON };
   if (key.publicKey === null) return { line: PUSH_NOT_SET_UP, button: null };
-  if (here === true) {
+  // This browser holds a subscription Northstar no longer has (a push service said it was gone):
+  // it's off, as the setup checklist says, and turning it on stores it again.
+  if (here === true && key.subscriptions !== 0) {
     return {
       line: "Notifications are on in this browser.",
       button: { label: "Turn off notifications in this browser", action: "disable" },
     };
   }
+  if (here === null)
+    return { line: "Couldn't check this browser's notifications.", button: TURN_ON };
   return { line: "Notifications are off in this browser.", button: TURN_ON };
 }
 
