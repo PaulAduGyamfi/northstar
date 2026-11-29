@@ -8,7 +8,12 @@ import { describe, expect, it } from "vitest";
 // reads only the page's own file (a child component's button isn't counted), and a page may
 // render one action from two branches that exclude each other (Pipeline's PrimaryLink).
 const APP = join(import.meta.dirname, "..", "app");
-const PAGES = ["pipeline/page.tsx", "pipeline/[id]/page.tsx", "pipeline/metrics/page.tsx"];
+const PAGES = [
+  "pipeline/page.tsx",
+  "pipeline/[id]/page.tsx",
+  "pipeline/metrics/page.tsx",
+  "inbox/page.tsx",
+];
 
 describe("one main action per page", () => {
   it.each(PAGES)("%s has at most one main action", (page) => {

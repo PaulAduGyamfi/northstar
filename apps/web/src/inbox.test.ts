@@ -3,8 +3,10 @@ import {
   applicationTitle,
   GRADE_REASON_WORDS,
   gradeWords,
+  INBOX_EMPTY,
   type InboxApplicationView,
   InboxBody,
+  kindWords,
   originBadge,
   queuedRows,
   statusWord,
@@ -51,8 +53,8 @@ describe("threadRows", () => {
         href: "https://mail.google.com/mail/u/0/#all/aa01",
         messages: "2 messages",
         received: "last one 2 h ago",
-        linked: "Linked by its tagged address",
-        unverified: "sender not verified",
+        linked: "Linked by the address Northstar gave this application",
+        unverified: "Northstar couldn't confirm who sent it",
         kind: "Not sorted yet",
       },
       {
@@ -61,9 +63,9 @@ describe("threadRows", () => {
         href: null,
         messages: "1 message",
         received: "last one just now",
-        linked: "Linked by the company's domain",
+        linked: "Linked by the company's own email address",
         unverified: "",
-        kind: "interview request",
+        kind: "They want to interview you",
       },
     ]);
   });
@@ -96,7 +98,7 @@ describe("queuedRows", () => {
         href: null,
         messages: "3 messages",
         received: "last one 1 day ago",
-        why: "This thread could belong to more than one application",
+        why: "This email could be about more than one of your applications",
       },
     ]);
   });
@@ -118,14 +120,14 @@ describe("originBadge", () => {
       badge("recruiter_inbound", null),
       badge(null, null),
     ]).toEqual([
-      "Started by Northstar · auto-approved",
+      "Started by Northstar · sent by a rule you set",
       "Started by Northstar · you approved",
       "Started by Northstar · you finished it",
       "Started by Northstar · you applied by hand",
       "Started by Northstar",
       "Outside Northstar",
       "From a recruiter",
-      "Origin unknown",
+      "Not sure who started it",
     ]);
   });
 });
@@ -234,5 +236,46 @@ describe("gradeWords", () => {
       ["Recruiter grade A: the title matches", null],
       "Recruiter grade A: the title matches",
     ]);
+  });
+});
+
+describe("kindWords (NS-301)", () => {
+  it("says each kind of email in a newcomer's words, and never shows a code", () => {
+    expect([
+      kindWords("confirmation"),
+      kindWords("rejection"),
+      kindWords("offer"),
+      kindWords("something_new"),
+      kindWords("constructor"),
+      kindWords(null),
+    ]).toEqual([
+      "They got your application",
+      "They closed the application",
+      "An offer",
+      "Other news about it",
+      "Other news about it",
+      "Not sorted yet",
+    ]);
+  });
+  it("has its own words for every mail kind, never a code", () => {
+    // MailKind in packages/domain (mail-status.ts); a kind added there must get words here.
+    const kinds = [
+      "confirmation",
+      "rejection",
+      "assessment",
+      "interview_request",
+      "scheduling",
+      "recruiter_inbound",
+      "follow_up_needed",
+      "offer",
+      "info_other",
+    ];
+    const words = kinds.map(kindWords);
+    expect([new Set(words).size, words.some((w) => /_/.test(w))]).toEqual([9, false]);
+  });
+  it("says what an empty inbox will show", () => {
+    expect(INBOX_EMPTY).toBe(
+      "Emails about your applications show up here, grouped by job: replies from companies, interview invites and messages from recruiters. Northstar looks for them each time you check your inbox with it (the setup guide shows how). Nothing has come in yet.",
+    );
   });
 });
