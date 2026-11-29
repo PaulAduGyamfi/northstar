@@ -4,12 +4,15 @@ import type { HealthView } from "./system";
 
 // The Status page's top card (NS-302). Synthetic parts only.
 
+type Kind = HealthView["subsystems"][number]["kind"];
+type Health = HealthView["subsystems"][number]["health"];
 const part = (
   subsystem: string,
-  kind: HealthView["subsystems"][number]["kind"],
-  health: HealthView["subsystems"][number]["health"],
+  kind: Kind,
+  health: Health,
+  reason = "Server reason",
   retryAt: string | null = null,
-) => ({ subsystem, kind, health, reason: "Server reason", retryAt });
+) => ({ subsystem, kind, health, reason, retryAt });
 
 describe("statusView", () => {
   it("lists what needs a look first, in the user's words, and folds the working parts", () => {
@@ -17,55 +20,121 @@ describe("statusView", () => {
       {
         overall: "degraded",
         subsystems: [
-          part("auto_apply", "switch", "down"),
-          part("ats:greenhouse", "dependency", "degraded", "2026-11-28T15:05:00Z"),
+          part("auto_apply", "switch", "down", "Switched off by you: testing."),
+          part("ats:greenhouse", "dependency", "degraded", "Recovering", "2026-11-28T15:05:00Z"),
           part("worker:pipeline", "worker", "healthy"),
         ],
       },
       () => "3:05 PM",
     );
     expect(view).toEqual({
-      summary: "2 things need a look. Everything else keeps working.",
+      summary: "One thing needs a look. One thing is paused. Everything else keeps working.",
       problems: [
         {
-          key: "auto_apply",
+          key: "switch:auto_apply",
           health: "down",
           label: "Paused",
-          meaning: "Sending applications is paused. Resume it below when you're ready.",
-          detail: "Server reason.",
+          meaning: "Sending applications is paused. You can resume it below.",
+          detail: "Switched off by you: testing.",
+          link: null,
         },
         {
-          key: "ats:greenhouse",
+          key: "dependency:ats:greenhouse",
           health: "degraded",
           label: "Having trouble",
           meaning:
-            "Trouble reaching Greenhouse application pages. Northstar keeps trying on its own.",
-          detail: "Server reason. Next try at 3:05 PM.",
+            "Greenhouse application pages: having trouble right now. Northstar keeps trying on its own.",
+          detail: "Recovering. Next try at 3:05 PM.",
+          link: null,
         },
       ],
       working: ["Background work"],
     });
   });
-  it("says everything works, or that nothing has run yet", () => {
-    const working = statusView(
-      { overall: "healthy", subsystems: [part("push", "switch", "healthy")] },
+
+  it("tells a job board Northstar stopped checking from one it still retries, and never shows the reason", () => {
+    const [stopped, retrying] = statusView(
+      {
+        overall: "degraded",
+        subsystems: [
+          part(
+            "board:greenhouse:4",
+            "board",
+            "degraded",
+            "Quarantined after 5 failed reads; run x",
+          ),
+          part("board:lever:7", "board", "degraded", "Backing off after 2 failed reads"),
+        ],
+      },
       String,
-    );
-    const empty = statusView({ overall: "healthy", subsystems: [] }, String);
-    expect([working.summary, working.problems, empty.summary, empty.working]).toEqual([
-      "Everything is working.",
-      [],
-      STATUS_EMPTY,
-      [],
+    ).problems;
+    expect([stopped, retrying]).toEqual([
+      {
+        key: "board:board:greenhouse:4",
+        health: "degraded",
+        label: "Stopped",
+        meaning:
+          "Northstar stopped checking a job board on Greenhouse after several tries that didn't work. Choose Try again for it on Companies to watch.",
+        detail: null,
+        link: { href: "/settings/companies", text: "Go to Companies to watch" },
+      },
+      {
+        key: "board:board:lever:7",
+        health: "degraded",
+        label: "Having trouble",
+        meaning:
+          "A job board on Lever: the last checks didn't work. Northstar keeps trying, less often for now.",
+        detail: null,
+        link: null,
+      },
     ]);
   });
-  it("never shows a part's code, even one it doesn't know", () => {
-    expect(meaningOf({ subsystem: "board:greenhouse:42", kind: "board", health: "down" })).toBe(
-      "No answer from a job board on Greenhouse. Northstar keeps trying on its own.",
+
+  it("names each working part once, counting boards on one site", () => {
+    const view = statusView(
+      {
+        overall: "healthy",
+        subsystems: [
+          part("board:greenhouse:1", "board", "healthy"),
+          part("board:greenhouse:2", "board", "healthy"),
+          part("push", "switch", "healthy"),
+          part("push", "dependency", "healthy"),
+        ],
+      },
+      String,
     );
-    const meaning = meaningOf({ subsystem: "worker:new_pool", kind: "worker", health: "down" });
+    expect([view.summary, view.working]).toEqual([
+      "Everything is working.",
+      ["2 job boards on Greenhouse", "Notifications"],
+    ]);
+  });
+
+  it("says nothing has run yet when there are no parts", () => {
+    const empty = statusView({ overall: "healthy", subsystems: [] }, String);
+    expect([empty.summary, empty.problems, empty.working]).toEqual([STATUS_EMPTY, [], []]);
+  });
+});
+
+describe("meaningOf", () => {
+  it("leads with the part's name for an outside service, whatever its name looks like", () => {
+    const down = (subsystem: string) =>
+      meaningOf({ subsystem, kind: "dependency", health: "down", reason: "" });
+    expect(["source:greenhouse", "push", "openai"].map(down)).toEqual([
+      "New jobs from Greenhouse: no answer right now. Northstar keeps trying on its own.",
+      "Notifications: no answer right now. Northstar keeps trying on its own.",
+      "Spotting duplicate jobs: no answer right now. Northstar keeps trying on its own.",
+    ]);
+  });
+
+  it("never shows a part's code, even one it doesn't know", () => {
+    const meaning = meaningOf({
+      subsystem: "worker:new_pool",
+      kind: "worker",
+      health: "down",
+      reason: "",
+    });
     expect([meaning, /[:_]|worker/i.test(meaning)]).toEqual([
-      "A part of Northstar isn't running, so it waits until Northstar is started again.",
+      "A part of Northstar isn't running. It starts with Northstar.",
       false,
     ]);
   });

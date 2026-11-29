@@ -260,6 +260,9 @@ const REASONS: Record<string, string> = {
   answer_refused: "Northstar's approval check refused the answer",
   file_failed: "the drafted answer couldn't be stored",
   answer_draft_failed: "drafting answers failed or ran out of time",
+  // A submission that kept waiting behind a pause switch or the AI spending limit (apps/worker
+  // decide.ts HeldBack), before the gave_up_ family below.
+  gave_up_held_back: "it stayed paused too long (a pause below, or the AI spending limit)",
 };
 
 // Own keys only: a code such as "constructor" must not find Object's built-ins.

@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { CANT_REACH } from "../../src/cant-reach";
@@ -53,11 +54,14 @@ export default async function HealthPage() {
               <li key={p.key} data-health={p.health}>
                 <span className="status-label">{p.label}</span>
                 <span>{p.meaning}</span>
+                {p.link ? <Link href={p.link.href}>{p.link.text}</Link> : null}
                 {/* The server's own reason: kept one click away (#493). */}
-                <details className="muted">
-                  <summary>Show details</summary>
-                  {p.detail}
-                </details>
+                {p.detail === null ? null : (
+                  <details className="muted">
+                    <summary>Show details</summary>
+                    {p.detail}
+                  </details>
+                )}
               </li>
             ))}
           </ul>
