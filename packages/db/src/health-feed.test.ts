@@ -130,7 +130,7 @@ describe("readFeed", () => {
       [
         "Quarantined a Greenhouse board after 5 failed reads",
         "Couldn't read a Greenhouse board",
-        "You started watching a Greenhouse board (tier 1)",
+        "You started watching a Greenhouse board (checked every 10 minutes)",
       ],
     ]);
   });

@@ -127,6 +127,9 @@ export function htmlText(html: string): string[] {
   return found.map((t) => t.replace(/\s+/g, " ").trim()).filter((t) => /[A-Za-z]/.test(t));
 }
 
+// API files whose text the popup shows word for word (NS-305).
+const SERVER_FILES = ["capture.ts"];
+
 function shownWords(): string[] {
   const src = readdirSync(join(ROOT, "src"))
     .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.endsWith(".d.ts"))
@@ -138,7 +141,13 @@ function shownWords(): string[] {
     .flatMap((f) =>
       htmlText(readFileSync(join(ROOT, "static", f), "utf8")).map((t) => `static/${f}: ${t}`),
     );
-  return [...src, ...pages];
+  // The server's sentences the popup shows as they are (NS-305: CAPTURE_REASONS).
+  const server = SERVER_FILES.flatMap((f) =>
+    visibleText(readFileSync(join(ROOT, "..", "api", "src", f), "utf8")).map(
+      (t) => `api/src/${f}: ${t}`,
+    ),
+  );
+  return [...src, ...pages, ...server];
 }
 
 describe("plain words in the extension (NS-304)", () => {

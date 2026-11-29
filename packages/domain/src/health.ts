@@ -89,7 +89,7 @@ function fromWorker(w: NonNullable<HealthInput["workers"]>[number]): SubsystemHe
   const base = { subsystem: `worker:${w.queue}`, kind: "worker" as const, retryAt: null };
   // Turned off by Paul's setting (WORKER_APPLY_BROWSER): not a fault, so not a red mark.
   if (!w.enabled)
-    return { ...base, health: "healthy", reason: "Turned off in the worker's settings" };
+    return { ...base, health: "healthy", reason: "Turned off in Northstar's settings" };
   if (w.secondsSinceSeen > WORKER_STALE_SECONDS) {
     return { ...base, health: "down", reason: `Not running: last seen ${ago(w.secondsSinceSeen)}` };
   }

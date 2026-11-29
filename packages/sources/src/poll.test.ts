@@ -1,5 +1,5 @@
 import type { DedupeCandidate, NextState, PollResult, SaveResult, Watch } from "@northstar/db";
-import type { CallDecision, CallOutcome } from "@northstar/domain";
+import { type CallDecision, type CallOutcome, feedLine } from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
 import {
   BasicTracerProvider,
@@ -7,7 +7,7 @@ import {
   SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { nextState, type PollDeps, pollDue } from "./poll.js";
+import { nextState, type PollDeps, pollDue, TIER_MINUTES } from "./poll.js";
 import { fakeWeb, type Page } from "./test/fake-web.js";
 
 // Synthetic boards and postings only (invented companies and ids).
@@ -569,5 +569,19 @@ describe("source.poll span", () => {
     await pollDue(w.deps, T0);
     const span = exporter.getFinishedSpans().find((s) => s.name === "source.poll");
     expect(span?.attributes["source.breaker_report_failed"]).toBe(true);
+  });
+});
+
+describe("the feed's words for a tier (NS-305)", () => {
+  it("say how often the poller really reads each tier's boards", () => {
+    const line = (tier: number) =>
+      feedLine({ type: "source.watched", actor: "user", reason: "", payload: { tier } });
+    const words = (minutes: number) =>
+      minutes === 60 ? "checked every hour" : `checked every ${minutes} minutes`;
+    expect(([1, 2, 3] as const).map(line)).toEqual(
+      ([1, 2, 3] as const).map(
+        (tier) => `You started watching a board (${words(TIER_MINUTES[tier])})`,
+      ),
+    );
   });
 });
