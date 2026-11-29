@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { REACH_FAILED } from "./plain-words";
 
 // "Answers for application forms" on Settings (NS-298 slice 4): each factual question in everyday
 // words, how its answer is typed, and every answer from the API in plain words. The API checks
@@ -167,10 +168,10 @@ export function answerSaveWords(
 export type Draft = { value: string; qualifier: string };
 export type AnswerToSave = { field: AnswerField; value: string; qualifier: string };
 
-// Which answers one Save sends (NS-314): a single question's answer when it is filled in and
+// Which answers one Save sends (NS-314; not the Queue's `changedAnswers`): a single question's answer when it is filled in and
 // differs from the saved one; a keyed question's row when both its boxes are filled. A keyed row
 // with one box filled is sent nowhere and named in `incomplete`, so the page can point it out.
-export function changedAnswers(
+export function answersToSave(
   questions: FieldInfo[],
   drafts: Partial<Record<AnswerField, Draft>>,
   stored: StoredAnswer[],
@@ -221,8 +222,7 @@ export function saveSummary(t: SaveTally): string {
         ? "Fill in both boxes for the question marked above."
         : "Fill in both boxes for the questions marked above.",
     );
-  if (t.unreachable)
-    lines.push("Couldn't reach Northstar, so the rest weren't saved. Try again in a moment.");
+  if (t.unreachable) lines.push(`${REACH_FAILED} Nothing more was saved.`);
   if (lines.length > 0) return lines.join(" ");
   return t.unchanged > 0
     ? "Nothing changed: those answers were already saved."
@@ -232,3 +232,48 @@ export function saveSummary(t: SaveTally): string {
 // The note by a keyed question whose row has only one box filled (NS-314).
 export const incompleteWords = (keyedBy: string) =>
   `Not saved: fill in both the ${keyedBy.toLowerCase()} and the answer.`;
+
+// One answer's request (NS-314): the API's status and body, or a throw when Northstar didn't
+// answer. Passed in, so the save loop is plain code a test can drive.
+export type PostAnswer = (
+  answer: AnswerToSave,
+) => Promise<{ status: number; body: { saved?: unknown; error?: unknown } }>;
+
+// Sends each changed answer in turn through the API's own checks (NS-314). A refusal gets its fix
+// by its question and the rest still go; no answer at all stops here, the one that timed out says
+// it may have gone through, and everything typed stays. `cleared` lists the answers accepted.
+export async function saveAnswers(
+  toSave: AnswerToSave[],
+  post: PostAnswer,
+  options: {
+    keyedByOf: (field: AnswerField) => string | undefined;
+    isTimeout: (error: unknown) => boolean;
+    timedOutWords: string;
+  },
+): Promise<{
+  tally: Omit<SaveTally, "incomplete">;
+  notes: Partial<Record<AnswerField, string>>;
+  cleared: AnswerField[];
+}> {
+  const tally = { saved: 0, unchanged: 0, refused: 0, unreachable: false };
+  const notes: Partial<Record<AnswerField, string>> = {};
+  const cleared: AnswerField[] = [];
+  for (const answer of toSave) {
+    try {
+      const { status, body } = await post(answer);
+      if (status === 200) {
+        if (body.saved === true) tally.saved += 1;
+        else tally.unchanged += 1;
+        cleared.push(answer.field);
+      } else {
+        tally.refused += 1;
+        notes[answer.field] = answerSaveWords(status, body, options.keyedByOf(answer.field));
+      }
+    } catch (error) {
+      tally.unreachable = true;
+      if (options.isTimeout(error)) notes[answer.field] = options.timedOutWords;
+      break;
+    }
+  }
+  return { tally, notes, cleared };
+}

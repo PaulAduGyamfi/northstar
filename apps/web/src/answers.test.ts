@@ -3,12 +3,13 @@ import {
   AnswersBody,
   answerSaveWords,
   answersFor,
-  changedAnswers,
+  answersToSave,
   FIELDS,
   incompleteWords,
   MAIN_QUESTIONS,
   OTHER_QUESTIONS,
   type StoredAnswer,
+  saveAnswers,
   saveSummary,
   valueWords,
 } from "./answers";
@@ -102,7 +103,7 @@ describe("answerSaveWords (NS-298)", () => {
   });
 });
 
-describe("changedAnswers (NS-314)", () => {
+describe("answersToSave (NS-314)", () => {
   const ALL = [...MAIN_QUESTIONS, ...OTHER_QUESTIONS];
   const STORED: StoredAnswer[] = [
     { field: "needs_sponsorship", qualifier: "", value: "no" },
@@ -113,7 +114,7 @@ describe("changedAnswers (NS-314)", () => {
 
   it("sends nothing when every answer is as saved or left blank", () => {
     expect(
-      changedAnswers(
+      answersToSave(
         ALL,
         { needs_sponsorship: d("no"), current_location: d(" Springfield "), notice_period: d("") },
         STORED,
@@ -123,7 +124,7 @@ describe("changedAnswers (NS-314)", () => {
 
   it("sends a single answer that is new or differs from the saved one, trimmed", () => {
     expect(
-      changedAnswers(ALL, { needs_sponsorship: d("yes"), notice_period: d(" 2 weeks ") }, STORED)
+      answersToSave(ALL, { needs_sponsorship: d("yes"), notice_period: d(" 2 weeks ") }, STORED)
         .toSave,
     ).toEqual([
       { field: "needs_sponsorship", value: "yes", qualifier: "" },
@@ -133,7 +134,7 @@ describe("changedAnswers (NS-314)", () => {
 
   it("sends a keyed row only with both boxes filled, and names a half-filled one", () => {
     expect(
-      changedAnswers(
+      answersToSave(
         ALL,
         {
           work_authorization: d("no", "Canada"),
@@ -178,11 +179,83 @@ describe("saveSummary (NS-314)", () => {
     ]).toEqual([
       "Nothing to save: no answer changed.",
       "Nothing changed: those answers were already saved.",
-      "Saved 1 answer. Couldn't reach Northstar, so the rest weren't saved. Try again in a moment.",
+      "Saved 1 answer. Couldn't reach Northstar. Try again in a minute. Nothing more was saved.",
     ]);
   });
 
   it("names the box a half-filled row is missing", () => {
     expect(incompleteWords("Country")).toBe("Not saved: fill in both the country and the answer.");
+  });
+});
+
+describe("saveAnswers (NS-314)", () => {
+  const A = (field: "notice_period" | "linkedin_url" | "current_location", value: string) => ({
+    field,
+    value,
+    qualifier: "",
+  });
+  const opts = {
+    keyedByOf: () => undefined,
+    isTimeout: (e: unknown) => e instanceof Error && e.name === "TimeoutError",
+    timedOutWords: "May have gone through.",
+  };
+
+  it("goes on past a refusal, keeping its fix by its question", async () => {
+    const sent: string[] = [];
+    const result = await saveAnswers(
+      [A("notice_period", "2 weeks"), A("linkedin_url", "http://x"), A("current_location", "Here")],
+      async (a) => {
+        sent.push(a.field);
+        return a.field === "linkedin_url"
+          ? { status: 400, body: { error: "invalid:not_https_url" } }
+          : { status: 200, body: { saved: a.field === "notice_period" } };
+      },
+      opts,
+    );
+    expect([sent, result]).toEqual([
+      ["notice_period", "linkedin_url", "current_location"],
+      {
+        tally: { saved: 1, unchanged: 1, refused: 1, unreachable: false },
+        notes: { linkedin_url: "Not saved. Paste a link that starts with https://." },
+        cleared: ["notice_period", "current_location"],
+      },
+    ]);
+  });
+
+  it("stops when Northstar doesn't answer, sending nothing after it", async () => {
+    const sent: string[] = [];
+    const result = await saveAnswers(
+      [
+        A("notice_period", "2 weeks"),
+        A("linkedin_url", "https://x"),
+        A("current_location", "Here"),
+      ],
+      async (a) => {
+        sent.push(a.field);
+        if (a.field === "linkedin_url") throw new TypeError("failed to fetch");
+        return { status: 200, body: { saved: true } };
+      },
+      opts,
+    );
+    expect([sent, result]).toEqual([
+      ["notice_period", "linkedin_url"],
+      {
+        tally: { saved: 1, unchanged: 0, refused: 0, unreachable: true },
+        notes: {},
+        cleared: ["notice_period"],
+      },
+    ]);
+  });
+
+  it("says a timed-out answer may have gone through", async () => {
+    const timeout = Object.assign(new Error("slow"), { name: "TimeoutError" });
+    const result = await saveAnswers(
+      [A("notice_period", "2 weeks")],
+      async () => {
+        throw timeout;
+      },
+      opts,
+    );
+    expect(result.notes).toEqual({ notice_period: "May have gone through." });
   });
 });

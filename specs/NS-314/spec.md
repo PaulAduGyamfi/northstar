@@ -1,6 +1,6 @@
 # NS-314: Settings → Answers as one form with one Save
 
-Status: in progress
+Status: done
 Issue: #550 (Parent: #493)
 Requirements: ANS-001 (factual answers), UX-020 (plain words), docs/requirements/12-ui-ux.md (no clutter)
 Rules that apply: `.claude/rules/web.md`, AGENTS.md
@@ -34,9 +34,9 @@ This is apps/web only. The API's `POST /settings/answers` and its checks are unc
 5. The Save button is disabled while saving.
 
 ## Acceptance criteria
-- [ ] Tests for `changedAnswers` (unchanged, changed, blank, a half-filled keyed row, a full
+- [x] Tests for `changedAnswers` (unchanged, changed, blank, a half-filled keyed row, a full
       keyed row) and `saveSummary` (all saved, some refused, none changed).
-- [ ] One Save button on the page (a render test), and the plain-words and phone scans pass.
+- [x] One Save button on the page (a render test), and the plain-words and phone scans pass.
 
 ## Out of scope
 The API, other Settings pages, Today and the Queue (#498).

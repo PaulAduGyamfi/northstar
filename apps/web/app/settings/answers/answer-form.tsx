@@ -4,15 +4,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   type AnswerField,
-  answerSaveWords,
   answersFor,
+  answersToSave,
   CHOICES,
-  changedAnswers,
   type Draft,
   type FieldInfo,
   incompleteWords,
-  type SaveTally,
   type StoredAnswer,
+  saveAnswers,
   saveSummary,
   valueWords,
 } from "../../../src/answers";
@@ -57,44 +56,28 @@ export function AnswersForm({
   async function save() {
     setBusy(true);
     setSummary(null);
-    const { toSave, incomplete } = changedAnswers(questions, drafts, stored);
-    const next: Notes = {};
-    for (const field of incomplete) {
-      const keyedBy = questions.find((q) => q.field === field)?.keyedBy?.label ?? "box";
-      next[field] = incompleteWords(keyedBy);
-    }
-    const tally: SaveTally = {
-      saved: 0,
-      unchanged: 0,
-      refused: 0,
-      incomplete: incomplete.length,
-      unreachable: false,
-    };
-    const cleared: AnswerField[] = [];
-    for (const answer of toSave) {
-      try {
+    const { toSave, incomplete } = answersToSave(questions, drafts, stored);
+    const keyedByOf = (field: AnswerField) =>
+      questions.find((q) => q.field === field)?.keyedBy?.label;
+    const {
+      tally,
+      notes: refused,
+      cleared,
+    } = await saveAnswers(
+      toSave,
+      async (answer) => {
         const res = await apiFetch("/api/settings/answers", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(answer),
         });
         const body = (await res.json().catch(() => ({}))) as { saved?: unknown; error?: unknown };
-        if (res.ok) {
-          if (body.saved === true) tally.saved += 1;
-          else tally.unchanged += 1;
-          cleared.push(answer.field);
-        } else {
-          tally.refused += 1;
-          const keyedBy = questions.find((q) => q.field === answer.field)?.keyedBy?.label;
-          next[answer.field] = answerSaveWords(res.status, body, keyedBy);
-        }
-      } catch (error) {
-        // Northstar didn't answer: stop here, keep everything typed, and say so.
-        tally.unreachable = true;
-        if (isTimeout(error)) next[answer.field] = TIMED_OUT_MESSAGE;
-        break;
-      }
-    }
+        return { status: res.status, body };
+      },
+      { keyedByOf, isTimeout, timedOutWords: TIMED_OUT_MESSAGE },
+    );
+    const next: Notes = { ...refused };
+    for (const field of incomplete) next[field] = incompleteWords(keyedByOf(field) ?? "box");
     // A saved keyed row empties for the next one; a saved single answer keeps showing its value.
     setDrafts((d) => {
       const out = { ...d };
@@ -105,7 +88,7 @@ export function AnswersForm({
       return out;
     });
     setNotes(next);
-    setSummary(saveSummary(tally));
+    setSummary(saveSummary({ ...tally, incomplete: incomplete.length }));
     setBusy(false);
     if (tally.saved > 0) router.refresh();
   }
@@ -118,12 +101,16 @@ export function AnswersForm({
       draft={drafts[q.field] ?? { value: "", qualifier: "" }}
       setDraft={(part) => setDraft(q.field, part)}
       note={notes[q.field] ?? null}
+      busy={busy}
     />
   );
 
   return (
+    // The API checks each answer and words its fix (web.md); the browser's own checks would stop
+    // every answer at once over one box, in its own words.
     <form
       className="answers"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         void save();
@@ -149,17 +136,25 @@ function Question({
   draft,
   setDraft,
   note,
+  busy,
 }: {
   info: FieldInfo;
   stored: StoredAnswer[];
   draft: Draft;
   setDraft: (part: Partial<Draft>) => void;
   note: string | null;
+  busy: boolean;
 }) {
   const single = info.keyedBy ? undefined : stored[0];
   const id = (part: string) => `answer-${info.field}-${part}`;
   return (
-    <fieldset className="answer" aria-labelledby={id("question")}>
+    // Locked while saving, so a row typed meanwhile isn't cleared by the save that ends.
+    <fieldset
+      className="answer"
+      aria-labelledby={id("question")}
+      aria-describedby={note ? id("note") : undefined}
+      disabled={busy}
+    >
       <h3 id={id("question")}>{info.question}</h3>
       {info.keyedBy ? (
         stored.length === 0 ? (
@@ -201,7 +196,11 @@ function Question({
         setValue={(value) => setDraft({ value })}
         labelledBy={id("question")}
       />
-      {note ? <p className="answer-note">{note}</p> : null}
+      {note ? (
+        <p className="answer-note" id={id("note")}>
+          {note}
+        </p>
+      ) : null}
     </fieldset>
   );
 }
@@ -220,7 +219,8 @@ function ValueInput({
 }) {
   if (info.input === "yes_no" || info.input === "arrangement")
     return (
-      <div role="radiogroup" aria-labelledby={labelledBy}>
+      // The question's fieldset already names this group, so it isn't labelled twice.
+      <div role="radiogroup">
         {CHOICES[info.input].map((c) => (
           <label key={c.value}>
             <input
@@ -236,14 +236,7 @@ function ValueInput({
       </div>
     );
   const boxId = `answer-${info.field}-value`;
-  const type =
-    info.input === "date"
-      ? "date"
-      : info.input === "link"
-        ? "url"
-        : info.input === "years"
-          ? "number"
-          : "text";
+  const type = info.input === "date" ? "date" : info.input === "link" ? "url" : "text";
   return (
     <>
       {info.valueLabel ? <label htmlFor={boxId}>{info.valueLabel}</label> : null}
@@ -252,8 +245,8 @@ function ValueInput({
         aria-labelledby={info.valueLabel ? undefined : labelledBy}
         className="field"
         type={type}
-        min={info.input === "years" ? 0 : undefined}
-        max={info.input === "years" ? 60 : undefined}
+        // A number keypad for years, but a text box, so the API's own fix shows for a bad value.
+        inputMode={info.input === "years" ? "numeric" : undefined}
         placeholder={info.input === "link" ? "https://" : undefined}
         value={value}
         onChange={(e) => setValue(e.target.value)}
