@@ -127,6 +127,25 @@ function part(p: Payload, key: string): string {
   return inSentence(code === undefined ? UNKNOWN_PART : partName(code));
 }
 
+// Where an application's move ended up, in UX-020's words (NS-310): the board's "found",
+// "awaiting you", "closed", never a status code, and never "rejected" (UX-045).
+const MOVE_WORDS: Record<string, string> = {
+  discovered: "Found a job to apply to",
+  scored: "Checked how well the job fits you",
+  queued: "Queued: Northstar will prepare the application",
+  package_ready: "Prepared the application",
+  awaiting_approval: "The application is waiting for your OK",
+  submitting: "Sending the application",
+  needs_human: "The application needs your hands",
+  submitted: "Sent the application",
+  confirmed: "The company confirmed it got your application",
+  in_process: "You're interviewing for this job",
+  offer: "You got an offer",
+  rejected: "The application is closed",
+  ghosted: "The application is closed",
+  withdrawn: "The application is closed",
+};
+
 type Template = (p: Payload, e: FeedEvent) => string;
 
 const TEMPLATES: Record<string, Template> = {
@@ -296,8 +315,15 @@ const TEMPLATES: Record<string, Template> = {
     if (to === "queued" && p.reasonCode === "prepare_again") {
       return "You asked Northstar to prepare an application again";
     }
-    if (from && to) return `Application moved from ${words(from)} to ${words(to)}`;
-    return to ? `Application is now ${words(to)}` : "Application status changed";
+    // Sent back after a turn-down, with no reason code of Paul's (NS-310).
+    if (to === "queued" && from === "awaiting_approval") return "Sent back to be prepared again";
+    // Paul finished a handoff himself ("I submitted it", NS-121: `submittedVia: "handoff"`).
+    if (to === "submitted" && p.submittedVia === "handoff")
+      return "You sent the application yourself";
+    return (
+      (to !== undefined && Object.hasOwn(MOVE_WORDS, to) ? MOVE_WORDS[to] : undefined) ??
+      "The application's status changed"
+    );
   },
   "approval.requested": (p) => {
     const kind = name(p, "kind");

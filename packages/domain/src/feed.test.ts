@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { APPLICATION_STATUSES } from "./application-status.js";
 import { FEED_TYPES, type FeedEvent, feedLine } from "./feed.js";
 
 const ev = (type: string, payload: Record<string, unknown> = {}, over: Partial<FeedEvent> = {}) =>
@@ -290,13 +291,64 @@ describe("feedLine: sourcing and scoring", () => {
 });
 
 describe("feedLine: applications and approvals", () => {
-  it("describes a status move in words", () => {
-    expect(feedLine(ev("application.submitted", { from: "submitting", to: "submitted" }))).toBe(
-      "Application moved from submitting to submitted",
+  it("words every status move by where it ended up, in the board's words (NS-310)", () => {
+    const moved = (to: string) => feedLine(ev(`application.${to}`, { from: "queued", to }));
+    expect(APPLICATION_STATUSES.map(moved)).toEqual([
+      "Found a job to apply to",
+      "Checked how well the job fits you",
+      "Queued: Northstar will prepare the application",
+      "Prepared the application",
+      "The application is waiting for your OK",
+      "Sending the application",
+      "The application needs your hands",
+      "Sent the application",
+      "The company confirmed it got your application",
+      "You're interviewing for this job",
+      "You got an offer",
+      "The application is closed",
+      "The application is closed",
+      "The application is closed",
+    ]);
+  });
+
+  it("never shows a status code or the word rejected in a move (NS-310)", () => {
+    const lines = APPLICATION_STATUSES.map((to) =>
+      feedLine(ev(`application.${to}`, { from: "queued", to })),
     );
-    expect(feedLine(ev("application.needs_human", { to: "needs_human" }))).toBe(
-      "Application is now needs human",
+    const codes = APPLICATION_STATUSES.flatMap((s) => [s, s.replaceAll("_", " ")]).filter(
+      (code) => !["offer", "queued", "submitted", "confirmed"].includes(code),
     );
+    expect(lines.filter((l) => codes.some((c) => l.toLowerCase().includes(c)))).toEqual([]);
+    expect(lines.filter((l) => /reject/i.test(l))).toEqual([]);
+  });
+
+  it("says when an application was sent back, or sent by Paul himself (NS-310)", () => {
+    expect(feedLine(ev("application.queued", { from: "awaiting_approval", to: "queued" }))).toBe(
+      "Sent back to be prepared again",
+    );
+    expect(
+      feedLine(
+        ev(
+          "application.submitted",
+          { from: "needs_human", to: "submitted", submittedVia: "handoff" },
+          { actor: "user" },
+        ),
+      ),
+    ).toBe("You sent the application yourself");
+  });
+
+  it("falls back to plain words for a missing or unknown status (NS-310)", () => {
+    expect([
+      feedLine(ev("application.x", {})),
+      feedLine(ev("application.x", { to: "teleported" })),
+      feedLine(ev("application.x", { to: "constructor" })),
+      feedLine(ev("application.x", { to: "__proto__" })),
+    ]).toEqual([
+      "The application's status changed",
+      "The application's status changed",
+      "The application's status changed",
+      "The application's status changed",
+    ]);
   });
 
   it("says Paul chose a job to apply to when he queued it himself (NS-293)", () => {
@@ -304,7 +356,7 @@ describe("feedLine: applications and approvals", () => {
       feedLine(ev("application.created", { to: "queued", jobId: "j" }, { actor: "user" })),
     ).toBe("You chose a job to apply to: Northstar will prepare the application");
     expect(feedLine(ev("application.created", { to: "queued", jobId: "j" }))).toBe(
-      "Application is now queued",
+      "Queued: Northstar will prepare the application",
     );
   });
 
