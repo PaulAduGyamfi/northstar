@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { REACH_FAILED } from "./plain-words";
 
 // "Answers for application forms" on Settings (NS-298 slice 4): each factual question in everyday
 // words, how its answer is typed, and every answer from the API in plain words. The API checks
@@ -160,4 +161,119 @@ export function answerSaveWords(
   }
   if (status === 401) return "Not saved: sign in again.";
   return "Not saved. Try again in a moment.";
+}
+
+// What's typed for one question on the page (NS-314): the answer, and for a question asked per
+// country, skill or company, that box too.
+export type Draft = { value: string; qualifier: string };
+export type AnswerToSave = { field: AnswerField; value: string; qualifier: string };
+
+// Which answers one Save sends (NS-314; not the Queue's `changedAnswers`): a single question's answer when it is filled in and
+// differs from the saved one; a keyed question's row when both its boxes are filled. A keyed row
+// with one box filled is sent nowhere and named in `incomplete`, so the page can point it out.
+export function answersToSave(
+  questions: FieldInfo[],
+  drafts: Partial<Record<AnswerField, Draft>>,
+  stored: StoredAnswer[],
+): { toSave: AnswerToSave[]; incomplete: AnswerField[] } {
+  const toSave: AnswerToSave[] = [];
+  const incomplete: AnswerField[] = [];
+  for (const q of questions) {
+    const draft = drafts[q.field];
+    const value = draft?.value.trim() ?? "";
+    const qualifier = draft?.qualifier.trim() ?? "";
+    if (q.keyedBy) {
+      if (value !== "" && qualifier !== "") toSave.push({ field: q.field, value, qualifier });
+      else if (value !== "" || qualifier !== "") incomplete.push(q.field);
+      continue;
+    }
+    const saved = answersFor(stored, q.field)[0]?.value ?? "";
+    if (value !== "" && value !== saved) toSave.push({ field: q.field, value, qualifier: "" });
+  }
+  return { toSave, incomplete };
+}
+
+// How one Save went, counted (NS-314).
+export type SaveTally = {
+  saved: number;
+  // Accepted, but the same answer was already saved.
+  unchanged: number;
+  refused: number;
+  incomplete: number;
+  // Northstar didn't answer, so whatever came after wasn't sent.
+  unreachable: boolean;
+};
+
+const answers = (n: number) => (n === 1 ? "1 answer" : `${n} answers`);
+
+// The one line after Save (NS-314): what was saved, and where to look for what wasn't.
+export function saveSummary(t: SaveTally): string {
+  const lines: string[] = [];
+  if (t.saved > 0) lines.push(`Saved ${answers(t.saved)}.`);
+  if (t.refused > 0)
+    lines.push(
+      t.refused === 1
+        ? "1 answer wasn't saved: see the note by its question."
+        : `${t.refused} answers weren't saved: see the notes by their questions.`,
+    );
+  if (t.incomplete > 0)
+    lines.push(
+      t.incomplete === 1
+        ? "Fill in both boxes for the question marked above."
+        : "Fill in both boxes for the questions marked above.",
+    );
+  if (t.unreachable) lines.push(`${REACH_FAILED} Nothing more was saved.`);
+  if (lines.length > 0) return lines.join(" ");
+  return t.unchanged > 0
+    ? "Nothing changed: those answers were already saved."
+    : "Nothing to save: no answer changed.";
+}
+
+// The note by a keyed question whose row has only one box filled (NS-314).
+export const incompleteWords = (keyedBy: string) =>
+  `Not saved: fill in both the ${keyedBy.toLowerCase()} and the answer.`;
+
+// One answer's request (NS-314): the API's status and body, or a throw when Northstar didn't
+// answer. Passed in, so the save loop is plain code a test can drive.
+export type PostAnswer = (
+  answer: AnswerToSave,
+) => Promise<{ status: number; body: { saved?: unknown; error?: unknown } }>;
+
+// Sends each changed answer in turn through the API's own checks (NS-314). A refusal gets its fix
+// by its question and the rest still go; no answer at all stops here, the one that timed out says
+// it may have gone through, and everything typed stays. `cleared` lists the answers accepted.
+export async function saveAnswers(
+  toSave: AnswerToSave[],
+  post: PostAnswer,
+  options: {
+    keyedByOf: (field: AnswerField) => string | undefined;
+    isTimeout: (error: unknown) => boolean;
+    timedOutWords: string;
+  },
+): Promise<{
+  tally: Omit<SaveTally, "incomplete">;
+  notes: Partial<Record<AnswerField, string>>;
+  cleared: AnswerField[];
+}> {
+  const tally = { saved: 0, unchanged: 0, refused: 0, unreachable: false };
+  const notes: Partial<Record<AnswerField, string>> = {};
+  const cleared: AnswerField[] = [];
+  for (const answer of toSave) {
+    try {
+      const { status, body } = await post(answer);
+      if (status === 200) {
+        if (body.saved === true) tally.saved += 1;
+        else tally.unchanged += 1;
+        cleared.push(answer.field);
+      } else {
+        tally.refused += 1;
+        notes[answer.field] = answerSaveWords(status, body, options.keyedByOf(answer.field));
+      }
+    } catch (error) {
+      tally.unreachable = true;
+      if (options.isTimeout(error)) notes[answer.field] = options.timedOutWords;
+      break;
+    }
+  }
+  return { tally, notes, cleared };
 }

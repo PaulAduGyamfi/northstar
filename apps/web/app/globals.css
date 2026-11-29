@@ -549,10 +549,19 @@ a.primary {
   border: 0;
 }
 
-/* One question on "Answers for application forms" (NS-298 slice 4). */
+/* One question on "Answers for application forms" (NS-298 slice 4); since NS-314 a fieldset
+   inside the page's one form, so the browser's own fieldset frame is reset. */
 .answer {
-  padding-block: var(--space-4);
+  margin: 0;
+  padding: var(--space-4) 0;
+  border: 0;
   border-top: 1px solid var(--line);
+  min-width: 0;
+}
+/* Why one answer wasn't saved, by its question (NS-314). */
+.answer-note {
+  margin: var(--space-2) 0 0;
+  font-weight: 600;
 }
 .answer h3 {
   margin: 0 0 var(--space-2);
