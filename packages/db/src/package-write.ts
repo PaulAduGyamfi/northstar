@@ -7,7 +7,7 @@ import { application, domainEvent } from "./schema.js";
 // The visible item when an application package can't be finished by code (NS-227 slice 5,
 // APPLY-006): one domain event on the application, whose `reason` is its feed line. Its type is
 // `package.needs_human`, not `application.*`: feedLine reads every `application.*` type as a
-// status move ("Application status changed"), and no status moves here. Ids, reason
+// status move ("The application's status changed"), and no status moves here. Ids, reason
 // codes and counts only: never a field name, label, answer or contact detail.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

@@ -60,7 +60,7 @@ beforeEach(async () => {
             occurredAt: T,
             type: "application.submitted",
             actor: "agent:apply",
-            line: "Application moved from submitting to submitted",
+            line: "Sent the application",
           },
         ],
       };
@@ -195,7 +195,7 @@ describe("GET /applications/timeline", () => {
             occurredAt: "2026-11-25T12:00:00.000Z",
             type: "application.submitted",
             actor: "agent:apply",
-            line: "Application moved from submitting to submitted",
+            line: "Sent the application",
           },
         ],
         canPrepareAgain: false,

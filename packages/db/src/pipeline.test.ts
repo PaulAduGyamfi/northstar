@@ -103,7 +103,7 @@ describe("readApplicationTimeline", () => {
     const timeline = await readApplicationTimeline(db, candidateId, applicationId);
     expect(timeline?.application.jobTitle).toBe("Backend Engineer");
     expect(timeline?.items.map((i) => [i.type, i.line])).toEqual([
-      ["application.package_ready", "Application moved from queued to package ready"],
+      ["application.package_ready", "Prepared the application"],
       ["handoff.opened", "Needs your hands: a Greenhouse form stopped at a CAPTCHA"],
     ]);
   });
