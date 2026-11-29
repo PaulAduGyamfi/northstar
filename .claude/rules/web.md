@@ -54,7 +54,8 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-308 the names behind `partName` and `siteName` (`PARTS`, `SITES`, `ROUTES`, and
   "A part of Northstar" / "a job site" for unknown codes) are an exact copy of
   `packages/domain/src/part-names.ts`, which the API's feed lines use; `part-names-parity.test.ts`
-  fails when they differ, so change both.
+  fails when they differ, so change both. Likewise `NOT_BUILT` (`src/system.ts`, NS-313) is a copy
+  of `packages/domain`'s `NOT_BUILT_SWITCHES`, held equal by `unbuilt-switches-parity.test.ts`.
 - A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
   `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
   fails on a pointer written by hand or a section the guide has no heading for.

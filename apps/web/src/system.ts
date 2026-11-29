@@ -79,6 +79,8 @@ export async function readApi<T>(
 // it stops every web push (ADR-0032).
 const FIXED = ["auto_apply", "push"];
 
+// A copy of packages/domain's `NOT_BUILT_SWITCHES` (NS-313: this app doesn't depend on that
+// package; `unbuilt-switches-parity.test.ts` fails when they differ).
 // Switches for features Northstar doesn't have (NS-312): nothing sends messages to people or
 // labels email yet (ADR-0027 was rejected, so the label writer has no caller). Pausing one would
 // change nothing, so the Status page leaves them out, except one still paused from before: that

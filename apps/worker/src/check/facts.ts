@@ -1,3 +1,4 @@
+import { showsSwitch } from "@northstar/domain";
 import { loadWorkerConfig } from "../config.js";
 import type { CheckFacts, ProfileFacts, Reachable, SettingsFacts } from "./report.js";
 
@@ -19,8 +20,9 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 // The example file's placeholder: a value holding it was never filled in.
 const PLACEHOLDER = "change-me";
 
-// The switches always shown, as on the Health page (apps/web `switchList`).
-const FIXED_SWITCHES = ["auto_apply", "outreach_send", "inbox_auto_label", "push"];
+// The switches always shown, as on the Status page (apps/web `switchList`). A switch for a feature
+// Northstar doesn't have shows only while it is still paused (`showsSwitch`, NS-313).
+const FIXED_SWITCHES = ["auto_apply", "push"];
 
 export type CheckPorts = {
   // The apps' environment, as the worker loads it from `.env.app`.
@@ -122,8 +124,8 @@ export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
   };
 }
 
-// The Health page's list: the fixed switches, a source switch per watched kind of board, then any
-// other switch ever flipped. No stored row means on.
+// The Status page's list: the fixed switches, a source switch per watched kind of board, then any
+// other switch ever flipped that `showsSwitch` allows (NS-313). No stored row means on.
 export function switchList(
   switched: { subsystem: string; on: boolean }[],
   watchedSources: string[],
@@ -132,6 +134,7 @@ export function switchList(
   const sources = [...new Set(watchedSources.map((s) => `source:${s}`))].sort();
   const others = [...state.keys()]
     .filter((name) => !FIXED_SWITCHES.includes(name) && !sources.includes(name))
+    .filter((name) => showsSwitch(name, state.get(name) ?? true))
     .sort();
   return [...FIXED_SWITCHES, ...sources, ...others].map((subsystem) => ({
     subsystem,
