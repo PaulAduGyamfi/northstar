@@ -75,7 +75,8 @@ are CSS variables in `apps/web/app/globals.css`.
   with `next.config.ts`'s `proxyTimeout` to match).
 - Settings → Your resume (NS-299, `/settings/resume`, `src/resume.ts`) checks the file's type and
   size in the browser (`fileProblem`), sends it once to `POST /profile/resume` and words the
-  answer with `resumeResultWords`: counts only, never the resume's text or the file's name. The
+  answer with `resumeResultWords`: counts only, never the resume's text or the file's name; since
+  NS-306 an added resume whose Career DNA couldn't be rebuilt adds `CAREER_DNA_LATER`. The
   file is held in the page's memory only while it is sent.
 - Settings → Accounts (NS-198) never shows an account email: rows are built field by field
   (`accountRows`, `noticeRows` in `src/accounts.ts`), and a notice's text is fetched only when

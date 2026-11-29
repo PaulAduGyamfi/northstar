@@ -1,5 +1,6 @@
 import { HeldBack } from "@northstar/llm";
 import type { ImportResult } from "@northstar/profile";
+import type { Span } from "@opentelemetry/api";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
@@ -23,6 +24,10 @@ export type ResumeUploadPorts = {
   readText: (fileName: string, bytes: Uint8Array) => Promise<string>;
   // The import (importResume); throws HeldBack when the switch, breaker or cap holds the call.
   runImport: (fileName: string, text: string) => Promise<ImportResult>;
+  // Rebuilds the Career DNA report after a new import, as `profile import-resume` does (NS-306,
+  // DNA-008): true when it was rebuilt, found unchanged or had nothing to build from; false when
+  // it was refused. Optional so a caller without it still imports.
+  refreshCareerDna?: () => Promise<boolean>;
 };
 
 const Upload = z.object({
@@ -37,8 +42,13 @@ const Uploaded = z.discriminatedUnion("outcome", [
     // Roles in the resume, and its lines of experience (atoms).
     jobs: z.number().int().nonnegative(),
     lines: z.number().int().nonnegative(),
+    // Set when the Career DNA report couldn't be rebuilt now (NS-306); the import still stands.
+    careerDnaLater: z.literal(true).optional(),
   }),
-  z.object({ outcome: z.enum(["unchanged", "unreadable", "not_matched"]) }),
+  // The same resume again: nothing new is stored, but Career DNA is rebuilt, so adding it again
+  // brings back a report an earlier rebuild missed (NS-306).
+  z.object({ outcome: z.literal("unchanged"), careerDnaLater: z.literal(true).optional() }),
+  z.object({ outcome: z.enum(["unreadable", "not_matched"]) }),
 ]);
 type Uploaded = z.infer<typeof Uploaded>;
 
@@ -141,14 +151,22 @@ export function resumeUploadEndpoint(ports: ResumeUploadPorts): AnyEndpoint {
         return { ok: false, status: 503, error: held ? "paused" : "unavailable" };
       }
       switch (result.kind) {
-        case "imported":
-          return answer({
-            outcome: "added",
+        case "imported": {
+          const added = {
+            outcome: "added" as const,
             jobs: result.counts.roles,
             lines: result.counts.atoms,
-          });
-        case "unchanged":
-          return answer({ outcome: "unchanged" });
+          };
+          const later = !(await refreshed(ports, span));
+          return answer(later ? { ...added, careerDnaLater: true } : added);
+        }
+        case "unchanged": {
+          // A rebuild that finds nothing new stores nothing, so it is safe to run again.
+          const later = !(await refreshed(ports, span));
+          return answer(
+            later ? { outcome: "unchanged", careerDnaLater: true } : { outcome: "unchanged" },
+          );
+        }
         // The provenance check refused the extraction, or the model's answer wasn't usable.
         case "rejected":
         case "model":
@@ -156,4 +174,24 @@ export function resumeUploadEndpoint(ports: ResumeUploadPorts): AnyEndpoint {
       }
     },
   });
+}
+
+// Runs the Career DNA refresh after a new import. The import is already stored, so a refusal or a
+// thrown error never fails the upload (ADR-0007): it answers false and the page says the report
+// will update next time. Only the error's class goes on the span: its message could quote the
+// resume.
+async function refreshed(ports: ResumeUploadPorts, span: Span): Promise<boolean> {
+  if (ports.refreshCareerDna === undefined) return true;
+  let ok: boolean;
+  try {
+    ok = await ports.refreshCareerDna();
+  } catch (error) {
+    span.setAttribute(
+      "northstar.resume.career_dna_error",
+      error instanceof Error ? error.name : "Error",
+    );
+    ok = false;
+  }
+  span.setAttribute("northstar.resume.career_dna", ok ? "updated" : "later");
+  return ok;
 }

@@ -47,11 +47,16 @@ let modelCalls: number;
 let outcome: LlmOutcome<unknown> | Error;
 let readText: ResumeUploadPorts["readText"];
 let stored: ProfileImportInput[];
+// The Career DNA refresh (NS-306): how it answers, and how many times it ran.
+let refresh: () => Promise<boolean>;
+let refreshes: number;
 
 beforeEach(async () => {
   reads = [];
   modelCalls = 0;
   stored = [];
+  refreshes = 0;
+  refresh = async () => true;
   outcome = { kind: "Ok", output: EMPTY, record };
   readText = async (_name, bytes) => new TextDecoder().decode(bytes);
   const gateway: LlmGateway = {
@@ -102,6 +107,10 @@ beforeEach(async () => {
               },
               { candidateId, fileName, text },
             ),
+          refreshCareerDna: () => {
+            refreshes++;
+            return refresh();
+          },
         }),
       ],
     }),
@@ -259,5 +268,63 @@ describe("POST /profile/resume (NS-299)", () => {
       { outcome: "not_matched" },
     ]);
     expect(stored.length).toBe(0);
+  });
+
+  it("rebuilds the Career DNA report once after a resume is added, as the command line does", async () => {
+    expect(await parsed(upload({ fileName: "resume.txt", contentBase64: b64(RESUME) }))).toEqual([
+      200,
+      { outcome: "added", jobs: 4, lines: 37 },
+    ]);
+    expect(refreshes).toBe(1);
+  });
+
+  it("still adds the resume when the Career DNA rebuild throws, and says it will update later", async () => {
+    refresh = async () => {
+      throw new Error("save failed for Alex Example's report");
+    };
+    const res = await upload({ fileName: "resume.txt", contentBase64: b64(RESUME) });
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      { outcome: "added", jobs: 4, lines: 37, careerDnaLater: true },
+    ]);
+    expect(res.body).not.toContain("Alex");
+    expect(stored.length).toBe(1);
+  });
+
+  it("still adds the resume when the Career DNA rebuild is refused", async () => {
+    refresh = async () => false;
+    expect(await parsed(upload({ fileName: "resume.txt", contentBase64: b64(RESUME) }))).toEqual([
+      200,
+      { outcome: "added", jobs: 4, lines: 37, careerDnaLater: true },
+    ]);
+  });
+
+  it("rebuilds Career DNA again when the same resume is added again, so a missed rebuild can catch up", async () => {
+    const body = { fileName: "resume.txt", contentBase64: b64(RESUME) };
+    refresh = async () => false;
+    await upload(body);
+    refresh = async () => true;
+    expect(await parsed(upload(body))).toEqual([200, { outcome: "unchanged" }]);
+    expect([refreshes, stored.length, modelCalls]).toEqual([2, 1, 1]);
+  });
+
+  it("says Career DNA will update later when the same resume's rebuild fails again", async () => {
+    const body = { fileName: "resume.txt", contentBase64: b64(RESUME) };
+    await upload(body);
+    refresh = async () => false;
+    expect(await parsed(upload(body))).toEqual([
+      200,
+      { outcome: "unchanged", careerDnaLater: true },
+    ]);
+  });
+
+  it("doesn't rebuild Career DNA for a file it couldn't read or match", async () => {
+    outcome = { kind: "InvalidOutput", reason: "schema", fields: ["roles"], record };
+    await upload({ fileName: "other.txt", contentBase64: b64("Another resume entirely\n") });
+    readText = async () => {
+      throw new Error("no text");
+    };
+    await upload({ fileName: "third.txt", contentBase64: b64("A third\n") });
+    expect(refreshes).toBe(0);
   });
 });
