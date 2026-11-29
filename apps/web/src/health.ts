@@ -2,8 +2,8 @@ import { partName } from "./plain-words";
 import type { HealthView } from "./system";
 
 // The Status page's top card (NS-302): what each part's state means for Paul, problems first,
-// working parts folded away. The server's own reason stays behind "Show details", except where it
-// names a command (a board's), which never shows.
+// working parts folded away. The server's own reason stays behind "Show details", except a
+// board's, whose meaning already says the same and where to act.
 
 type Part = HealthView["subsystems"][number];
 // What meaningOf needs of a part: its code, what kind of part it is, its state and the server's
@@ -33,16 +33,17 @@ export type StatusView = {
 const LABELS = { healthy: "Working", degraded: "Having trouble", down: "Stopped" } as const;
 
 // A board's state comes only as the server's reason (packages/domain health.ts `fromWatch`:
-// "Quarantined after …" or "Backing off after …"). Matching its first word is brittle; a reason
-// it doesn't recognise reads as still retrying, which the Companies page then corrects.
-const isStoppedBoard = (p: PartState) => p.kind === "board" && p.reason.startsWith("Quarantined");
+// "Stopped checking …" or "Checking … less often …"). Matching its first words is brittle; a
+// reason it doesn't recognise reads as still retrying, which the Companies page then corrects.
+const isStoppedBoard = (p: PartState) =>
+  p.kind === "board" && p.reason.startsWith("Stopped checking");
 
 const COMPANIES = { href: "/settings/companies", text: "Go to Companies to watch" };
 
 // What a part's state means, by what kind of part it is: a switch someone paused, a background
 // process that isn't running, a company's job list, or an outside service that isn't answering.
 export function meaningOf(part: PartState): string {
-  const name = nameOf(part.subsystem);
+  const name = partName(part.subsystem);
   if (part.kind === "switch") return `${name} is paused. You can resume it below.`;
   // The domain marks a background process only healthy or down (`fromWorker`).
   if (part.kind === "worker") return `${name} isn't running. It starts with Northstar.`;
@@ -55,13 +56,6 @@ export function meaningOf(part: PartState): string {
   return part.health === "down"
     ? `${name}: no answer right now. Northstar keeps trying on its own.`
     : `${name}: having trouble right now. Northstar keeps trying on its own.`;
-}
-
-// partName's own name, or a plain one when it only spelled out a code it doesn't know (that
-// spelling can still hold an engineering word such as "worker").
-function nameOf(code: string): string {
-  const name = partName(code);
-  return name === code.replaceAll(/[:_.-]+/g, " ") ? "A part of Northstar" : name;
 }
 
 // "A job board on Greenhouse" reads "a job board on Greenhouse" mid-sentence.
@@ -82,7 +76,7 @@ export function statusView(health: HealthView, timeText: (iso: string) => string
       // A stopped board waits for Paul's Try again, so it reads as stopped.
       label: s.kind === "switch" ? "Paused" : isStoppedBoard(s) ? "Stopped" : LABELS[s.health],
       meaning: meaningOf(s),
-      // A board's reason names a command: its meaning says what to do instead.
+      // A board's reason repeats its meaning, which already says where to act.
       detail:
         s.kind === "board"
           ? null
@@ -117,7 +111,7 @@ function summaryOf(parts: number, needs: number, paused: number): string {
 function workingNames(parts: Part[]): string[] {
   const counts = new Map<string, number>();
   for (const p of parts) {
-    const name = nameOf(p.subsystem);
+    const name = partName(p.subsystem);
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   const BOARD = "A job board on ";

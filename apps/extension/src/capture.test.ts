@@ -89,22 +89,27 @@ describe("resultMessage", () => {
     expect(ok({ status: "unchanged", found: [], missing: [] })).toBe("Already in Northstar.");
   });
 
-  it("gives the reason for a refusal", () => {
-    expect(
-      ok({ status: "refused", reason: "not a valid link", found: [], missing: [], jobId: null }),
-    ).toBe("Not saved: not a valid link.");
+  it("words a refusal from its status, never the server's own text", () => {
+    const words =
+      "Northstar couldn't use this page's address. Open the job's own page and try again.";
+    expect([
+      ok({ status: "refused", reason: "--url must be an http(s) link", found: [], missing: [] }),
+      ok({ status: "refused", found: [], missing: [], jobId: null }),
+    ]).toEqual([words, words]);
   });
 
-  it("says when the page held no posting", () => {
+  it("says when the page held no posting, and what to try instead", () => {
     expect(ok({ status: "not_a_job", found: [], missing: [], jobId: null })).toBe(
-      "Not saved: Northstar couldn't find a job posting on this page.",
+      "Northstar couldn't read a job on this page. Try saving it from the job's own page.",
     );
   });
 
-  it("suggests a retry when reading failed", () => {
-    expect(
-      ok({ status: "failed", reason: "the site didn't answer in time", found: [], missing: [] }),
-    ).toBe("Not saved: the site didn't answer in time. Try again in a minute.");
+  it("words a failed read from its status, never the page's answer", () => {
+    const words = "Northstar couldn't read this page. Try again in a minute.";
+    expect([
+      ok({ status: "failed", reason: "the page answered 403", found: [], missing: [] }),
+      ok({ status: "failed", found: [], missing: [] }),
+    ]).toEqual([words, words]);
   });
 
   it("points to the options when the token is refused", () => {

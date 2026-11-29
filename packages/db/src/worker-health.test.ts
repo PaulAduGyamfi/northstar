@@ -88,7 +88,7 @@ describe("readSystemHealth with worker pools", () => {
     );
     expect(workers.map((w) => [w.subsystem, w.health, w.reason])).toEqual([
       ["worker:pipeline", "down", "Not running: last seen 10 minutes ago"],
-      ["worker:apply-browser", "healthy", "Turned off in the worker's settings"],
+      ["worker:apply-browser", "healthy", "Turned off in Northstar's settings"],
     ]);
   });
 });

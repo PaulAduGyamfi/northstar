@@ -49,6 +49,17 @@ const Captured = z.object({
 });
 type Captured = z.infer<typeof Captured>;
 
+// The words for a refused or failed save (NS-305, #493): one fixed everyday sentence per status,
+// saying what to do next. The ingest step's own reason is written for the terminal (`jobs add`:
+// "--url must be an http(s) link"; a link-path reason can name a host), so it never reaches the
+// browser, and the span records only that it happened. Today only the text path answers here
+// (a link that is refused or fails falls through to it, TRY_TEXT), and it ends in `refused` for a
+// page address it can't use; `failed` is kept for any path that answers it later.
+export const CAPTURE_REASONS = {
+  refused: "Northstar couldn't use this page's address. Open the job's own page and try again.",
+  failed: "Northstar couldn't read this page. Try again in a minute.",
+} as const;
+
 // What reading an ATS link can end in that the page text may still save: refused (a link the
 // ATS client won't read), failed (the ATS didn't answer), or not a job.
 const TRY_TEXT = new Set<IngestResult["status"]>(["refused", "failed", "not_a_job"]);
@@ -67,14 +78,14 @@ export function captureEndpoint(ports: CapturePorts): AnyEndpoint {
           const byLink = await ports.byUrl(url);
           if (!TRY_TEXT.has(byLink.status)) {
             await scoreSaved(ports, byLink, span);
-            return { ok: true, body: answer(byLink, "link") };
+            return { ok: true, body: answer(byLink, "link", span) };
           }
         }
         // The title leads, so the model sees it with the description.
         const page = title ? `${title}\n\n${text}` : text;
         const byText = await ports.byText(url, page);
         await scoreSaved(ports, byText, span);
-        return { ok: true, body: answer(byText, "text") };
+        return { ok: true, body: answer(byText, "text", span) };
       } catch (error) {
         // A kill switch or breaker held the model call back (NS-206): retry later, and say which
         // one, from its fixed fields only. Anything else is still a 500.
@@ -98,7 +109,7 @@ async function scoreSaved(ports: CapturePorts, r: IngestResult, span: Span): Pro
   }
 }
 
-function answer(r: IngestResult, via: Captured["via"]): Captured {
+function answer(r: IngestResult, via: Captured["via"], span: Span): Captured {
   switch (r.status) {
     case "created":
     case "merged":
@@ -113,7 +124,16 @@ function answer(r: IngestResult, via: Captured["via"]): Captured {
       };
     case "refused":
     case "failed":
-      return { status: r.status, via, jobId: null, found: [], missing: [], reason: r.reason };
+      // That it happened goes on the span; its text never does (it can quote the page's address).
+      span.setAttribute(`capture.${r.status}`, true);
+      return {
+        status: r.status,
+        via,
+        jobId: null,
+        found: [],
+        missing: [],
+        reason: CAPTURE_REASONS[r.status],
+      };
     case "not_a_job":
       return { status: r.status, via, jobId: null, found: [], missing: [], reason: null };
   }

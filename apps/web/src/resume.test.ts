@@ -43,6 +43,18 @@ describe("resumeResultWords", () => {
     );
   });
 
+  it("says Career DNA will update later when it couldn't be rebuilt now, after saying what was added", () => {
+    expect(ok({ outcome: "added", jobs: 4, lines: 37, careerDnaLater: true })).toBe(
+      "Added: 4 jobs and 37 lines of experience. Your Career DNA will update the next time you add your resume.",
+    );
+  });
+
+  it("says Career DNA will update later after the same resume too, when its rebuild failed again", () => {
+    expect(ok({ outcome: "unchanged", careerDnaLater: true })).toBe(
+      "This is the resume you already added. Nothing changed. Your Career DNA will update the next time you add your resume.",
+    );
+  });
+
   it("says nothing changed when it's the resume already added", () => {
     expect(ok({ outcome: "unchanged" })).toBe(
       "This is the resume you already added. Nothing changed.",
@@ -150,7 +162,9 @@ describe("the page's words", () => {
       UNREACHABLE,
       SIGNED_OUT,
       ok({ outcome: "added", jobs: 2, lines: 9 }),
+      ok({ outcome: "added", jobs: 2, lines: 9, careerDnaLater: true }),
       ok({ outcome: "unchanged" }),
+      ok({ outcome: "unchanged", careerDnaLater: true }),
       ok({ outcome: "unreadable" }),
       ok({ outcome: "not_matched" }),
       resumeResultWords(503, null, "paused"),

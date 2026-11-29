@@ -48,7 +48,13 @@ are CSS variables in `apps/web/app/globals.css`.
   atom, tenant, ATS, API, pnpm and the rest of `BANNED` in `src/plain-words.test.ts`, which fails
   on any in visible text), no command, id or code on screen: a server's own reason goes behind
   "Show details". Northstar's codes are named through `partName` (`src/plain-words.ts`), and a
-  browser call with no answer says `REACH_FAILED`.
+  browser call with no answer says `REACH_FAILED`. Since NS-305 the same test also reads
+  `packages/domain`'s `feed.ts`, `health.ts` and (NS-308) `part-names.ts` (`SHOWN_FROM_DOMAIN`), since feed lines and
+  health reasons are shown as the API sends them; a new domain file shown word for word joins it.
+  Since NS-308 the names behind `partName` and `siteName` (`PARTS`, `SITES`, `ROUTES`, and
+  "A part of Northstar" / "a job site" for unknown codes) are an exact copy of
+  `packages/domain/src/part-names.ts`, which the API's feed lines use; `part-names-parity.test.ts`
+  fails when they differ, so change both.
 - A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
   `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
   fails on a pointer written by hand or a section the guide has no heading for.
@@ -76,7 +82,8 @@ are CSS variables in `apps/web/app/globals.css`.
   with `next.config.ts`'s `proxyTimeout` to match).
 - Settings → Your resume (NS-299, `/settings/resume`, `src/resume.ts`) checks the file's type and
   size in the browser (`fileProblem`), sends it once to `POST /profile/resume` and words the
-  answer with `resumeResultWords`: counts only, never the resume's text or the file's name. The
+  answer with `resumeResultWords`: counts only, never the resume's text or the file's name; since
+  NS-306 an added resume whose Career DNA couldn't be rebuilt adds `CAREER_DNA_LATER`. The
   file is held in the page's memory only while it is sent.
 - Settings → Accounts (NS-198) never shows an account email: rows are built field by field
   (`accountRows`, `noticeRows` in `src/accounts.ts`), and a notice's text is fetched only when

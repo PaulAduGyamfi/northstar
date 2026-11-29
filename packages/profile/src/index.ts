@@ -65,6 +65,13 @@ export {
   type GapDirection,
   scoreDimensions,
 } from "./career-dna/index.js";
+// The Career DNA refresh the CLI runs after an import, for the app's resume upload too (NS-306).
+export {
+  type CareerDnaStorePorts,
+  type RefreshError,
+  type RefreshedCareerDna,
+  refreshCareerDna,
+} from "./career-dna/store.js";
 export {
   blocksAutoSubmit,
   type Claim,

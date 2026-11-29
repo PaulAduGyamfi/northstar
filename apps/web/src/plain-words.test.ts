@@ -173,4 +173,21 @@ describe("plain words", () => {
     }
     expect(hits).toEqual([]);
   });
+
+  // NS-305: the feed lines and health reasons the API sends are shown word for word, so their
+  // source in packages/domain is held to the same words. There a whole string that is one
+  // lowercase word (a payload field such as "tenant", a kind such as "worker") is code, not text.
+  it("keeps the feed lines and health reasons the pages show free of engineering terms", () => {
+    const hits: string[] = [];
+    for (const file of SHOWN_FROM_DOMAIN) {
+      const path = join(ROOT, "..", "..", "packages", "domain", "src", file);
+      for (const text of visibleText(readFileSync(path, "utf8"))) {
+        if (!/^[a-z_]+$/.test(text) && BANNED_RE.test(text)) hits.push(`${file}: ${text}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  });
 });
+
+// packages/domain files whose text the web app shows as the API sends it (NS-305).
+const SHOWN_FROM_DOMAIN = ["feed.ts", "health.ts", "part-names.ts"];

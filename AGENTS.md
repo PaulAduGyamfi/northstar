@@ -154,7 +154,12 @@ Exists now:
   fixed outcome (`added` with jobs and lines, `unchanged`, `unreadable`, `not_matched`) and
   never text, the file's name or an id; the file is never stored as a file. The web app's
   Settings → Your resume (`/settings/resume`, `src/resume.ts`) sends it and words the answer.
-  The Career DNA report isn't refreshed after an upload yet (the CLI does it).
+  Since NS-306 an added resume also rebuilds the Career DNA report, as the CLI does: the endpoint's
+  optional `refreshCareerDna` port runs `refreshCareerDna` (now exported by `@northstar/profile`)
+  over the same stored readers, after an `added` or `unchanged` upload (so adding the same resume
+  again brings back a missed report); a refused or failed rebuild never fails the upload (the same
+  outcome with `careerDnaLater: true`, the error's class on the span), and the page says it will
+  update next time.
   Since NS-134 a two-column PDF page reads one column at a time (`pdf-layout.ts`, plain code
   over pdf.js positions); any other page reads exactly as before.
   Since NS-133 also Paul's LinkedIn data export (`linkedin.ts`, plain code, no model): his
