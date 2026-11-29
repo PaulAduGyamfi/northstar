@@ -147,13 +147,15 @@ These aren't automatic yet: run each one when you want it, in a second Ubuntu te
 (`cd ~/projects/northstar`), while `pnpm start` keeps running in the first. The inbox and calendar
 steps sign in to your Google account each time (a browser window opens and asks), so they need
 Northstar's Google sign-in set up once: `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`
-in `.env.app`. Ask for help with that the first time.
+in `.env.app`. Ask for help with that the first time, but never paste the secret itself into a
+chat or a message: it goes only in `.env.app`.
 
 ### Check your inbox
 
 Finds new emails about your applications since the last check, sorts them (a reply, an interview
 invite, a recruiter) and puts them in the **Inbox** tab. It only reads your email; nothing is
-sent or changed in Gmail.
+sent or changed in Gmail. To sort them, it sends the text of job-related emails to Claude, and
+nowhere else.
 
 ```bash
 pnpm --filter @northstar/funnel funnel inbox
@@ -167,16 +169,18 @@ the last 7 days.
 Looks at the next 30 days of your Google Calendar for interviews with companies you've applied to,
 and lists them under **More** → **Interviews** for you to confirm. It only reads your calendar.
 
-```bash
-pnpm --filter @northstar/funnel funnel interviews
-```
-
 It knows a company only by its email address, so first tell it each company's email domain (the
 part after the `@`, such as `example.com`). List your companies and their ids, then add a domain:
 
 ```bash
 pnpm --filter @northstar/sources jobs domains
 pnpm --filter @northstar/sources jobs domains add <company id> <domain>
+```
+
+Then check the calendar:
+
+```bash
+pnpm --filter @northstar/funnel funnel interviews
 ```
 
 ### Add the skills you're building
