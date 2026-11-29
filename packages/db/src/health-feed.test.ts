@@ -105,8 +105,8 @@ describe("readFeed", () => {
     });
     const feed = await readFeed(db, candidateId, { limit: 10 });
     expect(feed.map((f) => [f.type, f.actor, f.line])).toEqual([
-      ["kill_switch.set", "user", "You switched off auto_apply"],
-      ["breaker.opened", "system", "Paused anthropic after 5 failed calls (RateLimited)"],
+      ["kill_switch.set", "user", "You switched off sending applications"],
+      ["breaker.opened", "system", "Paused AI help (Claude) after 5 failed calls (RateLimited)"],
     ]);
   });
 
@@ -126,7 +126,7 @@ describe("readFeed", () => {
     if (!last) throw new Error("empty first page");
     const second = await readFeed(db, candidateId, { before: last.position, limit: 10 });
     expect([first, second].map((page) => page.map((f) => f.line))).toEqual([
-      ["You switched off outreach_send", "You switched off auto_apply"],
+      ["You switched off sending messages to people", "You switched off sending applications"],
       [
         "Quarantined a Greenhouse board after 5 failed reads",
         "Couldn't read a Greenhouse board",
@@ -169,8 +169,8 @@ describe("readFeedAfter", () => {
     await off("inbox_auto_label");
     const after = await readFeedAfter(db, candidateId, { after: newest.position, limit: 10 });
     expect(after.map((f) => f.line)).toEqual([
-      "You switched off outreach_send",
-      "You switched off inbox_auto_label",
+      "You switched off sending messages to people",
+      "You switched off labelling your email",
     ]);
   });
 
