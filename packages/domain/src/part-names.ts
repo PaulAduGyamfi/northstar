@@ -79,6 +79,17 @@ export function partName(code: string): string {
   return UNKNOWN_PART;
 }
 
+// Parts whose name is plural ("Notifications are working again"): these fixed ones, plus every
+// `source:` ("New jobs from …") and `ats:` ("… application pages") code.
+const PLURAL_PARTS = new Set(["push", "vault", "gmail_drafts", "gmail_labels"]);
+
+// Whether a part's name takes "are" rather than "is" (NS-309).
+export function isPluralPart(code: string): boolean {
+  if (Object.hasOwn(PARTS, code)) return PLURAL_PARTS.has(code);
+  const kind = code.split(":")[0];
+  return kind === "source" || kind === "ats";
+}
+
 const capitalize = (s: string) => (s === "" ? s : s[0]?.toUpperCase() + s.slice(1));
 
 // Proper names a part's name can start with, kept capitalised inside a sentence.

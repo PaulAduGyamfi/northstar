@@ -4,7 +4,14 @@
 // screen. Ids are never shown. Events whose writers already give a full sentence as `reason`
 // (stories, answers, the funnel) need no template; any type without one shows its reason.
 
-import { inSentence, partName, siteName, UNKNOWN_PART, UNKNOWN_SITE } from "./part-names.js";
+import {
+  inSentence,
+  isPluralPart,
+  partName,
+  siteName,
+  UNKNOWN_PART,
+  UNKNOWN_SITE,
+} from "./part-names.js";
 
 export type FeedEvent = {
   type: string;
@@ -68,12 +75,21 @@ function board(p: Payload): string {
   return `${article(site)} ${site} board`;
 }
 
-// "a Greenhouse form", or "a form" when the ATS is unknown (human handoffs, NS-121).
-function form(p: Payload): string {
+// "a SmartRecruiters form", by the site's own name (NS-309), or null when the site is missing or
+// unknown. The two watch kinds that aren't job sites read as what they are (only `job.ingested`
+// can carry them: a handoff's site is always an apply ATS).
+function siteThing(p: Payload, noun: string): string | null {
   const ats = name(p, "ats");
-  if (!ats) return "a form";
-  return `${article(ats)} ${capitalize(ats)} form`;
+  if (!ats) return null;
+  if (ats === "hn_hiring") return "a Hacker News hiring post";
+  if (ats === "feed") return "a job feed";
+  const site = siteName(ats);
+  if (site === UNKNOWN_SITE) return null;
+  return `${article(site)} ${site} ${noun}`;
 }
+
+// "a Greenhouse form", or "a form" when the site is unknown (human handoffs, NS-121).
+const form = (p: Payload): string => siteThing(p, "form") ?? "a form";
 
 // The challenge a handoff stopped at, in plain words (NEEDS_HUMAN_REASONS' challenge codes).
 const CHALLENGE_WORDS: Record<string, string> = {
@@ -117,10 +133,11 @@ const TEMPLATES: Record<string, Template> = {
   "breaker.opened": (p) => {
     const dep = part(p, "dependency");
     const n = count(p, "consecutiveFailures");
-    const after = n === undefined ? "repeated failures" : `${n} failed calls`;
+    const after = n === undefined ? "repeated failures" : plural(n, "failed try", "failed tries");
     const e = p.lastError;
     const error = typeof e === "string" && ERROR_NAME.test(e) ? ` (${e})` : "";
-    return `Paused ${dep} after ${after}${error}`;
+    // No verb to agree with the name, and never "Paused your Gmail" (NS-309).
+    return `${capitalize(dep)} stopped working after ${after}${error}. Northstar will try again soon`;
   },
   // The vault (NS-122): the tenant key and purpose code only, never anything secret.
   "vault_secret.stored": (p) => {
@@ -202,7 +219,11 @@ const TEMPLATES: Record<string, Template> = {
     return `${who(e.actor)} changed the consent policy`;
   },
   "breaker.probing": (p) => `Trying ${part(p, "dependency")} again with one test call`,
-  "breaker.closed": (p) => `${capitalize(part(p, "dependency"))} is working again`,
+  "breaker.closed": (p) => {
+    const code = name(p, "dependency");
+    const verb = code !== undefined && isPluralPart(code) ? "are" : "is";
+    return `${capitalize(part(p, "dependency"))} ${verb} working again`;
+  },
   "kill_switch.set": (p, e) => {
     const on = p.enabled === true ? "on" : p.enabled === false ? "off" : undefined;
     const subsystem = part(p, "subsystem");
@@ -224,14 +245,14 @@ const TEMPLATES: Record<string, Template> = {
   },
   "source.quarantined": (p) => {
     const n = count(p, "failures");
-    return `Quarantined ${board(p)}${n === undefined ? "" : ` after ${n} failed reads`}`;
+    const after = n === undefined ? "" : ` after ${plural(n, "try", "tries")} that didn't work`;
+    return `Stopped checking ${board(p)}${after}`;
   },
-  "source.retried": (p, e) => `${who(e.actor)} put ${board(p)} back`,
+  "source.retried": (p, e) => `${who(e.actor)} started checking ${board(p)} again`,
   "source.unwatched": (p, e) => `${who(e.actor)} stopped watching ${board(p)}`,
 
   "job.ingested": (p) => {
-    const ats = name(p, "ats");
-    const from = ats ? `${article(ats)} ${capitalize(ats)} posting` : "a link";
+    const from = name(p, "ats") === undefined ? "a link" : (siteThing(p, "posting") ?? "a posting");
     const draft = p.draft === true ? " as a draft: some fields are missing" : "";
     return `Added a job from ${from}${draft}`;
   },

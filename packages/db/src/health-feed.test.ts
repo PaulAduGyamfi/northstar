@@ -86,7 +86,7 @@ describe("readSystemHealth", () => {
       [
         `board:greenhouse:${watchId}`,
         "degraded",
-        "Quarantined after 5 failed reads; put it back with jobs watch retry",
+        "Stopped checking this company's job board after 5 tries that didn't work. Open Companies to watch to try again",
       ],
       ["gmail", "healthy", "Working"],
     ]);
@@ -106,7 +106,11 @@ describe("readFeed", () => {
     const feed = await readFeed(db, candidateId, { limit: 10 });
     expect(feed.map((f) => [f.type, f.actor, f.line])).toEqual([
       ["kill_switch.set", "user", "You switched off sending applications"],
-      ["breaker.opened", "system", "Paused AI help (Claude) after 5 failed calls (RateLimited)"],
+      [
+        "breaker.opened",
+        "system",
+        "AI help (Claude) stopped working after 5 failed tries (RateLimited). Northstar will try again soon",
+      ],
     ]);
   });
 
@@ -128,7 +132,7 @@ describe("readFeed", () => {
     expect([first, second].map((page) => page.map((f) => f.line))).toEqual([
       ["You switched off sending messages to people", "You switched off sending applications"],
       [
-        "Quarantined a Greenhouse board after 5 failed reads",
+        "Stopped checking a Greenhouse board after 5 tries that didn't work",
         "Couldn't read a Greenhouse board",
         "You started watching a Greenhouse board (checked every 10 minutes)",
       ],

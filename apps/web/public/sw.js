@@ -10,7 +10,7 @@ const ATS_FORM = {
   greenhouse: "A Greenhouse form",
   lever: "A Lever form",
   ashby: "An Ashby form",
-  smartrecruiters: "A Smartrecruiters form",
+  smartrecruiters: "A SmartRecruiters form",
 };
 const CHALLENGE = {
   captcha: "a CAPTCHA",

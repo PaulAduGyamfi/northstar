@@ -103,7 +103,7 @@ const ATS_FORM: Record<ApplyAts, string> = {
   greenhouse: "A Greenhouse form",
   lever: "A Lever form",
   ashby: "An Ashby form",
-  smartrecruiters: "A Smartrecruiters form",
+  smartrecruiters: "A SmartRecruiters form",
 };
 const CHALLENGE: Record<PushChallenge, string> = {
   captcha: "a CAPTCHA",

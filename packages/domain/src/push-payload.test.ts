@@ -63,6 +63,12 @@ describe("encodePushPayload (NS-193, ADR-0032 item 4)", () => {
 });
 
 describe("pushWords (NS-193)", () => {
+  it("spells SmartRecruiters as the site does (NS-309)", () => {
+    expect(pushWords({ ...handoff, ats: "smartrecruiters", reason: "captcha" }).body).toBe(
+      "A SmartRecruiters form stopped at a CAPTCHA. Open Northstar to finish it.",
+    );
+  });
+
   it("says which ATS form stopped and why, in the feed's own words", () => {
     const words = pushWords(handoff);
     expect(words).toEqual({
