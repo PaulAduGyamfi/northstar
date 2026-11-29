@@ -507,6 +507,11 @@ a.primary {
   border-radius: var(--radius-pill);
   background: var(--surface-2);
 }
+/* A status in everyday words (NS-312): the body's font, so it never reads as a code. */
+.status-label.status-word {
+  font-family: inherit;
+  font-size: 13px;
+}
 [data-health="down"] .status-label,
 .status-label[data-on="false"] {
   color: var(--coral-text);

@@ -7,6 +7,7 @@ import { webConfig } from "../../../src/config";
 import {
   cardTitle,
   detailAction,
+  nextStep,
   STATUS_WORDS,
   TimelineBody,
   whenText,
@@ -43,8 +44,12 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
         {found.kind === "ok" ? (
           <>
             <h1>{cardTitle(found.body.application)}</h1>
+            {/* Its status, then what happens next in a plain sentence (NS-312). */}
             <p>
-              <span className="status-label">{STATUS_WORDS[found.body.application.status]}</span>
+              <span className="status-label status-word">
+                {STATUS_WORDS[found.body.application.status]}
+              </span>{" "}
+              {nextStep(found.body.application.status, found.body.canPrepareAgain)}
             </p>
             {(() => {
               // Its one main action while it waits for Paul (NS-301).

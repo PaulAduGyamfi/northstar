@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { meaningOf, STATUS_EMPTY, shortTime, statusView } from "./health";
+import { labelOf, meaningOf, STATUS_EMPTY, shortTime, statusView } from "./health";
 import type { HealthView } from "./system";
 
 // The Status page's top card (NS-302). Synthetic parts only.
@@ -114,6 +114,26 @@ describe("statusView", () => {
     ]);
   });
 
+  it("leaves out a switch for a feature Northstar doesn't have, even a paused one (NS-312)", () => {
+    const view = statusView(
+      {
+        overall: "degraded",
+        subsystems: [
+          part("outreach_send", "switch", "down", "Switched off by you: x."),
+          part("inbox_auto_label", "switch", "healthy"),
+          part("gmail_labels", "switch", "down", "Switched off by you: y."),
+          part("push", "switch", "healthy"),
+        ],
+      },
+      () => "",
+    );
+    expect(view).toEqual({
+      summary: "Everything is working.",
+      problems: [],
+      working: ["Notifications"],
+    });
+  });
+
   it("says nothing has run yet when there are no parts", () => {
     const empty = statusView({ overall: "healthy", subsystems: [] }, String);
     expect([empty.summary, empty.problems, empty.working]).toEqual([STATUS_EMPTY, [], []]);
@@ -142,6 +162,23 @@ describe("meaningOf", () => {
       "A part of Northstar isn't running. It starts with Northstar.",
       false,
     ]);
+  });
+});
+
+describe("labelOf", () => {
+  it("calls an outside service that isn't answering Not answering, never Stopped, since Northstar keeps trying (NS-312)", () => {
+    expect(labelOf(part("anthropic", "dependency", "down"))).toBe("Not answering");
+    expect(labelOf(part("anthropic", "dependency", "degraded"))).toBe("Having trouble");
+  });
+
+  it("calls a background process that is down Not running, matching what it means", () => {
+    expect(labelOf(part("worker:pipeline", "worker", "down"))).toBe("Not running");
+  });
+
+  it("calls a job board still being retried Having trouble, even when it is down", () => {
+    expect(labelOf(part("board:greenhouse:w1", "board", "down", "Checking it less often"))).toBe(
+      "Having trouble",
+    );
   });
 });
 

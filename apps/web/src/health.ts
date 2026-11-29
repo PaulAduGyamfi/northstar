@@ -1,5 +1,5 @@
 import { partName } from "./plain-words";
-import type { HealthView } from "./system";
+import { type HealthView, isBuilt } from "./system";
 
 // The Status page's top card (NS-302): what each part's state means for Paul, problems first,
 // working parts folded away. The server's own reason stays behind "Show details", except a
@@ -30,7 +30,15 @@ export type StatusView = {
   working: string[];
 };
 
-const LABELS = { healthy: "Working", degraded: "Having trouble", down: "Stopped" } as const;
+// A part's status in a word or two, which never contradicts its meaning (NS-312): only a switch
+// Paul paused, a board Northstar gave up on and a background process that isn't running are
+// stopped. Anything else is still being retried, so it reads as such, however bad it is.
+export function labelOf(p: PartState): string {
+  if (p.kind === "switch") return "Paused";
+  if (isStoppedBoard(p)) return "Stopped";
+  if (p.kind === "worker") return "Not running";
+  return p.kind === "dependency" && p.health === "down" ? "Not answering" : "Having trouble";
+}
 
 // A board's state comes only as the server's reason (packages/domain health.ts `fromWatch`:
 // "Stopped checking …" or "Checking … less often …"). Matching its first words is brittle; a
@@ -66,15 +74,15 @@ const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 // Worst first, as the API sends them; the server's reason and retry time go to details only.
 export function statusView(health: HealthView, timeText: (iso: string) => string): StatusView {
-  const problems = health.subsystems
+  // A switch for a feature Northstar doesn't have stays off the page (NS-312), even when paused.
+  const parts = health.subsystems.filter((s) => isBuilt(s.subsystem));
+  const problems = parts
     .filter((s) => s.health !== "healthy")
     .map((s) => ({
       // A code can be both a switch and a breaker (`push`, `source:<site>`): key by both.
       key: `${s.kind}:${s.subsystem}`,
       health: s.health as "degraded" | "down",
-      // A switch is paused on purpose, not broken.
-      // A stopped board waits for Paul's Try again, so it reads as stopped.
-      label: s.kind === "switch" ? "Paused" : isStoppedBoard(s) ? "Stopped" : LABELS[s.health],
+      label: labelOf(s),
       meaning: meaningOf(s),
       // A board's reason repeats its meaning, which already says where to act.
       detail:
@@ -88,9 +96,9 @@ export function statusView(health: HealthView, timeText: (iso: string) => string
   const paused = problems.filter((p) => p.label === "Paused").length;
   const needs = problems.length - paused;
   return {
-    summary: summaryOf(health.subsystems.length, needs, paused),
+    summary: summaryOf(parts.length, needs, paused),
     problems,
-    working: workingNames(health.subsystems.filter((s) => s.health === "healthy")),
+    working: workingNames(parts.filter((s) => s.health === "healthy")),
   };
 }
 

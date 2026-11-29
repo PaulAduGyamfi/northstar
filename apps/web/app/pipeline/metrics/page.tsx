@@ -12,6 +12,7 @@ import {
   metricsEmpty,
   rateText,
   STAGE_WORDS,
+  stepText,
 } from "../../../src/metrics";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
@@ -82,9 +83,7 @@ export default async function MetricsPage() {
               <span>
                 {STAGE_WORDS[f.stage]}: <strong>{f.count}</strong>
               </span>
-              {f.fromPrevious ? (
-                <span className="muted">{rateText(f.fromPrevious)} of the step before</span>
-              ) : null}
+              {f.fromPrevious ? <span className="muted">{stepText(f.fromPrevious)}</span> : null}
             </li>
           ))}
         </ul>

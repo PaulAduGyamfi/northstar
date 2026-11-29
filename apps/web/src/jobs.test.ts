@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   fitWords,
+  type JobView,
   jobRow,
   jobsForRole,
   NO_JOBS,
+  needsResume,
   postedWords,
   queueResultWords,
   reasonWords,
@@ -27,7 +29,7 @@ describe("postedWords", () => {
 });
 
 describe("fitWords", () => {
-  it("says the score and band in words, a stretch, or that it isn't scored", () => {
+  it("says the score and band in words, a stretch, or that a score is coming", () => {
     expect([
       fitWords({ score: 88, band: "queue", reason: "ok", stretch: false }),
       fitWords({ score: 64, band: "suggest", reason: "ok", stretch: true }),
@@ -37,8 +39,24 @@ describe("fitWords", () => {
       "Fit 88 · strong match",
       "Fit 64 · worth a look · a stretch",
       "Fit 30 · weak match (weakest on must-have skills)",
-      "Not scored yet",
+      "Scoring soon",
     ]);
+  });
+
+  it("says to add a resume when there is none to score against (NS-312)", () => {
+    expect(fitWords(null, false)).toBe("No match score: add your resume");
+  });
+});
+
+describe("needsResume (NS-312)", () => {
+  it("asks for a resume only when there is none and some job has no score", () => {
+    const scored = { fit: { score: 70, band: "suggest", reason: "ok", stretch: false } };
+    const unscored = { fit: null };
+    expect([
+      needsResume([unscored] as JobView[], false),
+      needsResume([unscored] as JobView[], true),
+      needsResume([scored] as JobView[], false),
+    ]).toEqual([true, false, false]);
   });
 });
 

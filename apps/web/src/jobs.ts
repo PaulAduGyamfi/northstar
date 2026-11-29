@@ -66,8 +66,11 @@ const BAND_WORDS = {
   skip: "weak match",
 } as const;
 
-export function fitWords(fit: JobView["fit"]): string {
-  if (fit === null) return "Not scored yet";
+// A job with no score yet says why (NS-312): with no resume there's nothing to match it against,
+// so it says what to add; otherwise the next scoring pass gives it one. `hasResume` is true when
+// the answer couldn't be read, so an unknown never sends Paul to add a resume he has.
+export function fitWords(fit: JobView["fit"], hasResume = true): string {
+  if (fit === null) return hasResume ? "Scoring soon" : "No match score: add your resume";
   const why = reasonWords(fit.reason);
   return `Fit ${fit.score} · ${BAND_WORDS[fit.band]}${why ? ` (${why})` : ""}${fit.stretch ? " · a stretch" : ""}`;
 }
@@ -158,7 +161,7 @@ export type JobRow = {
 };
 
 // One job in words: what it is, where, how fresh and how well it fits.
-export function jobRow(j: JobView): JobRow {
+export function jobRow(j: JobView, hasResume = true): JobRow {
   const place = [j.company, j.location, j.remote === null ? null : REMOTE_WORDS[j.remote]].filter(
     (p): p is string => p !== null,
   );
@@ -167,7 +170,7 @@ export function jobRow(j: JobView): JobRow {
     title: j.title ?? "Untitled job",
     where: place.length === 0 ? "Company and place unknown" : place.join(" · "),
     posted: postedWords(j.ageHours),
-    fit: fitWords(j.fit),
+    fit: fitWords(j.fit, hasResume),
     why: whyLines(j.why),
     link: safeLink(j.url),
     queueId: j.id !== undefined && j.application === null ? j.id : null,
@@ -220,4 +223,9 @@ export const WATCH_COMPANIES_LINK = "/settings/companies";
 export const JOBS_INTRO =
   "Jobs from the companies you watch, newest and best-matching first. Pick one to have Northstar prepare an application: nothing is sent until you approve it.";
 export const NO_ROLE_JOBS = "No ready jobs in this role right now.";
+// The page's one line when jobs wait for a score only a resume can give (NS-312).
+export const ADD_RESUME_FOR_FIT = "Add your resume to see how well each job fits you.";
+export const ADD_RESUME_LINK = { href: "/settings/resume", text: "Add your resume" };
+export const needsResume = (jobs: readonly JobView[], hasResume: boolean): boolean =>
+  !hasResume && jobs.some((j) => j.fit === null);
 export const MORE_JOBS = "Showing the first 100: the freshest and best-fitting.";

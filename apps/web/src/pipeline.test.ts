@@ -8,6 +8,7 @@ import {
   changedAgo,
   detailAction,
   filterQuery,
+  nextStep,
   PIPELINE_EMPTY,
   parseFilters,
   pipelineAction,
@@ -38,11 +39,11 @@ describe("STATUS_WORDS", () => {
     expect(APPLICATION_STATUSES.every((s) => STATUS_WORDS[s].length > 0)).toBe(true);
   });
 
-  it("reads every ending that isn't an offer as a neutral 'closed' (UX-020)", () => {
+  it("reads every ending that isn't an offer as a neutral 'Closed' (UX-020)", () => {
     expect([STATUS_WORDS.rejected, STATUS_WORDS.withdrawn, STATUS_WORDS.ghosted]).toEqual([
-      "closed",
-      "closed",
-      "closed",
+      "Closed",
+      "Closed",
+      "Closed",
     ]);
   });
 
@@ -52,7 +53,45 @@ describe("STATUS_WORDS", () => {
       STATUS_WORDS.awaiting_approval,
       STATUS_WORDS.needs_human,
       STATUS_WORDS.in_process,
-    ]).toEqual(["found", "awaiting you", "needs your hands", "interviewing"]);
+    ]).toEqual(["Found", "Awaiting you", "Needs your hands", "Interviewing"]);
+  });
+});
+
+describe("STATUS_WORDS case (NS-312)", () => {
+  it("writes every status in sentence case, never lowercase like a code", () => {
+    expect(APPLICATION_STATUSES.filter((s) => !/^[A-Z]/.test(STATUS_WORDS[s]))).toEqual([]);
+  });
+});
+
+describe("nextStep", () => {
+  it("says what happens next for every status, never a bare status word", () => {
+    expect(
+      ["discovered", "queued", "awaiting_approval", "submitting", "needs_human"].map((s) =>
+        nextStep(s as (typeof APPLICATION_STATUSES)[number], false),
+      ),
+    ).toEqual([
+      "Northstar found this job. It hasn't started an application for it yet.",
+      "Northstar is preparing the application. It shows up in To approve when it's ready.",
+      "The application is ready. Nothing is sent until you OK it in To approve.",
+      "Northstar is sending the application now.",
+      "Northstar needs you to finish this one yourself. Today shows what to do.",
+    ]);
+    expect(
+      ["confirmed", "in_process", "offer", "ghosted"].map((s) =>
+        nextStep(s as (typeof APPLICATION_STATUSES)[number], undefined),
+      ),
+    ).toEqual([
+      "Sent. Replies about it show up in your Inbox.",
+      "You're interviewing for this job.",
+      "You have an offer for this job.",
+      "This application is closed. There's nothing more to do.",
+    ]);
+  });
+
+  it("points a turned-down application to Prepare it again, not to the Queue", () => {
+    expect(nextStep("awaiting_approval", true)).toBe(
+      "You turned this application down. Choose Prepare it again if you'd like a new one.",
+    );
   });
 });
 
@@ -65,8 +104,8 @@ describe("boardColumns", () => {
       app({ applicationId: "d", status: "ghosted" }),
     ]);
     expect(columns.map((c) => [c.word, c.items.map((i) => i.applicationId)])).toEqual([
-      ["queued", ["b", "c"]],
-      ["closed", ["a", "d"]],
+      ["Queued", ["b", "c"]],
+      ["Closed", ["a", "d"]],
     ]);
   });
 
@@ -162,8 +201,8 @@ describe("tableRows (NS-207)", () => {
         now,
       ).map((r) => [r.title, r.company, r.status, r.fit, r.changed]),
     ).toEqual([
-      ["Backend Engineer", "Example Corp", "closed", "88 · Strong match", "changed 3 h ago"],
-      ["Untitled job", "Unknown company", "queued", "not scored", "changed 3 h ago"],
+      ["Backend Engineer", "Example Corp", "Closed", "88 · Strong match", "changed 3 h ago"],
+      ["Untitled job", "Unknown company", "Queued", "No score yet", "changed 3 h ago"],
     ]);
   });
 });

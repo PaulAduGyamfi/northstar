@@ -28,23 +28,52 @@ export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
 // One status vocabulary everywhere (UX-020, tokens.md): found, queued, awaiting you, submitting,
 // submitted, needs your hands, interviewing, offer, closed. Every ending but an offer is a
-// neutral "closed", never "rejected" (tokens.md; no loss copy, UX-045).
+// neutral "closed", never "rejected" (tokens.md; no loss copy, UX-045). Written in sentence case,
+// as everyday labels are (NS-312), never lowercase like a code.
 export const STATUS_WORDS: Record<ApplicationStatus, string> = {
-  discovered: "found",
-  scored: "found",
-  queued: "queued",
-  package_ready: "queued",
-  awaiting_approval: "awaiting you",
-  submitting: "submitting",
-  needs_human: "needs your hands",
-  submitted: "submitted",
-  confirmed: "submitted",
-  in_process: "interviewing",
-  offer: "offer",
-  rejected: "closed",
-  withdrawn: "closed",
-  ghosted: "closed",
+  discovered: "Found",
+  scored: "Found",
+  queued: "Queued",
+  package_ready: "Queued",
+  awaiting_approval: "Awaiting you",
+  submitting: "Submitting",
+  needs_human: "Needs your hands",
+  submitted: "Submitted",
+  confirmed: "Submitted",
+  in_process: "Interviewing",
+  offer: "Offer",
+  rejected: "Closed",
+  withdrawn: "Closed",
+  ghosted: "Closed",
 };
+
+// What happens next for an application, in one plain sentence under its title (NS-312), so its
+// page never shows a bare status word. One Paul turned down still reads "Awaiting you", but its
+// next step is "Prepare it again", not the Queue.
+export function nextStep(status: ApplicationStatus, canPrepareAgain: boolean | undefined): string {
+  switch (STATUS_WORDS[status]) {
+    case "Found":
+      return "Northstar found this job. It hasn't started an application for it yet.";
+    case "Queued":
+      return "Northstar is preparing the application. It shows up in To approve when it's ready.";
+    case "Awaiting you":
+      return canPrepareAgain === true
+        ? "You turned this application down. Choose Prepare it again if you'd like a new one."
+        : "The application is ready. Nothing is sent until you OK it in To approve.";
+    case "Submitting":
+      return "Northstar is sending the application now.";
+    case "Needs your hands":
+      return "Northstar needs you to finish this one yourself. Today shows what to do.";
+    case "Submitted":
+      return "Sent. Replies about it show up in your Inbox.";
+    case "Interviewing":
+      return "You're interviewing for this job.";
+    case "Offer":
+      return "You have an offer for this job.";
+    default:
+      return "This application is closed. There's nothing more to do.";
+  }
+}
 
 const Application = z.object({
   applicationId: z.string(),
@@ -255,7 +284,7 @@ export function tableRows(apps: ApplicationView[], nowMs: number): TableRow[] {
     status: STATUS_WORDS[a.status],
     fit:
       a.fitScore === null || a.fitBand === null
-        ? "not scored"
+        ? "No score yet"
         : `${a.fitScore} · ${BAND_WORDS[a.fitBand]}`,
     changed: changedAgo(a.updatedAt, nowMs),
   }));
