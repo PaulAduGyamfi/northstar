@@ -49,13 +49,15 @@ const Captured = z.object({
 });
 type Captured = z.infer<typeof Captured>;
 
-// What the extension shows when a save is refused or failed (NS-304/NS-305, #493): one fixed
-// everyday sentence per status, saying what to do next. The ingest step's own reason is written
-// for the terminal (`jobs add`: "--url must be an http(s) link") and can name a page's address,
-// so it never reaches the browser; the span records only that it happened.
+// The words for a refused or failed save (NS-305, #493): one fixed everyday sentence per status,
+// saying what to do next. The ingest step's own reason is written for the terminal (`jobs add`:
+// "--url must be an http(s) link"; a link-path reason can name a host), so it never reaches the
+// browser, and the span records only that it happened. Today only the text path answers here
+// (a link that is refused or fails falls through to it, TRY_TEXT), and it ends in `refused` for a
+// page address it can't use; `failed` is kept for any path that answers it later.
 export const CAPTURE_REASONS = {
   refused: "Northstar couldn't use this page's address. Open the job's own page and try again.",
-  failed: "Northstar couldn't read this page in time. Try again in a minute.",
+  failed: "Northstar couldn't read this page. Try again in a minute.",
 } as const;
 
 // What reading an ATS link can end in that the page text may still save: refused (a link the

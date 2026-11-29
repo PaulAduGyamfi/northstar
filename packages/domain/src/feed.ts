@@ -79,7 +79,9 @@ const CHALLENGE_WORDS: Record<string, string> = {
 const STOP_WORDS: Record<string, string> = {
   ...CHALLENGE_WORDS,
   unmapped_required: "a required question it can't answer",
-  form_changed: "a form Northstar's answers don't fit",
+  // Every way the gateway ends at form_changed: no form, a form off the job site, a form shape it
+  // refuses, a field it can't map or a missing file (NS-305 review).
+  form_changed: "a form Northstar can't fill in safely by itself",
   no_confirmation: "no confirmation page after submitting",
   driver_error: "a browser error, so it may or may not have gone out",
   outcome_unknown: "an earlier attempt that never finished",

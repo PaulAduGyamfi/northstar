@@ -32,20 +32,22 @@ Only the words change. Every status, error code, payload field, request and chec
      (`CAPTURE_REASONS`), never the ingest step's own text:
      - refused: "Northstar couldn't use this page's address. Open the job's own page and try
        again."
-     - failed: "Northstar couldn't read this page in time. Try again in a minute."
+     - failed: "Northstar couldn't read this page. Try again in a minute."
    - `status`, `via` and the other fields are unchanged.
    - The ingest step's own reason goes on the request's span as a code-like attribute
      (`capture.refused`, `capture.failed`, true only). The span never carries the text, so a page's
      address can't leak into traces.
    - The CLI (`jobs add`) keeps its own reasons. `packages/sources` doesn't change.
 2. **The extension** (`apps/extension/src/capture.ts`).
-   - A refused or failed save shows the server's sentence as it is. It no longer wraps it in
-     "Not saved: …".
-   - When the sentence is missing, the extension shows its own plain fallback.
+   - A refused or failed save is worded from its status alone, in the same sentences as
+     `CAPTURE_REASONS`. The server's `reason` is never shown, so no text the server sends can
+     reach the popup (security review).
    - "Not a job" reads: "Northstar couldn't read a job on this page. Try saving it from the job's
      own page."
 3. **Feed lines** (`packages/domain/src/feed.ts`).
-   - `form_changed`: "a form Northstar's answers don't fit".
+   - `form_changed`: "a form Northstar can't fill in safely by itself" (true for every way the
+     gateway ends there: no form, off the job site, a shape it refuses, a field or file it can't
+     fill).
    - "… closed a handoff" becomes "… closed an application that needed you".
    - "a subsystem" becomes "a part of Northstar".
    - "(tier N)" becomes how often the board is checked: tier 1 "(checked every 10 minutes)",
@@ -65,7 +67,8 @@ Only the words change. Every status, error code, payload field, request and chec
 - [ ] `POST /jobs/capture` answers a refusal or failure with the fixed sentence for its status,
       whatever text the ingest step gave. A test feeds it a terminal-style reason and gets the
       sentence back.
-- [ ] The extension shows that sentence as it is, with a plain fallback, and a test covers both.
+- [ ] The extension words a refused or failed save from its status alone, never the server's
+      text, and a test feeds it terminal-style text to prove it.
 - [ ] The feed and health strings above use the new words, with their tests updated to the exact
       new strings.
 - [ ] Each banned-words test fails when a banned word is put back into one of the newly covered

@@ -76,7 +76,7 @@ describe("feedLine: the Apply Gateway (NS-120, NS-160)", () => {
     ]).toEqual([
       "An application through a Lever form stopped at a CAPTCHA",
       "An application through a Lever form stopped at an earlier attempt that never finished",
-      "An application through a Lever form stopped at a form Northstar's answers don't fit",
+      "An application through a Lever form stopped at a form Northstar can't fill in safely by itself",
     ]);
   });
 

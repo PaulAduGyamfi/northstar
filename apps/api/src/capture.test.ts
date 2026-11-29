@@ -268,7 +268,7 @@ describe("POST /jobs/capture: what it stores", () => {
     const res = await capture({ ...page, url: OWN_SITE });
     expect(JSON.parse(res.body)).toMatchObject({
       status: "failed",
-      reason: "Northstar couldn't read this page in time. Try again in a minute.",
+      reason: "Northstar couldn't read this page. Try again in a minute.",
     });
   });
 

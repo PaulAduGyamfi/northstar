@@ -92,16 +92,15 @@ export function resultMessage(httpStatus: number, body: unknown): string {
       return "Saved: added as another source for a job already in Northstar.";
     case "unchanged":
       return "Already in Northstar.";
-    // Since NS-305 the server's reason is already one everyday sentence (CAPTURE_REASONS in
-    // apps/api/src/capture.ts); it is shown as it is, with a plain fallback if it is missing.
+    // Worded from the status alone (NS-305): the server's `reason` is never shown, so no text it
+    // sends, now or later, can reach the popup. The words match CAPTURE_REASONS in
+    // apps/api/src/capture.ts.
     case "refused":
-      return (
-        a.reason ?? "Northstar couldn't save this page. Open the job's own page and try again."
-      );
+      return "Northstar couldn't use this page's address. Open the job's own page and try again.";
     case "not_a_job":
       return "Northstar couldn't read a job on this page. Try saving it from the job's own page.";
     case "failed":
-      return a.reason ?? "Northstar couldn't read this page in time. Try again in a minute.";
+      return "Northstar couldn't read this page. Try again in a minute.";
     default:
       return UNEXPECTED;
   }

@@ -89,18 +89,13 @@ describe("resultMessage", () => {
     expect(ok({ status: "unchanged", found: [], missing: [] })).toBe("Already in Northstar.");
   });
 
-  it("shows the server's sentence for a refusal as it is", () => {
-    const sentence =
+  it("words a refusal from its status, never the server's own text", () => {
+    const words =
       "Northstar couldn't use this page's address. Open the job's own page and try again.";
-    expect(ok({ status: "refused", reason: sentence, found: [], missing: [], jobId: null })).toBe(
-      sentence,
-    );
-  });
-
-  it("says a refusal in plain words when the server gave no sentence", () => {
-    expect(ok({ status: "refused", found: [], missing: [], jobId: null })).toBe(
-      "Northstar couldn't save this page. Open the job's own page and try again.",
-    );
+    expect([
+      ok({ status: "refused", reason: "--url must be an http(s) link", found: [], missing: [] }),
+      ok({ status: "refused", found: [], missing: [], jobId: null }),
+    ]).toEqual([words, words]);
   });
 
   it("says when the page held no posting, and what to try instead", () => {
@@ -109,12 +104,12 @@ describe("resultMessage", () => {
     );
   });
 
-  it("shows the server's sentence when reading failed, or a plain one to try again", () => {
-    const sentence = "Northstar couldn't read this page in time. Try again in a minute.";
+  it("words a failed read from its status, never the page's answer", () => {
+    const words = "Northstar couldn't read this page. Try again in a minute.";
     expect([
-      ok({ status: "failed", reason: sentence, found: [], missing: [] }),
+      ok({ status: "failed", reason: "the page answered 403", found: [], missing: [] }),
       ok({ status: "failed", found: [], missing: [] }),
-    ]).toEqual([sentence, sentence]);
+    ]).toEqual([words, words]);
   });
 
   it("points to the options when the token is refused", () => {
