@@ -5,7 +5,9 @@ import {
   AccountsBody,
   accountRows,
   ConsentsBody,
+  MARKETING_NOTE,
   noticeRows,
+  POLICY_WORDS,
 } from "./accounts";
 
 // Settings → Accounts (NS-198): the plain logic behind the page. Synthetic tenants only.
@@ -31,12 +33,38 @@ describe("accountRows", () => {
       {
         key: "workday:globex",
         ats: "workday",
-        status: "needs your hands",
+        status: "Needs you",
         created: "2026-11-25",
-        changed: "never",
+        changed: "not changed since",
       },
     ]);
     expect(JSON.stringify(rows)).not.toMatch(/applicant@|not-a-real-password/);
+  });
+
+  it("says when an account last changed", () => {
+    const rows = accountRows(
+      AccountsBody.parse({
+        items: [
+          {
+            tenantKey: "workday:globex",
+            ats: "workday",
+            status: "active",
+            createdAt: "2026-11-20T12:00:00.000Z",
+            changedAt: "2026-11-22T08:00:00.000Z",
+          },
+        ],
+      }).items,
+    );
+    expect([rows[0]?.status, rows[0]?.changed]).toEqual(["Ready", "changed 2026-11-22"]);
+  });
+
+  it("never says tenant, consent, ATS or employer account in what the page shows", () => {
+    const shown = [
+      ...Object.values(ACCOUNT_WORDS),
+      ...Object.values(POLICY_WORDS),
+      MARKETING_NOTE,
+    ].join(" ");
+    expect(/\btenants?\b|\bconsent|\bATS\b|employer account/i.test(shown)).toBe(false);
   });
 
   it("has words for every account status", () => {

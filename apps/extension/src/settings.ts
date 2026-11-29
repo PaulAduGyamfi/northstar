@@ -14,8 +14,8 @@ export function checkSettings(
   const apiOrigin = s.apiOrigin.trim();
   const token = s.token.trim();
   if (!LOCAL_API.test(apiOrigin)) {
-    return { ok: false, message: "The API address must be http://127.0.0.1:<port>." };
+    return { ok: false, message: "The address must look like http://127.0.0.1:8787." };
   }
-  if (token.length === 0) return { ok: false, message: "Paste the extension token first." };
+  if (token.length === 0) return { ok: false, message: "Paste your extension key first." };
   return { ok: true, settings: { apiOrigin, token } };
 }

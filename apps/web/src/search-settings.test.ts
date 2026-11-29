@@ -3,6 +3,7 @@ import {
   type AlertSettings,
   alertRows,
   changeBody,
+  clockWords,
   quietValue,
   saveWords,
 } from "./search-settings";
@@ -18,23 +19,52 @@ const settings: AlertSettings = {
 };
 
 describe("alertRows", () => {
-  it("words each setting and says whether it is set here or the default", () => {
+  it("words each setting and says whether Paul chose it or it is the starting setting", () => {
     expect(alertRows(settings)).toEqual([
-      { field: "quiet", label: "Quiet hours", value: "22:00 to 07:00", source: "default" },
-      { field: "zone", label: "Time zone", value: "America/New_York", source: "set here" },
+      {
+        field: "quiet",
+        label: "Quiet hours",
+        value: "10 PM to 7 AM",
+        source: "Northstar's starting setting.",
+      },
+      {
+        field: "zone",
+        label: "Your time zone",
+        value: "America/New_York",
+        source: "You chose this.",
+      },
       {
         field: "tier1",
-        label: "Your top job boards can alert in quiet hours",
-        value: "yes",
-        source: "default",
+        label: "Companies you care most about can still alert you in quiet hours",
+        value: "Yes",
+        source: "Northstar's starting setting.",
       },
     ]);
   });
 
-  it("says quiet hours are off, and when a stored zone isn't known here", () => {
+  it("says quiet hours are off, and when a chosen zone isn't one this computer knows", () => {
     const rows = alertRows({ ...settings, quiet: "off", unknownStoredZone: true });
-    expect(rows[0]?.value).toBe("off");
-    expect(rows[1]?.source).toContain("isn't known");
+    expect([rows[0]?.value, rows[1]?.source]).toEqual([
+      "Off",
+      "Northstar's starting setting: the time zone you chose isn't one this computer knows.",
+    ]);
+  });
+
+  it("never says tier, IANA, default or set here", () => {
+    const text = JSON.stringify(alertRows(settings));
+    expect(/tier|IANA|default|set here/i.test(text.replaceAll('"tier1"', ""))).toBe(false);
+  });
+});
+
+describe("clockWords (NS-303)", () => {
+  it("says a clock time the way people do", () => {
+    expect(["00:00", "07:30", "12:00", "22:00", "23:05"].map(clockWords)).toEqual([
+      "12 AM",
+      "7:30 AM",
+      "12 PM",
+      "10 PM",
+      "11:05 PM",
+    ]);
   });
 });
 
@@ -57,9 +87,9 @@ describe("changeBody and saveWords", () => {
   });
 
   it("says what the API answered", () => {
-    expect(saveWords(200, true)).toBe("Saved. The next alert pass uses it.");
-    expect(saveWords(200, false)).toBe("Already set.");
-    expect(saveWords(400, null)).toContain("didn't accept");
+    expect(saveWords(200, true)).toBe("Saved.");
+    expect(saveWords(200, false)).toBe("Nothing changed.");
+    expect(saveWords(400, null)).toBe("Not saved: check the value and try again.");
     expect(saveWords(503, null)).toBe("Not saved. Try again in a moment.");
   });
 });

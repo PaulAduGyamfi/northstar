@@ -15,8 +15,9 @@ export const MASK_AFTER_MS = 30_000;
 
 export type RevealOutcome = { ok: true; password: string } | { ok: false; message: string };
 
+// Names no setting (NS-304): the page is open at an address other than Northstar's own.
 const WRONG_ADDRESS =
-  "Open Northstar at http://northstar.localhost:3100 (or your NORTHSTAR_WEB_ORIGIN) and try again.";
+  "Open Northstar from its usual link, http://northstar.localhost:3100, and try again.";
 const TOO_MANY = "Too many tries. Wait a minute, then try again.";
 // The options step needs only the session.
 const OPTIONS_MESSAGES: Record<number, string> = {

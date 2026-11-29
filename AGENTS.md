@@ -1441,6 +1441,10 @@ Exists now:
     session only, Paul's change), and the accepted notices (`GET /accounts/consents`, never the
     text; `GET /accounts/consents/text` gives one notice's text on request). `listConsentRecords`
     and `readConsentText` in `packages/db` read them.
+    Since NS-303 the page is titled "Job site accounts" and its words are everyday ones (no
+    "tenant", "consent" or "ATS" on screen; a test holds it); `/settings` groups its pages under
+    "Your details" and "How Northstar works" (`src/settings-index.ts`), and Settings → Search reads
+    "Fresh-job alerts" (clock times as "10 PM", "You chose this" or "Northstar's starting setting").
 
   No account creation, sign-in or Workday adapter yet: they need the browser driver (NS-142).
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
@@ -1509,7 +1513,9 @@ Exists now:
   text (untrusted, the `job-extract` route only), so the server never fetches a host the page's
   owner controls. Since NS-186 a capture that saves a job runs a Fit Score pass (`scorePending`) before
   it answers; a scoring failure never fails the capture. Fresh-job alerts for it come on the next
-  `jobs score` or poll pass.
+  `jobs score` or poll pass. Since NS-304 everything it shows is in everyday words (an "extension
+  key", never a token, handoff or package; `src/plain-words.test.ts`), and `pnpm keys` calls its
+  token the "Extension key" too.
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;

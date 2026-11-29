@@ -11,7 +11,10 @@ paths:
 `/settings/accounts`, since NS-198, Settings → Search, `/settings/search`, since NS-199, and "Your
 contact details", `/settings/contact`, "What jobs you want", `/settings/jobs`, "Companies to
 watch", `/settings/companies`, and "Answers for application forms", `/settings/answers`, since
-NS-298, all listed on `/settings`). A setup page saves
+NS-298, all listed on `/settings` in two groups, "Your details" and "How Northstar works"
+(`SETTINGS_GROUPS`, `src/settings-index.ts`, NS-303: a test fails on a Settings page it doesn't
+list). Since NS-303 Accounts reads "Job site accounts" and Search "Fresh-job alerts", in everyday
+words). A setup page saves
 only through its API session endpoint, which uses the CLI's own write path and checks, and says
 what to fix for each refused field, never a code. `packages/ui` doesn't exist yet: if you are
 about to create it outside its ticket, stop and ask Paul. Until it lands, the color tokens

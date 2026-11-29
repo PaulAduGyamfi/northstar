@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Credentials, RequestJson } from "./passkey";
 import { REACH_FAILED } from "./plain-words";
@@ -91,10 +93,7 @@ describe("revealPassword", () => {
 
   it.each([
     [401, "That passkey wasn't accepted, or you've been signed out. Try again."],
-    [
-      403,
-      "Open Northstar at http://northstar.localhost:3100 (or your NORTHSTAR_WEB_ORIGIN) and try again.",
-    ],
+    [403, "Open Northstar from its usual link, http://northstar.localhost:3100, and try again."],
     [404, "No password is saved for this account."],
     [429, "Too many tries. Wait a minute, then try again."],
     [503, "Saved passwords are paused. Resume them on the Status page, then try again."],
@@ -111,10 +110,7 @@ describe("revealPassword", () => {
   );
 
   it.each([
-    [
-      403,
-      "Open Northstar at http://northstar.localhost:3100 (or your NORTHSTAR_WEB_ORIGIN) and try again.",
-    ],
+    [403, "Open Northstar from its usual link, http://northstar.localhost:3100, and try again."],
     [429, "Too many tries. Wait a minute, then try again."],
     [500, "Couldn't start the reveal."],
   ])(
@@ -208,7 +204,7 @@ describe("revealPassword", () => {
     expect(outcome).toEqual({
       ok: false,
       message:
-        "Open Northstar at http://northstar.localhost:3100 (or your NORTHSTAR_WEB_ORIGIN) and try again.",
+        "Open Northstar from its usual link, http://northstar.localhost:3100, and try again.",
     });
   });
 
@@ -283,5 +279,12 @@ describe("startMaskTimer", () => {
     stop();
     vi.advanceTimersByTime(MASK_AFTER_MS);
     expect(clear.mock.calls.length).toBe(1);
+  });
+});
+
+describe("the reveal's words (NS-304)", () => {
+  it("never names a setting, so a refusal says what to do in plain words", () => {
+    const source = readFileSync(join(import.meta.dirname, "reveal.ts"), "utf8");
+    expect(source.match(/\bNORTHSTAR_[A-Z_]+/g)).toBeNull();
   });
 });
