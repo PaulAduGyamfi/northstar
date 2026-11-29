@@ -40,3 +40,6 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   on screen. `src/plain-words.test.ts` reads every visible string in `src/*.ts` and
   `static/*.html` and fails on the web app's `BANNED` list plus "token", "grant", "handoff" and
   "approval". Its reader is a copy of `apps/web/src/plain-words.test.ts`'s: change both together.
+  Since NS-305 a refused or failed save shows the server's own sentence as it is
+  (`CAPTURE_REASONS` in `apps/api/src/capture.ts`, one fixed sentence per status, never the ingest
+  step's terminal text), and the same test also reads that API file (`SERVER_FILES`).

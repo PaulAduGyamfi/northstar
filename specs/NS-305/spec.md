@@ -45,7 +45,7 @@ Only the words change. Every status, error code, payload field, request and chec
    - "Not a job" reads: "Northstar couldn't read a job on this page. Try saving it from the job's
      own page."
 3. **Feed lines** (`packages/domain/src/feed.ts`).
-   - `form_changed`: "a form that changed since you approved it".
+   - `form_changed`: "a form Northstar's answers don't fit".
    - "… closed a handoff" becomes "… closed an application that needed you".
    - "a subsystem" becomes "a part of Northstar".
    - "(tier N)" becomes how often the board is checked: tier 1 "(checked every 10 minutes)",

@@ -249,7 +249,7 @@ describe("POST /jobs/capture: what it stores", () => {
     ]);
   });
 
-  it("passes a refusal from the text path back with its reason", async () => {
+  it("answers a refusal from the text path in a plain sentence, never the terminal's reason", async () => {
     byText = async () => ({ status: "refused", reason: "--url must be an http(s) link" });
     const res = await capture({ ...page, url: "ftp://example.com/x" });
     expect(calls.map((c) => c.split(" ")[0])).toEqual(["text"]);
@@ -259,7 +259,16 @@ describe("POST /jobs/capture: what it stores", () => {
       jobId: null,
       found: [],
       missing: [],
-      reason: "--url must be an http(s) link",
+      reason: "Northstar couldn't use this page's address. Open the job's own page and try again.",
+    });
+  });
+
+  it("answers a failed read in a plain sentence that says to try again, never the page's answer", async () => {
+    byText = async () => ({ status: "failed", reason: "the page answered 403" });
+    const res = await capture({ ...page, url: OWN_SITE });
+    expect(JSON.parse(res.body)).toMatchObject({
+      status: "failed",
+      reason: "Northstar couldn't read this page in time. Try again in a minute.",
     });
   });
 

@@ -89,22 +89,32 @@ describe("resultMessage", () => {
     expect(ok({ status: "unchanged", found: [], missing: [] })).toBe("Already in Northstar.");
   });
 
-  it("gives the reason for a refusal", () => {
-    expect(
-      ok({ status: "refused", reason: "not a valid link", found: [], missing: [], jobId: null }),
-    ).toBe("Not saved: not a valid link.");
-  });
-
-  it("says when the page held no posting", () => {
-    expect(ok({ status: "not_a_job", found: [], missing: [], jobId: null })).toBe(
-      "Not saved: Northstar couldn't find a job posting on this page.",
+  it("shows the server's sentence for a refusal as it is", () => {
+    const sentence =
+      "Northstar couldn't use this page's address. Open the job's own page and try again.";
+    expect(ok({ status: "refused", reason: sentence, found: [], missing: [], jobId: null })).toBe(
+      sentence,
     );
   });
 
-  it("suggests a retry when reading failed", () => {
-    expect(
-      ok({ status: "failed", reason: "the site didn't answer in time", found: [], missing: [] }),
-    ).toBe("Not saved: the site didn't answer in time. Try again in a minute.");
+  it("says a refusal in plain words when the server gave no sentence", () => {
+    expect(ok({ status: "refused", found: [], missing: [], jobId: null })).toBe(
+      "Northstar couldn't save this page. Open the job's own page and try again.",
+    );
+  });
+
+  it("says when the page held no posting, and what to try instead", () => {
+    expect(ok({ status: "not_a_job", found: [], missing: [], jobId: null })).toBe(
+      "Northstar couldn't read a job on this page. Try saving it from the job's own page.",
+    );
+  });
+
+  it("shows the server's sentence when reading failed, or a plain one to try again", () => {
+    const sentence = "Northstar couldn't read this page in time. Try again in a minute.";
+    expect([
+      ok({ status: "failed", reason: sentence, found: [], missing: [] }),
+      ok({ status: "failed", found: [], missing: [] }),
+    ]).toEqual([sentence, sentence]);
   });
 
   it("points to the options when the token is refused", () => {

@@ -79,11 +79,19 @@ const CHALLENGE_WORDS: Record<string, string> = {
 const STOP_WORDS: Record<string, string> = {
   ...CHALLENGE_WORDS,
   unmapped_required: "a required question it can't answer",
-  form_changed: "a form that no longer matches the package",
+  form_changed: "a form Northstar's answers don't fit",
   no_confirmation: "no confirmation page after submitting",
   driver_error: "a browser error, so it may or may not have gone out",
   outcome_unknown: "an earlier attempt that never finished",
   status_conflict: "an application that wasn't waiting for approval",
+};
+
+// A watched board's tier as how often it is read (the poller's schedule in packages/sources:
+// tier 1 every 10 minutes, 2 every 20, 3 hourly), never the word "tier" (NS-305, #493).
+const TIER_WORDS: Record<number, string> = {
+  1: "checked every 10 minutes",
+  2: "checked every 20 minutes",
+  3: "checked every hour",
 };
 
 type Template = (p: Payload, e: FeedEvent) => string;
@@ -143,7 +151,7 @@ const TEMPLATES: Record<string, Template> = {
     const outcome = name(p, "outcome");
     if (outcome === "submitted") return `${who(e.actor)} finished an application by hand`;
     if (outcome === "gave_up") return `${who(e.actor)} set an application aside after a challenge`;
-    return `${who(e.actor)} closed a handoff`;
+    return `${who(e.actor)} closed an application that needed you`;
   },
   // Employer accounts and consent (NS-124): the tenant key, statuses, reason code and notice
   // kind only, never the account email, a URL or a notice's text.
@@ -181,15 +189,15 @@ const TEMPLATES: Record<string, Template> = {
   "breaker.closed": (p) => `${name(p, "dependency") ?? "A dependency"} is working again`,
   "kill_switch.set": (p, e) => {
     const on = p.enabled === true ? "on" : p.enabled === false ? "off" : undefined;
-    const subsystem = name(p, "subsystem") ?? "a subsystem";
+    const subsystem = name(p, "subsystem") ?? "a part of Northstar";
     return on
       ? `${who(e.actor)} switched ${on} ${subsystem}`
       : `${who(e.actor)} changed ${subsystem}`;
   },
 
   "source.watched": (p, e) => {
-    const tier = count(p, "tier");
-    return `${who(e.actor)} started watching ${board(p)}${tier ? ` (tier ${tier})` : ""}`;
+    const how = TIER_WORDS[count(p, "tier") ?? 0];
+    return `${who(e.actor)} started watching ${board(p)}${how ? ` (${how})` : ""}`;
   },
   "source.polled": (p) => {
     if (name(p, "outcome") === "failed") return `Couldn't read ${board(p)}`;

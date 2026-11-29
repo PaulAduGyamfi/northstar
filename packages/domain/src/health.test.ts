@@ -204,7 +204,7 @@ describe("worker pools (NS-225 slice 3)", () => {
           subsystem: "worker:apply-browser",
           kind: "worker",
           health: "healthy",
-          reason: "Turned off in the worker's settings",
+          reason: "Turned off in Northstar's settings",
           retryAt: null,
         },
       ],

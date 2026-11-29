@@ -49,6 +49,12 @@ describe("feedLine: human handoffs (NS-121)", () => {
   it("falls back to plain words for an unknown ATS or reason", () => {
     expect(feedLine(ev("handoff.opened", {}))).toBe("Needs your hands: a form stopped at a check");
   });
+
+  it("says Paul closed an application that needed him, in plain words (NS-305)", () => {
+    expect(feedLine(ev("handoff.resolved", {}, { actor: "user" }))).toBe(
+      "You closed an application that needed you",
+    );
+  });
 });
 
 describe("feedLine: the Apply Gateway (NS-120, NS-160)", () => {
@@ -66,9 +72,11 @@ describe("feedLine: the Apply Gateway (NS-120, NS-160)", () => {
     expect([
       feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "captcha" })),
       feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "outcome_unknown" })),
+      feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "form_changed" })),
     ]).toEqual([
       "An application through a Lever form stopped at a CAPTCHA",
       "An application through a Lever form stopped at an earlier attempt that never finished",
+      "An application through a Lever form stopped at a form Northstar's answers don't fit",
     ]);
   });
 
@@ -164,6 +172,12 @@ describe("feedLine: resilience", () => {
       "Northstar switched on source:lever",
     );
   });
+
+  it("calls an unnamed switch a part of Northstar (NS-305)", () => {
+    expect(feedLine(ev("kill_switch.set", { enabled: false }, { actor: "user" }))).toBe(
+      "You switched off a part of Northstar",
+    );
+  });
 });
 
 describe("feedLine: sourcing and scoring", () => {
@@ -178,8 +192,17 @@ describe("feedLine: sourcing and scoring", () => {
 
   it("describes watching, quarantine, retry and unwatching a board", () => {
     expect(feedLine(ev("source.watched", { ats: "ashby", tier: 1 }, { actor: "user" }))).toBe(
-      "You started watching an Ashby board (tier 1)",
+      "You started watching an Ashby board (checked every 10 minutes)",
     );
+    expect(
+      [2, 3, 7].map((tier) =>
+        feedLine(ev("source.watched", { ats: "lever", tier }, { actor: "user" })),
+      ),
+    ).toEqual([
+      "You started watching a Lever board (checked every 20 minutes)",
+      "You started watching a Lever board (checked every hour)",
+      "You started watching a Lever board",
+    ]);
     expect(feedLine(ev("source.quarantined", { ats: "workable", failures: 5 }))).toBe(
       "Quarantined a Workable board after 5 failed reads",
     );
