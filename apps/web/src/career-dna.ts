@@ -38,7 +38,9 @@ const BAND_WORDS: Record<CareerDnaDimension["band"], string> = {
   high: "High",
 };
 
-const items = (n: number) => (n === 1 ? "1 item" : `${n} items`);
+// How much backs a dimension, in a newcomer's words (NS-302): "items" meant nothing to them.
+const items = (n: number) =>
+  `backed by ${n === 1 ? "1 thing" : `${n} things`} from your resume and stories`;
 
 export type DimensionRow = { key: string; name: string; band: string; evidence: string };
 
@@ -47,7 +49,8 @@ export type DimensionRow = { key: string; name: string; band: string; evidence: 
 export function dimensionRow(d: CareerDnaDimension): DimensionRow {
   return {
     key: d.key,
-    name: d.label ?? d.key,
+    // A dimension the rubric dropped keeps its key, spelled out in words, never as a code.
+    name: d.label ?? d.key.replaceAll(/[_-]+/g, " "),
     band: BAND_WORDS[d.band],
     evidence: items(d.evidenceCount),
   };
@@ -65,11 +68,54 @@ export function changeSummary(report: NonNullable<CareerDnaView["report"]>): str
   ];
 }
 
-// The header line: the version and the day it was built (the ISO date only, never a time zone
-// guess).
+// The header line: the day the report was last built (NS-302: no version number). The date is read
+// as a calendar day in UTC, the day the server stored, never moved by the reader's time zone.
 export function versionLine(report: NonNullable<CareerDnaView["report"]>): string {
-  return `Version ${report.version}, built ${report.createdAt.slice(0, 10)}`;
+  const day = new Date(`${report.createdAt.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(day.getTime())) return "Updated recently";
+  const date = day.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  return `Updated ${date}`;
 }
 
-// What the page says before any report is stored.
-export const NO_REPORT = "No Career DNA report yet. It appears once your resume is in Northstar.";
+// What the page says before any report is stored (NS-302): what it is, and the one way to start.
+export const NO_REPORT =
+  "Career DNA shows what your experience is strongest at and which kinds of roles it points to. It appears once you add your resume.";
+export const ADD_RESUME = { href: "/settings/resume", text: "Add your resume" };
+// A resume is in but no report exists. Since NS-306 (#533) adding a resume in the app rebuilds the
+// report, so this shows only after a rebuild failed; adding it again is the way to retry, in the
+// upload page's own words ("Your Career DNA will update the next time you add your resume").
+export const NOT_BUILT_YET =
+  "Your resume is in, but your Career DNA wasn't built from it. It updates each time you add your resume, so adding it again builds it.";
+export const ADD_RESUME_AGAIN = { href: "/settings/resume", text: "Add your resume again" };
+
+// What the directions read said: no resume yet (the API's `directions: null`), a list, or no
+// answer at all.
+export type DirectionsRead = "no_resume" | "ok" | "unreadable";
+
+// The empty state with no report: "Add your resume" when there is none, "Add your resume again"
+// when one is in but its report wasn't built; when the directions can't be read, the plain
+// description with no button, since which one fits isn't known.
+export function emptyReport(read: DirectionsRead): {
+  text: string;
+  link: { href: string; text: string } | null;
+} {
+  if (read === "no_resume") return { text: NO_REPORT, link: ADD_RESUME };
+  if (read === "ok") return { text: NOT_BUILT_YET, link: ADD_RESUME_AGAIN };
+  return { text: NO_REPORT, link: null };
+}
+
+// Whether the Directions and What to build next cards show: hidden only when the report is
+// missing because there is no resume, so the one empty card is all a newcomer sees. A failed
+// directions read still shows its own "can't be read" line.
+export function showDirections(dnaOk: boolean, hasReport: boolean, read: DirectionsRead): boolean {
+  return dnaOk && (hasReport || read !== "no_resume");
+}
+
+// The page's intro once there is a report.
+export const CAREER_DNA_INTRO =
+  "What your resume and stories show you're strongest at, and the kinds of roles your work points to.";

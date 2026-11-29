@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
-import { InterviewsBody, NO_INTERVIEWS } from "../../src/interviews";
+import { INTERVIEWS_INTRO, InterviewsBody, NO_INTERVIEWS } from "../../src/interviews";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { Interviews } from "./interview-list";
@@ -28,17 +28,15 @@ export default async function InterviewsPage() {
     <AppShell current="/interviews" health={dotStatus(health)}>
       <div className="card">
         <h1>Interviews</h1>
-        <p className="muted">
-          Found on your calendar. An invite can come from anyone, so each one waits for you to
-          confirm it. Confirming doesn't change an application's status.
-        </p>
         {interviews.kind !== "ok" ? (
           <p className="muted">
             {interviews.kind === "unreachable" ? CANT_REACH : "Interviews can't be read right now."}
           </p>
         ) : interviews.body.items.length === 0 ? (
-          <p className="muted">{NO_INTERVIEWS}</p>
-        ) : null}
+          <p>{NO_INTERVIEWS}</p>
+        ) : (
+          <p className="muted">{INTERVIEWS_INTRO}</p>
+        )}
       </div>
       {items.length === 0 ? null : <Interviews items={items} />}
     </AppShell>

@@ -4,6 +4,10 @@ import {
   type CareerDnaView,
   changeSummary,
   dimensionRow,
+  emptyReport,
+  NO_REPORT,
+  NOT_BUILT_YET,
+  showDirections,
   versionLine,
 } from "./career-dna";
 
@@ -29,7 +33,7 @@ describe("dimensionRow", () => {
       key: "engineering",
       name: "Engineering",
       band: "High",
-      evidence: "11 items",
+      evidence: "backed by 11 things from your resume and stories",
     });
   });
 
@@ -38,7 +42,7 @@ describe("dimensionRow", () => {
       key: "leadership",
       name: "Leadership",
       band: "Not enough evidence yet",
-      evidence: "1 item",
+      evidence: "backed by 1 thing from your resume and stories",
     });
   });
 
@@ -72,8 +76,8 @@ describe("changeSummary", () => {
 });
 
 describe("versionLine", () => {
-  it("gives the version and the build date only", () => {
-    expect(versionLine(REPORT)).toBe("Version 3, built 2026-11-27");
+  it("gives the day it was last built, with no version number", () => {
+    expect(versionLine(REPORT)).toBe("Updated Nov 27, 2026");
   });
 });
 
@@ -85,5 +89,40 @@ describe("CareerDnaBody", () => {
   it("refuses a band outside the four the report uses", () => {
     const bad = { report: { ...REPORT, dimensions: [{ ...REPORT.dimensions[0], band: "huge" }] } };
     expect(CareerDnaBody.safeParse(bad).success).toBe(false);
+  });
+});
+
+describe("the Career DNA page for a first-time user (NS-302)", () => {
+  it("says what Career DNA is before there is a report, and spells a dropped key in words", () => {
+    expect([
+      NO_REPORT,
+      dimensionRow({ key: "people_skills", label: null, band: "low", points: 3, evidenceCount: 3 })
+        .name,
+    ]).toEqual([
+      "Career DNA shows what your experience is strongest at and which kinds of roles it points to. It appears once you add your resume.",
+      "people skills",
+    ]);
+  });
+});
+
+describe("the empty Career DNA page (NS-302)", () => {
+  it("offers to add a resume when there is none, and to add it again when its report wasn't built", () => {
+    expect([emptyReport("no_resume"), emptyReport("ok"), emptyReport("unreadable")]).toEqual([
+      { text: NO_REPORT, link: { href: "/settings/resume", text: "Add your resume" } },
+      { text: NOT_BUILT_YET, link: { href: "/settings/resume", text: "Add your resume again" } },
+      { text: NO_REPORT, link: null },
+    ]);
+  });
+  it("hides the other cards only when there is no report because there is no resume", () => {
+    expect([
+      showDirections(true, false, "no_resume"),
+      showDirections(true, false, "ok"),
+      showDirections(true, false, "unreadable"),
+      showDirections(true, true, "no_resume"),
+      showDirections(false, true, "ok"),
+    ]).toEqual([false, true, true, true, false]);
+  });
+  it("says a date it can't read as recently", () => {
+    expect(versionLine({ ...REPORT, createdAt: "not a date" })).toBe("Updated recently");
   });
 });
