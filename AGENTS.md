@@ -1150,7 +1150,8 @@ Exists now:
   Since NS-139 the queue is in the app: the API's `GET /approvals`, `POST /approvals/decide`
   (one or up to 100 at once, reject with a reason) and `POST /approvals/undo`, session only and
   the only callers of `decideApprovals`/`undoDecision` (`approvals.ts`, `approval-ports.ts`), and
-  the web app's Queue (the **To approve** tab, `/approvals`) with an undo countdown to `effectiveAt`. No inline edit
+  the web app's Queue (the **To approve** tab, `/approvals`) with an undo countdown to `effectiveAt`;
+  since NS-296 (slice 2) one request at a time on a card, the rest as compact rows. No inline edit
   or push approve yet.
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per

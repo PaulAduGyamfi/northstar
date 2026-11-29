@@ -311,7 +311,7 @@ export function focusLine(
 ): string | null {
   if (id === null) return null;
   return items.some((i) => i.requestId === id)
-    ? "From your notification: it's selected below. Review it, then approve or reject it."
+    ? "From your notification: it's the one shown below. Read it, then approve it or choose “Not this one”."
     : "The request from your notification isn't waiting any more. Nothing was decided from the notification.";
 }
 
@@ -323,3 +323,39 @@ export function initialSelection(
 ): Set<string> {
   return new Set(id !== null && items.some((i) => i.requestId === id) ? [id] : []);
 }
+
+// The Queue shows one decision at a time (NS-296 slice 2): the request Paul picked while it still
+// waits, else the one a notification opened, else the oldest. Null when nothing waits. Showing a
+// request decides nothing: Paul still presses Approve or "Not this one".
+export function currentRequest(
+  items: readonly QueueItem[],
+  chosenId: string | null,
+  focusId: string | null,
+): QueueItem | null {
+  const waiting = (id: string | null) => items.find((i) => i.requestId === id) ?? null;
+  return waiting(chosenId) ?? waiting(focusId) ?? items[0] ?? null;
+}
+
+// What approving does, said on the card before Paul decides. Only what Northstar actually does next:
+// a reply goes to Gmail drafts and is never sent for him.
+const NOTHING_UNTIL = "Nothing happens until you approve it.";
+export const APPROVE_MEANS: Record<ApprovalKind, string> = {
+  application_package: "If you approve, Northstar can send this application for you.",
+  answer: "If you approve, Northstar saves this answer and reuses it on later forms.",
+  email_reply: "If you approve, this reply goes to your Gmail drafts. You send it yourself.",
+  prep_plan: "If you approve, Northstar adds these prep times to your Northstar calendar.",
+  outreach: NOTHING_UNTIL,
+  profile_fix: NOTHING_UNTIL,
+  growth_plan: NOTHING_UNTIL,
+  vault_reveal: NOTHING_UNTIL,
+};
+
+// The line above the rest of the list, or null when the card is the only one.
+export function alsoWaiting(n: number): string | null {
+  if (n === 0) return null;
+  return n === 1 ? "1 more is waiting" : `${n} more are waiting`;
+}
+
+// The Queue with nothing in it: calm, and where new requests come from (NS-296 slice 2).
+export const QUEUE_EMPTY =
+  "Nothing is waiting for you. When Northstar prepares something that needs your OK, it shows up here and on Today.";
