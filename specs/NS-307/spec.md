@@ -1,6 +1,6 @@
 # NS-307: Make every "setup guide shows how" pointer true
 
-Status: in progress (spec)
+Status: in review
 Requirements: UX-013; issue #536, parent #493
 Rules that apply: `.claude/rules/web.md` (plain words), `docs/runbooks/beta.md` (Paul's routine)
 
@@ -20,11 +20,11 @@ switches Stuck work names. A pointer to nothing is worse than none. Found while 
   runbook has a heading for that topic, so a new pointer can't drift again.
 
 ## Acceptance criteria
-- [ ] Each "setup guide" string in `apps/web/src` names a topic the runbook has a heading for (a
+- [x] Each "setup guide" string in `apps/web/src` names a topic the runbook has a heading for (a
   test reads both).
-- [ ] The runbook's new steps use the exact commands from AGENTS.md's table, and say what you'll
+- [x] The runbook's new steps use the exact commands from AGENTS.md's table, and say what you'll
   see, in plain words.
-- [ ] The banned-word, shell and phone tests still pass; no assertion is loosened.
+- [x] The banned-word, shell and phone tests still pass; no assertion is loosened.
 
 ## Failure modes
 None new: wording and a doc only.

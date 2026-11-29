@@ -1,6 +1,6 @@
 # Running Northstar (beta)
 
-This page is the whole routine: setting Northstar up once, starting it each day, turning its
+This is the setup guide the app points to. It is the whole routine: setting Northstar up once, starting it each day, turning its
 parts on, and dealing with anything that gets stuck. Every command runs in the Ubuntu terminal,
 from the `northstar` folder unless it says otherwise.
 
@@ -79,7 +79,8 @@ Then:
    choose "Add a passkey" so you can sign in without the key next time.
 
 6. **Switch off sending before anything else.** Open **More** → **Status** (`/health`). Under
-   **Pause or resume**, choose **Pause** next to **Sending applications**. Everything starts on,
+   **Pause or resume**, choose **Pause** next to **Sending applications**, write why (for example
+   "not ready yet") and choose **Pause** again. Everything starts on,
    and that one lets an approved application actually be sent. Keep it paused until you've watched
    a few applications go through your Queue.
 
@@ -125,7 +126,8 @@ Each one is a line in `.env.app` (remove the `#` at the start and set it to `on`
 
 1. `WORKER_BOARD_POLL=on`: Northstar checks the job boards you watch for new jobs on its own,
    scores them and tells you about fresh ones.
-2. `WORKER_JOB_PIPELINE=on`: for good matches, Northstar tailors your resume, fills in the
+2. `WORKER_JOB_PIPELINE=on` (preparing applications): for good matches, Northstar tailors your
+   resume, fills in the
    application and puts it in your **Queue**. Nothing is sent at this step.
 3. `WORKER_ANSWER_DRAFTS=on`: when an application asks a question you haven't answered before,
    Northstar drafts an answer from your own stories and puts it in your Queue for you to approve.
@@ -185,10 +187,11 @@ pnpm --filter @northstar/funnel funnel interviews
 
 ### Add the skills you're building
 
-The **Grow** tab tracks time on the skills you're building. Write them in a file in the `data`
-folder (it's never shared), one per line: a short name with no spaces, the name you'll see, the
-kind (`skill`, `course`, `cert` or `project`), `active`, and how much it matters from 1 to 5. For
-example, `data/growth.txt`:
+The **Grow** tab tracks time on the skills you're building. Make a folder called `data` inside the
+`northstar` folder if there isn't one (`mkdir -p data`; it's never shared), and write your skills
+in a file there, one per line: a short name in lowercase letters, numbers and dashes (no spaces),
+the name you'll see, the kind (`skill`, `course`, `cert` or `project`), `active`, and how much it
+matters from 1 to 5. For example, `data/growth.txt`:
 
 ```text
 cloud-cert | Cloud certification | cert | active | 4
@@ -207,10 +210,16 @@ To change your skills later, edit the file and run the first command again.
 
 ### Turn on notifications
 
-Notifications tell your phone or browser when something needs you. They need a pair of keys you
-make once. Run the command in `.env.example` under "Web push" (it prints two lines), put both
-lines in `.env.app`, and set `PUSH_VAPID_SUBJECT` to `mailto:` and your email address. Restart
-Northstar, then choose **Turn on notifications** on Today.
+Notifications tell your browser on this computer when something needs you. They need a pair of
+keys you make once:
+
+1. In `.env.example`, under "Web push", find the line that starts with `#   node -e`. Copy it
+   without the `#` and the spaces after it, and run it. It prints two lines.
+2. In `.env.app`, find the three `PUSH_VAPID_` lines. Remove the `#` at the start of each. Replace
+   the first two with the two lines the command printed, and set `PUSH_VAPID_SUBJECT` to `mailto:`
+   followed by your email address. Set all three together: with only some of them, Northstar stops
+   and names the one that's missing.
+3. Restart Northstar, then choose **Turn on notifications** on Today.
 
 ## When something gets stuck
 

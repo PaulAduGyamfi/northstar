@@ -23,7 +23,9 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-// Comments may say "setup guide"; only shown text has to go through `inGuide`.
+// Comments may say "setup guide"; only shown text has to go through `inGuide`. Limits: a pointer
+// that never says "setup guide" ("the guide's … step") isn't caught, and neither is text after a
+// "//" inside a string, which this simple stripping reads as a comment.
 const stripComments = (source: string) =>
   source
     .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
@@ -39,7 +41,8 @@ describe("pointers to the setup guide (NS-307)", () => {
   it("is written only through inGuide, so a page can't point at a section that isn't there", () => {
     const byHand = [...sourceFiles(join(WEB, "src")), ...sourceFiles(join(WEB, "app"))]
       .filter((path) => !path.endsWith("setup-guide.ts"))
-      .filter((path) => /setup guide/i.test(stripComments(readFileSync(path, "utf8"))))
+      // `\s+`: JSX text the formatter wraps can split the two words across a line.
+      .filter((path) => /setup\s+guide/i.test(stripComments(readFileSync(path, "utf8"))))
       .map((path) => path.slice(WEB.length + 1));
     expect(byHand).toEqual([]);
   });
