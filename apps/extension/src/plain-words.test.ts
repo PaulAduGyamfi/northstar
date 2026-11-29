@@ -38,9 +38,9 @@ const BANNED = [
 ];
 const BANNED_RE = new RegExp(`\\b(${BANNED.join("|")})\\b`, "i");
 
-// An element id the code looks up and never shows (`getElementById("token")`, the options page's
-// key field, kept so a stored key still loads).
-const CODE_WORDS = new Set(["token"]);
+// An element id the code looks up and never shows: `getElementById("token")` in options.ts, the
+// options page's key field (its id matches the storage key, so a stored key still loads).
+const CODE_WORDS = new Set(["src/options.ts: token"]);
 
 // Remove comments (line, block and JSX ones) so a word a reader never sees can't fail the test.
 function stripComments(source: string): string {
@@ -155,7 +155,7 @@ describe("plain words in the extension (NS-304)", () => {
   it("keeps the popup, the options page and every message free of engineering words", () => {
     const hits = shownWords().filter((line) => {
       const text = line.slice(line.indexOf(": ") + 2);
-      return !CODE_WORDS.has(text) && BANNED_RE.test(text);
+      return !CODE_WORDS.has(line) && BANNED_RE.test(text);
     });
     expect(hits).toEqual([]);
   });

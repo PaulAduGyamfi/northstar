@@ -273,7 +273,7 @@ const MESSAGES: Record<string, string> = {
   not_found: "Northstar doesn't know that code. Press Pre-fill in Northstar for a new one.",
   closed: "That application is already done in Northstar.",
   no_package: "Northstar has no answers ready for that application.",
-  not_approved: "You no longer have that application approved, so nothing was filled.",
+  not_approved: "That application is no longer approved, so nothing was filled.",
   changed: "The answers changed after you approved them, so nothing was filled.",
   prefill_unrecorded: "Northstar couldn't record the pre-fill, so nothing was filled. Try again.",
   not_https: "This page isn't a secure application page, so nothing was filled.",

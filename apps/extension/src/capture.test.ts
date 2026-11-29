@@ -136,6 +136,16 @@ describe("resultMessage", () => {
       "Northstar isn't running on this computer. Start it, then try again.",
     );
   });
+
+  it("never says Northstar isn't running when something answered in a way it didn't expect", () => {
+    const unexpected =
+      "Northstar's answer didn't make sense to the extension. Reload the extension, then try again.";
+    expect([
+      resultMessage(404, null),
+      resultMessage(200, null),
+      resultMessage(200, { status: "something_new" }),
+    ]).toEqual([unexpected, unexpected, unexpected]);
+  });
 });
 
 describe("checkSettings", () => {

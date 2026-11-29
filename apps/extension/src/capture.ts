@@ -56,6 +56,9 @@ type Answer = {
   reason?: string | null;
 };
 
+const UNEXPECTED =
+  "Northstar's answer didn't make sense to the extension. Reload the extension, then try again.";
+
 // One plain sentence for the API's answer.
 export function resultMessage(httpStatus: number, body: unknown): string {
   if (httpStatus === 401) {
@@ -72,9 +75,12 @@ export function resultMessage(httpStatus: number, body: unknown): string {
   if (httpStatus >= 500) {
     return "Northstar hit a problem saving this page. Try again in a minute.";
   }
-  if (httpStatus !== 200 || typeof body !== "object" || body === null) {
+  // No answer at all (the fetch threw): nothing is listening, so Northstar isn't running.
+  if (httpStatus === 0)
     return "Northstar isn't running on this computer. Start it, then try again.";
-  }
+  // Something answered, but not as Northstar does (another program on that port, or an older or
+  // newer Northstar): don't claim it isn't running.
+  if (httpStatus !== 200 || typeof body !== "object" || body === null) return UNEXPECTED;
   const a = body as Answer;
   switch (a.status) {
     case "created": {
@@ -93,6 +99,6 @@ export function resultMessage(httpStatus: number, body: unknown): string {
     case "failed":
       return `Not saved: ${a.reason ?? "reading the page failed"}. Try again in a minute.`;
     default:
-      return "Northstar isn't running on this computer. Start it, then try again.";
+      return UNEXPECTED;
   }
 }
