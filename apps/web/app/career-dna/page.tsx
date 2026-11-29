@@ -12,6 +12,8 @@ import {
   NO_RESUME_DIRECTIONS,
 } from "../../src/career-directions";
 import {
+  ADD_RESUME,
+  CAREER_DNA_INTRO,
   CareerDnaBody,
   changeSummary,
   dimensionRow,
@@ -54,18 +56,30 @@ export default async function CareerDnaPage() {
               : "Your Career DNA report can't be read right now."}
           </p>
         ) : report === null ? (
-          <p className="muted">{NO_REPORT}</p>
+          <>
+            <p>{NO_REPORT}</p>
+            <p>
+              <a className="primary" href={ADD_RESUME.href}>
+                {ADD_RESUME.text}
+              </a>
+            </p>
+          </>
         ) : (
           <>
+            <p className="muted">{CAREER_DNA_INTRO}</p>
+            {report.label === null ? null : (
+              <p>
+                <strong>{report.label}</strong>
+              </p>
+            )}
             <p className="muted">{versionLine(report)}</p>
-            {report.label === null ? null : <p>{report.label}</p>}
           </>
         )}
       </div>
       {report === null ? null : (
         <>
           <section className="card" aria-labelledby="dimensions">
-            <h2 id="dimensions">Dimensions</h2>
+            <h2 id="dimensions">Your strengths</h2>
             <ul>
               {report.dimensions.map(dimensionRow).map((d) => (
                 <li key={d.key}>
@@ -84,10 +98,11 @@ export default async function CareerDnaPage() {
           </section>
         </>
       )}
-      {dna.kind !== "ok" ? null : (
+      {/* Without a report or a resume there is nothing to show: one empty state, not three. */}
+      {dna.kind !== "ok" || (report === null && where === null) ? null : (
         <>
           <section className="card" aria-labelledby="directions">
-            <h2 id="directions">Directions</h2>
+            <h2 id="directions">Roles your work points to</h2>
             {directions.kind !== "ok" ? (
               <p className="muted">Directions can't be read right now.</p>
             ) : where === null ? (
@@ -112,7 +127,7 @@ export default async function CareerDnaPage() {
           </section>
           {where === null ? null : (
             <section className="card" aria-labelledby="proof">
-              <h2 id="proof">Proof to build</h2>
+              <h2 id="proof">What to build next</h2>
               {where.gaps.length === 0 ? (
                 <p className="muted">{NO_GAPS}</p>
               ) : (

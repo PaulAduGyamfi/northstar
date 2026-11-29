@@ -87,10 +87,11 @@ export function gapLine(g: ProofGap): { key: string; what: string; why: string }
     return {
       key: String(g.rank),
       what: `Build proof for ${g.label}`,
+      // In the words "Your strengths" uses (NS-302), never "items" or "evidence".
       why:
         g.band === "not_enough"
-          ? `Not enough evidence yet: ${count(g.evidenceCount, "item", "items")}`
-          : `Low evidence: ${count(g.evidenceCount, "item", "items")}`,
+          ? `only ${count(g.evidenceCount, "thing", "things")} from your resume and stories ${g.evidenceCount === 1 ? "shows" : "show"} it so far`
+          : `${count(g.evidenceCount, "thing", "things")} from your resume and stories ${g.evidenceCount === 1 ? "shows" : "show"} it, a low count`,
     };
   }
   return {
@@ -100,10 +101,10 @@ export function gapLine(g: ProofGap): { key: string; what: string; why: string }
   };
 }
 
-// What the sections say when there is nothing to list.
-export const NO_RESUME_DIRECTIONS = "Import your resume to see which roles your work points to.";
+// What the sections say when there is nothing to list (NS-302: no "import", "ready" or
+// "dimensions").
+export const NO_RESUME_DIRECTIONS = "Add your resume to see which roles your work points to.";
 export const NO_DIRECTIONS =
-  "No directions yet: they need at least 2 ready jobs with the same kind of title.";
-export const NO_GAPS = "Nothing to suggest: no thin evidence and no gap most jobs share.";
-export const NO_REPORT_GAPS =
-  "Suggestions from your dimensions appear once your Career DNA report is built.";
+  "Roles show here once Northstar has found at least 2 jobs with the same kind of title.";
+export const NO_GAPS = "Nothing to suggest right now: your evidence covers what most jobs ask for.";
+export const NO_REPORT_GAPS = "More suggestions appear once your Career DNA is built.";

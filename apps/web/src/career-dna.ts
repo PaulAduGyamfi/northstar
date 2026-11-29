@@ -38,7 +38,9 @@ const BAND_WORDS: Record<CareerDnaDimension["band"], string> = {
   high: "High",
 };
 
-const items = (n: number) => (n === 1 ? "1 item" : `${n} items`);
+// How much backs a dimension, in a newcomer's words (NS-302): "items" meant nothing to them.
+const items = (n: number) =>
+  `backed by ${n === 1 ? "1 thing" : `${n} things`} from your resume and stories`;
 
 export type DimensionRow = { key: string; name: string; band: string; evidence: string };
 
@@ -47,7 +49,8 @@ export type DimensionRow = { key: string; name: string; band: string; evidence: 
 export function dimensionRow(d: CareerDnaDimension): DimensionRow {
   return {
     key: d.key,
-    name: d.label ?? d.key,
+    // A dimension the rubric dropped keeps its key, spelled out in words, never as a code.
+    name: d.label ?? d.key.replaceAll(/[_-]+/g, " "),
     band: BAND_WORDS[d.band],
     evidence: items(d.evidenceCount),
   };
@@ -65,11 +68,24 @@ export function changeSummary(report: NonNullable<CareerDnaView["report"]>): str
   ];
 }
 
-// The header line: the version and the day it was built (the ISO date only, never a time zone
-// guess).
+// The header line: the day the report was last built (NS-302: no version number). The date is read
+// as a calendar day in UTC, the day the server stored, never moved by the reader's time zone.
 export function versionLine(report: NonNullable<CareerDnaView["report"]>): string {
-  return `Version ${report.version}, built ${report.createdAt.slice(0, 10)}`;
+  const day = new Date(`${report.createdAt.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(day.getTime())) return "Updated recently";
+  const date = day.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  return `Updated ${date}`;
 }
 
-// What the page says before any report is stored.
-export const NO_REPORT = "No Career DNA report yet. It appears once your resume is in Northstar.";
+// What the page says before any report is stored (NS-302): what it is, and the one way to start.
+export const NO_REPORT =
+  "Career DNA shows what your experience is strongest at and which kinds of roles it points to. It appears once you add your resume.";
+export const ADD_RESUME = { href: "/settings/resume", text: "Add your resume" };
+// The page's intro once there is a report.
+export const CAREER_DNA_INTRO =
+  "What your resume and stories show you're strongest at, and the kinds of roles your work points to.";

@@ -4,6 +4,7 @@ import {
   type CareerDnaView,
   changeSummary,
   dimensionRow,
+  NO_REPORT,
   versionLine,
 } from "./career-dna";
 
@@ -29,7 +30,7 @@ describe("dimensionRow", () => {
       key: "engineering",
       name: "Engineering",
       band: "High",
-      evidence: "11 items",
+      evidence: "backed by 11 things from your resume and stories",
     });
   });
 
@@ -38,7 +39,7 @@ describe("dimensionRow", () => {
       key: "leadership",
       name: "Leadership",
       band: "Not enough evidence yet",
-      evidence: "1 item",
+      evidence: "backed by 1 thing from your resume and stories",
     });
   });
 
@@ -72,8 +73,8 @@ describe("changeSummary", () => {
 });
 
 describe("versionLine", () => {
-  it("gives the version and the build date only", () => {
-    expect(versionLine(REPORT)).toBe("Version 3, built 2026-11-27");
+  it("gives the day it was last built, with no version number", () => {
+    expect(versionLine(REPORT)).toBe("Updated Nov 27, 2026");
   });
 });
 
@@ -85,5 +86,18 @@ describe("CareerDnaBody", () => {
   it("refuses a band outside the four the report uses", () => {
     const bad = { report: { ...REPORT, dimensions: [{ ...REPORT.dimensions[0], band: "huge" }] } };
     expect(CareerDnaBody.safeParse(bad).success).toBe(false);
+  });
+});
+
+describe("the Career DNA page for a first-time user (NS-302)", () => {
+  it("says what Career DNA is before there is a report, and spells a dropped key in words", () => {
+    expect([
+      NO_REPORT,
+      dimensionRow({ key: "people_skills", label: null, band: "low", points: 3, evidenceCount: 3 })
+        .name,
+    ]).toEqual([
+      "Career DNA shows what your experience is strongest at and which kinds of roles it points to. It appears once you add your resume.",
+      "people skills",
+    ]);
   });
 });
