@@ -90,7 +90,8 @@ export async function readQueueNames(
       .where(
         and(eq(prepPlanRequest.candidateId, candidateId), inArray(prepPlanRequest.requestId, ids)),
       );
-    // A request has one application; the first row found wins.
+    // A request has at most one row here: each request id is unique in each table and pinned to its
+    // own kind, and a message has one link and one decision. So there is never a choice to make.
     const applicationOf = new Map<string, string>();
     for (const row of [...packages, ...answers, ...replies, ...plans]) {
       if (row.applicationId !== null && !applicationOf.has(row.requestId)) {

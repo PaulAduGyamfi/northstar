@@ -163,6 +163,31 @@ describe("readQueueNames (NS-296 slice 2b)", () => {
     );
   });
 
+  it("never names another candidate's reply, however its message is linked", async () => {
+    const byStep = await filedReply("step");
+    const byPaul = await filedReply("paul");
+    const other = CandidateId.parse((await seedApplication(db, "submitted")).candidateId);
+    expect((await readQueueNames(db, other, [byStep, byPaul])).size).toBe(0);
+  });
+
+  it("leaves out a reply whose message Paul dismissed", async () => {
+    const r = reply();
+    await recordMailLink(db, {
+      candidateId,
+      message: { id: r.gmailMessageId, threadId: r.threadId, receivedAt: new Date() },
+      decision: { kind: "queued", reason: "no_match" },
+    });
+    const dismissed = await decideQueuedThread(db, {
+      candidateId,
+      gmailThreadId: r.threadId,
+      decision: { kind: "dismiss" },
+    });
+    if (!dismissed.ok) throw new Error(dismissed.error.kind);
+    const filed = await fileReplyDraft(db, { candidateId, reply: r });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect((await readQueueNames(db, candidateId, [filed.value.requestId])).size).toBe(0);
+  });
+
   it("leaves out a reply whose message belongs to no application", async () => {
     const requestId = await filedReply("none");
     expect((await readQueueNames(db, candidateId, [requestId])).size).toBe(0);
