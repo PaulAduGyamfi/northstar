@@ -435,18 +435,18 @@ describe("feedLine: applications and approvals", () => {
 describe("feedLine: profile", () => {
   it("names a LinkedIn export import (NS-133)", () => {
     expect(feedLine(ev("profile.imported", { kind: "linkedin" }))).toBe(
-      "Imported your LinkedIn export into the profile graph",
+      "Added your LinkedIn export to your profile",
     );
   });
 
   it("names a personal site import (NS-209)", () => {
     expect(feedLine(ev("profile.imported", { kind: "site" }))).toBe(
-      "Imported your personal site into the profile graph",
+      "Added your personal site to your profile",
     );
   });
 
   it("describes resume import, locked-fact edits and the employment-facts check", () => {
-    expect(feedLine(ev("profile.imported"))).toBe("Imported your resume into the profile graph");
+    expect(feedLine(ev("profile.imported"))).toBe("Added your resume to your profile");
     expect(feedLine(ev("profile.locked_fact_edited", { table: "role" }, { actor: "user" }))).toBe(
       "You edited a locked fact (role)",
     );
@@ -464,9 +464,9 @@ describe("feedLine: profile", () => {
 
 describe("feedLine: fallbacks and bad payloads", () => {
   it("uses the event's reason for a type without a template", () => {
-    expect(
-      feedLine(ev("story.approved", {}, { reason: "Paul approved a story for the story bank" })),
-    ).toBe("Paul approved a story for the story bank");
+    expect(feedLine(ev("widget.spun_up", {}, { reason: "Spun up a widget for you" }))).toBe(
+      "Spun up a widget for you",
+    );
   });
 
   it("uses the type in words when there is no reason either", () => {
@@ -499,9 +499,11 @@ describe("feedLine: fallbacks and bad payloads", () => {
   });
 
   it("has a template for every event type whose reason alone doesn't say what happened", () => {
-    // story.*, answer.* and funnel.* writers give a full sentence as their reason. A new event
-    // type should get a template here; until it does, its reason is shown.
+    // Other writers give a full sentence in the second person as their reason. A new event
+    // type should get a template here; until it does, its reason is shown (NS-311).
     expect([...FEED_TYPES].sort()).toEqual([
+      "answer.approved",
+      "answer.factual_used",
       "application.*",
       "apply_submission.claimed",
       "apply_submission.needs_human",
@@ -516,8 +518,14 @@ describe("feedLine: fallbacks and bad payloads", () => {
       "breaker.probing",
       "consent.policy_set",
       "consent.recorded",
+      "dead_letter.recorded",
+      "growth.checked_in",
+      "growth.reviewed",
+      "growth.touched",
+      "growth.tracks_set",
       "handoff.opened",
       "handoff.resolved",
+      "independent_work.set",
       "job.draft_completed",
       "job.ingested",
       "job.merged",
@@ -531,13 +539,17 @@ describe("feedLine: fallbacks and bad payloads", () => {
       "profile.facts_set",
       "profile.imported",
       "profile.locked_fact_edited",
+      "profile.setting_set",
       "source.polled",
       "source.quarantined",
       "source.retried",
       "source.unwatched",
       "source.watched",
+      "story.approved",
+      "story.interview_abandoned",
       "tenant.account_changed",
       "tenant.registered",
+      "thesis.approved",
       "vault.opened",
       "vault_secret.stored",
       "verification.needs_human",
@@ -595,5 +607,97 @@ describe("feedLine: a request closed for a closed posting (NS-239)", () => {
     expect(
       feedLine(ev("approval.withdrawn", { withdrawnBy: "system", reason: "posting_closed" })),
     ).toBe("An approval request was closed because the job's posting closed");
+  });
+});
+
+describe("feedLine: lines speak to you (NS-311)", () => {
+  // Each type's stored reason, as packages/db writes it today: the template must win over it.
+  const LOG_REASONS: [string, Record<string, unknown>, string, string][] = [
+    ["growth.tracks_set", {}, "Paul updated his growth tracks", "You updated your growth tracks"],
+    ["growth.touched", {}, "Paul worked on a growth track", "You worked on a growth track"],
+    [
+      "growth.checked_in",
+      { minutes: 45 },
+      "Paul logged time on a growth track",
+      "You logged 45 minutes on a growth track",
+    ],
+    [
+      "growth.reviewed",
+      {},
+      "Paul reviewed a week of growth time",
+      "You reviewed a week of growth time",
+    ],
+    [
+      "independent_work.set",
+      {},
+      "Paul updated his independent work",
+      "You updated your independent work",
+    ],
+    [
+      "story.approved",
+      {},
+      "Paul approved a story for the story bank",
+      "You approved a story for your story bank",
+    ],
+    [
+      "story.interview_abandoned",
+      {},
+      "Paul skipped this atom",
+      "You skipped a resume line in the story interview",
+    ],
+    [
+      "thesis.approved",
+      {},
+      "Paul approved a positioning thesis",
+      "You approved your positioning statement",
+    ],
+    [
+      "answer.approved",
+      {},
+      "Paul approved an answer for the answer bank",
+      "You approved an answer to reuse on applications",
+    ],
+    [
+      "profile.setting_set",
+      { field: "work_authorization" },
+      "You updated a profile setting (work_authorization)",
+      "You updated your answers for application forms",
+    ],
+    [
+      "answer.factual_used",
+      { field: "needs_sponsorship" },
+      "A factual question was answered from your needs_sponsorship setting, for your review",
+      "Answered an application question from your saved answers, for you to check",
+    ],
+    [
+      "dead_letter.recorded",
+      { kind: "apply.submission", reasonCode: "timeout", attempts: 3 },
+      "apply.submission stopped after 3 attempts (timeout); it waits for you to retry, skip or hand it off",
+      "Northstar stopped after 3 tries at something it couldn't finish. It waits for you under Needs your attention on Status",
+    ],
+  ];
+
+  it("words each type in the second person, never its stored log reason", () => {
+    expect(LOG_REASONS.map(([type, p, reason]) => feedLine(ev(type, p, { reason })))).toEqual(
+      LOG_REASONS.map(([, , , line]) => line),
+    );
+  });
+
+  it("falls back to plain words when a count is missing", () => {
+    expect([
+      feedLine(ev("growth.checked_in", { minutes: "lots" })),
+      feedLine(ev("dead_letter.recorded", { attempts: -1 })),
+    ]).toEqual([
+      "You logged time on a growth track",
+      "Northstar stopped after several tries at something it couldn't finish. It waits for you under Needs your attention on Status",
+    ]);
+  });
+
+  it("never says Paul, his, profile graph or atom in any templated line", () => {
+    const lines = FEED_TYPES.flatMap((type) => [
+      feedLine(ev(type, {})),
+      feedLine(ev(type, {}, { actor: "user" })),
+    ]);
+    expect(lines.filter((l) => /\bPaul\b|\bhis\b|profile graph|\batom/i.test(l))).toEqual([]);
   });
 });
