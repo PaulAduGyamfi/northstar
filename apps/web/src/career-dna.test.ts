@@ -106,10 +106,10 @@ describe("the Career DNA page for a first-time user (NS-302)", () => {
 });
 
 describe("the empty Career DNA page (NS-302)", () => {
-  it("offers to add a resume only when there is none, since adding one doesn't build the report", () => {
+  it("offers to add a resume when there is none, and to add it again when its report wasn't built", () => {
     expect([emptyReport("no_resume"), emptyReport("ok"), emptyReport("unreadable")]).toEqual([
       { text: NO_REPORT, link: { href: "/settings/resume", text: "Add your resume" } },
-      { text: NOT_BUILT_YET, link: null },
+      { text: NOT_BUILT_YET, link: { href: "/settings/resume", text: "Add your resume again" } },
       { text: NO_REPORT, link: null },
     ]);
   });

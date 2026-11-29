@@ -86,23 +86,26 @@ export function versionLine(report: NonNullable<CareerDnaView["report"]>): strin
 export const NO_REPORT =
   "Career DNA shows what your experience is strongest at and which kinds of roles it points to. It appears once you add your resume.";
 export const ADD_RESUME = { href: "/settings/resume", text: "Add your resume" };
-// A resume is in but no report exists: adding one in the app doesn't build the report yet (NS-299
-// left that to the command line), so the page says so instead of sending Paul back to add it.
+// A resume is in but no report exists. Since NS-306 (#533) adding a resume in the app rebuilds the
+// report, so this shows only after a rebuild failed; adding it again is the way to retry, in the
+// upload page's own words ("Your Career DNA will update the next time you add your resume").
 export const NOT_BUILT_YET =
-  "Your resume is in. Northstar doesn't build Career DNA from the app yet, so it appears once it's built on the computer that runs Northstar.";
+  "Your resume is in, but your Career DNA wasn't built from it. It updates each time you add your resume, so adding it again builds it.";
+export const ADD_RESUME_AGAIN = { href: "/settings/resume", text: "Add your resume again" };
 
 // What the directions read said: no resume yet (the API's `directions: null`), a list, or no
 // answer at all.
 export type DirectionsRead = "no_resume" | "ok" | "unreadable";
 
-// The empty state with no report: "Add your resume" only when there truly is none, since an
-// upload doesn't build the report; when the directions can't be read, the plain description.
+// The empty state with no report: "Add your resume" when there is none, "Add your resume again"
+// when one is in but its report wasn't built; when the directions can't be read, the plain
+// description with no button, since which one fits isn't known.
 export function emptyReport(read: DirectionsRead): {
   text: string;
-  link: typeof ADD_RESUME | null;
+  link: { href: string; text: string } | null;
 } {
   if (read === "no_resume") return { text: NO_REPORT, link: ADD_RESUME };
-  if (read === "ok") return { text: NOT_BUILT_YET, link: null };
+  if (read === "ok") return { text: NOT_BUILT_YET, link: ADD_RESUME_AGAIN };
   return { text: NO_REPORT, link: null };
 }
 
