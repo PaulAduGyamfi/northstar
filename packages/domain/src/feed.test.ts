@@ -328,7 +328,11 @@ describe("feedLine: applications and approvals", () => {
     );
     expect(
       feedLine(
-        ev("application.submitted", { from: "needs_human", to: "submitted" }, { actor: "user" }),
+        ev(
+          "application.submitted",
+          { from: "needs_human", to: "submitted", submittedVia: "handoff" },
+          { actor: "user" },
+        ),
       ),
     ).toBe("You sent the application yourself");
   });
@@ -337,7 +341,14 @@ describe("feedLine: applications and approvals", () => {
     expect([
       feedLine(ev("application.x", {})),
       feedLine(ev("application.x", { to: "teleported" })),
-    ]).toEqual(["The application's status changed", "The application's status changed"]);
+      feedLine(ev("application.x", { to: "constructor" })),
+      feedLine(ev("application.x", { to: "__proto__" })),
+    ]).toEqual([
+      "The application's status changed",
+      "The application's status changed",
+      "The application's status changed",
+      "The application's status changed",
+    ]);
   });
 
   it("says Paul chose a job to apply to when he queued it himself (NS-293)", () => {

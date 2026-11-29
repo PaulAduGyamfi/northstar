@@ -317,8 +317,9 @@ const TEMPLATES: Record<string, Template> = {
     }
     // Sent back after a turn-down, with no reason code of Paul's (NS-310).
     if (to === "queued" && from === "awaiting_approval") return "Sent back to be prepared again";
-    // Paul finished a handoff himself ("I submitted it", NS-121).
-    if (to === "submitted" && from === "needs_human") return "You sent the application yourself";
+    // Paul finished a handoff himself ("I submitted it", NS-121: `submittedVia: "handoff"`).
+    if (to === "submitted" && p.submittedVia === "handoff")
+      return "You sent the application yourself";
     return (
       (to !== undefined && Object.hasOwn(MOVE_WORDS, to) ? MOVE_WORDS[to] : undefined) ??
       "The application's status changed"

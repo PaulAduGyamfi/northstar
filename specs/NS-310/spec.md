@@ -10,7 +10,7 @@ The beta walkthrough found that Today's Activity and each Pipeline timeline show
 internal codes, for example "Application moved from queued to package ready" and "Application
 is now discovered". The board calls the same states "found", "queued" and "awaiting you". So a
 first-time user sees two names for one state, and moves inside one board column (discovered →
-scored) are noise.
+scored) read as nonsense.
 
 ## Behavior
 Only `feedLine`'s generic `application.*` sentence changes (`packages/domain/src/feed.ts`).
@@ -28,7 +28,7 @@ A move is worded by where it ended up, in one sentence, using UX-020's words:
 | awaiting_approval | The application is waiting for your OK |
 | submitting | Sending the application |
 | needs_human | The application needs your hands |
-| submitted, from needs_human | You sent the application yourself |
+| submitted, by a handoff (`submittedVia: "handoff"`) | You sent the application yourself |
 | submitted | Sent the application |
 | confirmed | The company confirmed it got your application |
 | in_process | You're interviewing for this job |
@@ -42,9 +42,9 @@ A move is worded by where it ended up, in one sentence, using UX-020's words:
 - The job's title and company follow on screen, as they do today (`feedSubject`).
 
 ## Acceptance criteria
-- [ ] An exact-string test for every application status, and for the unknown and missing cases.
-- [ ] No line contains a status code (a test over `APPLICATION_STATUSES`).
-- [ ] The existing feed, db timeline and API tests are updated to the new strings.
+- [x] An exact-string test for every application status, and for the unknown and missing cases.
+- [x] No line contains a status code (a test over `APPLICATION_STATUSES`).
+- [x] The existing feed, db timeline and API tests are updated to the new strings.
 
 ## Out of scope
 - The Pipeline pages (#519) and Today (#498).
