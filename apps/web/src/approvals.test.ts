@@ -3,6 +3,7 @@ import {
   APPROVE_MEANS,
   alsoWaiting,
   batchUndoLabel,
+  cardState,
   changedAnswers,
   currentRequest,
   editableAnswers,
@@ -419,5 +420,22 @@ describe("the empty Queue (NS-296 slice 2)", () => {
     expect(QUEUE_EMPTY).toBe(
       "Nothing is waiting for you. When Northstar prepares something that needs your OK, it shows up here and on Today.",
     );
+  });
+});
+
+describe("the card never swaps under Paul's click (NS-296 slice 2)", () => {
+  it("shows the request's choices once Paul has it on screen", () => {
+    expect(cardState("a", "a", false)).toEqual({ kind: "deciding" });
+  });
+
+  it("after a decision, the next request waits behind Show it", () => {
+    expect(cardState("b", "a", true)).toEqual({ kind: "next", line: null });
+  });
+
+  it("when the request Paul was reading changed or closed, says so before showing another", () => {
+    expect(cardState("b", "a", false)).toEqual({
+      kind: "next",
+      line: "The request you were looking at changed or was closed. If you edited it, the edited one is in the list.",
+    });
   });
 });

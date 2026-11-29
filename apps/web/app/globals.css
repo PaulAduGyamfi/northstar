@@ -657,11 +657,7 @@ a.primary {
   border-top: 1px solid var(--line);
 }
 
-/* "Decide several at once": the batch choices, folded away until asked for. */
+/* "Decide several at once" (a `.fold`): the batch choices, folded away until asked for. */
 .queue-batch {
   margin-top: var(--space-6);
-}
-.queue-batch summary {
-  cursor: pointer;
-  font-weight: 500;
 }

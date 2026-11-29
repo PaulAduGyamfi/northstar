@@ -7,6 +7,7 @@ import {
   APPROVE_MEANS,
   alsoWaiting,
   batchUndoLabel,
+  cardState,
   changedAnswers,
   currentRequest,
   DecideBody,
@@ -74,6 +75,13 @@ export function ApprovalQueue({
   // The request on the card, when Paul picked one from the list; and its "Not this one" reason box.
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [declining, setDeclining] = useState(false);
+  // The request Paul has on screen (opened on load, or by "Look at this one" / "Show it"), and
+  // whether his own decision moved the card on: a request he hasn't opened never gets the card's
+  // buttons under his click (`cardState`).
+  const [seenId, setSeenId] = useState<string | null>(
+    () => currentRequest(items, null, focusId)?.requestId ?? null,
+  );
+  const [decidedLast, setDecidedLast] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -154,6 +162,7 @@ export function ApprovalQueue({
         setSelected(new Set());
         setRejecting(false);
         setDeclining(false);
+        setDecidedLast(true);
         router.refresh();
       }
       setNow(Date.now());
@@ -209,6 +218,14 @@ export function ApprovalQueue({
   // One decision at a time (NS-296 slice 2): the card, then the rest as compact rows.
   const current = currentRequest(items, chosenId, focusId);
   const rest = items.filter((i) => i !== current);
+  const card = current ? cardState(current.requestId, seenId, decidedLast) : null;
+  // Opens a request on the card: its choices show only after this.
+  const open_ = (id: string) => {
+    setChosenId(id);
+    setSeenId(id);
+    setDecidedLast(false);
+    setDeclining(false);
+  };
 
   return (
     <>
@@ -233,7 +250,17 @@ export function ApprovalQueue({
           ))}
         </p>
       ) : null}
-      {current ? (
+      {current && card?.kind === "next" ? (
+        <section className="decision-card" aria-labelledby="decision-title">
+          {card.line ? <p className="muted">{card.line}</p> : null}
+          <h2 id="decision-title">Next up: {KIND_WORDS[current.kind]}</h2>
+          <div className="decision-actions">
+            <button type="button" className="secondary" onClick={() => open_(current.requestId)}>
+              Show it
+            </button>
+          </div>
+        </section>
+      ) : current ? (
         <section
           className="decision-card"
           id={`request-${current.requestId}`}
@@ -300,14 +327,7 @@ export function ApprovalQueue({
                   <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
                   {item.edited ? <span className="muted"> · {EDITED_MARK}</span> : null}
                 </span>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => {
-                    setChosenId(item.requestId);
-                    setDeclining(false);
-                  }}
-                >
+                <button type="button" className="secondary" onClick={() => open_(item.requestId)}>
                   Look at this one
                 </button>
               </li>
@@ -318,7 +338,7 @@ export function ApprovalQueue({
       {/* Several at once stays available, out of the way: the same selection, approve and
           reject-with-a-reason as before (APR-002). */}
       {items.length > 1 ? (
-        <details className="queue-batch">
+        <details className="fold queue-batch">
           <summary>Decide several at once</summary>
           <ul className="switch-list">
             {items.map((item) => (

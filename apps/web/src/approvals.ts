@@ -359,3 +359,19 @@ export function alsoWaiting(n: number): string | null {
 // The Queue with nothing in it: calm, and where new requests come from (NS-296 slice 2).
 export const QUEUE_EMPTY =
   "Nothing is waiting for you. When Northstar prepares something that needs your OK, it shows up here and on Today.";
+
+// Whether the card shows its choices (NS-296 slice 2, the security review). Approve sits in one
+// place, so a request Paul hasn't opened never takes the card under his click: after a decision, or
+// when the one he was reading was edited or closed, the next waits behind "Show it". `seenId` is the
+// request Paul last opened; `decided` is whether his own decision just moved the card on.
+export type CardState = { kind: "deciding" } | { kind: "next"; line: string | null };
+
+export function cardState(currentId: string, seenId: string | null, decided: boolean): CardState {
+  if (currentId === seenId) return { kind: "deciding" };
+  return {
+    kind: "next",
+    line: decided
+      ? null
+      : "The request you were looking at changed or was closed. If you edited it, the edited one is in the list.",
+  };
+}
