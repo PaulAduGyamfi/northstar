@@ -34,3 +34,9 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   extension's table run it with `--force` (CI always does).
 - The capture request carries a time limit (`CAPTURE_TIMEOUT_MS`, 5 min, NS-176); any new request
   from the extension needs one too (RES-005).
+- Plain words (NS-304, #493): the popup, the options page and every message Paul sees use
+  everyday words. Paul sees the token as his "extension key", the API as "Northstar", and
+  handoffs and packages as "the application" and "Northstar's answers". There is no status code
+  on screen. `src/plain-words.test.ts` reads every visible string in `src/*.ts` and
+  `static/*.html` and fails on the web app's `BANNED` list plus "token", "grant", "handoff" and
+  "approval". Its reader is a copy of `apps/web/src/plain-words.test.ts`'s: change both together.

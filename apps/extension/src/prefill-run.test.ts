@@ -78,10 +78,10 @@ describe("runPrefill", () => {
 
   it("sends nothing when the extension's settings are missing", async () => {
     const p = ports({
-      settings: async () => ({ ok: false, message: "Paste the extension token first." }),
+      settings: async () => ({ ok: false, message: "Paste your extension key first." }),
     });
     expect(await runPrefill(CODE, p)).toBe(
-      "Paste the extension token first. Open the extension's options.",
+      "Paste your extension key first. Open the extension's options.",
     );
     expect(p.fetch).not.toHaveBeenCalled();
   });
@@ -99,7 +99,7 @@ describe("runPrefill", () => {
 
   it("shows the API's refusal in plain words and fills nothing", async () => {
     const p = ports({ fetch: async () => json(409, { error: "closed" }) });
-    expect(await runPrefill(CODE, p)).toBe("That handoff is already closed.");
+    expect(await runPrefill(CODE, p)).toBe("That application is already done in Northstar.");
     expect(p.inject).not.toHaveBeenCalled();
   });
 
@@ -115,7 +115,9 @@ describe("runPrefill", () => {
         throw new TypeError("network");
       },
     });
-    expect(await runPrefill(CODE, p)).toBe("Couldn't reach Northstar. Is the API running?");
+    expect(await runPrefill(CODE, p)).toBe(
+      "Northstar isn't running on this computer. Start it, then try again.",
+    );
   });
 
   it("reads the tab after the package arrives and refuses a tab off the application's page", async () => {

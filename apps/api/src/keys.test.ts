@@ -55,6 +55,13 @@ describe("keysText (NS-295)", () => {
   });
 });
 
+describe("keysText's words (NS-304)", () => {
+  it("calls it the extension key, as the extension's options do", () => {
+    const text = keysText(newKeys(fixedRandom()));
+    expect([text.includes("Extension key:"), /extension token/i.test(text)]).toEqual([true, false]);
+  });
+});
+
 describe("keysText's restart line (NS-295 slice 3)", () => {
   it("tells you to restart with pnpm start, the one command for everything", () => {
     expect(keysText(newKeys(fixedRandom())).includes("then run: pnpm start")).toBe(true);
