@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hasAnswerPreview } from "../../src/answer-draft";
 import {
   APPROVE_MEANS,
@@ -16,11 +16,11 @@ import {
   editedRequestId,
   editProblem,
   editResultWords,
-  initialSelection,
   KIND_WORDS,
   MAX_ANSWER,
   MAX_BATCH,
   MAX_REPLY_BODY,
+  nextRowIndex,
   type Outcome,
   type PackageAnswer,
   PackageBody,
@@ -28,7 +28,10 @@ import {
   packageEditProblem,
   packageEditResultWords,
   packageLines,
+  QUEUE_EMPTY,
+  QUEUE_KEYS_HINT,
   type QueueItem,
+  queueKey,
   ReplyBody,
   replyLines,
   secondsLeft,
@@ -43,11 +46,15 @@ import { hasPlanPreview } from "../../src/prep-plan";
 import { AnswerPreview } from "./answer-preview";
 import { PrepPlanPreview } from "./prep-plan-preview";
 
+// How long focus waits for an undone request to come back on the card before giving up.
+const FOCUS_WAIT_MS = 5000;
+
 // One click's decisions: undone together, inside their shared window.
 type Batch = {
   key: string;
   decision: "approved" | "rejected";
-  decisionIds: string[];
+  // Each decision with the request it decided, so an undo can bring that request back on the card.
+  decisions: { decisionId: string; requestId: string }[];
   // The latest effectiveAt in the batch: the button lasts as long as any of it can be undone.
   effectiveAt: string;
 };
@@ -56,22 +63,27 @@ type Batch = {
 // or "Not this one" with a reason), the rest as compact rows, and several at once behind "Decide
 // several at once" (select, approve selected or all, turn down with a reason); undo each batch
 // until its effectiveAt. Every action is a visible button, so it works by
-// keyboard and on a phone (UX-043, UX-016 undo over confirm).
+// keyboard and on a phone (UX-043, UX-016 undo over confirm). Since NS-296 slice 3 the card's
+// choices, undo and the rows also have keys (`queueKey`), each the same as a visible button.
 export function ApprovalQueue({
   items,
   focusId = null,
+  emptyLine = QUEUE_EMPTY,
 }: {
   items: QueueItem[];
-  // A request a notification opened (NS-204): selected to start with and marked, never decided.
+  // A request a notification opened (NS-204): shown on the card behind "Show it", never decided.
   focusId?: string | null;
+  // What to say when nothing is waiting (the page's notification line, else the calm empty line).
+  emptyLine?: string;
 }) {
   const router = useRouter();
-  const [selected, setSelected] = useState<Set<string>>(() => initialSelection(items, focusId));
+  // "Decide several at once" starts with nothing ticked: a notification never pre-selects (NS-296).
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
 
-  // Bring the notification's request into view, so Paul sees what "Approve selected" covers.
+  // Bring the notification's request into view on the card.
   useEffect(() => {
     if (focusId === null) return;
-    document.getElementById(`request-${focusId}`)?.scrollIntoView({ block: "center" });
+    document.getElementById("decision-title")?.scrollIntoView({ block: "center" });
   }, [focusId]);
   const [rejecting, setRejecting] = useState(false);
   // The request on the card, when Paul picked one from the list; and its "Not this one" reason box.
@@ -80,9 +92,11 @@ export function ApprovalQueue({
   // The request Paul has on screen (opened on load, or by "Look at this one" / "Show it"), and
   // whether his own decision moved the card on: a request he hasn't opened never gets the card's
   // buttons under his click (`cardState`).
-  const [seenId, setSeenId] = useState<string | null>(
-    () => currentRequest(items, null, focusId)?.requestId ?? null,
-  );
+  // A notification's request starts unopened, so it waits behind "Show it" (NS-296 slice 3).
+  const [seenId, setSeenId] = useState<string | null>(() => {
+    const first = currentRequest(items, null, focusId);
+    return first === null || first.requestId === focusId ? null : first.requestId;
+  });
   const [decidedLast, setDecidedLast] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -90,6 +104,14 @@ export function ApprovalQueue({
   // Batches still inside their undo window, newest first.
   const [batches, setBatches] = useState<Batch[]>([]);
   const [now, setNow] = useState(() => Date.now());
+  // Requests Paul decided here and hasn't undone: off the card at once, before the list reloads, so
+  // a second press can't land on a request that's already decided.
+  const [decidedIds, setDecidedIds] = useState<ReadonlySet<string>>(() => new Set());
+  // Where keyboard focus goes once the page shows it (NS-296 slice 3): the next card's "Show it" or
+  // the empty line after a decision, the reason box, or a request's heading once it's on the card.
+  const [focusTarget, setFocusTarget] = useState<
+    "next" | "reason" | { title: string; until: number } | null
+  >(null);
 
   // Tick once a second while any undo is open, so the countdown moves.
   useEffect(() => {
@@ -157,10 +179,12 @@ export function ApprovalQueue({
         const batch: Batch = {
           key: decided[0]?.decisionId as string,
           decision: decision === "approve" ? "approved" : "rejected",
-          decisionIds: decided.map((d) => d.decisionId),
+          decisions: decided.map((d) => ({ decisionId: d.decisionId, requestId: d.requestId })),
           effectiveAt: last,
         };
         setBatches((b) => [batch, ...b]);
+        setDecidedIds((s) => new Set([...s, ...decided.map((d) => d.requestId)]));
+        setFocusTarget("next");
         setSelected(new Set());
         setRejecting(false);
         setDeclining(false);
@@ -183,9 +207,10 @@ export function ApprovalQueue({
     setError(null);
     let undone = 0;
     let failure: string | null = null;
-    const left: string[] = [];
+    const left: Batch["decisions"] = [];
+    const restored: string[] = [];
     try {
-      for (const decisionId of batch.decisionIds) {
+      for (const [index, { decisionId, requestId }] of batch.decisions.entries()) {
         const res = await apiFetch("/api/approvals/undo", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -193,25 +218,36 @@ export function ApprovalQueue({
         });
         if (res.ok) {
           undone++;
+          restored.push(requestId);
           continue;
         }
         const body: unknown = await res.json().catch(() => null);
         failure = undoErrorWords(res.status, (body as { error?: unknown } | null)?.error);
         // Signed out or a server error: keep the rest so Paul can try again inside the window.
         if (res.status === 401 || res.status >= 500) {
-          left.push(...batch.decisionIds.slice(batch.decisionIds.indexOf(decisionId)));
+          left.push(...batch.decisions.slice(index));
           break;
         }
       }
     } catch (error) {
       failure = isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED;
-      left.push(...batch.decisionIds.slice(undone));
+      left.push(...batch.decisions.filter((d) => !restored.includes(d.requestId)));
     } finally {
       setBatches((bs) =>
         bs.flatMap((b) =>
-          b.key !== batch.key ? [b] : left.length > 0 ? [{ ...b, decisionIds: left }] : [],
+          b.key !== batch.key ? [b] : left.length > 0 ? [{ ...b, decisions: left }] : [],
         ),
       );
+      if (restored.length > 0) {
+        // The first request undone comes back on the card, open, with focus on its heading.
+        const back = restored[0] as string;
+        setDecidedIds((s) => new Set([...s].filter((id) => !restored.includes(id))));
+        setChosenId(back);
+        setSeenId(back);
+        setDecidedLast(false);
+        setDeclining(false);
+        setFocusTarget({ title: back, until: Date.now() + FOCUS_WAIT_MS });
+      }
       if (undone > 0) {
         setMessage(`Undone ${undone}. ${undone === 1 ? "It's" : "They're"} back in your list.`);
         router.refresh();
@@ -221,19 +257,97 @@ export function ApprovalQueue({
     }
   }
 
-  const ids = items.map((i) => i.requestId);
+  // What still waits: the list less what Paul just decided here.
+  const live = items.filter((i) => !decidedIds.has(i.requestId));
+  const ids = live.map((i) => i.requestId);
   const chosen = ids.filter((id) => selected.has(id));
   // One decision at a time (NS-296 slice 2): the card, then the rest as compact rows.
-  const current = currentRequest(items, chosenId, focusId);
-  const rest = items.filter((i) => i !== current);
-  const card = current ? cardState(current.requestId, seenId, decidedLast) : null;
-  // Opens a request on the card: its choices show only after this.
+  const current = currentRequest(live, chosenId, focusId);
+  const rest = live.filter((i) => i !== current);
+  const card = current
+    ? cardState(current.requestId, seenId, decidedLast, current.requestId === focusId)
+    : null;
+  // Opens a request on the card: its choices show only after this, with focus on its heading.
   const open_ = (id: string) => {
     setChosenId(id);
     setSeenId(id);
     setDecidedLast(false);
     setDeclining(false);
+    setFocusTarget({ title: id, until: Date.now() + FOCUS_WAIT_MS });
   };
+  const decline = () => {
+    setDeclining(true);
+    setFocusTarget("reason");
+  };
+
+  // Move focus once its target is on the page. A heading waits until its request is on the card
+  // (after an undo, the list may reload first).
+  useEffect(() => {
+    if (focusTarget === null) return;
+    let target: HTMLElement | null;
+    if (focusTarget === "next") {
+      target = document.getElementById("show-next") ?? document.getElementById("queue-empty");
+    } else if (focusTarget === "reason") {
+      target = document.getElementById("decline-reason");
+    } else if (current?.requestId === focusTarget.title && card?.kind === "deciding") {
+      target = document.getElementById("decision-title");
+    } else {
+      // Waiting for the request to come back on the card; give up after a while (closed meanwhile,
+      // or the reload failed), so focus never jumps there later on its own.
+      if (Date.now() > focusTarget.until) setFocusTarget(null);
+      return;
+    }
+    target?.focus();
+    setFocusTarget(null);
+  });
+
+  // The keys (NS-296 slice 3): one listener on the page for as long as the Queue is shown. The
+  // handler is refreshed every render, so it always sees the current card; `queueKey` decides.
+  const onKey = useRef<(event: KeyboardEvent) => void>(() => {});
+  onKey.current = (event) => {
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    const action = queueKey(
+      {
+        key: event.key,
+        typing:
+          target !== null &&
+          (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable),
+        inBatch: target?.closest(".queue-batch") != null,
+        onCard: target?.closest(".decision-card") != null,
+        onRow: target?.closest(".queue-rest") != null,
+        repeat: event.repeat,
+        isComposing: event.isComposing,
+        modified: event.ctrlKey || event.metaKey || event.altKey,
+      },
+      {
+        busy,
+        card: card?.kind ?? null,
+        declining,
+        unopenedNotification:
+          current !== null && current.requestId === focusId && seenId !== focusId,
+        canUndo: open.length > 0,
+        rows: rest.length,
+      },
+    );
+    if (action === null) return;
+    event.preventDefault();
+    if (action === "approve" && current) void decide([current.requestId], "approve");
+    else if (action === "decline") decline();
+    else if (action === "undo" && open[0]) void undo(open[0]);
+    else if (action === "next_row" || action === "previous_row") {
+      const rows = [...document.querySelectorAll<HTMLElement>(".queue-rest button")];
+      const at = rows.indexOf(document.activeElement as HTMLElement);
+      const row = rows[nextRowIndex(at, rows.length, action)];
+      row?.focus();
+      // Centered, so a phone's nav bar at the bottom never covers the row focus landed on.
+      row?.scrollIntoView({ block: "center" });
+    }
+  };
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKey.current(event);
+    document.addEventListener("keydown", listener);
+    return () => document.removeEventListener("keydown", listener);
+  }, []);
 
   return (
     <>
@@ -253,18 +367,31 @@ export function ApprovalQueue({
               disabled={busy}
               onClick={() => void undo(b)}
             >
-              {batchUndoLabel(b.decision, b.decisionIds.length, secondsLeft(b.effectiveAt, now))}
+              {batchUndoLabel(b.decision, b.decisions.length, secondsLeft(b.effectiveAt, now))}
             </button>
           ))}
+        </p>
+      ) : null}
+      {live.length === 0 ? (
+        // Nothing waits (or Paul just decided the last one): calm, and focusable after a decision.
+        <p className="muted" role="status" id="queue-empty" tabIndex={-1}>
+          {decidedLast ? QUEUE_EMPTY : emptyLine}
         </p>
       ) : null}
       {current && card?.kind === "next" ? (
         <section className="decision-card" aria-labelledby="decision-title">
           {card.line ? <p className="muted">{card.line}</p> : null}
-          <h2 id="decision-title">Next up: {KIND_WORDS[current.kind]}</h2>
+          <h2 id="decision-title" tabIndex={-1}>
+            Next up: {KIND_WORDS[current.kind]}
+          </h2>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
           <div className="decision-actions">
-            <button type="button" className="secondary" onClick={() => open_(current.requestId)}>
+            <button
+              id="show-next"
+              type="button"
+              className="secondary"
+              onClick={() => open_(current.requestId)}
+            >
               Show it
             </button>
           </div>
@@ -281,7 +408,9 @@ export function ApprovalQueue({
             {waitedFor(current.requestedAt, now)}
             {current.edited ? ` · ${EDITED_MARK}` : ""}
           </p>
-          <h2 id="decision-title">{KIND_WORDS[current.kind]}</h2>
+          <h2 id="decision-title" tabIndex={-1}>
+            {KIND_WORDS[current.kind]}
+          </h2>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
           <p>{APPROVE_MEANS[current.kind]}</p>
           <RequestDetails
@@ -305,7 +434,14 @@ export function ApprovalQueue({
                 <button type="submit" className="primary" disabled={busy}>
                   Not this one
                 </button>
-                <button type="button" className="secondary" onClick={() => setDeclining(false)}>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    setDeclining(false);
+                    setFocusTarget({ title: current.requestId, until: Date.now() + FOCUS_WAIT_MS });
+                  }}
+                >
                   Cancel
                 </button>
               </div>
@@ -320,18 +456,15 @@ export function ApprovalQueue({
               >
                 Approve
               </button>
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy}
-                onClick={() => setDeclining(true)}
-              >
+              <button type="button" className="secondary" disabled={busy} onClick={decline}>
                 Not this one
               </button>
             </div>
           )}
         </section>
       ) : null}
+      {/* Said only while the card's choices are on screen, the one place the keys decide. */}
+      {card?.kind === "deciding" ? <p className="muted queue-keys">{QUEUE_KEYS_HINT}</p> : null}
       {rest.length > 0 ? (
         <>
           <h2 className="queue-rest-title">{alsoWaiting(rest.length)}</h2>
@@ -354,11 +487,11 @@ export function ApprovalQueue({
       ) : null}
       {/* Several at once stays available, out of the way: the same selection, approve and
           reject-with-a-reason as before (APR-002). */}
-      {items.length > 1 ? (
+      {live.length > 1 ? (
         <details className="fold queue-batch">
           <summary>Decide several at once</summary>
           <ul className="switch-list">
-            {items.map((item) => (
+            {live.map((item) => (
               <li key={item.requestId}>
                 <label>
                   <input
@@ -550,23 +683,25 @@ function ReplyPreview({ requestId, isEdited, onEdited }: PreviewProps) {
             onChange={(e) => setDraft(e.target.value)}
           />
         </label>
-        <button
-          type="button"
-          className="primary"
-          disabled={saving}
-          onClick={() => void save(reply.body, draft)}
-        >
-          Save the edit
-        </button>{" "}
-        <button
-          type="button"
-          className="secondary"
-          disabled={saving}
-          onClick={() => setDraft(null)}
-        >
-          Cancel
-        </button>
-        {error ? <span role="status"> {error}</span> : null}
+        <div className="preview-actions">
+          <button
+            type="button"
+            className="secondary"
+            disabled={saving}
+            onClick={() => void save(reply.body, draft)}
+          >
+            Save the edit
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={saving}
+            onClick={() => setDraft(null)}
+          >
+            Cancel
+          </button>
+          {error ? <span role="status">{error}</span> : null}
+        </div>
       </div>
     );
   }
@@ -582,22 +717,24 @@ function ReplyPreview({ requestId, isEdited, onEdited }: PreviewProps) {
             {line}
           </p>
         ))}
-        <button type="button" className="secondary" onClick={() => setDraft(reply.body)}>
-          Edit
-        </button>{" "}
-        <button type="button" className="secondary" onClick={() => setReply(null)}>
-          Hide the reply
-        </button>
+        <div className="preview-actions">
+          <button type="button" className="secondary" onClick={() => setReply(null)}>
+            Hide the reply
+          </button>
+          <button type="button" className="secondary" onClick={() => setDraft(reply.body)}>
+            Edit
+          </button>
+        </div>
       </div>
     );
   }
   return (
-    <p>
+    <div className="preview-actions">
       <button type="button" className="secondary" onClick={() => void show()}>
         Show the reply
       </button>
-      {error ? <span role="status"> {error}</span> : null}
-    </p>
+      {error ? <span role="status">{error}</span> : null}
+    </div>
   );
 }
 
@@ -689,23 +826,25 @@ function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
             />
           </label>
         ))}
-        <button
-          type="button"
-          className="primary"
-          disabled={saving}
-          onClick={() => void save(answers, drafts)}
-        >
-          Save the edit
-        </button>{" "}
-        <button
-          type="button"
-          className="secondary"
-          disabled={saving}
-          onClick={() => setDrafts(null)}
-        >
-          Cancel
-        </button>
-        {error ? <span role="status"> {error}</span> : null}
+        <div className="preview-actions">
+          <button
+            type="button"
+            className="secondary"
+            disabled={saving}
+            onClick={() => void save(answers, drafts)}
+          >
+            Save the edit
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={saving}
+            onClick={() => setDrafts(null)}
+          >
+            Cancel
+          </button>
+          {error ? <span role="status">{error}</span> : null}
+        </div>
       </div>
     );
   }
@@ -720,23 +859,25 @@ function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
             {line}
           </p>
         ))}
-        {answers.some((a) => a.editable) ? (
-          <button type="button" className="secondary" onClick={() => setDrafts(new Map())}>
-            Edit
+        <div className="preview-actions">
+          <button type="button" className="secondary" onClick={() => setAnswers(null)}>
+            Hide the answers
           </button>
-        ) : null}{" "}
-        <button type="button" className="secondary" onClick={() => setAnswers(null)}>
-          Hide the answers
-        </button>
+          {answers.some((a) => a.editable) ? (
+            <button type="button" className="secondary" onClick={() => setDrafts(new Map())}>
+              Edit
+            </button>
+          ) : null}
+        </div>
       </div>
     );
   }
   return (
-    <p>
+    <div className="preview-actions">
       <button type="button" className="secondary" onClick={() => void show()}>
         Show the answers
       </button>
-      {error ? <span role="status"> {error}</span> : null}
-    </p>
+      {error ? <span role="status">{error}</span> : null}
+    </div>
   );
 }

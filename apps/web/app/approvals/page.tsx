@@ -39,21 +39,25 @@ export default async function ApprovalsPage({
               ? CANT_REACH
               : "This list can't be read right now. Nothing has been decided."}
           </p>
-        ) : queue.body.items.length === 0 ? (
-          <p className="muted" role="status">
-            {focus ?? QUEUE_EMPTY}
-          </p>
         ) : (
           <>
-            <p className="muted">
-              Nothing goes out until you approve it, and you can undo a choice for two minutes.
-            </p>
-            {focus === null ? null : (
+            {queue.body.items.length === 0 ? null : (
+              <p className="muted">
+                Nothing goes out until you approve it, and you can undo a choice for two minutes.
+              </p>
+            )}
+            {focus === null || queue.body.items.length === 0 ? null : (
               <p className="muted" role="status">
                 {focus}
               </p>
             )}
-            <ApprovalQueue items={queue.body.items} focusId={focusId} />
+            {/* The Queue also says when nothing waits, so an undo stays on screen after the last
+                decision (NS-296 slice 3). */}
+            <ApprovalQueue
+              items={queue.body.items}
+              focusId={focusId}
+              emptyLine={focus ?? QUEUE_EMPTY}
+            />
           </>
         )}
       </div>

@@ -28,7 +28,7 @@ describe("the Queue's card (NS-296 slice 2)", () => {
   it("shows the oldest request with what approving does, and one main button", () => {
     const html = render();
     expect([
-      html.includes('<h2 id="decision-title">Application</h2>'),
+      html.includes('<h2 id="decision-title" tabindex="-1">Application</h2>'),
       html.includes("If you approve, Northstar can send this application for you"),
       html.match(/class="primary"/g)?.length,
     ]).toEqual([true, true, 1]);
@@ -43,13 +43,18 @@ describe("the Queue's card (NS-296 slice 2)", () => {
     ]).toEqual([true, 2, true]);
   });
 
-  it("opens with the request a notification named, ready to decide", () => {
+  it("puts the request a notification named on the card behind Show it (NS-296 slice 3)", () => {
     const html = render("22222222-2222-4222-8222-222222222222");
     expect([
-      html.includes('<h2 id="decision-title">Email reply</h2>'),
+      html.includes("Next up: Email reply"),
       html.includes("From your notification"),
+      html.includes('id="show-next"'),
       html.includes(">Approve</button>"),
-    ]).toEqual([true, true, true]);
+    ]).toEqual([true, true, true, false]);
+  });
+
+  it("never ticks the notification's request inside Decide several at once", () => {
+    expect(render("22222222-2222-4222-8222-222222222222").includes('checked=""')).toBe(false);
   });
 
   it("starts with the reason box closed, and never shows an id or a subject", () => {
@@ -79,5 +84,48 @@ describe("who each request is for (NS-296 slice 2b)", () => {
 
   it("shows no line at all when the names aren't known", () => {
     expect(render().includes("who-for")).toBe(false);
+  });
+});
+
+describe("the Queue's keys and focus (NS-296 slice 3)", () => {
+  it("says the keys once, under an open card, and not on a Next up card", () => {
+    const hint = /Keys: a approve, n not this one, u undo/g;
+    expect([
+      render().match(hint)?.length,
+      render("22222222-2222-4222-8222-222222222222").includes("Keys:"),
+    ]).toEqual([1, false]);
+  });
+
+  it("lets focus land on the card's heading, on the open card and on Next up", () => {
+    const heading = /<h2 id="decision-title" tabindex="-1">/;
+    expect([
+      heading.test(render()),
+      heading.test(render("22222222-2222-4222-8222-222222222222")),
+    ]).toEqual([true, true]);
+  });
+
+  it("says nothing is waiting in a line focus can land on, with no keys hint", () => {
+    const html = renderToStaticMarkup(<ApprovalQueue items={[]} focusId={null} />);
+    expect([
+      html.includes('id="queue-empty" tabindex="-1"'),
+      html.includes("Nothing is waiting for you."),
+      html.includes("Keys:"),
+    ]).toEqual([true, true, false]);
+  });
+
+  it.each([
+    ["application_package", "Show the answers"],
+    ["email_reply", "Show the reply"],
+    ["answer", "Show the answer"],
+    ["prep_plan", "Show the plan"],
+  ] as const)("puts %s's view button in the same row as every other kind", (kind, words) => {
+    const html = renderToStaticMarkup(
+      <ApprovalQueue items={[item("44444444-4444-4444-8444-444444444444", kind)]} />,
+    );
+    expect(
+      html.includes(
+        `<div class="preview-actions"><button type="button" class="secondary">${words}</button></div>`,
+      ),
+    ).toBe(true);
   });
 });

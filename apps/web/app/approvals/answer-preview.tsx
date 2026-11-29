@@ -40,18 +40,20 @@ export function AnswerPreview({ requestId }: { requestId: string }) {
             {line}
           </p>
         ))}
-        <button type="button" className="secondary" onClick={() => setAnswer(null)}>
-          Hide the answer
-        </button>
+        <div className="preview-actions">
+          <button type="button" className="secondary" onClick={() => setAnswer(null)}>
+            Hide the answer
+          </button>
+        </div>
       </div>
     );
   }
   return (
-    <p>
+    <div className="preview-actions">
       <button type="button" className="secondary" onClick={() => void show()}>
         Show the answer
       </button>
-      {error ? <span role="status"> {error}</span> : null}
-    </p>
+      {error ? <span role="status">{error}</span> : null}
+    </div>
   );
 }

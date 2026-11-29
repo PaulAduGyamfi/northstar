@@ -1155,8 +1155,11 @@ Exists now:
   each named by its job's title and company (`readQueueNames`, `packages/db`, `queue-names-read.ts`,
   read-only: an application package or answer through its stored row, a reply through its message's
   link or Paul's link choice, a prep plan through its interview; `GET /approvals` gives `jobTitle`
-  and `company` through `postingText`, null when unknown, never an id). No inline edit
-  or push approve yet.
+  and `company` through `postingText`, null when unknown, never an id). Since slice 3 it has keys,
+  each the same as a visible button (`queueKey` in `src/approvals.ts`: a approve, n not this one,
+  u undo, j/k or the arrows between rows; nothing while typing, held, with a modifier, busy, in the
+  reason form, inside "Decide several at once" or on a card Paul hasn't opened), and a
+  notification's request waits behind "Show it" like any other. No inline edit or push approve yet.
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per
   dependency in `packages/db` (`dependency_breaker`, `breaker-write.ts`: `acquireCall`,

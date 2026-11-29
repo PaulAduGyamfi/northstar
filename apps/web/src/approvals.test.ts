@@ -12,10 +12,10 @@ import {
   editResultWords,
   focusLine,
   focusRequestId,
-  initialSelection,
   KIND_WORDS,
   MAX_ANSWER,
   MAX_REPLY_BODY,
+  nextRowIndex,
   PackageBody,
   packageEditBody,
   packageEditProblem,
@@ -23,6 +23,9 @@ import {
   packageLines,
   QUEUE_EMPTY,
   QueueBody,
+  type QueueKeyEvent,
+  type QueueKeyState,
+  queueKey,
   replyLines,
   secondsLeft,
   summarizeOutcomes,
@@ -338,22 +341,13 @@ describe("a request a notification opened (NS-204)", () => {
     ]).toEqual([ID, null, null, null, null]);
   });
 
-  it("selects the notification's request only while it waits, and nothing otherwise", () => {
-    const other = "2c9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed";
-    expect([
-      [...initialSelection([{ requestId: ID }, { requestId: other }], ID)],
-      [...initialSelection([{ requestId: other }], ID)],
-      [...initialSelection([{ requestId: ID }], null)],
-    ]).toEqual([[ID], [], []]);
-  });
-
   it("says the request is selected when it waits, and that nothing was decided when it doesn't", () => {
     expect([
       focusLine([{ requestId: ID }], ID),
       focusLine([], ID),
       focusLine([{ requestId: ID }], null),
     ]).toEqual([
-      "From your notification: it's the one shown below. Read it, then approve it or choose “Not this one”.",
+      "From your notification: it's the one shown below. Choose “Show it” to read it, then approve it or choose “Not this one”.",
       "The request from your notification isn't waiting any more. Nothing was decided from the notification.",
       null,
     ]);
@@ -439,6 +433,153 @@ describe("the card never swaps under Paul's click (NS-296 slice 2)", () => {
       kind: "next",
       line: "The request you were looking at changed or was closed. If you edited it, the edited one is in the list.",
     });
+  });
+
+  it("puts the request a notification opened behind Show it until Paul opens it (NS-296 slice 3)", () => {
+    expect([cardState("b", null, false, true), cardState("b", "b", false, true)]).toEqual([
+      { kind: "next", line: "From your notification" },
+      { kind: "deciding" },
+    ]);
+  });
+});
+
+describe("the Queue's keys (NS-296 slice 3)", () => {
+  const press = (key: string, over: Partial<QueueKeyEvent> = {}): QueueKeyEvent => ({
+    key,
+    typing: false,
+    inBatch: false,
+    onCard: true,
+    onRow: true,
+    repeat: false,
+    isComposing: false,
+    modified: false,
+    ...over,
+  });
+  const ready: QueueKeyState = {
+    busy: false,
+    card: "deciding",
+    declining: false,
+    unopenedNotification: false,
+    canUndo: true,
+    rows: 2,
+  };
+
+  it("maps a, n and u to approve, not this one and undo on a card Paul has open", () => {
+    expect([press("a"), press("n"), press("u")].map((e) => queueKey(e, ready))).toEqual([
+      "approve",
+      "decline",
+      "undo",
+    ]);
+  });
+
+  it("moves between the rows with j and k or the arrow keys", () => {
+    expect(
+      [press("j"), press("ArrowDown"), press("k"), press("ArrowUp")].map((e) => queueKey(e, ready)),
+    ).toEqual(["next_row", "next_row", "previous_row", "previous_row"]);
+  });
+
+  it("ignores every other key, Enter included (the row's own button takes it)", () => {
+    expect(
+      [press("Enter"), press("A"), press("x"), press(" ")].map((e) => queueKey(e, ready)),
+    ).toEqual([null, null, null, null]);
+  });
+
+  it("does nothing while Paul is typing in a field", () => {
+    expect(queueKey(press("a", { typing: true }), ready)).toBeNull();
+  });
+
+  it("does nothing for a key held down", () => {
+    expect(queueKey(press("a", { repeat: true }), ready)).toBeNull();
+  });
+
+  it("does nothing with Ctrl, Cmd or Alt held", () => {
+    expect(queueKey(press("a", { modified: true }), ready)).toBeNull();
+  });
+
+  it("does nothing mid-composition (an input method still choosing a character)", () => {
+    expect(queueKey(press("a", { isComposing: true }), ready)).toBeNull();
+  });
+
+  it("decides and undoes nothing while a choice is still going through", () => {
+    const busy = { ...ready, busy: true };
+    expect([press("a"), press("n"), press("u")].map((e) => queueKey(e, busy))).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("decides nothing on a Next up card: Show it comes first", () => {
+    const next = { ...ready, card: "next" as const };
+    expect([
+      queueKey(press("a"), next),
+      queueKey(press("n"), next),
+      queueKey(press("u"), next),
+    ]).toEqual([null, null, "undo"]);
+  });
+
+  it("decides nothing when nothing is waiting, but still undoes", () => {
+    const empty = { ...ready, card: null, rows: 0 };
+    expect([press("a"), press("j"), press("u")].map((e) => queueKey(e, empty))).toEqual([
+      null,
+      null,
+      "undo",
+    ]);
+  });
+
+  it("does nothing while the reason form is open", () => {
+    const declining = { ...ready, declining: true };
+    expect(
+      [press("a"), press("n"), press("u"), press("j")].map((e) => queueKey(e, declining)),
+    ).toEqual([null, null, null, null]);
+  });
+
+  it("decides nothing on a notification's request Paul hasn't opened", () => {
+    const unopened = { ...ready, unopenedNotification: true };
+    expect([queueKey(press("a"), unopened), queueKey(press("n"), unopened)]).toEqual([null, null]);
+  });
+
+  it("has no keys inside Decide several at once", () => {
+    expect(
+      [press("a"), press("u"), press("j")].map((e) =>
+        queueKey(press(e.key, { inBatch: true }), ready),
+      ),
+    ).toEqual([null, null, null]);
+  });
+
+  it("decides nothing with focus on a row: the card's request isn't the one in front of Paul", () => {
+    expect(
+      [press("a", { onCard: false }), press("n", { onCard: false })].map((e) => queueKey(e, ready)),
+    ).toEqual([null, null]);
+  });
+
+  it("still moves between rows and undoes with focus off the card", () => {
+    expect(
+      [press("j", { onCard: false }), press("u", { onCard: false })].map((e) => queueKey(e, ready)),
+    ).toEqual(["next_row", "undo"]);
+  });
+
+  it("leaves the arrow keys to scroll the page unless focus is on a row; j and k work anywhere", () => {
+    const off = { onRow: false, onCard: false };
+    expect(
+      [press("ArrowDown", off), press("ArrowUp", off), press("j", off), press("k", off)].map((e) =>
+        queueKey(e, ready),
+      ),
+    ).toEqual([null, null, "next_row", "previous_row"]);
+  });
+
+  it("undoes nothing when no undo is open", () => {
+    expect(queueKey(press("u"), { ...ready, canUndo: false })).toBeNull();
+  });
+
+  it("moves to the next or previous row and stays at the ends", () => {
+    expect([
+      nextRowIndex(-1, 3, "next_row"),
+      nextRowIndex(-1, 3, "previous_row"),
+      nextRowIndex(0, 3, "next_row"),
+      nextRowIndex(2, 3, "next_row"),
+      nextRowIndex(0, 3, "previous_row"),
+    ]).toEqual([0, 2, 1, 2, 0]);
   });
 });
 

@@ -110,7 +110,7 @@ export function setupChecklist(facts: SetupView): SetupItem[] {
 // The one line Today shows about whether Northstar is running.
 export function runningLine(facts: Pick<SetupView, "running">): string {
   return facts.running
-    ? "Northstar is running"
+    ? "Northstar is running."
     : "Northstar is paused. The last step below shows how to start it.";
 }
 
