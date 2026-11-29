@@ -1441,6 +1441,10 @@ Exists now:
     session only, Paul's change), and the accepted notices (`GET /accounts/consents`, never the
     text; `GET /accounts/consents/text` gives one notice's text on request). `listConsentRecords`
     and `readConsentText` in `packages/db` read them.
+    Since NS-303 the page is titled "Job site accounts" and its words are everyday ones (no
+    "tenant", "consent" or "ATS" on screen; a test holds it); `/settings` groups its pages under
+    "Your details" and "How Northstar works" (`src/settings-index.ts`), and Settings → Search reads
+    "Fresh-job alerts" (clock times as "10 PM", "You chose this" or "Northstar's starting setting").
 
   No account creation, sign-in or Workday adapter yet: they need the browser driver (NS-142).
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`

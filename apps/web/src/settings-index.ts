@@ -1,0 +1,53 @@
+// The Settings index (NS-303): every Settings page, in two groups a first-time user can scan, each
+// with one line on what it is for. A test checks every page under app/settings is listed once.
+
+export type SettingsPage = { href: string; title: string; line: string };
+export type SettingsGroup = { heading: string; pages: SettingsPage[] };
+
+export const SETTINGS_GROUPS: SettingsGroup[] = [
+  {
+    heading: "Your details",
+    pages: [
+      {
+        href: "/settings/resume",
+        title: "Your resume",
+        line: "Northstar builds every application from it.",
+      },
+      {
+        href: "/settings/contact",
+        title: "Your contact details",
+        line: "Your name, email and phone, for application forms.",
+      },
+      {
+        href: "/settings/jobs",
+        title: "What jobs you want",
+        line: "Job titles, places, pay and what rules a job out.",
+      },
+      {
+        href: "/settings/answers",
+        title: "Answers for application forms",
+        line: "Whether you can work in a country, need a visa sponsor, and more.",
+      },
+    ],
+  },
+  {
+    heading: "How Northstar works",
+    pages: [
+      {
+        href: "/settings/companies",
+        title: "Companies to watch",
+        line: "The companies Northstar checks for new jobs.",
+      },
+      {
+        href: "/settings/search",
+        title: "Fresh-job alerts",
+        line: "When Northstar may tell you about a new job, and your time zone.",
+      },
+      {
+        href: "/settings/accounts",
+        title: "Job site accounts",
+        line: "Accounts Northstar made for you on job sites, and the terms you agreed to.",
+      },
+    ],
+  },
+];

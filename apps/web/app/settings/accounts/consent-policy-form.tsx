@@ -39,7 +39,7 @@ export function ConsentPolicyForm({ current }: { current: ConsentPolicy }) {
       }}
     >
       <fieldset>
-        <legend>When an employer's site shows its candidate terms or privacy notice</legend>
+        <legend>When a job site shows its terms or privacy notice</legend>
         {CONSENT_POLICIES.map((p) => (
           <label key={p}>
             <input
@@ -53,10 +53,11 @@ export function ConsentPolicyForm({ current }: { current: ConsentPolicy }) {
           </label>
         ))}
       </fieldset>
-      <button type="submit" disabled={busy || choice === current}>
+      <button type="submit" className="primary" disabled={busy || choice === current}>
         Save
       </button>
-      {message ? <p role="status">{message}</p> : null}
+      {/* One message area that stays mounted. */}
+      <p role="status">{message}</p>
     </form>
   );
 }

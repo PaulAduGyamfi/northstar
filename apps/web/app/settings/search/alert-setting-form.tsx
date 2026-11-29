@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 import {
   type AlertField,
@@ -11,9 +11,9 @@ import {
   saveWords,
 } from "../../../src/search-settings";
 
-// One alert setting's form (NS-199 slice 3): its input, Save and "Use the default". It goes only
-// through the API's session endpoint, which checks the value like `jobs alerts set`; the change
-// shows in the feed.
+// One alert setting's form (NS-199 slice 3): its input, Save and "Go back to the starting
+// setting". It goes only through the API's session endpoint, which checks the value like
+// `jobs alerts set`; the change shows in the feed.
 export function AlertSettingForm({
   field,
   settings,
@@ -30,6 +30,17 @@ export function AlertSettingForm({
   const [tier1, setTier1] = useState(settings.tier1InQuietHours);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  // After a save the page refreshes with the stored settings: show them in the inputs too (the
+  // starting setting after "Go back", say), while the message from the save stays.
+  useEffect(() => {
+    const r = settings.quiet === "off" ? null : settings.quiet.split("-");
+    setOff(settings.quiet === "off");
+    setStart(r?.[0] ?? "22:00");
+    setEnd(r?.[1] ?? "07:00");
+    setZone(settings.timeZone);
+    setTier1(settings.tier1InQuietHours);
+  }, [settings.quiet, settings.timeZone, settings.tier1InQuietHours]);
 
   // The value this form would send, or null when it can't be sent yet.
   const value =
@@ -69,7 +80,8 @@ export function AlertSettingForm({
         <fieldset>
           <legend>Quiet hours</legend>
           <label>
-            <input type="checkbox" checked={off} onChange={(e) => setOff(e.target.checked)} /> Off
+            <input type="checkbox" checked={off} onChange={(e) => setOff(e.target.checked)} /> No
+            quiet hours
           </label>{" "}
           <label>
             From{" "}
@@ -92,7 +104,7 @@ export function AlertSettingForm({
         </fieldset>
       ) : field === "zone" ? (
         <label>
-          Time zone (an IANA name such as Europe/Berlin){" "}
+          Your time zone, like Europe/Berlin or America/New_York{" "}
           <input
             type="text"
             value={zone}
@@ -103,16 +115,24 @@ export function AlertSettingForm({
       ) : (
         <label>
           <input type="checkbox" checked={tier1} onChange={(e) => setTier1(e.target.checked)} />{" "}
-          Alert me about tier-1 boards during quiet hours
+          Still tell me about jobs at the companies I care most about (the ones checked every 10
+          minutes) during quiet hours
         </label>
       )}{" "}
-      <button type="submit" disabled={busy || value === null}>
+      <button type="submit" className="primary" disabled={busy || value === null}>
         Save
       </button>{" "}
-      <button type="button" disabled={busy} onClick={() => void send(changeBody(field, null))}>
-        Use the default
+      <button
+        type="button"
+        className="secondary"
+        disabled={busy}
+        onClick={() => void send(changeBody(field, null))}
+      >
+        Go back to the starting setting
       </button>
-      {message ? <p role="status">{message}</p> : null}
+      {/* One message area that stays mounted; the page keys this form by field, so a refresh
+          after Save keeps its answer. */}
+      <p role="status">{message}</p>
     </form>
   );
 }

@@ -19,26 +19,26 @@ export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
 // Each status in words, never colour alone (UX-020).
 export const ACCOUNT_WORDS: Record<AccountStatus, string> = {
-  none: "no account yet",
-  creating: "creating the account",
-  verifying: "waiting for the verification email",
-  active: "ready",
-  locked: "locked",
-  needs_human: "needs your hands",
+  none: "No account yet",
+  creating: "Being set up",
+  verifying: "Waiting for the email to confirm it",
+  active: "Ready",
+  locked: "Locked: sign in yourself to unlock it",
+  needs_human: "Needs you",
 };
 
 export const CONSENT_POLICIES = ["auto", "ask_per_tenant"] as const;
 export type ConsentPolicy = (typeof CONSENT_POLICIES)[number];
 
-// The two choices as Paul reads them (ACC-008).
+// The two choices as Paul reads them (ACC-008; everyday words since NS-303).
 export const POLICY_WORDS: Record<ConsentPolicy, string> = {
-  auto: "Accept standard candidate terms and privacy notices automatically",
-  ask_per_tenant: "Ask me per employer",
+  auto: "Agree to a job site's standard terms and privacy notice for me",
+  ask_per_tenant: "Ask me before agreeing to a site's terms",
 };
-export const MARKETING_NOTE = "Marketing opt-ins are always declined, whichever you choose.";
+export const MARKETING_NOTE = "Marketing emails are always turned down, whichever you choose.";
 
 const NOTICE_WORDS: Record<string, string> = {
-  terms: "Candidate terms",
+  terms: "Terms",
   privacy: "Privacy notice",
 };
 
@@ -81,7 +81,7 @@ export function accountRows(items: AccountView[]): AccountRow[] {
     ats: a.ats,
     status: ACCOUNT_WORDS[a.status],
     created: day(a.createdAt),
-    changed: a.changedAt === null ? "never" : day(a.changedAt),
+    changed: a.changedAt === null ? "not changed since" : `changed ${day(a.changedAt)}`,
   }));
 }
 
