@@ -3,9 +3,13 @@ import {
   AnswersBody,
   answerSaveWords,
   answersFor,
+  changedAnswers,
   FIELDS,
+  incompleteWords,
   MAIN_QUESTIONS,
   OTHER_QUESTIONS,
+  type StoredAnswer,
+  saveSummary,
   valueWords,
 } from "./answers";
 
@@ -95,5 +99,90 @@ describe("answerSaveWords (NS-298)", () => {
       "Not saved: sign in again.",
       "Not saved. Try again in a moment.",
     ]);
+  });
+});
+
+describe("changedAnswers (NS-314)", () => {
+  const ALL = [...MAIN_QUESTIONS, ...OTHER_QUESTIONS];
+  const STORED: StoredAnswer[] = [
+    { field: "needs_sponsorship", qualifier: "", value: "no" },
+    { field: "current_location", qualifier: "", value: "Springfield" },
+    { field: "work_authorization", qualifier: "United States", value: "yes" },
+  ];
+  const d = (value: string, qualifier = "") => ({ value, qualifier });
+
+  it("sends nothing when every answer is as saved or left blank", () => {
+    expect(
+      changedAnswers(
+        ALL,
+        { needs_sponsorship: d("no"), current_location: d(" Springfield "), notice_period: d("") },
+        STORED,
+      ),
+    ).toEqual({ toSave: [], incomplete: [] });
+  });
+
+  it("sends a single answer that is new or differs from the saved one, trimmed", () => {
+    expect(
+      changedAnswers(ALL, { needs_sponsorship: d("yes"), notice_period: d(" 2 weeks ") }, STORED)
+        .toSave,
+    ).toEqual([
+      { field: "needs_sponsorship", value: "yes", qualifier: "" },
+      { field: "notice_period", value: "2 weeks", qualifier: "" },
+    ]);
+  });
+
+  it("sends a keyed row only with both boxes filled, and names a half-filled one", () => {
+    expect(
+      changedAnswers(
+        ALL,
+        {
+          work_authorization: d("no", "Canada"),
+          years_of_experience: d("", "Python"),
+          previously_employed: d("yes", " "),
+        },
+        STORED,
+      ),
+    ).toEqual({
+      toSave: [{ field: "work_authorization", value: "no", qualifier: "Canada" }],
+      incomplete: ["years_of_experience", "previously_employed"],
+    });
+  });
+});
+
+describe("saveSummary (NS-314)", () => {
+  const none = { saved: 0, unchanged: 0, refused: 0, incomplete: 0, unreachable: false };
+
+  it("says what was saved, and where to look for what wasn't", () => {
+    expect([
+      saveSummary({ ...none, saved: 1 }),
+      saveSummary({ ...none, saved: 3 }),
+      saveSummary({ ...none, saved: 2, refused: 1 }),
+      saveSummary({ ...none, refused: 2 }),
+      saveSummary({ ...none, saved: 1, incomplete: 1 }),
+      saveSummary({ ...none, incomplete: 2 }),
+    ]).toEqual([
+      "Saved 1 answer.",
+      "Saved 3 answers.",
+      "Saved 2 answers. 1 answer wasn't saved: see the note by its question.",
+      "2 answers weren't saved: see the notes by their questions.",
+      "Saved 1 answer. Fill in both boxes for the question marked above.",
+      "Fill in both boxes for the questions marked above.",
+    ]);
+  });
+
+  it("says when nothing changed, and when Northstar stopped answering", () => {
+    expect([
+      saveSummary(none),
+      saveSummary({ ...none, unchanged: 2 }),
+      saveSummary({ ...none, saved: 1, unreachable: true }),
+    ]).toEqual([
+      "Nothing to save: no answer changed.",
+      "Nothing changed: those answers were already saved.",
+      "Saved 1 answer. Couldn't reach Northstar, so the rest weren't saved. Try again in a moment.",
+    ]);
+  });
+
+  it("names the box a half-filled row is missing", () => {
+    expect(incompleteWords("Country")).toBe("Not saved: fill in both the country and the answer.");
   });
 });

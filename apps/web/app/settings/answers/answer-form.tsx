@@ -5,58 +5,161 @@ import { useState } from "react";
 import {
   type AnswerField,
   answerSaveWords,
+  answersFor,
   CHOICES,
+  changedAnswers,
+  type Draft,
   type FieldInfo,
+  incompleteWords,
+  type SaveTally,
   type StoredAnswer,
+  saveSummary,
   valueWords,
 } from "../../../src/answers";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 
-// One question on "Answers for application forms" (NS-298 slice 4): what is saved, and a form to
-// change it (or, for a question asked per country, skill or company, to add one). It saves only
-// through the API's session endpoint, which checks the answer like `profile settings set`.
-export function AnswerForm({ info, stored }: { info: FieldInfo; stored: StoredAnswer[] }) {
+type Drafts = Partial<Record<AnswerField, Draft>>;
+type Notes = Partial<Record<AnswerField, string>>;
+
+// Each single question starts from its saved answer; a keyed row starts empty.
+function initialDrafts(questions: FieldInfo[], stored: StoredAnswer[]): Drafts {
+  const drafts: Drafts = {};
+  for (const q of questions) {
+    const saved = q.keyedBy ? "" : (answersFor(stored, q.field)[0]?.value ?? "");
+    drafts[q.field] = { value: saved, qualifier: "" };
+  }
+  return drafts;
+}
+
+// "Answers for application forms" as one form with one Save (NS-314, was one form per question in
+// NS-298 slice 4). Save sends only the answers that changed, one request each, through the API's
+// session endpoint, which checks each like `profile settings set`. A refused answer keeps what was
+// typed and gets its fix by its question.
+export function AnswersForm({
+  main,
+  other,
+  stored,
+}: {
+  main: FieldInfo[];
+  other: FieldInfo[];
+  stored: StoredAnswer[];
+}) {
   const router = useRouter();
-  const single = info.keyedBy ? undefined : stored[0];
-  const [qualifier, setQualifier] = useState("");
-  const [value, setValue] = useState(single?.value ?? "");
+  const questions = [...main, ...other];
+  const [drafts, setDrafts] = useState<Drafts>(() => initialDrafts(questions, stored));
+  const [notes, setNotes] = useState<Notes>({});
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const id = (part: string) => `answer-${info.field}-${part}`;
+  const [summary, setSummary] = useState<string | null>(null);
+
+  const setDraft = (field: AnswerField, part: Partial<Draft>) =>
+    setDrafts((d) => ({ ...d, [field]: { value: "", qualifier: "", ...d[field], ...part } }));
 
   async function save() {
     setBusy(true);
-    setMessage(null);
-    try {
-      const res = await apiFetch("/api/settings/answers", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ field: info.field satisfies AnswerField, value, qualifier }),
-      });
-      const body = (await res.json().catch(() => ({}))) as { saved?: unknown; error?: unknown };
-      setMessage(answerSaveWords(res.status, body, info.keyedBy?.label));
-      if (res.ok) {
-        if (info.keyedBy) {
-          setQualifier("");
-          setValue("");
-        }
-        router.refresh();
-      }
-    } catch (error) {
-      setMessage(isTimeout(error) ? TIMED_OUT_MESSAGE : "Couldn't reach Northstar. Not saved.");
-    } finally {
-      setBusy(false);
+    setSummary(null);
+    const { toSave, incomplete } = changedAnswers(questions, drafts, stored);
+    const next: Notes = {};
+    for (const field of incomplete) {
+      const keyedBy = questions.find((q) => q.field === field)?.keyedBy?.label ?? "box";
+      next[field] = incompleteWords(keyedBy);
     }
+    const tally: SaveTally = {
+      saved: 0,
+      unchanged: 0,
+      refused: 0,
+      incomplete: incomplete.length,
+      unreachable: false,
+    };
+    const cleared: AnswerField[] = [];
+    for (const answer of toSave) {
+      try {
+        const res = await apiFetch("/api/settings/answers", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(answer),
+        });
+        const body = (await res.json().catch(() => ({}))) as { saved?: unknown; error?: unknown };
+        if (res.ok) {
+          if (body.saved === true) tally.saved += 1;
+          else tally.unchanged += 1;
+          cleared.push(answer.field);
+        } else {
+          tally.refused += 1;
+          const keyedBy = questions.find((q) => q.field === answer.field)?.keyedBy?.label;
+          next[answer.field] = answerSaveWords(res.status, body, keyedBy);
+        }
+      } catch (error) {
+        // Northstar didn't answer: stop here, keep everything typed, and say so.
+        tally.unreachable = true;
+        if (isTimeout(error)) next[answer.field] = TIMED_OUT_MESSAGE;
+        break;
+      }
+    }
+    // A saved keyed row empties for the next one; a saved single answer keeps showing its value.
+    setDrafts((d) => {
+      const out = { ...d };
+      for (const field of cleared) {
+        if (questions.find((q) => q.field === field)?.keyedBy)
+          out[field] = { value: "", qualifier: "" };
+      }
+      return out;
+    });
+    setNotes(next);
+    setSummary(saveSummary(tally));
+    setBusy(false);
+    if (tally.saved > 0) router.refresh();
   }
+
+  const question = (q: FieldInfo) => (
+    <Question
+      key={q.field}
+      info={q}
+      stored={answersFor(stored, q.field)}
+      draft={drafts[q.field] ?? { value: "", qualifier: "" }}
+      setDraft={(part) => setDraft(q.field, part)}
+      note={notes[q.field] ?? null}
+    />
+  );
 
   return (
     <form
-      className="answer"
+      className="answers"
       onSubmit={(e) => {
         e.preventDefault();
         void save();
       }}
     >
+      <h2>Asked by almost every form</h2>
+      {main.map(question)}
+      <h2>Asked by some forms</h2>
+      {other.map(question)}
+      <button type="submit" disabled={busy}>
+        {busy ? "Saving…" : "Save"}
+      </button>
+      <p role="status">{summary}</p>
+    </form>
+  );
+}
+
+// One question: what is saved, and its boxes. For a question asked per country, skill or company,
+// the boxes add one (or change one, by typing its name again).
+function Question({
+  info,
+  stored,
+  draft,
+  setDraft,
+  note,
+}: {
+  info: FieldInfo;
+  stored: StoredAnswer[];
+  draft: Draft;
+  setDraft: (part: Partial<Draft>) => void;
+  note: string | null;
+}) {
+  const single = info.keyedBy ? undefined : stored[0];
+  const id = (part: string) => `answer-${info.field}-${part}`;
+  return (
+    <fieldset className="answer" aria-labelledby={id("question")}>
       <h3 id={id("question")}>{info.question}</h3>
       {info.keyedBy ? (
         stored.length === 0 ? (
@@ -87,23 +190,19 @@ export function AnswerForm({ info, stored }: { info: FieldInfo; stored: StoredAn
             id={id("qualifier")}
             className="field"
             placeholder={info.keyedBy.placeholder}
-            value={qualifier}
-            onChange={(e) => setQualifier(e.target.value)}
+            value={draft.qualifier}
+            onChange={(e) => setDraft({ qualifier: e.target.value })}
           />
         </>
       ) : null}
-      <ValueInput info={info} value={value} setValue={setValue} labelledBy={id("question")} />
-      <button
-        type="submit"
-        className="secondary"
-        disabled={
-          busy || value.trim() === "" || (info.keyedBy !== undefined && qualifier.trim() === "")
-        }
-      >
-        Save
-      </button>
-      <p role="status">{message}</p>
-    </form>
+      <ValueInput
+        info={info}
+        value={draft.value}
+        setValue={(value) => setDraft({ value })}
+        labelledBy={id("question")}
+      />
+      {note ? <p className="answer-note">{note}</p> : null}
+    </fieldset>
   );
 }
 
@@ -121,7 +220,7 @@ function ValueInput({
 }) {
   if (info.input === "yes_no" || info.input === "arrangement")
     return (
-      <fieldset aria-labelledby={labelledBy}>
+      <div role="radiogroup" aria-labelledby={labelledBy}>
         {CHOICES[info.input].map((c) => (
           <label key={c.value}>
             <input
@@ -134,7 +233,7 @@ function ValueInput({
             {c.label}
           </label>
         ))}
-      </fieldset>
+      </div>
     );
   const boxId = `answer-${info.field}-value`;
   const type =
