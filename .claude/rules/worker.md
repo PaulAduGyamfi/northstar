@@ -72,7 +72,9 @@ for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. `ensu
 Since NS-295 `bin.ts check` runs the setup check (`src/check/`, `pnpm beta:check`): read-only,
 it connects as the app and never creates the candidate; it handles names, yes/no answers and counts
 only (a setting's value is tested where it is read and never kept or printed; `.env` is read for
-names only), and every problem's line names the one command that fixes it, in plain words.
+names only), and every problem's line names the one command that fixes it, in plain words. Its safety switches follow the Status page (NS-313):
+`showsSwitch` from `packages/domain` (`unbuilt-switches.ts`) leaves out a switch for a feature
+Northstar doesn't have unless it is still paused; change that list there, never here.
 Since NS-295 slice 2 `bin.ts launch` is `pnpm start` and `bin.ts stop` is `pnpm stop`
 (`src/launch/`): plain steps over ports, tested on fakes. The launcher loads no settings file
 (each app it starts loads its own), runs compose only as `docker compose -f docker-compose.yml

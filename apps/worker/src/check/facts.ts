@@ -124,8 +124,8 @@ export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
   };
 }
 
-// The Health page's list: the fixed switches, a source switch per watched kind of board, then any
-// other switch ever flipped. No stored row means on.
+// The Status page's list: the fixed switches, a source switch per watched kind of board, then any
+// other switch ever flipped that `showsSwitch` allows (NS-313). No stored row means on.
 export function switchList(
   switched: { subsystem: string; on: boolean }[],
   watchedSources: string[],

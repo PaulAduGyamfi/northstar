@@ -63,7 +63,7 @@ const NEEDED_APP_SETTINGS = ["DATABASE_URL"];
 // page lists it.
 const SWITCH_WORDS: Record<string, string> = {
   auto_apply: "Sending applications",
-  // Shown only while still paused from before (NS-313): Northstar has neither feature.
+  // Shown only while still paused from before (NS-313): Northstar has none of these features.
   outreach_send: "Sending emails",
   inbox_auto_label: "Labelling your inbox",
   gmail_labels: "Gmail labels",
