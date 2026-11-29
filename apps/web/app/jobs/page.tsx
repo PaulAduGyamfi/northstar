@@ -4,17 +4,16 @@ import { AppShell } from "../../src/app-shell";
 import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
-  ADD_RESUME_FOR_FIT,
-  ADD_RESUME_LINK,
   JOBS_INTRO,
   JobsBody,
   jobRow,
   MORE_JOBS,
   NO_JOBS,
   NO_ROLE_JOBS,
-  needsResume,
   roleHeading,
   SEE_IN_PIPELINE,
+  scoreBlock,
+  scoreHelp,
   WATCH_COMPANIES,
   WATCH_COMPANIES_LINK,
 } from "../../src/jobs";
@@ -50,9 +49,9 @@ export default async function JobsPage({
   ]);
   if (jobs.kind === "signed_out") redirect("/sign-in");
   const list = jobs.kind === "ok" ? jobs.body.jobs : [];
-  // Unreadable counts as having one, so an unknown never asks for a resume Paul added (NS-312).
-  const hasResume = setup.kind === "ok" ? setup.body.resume : true;
-  const askForResume = needsResume(list, hasResume);
+  // Unreadable setup blocks nothing, so an unknown never asks for what Paul added (NS-312).
+  const block = scoreBlock(setup.kind === "ok" ? setup.body : null);
+  const help = scoreHelp(list, block);
   return (
     <AppShell current="/jobs" health={dotStatus(health)}>
       <div className="card">
@@ -80,10 +79,10 @@ export default async function JobsPage({
         ) : (
           <>
             <p className="muted">{JOBS_INTRO}</p>
-            {askForResume ? (
-              // Without a resume no job can get a match score: say so once, with where to add it.
+            {help ? (
+              // No job can get a match score until this is added: say so once, as a link.
               <p>
-                {ADD_RESUME_FOR_FIT} <a href={ADD_RESUME_LINK.href}>{ADD_RESUME_LINK.text}</a>
+                <a href={help.href}>{help.text}</a>
               </p>
             ) : null}
             {jobs.body.more ? <p className="muted">{MORE_JOBS}</p> : null}
@@ -94,7 +93,7 @@ export default async function JobsPage({
         <section className="card" aria-label="Jobs">
           <ul className="mail-list">
             {list
-              .map((job) => jobRow(job, hasResume))
+              .map((job) => jobRow(job, block))
               .map((j) => (
                 <li key={j.key}>
                   {j.link === null ? (

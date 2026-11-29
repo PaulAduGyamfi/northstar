@@ -5,12 +5,13 @@ import {
   jobRow,
   jobsForRole,
   NO_JOBS,
-  needsResume,
   postedWords,
   queueResultWords,
   reasonWords,
   roleHeading,
   safeLink,
+  scoreBlock,
+  scoreHelp,
   WATCH_COMPANIES_LINK,
   whyLines,
 } from "./jobs";
@@ -43,20 +44,40 @@ describe("fitWords", () => {
     ]);
   });
 
-  it("says to add a resume when there is none to score against (NS-312)", () => {
-    expect(fitWords(null, false)).toBe("No match score: add your resume");
+  it("says what to add when nothing can be scored yet (NS-312)", () => {
+    expect([fitWords(null, "resume"), fitWords(null, "preferences")]).toEqual([
+      "No match score: add your resume",
+      "No match score: say what jobs you want",
+    ]);
   });
 });
 
-describe("needsResume (NS-312)", () => {
-  it("asks for a resume only when there is none and some job has no score", () => {
+describe("scoreBlock (NS-312)", () => {
+  it("names the resume first, then the preferences, and nothing when setup can't be read", () => {
+    expect([
+      scoreBlock({ resume: false, preferences: false }),
+      scoreBlock({ resume: true, preferences: false }),
+      scoreBlock({ resume: true, preferences: true }),
+      scoreBlock(null),
+    ]).toEqual(["resume", "preferences", null, null]);
+  });
+});
+
+describe("scoreHelp (NS-312)", () => {
+  it("links to what to add only when something blocks scoring and some job has no score", () => {
     const scored = { fit: { score: 70, band: "suggest", reason: "ok", stretch: false } };
     const unscored = { fit: null };
     expect([
-      needsResume([unscored] as JobView[], false),
-      needsResume([unscored] as JobView[], true),
-      needsResume([scored] as JobView[], false),
-    ]).toEqual([true, false, false]);
+      scoreHelp([unscored] as JobView[], "resume"),
+      scoreHelp([unscored] as JobView[], "preferences")?.href,
+      scoreHelp([unscored] as JobView[], null),
+      scoreHelp([scored] as JobView[], "resume"),
+    ]).toEqual([
+      { href: "/settings/resume", text: "Add your resume to see how well each job fits you." },
+      "/settings/jobs",
+      null,
+      null,
+    ]);
   });
 });
 

@@ -51,26 +51,34 @@ export const STATUS_WORDS: Record<ApplicationStatus, string> = {
 // page never shows a bare status word. One Paul turned down still reads "Awaiting you", but its
 // next step is "Prepare it again", not the Queue.
 export function nextStep(status: ApplicationStatus, canPrepareAgain: boolean | undefined): string {
-  switch (STATUS_WORDS[status]) {
-    case "Found":
-      return "Northstar found this job. It hasn't started an application for it yet.";
-    case "Queued":
-      return "Northstar is preparing the application. It shows up in To approve when it's ready.";
-    case "Awaiting you":
+  // One case per status and no default, so a new status can't silently borrow another's sentence.
+  switch (status) {
+    case "discovered":
+    case "scored":
+      return "Northstar found this job and hasn't started preparing the application yet.";
+    case "queued":
+    case "package_ready":
+      // True whether the preparing step is running, off, or stopped to ask Paul for something.
+      return "Northstar prepares the application next. If it needs something from you, it says so below.";
+    case "awaiting_approval":
+      // True before and after Paul's OK: it stays here until sending starts.
       return canPrepareAgain === true
         ? "You turned this application down. Choose Prepare it again if you'd like a new one."
-        : "The application is ready for your OK in To approve.";
-    case "Submitting":
+        : "It waits for your OK in To approve. Once it's approved, Northstar sends it.";
+    case "submitting":
       return "Northstar is sending the application now.";
-    case "Needs your hands":
-      return "Northstar needs you to finish this one yourself. Today shows what to do.";
-    case "Submitted":
+    case "needs_human":
+      return "Northstar needs you to finish this one yourself.";
+    case "submitted":
+    case "confirmed":
       return "Sent. Replies about it show up in your Inbox.";
-    case "Interviewing":
+    case "in_process":
       return "You're interviewing for this job.";
-    case "Offer":
+    case "offer":
       return "You have an offer for this job.";
-    default:
+    case "rejected":
+    case "withdrawn":
+    case "ghosted":
       return "This application is closed. There's nothing more to do.";
   }
 }
@@ -284,7 +292,7 @@ export function tableRows(apps: ApplicationView[], nowMs: number): TableRow[] {
     status: STATUS_WORDS[a.status],
     fit:
       a.fitScore === null || a.fitBand === null
-        ? "No score yet"
+        ? "No match score"
         : `${a.fitScore} · ${BAND_WORDS[a.fitBand]}`,
     changed: changedAgo(a.updatedAt, nowMs),
   }));

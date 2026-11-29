@@ -34,25 +34,31 @@ isn't technical would stop and wonder what something means:
      yet".
    - A group with too few reads "3 of 5, too few yet for a percentage".
    - "Not scored" becomes "No match score".
-5. **Jobs:**
-   - A job with no score reads "No match score: add your resume" when `GET /setup` says there is
-     no resume, else "Scoring soon".
-   - With no resume and some unscored job, the intro says "Add your resume to see how well each
-     job fits you." and links to `/settings/resume`.
-   - An unreadable `/setup` counts as having a resume.
+5. **Jobs** (`scoreBlock`, `fitWords`, `scoreHelp` in `src/jobs.ts`, from `GET /setup`):
+   - A job with no score reads "No match score: add your resume" when there is no resume, "No
+     match score: say what jobs you want" when there are no search preferences (scoring stops
+     before it starts without them), else "Scoring soon".
+   - When something blocks scoring and some job has no score, the intro has one link saying what
+     to add (`/settings/resume` or `/settings/jobs`).
+   - An unreadable `/setup` blocks nothing, so the page never asks for something already added.
+   - The Pipeline table's "No score yet" becomes "No match score", like the metrics group.
+6. Docs: `.claude/rules/web.md` and AGENTS.md use the new words ("Closed", "too few yet for a
+   percentage").
 
 ## Acceptance criteria
 - [x] Unbuilt switches appear in neither list (tests in `system.test.ts`, `health.test.ts`).
 - [x] No retried part is labelled Stopped (`labelOf` tests).
-- [x] Every status word starts with a capital letter. `nextStep` has a sentence for every status.
+- [x] Every status word starts with a capital letter. `nextStep` has one case per status, with
+  no default, so the compiler catches a missing one. Its sentences stay true whether or not
+  Paul already approved, and whether or not preparing is running.
 - [x] `stepText` and `rateText` give whole sentences. A step with nothing before it never reads
   "0 of 0".
-- [x] Jobs explains a missing score either way (`fitWords`, `needsResume` tests).
+- [x] Jobs explains a missing score in all three cases (`fitWords`, `scoreBlock`, `scoreHelp` tests).
 - [x] Plain-words, page-actions, shell and phone tests pass. Assertions change only one-for-one
   with the wording.
 
 ## Failure modes
-`GET /setup` failing on the Jobs page reads as "Scoring soon", never as a request to add a resume.
+`GET /setup` failing on the Jobs page reads as "Scoring soon", never as a request to add something.
 
 ## Observability
 None: no new action or call.

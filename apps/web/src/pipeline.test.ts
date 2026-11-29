@@ -70,11 +70,11 @@ describe("nextStep", () => {
         nextStep(s as (typeof APPLICATION_STATUSES)[number], false),
       ),
     ).toEqual([
-      "Northstar found this job. It hasn't started an application for it yet.",
-      "Northstar is preparing the application. It shows up in To approve when it's ready.",
-      "The application is ready for your OK in To approve.",
+      "Northstar found this job and hasn't started preparing the application yet.",
+      "Northstar prepares the application next. If it needs something from you, it says so below.",
+      "It waits for your OK in To approve. Once it's approved, Northstar sends it.",
       "Northstar is sending the application now.",
-      "Northstar needs you to finish this one yourself. Today shows what to do.",
+      "Northstar needs you to finish this one yourself.",
     ]);
     expect(
       ["confirmed", "in_process", "offer", "ghosted"].map((s) =>
@@ -202,7 +202,7 @@ describe("tableRows (NS-207)", () => {
       ).map((r) => [r.title, r.company, r.status, r.fit, r.changed]),
     ).toEqual([
       ["Backend Engineer", "Example Corp", "Closed", "88 · Strong match", "changed 3 h ago"],
-      ["Untitled job", "Unknown company", "Queued", "No score yet", "changed 3 h ago"],
+      ["Untitled job", "Unknown company", "Queued", "No match score", "changed 3 h ago"],
     ]);
   });
 });

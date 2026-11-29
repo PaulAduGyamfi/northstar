@@ -510,7 +510,7 @@ a.primary {
 /* A status in everyday words (NS-312): the body's font, so it never reads as a code. */
 .status-label.status-word {
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 [data-health="down"] .status-label,
 .status-label[data-on="false"] {
