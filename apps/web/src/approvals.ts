@@ -396,6 +396,9 @@ export type QueueKeyEvent = {
   typing: boolean;
   // Focus is inside "Decide several at once", which has no keys.
   inBatch: boolean;
+  // Focus is on one of the rows: only then do the arrow keys move between rows (elsewhere they
+  // keep scrolling the page, so long previews stay readable from the keyboard).
+  onRow: boolean;
   // Focus is on the card itself (its heading or one of its buttons). Approve and "Not this one"
   // act on the card's request, so they never act while focus is on a row, elsewhere or nowhere:
   // the request decided is always the one in front of Paul's focus, never one he only scrolled past.
@@ -436,11 +439,13 @@ export function queueKey(event: QueueKeyEvent, state: QueueKeyState): QueueKeyAc
     case "u":
       return !state.busy && state.canUndo ? "undo" : null;
     case "j":
-    case "ArrowDown":
       return state.rows > 0 ? "next_row" : null;
     case "k":
-    case "ArrowUp":
       return state.rows > 0 ? "previous_row" : null;
+    case "ArrowDown":
+      return event.onRow && state.rows > 0 ? "next_row" : null;
+    case "ArrowUp":
+      return event.onRow && state.rows > 0 ? "previous_row" : null;
     default:
       return null;
   }

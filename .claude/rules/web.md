@@ -76,7 +76,14 @@ are CSS variables in `apps/web/app/globals.css`.
   (`APPROVE_MEANS`), with Approve and "Not this one" (a reason, as the API requires); the rest are
   compact rows (`alsoWaiting`), and several at once sits behind "Decide several at once". Since
   slice 2b each request says who it is for (`whoFor`: the job's title and company as text, from
-  `GET /approvals`; no line when unknown).
+  `GET /approvals`; no line when unknown). Since slice 3 the Queue has keys, each the same as a
+  visible button, decided only by `queueKey` (`src/approvals.ts`, plain code, tested): `a` approve
+  and `n` "Not this one" only with focus on the card on a request Paul opened, `u` undo, `j`/`k`
+  between rows (the arrows only once focus is on a row, so they still scroll the page); nothing
+  while typing, held, with a modifier, mid-composition, busy, in the reason form or inside "Decide
+  several at once". A notification's request waits behind "Show it" like any other. Every "Show
+  the …" view puts its buttons in one `.preview-actions` row (Show or Hide, then Edit), and none of
+  them is a `.primary`: Approve stays the card's one main button.
 - Application statuses are shown only through `STATUS_WORDS` (`src/pipeline.ts`, UX-020): every
   ending but an offer reads "Closed" (UX-020, tokens.md). Status words are in sentence case and
   show in the body font (`.status-word`, NS-312), never like code.
@@ -192,8 +199,8 @@ are CSS variables in `apps/web/app/globals.css`.
   or a generic line, never text from a push, and a tap opens Today on this origin, never a URL
   from the push. It caches nothing and handles no fetches. Since NS-204 an approval push (a
   request id and kind code) opens `/approvals?request=<id>`, built from the checked id only (the
-  worker's `path`, `pushPath` in `packages/domain`): the Queue selects and marks that request
-  (`focusRequestId`, `focusLine`) and never decides it. A push never approves: Paul approves in the
+  worker's `path`, `pushPath` in `packages/domain`): the Queue puts that request on its card
+  behind "Show it" (`focusRequestId`, `focusLine`; nothing ticked) and never decides it. A push never approves: Paul approves in the
   Queue, signed in, through `POST /approvals/decide`, and the notification has no approve button.
   Since NS-204 slice 2 the overflow push (`approvals_waiting`, a count only) opens `/approvals`;
   `notificationclick` takes only `/`, `/approvals` and `/approvals?request=<uuid>`.

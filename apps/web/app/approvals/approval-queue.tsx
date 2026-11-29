@@ -46,6 +46,9 @@ import { hasPlanPreview } from "../../src/prep-plan";
 import { AnswerPreview } from "./answer-preview";
 import { PrepPlanPreview } from "./prep-plan-preview";
 
+// How long focus waits for an undone request to come back on the card before giving up.
+const FOCUS_WAIT_MS = 5000;
+
 // One click's decisions: undone together, inside their shared window.
 type Batch = {
   key: string;
@@ -106,9 +109,9 @@ export function ApprovalQueue({
   const [decidedIds, setDecidedIds] = useState<ReadonlySet<string>>(() => new Set());
   // Where keyboard focus goes once the page shows it (NS-296 slice 3): the next card's "Show it" or
   // the empty line after a decision, the reason box, or a request's heading once it's on the card.
-  const [focusTarget, setFocusTarget] = useState<"next" | "reason" | { title: string } | null>(
-    null,
-  );
+  const [focusTarget, setFocusTarget] = useState<
+    "next" | "reason" | { title: string; until: number } | null
+  >(null);
 
   // Tick once a second while any undo is open, so the countdown moves.
   useEffect(() => {
@@ -243,7 +246,7 @@ export function ApprovalQueue({
         setSeenId(back);
         setDecidedLast(false);
         setDeclining(false);
-        setFocusTarget({ title: back });
+        setFocusTarget({ title: back, until: Date.now() + FOCUS_WAIT_MS });
       }
       if (undone > 0) {
         setMessage(`Undone ${undone}. ${undone === 1 ? "It's" : "They're"} back in your list.`);
@@ -270,7 +273,7 @@ export function ApprovalQueue({
     setSeenId(id);
     setDecidedLast(false);
     setDeclining(false);
-    setFocusTarget({ title: id });
+    setFocusTarget({ title: id, until: Date.now() + FOCUS_WAIT_MS });
   };
   const decline = () => {
     setDeclining(true);
@@ -289,6 +292,9 @@ export function ApprovalQueue({
     } else if (current?.requestId === focusTarget.title && card?.kind === "deciding") {
       target = document.getElementById("decision-title");
     } else {
+      // Waiting for the request to come back on the card; give up after a while (closed meanwhile,
+      // or the reload failed), so focus never jumps there later on its own.
+      if (Date.now() > focusTarget.until) setFocusTarget(null);
       return;
     }
     target?.focus();
@@ -308,6 +314,7 @@ export function ApprovalQueue({
           (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable),
         inBatch: target?.closest(".queue-batch") != null,
         onCard: target?.closest(".decision-card") != null,
+        onRow: target?.closest(".queue-rest") != null,
         repeat: event.repeat,
         isComposing: event.isComposing,
         modified: event.ctrlKey || event.metaKey || event.altKey,
@@ -432,7 +439,7 @@ export function ApprovalQueue({
                   className="secondary"
                   onClick={() => {
                     setDeclining(false);
-                    setFocusTarget({ title: current.requestId });
+                    setFocusTarget({ title: current.requestId, until: Date.now() + FOCUS_WAIT_MS });
                   }}
                 >
                   Cancel

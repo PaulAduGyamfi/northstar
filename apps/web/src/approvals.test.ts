@@ -449,6 +449,7 @@ describe("the Queue's keys (NS-296 slice 3)", () => {
     typing: false,
     inBatch: false,
     onCard: true,
+    onRow: true,
     repeat: false,
     isComposing: false,
     modified: false,
@@ -556,6 +557,15 @@ describe("the Queue's keys (NS-296 slice 3)", () => {
     expect(
       [press("j", { onCard: false }), press("u", { onCard: false })].map((e) => queueKey(e, ready)),
     ).toEqual(["next_row", "undo"]);
+  });
+
+  it("leaves the arrow keys to scroll the page unless focus is on a row; j and k work anywhere", () => {
+    const off = { onRow: false, onCard: false };
+    expect(
+      [press("ArrowDown", off), press("ArrowUp", off), press("j", off), press("k", off)].map((e) =>
+        queueKey(e, ready),
+      ),
+    ).toEqual([null, null, "next_row", "previous_row"]);
   });
 
   it("undoes nothing when no undo is open", () => {

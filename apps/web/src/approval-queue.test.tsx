@@ -54,7 +54,7 @@ describe("the Queue's card (NS-296 slice 2)", () => {
   });
 
   it("never ticks the notification's request inside Decide several at once", () => {
-    expect(render("22222222-2222-4222-8222-222222222222").includes("checked")).toBe(false);
+    expect(render("22222222-2222-4222-8222-222222222222").includes('checked=""')).toBe(false);
   });
 
   it("starts with the reason box closed, and never shows an id or a subject", () => {
