@@ -15,6 +15,7 @@ const PAGES = [
   "inbox/page.tsx",
   "jobs/page.tsx",
   "grow/page.tsx",
+  "health/page.tsx",
 ];
 
 describe("one main action per page", () => {

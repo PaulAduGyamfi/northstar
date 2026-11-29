@@ -288,3 +288,24 @@ describe("resolveMessage", () => {
     ]);
   });
 });
+
+describe("a submission run's ending, by its family (NS-302)", () => {
+  it("says what each family means, whatever code follows the prefix, and never the code", () => {
+    const item = { deadLetterId: "x", kind: "apply.submission", attempts: 20, deadAt: "" };
+    expect(
+      [
+        "refused_posting_closed",
+        "gave_up_ats_busy",
+        "gave_up_held_back",
+        "not_approved_withdrawn",
+        "refusedx",
+      ].map((reasonCode) => letterLine({ ...item, reasonCode }).why),
+    ).toEqual([
+      "Stopped after 20 attempts: Northstar stopped it before it went out",
+      "Stopped after 20 attempts: it waited for its turn too many times",
+      "Stopped after 20 attempts: it stayed paused too long (a pause below, or the AI spending limit)",
+      "Stopped after 20 attempts: its approval no longer stands",
+      "Stopped after 20 attempts: a problem Northstar has no words for yet",
+    ]);
+  });
+});

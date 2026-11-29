@@ -15,8 +15,8 @@ describe("spendView", () => {
   it("shows today's and this month's spend against each cap, and nothing paused", () => {
     expect(spendView(body)).toEqual({
       usage: [
-        "Today: $4.20 of the $5.00 daily cap",
-        "This month: $31.50 of the $100.00 monthly cap",
+        "Today: $4.20 of your $5.00 daily limit",
+        "This month: $31.50 of your $100.00 monthly limit",
       ],
       paused: [],
       summary: "Nothing is paused.",
@@ -25,8 +25,8 @@ describe("spendView", () => {
 
   it("says when there is no cap", () => {
     expect(spendView({ ...body, dailyCapUsd: null, monthlyCapUsd: null }).usage).toEqual([
-      "Today: $4.20 (no daily cap)",
-      "This month: $31.50 (no monthly cap)",
+      "Today: $4.20 (no daily limit)",
+      "This month: $31.50 (no monthly limit)",
     ]);
   });
 
@@ -42,22 +42,22 @@ describe("spendView", () => {
       }),
     ).toEqual({
       usage: [
-        "Today: $4.20 of the $5.00 daily cap",
-        "This month: $31.50 of the $100.00 monthly cap",
+        "Today: $4.20 of your $5.00 daily limit",
+        "This month: $31.50 of your $100.00 monthly limit",
       ],
       paused: [
-        "Paused: sorting job mail. Today's spend reached 80% of the daily cap. It starts again tomorrow (UTC), or sooner if you raise the cap.",
-        "Paused: drafting and other AI help. Today's spend reached the daily cap. It starts again tomorrow (UTC), or sooner if you raise the cap.",
-        "Paused: reading new postings, matching jobs and verification emails. This month's spend reached 125% of the monthly cap. It starts again next month (UTC), or sooner if you raise the cap.",
+        "Sorting job mail is paused: today's spend reached 80% of the daily limit. It starts again when the daily limit resets, or sooner if you raise it.",
+        "Drafting and other AI help is paused: today's spend reached the daily limit. It starts again when the daily limit resets, or sooner if you raise it.",
+        "Reading new postings, matching jobs and verification emails is paused: this month's spend reached 125% of the monthly limit. It starts again when the monthly limit resets, or sooner if you raise it.",
       ],
       summary: "Some AI help is paused because it reached your spending limit.",
     });
   });
 
-  it("says next month when the monthly cap would still hold after the daily one resets", () => {
+  it("says the monthly limit when it would still hold after the daily one resets", () => {
     const both = { ...body, todayUsd: 8, dailyCapUsd: 10, monthUsd: 85, monthlyCapUsd: 100 };
     expect(spendView({ ...both, paused: [{ priority: "low", cap: "daily" }] }).paused).toEqual([
-      "Paused: sorting job mail. Today's spend reached 80% of the daily cap. It starts again next month (UTC), or sooner if you raise the cap.",
+      "Sorting job mail is paused: today's spend reached 80% of the daily limit. It starts again when the monthly limit resets, or sooner if you raise it.",
     ]);
   });
 });

@@ -1,10 +1,11 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { DeadLettersBody } from "../../src/dead-letters";
-import { partName } from "../../src/plain-words";
+import { shortTime, statusView } from "../../src/health";
 import { SESSION_COOKIE } from "../../src/session";
 import { SpendBody, spendView } from "../../src/spend";
 import { dotStatus, HealthBody, readApi, switchList } from "../../src/system";
@@ -13,8 +14,6 @@ import { StuckWork } from "./stuck-work";
 
 // Asked for on every request: health changes by the minute and depends on Paul's session.
 export const dynamic = "force-dynamic";
-
-const WORDS = { healthy: "Working", degraded: "Needs a look", down: "Stopped" } as const;
 
 // System Health (NS-153, RES-013): every subsystem worst first, with its reason, the kill
 // switches (RES-008), since NS-215 stuck work (RES-007) and since NS-219 model spend (RES-009). Signed out redirects to sign-in; nothing renders without Paul's session.
@@ -43,32 +42,47 @@ export default async function HealthPage() {
     );
   }
   const health = result.body;
+  const status = statusView(health, shortTime);
   return (
     <AppShell current="/health" health={dotStatus(result)}>
       <div className="card">
         <h1>Status</h1>
-        <p className="muted">
-          {health.overall === "healthy"
-            ? "Everything is working."
-            : "Some parts need a look. The rest keeps working."}
-        </p>
-        {health.subsystems.length === 0 ? (
-          <p className="muted">Nothing has run yet.</p>
-        ) : (
+        <p className="muted">{status.summary}</p>
+        {status.problems.length === 0 ? null : (
           <ul className="status-list">
-            {health.subsystems.map((s) => (
-              <li key={s.subsystem} data-health={s.health}>
-                <span className="status-label">{WORDS[s.health]}</span>
-                <strong>{partName(s.subsystem)}</strong>
-                {/* The reason is the server's own wording: kept one click away (#493). */}
-                <details className="muted">
-                  <summary>Show details</summary>
-                  {s.reason}
-                  {s.retryAt ? `, trying again at ${new Date(s.retryAt).toLocaleTimeString()}` : ""}
-                </details>
+            {status.problems.map((p) => (
+              <li key={p.key} data-health={p.health}>
+                <span className="status-label">{p.label}</span>
+                <span>{p.meaning}</span>
+                {p.link ? <Link href={p.link.href}>{p.link.text}</Link> : null}
+                {/* The server's own reason: kept one click away (#493). */}
+                {p.detail === null ? null : (
+                  <details className="muted">
+                    <summary>Show details</summary>
+                    {p.detail}
+                  </details>
+                )}
               </li>
             ))}
           </ul>
+        )}
+        {status.working.length === 0 ? null : (
+          // Working parts need nothing from Paul, so they stay folded (NS-302).
+          <details>
+            <summary>
+              {status.working.length === 1
+                ? "Show the 1 part that's working"
+                : `Show the ${status.working.length} parts that are working`}
+            </summary>
+            <ul className="status-list">
+              {status.working.map((name) => (
+                <li key={name} data-health="healthy">
+                  <span className="status-label">Working</span>
+                  <span>{name}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
       </div>
       {/* What waits on Paul comes first: the one thing to do on this page (#493). */}
@@ -115,7 +129,7 @@ function SpendCard({ view }: { view: ReturnType<typeof spendView> }) {
         {view.paused.map((line) => (
           <li key={line} data-health="degraded">
             <span className="status-label">Paused</span>
-            <span>{line.replace(/^Paused: /, "")}</span>
+            <span>{line}</span>
           </li>
         ))}
       </ul>

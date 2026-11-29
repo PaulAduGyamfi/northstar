@@ -260,6 +260,9 @@ const REASONS: Record<string, string> = {
   answer_refused: "Northstar's approval check refused the answer",
   file_failed: "the drafted answer couldn't be stored",
   answer_draft_failed: "drafting answers failed or ran out of time",
+  // A submission that kept waiting behind a pause switch or the AI spending limit (apps/worker
+  // decide.ts HeldBack), before the gave_up_ family below.
+  gave_up_held_back: "it stayed paused too long (a pause below, or the AI spending limit)",
 };
 
 // Own keys only: a code such as "constructor" must not find Object's built-ins.
@@ -269,11 +272,20 @@ const own = <T>(map: Record<string, T>, key: string): T | undefined =>
 export const UNKNOWN_KIND = "Something Northstar was doing";
 export const UNKNOWN_REASON = "a problem Northstar has no words for yet";
 
+// A submission run's ending (apps/worker ending.ts: `refused_<kind>`, `gave_up_<kind>`,
+// `not_approved_<reason>`) by its family, NS-302: the detail after the prefix is a code.
+function familyReason(code: string): string | undefined {
+  if (code.startsWith("refused_")) return "Northstar stopped it before it went out";
+  if (code.startsWith("gave_up_")) return "it waited for its turn too many times";
+  if (code.startsWith("not_approved_")) return "its approval no longer stands";
+  return undefined;
+}
+
 // One letter as shown: what stopped, why, after how many attempts and when.
 export function letterLine(item: DeadLetterItem): { what: string; why: string } {
   // A kind or reason with no words yet reads as a plain fallback, never as its code (NS-292).
   const what = own(KINDS, item.kind)?.what ?? UNKNOWN_KIND;
-  const reason = own(REASONS, item.reasonCode) ?? UNKNOWN_REASON;
+  const reason = own(REASONS, item.reasonCode) ?? familyReason(item.reasonCode) ?? UNKNOWN_REASON;
   const attempts = item.attempts === 1 ? "1 attempt" : `${item.attempts} attempts`;
   return { what, why: `Stopped after ${attempts}: ${reason}` };
 }

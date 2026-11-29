@@ -20,9 +20,9 @@ export const SpendBody = z.object({
 export type Spend = z.infer<typeof SpendBody>;
 
 const WORK = {
-  low: "sorting job mail",
-  normal: "drafting and other AI help",
-  fresh: "reading new postings, matching jobs and verification emails",
+  low: "Sorting job mail",
+  normal: "Drafting and other AI help",
+  fresh: "Reading new postings, matching jobs and verification emails",
 } as const;
 
 // The share of a cap each priority may reach (ADR-0021's HOLD_AT), in words.
@@ -34,8 +34,8 @@ const dollars = (usd: number) => `$${usd.toFixed(2)}`;
 
 const usageLine = (label: string, spent: number, cap: number | null, kind: string) =>
   cap === null
-    ? `${label}: ${dollars(spent)} (no ${kind} cap)`
-    : `${label}: ${dollars(spent)} of the ${dollars(cap)} ${kind} cap`;
+    ? `${label}: ${dollars(spent)} (no ${kind} limit)`
+    : `${label}: ${dollars(spent)} of your ${dollars(cap)} ${kind} limit`;
 
 // Usage lines, one line per paused priority, and a one-line summary.
 export function spendView(s: Spend): { usage: string[]; paused: string[]; summary: string } {
@@ -44,8 +44,10 @@ export function spendView(s: Spend): { usage: string[]; paused: string[]; summar
     // A daily hold lifts tomorrow only if the monthly cap won't still hold this priority then.
     const monthlyHolds =
       s.monthlyCapUsd !== null && s.monthUsd >= s.monthlyCapUsd * HOLD_SHARE[priority];
-    const resumes = cap === "daily" && !monthlyHolds ? "tomorrow (UTC)" : "next month (UTC)";
-    return `Paused: ${WORK[priority]}. ${when} spend reached ${SHARE[priority]} ${cap} cap. It starts again ${resumes}, or sooner if you raise the cap.`;
+    // The limits reset at midnight UTC (ADR-0021), which isn't the reader's midnight: say which
+    // limit resets, not a clock time (NS-302).
+    const resumes = cap === "daily" && !monthlyHolds ? "daily" : "monthly";
+    return `${WORK[priority]} is paused: ${when.toLowerCase()} spend reached ${SHARE[priority]} ${cap} limit. It starts again when the ${resumes} limit resets, or sooner if you raise it.`;
   });
   return {
     usage: [
