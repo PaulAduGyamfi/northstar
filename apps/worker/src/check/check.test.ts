@@ -247,7 +247,7 @@ describe("the setup check's report (NS-295)", () => {
     const lines = r.text.split("\n").filter((l) => l.startsWith("    "));
     expect(lines.slice(0, 2)).toEqual([
       "    Sending applications (auto_apply): off",
-      "    Sending emails (outreach_send): on",
+      "    Phone and browser notifications (push): on",
     ]);
     expect(r.text).toContain("Reading Greenhouse job boards (source:greenhouse): on");
   });
@@ -341,12 +341,28 @@ describe("switchList (NS-295)", () => {
       ),
     ).toEqual([
       { subsystem: "auto_apply", on: true },
-      { subsystem: "outreach_send", on: true },
-      { subsystem: "inbox_auto_label", on: true },
       { subsystem: "push", on: true },
       { subsystem: "source:greenhouse", on: true },
       { subsystem: "source:lever", on: false },
       { subsystem: "agent:mail-classify", on: false },
+    ]);
+  });
+});
+
+describe("switchList for features Northstar doesn't have (NS-313)", () => {
+  it("leaves them out while on, and shows one still paused so it can be resumed", () => {
+    expect(
+      switchList(
+        [
+          { subsystem: "outreach_send", on: true },
+          { subsystem: "inbox_auto_label", on: false },
+        ],
+        [],
+      ),
+    ).toEqual([
+      { subsystem: "auto_apply", on: true },
+      { subsystem: "push", on: true },
+      { subsystem: "inbox_auto_label", on: false },
     ]);
   });
 });

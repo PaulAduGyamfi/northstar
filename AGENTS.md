@@ -1816,7 +1816,10 @@ Exists now:
   tests the apps' values and never returns them), `checkItems` and `renderReport` (`report.ts`)
   word them, and `runCheck` (`run.ts`) binds the real ports, read-only (it never creates the
   candidate). Database updates come from `readMigrationState` (`packages/db`, migration 0118's
-  `northstar_applied_migrations()`, a count only).
+  `northstar_applied_migrations()`, a count only). Since NS-313 its safety switches follow the
+  Status page: a switch for a feature Northstar doesn't have shows only while it is still paused
+  (`showsSwitch`, `NOT_BUILT_SWITCHES` in `packages/domain`, `unbuilt-switches.ts`; the web app's
+  copy is held equal by `unbuilt-switches-parity.test.ts`).
   Since NS-295 slice 2 also `pnpm start` and `pnpm stop` (`bin.ts launch|stop` → `src/launch/`):
   `launch` (`run.ts`, plain code over ports) runs the check's settings stage (`check --settings`,
   no database or Temporal, problems only), `docker compose -f docker-compose.yml up -d --wait`,
