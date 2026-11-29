@@ -11,9 +11,9 @@ import { AlertSettingForm } from "./alert-setting-form";
 // Asked for on every request: it needs Paul's session, and a save must show at once.
 export const dynamic = "force-dynamic";
 
-// Settings → Search (NS-199 slice 3, SRC-015/017): when fresh-job alerts are held for quiet
-// hours, in which time zone, and whether tier-1 boards may break them. Each is set here or falls
-// back to its ALERT_* default. The other search preferences are still `jobs prefs set`.
+// Settings → Fresh-job alerts (NS-199 slice 3, SRC-015/017; plain words since NS-303): when
+// fresh-job alerts are held for quiet hours, in which time zone, and whether tier-1 boards may
+// break them. Each is Paul's own choice or falls back to its ALERT_* default.
 // Signed out redirects to sign-in.
 export default async function SearchSettingsPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
@@ -35,8 +35,8 @@ export default async function SearchSettingsPage() {
         ) : (
           <>
             <p className="muted">
-              Inside quiet hours a new job's alert waits until they end. A change applies on the
-              next alert pass.
+              When Northstar finds a fresh job that fits, it tells you. During your quiet hours it
+              waits and tells you when they end.
             </p>
             <ul className="switch-list">
               {alertRows(alerts.body).map((r) => (

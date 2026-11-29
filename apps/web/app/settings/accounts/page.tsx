@@ -21,8 +21,8 @@ import { RevealButton } from "./reveal-button";
 // Asked for on every request: account statuses change as the gateway works, and it needs Paul's session.
 export const dynamic = "force-dynamic";
 
-// Settings → Accounts (NS-198, ACC-001, ACC-008): each employer account and its status in words,
-// the consent policy, and the notices accepted for Paul. Never an account email; a password only
+// Settings → Job site accounts (NS-198, ACC-001, ACC-008; plain words since NS-303): each
+// employer account and its status in words, the consent policy, and the notices accepted for Paul. Never an account email; a password only
 // when Paul reveals it with a fresh passkey check (NS-246), and a notice's text only on request.
 // Signed out redirects to sign-in.
 export default async function AccountsPage() {
@@ -40,7 +40,7 @@ export default async function AccountsPage() {
     return (
       <AppShell current="/settings/accounts" health={dotStatus(health)}>
         <div className="card">
-          <h1>Accounts</h1>
+          <h1>Job site accounts</h1>
           <CantReach />
         </div>
       </AppShell>
@@ -51,12 +51,17 @@ export default async function AccountsPage() {
   return (
     <AppShell current="/settings/accounts" health={dotStatus(health)}>
       <div className="card">
-        <h1>Accounts</h1>
+        <h1>Job site accounts</h1>
+        <p className="muted">
+          Job site accounts Northstar made for you. Their passwords stay locked away; you can see
+          one with your passkey.
+        </p>
         {accounts.kind !== "ok" ? (
-          <p className="muted">Your employer accounts can't be read right now.</p>
+          <p className="muted">Your job site accounts can't be read right now.</p>
         ) : rows.length === 0 ? (
           <p className="muted">
-            No employer accounts yet. One appears when an application needs a sign-up.
+            None yet. When an application needs you to sign up on a job site, Northstar makes the
+            account and it shows here.
           </p>
         ) : (
           <ul className="switch-list">
@@ -65,7 +70,7 @@ export default async function AccountsPage() {
                 <span>{accountName(r.key)}</span>
                 <span className="status-label">{r.status}</span>
                 <span className="muted">
-                  added {r.created}, last changed {r.changed}
+                  Made {r.created}, {r.changed}
                 </span>
                 <RevealButton tenantKey={r.key} />
               </li>
@@ -74,7 +79,7 @@ export default async function AccountsPage() {
         )}
       </div>
       <div className="card">
-        <h2>Candidate terms and privacy notices</h2>
+        <h2>When a job site asks you to agree to its terms</h2>
         {policy.kind === "ok" ? (
           <ConsentPolicyForm current={policy.body.policy} />
         ) : (
@@ -83,22 +88,22 @@ export default async function AccountsPage() {
         <p className="muted">{MARKETING_NOTE}</p>
       </div>
       <div className="card">
-        <h2>Accepted notices</h2>
+        <h2>Terms you agreed to</h2>
         {consents.kind !== "ok" ? (
-          <p className="muted">The accepted notices can't be read right now.</p>
+          <p className="muted">The terms you agreed to can't be read right now.</p>
         ) : notices.length === 0 ? (
-          <p className="muted">Nothing accepted yet.</p>
+          <p className="muted">None yet.</p>
         ) : (
           <ul className="switch-list">
             {notices.map((n) => (
               <li key={n.recordId}>
                 <span>
-                  {n.kind} for {accountName(n.tenant)}
+                  {n.kind} from {accountName(n.tenant)}
                 </span>
-                <span className="muted">accepted {n.accepted}</span>
+                <span className="muted">agreed {n.accepted}</span>
                 {n.link ? (
                   <a href={n.link} target="_blank" rel="noopener noreferrer">
-                    Open the notice
+                    Open it
                   </a>
                 ) : null}
                 <NoticeText recordId={n.recordId} />

@@ -31,14 +31,14 @@ export function NoticeText({ recordId }: { recordId: string }) {
   if (text !== null) {
     return (
       <details open>
-        <summary>Text you accepted</summary>
+        <summary>The text you agreed to</summary>
         <p className="pre-wrap">{text}</p>
       </details>
     );
   }
   return (
     <span>
-      <button type="button" onClick={() => void show()} disabled={busy}>
+      <button type="button" className="secondary" onClick={() => void show()} disabled={busy}>
         Show the text
       </button>
       {error ? <span role="status"> {error}</span> : null}

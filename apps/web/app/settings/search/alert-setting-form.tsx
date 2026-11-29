@@ -69,7 +69,8 @@ export function AlertSettingForm({
         <fieldset>
           <legend>Quiet hours</legend>
           <label>
-            <input type="checkbox" checked={off} onChange={(e) => setOff(e.target.checked)} /> Off
+            <input type="checkbox" checked={off} onChange={(e) => setOff(e.target.checked)} /> No
+            quiet hours
           </label>{" "}
           <label>
             From{" "}
@@ -92,7 +93,7 @@ export function AlertSettingForm({
         </fieldset>
       ) : field === "zone" ? (
         <label>
-          Time zone (an IANA name such as Europe/Berlin){" "}
+          Your time zone, like Europe/Berlin or America/New_York{" "}
           <input
             type="text"
             value={zone}
@@ -103,16 +104,23 @@ export function AlertSettingForm({
       ) : (
         <label>
           <input type="checkbox" checked={tier1} onChange={(e) => setTier1(e.target.checked)} />{" "}
-          Alert me about tier-1 boards during quiet hours
+          Still tell me about jobs at the companies I care most about (the ones checked every 10
+          minutes) during quiet hours
         </label>
       )}{" "}
-      <button type="submit" disabled={busy || value === null}>
+      <button type="submit" className="primary" disabled={busy || value === null}>
         Save
       </button>{" "}
-      <button type="button" disabled={busy} onClick={() => void send(changeBody(field, null))}>
-        Use the default
+      <button
+        type="button"
+        className="secondary"
+        disabled={busy}
+        onClick={() => void send(changeBody(field, null))}
+      >
+        Go back to the starting setting
       </button>
-      {message ? <p role="status">{message}</p> : null}
+      {/* One message area that stays mounted, so a refresh after Save can't hide its answer. */}
+      <p role="status">{message}</p>
     </form>
   );
 }
