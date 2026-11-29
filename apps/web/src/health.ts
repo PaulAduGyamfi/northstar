@@ -83,11 +83,16 @@ export function statusView(health: HealthView, timeText: (iso: string) => string
 export const STATUS_EMPTY =
   "Nothing has run yet. Once Northstar starts looking for jobs, you'll see here whether each part is working.";
 
-// "Nov 28, 3:05 PM": a time without seconds, in the reader's own clock.
-export const shortTime = (iso: string): string =>
-  new Date(iso).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+// "Nov 28, 3:05 PM": a time without seconds, in the reader's own clock. A time it can't read
+// shows as "a time Northstar couldn't read", never "Invalid Date".
+export const shortTime = (iso: string): string => {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime())
+    ? "a time Northstar couldn't read"
+    : at.toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      });
+};

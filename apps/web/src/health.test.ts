@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { meaningOf, STATUS_EMPTY, statusView } from "./health";
+import { meaningOf, STATUS_EMPTY, shortTime, statusView } from "./health";
 import type { HealthView } from "./system";
 
 // The Status page's top card (NS-302). Synthetic parts only.
@@ -68,5 +68,11 @@ describe("statusView", () => {
       "A part of Northstar isn't running, so it waits until Northstar is started again.",
       false,
     ]);
+  });
+});
+
+describe("shortTime", () => {
+  it("never shows Invalid Date for a time it can't read", () => {
+    expect(shortTime("not a time")).toBe("a time Northstar couldn't read");
   });
 });
