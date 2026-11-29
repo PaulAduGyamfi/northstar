@@ -149,7 +149,7 @@ describe("pushStatusLine (NS-193 slice 2)", () => {
       pushStatusLine({ publicKey: PUBLIC_KEY, subscriptions: 3 }),
     ]).toEqual([
       "Couldn't check notifications.",
-      "Notifications aren't set up on this computer yet. The setup guide shows how to turn them on.",
+      'Notifications aren\'t set up on this computer yet. "Turn on notifications" in the setup guide shows how.',
       "Couldn't count the browsers with notifications on.",
       "Notifications are off in every browser.",
       "Notifications are on in 1 browser.",

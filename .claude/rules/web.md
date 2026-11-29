@@ -49,6 +49,9 @@ are CSS variables in `apps/web/app/globals.css`.
   on any in visible text), no command, id or code on screen: a server's own reason goes behind
   "Show details". Northstar's codes are named through `partName` (`src/plain-words.ts`), and a
   browser call with no answer says `REACH_FAILED`.
+- A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
+  `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
+  fails on a pointer written by hand or a section the guide has no heading for.
 - Light and night themes both work. WCAG 2.2 AA contrast. Never put lime text on a light background.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).
