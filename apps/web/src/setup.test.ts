@@ -131,6 +131,14 @@ describe("setupChecklist", () => {
     });
   });
 
+  it("sends a person to Settings, Answers for application forms, not to a terminal", () => {
+    expect(setupChecklist(nothing).find((i) => i.key === "factualAnswers")?.step).toEqual({
+      kind: "page",
+      href: "/settings/answers",
+      label: "Answer them in Settings, Answers for application forms",
+    });
+  });
+
   it("names the steps in everyday words", () => {
     const titles = setupChecklist(nothing).map((i) => i.title);
     expect(titles).toContain("Add your resume");

@@ -1,6 +1,6 @@
 # NS-298: Set Northstar up in the app, not the terminal
 
-Status: in progress (slices 1–2 merged; slice 3)
+Status: in progress (slices 1–3 merged; slice 4)
 Requirements: APPLY-001 (contact details), MAT-001/MAT-003 (search preferences), SRC-012/SRC-013
 (watched boards), ANS-001 (factual answers), UX-020 (plain words), #493 (beta direction)
 Rules that apply: ADR-0002 (every change is Paul's, behind his session), ADR-0018 (session sign-in),
@@ -67,6 +67,20 @@ its own feed line. A refused value says in words what to fix, never a code.
 - [x] Listed on Settings. Today's checklist and `pnpm beta:check` send contact details, jobs and
       companies to their pages. The runbook still needs a terminal for the two form questions
       until slice 4.
+
+## Acceptance criteria (slice 4)
+- [x] `GET /settings/answers` lists Paul's current factual answers (field, country, skill or
+      company, value); `POST /settings/answers` stores one through `setProfileSetting` after the
+      checks `profile settings set` uses (`parseSettingValue`, `parseQualifier`). A refused answer
+      is `400 invalid:<check>` (for example `not_whole_years`, `qualifier`), never the value. Both
+      session only (tests).
+- [x] `/settings/answers` in plain words: the two questions every form asks first, then the rest;
+      Yes/No and ways of working as choices, a date picker, a number box for years; one Save per
+      question, a country, skill or company box where the command needs `--for`; what to fix for
+      each refused answer. Nothing is filled in for Paul (tests).
+- [x] Listed on Settings. Today's checklist and `pnpm beta:check` send the two form questions to
+      the page, so every profile step of the runbook's setup is in the app (`pnpm beta:check`
+      itself, which also covers optional settings in `.env.app`, still runs in a terminal).
 
 ## Failure modes
 - API down: the page says Northstar isn't answering and shows no form.

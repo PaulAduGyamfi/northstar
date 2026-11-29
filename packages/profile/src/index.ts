@@ -76,7 +76,16 @@ export {
   type RecordLineError,
 } from "./facts.js";
 // Factual answers from Paul's settings (NS-141), used by package assembly (NS-161).
-export { answerFactual, type FactualAnswer, type Setting } from "./factual.js";
+// `profile settings set`'s own checks (NS-141), shared with "Answers for application forms" (NS-298).
+export {
+  answerFactual,
+  type FactualAnswer,
+  parseQualifier,
+  parseSettingValue,
+  QUALIFIED_FIELDS,
+  type Setting,
+  type SettingValueError,
+} from "./factual.js";
 export { type ImportDeps, type ImportResult, importResume } from "./import.js";
 // Gap-to-proof (NS-196, DX-010): Paul's independent work, its resume section and the 20-second
 // answer, plain code over his own file.

@@ -210,8 +210,11 @@ describe("the setup check's report (NS-295)", () => {
       r.text.includes(
         "Settings, Companies to watch (http://northstar.localhost:3100/settings/companies)",
       ),
+      r.text.includes(
+        "Settings, Answers for application forms (http://northstar.localhost:3100/settings/answers)",
+      ),
       r.text.includes("5 things marked ○ still need setting up."),
-    ]).toEqual([false, true, true, true, true, true]);
+    ]).toEqual([false, true, true, true, true, true, true]);
   });
 
   it("names a worker setting with a bad value without echoing it", async () => {

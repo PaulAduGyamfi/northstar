@@ -40,6 +40,13 @@ export default async function SettingsPage() {
               </span>
             </li>
             <li>
+              <Link href="/settings/answers">Answers for application forms</Link>
+              <span className="muted">
+                Whether you can work in a country, need a visa sponsor, and other questions forms
+                ask.
+              </span>
+            </li>
+            <li>
               <Link href="/settings/companies">Companies to watch</Link>
               <span className="muted">
                 The companies whose job lists Northstar checks for new jobs.
