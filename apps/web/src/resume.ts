@@ -18,11 +18,15 @@ export const ResumeResult = z.discriminatedUnion("outcome", [
     outcome: z.literal("added"),
     jobs: z.number().int().nonnegative(),
     lines: z.number().int().nonnegative(),
+    // The Career DNA report couldn't be rebuilt now (NS-306); the resume was still added.
+    careerDnaLater: z.literal(true).optional(),
   }),
   z.object({ outcome: z.enum(["unchanged", "unreadable", "not_matched"]) }),
 ]);
 export type ResumeResult = z.infer<typeof ResumeResult>;
 
+// Said after "Added: …" when the Career DNA report couldn't be rebuilt now (NS-306).
+export const CAREER_DNA_LATER = "Your Career DNA will update the next time you add your resume.";
 const TYPE_FIX = "Northstar reads PDF, Word (.docx) and plain text files. Try saving it as a PDF.";
 const SIZE_FIX = "That file is bigger than 5 MB. Try saving it as a PDF without pictures.";
 const UNREADABLE = "Northstar couldn't read that file. Try saving it as a PDF.";
@@ -55,8 +59,10 @@ export function resumeResultWords(
 ): string {
   if (status === 200 && body !== null) {
     switch (body.outcome) {
-      case "added":
-        return `Added: ${plural(body.jobs, "job", "jobs")} and ${plural(body.lines, "line", "lines")} of experience.`;
+      case "added": {
+        const added = `Added: ${plural(body.jobs, "job", "jobs")} and ${plural(body.lines, "line", "lines")} of experience.`;
+        return body.careerDnaLater ? `${added} ${CAREER_DNA_LATER}` : added;
+      }
       case "unchanged":
         return "This is the resume you already added. Nothing changed.";
       case "unreadable":

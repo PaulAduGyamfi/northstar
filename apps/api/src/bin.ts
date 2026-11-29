@@ -53,8 +53,10 @@ import {
   readScoringProfile,
   readSetupFacts,
   readSnapshotJobs,
+  readSourceAtoms,
   readStories,
   readSystemHealth,
+  readThesisProfile,
   readWeekPlan,
   readWeekReview,
   recordCallOutcome,
@@ -69,6 +71,7 @@ import {
   resolveDeadLetter,
   resolveHandoff,
   retryWatch,
+  saveCareerDnaReport,
   saveFitScore,
   saveIngestedJob,
   savePasskey,
@@ -93,7 +96,12 @@ import {
   loadLlmBudget,
   loadLlmConfig,
 } from "@northstar/llm";
-import { importResume, profileExtractRoute, resumeBytesToText } from "@northstar/profile";
+import {
+  importResume,
+  profileExtractRoute,
+  refreshCareerDna,
+  resumeBytesToText,
+} from "@northstar/profile";
 import {
   type IngestDeps,
   ingestText,
@@ -409,6 +417,21 @@ try {
         },
         { candidateId: owner, fileName, text },
       );
+    },
+    // The same rebuild `profile import-resume` runs after an import (NS-306, DNA-008), on the same
+    // stored readers: no Career DNA to build from is nothing failed.
+    refreshCareerDna: async () => {
+      const owner = await candidateId();
+      const result = await refreshCareerDna({
+        readScoringProfile: () => readScoringProfile(db, owner),
+        readThesisProfile: () => readThesisProfile(db, owner),
+        readStories: () => readStories(db, owner),
+        readSourceAtoms: (kind) => readSourceAtoms(db, owner, kind),
+        readCareerDnaHistory: () => readCareerDnaHistory(db, owner),
+        saveCareerDnaReport: (snapshot) =>
+          saveCareerDnaReport(db, { candidateId: owner, snapshot }),
+      });
+      return result.ok || result.error.kind === "NoProfile";
     },
   });
   // Model spend on Health (NS-219): the same caps and stored spend the gateway holds calls by.
