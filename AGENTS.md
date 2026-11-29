@@ -1151,7 +1151,11 @@ Exists now:
   (one or up to 100 at once, reject with a reason) and `POST /approvals/undo`, session only and
   the only callers of `decideApprovals`/`undoDecision` (`approvals.ts`, `approval-ports.ts`), and
   the web app's Queue (the **To approve** tab, `/approvals`) with an undo countdown to `effectiveAt`;
-  since NS-296 (slice 2) one request at a time on a card, the rest as compact rows. No inline edit
+  since NS-296 (slice 2) one request at a time on a card, the rest as compact rows, and since slice 2b
+  each named by its job's title and company (`readQueueNames`, `packages/db`, `queue-names-read.ts`,
+  read-only: an application package or answer through its stored row, a reply through its message's
+  link or Paul's link choice, a prep plan through its interview; `GET /approvals` gives `jobTitle`
+  and `company` through `postingText`, null when unknown, never an id). No inline edit
   or push approve yet.
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per

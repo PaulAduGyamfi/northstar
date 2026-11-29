@@ -661,3 +661,9 @@ a.primary {
 .queue-batch {
   margin-top: var(--space-6);
 }
+
+/* Who a Queue request is for (NS-296 slice 2b): the job's title and company under its kind. */
+.who-for {
+  margin: 0 0 var(--space-2);
+  font-weight: 500;
+}

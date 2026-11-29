@@ -58,6 +58,9 @@ request with every control at once.
 1. Today: running line, "Get started" checklist, "What needs you" without the unbuilt rows, "Your
    account" card, one notifications button, the nav's hidden-words fix.
 2. The Queue: one decision at a time, compact rows, calm empty state.
+2b. Who each request is for: `readQueueNames` (`packages/db`, read-only, candidate-scoped) reaches
+   each request's application through its own stored row, and `GET /approvals` gives `jobTitle` and
+   `company` (posting text, null when unknown), shown as "For <title> at <company>".
 3. The Queue's keyboard flow and the same buttons on every "Show the …" view; "handoff" and "tier"
    banned (if not already done in an earlier slice).
 
@@ -67,7 +70,10 @@ page renders as before. Every page keeps its `CantReach` line when the API doesn
 reject and undo keep their confirmations and API calls exactly as they are.
 
 ## Observability
-None new: wording and layout only. Decisions already write their events and feed lines.
+Slices 1 and 2: none new (wording and layout only); decisions already write their events and feed
+lines. Slice 2b: an `approvals.names` span with `northstar.approvals.asked` and
+`northstar.approvals.named` (counts only), and `northstar.approvals.names_error` on the request's
+span when the names can't be read (the error's class only). Names never go into a span or event.
 
 ## Out of scope
 New `/setup` facts, new API endpoints, and the interviews, follow-ups and growth counts (they come

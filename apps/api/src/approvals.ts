@@ -14,6 +14,7 @@ import {
   type Result,
 } from "@northstar/domain";
 import { z } from "zod";
+import { postingText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 // The approval queue (NS-139, APR-001…003, ADR-0002): what waits for Paul, and his decisions.
@@ -24,6 +25,11 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 export type ApprovalPorts = {
   list: (kind: ApprovalKind | undefined) => Promise<PendingApproval[]>;
+  // Who each listed request is for (NS-296 slice 2b): the job title and company of its
+  // application, read-only. Required, so a wiring can't quietly leave the Queue nameless.
+  names: (
+    requestIds: string[],
+  ) => Promise<Map<string, { jobTitle: string | null; company: string | null }>>;
   decide: (input: {
     requestIds: string[];
     decision: "approve" | "reject";
@@ -133,6 +139,9 @@ const Queue = z.object({
       requestedAt: z.string(),
       // The request replaced one Paul edited (NS-203 slice 3).
       edited: z.boolean(),
+      // Who it is for (NS-296 slice 2b): words from the job posting, or null when unknown.
+      jobTitle: z.string().nullable(),
+      company: z.string().nullable(),
     }),
   ),
 });
@@ -192,7 +201,7 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
     auth: "session",
     input: z.object({ kind: Kind.optional() }),
     output: Queue,
-    handler: async ({ kind }) => {
+    handler: async ({ kind }, { span }) => {
       let pending: PendingApproval[];
       try {
         pending = await ports.list(kind);
@@ -200,6 +209,18 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
         // The queue can't be read (Postgres down): the page says so.
         return { ok: false, status: 503, error: "unavailable" };
       }
+      // Names never fail the queue: when they can't be read, every request shows without one.
+      let names = new Map<string, { jobTitle: string | null; company: string | null }>();
+      try {
+        names = await ports.names(pending.map((p) => p.requestId));
+      } catch (error) {
+        span.setAttribute(
+          "northstar.approvals.names_error",
+          error instanceof Error ? error.name : "Error",
+        );
+      }
+      // Posting text: hidden characters removed and cut, as every page that shows it.
+      const shown = (text: string | null | undefined) => (text ? postingText(text) || null : null);
       return {
         ok: true,
         body: {
@@ -209,6 +230,8 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
             subject: p.subject,
             requestedAt: p.requestedAt.toISOString(),
             edited: p.edited,
+            jobTitle: shown(names.get(p.requestId)?.jobTitle),
+            company: shown(names.get(p.requestId)?.company),
           })),
         },
       };

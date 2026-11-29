@@ -35,6 +35,7 @@ import {
   summarizeOutcomes,
   undoErrorWords,
   waitedFor,
+  whoFor,
 } from "../../src/approvals";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import { REACH_FAILED } from "../../src/plain-words";
@@ -261,6 +262,7 @@ export function ApprovalQueue({
         <section className="decision-card" aria-labelledby="decision-title">
           {card.line ? <p className="muted">{card.line}</p> : null}
           <h2 id="decision-title">Next up: {KIND_WORDS[current.kind]}</h2>
+          {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
           <div className="decision-actions">
             <button type="button" className="secondary" onClick={() => open_(current.requestId)}>
               Show it
@@ -280,6 +282,7 @@ export function ApprovalQueue({
             {current.edited ? ` · ${EDITED_MARK}` : ""}
           </p>
           <h2 id="decision-title">{KIND_WORDS[current.kind]}</h2>
+          {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
           <p>{APPROVE_MEANS[current.kind]}</p>
           <RequestDetails
             item={current}
@@ -336,7 +339,8 @@ export function ApprovalQueue({
             {rest.map((item) => (
               <li key={item.requestId}>
                 <span>
-                  <strong>{KIND_WORDS[item.kind]}</strong>{" "}
+                  <strong>{KIND_WORDS[item.kind]}</strong>
+                  {whoFor(item) ? <> for {whoFor(item)}</> : null}{" "}
                   <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
                   {item.edited ? <span className="muted"> · {EDITED_MARK}</span> : null}
                 </span>
