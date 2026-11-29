@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
-import { focusLine, focusRequestId, QueueBody } from "../../src/approvals";
+import { focusLine, focusRequestId, QUEUE_EMPTY, QueueBody } from "../../src/approvals";
 import { CANT_REACH } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { SESSION_COOKIE } from "../../src/session";
@@ -41,12 +41,12 @@ export default async function ApprovalsPage({
           </p>
         ) : queue.body.items.length === 0 ? (
           <p className="muted" role="status">
-            {focus ?? "All done. Nothing is waiting for you."}
+            {focus ?? QUEUE_EMPTY}
           </p>
         ) : (
           <>
             <p className="muted">
-              Nothing here goes out until you approve it. A decision can be undone for two minutes.
+              Nothing goes out until you approve it, and you can undo a choice for two minutes.
             </p>
             {focus === null ? null : (
               <p className="muted" role="status">

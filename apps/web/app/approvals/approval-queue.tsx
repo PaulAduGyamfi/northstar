@@ -4,11 +4,16 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { hasAnswerPreview } from "../../src/answer-draft";
 import {
+  APPROVE_MEANS,
+  alsoWaiting,
   batchUndoLabel,
+  cardState,
   changedAnswers,
+  currentRequest,
   DecideBody,
   EDITED_MARK,
   editableAnswers,
+  editedRequestId,
   editProblem,
   editResultWords,
   initialSelection,
@@ -46,8 +51,10 @@ type Batch = {
   effectiveAt: string;
 };
 
-// The queue's actions (APR-002, APR-003): select, approve selected or all, reject with a reason,
-// and undo each batch until its effectiveAt. Every action is a visible button, so it works by
+// The queue's actions (APR-002, APR-003): since NS-296 one request at a time on a card (Approve,
+// or "Not this one" with a reason), the rest as compact rows, and several at once behind "Decide
+// several at once" (select, approve selected or all, turn down with a reason); undo each batch
+// until its effectiveAt. Every action is a visible button, so it works by
 // keyboard and on a phone (UX-043, UX-016 undo over confirm).
 export function ApprovalQueue({
   items,
@@ -66,6 +73,16 @@ export function ApprovalQueue({
     document.getElementById(`request-${focusId}`)?.scrollIntoView({ block: "center" });
   }, [focusId]);
   const [rejecting, setRejecting] = useState(false);
+  // The request on the card, when Paul picked one from the list; and its "Not this one" reason box.
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const [declining, setDeclining] = useState(false);
+  // The request Paul has on screen (opened on load, or by "Look at this one" / "Show it"), and
+  // whether his own decision moved the card on: a request he hasn't opened never gets the card's
+  // buttons under his click (`cardState`).
+  const [seenId, setSeenId] = useState<string | null>(
+    () => currentRequest(items, null, focusId)?.requestId ?? null,
+  );
+  const [decidedLast, setDecidedLast] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -117,7 +134,7 @@ export function ApprovalQueue({
         if (!res.ok || !body.success) {
           setError(
             res.status === 400 && decision === "reject"
-              ? "Add a reason, then reject again."
+              ? "Add a reason, then choose it again."
               : "That didn't go through. Nothing more was decided.",
           );
           break;
@@ -145,7 +162,15 @@ export function ApprovalQueue({
         setBatches((b) => [batch, ...b]);
         setSelected(new Set());
         setRejecting(false);
-        router.refresh();
+        setDeclining(false);
+        setDecidedLast(true);
+        // Deciding the request a notification opened ends that visit: drop `?request=`, so the page
+        // doesn't then say the notification's request isn't waiting any more (NS-296).
+        if (focusId !== null && decided.some((d) => d.requestId === focusId)) {
+          router.replace("/approvals");
+        } else {
+          router.refresh();
+        }
       }
       setNow(Date.now());
       setBusy(false);
@@ -197,6 +222,17 @@ export function ApprovalQueue({
 
   const ids = items.map((i) => i.requestId);
   const chosen = ids.filter((id) => selected.has(id));
+  // One decision at a time (NS-296 slice 2): the card, then the rest as compact rows.
+  const current = currentRequest(items, chosenId, focusId);
+  const rest = items.filter((i) => i !== current);
+  const card = current ? cardState(current.requestId, seenId, decidedLast) : null;
+  // Opens a request on the card: its choices show only after this.
+  const open_ = (id: string) => {
+    setChosenId(id);
+    setSeenId(id);
+    setDecidedLast(false);
+    setDeclining(false);
+  };
 
   return (
     <>
@@ -221,98 +257,216 @@ export function ApprovalQueue({
           ))}
         </p>
       ) : null}
-      <ul className="switch-list">
-        {items.map((item) => (
-          <li
-            key={item.requestId}
-            id={`request-${item.requestId}`}
-            aria-current={item.requestId === focusId ? "true" : undefined}
-          >
-            <label>
-              <input
-                type="checkbox"
-                checked={selected.has(item.requestId)}
-                onChange={() => toggle(item.requestId)}
-              />{" "}
-              <span className="status-label">Awaiting you</span>{" "}
-              {item.requestId === focusId ? (
-                <>
-                  <span className="status-label">From your notification</span>{" "}
-                </>
-              ) : null}
-              <strong>{KIND_WORDS[item.kind]}</strong>{" "}
-              <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
-              {item.edited ? (
-                <>
-                  {" "}
-                  <span className="status-label">{EDITED_MARK}</span>
-                </>
-              ) : null}
-            </label>
-            {item.kind === "email_reply" ? (
-              <ReplyPreview requestId={item.requestId} isEdited={item.edited} />
-            ) : null}
-            {item.kind === "application_package" ? (
-              <PackagePreview requestId={item.requestId} isEdited={item.edited} />
-            ) : null}
-            {hasPlanPreview(item.kind) ? <PrepPlanPreview requestId={item.requestId} /> : null}
-            {hasAnswerPreview(item.kind) ? <AnswerPreview requestId={item.requestId} /> : null}
-          </li>
-        ))}
-      </ul>
-      {rejecting ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const reason = String(new FormData(e.currentTarget).get("reason") ?? "").trim();
-            void decide(chosen, "reject", reason);
-          }}
+      {current && card?.kind === "next" ? (
+        <section className="decision-card" aria-labelledby="decision-title">
+          {card.line ? <p className="muted">{card.line}</p> : null}
+          <h2 id="decision-title">Next up: {KIND_WORDS[current.kind]}</h2>
+          <div className="decision-actions">
+            <button type="button" className="secondary" onClick={() => open_(current.requestId)}>
+              Show it
+            </button>
+          </div>
+        </section>
+      ) : current ? (
+        <section
+          className="decision-card"
+          id={`request-${current.requestId}`}
+          aria-current={current.requestId === focusId ? "true" : undefined}
+          aria-labelledby="decision-title"
         >
-          <label htmlFor="reject-reason">Why reject {chosen.length === 1 ? "it" : "them"}?</label>
-          <input id="reject-reason" name="reason" className="field" maxLength={500} required />
-          <button type="submit" className="primary" disabled={busy || chosen.length === 0}>
-            Reject {chosen.length}
-          </button>{" "}
-          <button type="button" className="secondary" onClick={() => setRejecting(false)}>
-            Cancel
-          </button>
-        </form>
-      ) : (
-        <p>
-          <button
-            type="button"
-            className="primary"
-            disabled={busy || chosen.length === 0}
-            onClick={() => void decide(chosen, "approve")}
-          >
-            Approve selected ({chosen.length})
-          </button>{" "}
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy}
-            onClick={() => void decide(ids, "approve")}
-          >
-            Approve all ({ids.length})
-          </button>{" "}
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy || chosen.length === 0}
-            onClick={() => setRejecting(true)}
-          >
-            Reject selected…
-          </button>
-        </p>
-      )}
+          <p className="muted">
+            {current.requestId === focusId ? "From your notification · " : ""}Waiting{" "}
+            {waitedFor(current.requestedAt, now)}
+            {current.edited ? ` · ${EDITED_MARK}` : ""}
+          </p>
+          <h2 id="decision-title">{KIND_WORDS[current.kind]}</h2>
+          <p>{APPROVE_MEANS[current.kind]}</p>
+          <RequestDetails
+            item={current}
+            onEdited={(newId, words) => {
+              open_(newId);
+              setMessage(words);
+            }}
+          />
+          {declining ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const reason = String(new FormData(e.currentTarget).get("reason") ?? "").trim();
+                void decide([current.requestId], "reject", reason);
+              }}
+            >
+              <label htmlFor="decline-reason">Why not this one? A few words is enough.</label>
+              <input id="decline-reason" name="reason" className="field" maxLength={500} required />
+              <div className="decision-actions">
+                <button type="submit" className="primary" disabled={busy}>
+                  Not this one
+                </button>
+                <button type="button" className="secondary" onClick={() => setDeclining(false)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="decision-actions">
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={() => void decide([current.requestId], "approve")}
+              >
+                Approve
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => setDeclining(true)}
+              >
+                Not this one
+              </button>
+            </div>
+          )}
+        </section>
+      ) : null}
+      {rest.length > 0 ? (
+        <>
+          <h2 className="queue-rest-title">{alsoWaiting(rest.length)}</h2>
+          <ul className="queue-rest">
+            {rest.map((item) => (
+              <li key={item.requestId}>
+                <span>
+                  <strong>{KIND_WORDS[item.kind]}</strong>{" "}
+                  <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
+                  {item.edited ? <span className="muted"> · {EDITED_MARK}</span> : null}
+                </span>
+                <button type="button" className="secondary" onClick={() => open_(item.requestId)}>
+                  Look at this one
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {/* Several at once stays available, out of the way: the same selection, approve and
+          reject-with-a-reason as before (APR-002). */}
+      {items.length > 1 ? (
+        <details className="fold queue-batch">
+          <summary>Decide several at once</summary>
+          <ul className="switch-list">
+            {items.map((item) => (
+              <li key={item.requestId}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={selected.has(item.requestId)}
+                    onChange={() => toggle(item.requestId)}
+                  />{" "}
+                  <strong>{KIND_WORDS[item.kind]}</strong>{" "}
+                  <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          {rejecting ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const reason = String(new FormData(e.currentTarget).get("reason") ?? "").trim();
+                void decide(chosen, "reject", reason);
+              }}
+            >
+              <label htmlFor="reject-reason">
+                Why not {chosen.length === 1 ? "this one" : "these"}?
+              </label>
+              <input id="reject-reason" name="reason" className="field" maxLength={500} required />
+              <button type="submit" className="secondary" disabled={busy || chosen.length === 0}>
+                Turn down {chosen.length}
+              </button>{" "}
+              <button type="button" className="secondary" onClick={() => setRejecting(false)}>
+                Cancel
+              </button>
+            </form>
+          ) : (
+            <p>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy || chosen.length === 0}
+                onClick={() => void decide(chosen, "approve")}
+              >
+                Approve selected ({chosen.length})
+              </button>{" "}
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => void decide(ids, "approve")}
+              >
+                Approve all ({ids.length})
+              </button>{" "}
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy || chosen.length === 0}
+                onClick={() => setRejecting(true)}
+              >
+                Turn down selected…
+              </button>
+            </p>
+          )}
+        </details>
+      ) : null}
     </>
   );
+}
+
+// What can be read about one request before deciding, by kind; nothing for a kind with no view.
+type PreviewProps = {
+  requestId: string;
+  isEdited: boolean;
+  // Paul saved an edit: the new request's id and the words saying so.
+  onEdited: (newId: string, words: string) => void;
+};
+
+function RequestDetails({
+  item,
+  onEdited,
+}: {
+  item: QueueItem;
+  onEdited: (newId: string, words: string) => void;
+}) {
+  if (item.kind === "email_reply") {
+    return (
+      <ReplyPreview
+        key={item.requestId}
+        requestId={item.requestId}
+        isEdited={item.edited}
+        onEdited={onEdited}
+      />
+    );
+  }
+  if (item.kind === "application_package") {
+    return (
+      <PackagePreview
+        key={item.requestId}
+        requestId={item.requestId}
+        isEdited={item.edited}
+        onEdited={onEdited}
+      />
+    );
+  }
+  if (hasPlanPreview(item.kind))
+    return <PrepPlanPreview key={item.requestId} requestId={item.requestId} />;
+  if (hasAnswerPreview(item.kind))
+    return <AnswerPreview key={item.requestId} requestId={item.requestId} />;
+  return null;
 }
 
 // "Show the reply" for one email reply (NS-237): fetched only when Paul asks, shown as plain text.
 // Since NS-203 slice 2 it also has "Edit": Paul changes the body, and saving files the edit with
 // the Gate (POST /approvals/edit-reply), which withdraws this request and files the edited one.
-function ReplyPreview({ requestId, isEdited }: { requestId: string; isEdited: boolean }) {
+function ReplyPreview({ requestId, isEdited, onEdited }: PreviewProps) {
   const router = useRouter();
   const [reply, setReply] = useState<ReplyBody | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -356,9 +510,18 @@ function ReplyPreview({ requestId, isEdited }: { requestId: string; isEdited: bo
         answer !== null && typeof answer === "object" && "error" in answer
           ? answer.error
           : undefined;
-      setError(editResultWords(res.status, code));
-      // Saved, or already gone (a second click): this request is no longer the waiting one, so
-      // the queue reloads to show the edited request in its place.
+      const words = editResultWords(res.status, code);
+      // Saved: the card follows the edited request (NS-296), with the saved line in the queue's
+      // own message, since this view goes with the old request.
+      const newId = res.ok ? editedRequestId(answer) : null;
+      if (newId !== null) {
+        onEdited(newId, words);
+        router.refresh();
+        return;
+      }
+      setError(words);
+      // Already gone (a second click): this request is no longer the waiting one, so the queue
+      // reloads.
       if (res.ok || code === "not_pending") {
         setDraft(null);
         setReply(null);
@@ -438,7 +601,7 @@ function ReplyPreview({ requestId, isEdited }: { requestId: string; isEdited: bo
 // shown as plain text. "Edit" lets him change text answers; saving files the edit with the Gate
 // (POST /approvals/edit-package), which withdraws this request and files the edited package, every
 // answer then counting as new. Choice answers and the contact, resume and posting stay as filed.
-function PackagePreview({ requestId, isEdited }: { requestId: string; isEdited: boolean }) {
+function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
   const router = useRouter();
   const [answers, setAnswers] = useState<PackageAnswer[] | null>(null);
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string> | null>(null);
@@ -485,8 +648,16 @@ function PackagePreview({ requestId, isEdited }: { requestId: string; isEdited: 
         answer !== null && typeof answer === "object" && "error" in answer
           ? answer.error
           : undefined;
-      setError(packageEditResultWords(res.status, code));
-      // Saved, or already gone (a second click): the queue reloads to show the edited request.
+      const words = packageEditResultWords(res.status, code);
+      // Saved: the card follows the edited request (NS-296), as for a reply.
+      const newId = res.ok ? editedRequestId(answer) : null;
+      if (newId !== null) {
+        onEdited(newId, words);
+        router.refresh();
+        return;
+      }
+      setError(words);
+      // Already gone (a second click): the queue reloads.
       if (res.ok || code === "not_pending") {
         setDrafts(null);
         setAnswers(null);

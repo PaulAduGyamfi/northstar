@@ -71,6 +71,10 @@ are CSS variables in `apps/web/app/globals.css`.
   `safeHref` (https only) and opens in a new tab with `rel="noopener noreferrer"`.
 - Approvals are decided only through the API's session endpoints (`/approvals/*`, NS-139). An
   undo countdown reads the API's `effectiveAt` (the database clock); the browser only counts down.
+  Since NS-296 (slice 2) the Queue shows one request at a time (`currentRequest`: the one Paul
+  picked, else a notification's, else the oldest) on a card that says what approving does
+  (`APPROVE_MEANS`), with Approve and "Not this one" (a reason, as the API requires); the rest are
+  compact rows (`alsoWaiting`), and several at once sits behind "Decide several at once".
 - Application statuses are shown only through `STATUS_WORDS` (`src/pipeline.ts`, UX-020): every
   ending but an offer reads "Closed" (UX-020, tokens.md). Status words are in sentence case and
   show in the body font (`.status-word`, NS-312), never like code.

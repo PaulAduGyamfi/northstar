@@ -123,7 +123,7 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   const noAnswer = outcomes.filter((o) => o.outcome === "missing_answer").length;
   const parts: string[] = [];
   if (approved > 0) parts.push(`Approved ${approved}.`);
-  if (rejected > 0) parts.push(`Rejected ${rejected}.`);
+  if (rejected > 0) parts.push(`Turned down ${rejected}.`);
   if (already > 0) parts.push(`${already} ${already === 1 ? "was" : "were"} already decided.`);
   if (gone > 0) parts.push(`${gone} ${gone === 1 ? "is" : "are"} no longer waiting for you.`);
   if (empty > 0) {
@@ -311,7 +311,7 @@ export function focusLine(
 ): string | null {
   if (id === null) return null;
   return items.some((i) => i.requestId === id)
-    ? "From your notification: it's selected below. Review it, then approve or reject it."
+    ? "From your notification: it's the one shown below. Read it, then approve it or choose “Not this one”."
     : "The request from your notification isn't waiting any more. Nothing was decided from the notification.";
 }
 
@@ -322,4 +322,67 @@ export function initialSelection(
   id: string | null,
 ): Set<string> {
   return new Set(id !== null && items.some((i) => i.requestId === id) ? [id] : []);
+}
+
+// The Queue shows one decision at a time (NS-296 slice 2): the request Paul picked while it still
+// waits, else the one a notification opened, else the oldest. Null when nothing waits. Showing a
+// request decides nothing: Paul still presses Approve or "Not this one".
+export function currentRequest(
+  items: readonly QueueItem[],
+  chosenId: string | null,
+  focusId: string | null,
+): QueueItem | null {
+  const waiting = (id: string | null) => items.find((i) => i.requestId === id) ?? null;
+  return waiting(chosenId) ?? waiting(focusId) ?? items[0] ?? null;
+}
+
+// What approving does, said on the card before Paul decides. Only what Northstar actually does next,
+// by itself: a reply or prep plan waits for a step Paul runs, and nothing is ever sent for him.
+const NOT_YET = "Approving this doesn't send or change anything yet.";
+export const APPROVE_MEANS: Record<ApprovalKind, string> = {
+  application_package:
+    "If you approve, Northstar can send this application for you, or ask you to finish it yourself.",
+  answer: "If you approve, Northstar saves this answer and reuses it on later forms.",
+  // These two wait for a step Paul runs (`funnel drafts`, `funnel prep`): nothing happens by itself.
+  email_reply:
+    "If you approve, this reply is kept ready for your Gmail drafts. Nothing is sent, and you send it yourself.",
+  prep_plan:
+    "If you approve, these prep times are kept ready for your Northstar calendar. Nothing is added yet.",
+  outreach: NOT_YET,
+  profile_fix: NOT_YET,
+  growth_plan: NOT_YET,
+  vault_reveal: NOT_YET,
+};
+
+// The line above the rest of the list, or null when the card is the only one.
+export function alsoWaiting(n: number): string | null {
+  if (n === 0) return null;
+  return n === 1 ? "1 more is waiting" : `${n} more are waiting`;
+}
+
+// The Queue with nothing in it: calm, and where new requests come from (NS-296 slice 2).
+export const QUEUE_EMPTY =
+  "Nothing is waiting for you. When Northstar prepares something that needs your OK, it shows up here and on Today.";
+
+// Whether the card shows its choices (NS-296 slice 2, the security review). Approve sits in one
+// place, so a request Paul hasn't opened never takes the card under his click: after a decision, or
+// when the one he was reading was edited or closed, the next waits behind "Show it". `seenId` is the
+// request Paul last opened; `decided` is whether his own decision just moved the card on.
+export type CardState = { kind: "deciding" } | { kind: "next"; line: string | null };
+
+export function cardState(currentId: string, seenId: string | null, decided: boolean): CardState {
+  if (currentId === seenId) return { kind: "deciding" };
+  return {
+    kind: "next",
+    line: decided
+      ? null
+      : "The request you were looking at changed or was closed. If you edited it, the edited one is in the list.",
+  };
+}
+
+// The edited request's id from an edit's answer (`{ requestId }`), or null when it isn't one.
+const EditedBody = z.object({ requestId: z.string().min(1).max(64) });
+export function editedRequestId(answer: unknown): string | null {
+  const parsed = EditedBody.safeParse(answer);
+  return parsed.success ? parsed.data.requestId : null;
 }

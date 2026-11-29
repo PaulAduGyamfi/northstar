@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  APPROVE_MEANS,
+  alsoWaiting,
   batchUndoLabel,
+  cardState,
   changedAnswers,
+  currentRequest,
   editableAnswers,
+  editedRequestId,
   editProblem,
   editResultWords,
   focusLine,
@@ -16,6 +21,7 @@ import {
   packageEditProblem,
   packageEditResultWords,
   packageLines,
+  QUEUE_EMPTY,
   QueueBody,
   replyLines,
   secondsLeft,
@@ -129,7 +135,7 @@ describe("summarizeOutcomes", () => {
       summarizeOutcomes([
         { requestId: "a", outcome: "rejected", decisionId: "d1", effectiveAt: "x" },
       ]),
-    ).toBe("Rejected 1.");
+    ).toBe("Turned down 1.");
   });
 });
 
@@ -346,8 +352,103 @@ describe("a request a notification opened (NS-204)", () => {
       focusLine([], ID),
       focusLine([{ requestId: ID }], null),
     ]).toEqual([
-      "From your notification: it's selected below. Review it, then approve or reject it.",
+      "From your notification: it's the one shown below. Read it, then approve it or choose “Not this one”.",
       "The request from your notification isn't waiting any more. Nothing was decided from the notification.",
+      null,
+    ]);
+  });
+});
+
+describe("one decision at a time (NS-296 slice 2)", () => {
+  const item = (requestId: string) => ({
+    requestId,
+    kind: "application_package" as const,
+    subject: `application_package:${requestId}`,
+    requestedAt: "2026-11-29T00:00:00Z",
+    edited: false,
+  });
+  const items = [item("a"), item("b"), item("c")];
+
+  it("shows the oldest waiting request first", () => {
+    expect(currentRequest(items, null, null)?.requestId).toBe("a");
+  });
+
+  it("shows the request a notification opened, while it waits", () => {
+    expect([
+      currentRequest(items, null, "b")?.requestId,
+      currentRequest(items, null, "gone")?.requestId,
+    ]).toEqual(["b", "a"]);
+  });
+
+  it("shows the one Paul picked, and moves on to the oldest once that one is decided", () => {
+    expect([
+      currentRequest(items, "c", "b")?.requestId,
+      currentRequest([item("a"), item("b")], "c", null)?.requestId,
+    ]).toEqual(["c", "a"]);
+  });
+
+  it("shows nothing when nothing is waiting", () => {
+    expect(currentRequest([], "a", "a")).toBeNull();
+  });
+
+  it("says what approving does for each kind in everyday words", () => {
+    expect([
+      APPROVE_MEANS.application_package,
+      APPROVE_MEANS.answer,
+      APPROVE_MEANS.email_reply,
+      APPROVE_MEANS.prep_plan,
+      APPROVE_MEANS.outreach,
+    ]).toEqual([
+      "If you approve, Northstar can send this application for you, or ask you to finish it yourself.",
+      "If you approve, Northstar saves this answer and reuses it on later forms.",
+      "If you approve, this reply is kept ready for your Gmail drafts. Nothing is sent, and you send it yourself.",
+      "If you approve, these prep times are kept ready for your Northstar calendar. Nothing is added yet.",
+      "Approving this doesn't send or change anything yet.",
+    ]);
+  });
+
+  it("counts the others waiting, or says there are none", () => {
+    expect([alsoWaiting(0), alsoWaiting(1), alsoWaiting(4)]).toEqual([
+      null,
+      "1 more is waiting",
+      "4 more are waiting",
+    ]);
+  });
+});
+
+describe("the empty Queue (NS-296 slice 2)", () => {
+  it("is calm and says where new requests show up", () => {
+    expect(QUEUE_EMPTY).toBe(
+      "Nothing is waiting for you. When Northstar prepares something that needs your OK, it shows up here and on Today.",
+    );
+  });
+});
+
+describe("the card never swaps under Paul's click (NS-296 slice 2)", () => {
+  it("shows the request's choices once Paul has it on screen", () => {
+    expect(cardState("a", "a", false)).toEqual({ kind: "deciding" });
+  });
+
+  it("after a decision, the next request waits behind Show it", () => {
+    expect(cardState("b", "a", true)).toEqual({ kind: "next", line: null });
+  });
+
+  it("when the request Paul was reading changed or closed, says so before showing another", () => {
+    expect(cardState("b", "a", false)).toEqual({
+      kind: "next",
+      line: "The request you were looking at changed or was closed. If you edited it, the edited one is in the list.",
+    });
+  });
+});
+
+describe("following an edited request (NS-296 slice 2)", () => {
+  it("reads the edited request's id from the edit's answer", () => {
+    expect(editedRequestId({ requestId: "new-id" })).toBe("new-id");
+  });
+
+  it("reads nothing from an answer that isn't one", () => {
+    expect([editedRequestId(null), editedRequestId({ error: "not_pending" })]).toEqual([
+      null,
       null,
     ]);
   });
