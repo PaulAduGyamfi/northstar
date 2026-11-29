@@ -5,6 +5,7 @@ import {
   type InterviewItem,
   InterviewsBody,
   interviewRow,
+  NO_INTERVIEWS,
   waitingFirst,
 } from "./interviews";
 
@@ -87,5 +88,14 @@ describe("InterviewsBody", () => {
       InterviewsBody.safeParse({ items: [{ ...ITEM, decision: "submitted" }] }).success,
       InterviewsBody.safeParse({ items: [ITEM] }).success,
     ]).toEqual([false, false, true]);
+  });
+});
+
+describe("the Interviews page for a first-time user (NS-302)", () => {
+  it("says what will show up and that Northstar doesn't look on its own, never a command or a guide step", () => {
+    expect([NO_INTERVIEWS, /funnel|pnpm|run |setup guide/.test(NO_INTERVIEWS)]).toEqual([
+      "Interviews on your calendar with companies you've applied to show up here, for you to confirm. Northstar doesn't check your calendar on its own yet, so none show until it's checked on the computer that runs Northstar.",
+      false,
+    ]);
   });
 });

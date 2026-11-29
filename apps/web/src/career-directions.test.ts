@@ -65,12 +65,12 @@ describe("gapLine", () => {
       {
         key: "1",
         what: "Build proof for Leadership",
-        why: "Not enough evidence yet: 1 item",
+        why: "only 1 thing from your resume and stories shows it so far",
       },
       {
         key: "2",
         what: "Build proof for Communication",
-        why: "Low evidence: 4 items",
+        why: "4 things from your resume and stories show it, a low count",
       },
     ]);
   });

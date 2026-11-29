@@ -12,10 +12,13 @@ import {
   NO_RESUME_DIRECTIONS,
 } from "../../src/career-directions";
 import {
+  CAREER_DNA_INTRO,
   CareerDnaBody,
   changeSummary,
+  type DirectionsRead,
   dimensionRow,
-  NO_REPORT,
+  emptyReport,
+  showDirections,
   versionLine,
 } from "../../src/career-dna";
 import { webConfig } from "../../src/config";
@@ -43,6 +46,9 @@ export default async function CareerDnaPage() {
   if (dna.kind === "signed_out") redirect("/sign-in");
   const report = dna.kind === "ok" ? dna.body.report : null;
   const where = directions.kind === "ok" ? directions.body.directions : null;
+  const read: DirectionsRead =
+    directions.kind !== "ok" ? "unreadable" : where === null ? "no_resume" : "ok";
+  const empty = emptyReport(read);
   return (
     <AppShell current="/career-dna" health={dotStatus(health)}>
       <div className="card">
@@ -54,18 +60,32 @@ export default async function CareerDnaPage() {
               : "Your Career DNA report can't be read right now."}
           </p>
         ) : report === null ? (
-          <p className="muted">{NO_REPORT}</p>
+          <>
+            <p>{empty.text}</p>
+            {empty.link === null ? null : (
+              <p>
+                <a className="primary" href={empty.link.href}>
+                  {empty.link.text}
+                </a>
+              </p>
+            )}
+          </>
         ) : (
           <>
+            <p className="muted">{CAREER_DNA_INTRO}</p>
+            {report.label === null ? null : (
+              <p>
+                <strong>{report.label}</strong>
+              </p>
+            )}
             <p className="muted">{versionLine(report)}</p>
-            {report.label === null ? null : <p>{report.label}</p>}
           </>
         )}
       </div>
       {report === null ? null : (
         <>
           <section className="card" aria-labelledby="dimensions">
-            <h2 id="dimensions">Dimensions</h2>
+            <h2 id="dimensions">Your strengths</h2>
             <ul>
               {report.dimensions.map(dimensionRow).map((d) => (
                 <li key={d.key}>
@@ -84,10 +104,10 @@ export default async function CareerDnaPage() {
           </section>
         </>
       )}
-      {dna.kind !== "ok" ? null : (
+      {!showDirections(dna.kind === "ok", report !== null, read) ? null : (
         <>
           <section className="card" aria-labelledby="directions">
-            <h2 id="directions">Directions</h2>
+            <h2 id="directions">Roles your work points to</h2>
             {directions.kind !== "ok" ? (
               <p className="muted">Directions can't be read right now.</p>
             ) : where === null ? (
@@ -112,7 +132,7 @@ export default async function CareerDnaPage() {
           </section>
           {where === null ? null : (
             <section className="card" aria-labelledby="proof">
-              <h2 id="proof">Proof to build</h2>
+              <h2 id="proof">What to build next</h2>
               {where.gaps.length === 0 ? (
                 <p className="muted">{NO_GAPS}</p>
               ) : (
