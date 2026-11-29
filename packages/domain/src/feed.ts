@@ -1,8 +1,9 @@
 // Feed lines (OBS-002): one plain sentence per domain event, for the activity feed. Pure code.
 // A line uses only named payload fields of known event types, each checked for shape first, so
 // a payload written wrong (or by a future writer) can't break the feed or put free text on
-// screen. Ids are never shown. Events whose writers already give a full sentence as `reason`
-// (stories, answers, the funnel) need no template; any type without one shows its reason.
+// screen. Ids are never shown. Events whose writers already give a full sentence in the second
+// person as `reason` (the funnel, mail sorting) need no template; any type without one shows
+// its reason (NS-311).
 
 import {
   inSentence,
@@ -379,9 +380,34 @@ const TEMPLATES: Record<string, Template> = {
   // kind.
   "profile.imported": (p) => {
     const kind = name(p, "kind");
-    if (kind === "linkedin") return "Imported your LinkedIn export into the profile graph";
-    if (kind === "site") return "Imported your personal site into the profile graph";
-    return "Imported your resume into the profile graph";
+    if (kind === "linkedin") return "Added your LinkedIn export to your profile";
+    if (kind === "site") return "Added your personal site to your profile";
+    return "Added your resume to your profile";
+  },
+  // NS-311: types whose stored reason was written for the log ("Paul updated his growth
+  // tracks", a dead letter's codes) get a line in the second person, in the app's own words.
+  "growth.tracks_set": () => "You updated your growth tracks",
+  "growth.touched": () => "You worked on a growth track",
+  "growth.checked_in": (p) => {
+    const n = count(p, "minutes");
+    return n === undefined || n === 0
+      ? "You logged time on a growth track"
+      : `You logged ${plural(n, "minute", "minutes")} on a growth track`;
+  },
+  "growth.reviewed": () => "You reviewed a week of growth time",
+  "independent_work.set": () => "You updated your independent work",
+  "story.approved": () => "You approved a story for your story bank",
+  "story.interview_abandoned": () => "You skipped a resume line in the story interview",
+  "thesis.approved": () => "You approved your positioning statement",
+  "answer.approved": () => "You approved an answer to reuse on applications",
+  "profile.setting_set": () => "You updated your answers for application forms",
+  "answer.factual_used": () =>
+    "Answered an application question from your saved answers, for you to check",
+  // The Status page's "Needs your attention" card is where Paul retries, skips or hands it off.
+  "dead_letter.recorded": (p) => {
+    const n = count(p, "attempts");
+    const tries = n === undefined || n === 0 ? "several tries" : plural(n, "try", "tries");
+    return `Northstar stopped after ${tries} at something it couldn't finish. It waits for you under Needs your attention on Status`;
   },
   "profile.locked_fact_edited": (p, e) => {
     const table = name(p, "table");
