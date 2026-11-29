@@ -26,7 +26,7 @@ One system that **finds jobs, applies to them, runs your inbox, and keeps your p
 | [.claude/](.claude/) | Agent harness: settings, hooks (`bash .claude/hooks/test-hooks.sh`), reviewer subagents, `/ticket` `/verify` `/adr` skills, path rules |
 | [specs/](specs/) | Ticket specs (`NS-NNN`) and templates |
 | [apps/api/](apps/api/) | The local API the web app and extension talk to (127.0.0.1, Paul's sign-in and passkeys) |
-| [apps/web/](apps/web/) | The web app: Today, Queue, Pipeline, Inbox, Grow, Jobs, Interviews, Career DNA, Health, Settings |
+| [apps/web/](apps/web/) | The web app: Today, To approve (the Queue), Pipeline, Grow, Inbox, and under More: Jobs, Interviews, Career DNA, Status, Settings |
 | [apps/extension/](apps/extension/) | "Save to Northstar" Chrome extension: save a job page, pre-fill a handed-off form |
 | [apps/worker/](apps/worker/) | The worker process: Temporal workflows (the job pipeline and its starter, the board poll, submission, the stale-claim sweep, the decision relay) and their pools |
 | [packages/domain/](packages/domain/) | Pure rules: application states, approval policy, growth planner, interview prep, metrics |
@@ -75,11 +75,11 @@ ADR-0016 (the autonomous lane, see [docs/adr/](docs/adr/)). The building blocks 
 tested on synthetic data, but **nothing runs on a schedule unless you turn it on**. The worker process exists
 (`pnpm --filter @northstar/worker start`, NS-225), runs the stale-claim sweep and the relay that passes your approval decisions to waiting
 submissions, and shows each pool
-on the Health page (a stopped pool reads "Not running"). With `WORKER_JOB_PIPELINE=on` (off by
+on the Status page (More → Status; a stopped pool reads "Not running"). With `WORKER_JOB_PIPELINE=on` (off by
 default; NS-280) it also runs the job pipeline every 10 minutes: ready jobs whose newest Fit
 Score is in the queue band become queued applications (at most `WORKER_QUEUE_DAILY_CAP` a day,
 default 5, never over 25), and each one's resume is tailored, its Greenhouse form read, its
-package filed to your Queue and its submission run started, waiting for your approval (or one by
+package filed to your Queue (the **To approve** tab) and its submission run started, waiting for your approval (or one by
 an approval policy you set). You can also pick a job yourself: "Prepare an application" on the
 Jobs page (NS-293) adds it for the pipeline's next run (with `WORKER_JOB_PIPELINE=on`), outside the daily limit. An application whose package you turned down can be sent back with "Prepare it again" on
 its Pipeline page; the new version always waits for your approval. A job that needs something from you (a missing setting, answer or
@@ -88,7 +88,7 @@ file) says so on its timeline instead, and is tried again the next day. With
 in the bank gets a drafted answer from your approved stories and resume lines, sent to your Queue
 (about 10 a day); once you approve it, it is banked and the next package uses it. Off, nothing new is queued
 or started; runs already started finish (stop them in Temporal's UI if you need to), and the
-`auto_apply` switch on the Health page stops any submission at once. With `WORKER_BOARD_POLL=on`
+**Sending applications** switch (`auto_apply`) under **Pause or resume** on the Status page stops any submission at once. With `WORKER_BOARD_POLL=on`
 (off by default; NS-294) the worker also checks your watched job boards for new jobs on their own
 schedule, scores them and sends fresh-job alerts, so you don't need `jobs run` open in a terminal;
 use one or the other (off, `jobs run` still works). No mail is polled
@@ -122,7 +122,7 @@ pushes each new "Needs your hands" item, each request newly waiting in your Queu
 alone at a time, then one "N more waiting" notification), and each fresh-job alert from the last
 hour (never one held for quiet hours), to your browsers once, in fixed words with no link, company
 or job title; tapping it opens Today, or the Queue with that request marked. A notification never
-approves anything. The `push` switch on the Health page stops it. Besides company boards, `jobs watch add` can now
+approves anything. The **Notifications** switch (`push`) on the Status page stops it. Besides company boards, `jobs watch add` can now
 watch the monthly Hacker News "Who is hiring?" thread (read through HN's public API while `jobs
 run` polls; a post that doesn't follow HN's `Company | Role | Place` first line is saved as a draft
 for you to fill in), and any RSS, Atom or JSON Feed of job postings (`--feed`; an item whose title
