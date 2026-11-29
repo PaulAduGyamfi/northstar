@@ -316,17 +316,8 @@ export function focusLine(
 ): string | null {
   if (id === null) return null;
   return items.some((i) => i.requestId === id)
-    ? "From your notification: it's the one shown below. Read it, then approve it or choose “Not this one”."
+    ? "From your notification: it's the one shown below. Choose “Show it” to read it, then approve it or choose “Not this one”."
     : "The request from your notification isn't waiting any more. Nothing was decided from the notification.";
-}
-
-// The Queue's starting selection (NS-204): the request a notification named, only while it waits;
-// otherwise nothing is selected. Selection never decides anything: Paul still clicks Approve.
-export function initialSelection(
-  items: readonly { requestId: string }[],
-  id: string | null,
-): Set<string> {
-  return new Set(id !== null && items.some((i) => i.requestId === id) ? [id] : []);
 }
 
 // The Queue shows one decision at a time (NS-296 slice 2): the request Paul picked while it still
@@ -375,14 +366,86 @@ export const QUEUE_EMPTY =
 // request Paul last opened; `decided` is whether his own decision just moved the card on.
 export type CardState = { kind: "deciding" } | { kind: "next"; line: string | null };
 
-export function cardState(currentId: string, seenId: string | null, decided: boolean): CardState {
+export function cardState(
+  currentId: string,
+  seenId: string | null,
+  decided: boolean,
+  fromNotification = false,
+): CardState {
   if (currentId === seenId) return { kind: "deciding" };
+  if (decided) return { kind: "next", line: null };
+  // A notification only opens the Queue (NS-296 slice 3): its request waits behind "Show it" too,
+  // so neither a click nor a key decides something Paul hasn't opened here.
+  if (fromNotification) return { kind: "next", line: "From your notification" };
   return {
     kind: "next",
-    line: decided
-      ? null
-      : "The request you were looking at changed or was closed. If you edited it, the edited one is in the list.",
+    line: "The request you were looking at changed or was closed. If you edited it, the edited one is in the list.",
   };
+}
+
+// The Queue's keys (NS-296 slice 3, UX-043): each does what a visible button does. Enter on a row
+// is the row's own "Look at this one" button, so it needs no key of its own here.
+export const QUEUE_KEYS_HINT = "Keys: a approve, n not this one, u undo";
+
+export type QueueKeyAction = "approve" | "decline" | "undo" | "next_row" | "previous_row";
+
+// One keydown, as far as the Queue cares.
+export type QueueKeyEvent = {
+  key: string;
+  // Focus is in a text field, a select or editable text: the key is typing, not a choice.
+  typing: boolean;
+  // Focus is inside "Decide several at once", which has no keys.
+  inBatch: boolean;
+  repeat: boolean;
+  isComposing: boolean;
+  // Ctrl, Meta (Cmd) or Alt held: the browser's or the system's shortcut, never ours.
+  modified: boolean;
+};
+
+// What the Queue is showing when the key comes.
+export type QueueKeyState = {
+  busy: boolean;
+  // The card's state, or null when nothing is waiting.
+  card: CardState["kind"] | null;
+  declining: boolean;
+  // The card is current only because a notification named it and Paul hasn't opened it here.
+  unopenedNotification: boolean;
+  canUndo: boolean;
+  rows: number;
+};
+
+// The action a key asks for, or null. It refuses whenever the key could decide by accident: while
+// typing, held down, with a modifier, mid-composition, busy, in the batch section or the reason
+// form, or on a request Paul hasn't opened ("Show it" first). Plain code, so every refusal is tested.
+export function queueKey(event: QueueKeyEvent, state: QueueKeyState): QueueKeyAction | null {
+  if (event.typing || event.inBatch || event.repeat || event.isComposing || event.modified) {
+    return null;
+  }
+  if (state.declining) return null;
+  const canDecide = !state.busy && state.card === "deciding" && !state.unopenedNotification;
+  switch (event.key) {
+    case "a":
+      return canDecide ? "approve" : null;
+    case "n":
+      return canDecide ? "decline" : null;
+    case "u":
+      return !state.busy && state.canUndo ? "undo" : null;
+    case "j":
+    case "ArrowDown":
+      return state.rows > 0 ? "next_row" : null;
+    case "k":
+    case "ArrowUp":
+      return state.rows > 0 ? "previous_row" : null;
+    default:
+      return null;
+  }
+}
+
+// The row to focus after j/k: the next or previous one, staying at the ends; from no row, j starts
+// at the first and k at the last.
+export function nextRowIndex(current: number, rows: number, action: "next_row" | "previous_row") {
+  if (current < 0) return action === "next_row" ? 0 : rows - 1;
+  return action === "next_row" ? Math.min(current + 1, rows - 1) : Math.max(current - 1, 0);
 }
 
 // The edited request's id from an edit's answer (`{ requestId }`), or null when it isn't one.

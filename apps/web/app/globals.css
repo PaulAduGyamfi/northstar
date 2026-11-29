@@ -667,3 +667,19 @@ a.primary {
   margin: 0 0 var(--space-2);
   font-weight: 500;
 }
+
+/* Every "Show the …" view on a Queue card (NS-296 slice 3): its buttons in one row, in the same
+   order (Show or Hide, then Edit), with any message after them. */
+.preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: var(--space-2) 0;
+}
+
+/* The Queue's keys, said once under the card. */
+.queue-keys {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+}

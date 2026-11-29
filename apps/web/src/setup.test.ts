@@ -161,7 +161,7 @@ describe("setupChecklist", () => {
 
 describe("runningLine", () => {
   it("says whether Northstar is running and how to start it", () => {
-    expect(runningLine({ running: true })).toBe("Northstar is running");
+    expect(runningLine({ running: true })).toBe("Northstar is running.");
     expect(runningLine({ running: false })).toBe(
       "Northstar is paused. The last step below shows how to start it.",
     );
@@ -172,7 +172,7 @@ describe("todaySetup (NS-296)", () => {
   it("says Northstar is running and lists nothing when everything is set up", () => {
     expect(todaySetup({ kind: "ok", body: everything })).toEqual({
       kind: "read",
-      running: "Northstar is running",
+      running: "Northstar is running.",
       left: [],
     });
   });

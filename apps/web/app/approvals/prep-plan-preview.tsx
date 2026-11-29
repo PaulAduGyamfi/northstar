@@ -39,18 +39,20 @@ export function PrepPlanPreview({ requestId }: { requestId: string }) {
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
           <p key={i}>{line}</p>
         ))}
-        <button type="button" className="secondary" onClick={() => setPlan(null)}>
-          Hide the plan
-        </button>
+        <div className="preview-actions">
+          <button type="button" className="secondary" onClick={() => setPlan(null)}>
+            Hide the plan
+          </button>
+        </div>
       </div>
     );
   }
   return (
-    <p>
+    <div className="preview-actions">
       <button type="button" className="secondary" onClick={() => void show()}>
         Show the plan
       </button>
-      {error ? <span role="status"> {error}</span> : null}
-    </p>
+      {error ? <span role="status">{error}</span> : null}
+    </div>
   );
 }
