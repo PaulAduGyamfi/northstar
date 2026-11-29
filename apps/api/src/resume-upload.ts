@@ -45,7 +45,10 @@ const Uploaded = z.discriminatedUnion("outcome", [
     // Set when the Career DNA report couldn't be rebuilt now (NS-306); the import still stands.
     careerDnaLater: z.literal(true).optional(),
   }),
-  z.object({ outcome: z.enum(["unchanged", "unreadable", "not_matched"]) }),
+  // The same resume again: nothing new is stored, but Career DNA is rebuilt, so adding it again
+  // brings back a report an earlier rebuild missed (NS-306).
+  z.object({ outcome: z.literal("unchanged"), careerDnaLater: z.literal(true).optional() }),
+  z.object({ outcome: z.enum(["unreadable", "not_matched"]) }),
 ]);
 type Uploaded = z.infer<typeof Uploaded>;
 
@@ -157,8 +160,13 @@ export function resumeUploadEndpoint(ports: ResumeUploadPorts): AnyEndpoint {
           const later = !(await refreshed(ports, span));
           return answer(later ? { ...added, careerDnaLater: true } : added);
         }
-        case "unchanged":
-          return answer({ outcome: "unchanged" });
+        case "unchanged": {
+          // A rebuild that finds nothing new stores nothing, so it is safe to run again.
+          const later = !(await refreshed(ports, span));
+          return answer(
+            later ? { outcome: "unchanged", careerDnaLater: true } : { outcome: "unchanged" },
+          );
+        }
         // The provenance check refused the extraction, or the model's answer wasn't usable.
         case "rejected":
         case "model":

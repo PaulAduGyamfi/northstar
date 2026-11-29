@@ -299,12 +299,32 @@ describe("POST /profile/resume (NS-299)", () => {
     ]);
   });
 
-  it("doesn't rebuild Career DNA when nothing new was added", async () => {
+  it("rebuilds Career DNA again when the same resume is added again, so a missed rebuild can catch up", async () => {
+    const body = { fileName: "resume.txt", contentBase64: b64(RESUME) };
+    refresh = async () => false;
+    await upload(body);
+    refresh = async () => true;
+    expect(await parsed(upload(body))).toEqual([200, { outcome: "unchanged" }]);
+    expect([refreshes, stored.length, modelCalls]).toEqual([2, 1, 1]);
+  });
+
+  it("says Career DNA will update later when the same resume's rebuild fails again", async () => {
     const body = { fileName: "resume.txt", contentBase64: b64(RESUME) };
     await upload(body);
-    expect(await parsed(upload(body))).toEqual([200, { outcome: "unchanged" }]);
+    refresh = async () => false;
+    expect(await parsed(upload(body))).toEqual([
+      200,
+      { outcome: "unchanged", careerDnaLater: true },
+    ]);
+  });
+
+  it("doesn't rebuild Career DNA for a file it couldn't read or match", async () => {
     outcome = { kind: "InvalidOutput", reason: "schema", fields: ["roles"], record };
     await upload({ fileName: "other.txt", contentBase64: b64("Another resume entirely\n") });
-    expect(refreshes).toBe(1);
+    readText = async () => {
+      throw new Error("no text");
+    };
+    await upload({ fileName: "third.txt", contentBase64: b64("A third\n") });
+    expect(refreshes).toBe(0);
   });
 });

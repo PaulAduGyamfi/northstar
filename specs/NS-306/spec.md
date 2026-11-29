@@ -18,7 +18,10 @@ gets no Career DNA.
     answer is `added` as before.
   - The refresh is refused (its check failed, or saving failed) or throws: the answer is still
     `added`, with `careerDnaLater: true`. The error's class only goes on the span; nothing else.
-  - `unchanged`, `unreadable` and `not_matched` uploads don't refresh.
+  - An `unchanged` upload (the same resume again) refreshes too, with the same answer rules, so
+    adding the resume again brings back a report an earlier rebuild missed (the reviewer's catch:
+    the page tells the person to do exactly that). A rebuild that finds nothing new stores nothing.
+    `unreadable` and `not_matched` uploads don't refresh.
 - `bin.ts` binds the port to `refreshCareerDna` over the same `packages/db` readers as the CLI
   (resume import, thesis profile, stories, LinkedIn and site atoms, report history, save).
 - The web app adds one line to "Added: …" when `careerDnaLater` is set: "Your Career DNA will
@@ -29,7 +32,8 @@ gets no Career DNA.
       fails without the call.
 - [ ] API: a refresh that throws, or is refused, still answers `added` with `careerDnaLater: true`,
       and no error text.
-- [ ] API: an unchanged upload doesn't refresh.
+- [ ] API: the same resume again refreshes too (and says later when that fails); an unreadable or
+      unmatched one doesn't.
 - [ ] Web: the extra line's words, and none of #494's banned words.
 
 ## Failure modes

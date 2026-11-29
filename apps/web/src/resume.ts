@@ -21,7 +21,8 @@ export const ResumeResult = z.discriminatedUnion("outcome", [
     // The Career DNA report couldn't be rebuilt now (NS-306); the resume was still added.
     careerDnaLater: z.literal(true).optional(),
   }),
-  z.object({ outcome: z.enum(["unchanged", "unreadable", "not_matched"]) }),
+  z.object({ outcome: z.literal("unchanged"), careerDnaLater: z.literal(true).optional() }),
+  z.object({ outcome: z.enum(["unreadable", "not_matched"]) }),
 ]);
 export type ResumeResult = z.infer<typeof ResumeResult>;
 
@@ -63,8 +64,10 @@ export function resumeResultWords(
         const added = `Added: ${plural(body.jobs, "job", "jobs")} and ${plural(body.lines, "line", "lines")} of experience.`;
         return body.careerDnaLater ? `${added} ${CAREER_DNA_LATER}` : added;
       }
-      case "unchanged":
-        return "This is the resume you already added. Nothing changed.";
+      case "unchanged": {
+        const same = "This is the resume you already added. Nothing changed.";
+        return body.careerDnaLater ? `${same} ${CAREER_DNA_LATER}` : same;
+      }
       case "unreadable":
         return UNREADABLE;
       case "not_matched":
