@@ -266,18 +266,20 @@ export function packageRequest(
 }
 
 // One plain sentence for the read's answer or the plan's refusal.
+// Everyday words since NS-304: no "handoff", "package", "approval" or "grant".
 const MESSAGES: Record<string, string> = {
-  grant_invalid: "That pre-fill link has expired or was already used. Start again from Northstar.",
-  not_found: "Northstar doesn't know that handoff.",
-  closed: "That handoff is already closed.",
-  no_package: "There is no approved package for that handoff.",
-  not_approved: "The approval behind that package is no longer live.",
-  changed: "The package changed after you approved it, so nothing was filled.",
+  grant_invalid:
+    "That code has expired or was already used. Press Pre-fill in Northstar for a new one.",
+  not_found: "Northstar doesn't know that code. Press Pre-fill in Northstar for a new one.",
+  closed: "That application is already done in Northstar.",
+  no_package: "Northstar has no answers ready for that application.",
+  not_approved: "You no longer have that application approved, so nothing was filled.",
+  changed: "The answers changed after you approved them, so nothing was filled.",
   prefill_unrecorded: "Northstar couldn't record the pre-fill, so nothing was filled. Try again.",
   not_https: "This page isn't a secure application page, so nothing was filled.",
   wrong_host: "This tab isn't on the application's own site, so nothing was filled.",
   wrong_page: "This tab isn't the application's page, so nothing was filled.",
-  form_changed: "The package doesn't fit this form, so nothing was filled.",
+  form_changed: "Northstar's answers don't fit this form, so nothing was filled.",
 };
 
 export function prefillMessage(code: string): string {

@@ -109,30 +109,32 @@ describe("resultMessage", () => {
 
   it("points to the options when the token is refused", () => {
     expect(resultMessage(401, { error: "unauthenticated" })).toBe(
-      "Northstar didn't accept the extension token. Check it in the extension's options.",
+      "Northstar didn't accept the extension key. Check it in the extension's options.",
     );
   });
 
   it("says Northstar hit an error on a server error, not that it is down", () => {
     expect(resultMessage(500, { error: "internal" })).toBe(
-      "Northstar hit an error saving this page. Try again, or check the API's log.",
+      "Northstar hit a problem saving this page. Try again in a minute.",
     );
   });
 
   it("says the extension is out of date when the API refuses the request's shape", () => {
     expect(resultMessage(400, { error: "invalid_input" })).toBe(
-      "Northstar refused this request (400). Rebuild and reload the extension.",
+      "Northstar couldn't read this request. Reload the extension, then try again.",
     );
   });
 
   it("asks to wait after too many wrong tokens", () => {
     expect(resultMessage(429, { error: "throttled" })).toBe(
-      "Too many wrong tokens. Wait a minute, then check the token in the options.",
+      "Too many wrong keys. Wait a minute, then check the key in the extension's options.",
     );
   });
 
   it("says Northstar is unreachable when there was no answer", () => {
-    expect(resultMessage(0, null)).toBe("Couldn't reach Northstar. Is the API running?");
+    expect(resultMessage(0, null)).toBe(
+      "Northstar isn't running on this computer. Start it, then try again.",
+    );
   });
 });
 
@@ -144,14 +146,14 @@ describe("checkSettings", () => {
   it("refuses an API origin that isn't 127.0.0.1, so the token never leaves the machine", () => {
     expect(checkSettings({ ...SETTINGS, apiOrigin: "https://api.example.com" })).toEqual({
       ok: false,
-      message: "The API address must be http://127.0.0.1:<port>.",
+      message: "The address must look like http://127.0.0.1:8787.",
     });
   });
 
   it("refuses an empty token", () => {
     expect(checkSettings({ ...SETTINGS, token: " " })).toEqual({
       ok: false,
-      message: "Paste the extension token first.",
+      message: "Paste your extension key first.",
     });
   });
 });

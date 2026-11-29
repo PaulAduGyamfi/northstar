@@ -37,9 +37,9 @@ export type PrefillPorts = {
 };
 
 export const BAD_CODE_MESSAGE =
-  "That isn't a pre-fill code. Copy it again from Needs your hands in Northstar.";
+  "That isn't a code from Northstar. Copy it again from Pre-fill on Northstar's Today page.";
 const NO_TAB_MESSAGE = "There is no form open to fill.";
-const UNREACHABLE_MESSAGE = "Couldn't reach Northstar. Is the API running?";
+const UNREACHABLE_MESSAGE = "Northstar isn't running on this computer. Start it, then try again.";
 const NOT_FILLED_MESSAGE = "Chrome didn't let the extension fill this page, so nothing was filled.";
 
 // The answer's shape, checked before prefillPlan reads it: a wrong answer from the API ends in a

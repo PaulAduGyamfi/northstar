@@ -1513,7 +1513,9 @@ Exists now:
   text (untrusted, the `job-extract` route only), so the server never fetches a host the page's
   owner controls. Since NS-186 a capture that saves a job runs a Fit Score pass (`scorePending`) before
   it answers; a scoring failure never fails the capture. Fresh-job alerts for it come on the next
-  `jobs score` or poll pass.
+  `jobs score` or poll pass. Since NS-304 everything it shows is in everyday words (an "extension
+  key", never a token, handoff or package; `src/plain-words.test.ts`), and `pnpm keys` calls its
+  token the "Extension key" too.
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;

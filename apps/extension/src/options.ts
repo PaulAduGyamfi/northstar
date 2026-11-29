@@ -11,7 +11,7 @@ const status = document.getElementById("status") as HTMLParagraphElement;
 void chrome.storage.local.get(["apiOrigin", "token"]).then((stored) => {
   apiOrigin.value = String(stored.apiOrigin ?? DEFAULT_API_ORIGIN);
   // The token is never shown again once saved; an empty field keeps the stored one.
-  token.placeholder = stored.token ? "Saved. Paste a new one to replace it." : "Extension token";
+  token.placeholder = stored.token ? "Saved. Paste a new one to replace it." : "Extension key";
 });
 
 form.addEventListener("submit", (event) => {

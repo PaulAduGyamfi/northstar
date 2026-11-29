@@ -59,20 +59,21 @@ type Answer = {
 // One plain sentence for the API's answer.
 export function resultMessage(httpStatus: number, body: unknown): string {
   if (httpStatus === 401) {
-    return "Northstar didn't accept the extension token. Check it in the extension's options.";
+    return "Northstar didn't accept the extension key. Check it in the extension's options.";
   }
   if (httpStatus === 429) {
-    return "Too many wrong tokens. Wait a minute, then check the token in the options.";
+    return "Too many wrong keys. Wait a minute, then check the key in the extension's options.";
   }
   // The API answered but refused the request itself: this extension is older or newer than it.
+  // The status code stays out of the words (NS-304); reloading picks up the current build.
   if (httpStatus === 400 || httpStatus === 403 || httpStatus === 413 || httpStatus === 415) {
-    return `Northstar refused this request (${httpStatus}). Rebuild and reload the extension.`;
+    return "Northstar couldn't read this request. Reload the extension, then try again.";
   }
   if (httpStatus >= 500) {
-    return "Northstar hit an error saving this page. Try again, or check the API's log.";
+    return "Northstar hit a problem saving this page. Try again in a minute.";
   }
   if (httpStatus !== 200 || typeof body !== "object" || body === null) {
-    return "Couldn't reach Northstar. Is the API running?";
+    return "Northstar isn't running on this computer. Start it, then try again.";
   }
   const a = body as Answer;
   switch (a.status) {
@@ -92,6 +93,6 @@ export function resultMessage(httpStatus: number, body: unknown): string {
     case "failed":
       return `Not saved: ${a.reason ?? "reading the page failed"}. Try again in a minute.`;
     default:
-      return "Couldn't reach Northstar. Is the API running?";
+      return "Northstar isn't running on this computer. Start it, then try again.";
   }
 }

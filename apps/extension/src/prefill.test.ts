@@ -272,7 +272,7 @@ describe("packageRequest", () => {
 describe("pre-fill messages", () => {
   it("says what happened in plain words, and never claims a submit", () => {
     expect(prefillMessage("grant_invalid")).toBe(
-      "That pre-fill link has expired or was already used. Start again from Northstar.",
+      "That code has expired or was already used. Press Pre-fill in Northstar for a new one.",
     );
     expect(prefillMessage("something_new")).toBe("Northstar couldn't pre-fill this form.");
     expect(filledMessage({ filled: 4, skipped: 1 })).toBe(
