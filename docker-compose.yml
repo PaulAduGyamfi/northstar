@@ -8,7 +8,7 @@ name: northstar
 
 services:
   postgres:
-    image: pgvector/pgvector:0.8.6-pg16-bookworm@sha256:ccc6e83d6e35e931dc7c5def2022729d5a6c370318d099181995567ff1fb4d6b
+    image: pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -30,7 +30,7 @@ services:
   # Temporal dev server (ADR-0001): one container with the Web UI, SQLite kept in a volume so
   # workflows survive a restart. Hosted (P2) uses the full server instead.
   temporal:
-    image: temporalio/temporal:1.10.0@sha256:003508da05989e7cf0d583cfce521c4bb2732e733574e3040db8f1284783baa2
+    image: temporalio/temporal:1.10.1@sha256:b228dadf9cdb6c7c02a1394b89dd76f827aac9760e458fce42f0899a10141225
     # The image runs as a non-root user. The volume is mounted over that user's home, so Docker
     # gives it the user's ownership (a new path like /data would be root-owned and unwritable).
     # The volume copies the image's home folder only once, when the volume is first created.
@@ -49,7 +49,7 @@ services:
 
   # S3-compatible object storage (ADR-0005; SeaweedFS because MinIO stopped publishing images).
   storage:
-    image: chrislusf/seaweedfs:4.53@sha256:ccad23e18639c8b98cee17e7100b95830a06077b56d8e5b006d6dcf8ec5e94a0
+    image: chrislusf/seaweedfs:4.54@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15
     command: ["server", "-dir=/data", "-s3", "-s3.port=8333"]
     environment:
       # SeaweedFS creates an S3 admin identity from these.
@@ -71,7 +71,7 @@ services:
   # Grafana keeps the image's default local login. Accepted for local use only: it is bound to
   # 127.0.0.1 and holds no data beyond local telemetry (spec NS-104). Same for Temporal's dev UI.
   lgtm:
-    image: grafana/otel-lgtm:0.40.0@sha256:72e05804790e6e0d8c0b70a6d5ff1f721ef7b203463374631e99aa3429bd0cf6
+    image: grafana/otel-lgtm:0.41.0@sha256:2e3290657f2f2a256c7a9175f097424a3ac5b54840741ace433e108e109348b6
     ports:
       - "127.0.0.1:${GRAFANA_PORT:?set GRAFANA_PORT in .env}:3000"
       - "127.0.0.1:${OTLP_GRPC_PORT:?set OTLP_GRPC_PORT in .env}:4317"
