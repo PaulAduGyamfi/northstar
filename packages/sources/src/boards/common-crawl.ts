@@ -63,7 +63,12 @@ export type CrawlDeps = FetchDeps & { guard: CrawlGuard };
 // server's own failures count against the breaker: no answer, 429 and 5xx.
 type Asked = { ok: true; body: string } | { ok: false; why: "paused" | "failed"; status?: number };
 
-async function ask(deps: CrawlDeps, url: string): Promise<Asked> {
+// `note.reportFailed` is set when telling the breaker failed, so the caller's span says so.
+async function ask(
+  deps: CrawlDeps,
+  url: string,
+  note: { reportFailed: boolean } = { reportFailed: false },
+): Promise<Asked> {
   // Declared before any read (ADR-0003): only the index server itself.
   if (termsFor(url).source !== "commoncrawl") return { ok: false, why: "failed" };
   let decision: CallDecision;
@@ -81,6 +86,7 @@ async function ask(deps: CrawlDeps, url: string): Promise<Asked> {
       await deps.guard.report(CRAWL_SOURCE, outcome, token);
     } catch {
       // A report that fails doesn't stop the run; the next call reports again.
+      note.reportFailed = true;
     }
   };
   try {
@@ -94,6 +100,8 @@ async function ask(deps: CrawlDeps, url: string): Promise<Asked> {
     }
     // It answered: a 404 or 400 is the index working, not down.
     await report({ ok: true });
+    // The index answers 404 when a pattern has no captures: an empty answer, not a failure.
+    if (res.status === 404) return { ok: true, body: "" };
     if (res.status !== 200) return { ok: false, why: "failed", status: res.status };
     return { ok: true, body: res.body };
   } catch (error) {
@@ -201,6 +209,7 @@ export async function crawlBoards(
   return trace
     .getTracer("@northstar/sources")
     .startActiveSpan("discover.crawl", async (span): Promise<PatternResult> => {
+      const note = { reportFailed: false };
       const result: PatternResult = {
         pattern: p.url,
         boards: [],
@@ -210,7 +219,7 @@ export async function crawlBoards(
         outcome: "ok",
       };
       try {
-        const count = await ask(deps, query(crawl, p, "&showNumPages=true"));
+        const count = await ask(deps, query(crawl, p, "&showNumPages=true"), note);
         const pages = count.ok ? NumPages.safeParse(json(count.body)) : null;
         if (!count.ok || !pages?.success) {
           result.outcome = !count.ok && count.why === "paused" ? "paused" : "failed";
@@ -220,6 +229,7 @@ export async function crawlBoards(
           const r = await ask(
             deps,
             query(crawl, p, `&fl=url&filter=status:200&page=${String(page)}`),
+            note,
           );
           if (!r.ok) {
             result.outcome = r.why;
@@ -243,6 +253,7 @@ export async function crawlBoards(
           "discover.bad_lines": result.badLines,
           "discover.outcome": result.outcome,
         });
+        if (note.reportFailed) span.setAttribute("discover.breaker_report_failed", true);
         if (result.outcome === "failed") {
           span.setStatus({ code: SpanStatusCode.ERROR, message: "CrawlPatternFailed" });
         }

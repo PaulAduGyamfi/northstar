@@ -51,6 +51,7 @@ public URL index lists every ATS board page it has crawled, which is enough to s
    - No crawled URL is ever fetched.
 5. Every request goes through `safeFetch`, behind the `source:commoncrawl` kill switch and breaker.
    - Only no answer, 429 and 5xx count against the breaker; a 404 or 400 is the server answering.
+     A 404 is the index's "no captures": an empty page, not a failure.
    - A failed or held-back request stops that pattern for the run, and the boards found before it
      are kept.
    - A guard check that throws holds the request back.
@@ -115,7 +116,8 @@ public URL index lists every ATS board page it has crawled, which is enough to s
   transaction).
 
 ## Observability
-- Spans: `discover.crawl` (crawl id, host, pages, urls, boards, bad lines, outcome) and
+- Spans: `discover.crawl` (crawl id, pattern, pages, urls, boards, bad lines, outcome, and a flag
+  when a breaker report failed) and
   `discover.seed` (counts only). Never a board name or URL in a span.
 - Events: each added board is NS-317's `source.discovered` (feed line unchanged).
 

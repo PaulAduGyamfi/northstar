@@ -282,6 +282,50 @@ describe("crawlBoards (NS-330)", () => {
     expect([r.outcome, i.asked.length]).toEqual(["failed", 1]);
   });
 
+  it.each([
+    { name: "a 404 (no captures) is an empty page", status: 404, outcome: "ok", told: true },
+    { name: "a 400 is the index answering", status: 400, outcome: "failed", told: true },
+    { name: "a 429 counts against the breaker", status: 429, outcome: "failed", told: false },
+    { name: "a 500 counts against the breaker", status: 500, outcome: "failed", told: false },
+  ])("tells the breaker the truth about one page: $name", async ({ status, outcome, told }) => {
+    const g = guard();
+    const i = index({ pages: { "jobs.lever.co/*": 1 }, page: () => ({ status, body: "x" }) });
+    const r = await crawlBoards(deps(i, g), CRAWL, LEVER, NOW);
+    expect([r.outcome, r.boards, g.reports.map((x) => x.outcome.ok)]).toEqual([
+      outcome,
+      [],
+      [true, told],
+    ]);
+  });
+
+  it("counts no answer at all against the breaker", async () => {
+    const g = guard();
+    const i = index({ pages: { "jobs.lever.co/*": 1 } });
+    const dropped: CrawlDeps = {
+      ...deps(i, g),
+      fetch: ((input: string | URL | Request, init?: RequestInit) =>
+        new URL(String(input)).searchParams.has("page")
+          ? Promise.reject(new TypeError("fetch failed"))
+          : i.fetchDeps.fetch(input, init)) as typeof fetch,
+    };
+    const r = await crawlBoards(dropped, CRAWL, LEVER, NOW);
+    expect([r.outcome, g.reports.map((x) => x.outcome)]).toEqual([
+      "failed",
+      [{ ok: true }, { ok: false, error: "TypeError" }],
+    ]);
+  });
+
+  it("asks nothing when checking the switch fails", async () => {
+    const i = index({ pages: { "jobs.lever.co/*": 1 } });
+    const g = guard();
+    const broken: CrawlDeps = {
+      ...deps(i, g),
+      guard: { ...g.guard, isOn: async () => Promise.reject(new Error("database down")) },
+    };
+    const r = await crawlBoards(broken, CRAWL, LEVER, NOW);
+    expect([r.outcome, i.asked.length]).toEqual(["paused", 0]);
+  });
+
   it("asks nothing while the breaker holds calls back", async () => {
     const g = guard();
     g.decisions.set(CRAWL_SOURCE, { allowed: false, retryAt: NOW, lastError: "Http503" });
