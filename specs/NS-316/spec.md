@@ -1,6 +1,6 @@
 # NS-316: Apply on any career site
 
-Status: in progress (slice 1: spec and ADR)
+Status: in progress (slice 1: spec, ADR-0034 and the policy report)
 Requirements: APPLY-001, APPLY-002, APPLY-003, APPLY-004, APPLY-006, APPLY-008, APPLY-012;
 issue #560, parent #493
 Rules that apply: ADR-0002 (Gate and gateways), ADR-0003 (no evasion, handoffs), ADR-0028 (the
@@ -59,7 +59,7 @@ How "submit by itself for strong matches" works with the stored approval policie
 - Multi-page forms.
 
 ## Acceptance criteria
-- [ ] ADR-0034 is written with status Proposed, and linked from here and from the PR.
+- [x] ADR-0034 is written with status Proposed, and linked from here and from the PR.
 - [ ] The driver fills id-only fields of the recorded Greenhouse form by id. Tests run on the
   recorded structure (`test/recorded.ts`) through `collectPage` and the fake page.
 - [ ] A combobox is filled only with an exactly matching option and checked afterwards. Tests cover
@@ -67,7 +67,7 @@ How "submit by itself for strong matches" works with the stored approval policie
 - [ ] The recorded Greenhouse form no longer gets the problem `unnamed_fields` or `combobox`. A form
   with an unnamed field that isn't a combobox's stand-in still gets `unnamed_fields`. No NS-255
   refusal test is loosened.
-- [ ] The approval-policy report lists the gaps.
+- [x] The approval-policy report lists the gaps.
 
 ## Failure modes
 Each of these is a `DriverError` (a `driver_error` handoff) or a refusal at `open`
