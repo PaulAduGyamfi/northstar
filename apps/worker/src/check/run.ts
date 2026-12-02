@@ -5,6 +5,7 @@ import {
   listWatches,
   loadDbConfig,
   readContact,
+  readFeatureSettings,
   readKillSwitches,
   readMigrationState,
   readPreferences,
@@ -113,6 +114,7 @@ export async function readDatabaseFacts(db: Db): Promise<DatabaseFacts> {
       profile: { resume: false, contact: false, settings: 0, preferences: false, watches: 0 },
       switched: [],
       watchedSources: [],
+      features: {},
     };
   }
   const candidateId = CandidateId.parse(row.id);
@@ -124,6 +126,9 @@ export async function readDatabaseFacts(db: Db): Promise<DatabaseFacts> {
     listWatches(db, candidateId),
     readKillSwitches(db, candidateId),
   ]);
+  // Read apart: a database still waiting for NS-319's update has no feature_setting yet, and the
+  // check's own line about updates already says so.
+  const features = await readFeatureSettings(db, candidateId).catch(() => ({}));
   return {
     reach: "ok",
     migrations,
@@ -137,6 +142,7 @@ export async function readDatabaseFacts(db: Db): Promise<DatabaseFacts> {
     },
     switched: switches.map((s) => ({ subsystem: s.subsystem, on: s.enabled })),
     watchedSources: watches.map((w) => w.ats),
+    features,
   };
 }
 

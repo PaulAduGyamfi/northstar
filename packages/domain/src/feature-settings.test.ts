@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import {
+  effectiveFeature,
+  encodeFeatureValue,
+  FEATURE_KEYS,
+  FEATURE_SPECS,
+  featureEnvText,
+  isFeatureKey,
+  LIVE_FEATURES,
+  parseFeatureValue,
+} from "./feature-settings.js";
+
+describe("feature settings (NS-319)", () => {
+  it("gives every key a spec naming its own key and an environment name", () => {
+    for (const key of FEATURE_KEYS) {
+      expect(FEATURE_SPECS[key].key).toBe(key);
+      expect(FEATURE_SPECS[key].env).toMatch(/^[A-Z][A-Z0-9_]+$/);
+    }
+    for (const key of LIVE_FEATURES) expect(isFeatureKey(key)).toBe(true);
+  });
+
+  it("defaults every switch to off, so nothing that acts is ever on by default", () => {
+    for (const key of FEATURE_KEYS) {
+      const spec = FEATURE_SPECS[key];
+      if (spec.kind === "switch") expect(spec.default).toBe(false);
+    }
+  });
+
+  it("never lets the daily cap past APPLY-007's 25", () => {
+    const spec = FEATURE_SPECS.queue_daily_cap;
+    expect(encodeFeatureValue(spec, 25)).toBe("25");
+    expect(encodeFeatureValue(spec, 26)).toBeNull();
+    expect(encodeFeatureValue(spec, 0)).toBeNull();
+    expect(encodeFeatureValue(spec, 2.5)).toBeNull();
+    expect(parseFeatureValue(spec, "26")).toBeNull();
+  });
+
+  it("encodes and parses switches and shares the same way back", () => {
+    const sw = FEATURE_SPECS.job_pipeline;
+    expect(encodeFeatureValue(sw, true)).toBe("on");
+    expect(parseFeatureValue(sw, "off")).toBe(false);
+    expect(encodeFeatureValue(sw, 1)).toBeNull();
+    expect(parseFeatureValue(sw, "yes")).toBeNull();
+    const share = FEATURE_SPECS.duplicate_threshold;
+    expect(encodeFeatureValue(share, 0.75)).toBe("0.75");
+    expect(encodeFeatureValue(share, 0.755)).toBeNull();
+    expect(encodeFeatureValue(share, 0.4)).toBeNull();
+    expect(parseFeatureValue(share, "0.75")).toBe(0.75);
+  });
+
+  it("lets a stored value win over the environment, and the environment over the default", () => {
+    expect(effectiveFeature("job_pipeline", "on", "off")).toEqual({ value: true, source: "you" });
+    expect(effectiveFeature("job_pipeline", null, "on")).toEqual({ value: true, source: "start" });
+    expect(effectiveFeature("job_pipeline", undefined, "")).toEqual({
+      value: false,
+      source: "start",
+    });
+    expect(effectiveFeature("queue_daily_cap", "9", "3")).toEqual({ value: 9, source: "you" });
+    expect(effectiveFeature("queue_daily_cap", null, undefined)).toEqual({
+      value: 5,
+      source: "start",
+    });
+  });
+
+  it("keeps only the feature settings' own environment values, leaving out empty ones", () => {
+    expect(
+      featureEnvText({
+        WORKER_JOB_PIPELINE: "on",
+        WORKER_QUEUE_DAILY_CAP: "",
+        ANTHROPIC_API_KEY: "test-key",
+      }),
+    ).toEqual({ job_pipeline: "on" });
+  });
+
+  it("reads a bad environment value as the default, never as on", () => {
+    expect(effectiveFeature("job_pipeline", null, "ON")).toEqual({ value: false, source: "start" });
+    expect(effectiveFeature("queue_daily_cap", null, "99")).toEqual({ value: 5, source: "start" });
+  });
+});

@@ -61,8 +61,9 @@ describe("the nav", () => {
   it("lights More only when the page lives inside it", () => {
     const lit = (current: string) =>
       renderToStaticMarkup(<PillNav current={current} />).includes('data-active="true"');
-    expect(lit("/jobs")).toBe(true);
+    expect(lit("/grow")).toBe(true);
     expect(lit("/settings/search")).toBe(true);
+    expect(lit("/jobs")).toBe(false);
     expect(lit("/pipeline/metrics")).toBe(false);
     expect(lit("/")).toBe(false);
   });
@@ -71,11 +72,19 @@ describe("the nav", () => {
     expect(renderToStaticMarkup(<PillNav current="/interviews" />)).toContain(
       '<span class="visually-hidden">, you are on Interviews</span>',
     );
-    expect(renderToStaticMarkup(<PillNav current="/grow" />)).not.toContain("you are on");
+    expect(renderToStaticMarkup(<PillNav current="/jobs" />)).not.toContain("you are on");
+  });
+
+  // NS-328 slice 4a (Paul, 2026-12-02): these five tabs, in this order, and Grow first under More.
+  it("shows Today, To approve, Jobs, My applications and Inbox as the tabs, and Grow under More", () => {
+    expect([TABS.map((t) => t.label), MORE[0]?.label]).toEqual([
+      ["Today", "To approve", "Jobs", "My applications", "Inbox"],
+      "Grow",
+    ]);
   });
 
   it("files a path under its own section only, never one that merely starts the same way", () => {
-    expect(sectionOf("/pipeline/metrics")?.label).toBe("Pipeline");
+    expect(sectionOf("/pipeline/metrics")?.label).toBe("My applications");
     expect(sectionOf("/settings/accounts")?.label).toBe("Settings");
     expect(sectionOf("/")?.label).toBe("Today");
     expect(sectionOf("/jobsearch")).toBeNull();

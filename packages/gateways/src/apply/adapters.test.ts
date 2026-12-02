@@ -1,6 +1,6 @@
-import { APPLY_ATS } from "@northstar/domain";
+import { APPLY_ATS, DETERMINISTIC_ADAPTER_ATS } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
-import { adapterFor, hostAllowed } from "./adapters/index.js";
+import { ADAPTER_ATS, adapterFor, hostAllowed } from "./adapters/index.js";
 import { mapPackage } from "./map.js";
 import { CONFIRMATIONS, COVER, FORMS, makePackage, sha } from "./test/fixtures.js";
 
@@ -160,5 +160,11 @@ describe("mapPackage", () => {
       ok: false,
       error: { kind: "form_changed", fields: ["coverLetter"] },
     });
+  });
+});
+
+describe("the Gate's deterministic adapters", () => {
+  it("are exactly the ATSs this gateway has an adapter for", () => {
+    expect([...DETERMINISTIC_ADAPTER_ATS].sort()).toEqual([...ADAPTER_ATS].sort());
   });
 });

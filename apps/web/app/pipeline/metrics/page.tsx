@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
-import { CANT_REACH } from "../../../src/cant-reach";
+import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import {
   keyWords,
@@ -36,9 +36,7 @@ export default async function MetricsPage() {
       <AppShell current="/pipeline" health={dotStatus(health)}>
         <div className="card">
           <h1>How your applications are doing</h1>
-          <p className="muted">
-            {metrics.kind === "unreachable" ? CANT_REACH : "The metrics can't be read right now."}
-          </p>
+          <Unreadable what="These numbers" unreachable={metrics.kind === "unreachable"} />
         </div>
       </AppShell>
     );
@@ -57,7 +55,7 @@ export default async function MetricsPage() {
             </Link>
           </p>
           <p>
-            <Link href="/pipeline">Back to the pipeline</Link>
+            <Link href="/pipeline">Back to My applications</Link>
           </p>
         </div>
       </AppShell>
@@ -73,7 +71,7 @@ export default async function MetricsPage() {
       <div className="card">
         <h1>How your applications are doing</h1>
         <p>
-          <Link href="/pipeline">Back to the pipeline</Link>
+          <Link href="/pipeline">Back to My applications</Link>
         </p>
         <h2>From found to offer</h2>
         <ul className="switch-list">

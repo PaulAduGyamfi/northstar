@@ -39,7 +39,16 @@ export type CheckFacts = {
   temporal: Reachable | "skipped";
   // Null when the database couldn't be read.
   profile: ProfileFacts | null;
-  flags: { boardPoll: boolean; jobPipeline: boolean; applyBrowser: boolean; answerDrafts: boolean };
+  flags: {
+    boardPoll: boolean;
+    jobPipeline: boolean;
+    // Whether Paul set the job pipeline in the app (NS-319), which wins over the settings file.
+    jobPipelineInApp: boolean;
+    applyBrowser: boolean;
+    applyBrowserInApp: boolean;
+    chromiumNamed: boolean;
+    answerDrafts: boolean;
+  };
   switches: { subsystem: string; on: boolean }[];
 };
 
@@ -309,20 +318,39 @@ function flagItems(flags: CheckFacts["flags"]): CheckItem[] {
   });
   return [
     line(flags.boardPoll, "Checking your job boards for new jobs", "WORKER_BOARD_POLL"),
-    line(flags.jobPipeline, "Preparing applications for your approval", "WORKER_JOB_PIPELINE"),
-    line(
-      flags.applyBrowser,
-      "Filling in and sending approved applications",
-      "WORKER_APPLY_BROWSER",
-      // It can't run without the browser's location (config.ts refuses it).
-      " and WORKER_CHROMIUM_PATH to where Chromium is installed",
-    ),
+    // Changed in the app since NS-319, so the fix is a page, not a settings file.
+    {
+      kind: "info",
+      text: flags.jobPipeline
+        ? `Preparing applications for your approval: on (${
+            flags.jobPipelineInApp ? "turned on in the app" : "WORKER_JOB_PIPELINE=on in .env.app"
+          }).`
+        : 'Preparing applications for your approval: off. To turn it on, open Settings in Northstar, then "What Northstar does for you".',
+    },
+    // Turned on in the app since NS-319 slice 2; where Chromium is installed stays in the file.
+    { kind: "info", text: sendingLine(flags) },
     line(
       flags.answerDrafts,
       "Drafting answers to new application questions",
       "WORKER_ANSWER_DRAFTS",
     ),
   ];
+}
+
+function sendingLine(flags: CheckFacts["flags"]): string {
+  const what = "Filling in and sending approved applications";
+  const chromium = "WORKER_CHROMIUM_PATH in .env.app must say where Chromium is installed";
+  if (flags.applyBrowser) {
+    if (!flags.chromiumNamed) return `${what}: turned on, but it can't run until ${chromium}.`;
+    const where = flags.applyBrowserInApp
+      ? "turned on in the app"
+      : "WORKER_APPLY_BROWSER=on in .env.app";
+    return `${what}: on (${where}).`;
+  }
+  const open = 'To turn it on, open Settings in Northstar, then "What Northstar does for you"';
+  return flags.chromiumNamed
+    ? `${what}: off. ${open}.`
+    : `${what}: off. ${open}; also, ${chromium}.`;
 }
 
 function switchItems(switches: CheckFacts["switches"]): CheckItem[] {

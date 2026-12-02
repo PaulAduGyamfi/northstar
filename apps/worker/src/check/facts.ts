@@ -1,5 +1,7 @@
+import type { StoredFeatures } from "@northstar/db";
 import { showsSwitch } from "@northstar/domain";
 import { loadWorkerConfig } from "../config.js";
+import { applyBrowserOn, jobPipelineSetting } from "../features.js";
 import type { CheckFacts, ProfileFacts, Reachable, SettingsFacts } from "./report.js";
 
 // What `pnpm beta:check` finds (NS-295), through ports so tests need no files, database or
@@ -45,6 +47,8 @@ export type DatabaseFacts =
       profile: ProfileFacts;
       switched: { subsystem: string; on: boolean }[];
       watchedSources: string[];
+      // Paul's feature settings from the app (NS-319); empty when none or not readable yet.
+      features: StoredFeatures;
     };
 
 // The names a settings file sets: the text before each `=`, on lines that aren't comments. The
@@ -116,8 +120,20 @@ export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
     profile: db?.reach === "ok" ? db.profile : null,
     flags: {
       boardPoll: config?.boardPoll.on ?? false,
-      jobPipeline: config?.jobPipeline.on ?? false,
-      applyBrowser: config?.applyBrowser.on ?? false,
+      // Paul's setting in the app wins over the settings file (NS-319, ADR-0035).
+      jobPipeline:
+        config === null
+          ? false
+          : jobPipelineSetting(db?.reach === "ok" ? db.features : {}, config.featureEnv).on,
+      jobPipelineInApp: db?.reach === "ok" && typeof db.features.job_pipeline === "string",
+      // The same since NS-319 slice 2 for sending: the app's setting wins.
+      applyBrowser:
+        config === null
+          ? false
+          : applyBrowserOn(db?.reach === "ok" ? db.features : {}, config.featureEnv),
+      applyBrowserInApp: db?.reach === "ok" && typeof db.features.apply_browser === "string",
+      // Whether WORKER_CHROMIUM_PATH names a browser (never the path itself).
+      chromiumNamed: config !== null && config.chromiumPath !== null,
       answerDrafts: config?.answerDrafts.on ?? false,
     },
     switches: db?.reach === "ok" ? switchList(db.switched, db.watchedSources) : [],

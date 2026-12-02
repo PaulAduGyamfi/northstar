@@ -13,7 +13,8 @@ and everyday English throughout.
 
 - **Reading:** every sentence on screen reads at about a 6th-grade level.
 - **No log-like text:** no monospace, no raw times, no stacked event lines.
-- **Size:** body text at least 18px, tap targets at least 48px, AA contrast or better.
+- **Size:** body text at least 18px, tap targets at least 48px, AA contrast at minimum and AAA for
+  body text.
 - **Focus:** each screen does one thing, with one big verb button.
 - **No dead ends:** every error and every empty screen says the next step.
 
@@ -37,11 +38,34 @@ and everyday English throughout.
    are covered; a link standing alone as an action is part of slice 4's screen-by-screen pass.
    200% zoom is checked on screenshots only: at 200% a 1280px window is 640 CSS pixels, the phone
    layout.
+4a. **Paul's three decisions (2026-12-02, after slice 5):** the main button is calm blue (`--action`,
+   7:1 or more in both themes, ADR-0038); the tabs are Today, To approve, Jobs, My applications and
+   Inbox, with Grow first under More; "Pipeline" is never a word on screen (the route stays
+   `/pipeline`; `BANNED` holds it). Six tabs fit a 320px phone. Each is held by a test.
+4b. **Today and Status:** Today has one main button (`todayMain`: "Finish setting up", else "Finish
+   N applications yourself", else "Review N waiting for your OK", else "Find jobs") and, when
+   something needs a look, says how many with a link to Status: Status's own count (`needs`, paused
+   switches left out) plus the items stuck under "Needs your attention". Status's buttons say what
+   they do (Try again, Stop trying, I'll do it myself), each stuck item is one sentence ("It stopped
+   after 3 tries: …") with its time in words and its day when not today, worked out in the browser.
+4c. **No dead ends:** every part of a page that couldn't be read says so with "Nothing is lost."
+   (or what didn't happen, such as "Nothing has been decided.") and a Try again button
+   (`Unreadable`, `TryAgain`); the "can't reach Northstar" line gets Try again too. A missing
+   application still says it doesn't exist.
+   Today's setup card gets Try again too. Today's own counts ("can't be read right now" in a
+   list) keep their word for now; a later 4x slice gives them a way out.
+4d. **Today as a dashboard (Paul's references, 2026-12-02):** a greeting by the browser's own hour,
+   the "Up next" card holding the one main button with a sentence saying why (`upNextLine`), three
+   number tiles (waiting for your OK, needs your hands, applications sent: `todayTiles`; one that can't be read says
+   so; no reply tile until something records replies, #224), setup while it isn't done, this week's interviews as schedule rows (`ThisWeek`, worked out in the browser), then the
+   activity; the account sits beside them from 960px. Nothing unbuilt (no "Ask" box).
 4. **Screen-by-screen pass:** every word on every screen read as an 80-year-old would hear it.
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.
 
 ## Rules
+- ADR-0038 (Proposed; relayed as Paul's decision of 2026-12-02, to be confirmed by him): the main
+  button is calm blue, never coral.
 
 - Never loosen a test. A sentence that fails is rewritten, not excused.
 - Each slice gives before and after screenshots at 390 and 1280, and an old-to-new wording table.

@@ -1,6 +1,6 @@
 # NS-317: Find jobs everywhere: automatic company discovery
 
-Status: slice 1 in progress
+Status: slice 1 merged (#575); slice 2 and D in progress
 Issue: #561. Its title says NS-316, which collided with #560; this ticket is NS-317. (Parent: #493)
 Requirements: SRC-003 (watchlist), SRC-012…016 (freshness), RES-002/003 (fail small); ADR-0003
 (no LinkedIn, Indeed or Glassdoor, nothing whose terms forbid automation), ADR-0015 (board polling)
@@ -14,13 +14,13 @@ links are thrown away.
 
 ## Slices
 1. **Discovery from postings** (this slice).
-2. Companies to watch marks discovered boards ("Found by Northstar"), still removable, with a line
+2. Companies to watch marks discovered boards ("Northstar added this one…"), still removable, with a line
    saying how discovery works.
 3. Seed from good matches: companies behind well-scored jobs with no board yet are looked up on
    the ATSs' public APIs by name.
 4. Company careers pages: board links on the careers page of a domain Paul entered, read the way
    `readCompanySite` reads.
-- D. `docs/research/job-data-apis.md`: job-data APIs whose terms allow this use, and Jobright.
+- D. `docs/job-data-apis.md`: job-data APIs whose terms allow this use, and Jobright.
 
 ## Slice 1 behavior
 1. **`boardsIn` (plain code, `packages/sources/src/boards/discover.ts`).**
@@ -64,6 +64,26 @@ links are thrown away.
 - [ ] Ingest test: a saved posting with an apply link to another board calls `discover`, and a
       throwing `discover` still saves the posting.
 - [ ] `app-role.test.ts` passes for the new table.
+
+## Slice 2 and D behavior
+1. The API's `GET /settings/companies` gives each board `foundByNorthstar`: a yes/no from the
+   stored origin, never the posting or link that named it.
+2. Companies to watch shows "Northstar added this one. A saved job had a link to it. Remove it if
+   you don't want it." under each such board (`foundLine`), and one line about discovery above the
+   add form (`DISCOVERY_NOTE`). Remove works as for Paul's own boards.
+3. The words make no promise the code doesn't keep: a board is never re-added once discovery has
+   logged it, which covers every board discovery added. A board Paul added and removed before any
+   posting named it can still be added later, so the page doesn't promise otherwise.
+4. `docs/job-data-apis.md` compares job-data APIs for finding jobs at companies Paul hasn't
+   named, each fact with its source and date, and says what couldn't be verified. Jobright: no
+   API or partner program found, never scraped, no links to scrapers. Nothing is signed up for or
+   wired.
+
+## Slice 2 and D acceptance criteria
+- [ ] `foundByNorthstar` is true for a discovered board and false for Paul's (API test).
+- [ ] `foundLine` gives the line for a discovered board and null for Paul's (web test).
+- [ ] Both strings pass NS-328's readability rules (`plain-words.test.ts`).
+- [ ] The doc cites a source for every fact or lists it under "Couldn't verify".
 
 ## Decisions made without Paul (ADR-0016)
 - A schema change (migration 0119, above).

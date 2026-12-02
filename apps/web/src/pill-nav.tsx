@@ -8,14 +8,15 @@ type NavItem = { label: string; href: string; section: string };
 export const TABS: readonly NavItem[] = [
   { label: "Today", href: "/", section: "/" },
   { label: "To approve", href: "/approvals", section: "/approvals" },
-  { label: "Pipeline", href: "/pipeline", section: "/pipeline" },
-  { label: "Grow", href: "/grow", section: "/grow" },
+  { label: "Jobs", href: "/jobs", section: "/jobs" },
+  // The pipeline's page keeps its address; on screen it is "My applications" (NS-328, Paul).
+  { label: "My applications", href: "/pipeline", section: "/pipeline" },
   { label: "Inbox", href: "/inbox", section: "/inbox" },
 ];
 
 // Pages outside the five tabs. Each `section` owns its path and every path under it.
 export const MORE: readonly NavItem[] = [
-  { label: "Jobs", href: "/jobs", section: "/jobs" },
+  { label: "Grow", href: "/grow", section: "/grow" },
   { label: "Interviews", href: "/interviews", section: "/interviews" },
   { label: "Career DNA", href: "/career-dna", section: "/career-dna" },
   { label: "Status", href: "/health", section: "/health" },
@@ -23,7 +24,7 @@ export const MORE: readonly NavItem[] = [
 ];
 
 // The nav item a page lives under: Today only for "/" itself, any other section for its path and
-// the paths under it (/pipeline/metrics is Pipeline). Null when no item owns the path.
+// the paths under it (/pipeline/metrics is My applications). Null when no item owns the path.
 export function sectionOf(path: string): NavItem | null {
   for (const item of [...TABS, ...MORE]) {
     if (item.section === "/") {

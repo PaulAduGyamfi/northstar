@@ -1,9 +1,17 @@
-import type { DedupeCandidate, NextState, PollResult, Watch } from "@northstar/db";
+import type {
+  DedupeCandidate,
+  NextState,
+  PollResult,
+  PreferenceValues,
+  Watch,
+} from "@northstar/db";
 import type { CallDecision, CallOutcome } from "@northstar/domain";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { listBoard } from "./boards/list.js";
+import { atsAnswered, foundBreaker } from "./boards/types.js";
 import type { Extraction } from "./extraction.js";
 import type { FetchDeps } from "./fetch.js";
+import { matchesPaul } from "./fit/paul-match.js";
 import { type DiscoverBoards, type IngestDeps, storeExtraction } from "./ingest.js";
 
 // One poll pass over the watchlist (SRC-003, ADR-0015). Plain function, every dependency passed
@@ -16,6 +24,10 @@ export const TIER_MINUTES: Record<1 | 2 | 3, number> = { 1: 10, 2: 20, 3: 60 };
 export const MAX_BACKOFF_MINUTES = 6 * 60;
 // Quarantine (RES-003): skipped until Paul runs `jobs watch retry`.
 export const QUARANTINE_AFTER = 5;
+// Boards Northstar found itself (NS-317, NS-330) read a pass, after all of Paul's own due boards:
+// the low-priority lane. A pass runs every minute (`jobs run`, the worker's board poll), so this is
+// at most 300 found-board reads an hour. The rest stay due for a later pass.
+export const FOUND_POLLS_PER_PASS = 5;
 
 // The kill switch and circuit breaker for each ATS (RES-008, RES-002), both named
 // `source:<ats>`. bin.ts wires them to packages/db; tests pass fakes.
@@ -34,6 +46,8 @@ export type PollDeps = FetchDeps & {
     candidates: () => Promise<DedupeCandidate[]>;
     save: IngestDeps["store"]["save"];
     record: (watch: Watch, now: Date, result: PollResult, next: NextState) => Promise<void>;
+    // Paul's search preferences (NS-330): a found board saves only postings matching them.
+    preferences: () => Promise<PreferenceValues | null>;
   };
 };
 
@@ -44,11 +58,26 @@ export type PassSummary = {
   quarantined: number;
   // Boards held back by a kill switch or an open breaker; set only when there was one.
   paused?: number;
+  // Found boards due but left for a later pass (FOUND_POLLS_PER_PASS); set only when there was one.
+  deferred?: number;
 };
 
 export async function pollDue(deps: PollDeps, now: Date): Promise<PassSummary> {
-  const due = await deps.store.due(now);
+  const all = await deps.store.due(now);
+  // Paul's own boards first, then at most FOUND_POLLS_PER_PASS of the ones Northstar found.
+  const found = all.filter((w) => w.origin === "northstar");
+  const due = [
+    ...all.filter((w) => w.origin !== "northstar"),
+    ...found.slice(0, FOUND_POLLS_PER_PASS),
+  ];
   const summary: PassSummary = { boards: due.length, added: 0, failed: 0, quarantined: 0 };
+  if (found.length > FOUND_POLLS_PER_PASS) summary.deferred = found.length - FOUND_POLLS_PER_PASS;
+  // Read once a pass, and only when a found board is due.
+  let prefs: PreferenceValues | null | undefined;
+  const preferences = async () => {
+    if (prefs === undefined) prefs = await deps.store.preferences();
+    return prefs;
+  };
   // One board at a time: a pass is small, and it keeps each ATS at one request at a time.
   for (const watch of due) {
     const admission = await admit(deps.guard, watch);
@@ -59,7 +88,15 @@ export async function pollDue(deps: PollDeps, now: Date): Promise<PassSummary> {
       summary.paused = (summary.paused ?? 0) + 1;
       continue;
     }
-    const result = await pollBoard(deps, watch, admission, now);
+    const keep =
+      watch.origin === "northstar"
+        ? await (async () => {
+            const p = await preferences();
+            // No preferences yet: a found board saves nothing.
+            return (x: Extraction) => p !== null && matchesPaul(x, p);
+          })()
+        : null;
+    const result = await pollBoard(deps, watch, admission, now, keep);
     const next = nextState(watch, result.outcome === "ok", now);
     await deps.store.record(watch, now, result, next);
     summary.added += result.added;
@@ -77,13 +114,19 @@ type Admission =
 
 // May this board be read now? Its ATS's switch must be on and its breaker must allow the call.
 // A check that throws (Postgres down) holds the board back: no unguarded call goes out.
+// A board Northstar found has its own breaker (`foundBreaker`), under the same switch.
 async function admit(guard: PollGuard, watch: Watch): Promise<Admission> {
   const name = `source:${watch.ats}`;
+  const breaker = watch.origin === "northstar" ? foundBreaker(watch.ats) : name;
   try {
     if (!(await guard.isOn(name))) return { ok: false, by: "kill_switch" };
-    const decision = await guard.acquire(name);
+    const decision = await guard.acquire(breaker);
     if (!decision.allowed) return { ok: false, by: "breaker" };
-    return { ok: true, dependency: name, probeToken: decision.probe ? decision.probeToken : null };
+    return {
+      ok: true,
+      dependency: breaker,
+      probeToken: decision.probe ? decision.probeToken : null,
+    };
   } catch (error) {
     return { ok: false, by: "guard_error", error: errorName(error) };
   }
@@ -124,6 +167,8 @@ function pollBoard(
   watch: Watch,
   admission: { dependency: string; probeToken: string | null },
   now: Date,
+  // For a found board: which postings to save; the rest are never stored (NS-330).
+  keep: ((x: Extraction) => boolean) | null = null,
 ): Promise<PollResult> {
   return trace
     .getTracer("@northstar/sources")
@@ -162,7 +207,10 @@ function pollBoard(
         try {
           postings = await listBoard(deps, { ats: watch.ats, board: watch.board }, now);
         } catch (error) {
-          await report({ ok: false, error: errorName(error) });
+          // A found board that is gone is the ATS answering: it backs off and is quarantined like
+          // any board, but doesn't count against the found boards' own breaker either (NS-330).
+          const answered = watch.origin === "northstar" && atsAnswered(error);
+          await report(answered ? { ok: true } : { ok: false, error: errorName(error) });
           throw error;
         }
         await report({ ok: true });
@@ -174,6 +222,7 @@ function pollBoard(
           const x = p.extraction;
           // Known by its ATS id or its link: nothing to read, nothing to change.
           if (known.has(p.url, x)) continue;
+          if (keep !== null && !keep(x)) continue;
           tried++;
           try {
             const saved = await storeExtraction(deps, existing, p.url, x);

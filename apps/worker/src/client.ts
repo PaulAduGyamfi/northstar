@@ -218,9 +218,9 @@ export async function ensureHandoffNotifier(port: TemporalPort, input: NotifyInp
   });
 }
 
-// Makes sure the job pipeline's starter runs (NS-280 slice 3), like the relay. main.ts calls it
-// only while WORKER_JOB_PIPELINE is on; its activity also does nothing while it's off, so a
-// starter left running from earlier queues and starts nothing.
+// Makes sure the job pipeline's starter runs (NS-280 slice 3), like the relay. Since NS-319 it runs
+// whenever the worker does: each pass reads Paul's setting (stored, else WORKER_JOB_PIPELINE) and
+// does nothing while it is off, so turning it on in the app needs no restart.
 export async function ensureJobPipelineStarter(
   port: TemporalPort,
   input: StarterInput,
@@ -248,18 +248,20 @@ export async function ensureBoardPoll(port: TemporalPort, input: BoardPollInput)
 }
 
 // The long-running workflows a worker start ensures (NS-294 gathered them from main.ts): the
-// stale-claim sweep and the package decision relay always, the handoff notifier only while push is
-// set up, and the job pipeline's starter and the board poll only while Paul has turned each on.
+// stale-claim sweep, the package decision relay and (NS-319) the job pipeline's starter always,
+// the handoff notifier only while push is set up, and the board poll only while Paul has turned it
+// on.
 // Each is started once and kept when already running.
 export async function ensureLoops(
   port: TemporalPort,
-  config: Pick<WorkerConfig, "push" | "jobPipeline" | "boardPoll">,
+  config: Pick<WorkerConfig, "push" | "boardPoll">,
   candidateIds: string[],
 ): Promise<void> {
   await ensureStaleSweep(port, { candidateIds });
   await ensureSignalRelay(port, { candidateIds });
   if (config.push !== null) await ensureHandoffNotifier(port, { candidateIds });
-  if (config.jobPipeline.on) await ensureJobPipelineStarter(port, { candidateIds });
+  // Always: its pass reads Paul's setting each time and does nothing while it is off (NS-319).
+  await ensureJobPipelineStarter(port, { candidateIds });
   // Off, `jobs run` in a terminal still polls the boards.
   if (config.boardPoll.on) await ensureBoardPoll(port, { candidateIds });
 }

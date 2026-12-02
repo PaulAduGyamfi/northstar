@@ -26,7 +26,7 @@ One system that **finds jobs, applies to them, runs your inbox, and keeps your p
 | [.claude/](.claude/) | Agent harness: settings, hooks (`bash .claude/hooks/test-hooks.sh`), reviewer subagents, `/ticket` `/verify` `/adr` skills, path rules |
 | [specs/](specs/) | Ticket specs (`NS-NNN`) and templates |
 | [apps/api/](apps/api/) | The local API the web app and extension talk to (127.0.0.1, Paul's sign-in and passkeys) |
-| [apps/web/](apps/web/) | The web app: Today, To approve (the Queue), Pipeline, Grow, Inbox, and under More: Jobs, Interviews, Career DNA, Status, Settings |
+| [apps/web/](apps/web/) | The web app: Today, To approve (the Queue), Jobs, My applications, Inbox, and under More: Grow, Interviews, Career DNA, Status, Settings |
 | [apps/extension/](apps/extension/) | "Save to Northstar" Chrome extension: save a job page or every job on a list page, pre-fill a handed-off form |
 | [apps/worker/](apps/worker/) | The worker process: Temporal workflows (the job pipeline and its starter, the board poll, submission, the stale-claim sweep, the decision relay) and their pools |
 | [packages/domain/](packages/domain/) | Pure rules: application states, approval policy, growth planner, interview prep, metrics |
@@ -75,14 +75,17 @@ ADR-0016 (the autonomous lane, see [docs/adr/](docs/adr/)). The building blocks 
 tested on synthetic data, but **nothing runs on a schedule unless you turn it on**. The worker process exists
 (`pnpm --filter @northstar/worker start`, NS-225), runs the stale-claim sweep and the relay that passes your approval decisions to waiting
 submissions, and shows each pool
-on the Status page (More → Status; a stopped pool reads "Not running"). With `WORKER_JOB_PIPELINE=on` (off by
-default; NS-280) it also runs the job pipeline every 10 minutes: ready jobs whose newest Fit
-Score is in the queue band become queued applications (at most `WORKER_QUEUE_DAILY_CAP` a day,
+on the Status page (More → Status; a stopped pool reads "Not running"). With the job pipeline on (off by
+default; NS-280; turned on in Settings → "What Northstar does for you" since NS-319, else
+`WORKER_JOB_PIPELINE=on`) it also runs the job pipeline every 10 minutes: ready jobs whose newest Fit
+Score is in the queue band become queued applications (at most the page's daily limit, else `WORKER_QUEUE_DAILY_CAP`, a day,
 default 5, never over 25), and each one's resume is tailored, its Greenhouse form read, its
 package filed to your Queue (the **To approve** tab) and its submission run started, waiting for your approval (or one by
-an approval policy you set). You can also pick a job yourself: "Prepare an application" on the
+an approval policy you set). To add a job you found, paste its link in "Add a job you found" on
+the Jobs page (NS-323); a sign-in site or a company's own page asks for the job description
+instead. You can also pick a job yourself: "Prepare an application" on the
 Jobs page (NS-293) adds it for the pipeline's next run (with `WORKER_JOB_PIPELINE=on`), outside the daily limit. An application whose package you turned down can be sent back with "Prepare it again" on
-its Pipeline page; the new version always waits for your approval. A job that needs something from you (a missing setting, answer or
+its page in My applications; the new version always waits for your approval. A job that needs something from you (a missing setting, answer or
 file) says so on its timeline instead, and is tried again the next day. With
 `WORKER_ANSWER_DRAFTS=on` too (off by default; NS-281), a required question with no answer of yours
 in the bank gets a drafted answer from your approved stories and resume lines, sent to your Queue
@@ -93,10 +96,15 @@ or started; runs already started finish (stop them in Temporal's UI if you need 
 schedule, scores them and sends fresh-job alerts, so you don't need `jobs run` open in a terminal;
 use one or the other (off, `jobs run` still works). Northstar also finds boards by itself (NS-317):
 when a saved posting links a Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday board,
-it starts checking that board hourly (at most 10 new boards a day, never one you removed); they
-show in Companies to watch, where you can remove them. No mail is polled
+it starts checking that board hourly (at most 10 new boards a day, never one it added that you removed); they
+show in Companies to watch, where you can remove them. With `DISCOVERY_SEED=on`,
+`pnpm --filter @northstar/sources jobs discover` also finds boards through Common Crawl's public
+index (NS-330): it checks each new one once and adds up to 100 a day that have jobs matching your
+titles and places. Boards Northstar found are checked after yours, at most 5 a minute, and keep
+only the jobs that match you. No mail is polled
 automatically. Its browser pool
-is off unless you turn it on (`WORKER_APPLY_BROWSER=on`); while it is off, a submission waits in
+is off unless you turn it on (Settings → "What Northstar does for you" → "Send applications you
+approved", no restart; it also needs `WORKER_CHROMIUM_PATH`); while it is off, a submission waits in
 Temporal's queue (it isn't dropped) and still needs your approval when the pool comes on. Interviews on your calendar are found when you run `pnpm --filter @northstar/funnel funnel
 interviews` (Google consent each run, no stored token) and wait for you on the Interviews page;
 detection doesn't run on its own yet. New job mail is linked to your applications and sorted when

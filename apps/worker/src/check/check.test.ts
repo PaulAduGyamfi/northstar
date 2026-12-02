@@ -32,6 +32,7 @@ const READY_DB: DatabaseFacts = {
   profile: { resume: true, contact: true, settings: 3, preferences: true, watches: 2 },
   switched: [],
   watchedSources: ["greenhouse"],
+  features: {},
 };
 
 function ports(over: Partial<CheckPorts> = {}): CheckPorts {
@@ -233,9 +234,42 @@ describe("the setup check's report (NS-295)", () => {
         "Checking your job boards for new jobs: on (WORKER_BOARD_POLL=on in .env.app).",
       ),
       r.text.includes(
-        "Preparing applications for your approval: off. To turn it on, set WORKER_JOB_PIPELINE=on",
+        'Preparing applications for your approval: off. To turn it on, open Settings in Northstar, then "What Northstar does for you".',
       ),
     ]).toEqual([true, true]);
+  });
+
+  it("shows the job pipeline on when Paul turned it on in the app, whatever the settings file says", async () => {
+    const r = await report(
+      ports({
+        env: { ...GOOD_ENV, WORKER_JOB_PIPELINE: "off" },
+        database: async () => ({ ...READY_DB, features: { job_pipeline: "on" } }),
+      }),
+    );
+    expect(
+      r.text.includes("Preparing applications for your approval: on (turned on in the app)."),
+    ).toBe(true);
+  });
+
+  it("shows sending on when Paul turned it on in the app and Chromium is named (NS-319 slice 2)", async () => {
+    const r = await report(
+      ports({
+        env: { ...GOOD_ENV, WORKER_CHROMIUM_PATH: "/opt/chromium/chrome" },
+        database: async () => ({ ...READY_DB, features: { apply_browser: "on" } }),
+      }),
+    );
+    expect(
+      r.text.includes("Filling in and sending approved applications: on (turned on in the app)."),
+    ).toBe(true);
+  });
+
+  it("says sending can't run while it is on in the app but no Chromium is named", async () => {
+    const r = await report(
+      ports({ database: async () => ({ ...READY_DB, features: { apply_browser: "on" } }) }),
+    );
+    expect(r.text).toContain(
+      "Filling in and sending approved applications: turned on, but it can't run until WORKER_CHROMIUM_PATH",
+    );
   });
 
   it("lists every safety switch in words, sending applications first", async () => {
@@ -288,10 +322,10 @@ describe("the setup check's report, after review (NS-295)", () => {
     ]).toEqual([1, true, true]);
   });
 
-  it("names both settings needed to turn on sending in the browser", async () => {
+  it("points to the app to turn on sending, and names where Chromium must be set (NS-319 slice 2)", async () => {
     const r = await report(ports());
     expect(r.text).toContain(
-      "set WORKER_APPLY_BROWSER=on in .env.app and WORKER_CHROMIUM_PATH to where Chromium is installed.",
+      'Filling in and sending approved applications: off. To turn it on, open Settings in Northstar, then "What Northstar does for you"; also, WORKER_CHROMIUM_PATH in .env.app must say where Chromium is installed.',
     );
   });
 

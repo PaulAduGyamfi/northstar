@@ -3,6 +3,7 @@ import type { JobListItem, SetFieldError } from "@northstar/db";
 import type { Result } from "@northstar/domain";
 import { describeHeldBack, HeldBack, LlmTransportError } from "@northstar/llm";
 import { type AlertsCliDeps, alertsCommand } from "./alerts-cli.js";
+import { type DiscoverCliDeps, discoverCommand } from "./discover-cli.js";
 import { type DomainsCliDeps, domainsCommand } from "./domains-cli.js";
 import { type DupesCliDeps, dupesCommand } from "./dupes-cli.js";
 import { FIT_USAGE, type FitCliDeps, fitCommand, scoreAfter } from "./fit/cli.js";
@@ -41,6 +42,8 @@ export type CliDeps = {
   domains?: DomainsCliDeps;
   // Duplicate suggestions from job embeddings (NS-129 slice 3): their own usage line.
   dupes?: DupesCliDeps;
+  // Finding company boards through Common Crawl's index (NS-330 slice 2): its own usage line.
+  discover?: DiscoverCliDeps;
 };
 
 const USAGE = `usage: jobs add <url> | jobs add --text <file> --url <url> | jobs list | jobs set <job-id> <field> <value>\n       jobs watch add <board-url> [--feed] --tier 1|2|3 | jobs watch list | jobs watch remove|retry <id> | jobs poll | jobs run\n       jobs check\n${FIT_USAGE}`;
@@ -75,6 +78,10 @@ export async function main(deps: CliDeps): Promise<number> {
   if (deps.domains) {
     const domains = await domainsCommand({ ...deps.domains, print: deps.print }, deps.argv);
     if (domains !== null) return domains;
+  }
+  if (deps.discover) {
+    const discover = await discoverCommand({ ...deps.discover, print: deps.print }, deps.argv);
+    if (discover !== null) return discover;
   }
   if (deps.dupes) {
     const dupes = await dupesCommand({ ...deps.dupes, print: deps.print }, deps.argv);

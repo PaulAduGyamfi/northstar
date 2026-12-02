@@ -21,6 +21,10 @@
   --handoff: #7b4fe0;
   /* Text on a lime or coral fill: ink in both themes (lime is never text on light). */
   --on-accent: #1b1530;
+  /* The main action (ADR-0038, amending ADR-0009's accent): a calm deep blue with white text,
+     7.8:1. Coral is kept for warnings and things that can't be undone. */
+  --action: #2148b8;
+  --on-action: #ffffff;
   --radius-card: 22px;
   --radius-hero: 26px;
   --radius-tile: 14px;
@@ -65,6 +69,8 @@
     --ink: #f3f0fa;
     --muted: #a49db8;
     --coral: #ff6f64;
+    --action: #9db9ff;
+    --on-action: #121018;
     --coral-text: #ff8a80;
     --lime: #b6f24a;
     --iris: #8b8bff;
@@ -405,12 +411,21 @@ td {
 }
 
 /* The narrowest phones (320px): six items still fit the bottom bar, with almost no side padding so
-   a word such as "Pipeline" stays inside its own tab. */
+   a word such as "applications" stays inside its own tab. */
 @media (max-width: 360px) {
+  .pill-nav {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
   .pill-nav > a,
   .pill-nav summary {
     padding: var(--space-2) 2px;
     font-size: var(--text-xs);
+    /* A hair tighter, never smaller: six tabs, "My applications" among them, fit 320px. */
+    letter-spacing: -0.02em;
+  }
+  .more-menu summary::after {
+    margin-left: 0;
   }
 }
 
@@ -426,9 +441,10 @@ td {
   user-select: all;
 }
 
+/* The page's one main action: calm blue, never red (ADR-0038). */
 .primary {
-  background: var(--coral);
-  color: var(--on-accent);
+  background: var(--action);
+  color: var(--on-action);
   border: 0;
   border-radius: var(--radius-pill);
   padding: var(--space-3) var(--space-6);
@@ -442,7 +458,7 @@ a.primary {
   text-decoration: none;
 }
 
-/* A section folded away until asked for (NS-301), such as the Pipeline's filters. */
+/* A section folded away until asked for (NS-301), such as My applications' filters. */
 .fold {
   margin: var(--space-3) 0;
 }
@@ -590,8 +606,21 @@ samp {
 }
 
 .feed li {
-  padding: 6px 0;
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
+}
+/* The feed and timelines as cards by day (NS-328 slice 2): the day as a small heading, then what
+   happened in a sentence, with the job and the time in words under it. */
+.feed-day h3 {
+  margin: var(--space-5) 0 0;
+  font-size: var(--text-md);
+}
+.feed-title,
+.feed-when {
+  margin: 0;
+}
+.feed-title {
+  font-weight: 500;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -763,6 +792,40 @@ samp {
   font-size: var(--text-sm);
 }
 
+/* "What Northstar does for you" (NS-319): its cards' layout. Text sizes and the 48px tap height
+   come from the app-wide tokens (NS-328 slice 3). */
+.feature-list {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+}
+.feature-card {
+  border-top: 1px solid var(--line);
+  padding: var(--space-6) 0;
+}
+.feature-text {
+  margin: 0 0 var(--space-3);
+}
+.feature-state {
+  font-weight: 700;
+}
+.feature-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+.feature-actions form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+.feature-actions p[role="status"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 /* Every other "Show …" summary is a full tap tall too, with its own open or closed arrow in place
    of the browser's marker (which a flex summary doesn't draw). */
 details:not(.fold):not(.more-menu) > summary {
@@ -781,4 +844,214 @@ details:not(.fold):not(.more-menu) > summary::before {
 }
 details[open]:not(.fold):not(.more-menu) > summary::before {
   content: "▾";
+}
+
+/* Today as a dashboard (NS-328 slice 4d): a greeting, the "Up next" card, number tiles, then the
+   rest; setup and the account sit beside them from 960px up and below them on a phone. */
+.today-head {
+  margin: var(--space-2) 0 var(--space-6);
+}
+
+.greeting {
+  font-size: var(--text-display);
+  margin: 0;
+}
+
+.today-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.today-main,
+.today-side {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  min-width: 0;
+}
+
+/* The grid spaces the cards, so the stacked-card margin isn't added on top. */
+.today-grid .card + .card {
+  margin-top: 0;
+}
+
+@media (min-width: 960px) {
+  .today-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+/* The one next step, on a soft wash of sky so it is the first card the eye lands on. */
+.up-next {
+  border-radius: var(--radius-hero);
+  background: linear-gradient(
+    135deg,
+    var(--surface) 30%,
+    color-mix(in srgb, var(--sky) 22%, var(--surface))
+  );
+  box-shadow: var(--shadow-hero);
+}
+
+.eyebrow {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--muted);
+  margin: 0;
+}
+
+.up-next-line {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  line-height: 1.25;
+  margin: var(--space-2) 0 var(--space-4);
+}
+
+.tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+
+.tile {
+  border-radius: var(--radius-tile);
+}
+
+.tile-link {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--tap);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tile-value {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+/* A count that can't be read is a sentence, not a big number. */
+.tile-value.muted {
+  overflow-wrap: anywhere;
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  font-weight: 400;
+}
+
+.tile-label {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.tile-about {
+  margin: var(--space-2) 0 0;
+}
+
+/* This week's interviews as schedule rows: the day and time, then what it is. */
+.schedule {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+}
+
+.schedule li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+  border-left: 4px solid var(--iris);
+}
+
+.schedule li + li {
+  margin-top: var(--space-2);
+}
+
+.schedule li[data-waiting="yes"] {
+  border-left-color: var(--closed);
+}
+
+.schedule-when {
+  display: flex;
+  flex-direction: column;
+  min-width: 7rem;
+}
+
+.schedule-what {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  flex: 1 1 12rem;
+}
+
+/* On a phone the three tiles stay side by side as a compact row, and the Up next sentence is
+   one step smaller, so the one button stays near the top. */
+@media (max-width: 640px) {
+  .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .tiles .tile {
+    padding: var(--space-3);
+  }
+
+  .tile-value {
+    font-size: var(--text-xl);
+  }
+
+  .tile-label {
+    font-size: var(--text-xs);
+  }
+
+  /* Kept for screen readers (what each number counts), hidden from sight to save room. */
+  .tile-about {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .up-next-line {
+    font-size: var(--text-lg);
+  }
+}
+
+/* On the narrowest phones the tiles stack, each one row: the number, then what it counts. */
+@media (max-width: 400px) {
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tile-link {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-3);
+  }
+
+  .tile-label {
+    font-size: var(--text-sm);
+    overflow-wrap: normal;
+  }
+}
+
+/* "Add a job you found" (NS-323): each box under its own label, full width. */
+.add-job label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.add-job input,
+.add-job textarea {
+  width: 100%;
 }

@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
-import { CANT_REACH } from "../../src/cant-reach";
+import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { GROW_EMPTY, GrowBody, reviewLines, trackCard, weekDay, weekLine } from "../../src/grow";
 import { SESSION_COOKIE } from "../../src/session";
@@ -30,9 +30,7 @@ export default async function GrowPage() {
       <div className="card">
         <h1>Grow</h1>
         {grow.kind !== "ok" ? (
-          <p className="muted">
-            {grow.kind === "unreachable" ? CANT_REACH : "Your skills can't be read right now."}
-          </p>
+          <Unreadable what="Your skills" unreachable={grow.kind === "unreachable"} />
         ) : grow.body.tracks.length === 0 ? (
           <>
             <p>{GROW_EMPTY}</p>

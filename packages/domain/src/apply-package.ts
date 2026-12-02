@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { canonicalJson } from "./canonical-json.js";
 import { err, ok, type Result } from "./result.js";
 
 // An application package as the Apply Gateway sends it (APPLY-001, NS-120). Paul approves its
@@ -11,6 +12,24 @@ import { err, ok, type Result } from "./result.js";
 export const APPLY_ATS = ["greenhouse", "lever", "ashby", "smartrecruiters"] as const;
 export const ApplyAts = z.enum(APPLY_ATS);
 export type ApplyAts = z.infer<typeof ApplyAts>;
+
+// The Gate's `adapter` fact, derived from the stored package's ATS through this fixed list, never
+// from the producer (ADR-0034 item 9). Only an ATS with a deterministic adapter reads as `known`;
+// anything else, the general filler's packages included, reads as `generic`, so it fails closed:
+// `evaluatePolicies` never auto-approves a generic form (APPLY-003).
+// Its own literal, not `APPLY_ATS`: widening the package schema for a new ATS must never make that
+// ATS `known` by accident. A test pins it, and the gateway's parity test checks every name here has
+// a deterministic adapter.
+export const DETERMINISTIC_ADAPTER_ATS = [
+  "greenhouse",
+  "lever",
+  "ashby",
+  "smartrecruiters",
+] as const;
+// A Set, not an object: `__proto__` or `constructor` is never a key it holds.
+const KNOWN_ADAPTER_ATS: ReadonlySet<string> = new Set<string>(DETERMINISTIC_ADAPTER_ATS);
+export const adapterKindOf = (ats: string): "known" | "generic" =>
+  KNOWN_ADAPTER_ATS.has(ats) ? "known" : "generic";
 
 const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 
@@ -69,18 +88,6 @@ export function parsePackage(input: unknown): Result<ApplicationPackage, Invalid
 // The approval subject for a package: one package is one send (ADR-0017 item 6).
 export const packageSubject = (pkg: ApplicationPackage): string =>
   `application_package:${pkg.packageId}`;
-
-// JSON with object keys sorted at every level, so the same package always hashes the same.
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
 
 // SHA-256 (hex) of the package's canonical JSON: what the producer asks Paul to approve and what
 // the gateway presents to verifyApproval.

@@ -126,15 +126,20 @@ Each one is a line in `.env.app` (remove the `#` at the start and set it to `on`
 
 1. `WORKER_BOARD_POLL=on`: Northstar checks the job boards you watch for new jobs on its own,
    scores them and tells you about fresh ones.
-2. `WORKER_JOB_PIPELINE=on` (preparing applications): for good matches, Northstar tailors your
-   resume, fills in the
-   application and puts it in **To approve** for your OK. Nothing is sent at this step.
+2. Preparing applications: in Northstar, open **Settings**, then **What Northstar does for you**,
+   and tap **Turn it on** under "Get applications ready for good jobs". No file to edit and no
+   restart: it starts within 10 minutes (NS-319). For good matches, Northstar tailors your
+   resume, fills in the application and puts it in **To approve** for your OK. Nothing is sent at
+   this step. The same page sets the most new applications in a day. (`WORKER_JOB_PIPELINE=on` in
+   `.env.app` still works as the starting setting; what you choose on the page wins.)
 3. `WORKER_ANSWER_DRAFTS=on`: when an application asks a question you haven't answered before,
    Northstar drafts an answer from your own stories and puts it in **To approve** for your OK.
-4. `WORKER_APPLY_BROWSER=on`: approved applications (by you, or by a rule you set to approve some
-   for you) can now be sent, but only while **Sending applications** on the Status page isn't
-   paused. It also needs `WORKER_CHROMIUM_PATH`, the place Chromium is installed; ask for help with
-   this step. Resume **Sending applications** last, when you're ready. Applications you approved
+4. Sending applications: on the same page, tap **Turn it on** under "Send applications you
+   approved". No restart: it starts within a minute (NS-319). Approved applications (by you, or by
+   a rule you set to approve some for you) can now be sent, but only while **Sending
+   applications** on the Status page isn't paused. It also needs `WORKER_CHROMIUM_PATH` in
+   `.env.app`, the place Chromium is installed; that one stays in the file, so ask for help with
+   this step. (`WORKER_APPLY_BROWSER=on` still works as the starting setting.) Resume **Sending applications** last, when you're ready. Applications you approved
    while it was paused waited for a while; any that gave up show under **Needs your attention**.
 
 **To stop sending at once**, pause **Sending applications** on the Status page: nothing is sent
@@ -187,11 +192,11 @@ pnpm --filter @northstar/funnel funnel interviews
 
 ### Add the skills you're building
 
-The **Grow** tab tracks time on the skills you're building. Open **Grow**, then **Add your
-skills and projects** (or **Change your skills and projects** once you have some). Give each one a
-name, say what it is and how much it matters, and add a next step, a goal and steps along the way
-if you like. Press **Save**. Below the list, **How much time you have** sets the hours you can
-spend each week.
+**Grow** (under **More**) tracks time on the skills you're building. Open **Grow**, then **Add
+your skills and projects** (or **Change your skills and projects** once you have some). Give each
+one a name, say what it is and how much it matters, and add a next step, a goal and steps along
+the way if you like. Press **Save**. Below the list, **How much time you have** sets the hours you
+can spend each week.
 
 Each Monday, press **Plan my week** on Grow, so Grow has a plan to count against and last week has
 a review.
@@ -218,8 +223,8 @@ keys you make once:
 
 The Status page (**More** → **Status**) shows a **Needs your attention** list: things Northstar
 tried several times and gave up on.
-Each says what it was and why it stopped. For each one, choose **Retry**, **Skip** or
-**Hand off**; the page says what happens next after you choose. Skip means it won't be tried
+Each says what it was and why it stopped. For each one, choose **Try again**, **Stop trying** or
+**I'll do it myself**; the page says what happens next after you choose. Stop trying means it won't be tried
 again.
 
 An application that needs your hands (a CAPTCHA, a sign-in or a code to type in) shows on Today

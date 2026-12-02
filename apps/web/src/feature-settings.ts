@@ -1,0 +1,125 @@
+import { z } from "zod";
+
+// Settings → "What Northstar does for you" (NS-319, ADR-0035): the features Paul turns on and off
+// in the app, as the server answers them, in everyday words (#574: short sentences, what it does,
+// what it costs, what it never does). The server checks every value; the checks here only keep
+// an obviously bad one from being sent.
+
+// The settings this page can change: a copy of LIVE_FEATURES in packages/domain (the web app holds
+// no server package). A key the server sends that isn't here is left off the page.
+export const FEATURE_KEYS = ["job_pipeline", "queue_daily_cap", "apply_browser"] as const;
+export type FeatureKey = (typeof FEATURE_KEYS)[number];
+
+const Feature = z.discriminatedUnion("kind", [
+  z.object({ key: z.string(), kind: z.literal("switch"), on: z.boolean(), setByYou: z.boolean() }),
+  z.object({
+    key: z.string(),
+    kind: z.literal("count"),
+    value: z.number().int(),
+    min: z.number().int(),
+    max: z.number().int(),
+    setByYou: z.boolean(),
+  }),
+]);
+export type Feature = z.infer<typeof Feature>;
+export const FeaturesBody = z.object({ features: z.array(Feature) });
+
+export type FeatureWords = {
+  // The setting's name, as a person would say what it does.
+  title: string;
+  // What it does, in one or two short sentences.
+  does: string;
+  // What it costs.
+  costs: string;
+  // What it never does.
+  never: string;
+  // What it needs that the page can't set, said plainly (sending's browser, NS-319 slice 2).
+  needs?: string;
+};
+
+export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
+  job_pipeline: {
+    title: "Get applications ready for good jobs",
+    does: "Northstar picks new jobs that fit you well. For each one, it makes your resume fit the job and fills in the form. Then it asks you to check it.",
+    costs: "It costs nothing. It does not use paid AI.",
+    never:
+      "It never sends an application you did not approve, unless you made a rule that lets it.",
+  },
+  queue_daily_cap: {
+    title: "Most new applications in a day",
+    does: "Northstar gets no more than this many new applications ready each day.",
+    costs: "It costs nothing.",
+    never: "It never goes over 25 in a day.",
+  },
+  apply_browser: {
+    title: "Send applications you approved",
+    does: "Northstar opens each application you approved in a web browser on this computer. It fills in the form and sends it.",
+    costs: "It costs nothing. It does not use paid AI.",
+    never:
+      "It never sends one you did not approve. To stop sending at once, pause Sending applications on the Status page.",
+    needs:
+      "It also needs a web browser set up for Northstar. That step is in your settings file, not on this page. Ask for help with it.",
+  },
+};
+
+const isKey = (k: string): k is FeatureKey => (FEATURE_KEYS as readonly string[]).includes(k);
+
+// The page's rows: the settings this page knows, in the server's order, with their words.
+export function featureRows(body: z.infer<typeof FeaturesBody>) {
+  return body.features.flatMap((f) =>
+    isKey(f.key) ? [{ ...f, key: f.key, words: FEATURE_WORDS[f.key] }] : [],
+  );
+}
+
+// Where the value comes from, in everyday words.
+export const sourceWords = (setByYou: boolean) =>
+  setByYou ? "You chose this." : "Northstar's starting setting.";
+
+// A switch's state in words, never colour alone.
+export const stateWords = (on: boolean) => (on ? "On" : "Off");
+
+// The main button's words for a switch: a verb saying what a tap does.
+export const switchButtonWords = (on: boolean) => (on ? "Turn it off" : "Turn it on");
+
+// The POST body for one setting: a value, or null to go back to the starting setting.
+export const featureBody = (key: FeatureKey, value: boolean | number | null) =>
+  JSON.stringify({ key, value });
+
+// The day limit's choices, lowest first.
+export function countChoices(min: number, max: number): number[] {
+  const out: number[] = [];
+  for (let n = min; n <= max; n++) out.push(n);
+  return out;
+}
+
+// What the page says after a save, from the server's answer: what happened and what to do.
+export function featureSaveWords(
+  status: number,
+  saved: boolean | null,
+  after?: { key: FeatureKey; on?: boolean },
+): string {
+  if (status === 200) {
+    if (!saved) return "Nothing changed.";
+    if (after?.key === "job_pipeline" && after.on === true) {
+      return "Saved. While Northstar is running, it will start within 10 minutes. New applications will wait for you under To approve.";
+    }
+    if (after?.key === "job_pipeline" && after.on === false) {
+      return "Saved. Northstar will not get new applications ready. Ones already started will still finish.";
+    }
+    if (after?.key === "apply_browser" && after.on === true) {
+      return "Saved. While Northstar is running, it starts sending within a minute. It sends only what you approved.";
+    }
+    if (after?.key === "apply_browser" && after.on === false) {
+      return "Saved. Northstar stops sending within a minute. One being sent now will finish first.";
+    }
+    return "Saved.";
+  }
+  if (status === 400) {
+    return after?.key === "queue_daily_cap"
+      ? "That did not save. Pick another number, then try again."
+      : "That did not save. Reload this page, then try again.";
+  }
+  if (status === 401)
+    return "That did not save because you are signed out. Sign in, then try again.";
+  return "That did not save. Wait a moment, then try again.";
+}

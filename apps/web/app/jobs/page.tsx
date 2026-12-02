@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
-import { CANT_REACH } from "../../src/cant-reach";
+import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
   JOBS_INTRO,
@@ -20,6 +20,7 @@ import {
 import { SESSION_COOKIE } from "../../src/session";
 import { SetupBody } from "../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { AddJobForm } from "./add-job-form";
 import { QueueButton } from "./queue-button";
 
 // Asked for on every request: a new or re-scored job shows at once, behind Paul's session.
@@ -29,9 +30,9 @@ export const dynamic = "force-dynamic";
 // best-fitting first, each with where it is, how fresh, how well it fits and a link to the posting.
 // `?role=` narrows it to one role family; each direction on /career-dna links here. Read-only.
 // Since slice 11 each job lists why it scored as it did (UX-014), under its score.
-// Signed out redirects to sign-in. No nav link: the nav's five tabs are fixed.
+// Signed out redirects to sign-in. Jobs is one of the nav's five tabs (NS-328).
 // Since NS-293 each job without an application has "Prepare an application", and one with an
-// application links to it on the Pipeline.
+// application links to it in My applications.
 export default async function JobsPage({
   searchParams,
 }: {
@@ -62,9 +63,7 @@ export default async function JobsPage({
           </p>
         )}
         {jobs.kind !== "ok" ? (
-          <p className="muted">
-            {jobs.kind === "unreachable" ? CANT_REACH : "Your jobs can't be read right now."}
-          </p>
+          <Unreadable what="Your jobs" unreachable={jobs.kind === "unreachable"} />
         ) : list.length === 0 && role === null ? (
           <>
             <p>{NO_JOBS}</p>
@@ -89,6 +88,12 @@ export default async function JobsPage({
           </>
         )}
       </div>
+      {/* Paste a job's link (NS-323). Its button is the main one unless the empty state's is. */}
+      {jobs.kind === "ok" ? (
+        <div className="card">
+          <AddJobForm main={!(list.length === 0 && role === null)} />
+        </div>
+      ) : null}
       {list.length === 0 ? null : (
         <section className="card" aria-label="Jobs">
           <ul className="mail-list">

@@ -157,7 +157,7 @@ describe("listBoard", () => {
   it("a board that answers an error status throws BoardUnavailable with the status", async () => {
     const { deps } = fakeWeb({ [LEVER]: { status: 503, body: "busy" } });
     await expect(listBoard(deps, { ats: "lever", board: "initech" })).rejects.toThrow(
-      new BoardUnavailable("the board answered 503"),
+      new BoardUnavailable("the board answered 503", 503),
     );
   });
 
@@ -292,11 +292,11 @@ describe("listBoard on a Workday career site", () => {
   it("a redirect or an error status is BoardUnavailable, not an empty board", async () => {
     const moved = fakeWeb({ [WD]: { status: 302, location: "https://initech.example/login" } });
     await expect(listBoard(moved.deps, board, NOW)).rejects.toThrow(
-      new BoardUnavailable("the board answered 302"),
+      new BoardUnavailable("the board answered 302", 302),
     );
     const busy = fakeWeb({ [WD]: { status: 503, body: "busy" } });
     await expect(listBoard(busy.deps, board, NOW)).rejects.toThrow(
-      new BoardUnavailable("the board answered 503"),
+      new BoardUnavailable("the board answered 503", 503),
     );
   });
 

@@ -33,6 +33,7 @@ import {
   readConsentText,
   readContact,
   readDedupeCandidates,
+  readFeatureSettings,
   readFeed,
   readFeedAfter,
   readFeedNames,
@@ -83,6 +84,7 @@ import {
   setAlertSettings,
   setConsentPolicy,
   setContact,
+  setFeatureSetting,
   setGrowthSettings,
   setGrowthTracks,
   setKillSwitch,
@@ -91,7 +93,7 @@ import {
   subscribePush,
   writeProfileImport,
 } from "@northstar/db";
-import { pipelineMetrics } from "@northstar/domain";
+import { effectiveFeature, featureEnvText, pipelineMetrics } from "@northstar/domain";
 import { loadVaultKey } from "@northstar/gateways";
 import {
   type CallGuard,
@@ -117,6 +119,7 @@ import {
   scorePending,
 } from "@northstar/sources";
 import { accountsEndpoints } from "./accounts.js";
+import { addJobEndpoint } from "./add-job.js";
 import { alertSettingsEndpoints } from "./alert-settings.js";
 import { answerEndpoints } from "./answers.js";
 import { dbApprovalPorts } from "./approval-ports.js";
@@ -130,6 +133,7 @@ import { loadApiConfig, loadExtensionTokenHash, loadPushPublicKey } from "./conf
 import { consentEndpoints } from "./consent.js";
 import { contactEndpoints } from "./contact.js";
 import { deadLetterEndpoints } from "./dead-letters.js";
+import { featureSettingsEndpoints } from "./feature-settings.js";
 import { growthEndpoints } from "./growth.js";
 import { growthTrackEndpoints } from "./growth-tracks.js";
 import { markHandoffSubmitted } from "./handoff-ports.js";
@@ -245,6 +249,39 @@ try {
     byText: (url, text) => ingestText(ingest, url, text),
     score: scoreAll,
   });
+  // "Paste a job link" in the app (NS-323): the same ingest paths, behind Paul's session. Only a
+  // known job site's link is read; any other is saved from the description Paul pastes.
+  const addJob = addJobEndpoint({
+    byUrl: (url) => ingestUrl(ingest, url),
+    byText: (url, text) => ingestText(ingest, url, text),
+    score: scoreAll,
+    job: async (jobId) => {
+      const owner = await candidateId();
+      const [listed, open, applications] = await Promise.all([
+        listJobs(db, owner),
+        readScorableJobs(db, owner),
+        readJobApplications(db, owner),
+      ]);
+      const found = listed.find((j) => j.id === jobId);
+      if (!found) return null;
+      const fit = found.fit === null ? null : { score: found.fit.score, band: found.fit.band };
+      return {
+        title: found.title,
+        company: found.company,
+        fit,
+        // One application per job, open or not (application_one_per_job).
+        applied: applications.some((a) => a.jobId === jobId),
+        // Ready and its posting not known closed: the jobs the queueing rule can still take.
+        open: open.some((j) => j.id === jobId),
+      };
+    },
+    pipelineOn: async () =>
+      effectiveFeature(
+        "job_pipeline",
+        (await readFeatureSettings(db, await candidateId())).job_pipeline,
+        featureEnvText(process.env).job_pipeline,
+      ).value === true,
+  });
   // "Save every job on this page" (NS-329): the same ingest paths, one scoring pass per list.
   const captureList = captureListEndpoint({
     byUrl: (url) => ingestUrl(ingest, url),
@@ -303,6 +340,14 @@ try {
     defaults: loadAlertConfig(process.env, Intl.DateTimeFormat().resolvedOptions().timeZone),
     read: async () => readAlertSettings(db, await candidateId()),
     save: async (change) => setAlertSettings(db, { candidateId: await candidateId(), change }),
+  });
+  // "What Northstar does for you" on Settings (NS-319, ADR-0035): Paul's feature settings stored
+  // over the settings file's values, which stay the starting settings. Non-secret values only.
+  const featureSettings = featureSettingsEndpoints({
+    envText: featureEnvText(process.env),
+    read: async () => readFeatureSettings(db, await candidateId()),
+    save: async (key, value) =>
+      setFeatureSetting(db, { candidateId: await candidateId(), key, value }),
   });
   // "Your contact details" on Settings (NS-298 slice 1): read and saved through the same
   // `setContact` as `profile contact set`, behind Paul's session.
@@ -554,6 +599,7 @@ try {
     extra: [
       capture,
       captureList,
+      addJob,
       ...system,
       ...run,
       ...handoffs,
@@ -561,6 +607,7 @@ try {
       ...accounts,
       ...consent,
       ...alertSettings,
+      ...featureSettings,
       ...contact,
       ...jobPreferences,
       ...watches,

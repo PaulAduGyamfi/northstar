@@ -7,14 +7,16 @@ paths:
 # Web app and UI kit (ADR-0009: B · Momentum)
 
 `apps/web` exists since NS-156 (a Next.js shell; Today, `/health` since NS-153, the Queue,
-`/approvals`, since NS-139, the Pipeline, `/pipeline`, since NS-168, and Settings → Accounts,
+`/approvals`, since NS-139, My applications ("the Pipeline" before NS-328), `/pipeline`, since NS-168, and Settings → Accounts,
 `/settings/accounts`, since NS-198, Settings → Search, `/settings/search`, since NS-199, and "Your
 contact details", `/settings/contact`, "What jobs you want", `/settings/jobs`, "Companies to
 watch", `/settings/companies`, and "Answers for application forms", `/settings/answers`, since
 NS-298, all listed on `/settings` in two groups, "Your details" and "How Northstar works"
 (`SETTINGS_GROUPS`, `src/settings-index.ts`, NS-303: a test fails on a Settings page it doesn't
 list). Since NS-303 Accounts reads "Job site accounts" and Search "Fresh-job alerts", in everyday
-words). A setup page saves
+words. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
+a big switch or picker per feature the server lists, each saying what it does, what it costs and
+what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off). A setup page saves
 only through its API session endpoint, which uses the CLI's own write path and checks, and says
 what to fix for each refused field, never a code. `packages/ui` doesn't exist yet: if you are
 about to create it outside its ticket, stop and ask Paul. Until it lands, the color tokens
@@ -24,7 +26,10 @@ are CSS variables in `apps/web/app/globals.css`.
   API's `GET /me`) or `readApi` (`src/system.ts`), and renders nothing else when the API is
   unreachable (ADR-0018).
   That one line is `CantReach` / `CANT_REACH` (`src/cant-reach.tsx`, NS-292 slice 3), never a
-  page's own words or a command. `app/loading.tsx`, `app/error.tsx` (never shows the error's text)
+  page's own words or a command. Since NS-328 slice 4c no part of a page is a dead end: a read that
+  failed shows `Unreadable` (`src/cant-reach.tsx`: "<what> can't be read right now. Nothing is
+  lost.", or a note saying what didn't happen, and a Try again button, `src/try-again.tsx`), and
+  `CantReach` has Try again too; `src/states.test.tsx` fails on a page's own can't-be-read line. `app/loading.tsx`, `app/error.tsx` (never shows the error's text)
   and `app/not-found.tsx` cover every route; `src/states.test.tsx` checks them.
 - A status is always shown in words as well as color (`.status-label`), never color alone.
 - Fonts are never downloaded at build time: the build runs offline in CI.
@@ -36,7 +41,9 @@ are CSS variables in `apps/web/app/globals.css`.
   color appears, and new spacing, type and motion use its `--space-*`, `--text-*` and motion
   tokens. No inline `style={…}`: add a class.
   `src/shell.test.tsx` checks all of this, the AA text colors and the `:focus-visible` ring.
-- Navigation (NS-292 slice 2, UX-013): the five tabs stay fixed; every other page goes in `MORE`
+- Navigation (NS-292 slice 2, UX-013; NS-328 for the set): the five tabs (Today, To approve, Jobs,
+  My applications, Inbox) stay fixed, and "Pipeline" is never a word on screen (the route stays
+  `/pipeline`); the page's one `.primary` is calm blue (`--action`, ADR-0038), never coral; every other page goes in `MORE`
   (`src/pill-nav.tsx`) and passes its own path as `current`, so `sectionOf` marks exactly one tab
   or "More" entry. A new page needs a nav entry or a section that owns its path:
   `src/nav.test.tsx` fails otherwise. On a phone the health dot is hidden; Status is in "More".
@@ -69,6 +76,12 @@ are CSS variables in `apps/web/app/globals.css`.
   menu item and nav tab, held by `src/shell.test.tsx` (which also fails on a later rule that shrinks
   one or sets it back to `block`); size text only with the tokens, never a px or em font size.
   A link that stands alone as an action is made a full tap tall in slice 4.
+  Since slice 2 a list of things that happened (the feed, a timeline) goes through `feedDays` and
+  `whenWords` (`src/feed-cards.ts`): cards by day, repeats folded, times in words; never a column
+  of clock times. Only the same kind by the same actor folds, and a kind folds lines that differ
+  only when it has a sum in `SUMMARIES` that is true of every such line (count jobs by name, not
+  events); never give approvals, reveals or failures a sum. Day headings and time words are worked
+  out in the browser only (`now` starts null), so they never differ from the server's render.
 - A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
   `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
   fails on a pointer written by hand or a section the guide has no heading for.
@@ -154,7 +167,11 @@ are CSS variables in `apps/web/app/globals.css`.
   isn't built has no row (NS-296). Today opens with whether Northstar is running and, until
   everything is set up, "Get started" (`todaySetup`, `src/setup.ts`, from `GET /setup`: yes-or-no
   facts only). Notifications are one button whose words follow this browser's state
-  (`pushControl`, `pushedHere` in `src/push.ts`).
+  (`pushControl`, `pushedHere` in `src/push.ts`). Since NS-328 slice 4d Today is laid out as a dashboard: `Greeting`,
+  the "Up next" card with the page's one `.primary` (`upNextLine`), number tiles (`todayTiles`: the
+  two `todayCounts`, then applications sent; no reply tile until replies are recorded, #224), setup,
+  "This week" (`ThisWeek`: interviews in the next 7 days, worked out in the browser only), then
+  Activity; "Your account" in `.today-side`. An unreadable handoff list gets its own card.
 - Pipeline metrics (NS-208, `/pipeline/metrics`, `src/metrics.ts`): every rate shows its count,
   and one with too few data points reads "3 of 5, too few yet for a percentage", never a
   percentage (DX-003, NS-312).
@@ -167,7 +184,7 @@ are CSS variables in `apps/web/app/globals.css`.
   plain words (`trackProblem`) and never shows a track's key; the API checks the list again with
   the command's own parser and names a refused card by its place only.
 - "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
-  in words (`letterLine`), never its subject, and after Retry, Skip or Hand off says what happens
+  in words (`letterLine`), never its subject, and after Try again, Stop trying or I'll do it myself (NS-328) says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.
 - The Inbox (NS-165, `/inbox`, `src/inbox.ts`) shows Gmail ids, counts, steps and flags only:
   subjects, senders and bodies are never stored, so never fetch or show them. A thread's link is
@@ -196,6 +213,10 @@ are CSS variables in `apps/web/app/globals.css`.
   `whyLines` (codes in words, an unknown one left out): the checks, must-haves backed of total and
   the unmatched must-haves the API sends. Never show which atom backs a requirement or Paul's
   dealbreaker words on the page; `jobs why <id>` keeps those.
+  Since NS-323 Jobs (and Today while its feed is empty) also has "Add a job you found"
+  (`app/jobs/add-job-form.tsx`, `src/add-job.ts`): it saves only through `POST /jobs/add`, words
+  each answer with `addedView`, and its button is the page's main one only when no other is.
+  Never fetch the pasted link from the browser or show the server's ingest reason.
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not

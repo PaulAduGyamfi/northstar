@@ -3,13 +3,13 @@ import { CandidateId, type Result } from "@northstar/domain";
 import type { QueueResult } from "@northstar/pipeline";
 import { ApplicationFailure } from "@temporalio/common";
 import type { StartError } from "../client.js";
-import type { WorkerConfig } from "../config.js";
+import type { JobPipelineSetting } from "../features.js";
 import type { PipelineInput } from "../workflows/pipeline-plan.js";
 import type { SubmissionInput } from "../workflows/submission.js";
 import { STARTER_ATTEMPTS } from "../workflows/types.js";
 
 // The job pipeline's starter pass (NS-280 slice 3), on the `pipeline` pool: while Paul has turned
-// WORKER_JOB_PIPELINE on, it queues ready jobs in the queue band (queueReadyJobs: at most the daily
+// the job pipeline on (in the app since NS-319, else WORKER_JOB_PIPELINE), it queues ready jobs in the queue band (queueReadyJobs: at most the daily
 // cap, never over APPLY-007's 25), starts a pipeline run for each queued application's round (once
 // a UTC day, so one Paul unblocked runs again), and starts the submission run of each open round
 // (an edited package's too; once per package hash). Off, it does nothing, so a starter left
@@ -17,7 +17,8 @@ import { STARTER_ATTEMPTS } from "../workflows/types.js";
 // run waits for the Gate's decision, and the Apply Gateway checks it, `auto_apply` and its pacing.
 
 export type StarterPorts = {
-  setting: WorkerConfig["jobPipeline"];
+  // The setting in effect for this pass (NS-319): Paul's stored value, else the environment's.
+  setting: (candidateId: CandidateId) => Promise<JobPipelineSetting>;
   queue: (candidateId: CandidateId, dailyCap: number) => Promise<QueueResult>;
   work: (candidateId: CandidateId) => Promise<PipelineWork>;
   startPipeline: (
@@ -62,11 +63,19 @@ export function createStarterActivities(ports: StarterPorts) {
   return {
     async startPipelines(args: { candidateId: string }): Promise<StartPass> {
       const candidateId = candidate(args.candidateId);
-      if (!ports.setting.on) return { on: false };
+      // Read on every pass, so turning it on or off in the app needs no restart. A failed read
+      // retries the attempt; it never counts as on.
+      let setting: JobPipelineSetting;
+      try {
+        setting = await ports.setting(candidateId);
+      } catch (error) {
+        throw ApplicationFailure.retryable(errorName(error), "StepError");
+      }
+      if (!setting.on) return { on: false };
       const failures: string[] = [];
       let queue: QueueResult;
       try {
-        queue = await ports.queue(candidateId, ports.setting.dailyCap);
+        queue = await ports.queue(candidateId, setting.dailyCap);
         // Starting what is already queued goes on even if queueing failed this pass.
       } catch (error) {
         failures.push(errorName(error));

@@ -6,6 +6,7 @@ import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetc
 import {
   addWords,
   changeWords,
+  foundLine,
   TIER_CHOICES,
   type Tier,
   type WatchRow,
@@ -139,6 +140,7 @@ function WatchItems({
       <ul className="status-list">
         {watches.map((w) => {
           const lines = watchLines(w);
+          const found = foundLine(w);
           const name = watchName(w);
           return (
             <li key={w.id}>
@@ -147,6 +149,7 @@ function WatchItems({
                 {lines.status}
               </span>
               <span className="muted">{lines.detail}</span>
+              {found ? <span className="muted">{found}</span> : null}
               <span>
                 {w.status === "quarantined" ? (
                   <>

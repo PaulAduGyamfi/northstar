@@ -29,6 +29,7 @@ describe("statusView", () => {
     );
     expect(view).toEqual({
       summary: "One thing needs a look. One thing is paused. Everything else keeps working.",
+      needs: 1,
       problems: [
         {
           key: "switch:auto_apply",
@@ -127,6 +128,7 @@ describe("statusView", () => {
     );
     expect(view).toEqual({
       summary: "Everything is working.",
+      needs: 0,
       problems: [],
       working: ["Notifications"],
     });

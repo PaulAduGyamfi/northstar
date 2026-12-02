@@ -16,6 +16,7 @@ import {
   readDeadLetterKeys,
   readDecisionPackage,
   readDedupeCandidates,
+  readFeatureSettings,
   readIndependentWork,
   readJobAtsSources,
   readPipelineState,
@@ -105,6 +106,7 @@ import { createStarterActivities, type StarterPorts, starterLetter } from "./act
 import { createSweepActivities } from "./activities/sweep.js";
 import { startJobPipeline, startSubmission, type TemporalPort, temporalPort } from "./client.js";
 import type { WorkerConfig } from "./config.js";
+import { jobPipelineSetting } from "./features.js";
 import { dbNotifyPorts } from "./notify-ports.js";
 
 // The activities each pool runs, bound to the real write paths (NS-225). Plain code with no
@@ -120,7 +122,8 @@ export type PoolActivities = {
     ReturnType<typeof createPipelineActivities> &
     ReturnType<typeof createStarterActivities> &
     ReturnType<typeof createBoardPollActivities>;
-  // Null while WORKER_APPLY_BROWSER is off: nothing can be submitted.
+  // Null while no Chromium is named (WORKER_CHROMIUM_PATH): nothing can be submitted. Bound
+  // whenever one is, and run only while sending is on (browser-pool.ts, NS-319 slice 2).
   applyBrowser: ReturnType<typeof createApplyActivities> | null;
 };
 
@@ -130,8 +133,8 @@ export type PoolActivities = {
 // slice 2), so no second connection.
 export function workerActivities(
   db: Db,
-  config: Pick<WorkerConfig, "applyBrowser" | "applyLimits" | "push" | "jobPipeline"> &
-    Partial<Pick<WorkerConfig, "answerDrafts" | "boardPoll">>,
+  config: Pick<WorkerConfig, "chromiumPath" | "applyLimits" | "push"> &
+    Partial<Pick<WorkerConfig, "answerDrafts" | "boardPoll" | "featureEnv">>,
   launch: typeof launchFormDriver = launchFormDriver,
   beat: (step: BeatStep) => void = (step) => Context.current().heartbeat(step),
   temporal: () => TemporalPort = () => temporalPort(Context.current().client),
@@ -147,13 +150,14 @@ export function workerActivities(
     ...createPipelineActivities(
       pipelinePorts(db, temporal, fetchDeps, config.answerDrafts ?? { on: false }),
     ),
-    // Its starter (slice 3): registered always, and does nothing while WORKER_JOB_PIPELINE is off.
-    ...createStarterActivities(starterPorts(db, config.jobPipeline, temporal)),
+    // Its starter (slice 3): registered always, and does nothing while the job pipeline is off
+    // (Paul's stored setting, else WORKER_JOB_PIPELINE; read on every pass since NS-319).
+    ...createStarterActivities(starterPorts(db, config.featureEnv ?? {}, temporal)),
     // The board poll (NS-294): registered always, and does nothing while WORKER_BOARD_POLL is off.
     ...createBoardPollActivities(boardPollPorts(db, config.boardPoll ?? { on: false })),
   };
-  const browser = config.applyBrowser;
-  if (!browser.on) return { pipeline, applyBrowser: null };
+  const chromium = config.chromiumPath;
+  if (chromium === null) return { pipeline, applyBrowser: null };
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -163,7 +167,7 @@ export function workerActivities(
       dbPorts(
         db,
         {
-          ...browserPorts(input.candidateId, browser.chromiumPath, {
+          ...browserPorts(input.candidateId, chromium, {
             readFile: (c, sha256) => readStoredFile(db, c, sha256),
             launch,
           }),
@@ -395,12 +399,14 @@ export function answerDraftPorts(
 // worker's own client.
 export function starterPorts(
   db: Db,
-  setting: WorkerConfig["jobPipeline"],
+  featureEnv: WorkerConfig["featureEnv"],
   temporal: () => TemporalPort,
   today: () => string = () => new Date().toISOString().slice(0, 10),
 ): StarterPorts {
   return {
-    setting,
+    // Paul's stored setting over the environment's (NS-319), read on every pass.
+    setting: async (candidateId) =>
+      jobPipelineSetting(await readFeatureSettings(db, candidateId), featureEnv),
     queue: (candidateId, dailyCap) => queueReadyJobs(db, candidateId, { dailyCap }),
     work: (candidateId) => readPipelineWork(db, candidateId),
     startPipeline: (input, at) => startJobPipeline(temporal(), input, at),
@@ -438,6 +444,8 @@ export function boardPollPorts(
             save: (input) => saveIngestedJob(db, { candidateId, ...input }),
             record: (w, now, result, next) =>
               savePollResult(db, { candidateId, watchId: w.id, now, result, next }),
+            // A found board saves only postings matching Paul (NS-330).
+            preferences: () => readPreferences(db, candidateId),
           },
         },
         new Date(),

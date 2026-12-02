@@ -1,6 +1,6 @@
 # ADR-0037 — A factual answer from Paul's settings may count as reuse, when a rule says so
 
-**Status:** Proposed · **Date:** 2026-12-02 · **Amends:** APPLY-004's "all answers from bank or
+**Status:** Accepted (Paul, 2026-12-02) · **Date:** 2026-12-02 · **Amends:** APPLY-004's "all answers from bank or
 high-confidence" condition (`answers_reused`, `packages/domain/src/approval.ts`)
 
 ## Context

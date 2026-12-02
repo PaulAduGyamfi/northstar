@@ -1,6 +1,6 @@
 # ADR-0036 — "Form seen before" means every required question was sent before
 
-**Status:** Proposed · **Date:** 2026-12-02 · **Amends:** how APPLY-003's "no autonomous submit on
+**Status:** Accepted (Paul, 2026-12-02) · **Date:** 2026-12-02 · **Amends:** how APPLY-003's "no autonomous submit on
 unseen form shapes" is checked (`formSeenBefore`, NS-227 slice 5)
 
 ## Context

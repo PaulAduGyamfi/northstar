@@ -44,8 +44,13 @@ history, tailor and form only while `queued`, the form read behind `source:green
 rerun at `awaiting_approval` starts the stored round instead of filing again
 (`readPipelineState`). Paul being needed is `package.needs_human`; any other stop is a
 `pipeline.job` dead letter. Since slice 3 its starter (`src/workflows/starter.ts`,
-`src/activities/starter.ts`) runs only while `WORKER_JOB_PIPELINE=on` (default off; its pass does
-nothing while off): it queues ready jobs at `WORKER_QUEUE_DAILY_CAP` (never over 25), starts one
+`src/activities/starter.ts`) acts only while the job pipeline is on (default off; its pass does
+nothing while off). Since NS-319 (ADR-0035) the starter runs whenever the worker does, and each
+pass reads the setting in effect (`jobPipelineSetting`, `src/features.ts`: Paul's stored
+`feature_setting` from Settings → "What Northstar does for you", else `WORKER_JOB_PIPELINE` /
+`WORKER_QUEUE_DAILY_CAP`, the starting settings in `config.featureEnv`); a failed read retries the
+pass and never counts as on. A setting read once at start can't follow the app: a new one is read
+per pass the same way. On, it queues ready jobs at the daily cap (never over 25), starts one
 pipeline run per queued (or `package_ready`) application and UTC day, and starts each open round's submission run (pending, or approved within the hour: never restart an older approval's round, whose run may have ended). Off stops
 new runs only: runs already started finish, and `auto_apply` is the immediate stop. Never default
 it on.
@@ -108,6 +113,11 @@ Rules:
 - A Temporal reset gives the run a new run id, so an ending already recorded files a second dead
   letter (`endingKey`): a visible duplicate, not handled.
 - The worker connects only to a Temporal on this machine (`TEMPORAL_ADDRESS` is loopback only; no
-  TLS), and the `apply-browser` pool starts only with `WORKER_APPLY_BROWSER=on` (default off).
-  Never default it on or start it some other way: off is how Paul keeps anything from being
-  submitted. A pool gets only its own activities (`workerActivities`).
+  TLS), and the `apply-browser` pool runs only while sending applications is on: Paul's stored
+  `apply_browser` from Settings → "What Northstar does for you", else `WORKER_APPLY_BROWSER=on`
+  (default off), read every 30 s by `browserPool` (`src/browser-pool.ts`, NS-319 slice 2), which
+  creates the pool's Worker while it is on and shuts it down while it is off. A failed read never
+  starts it, and three failed reads in a row stop a running one (fail closed). Never default it on or start the pool some other way: off is how Paul keeps
+  anything from being submitted. It also needs `WORKER_CHROMIUM_PATH`; without it the pool never
+  starts. The Gate's checks and the `auto_apply` switch stay the immediate stop. A pool gets only
+  its own activities (`workerActivities`).

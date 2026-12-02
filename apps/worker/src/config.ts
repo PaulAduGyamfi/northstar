@@ -1,5 +1,6 @@
 import { isAbsolute } from "node:path";
 import { type ApplyLimits, loadApplyLimits } from "@northstar/db";
+import { type FeatureKey, featureEnvText } from "@northstar/domain";
 import { loadVapidConfig, type VapidConfig } from "@northstar/gateways";
 import { type LlmBudget, type LlmConfig, loadLlmBudget, loadLlmConfig } from "@northstar/llm";
 import { type AlertConfig, loadAlertConfig } from "@northstar/sources";
@@ -14,7 +15,13 @@ export type WorkerConfig = {
   temporalAddress: string;
   temporalNamespace: string;
   // The apply-browser pool runs only when Paul turns it on: off, nothing can be submitted.
+  // Since NS-319 slice 2 this is only the settings file's starting value: the pool follows the
+  // setting in effect (Paul's stored `apply_browser`, else this), read every 30 s
+  // (browser-pool.ts). Kept so a bad value still stops the worker at start.
   applyBrowser: { on: false } | { on: true; chromiumPath: string };
+  // The installed Chromium the pool runs (WORKER_CHROMIUM_PATH), or null when none is named: then
+  // the pool can't start, whatever the setting says.
+  chromiumPath: string | null;
   pools: PoolLimits;
   applyLimits: ApplyLimits;
   // Web push (NS-193, ADR-0032): Paul's VAPID key pair, or null while push is off (unset).
@@ -22,6 +29,8 @@ export type WorkerConfig = {
   // The job pipeline's starter (NS-280 slice 3): off until Paul turns it on. On, it queues ready
   // jobs in the queue band (at most dailyCap a UTC day, never over APPLY-007's 25) and starts a
   // pipeline run per queued application. Nothing is submitted without the Gate's approval.
+  // Since NS-319 this is only the settings file's value, kept so a bad one still stops the worker
+  // at start (ADR-0035 item 2); the starter reads the setting in effect on each pass (features.ts).
   jobPipeline: { on: false } | { on: true; dailyCap: number };
   // Answer drafts in the job pipeline (NS-281 slice 3c-2): off until Paul turns it on. On, the
   // package step drafts an answer for a question the bank can't answer yet and files it with the
@@ -32,6 +41,10 @@ export type WorkerConfig = {
   // board when its tier says it is due, as `jobs run` does, then scores and runs the fresh-job
   // alert pass with these ALERT_* defaults (Paul's stored alert settings still win, field by field).
   boardPoll: { on: false } | { on: true; alerts: AlertConfig };
+  // The environment's text for each feature setting Paul can change in the app (NS-319,
+  // ADR-0035): the starting setting, which his stored value overrides on every pass. Non-secret
+  // values only (on, off, a number); unset keys are absent.
+  featureEnv: Partial<Record<FeatureKey, string>>;
 };
 
 const DEFAULT_ADDRESS = "127.0.0.1:7233";
@@ -71,13 +84,26 @@ function applyBrowser(env: Record<string, string | undefined>): WorkerConfig["ap
   if (value === "off") return { on: false };
   if (value !== "on") throw new Error("WORKER_APPLY_BROWSER: on or off");
   // playwright-core downloads no browser (ADR-0028): the installed one must be named.
-  const chromiumPath = raw(env, "WORKER_CHROMIUM_PATH");
-  if (chromiumPath === undefined || !isAbsolute(chromiumPath)) {
+  const path = chromiumPath(env);
+  if (path === null) {
     throw new Error(
-      "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, when the browser pool is on",
+      "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, which sending applications needs",
     );
   }
-  return { on: true, chromiumPath };
+  return { on: true, chromiumPath: path };
+}
+
+// Read whenever it is set, so Paul can turn sending on in the app (NS-319 slice 2) with the path
+// already named; a relative path is refused at start, never guessed.
+function chromiumPath(env: Record<string, string | undefined>): string | null {
+  const value = raw(env, "WORKER_CHROMIUM_PATH");
+  if (value === undefined) return null;
+  if (!isAbsolute(value)) {
+    throw new Error(
+      "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, which sending applications needs",
+    );
+  }
+  return value;
 }
 
 // The queueing cap when Paul doesn't set one: a few applications a day while he watches it.
@@ -134,11 +160,13 @@ export function loadWorkerConfig(
     temporalAddress: address(env),
     temporalNamespace: namespace(env),
     applyBrowser: applyBrowser(env),
+    chromiumPath: chromiumPath(env),
     pools: loadPoolLimits(env),
     applyLimits: loadApplyLimits(env),
     push: loadVapidConfig(env),
     jobPipeline: jobPipeline(env),
     answerDrafts: answerDrafts(env),
     boardPoll: boardPoll(env, machineZone),
+    featureEnv: featureEnvText(env),
   };
 }

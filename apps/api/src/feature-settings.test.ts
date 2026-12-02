@@ -1,0 +1,156 @@
+import { createServer, type Server } from "node:http";
+import type { StoredFeatures } from "@northstar/db";
+import {
+  encodeFeatureValue,
+  FEATURE_SPECS,
+  type FeatureKey,
+  type FeatureValue,
+} from "@northstar/domain";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ApiConfig } from "./config.js";
+import { type FeatureSettingsPorts, featureSettingsEndpoints } from "./feature-settings.js";
+import { createApi } from "./server.js";
+import { createSessions } from "./sessions.js";
+import { portOf, type Sent, send } from "./test/http.js";
+
+// Paul's feature settings (NS-319) over a real http server, with the database faked.
+const HASH = "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef"; // sha256("test-key")
+const WEB = "http://northstar.localhost:3100";
+
+let server: Server;
+let cookie: string;
+let saves: [FeatureKey, FeatureValue | null][];
+let ports: FeatureSettingsPorts;
+
+beforeEach(async () => {
+  saves = [];
+  const stored: StoredFeatures = {};
+  ports = {
+    envText: { queue_daily_cap: "3" },
+    read: async () => ({ ...stored }),
+    save: async (key, value) => {
+      saves.push([key, value]);
+      const text = value === null ? null : encodeFeatureValue(FEATURE_SPECS[key], value);
+      if (value !== null && text === null) {
+        return { ok: false, error: { kind: "InvalidFeatureSetting", key } };
+      }
+      const saved = stored[key] !== text;
+      stored[key] = text;
+      return { ok: true, value: { saved } };
+    },
+  };
+  const sessions = createSessions(() => 0);
+  cookie = `ns_session=${sessions.open().token}`;
+  server = createServer();
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const config: ApiConfig = { signinKeySha256: HASH, port: portOf(server), webOrigin: WEB };
+  server.on(
+    "request",
+    createApi({
+      config,
+      sessions,
+      // Through `ports` at call time, so a test can swap a port after the server starts.
+      extra: featureSettingsEndpoints({
+        get envText() {
+          return ports.envText;
+        },
+        read: () => ports.read(),
+        save: (k, v) => ports.save(k, v),
+      }),
+    }),
+  );
+});
+
+afterEach(async () => {
+  await new Promise<void>((done) => server.close(() => done()));
+});
+
+const get = (withCookie = true): Promise<Sent> =>
+  send(server, {
+    method: "GET",
+    path: "/settings/features",
+    headers: withCookie ? { cookie } : {},
+  });
+
+const post = (body: unknown, withCookie = true): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path: "/settings/features",
+    headers: { "content-type": "application/json", origin: WEB, ...(withCookie ? { cookie } : {}) },
+    body: JSON.stringify(body),
+  });
+
+const OFF_VIEW = [
+  { key: "job_pipeline", kind: "switch", on: false, setByYou: false },
+  { key: "queue_daily_cap", kind: "count", value: 3, min: 1, max: 25, setByYou: false },
+  // NS-319 slice 2: sending applications, changed in the app too.
+  { key: "apply_browser", kind: "switch", on: false, setByYou: false },
+];
+
+describe("who may call them", () => {
+  it("refuses a request without a session with 401, and stores nothing", async () => {
+    const read = await get(false);
+    const write = await post({ key: "job_pipeline", value: true }, false);
+    expect([read.status, write.status]).toEqual([401, 401]);
+    expect(saves).toEqual([]);
+  });
+});
+
+describe("reading the settings", () => {
+  it("gives each live setting's starting value when Paul set none", async () => {
+    const res = await get();
+    expect([res.status, JSON.parse(res.body)]).toEqual([200, { features: OFF_VIEW }]);
+  });
+
+  it("answers 503 when the settings can't be read", async () => {
+    ports.read = async () => {
+      throw new Error("database down");
+    };
+    const res = await get();
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+  });
+});
+
+describe("changing a setting", () => {
+  it("turns the job pipeline on and answers the settings in effect", async () => {
+    const res = await post({ key: "job_pipeline", value: true });
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      {
+        saved: true,
+        features: [
+          { key: "job_pipeline", kind: "switch", on: true, setByYou: true },
+          OFF_VIEW[1],
+          OFF_VIEW[2],
+        ],
+      },
+    ]);
+    expect(saves).toEqual([["job_pipeline", true]]);
+  });
+
+  it("puts a setting back to its starting value with null", async () => {
+    await post({ key: "queue_daily_cap", value: 9 });
+    const res = await post({ key: "queue_daily_cap", value: null });
+    expect(JSON.parse(res.body).features[1]).toEqual(OFF_VIEW[1]);
+  });
+
+  it("refuses a value out of bounds naming the setting only", async () => {
+    const res = await post({ key: "queue_daily_cap", value: 26 });
+    expect([res.status, JSON.parse(res.body)]).toEqual([400, { error: "invalid:queue_daily_cap" }]);
+  });
+
+  it("turns sending applications on from the app (NS-319 slice 2)", async () => {
+    const res = await post({ key: "apply_browser", value: true });
+    expect([res.status, JSON.parse(res.body).features[2], saves]).toEqual([
+      200,
+      { key: "apply_browser", kind: "switch", on: true, setByYou: true },
+      [["apply_browser", true]],
+    ]);
+  });
+
+  it("refuses a setting that isn't changed in the app yet, and stores nothing", async () => {
+    const res = await post({ key: "answer_drafts", value: true });
+    expect(res.status).toBe(400);
+    expect(saves).toEqual([]);
+  });
+});
