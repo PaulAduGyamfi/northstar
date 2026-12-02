@@ -67,3 +67,73 @@ export function problemLine(needLook: number | null): string | null {
   if (needLook === null || needLook === 0) return null;
   return needLook === 1 ? "One thing needs a look." : `${needLook} things need a look.`;
 }
+
+// The greeting at the top of Today (NS-328 slice 4d), by the hour in Paul's own time zone. Worked
+// out in the browser only, so the server's render never disagrees with it.
+export function greetingFor(hour: number): string {
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+// The "Up next" card's sentence above its one button: why that button is the next step.
+export function upNextLine(main: TodayMain, firstWaiting: string | null): string {
+  if (main.href === "#get-started")
+    return "Northstar needs a few details before it can apply for you.";
+  if (main.href === "#needs-your-hands")
+    return "A check only you can pass stopped an application. Finish it on the job site.";
+  if (main.href === "/approvals")
+    return firstWaiting
+      ? `${firstWaiting} is waiting for your OK. Nothing is sent until you approve.`
+      : "Something is waiting for your OK. Nothing is sent until you approve.";
+  return "Nothing needs you right now. Northstar keeps looking for new jobs.";
+}
+
+// Today's number tiles (NS-328 slice 4d): the Queue's count from todayCounts (so Today and the
+// Queue always agree), then two from the metrics report My applications shows, each with what it
+// counts in words (UX-014). One that can't be read says so, never 0.
+export type TodayTile = { label: string; value: string; about: string; href: string };
+
+type Funnel = { funnel: { stage: string; count: number }[] };
+
+const stageCount = (metrics: ApiResult<Funnel>, stage: string): string =>
+  metrics.kind === "ok"
+    ? String(metrics.body.funnel.find((s) => s.stage === stage)?.count ?? 0)
+    : UNREADABLE;
+
+export function todayTiles(
+  approvals: ApiResult<{ items: unknown[] }>,
+  handoffs: ApiResult<{ items: unknown[] }>,
+  metrics: ApiResult<Funnel>,
+): TodayTile[] {
+  const waiting = todayCounts(approvals, handoffs)[0];
+  return [
+    {
+      label: waiting?.label ?? "Waiting for your OK",
+      value: waiting?.value ?? UNREADABLE,
+      about: "Northstar made these. They wait for your yes.",
+      href: "/approvals",
+    },
+    {
+      label: "Applications sent",
+      value: stageCount(metrics, "applied"),
+      about: "Every application that went out.",
+      href: "/pipeline",
+    },
+    {
+      label: "Companies wrote back",
+      value: stageCount(metrics, "responded"),
+      about: "Replies to applications you sent.",
+      href: "/pipeline/metrics",
+    },
+  ];
+}
+
+// A day in the coming week as people say it: Today, Tomorrow, else the weekday ("Thursday").
+export function scheduleDay(iso: string, now: Date, zone?: string): string {
+  const key = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: zone });
+  const when = new Date(iso);
+  if (key(when) === key(now)) return "Today";
+  if (key(when) === key(new Date(now.getTime() + 24 * 60 * 60 * 1000))) return "Tomorrow";
+  return when.toLocaleDateString("en-US", { timeZone: zone, weekday: "long" });
+}

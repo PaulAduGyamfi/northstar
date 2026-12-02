@@ -797,3 +797,145 @@ details:not(.fold):not(.more-menu) > summary::before {
 details[open]:not(.fold):not(.more-menu) > summary::before {
   content: "▾";
 }
+
+/* Today as a dashboard (NS-328 slice 4d): a greeting, the "Up next" card, number tiles, then the
+   rest; setup and the account sit beside them from 960px up and below them on a phone. */
+.today-head {
+  margin: var(--space-2) 0 var(--space-6);
+}
+
+.greeting {
+  font-size: var(--text-display);
+  margin: 0;
+}
+
+.today-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.today-main,
+.today-side {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  min-width: 0;
+}
+
+/* The grid spaces the cards, so the stacked-card margin isn't added on top. */
+.today-grid .card + .card {
+  margin-top: 0;
+}
+
+@media (min-width: 960px) {
+  .today-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+/* The one next step, on a soft wash of sky so it is the first card the eye lands on. */
+.up-next {
+  border-radius: var(--radius-hero);
+  background: linear-gradient(
+    135deg,
+    var(--surface) 30%,
+    color-mix(in srgb, var(--sky) 22%, var(--surface))
+  );
+  box-shadow: var(--shadow-hero);
+}
+
+.eyebrow {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--muted);
+  margin: 0;
+}
+
+.up-next-line {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  line-height: 1.25;
+  margin: var(--space-2) 0 var(--space-4);
+}
+
+.tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+
+.tile {
+  border-radius: var(--radius-tile);
+}
+
+.tile-link {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--tap);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tile-value {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+/* A count that can't be read is a sentence, not a big number. */
+.tile-value.muted {
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  font-weight: 400;
+}
+
+.tile-label {
+  font-weight: 700;
+}
+
+.tile-about {
+  margin: var(--space-2) 0 0;
+}
+
+/* This week's interviews as schedule rows: the day and time, then what it is. */
+.schedule {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+}
+
+.schedule li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+  border-left: 4px solid var(--iris);
+}
+
+.schedule li + li {
+  margin-top: var(--space-2);
+}
+
+.schedule li[data-waiting="yes"] {
+  border-left-color: var(--closed);
+}
+
+.schedule-when {
+  display: flex;
+  flex-direction: column;
+  min-width: 7rem;
+}
+
+.schedule-what {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  flex: 1 1 12rem;
+}
