@@ -17,7 +17,7 @@ and everyday English throughout.
 - **Focus:** each screen does one thing, with one big verb button.
 - **No dead ends:** every error and every empty screen says the next step.
 
-## Slices (one PR each, in this order)
+## Slices (one PR each; numbered as on #574, built in the order 1, 3, 2, 4, 5)
 
 1. **Enforce it in tests (this PR).**
    - `apps/web/src/readability.ts`: plain code, no dependency. A sentence of 4 or more words
@@ -30,10 +30,13 @@ and everyday English throughout.
    - The test also fails on any monospace font used on a screen, and on a raw ISO date or time
      in visible text.
    - Every sentence that fails today is rewritten here, so no list of known failures is needed.
-2. **Type and size tokens:** an 18px body, larger headings, 48px tap targets, held by a test on
-   `globals.css`.
-3. **Feed and timelines:** grouped, friendly cards by day, with details behind a tap, never log
+2. **Feed and timelines:** grouped, friendly cards by day, with details behind a tap, never log
    lines.
+3. **Type and size tokens:** an 18px body, larger headings, 48px tap targets, held by a test on
+   `globals.css`. Buttons, fields, folded sections, show-more summaries, menu items and nav tabs
+   are covered; a link standing alone as an action is part of slice 4's screen-by-screen pass.
+   200% zoom is checked on screenshots only: at 200% a 1280px window is 640 CSS pixels, the phone
+   layout.
 4. **Screen-by-screen pass:** every word on every screen read as an 80-year-old would hear it.
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.

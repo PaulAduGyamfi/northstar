@@ -189,7 +189,8 @@ h2 {
   display: none;
 }
 .more-menu summary::after {
-  content: " ▾";
+  content: "▾";
+  margin-left: var(--space-1);
 }
 .more-menu ul {
   position: absolute;
@@ -206,7 +207,8 @@ h2 {
   box-shadow: var(--shadow-hero);
 }
 .pill-nav .more-menu ul a {
-  display: block;
+  display: flex;
+  align-items: center;
   color: var(--ink);
   border-radius: var(--radius-tile);
 }
@@ -229,15 +231,15 @@ h2 {
     justify-content: space-around;
     border-radius: 0;
   }
-  /* Six items have to fit a 390px phone: each tab takes an equal share of the bar, with the
-     smallest type (still 14px) and tight padding, and stays a full tap tall (NS-328). */
+  /* Six items have to fit a 390px phone: each tab starts from its own words' width and shares
+     what is left, never narrower than its longest word, with the smallest type (still 14px) and
+     tight padding, and stays a full tap tall (NS-328). */
   .pill-nav > a,
   .pill-nav > .more-menu {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 1 auto;
   }
-  .pill-nav a,
-  .pill-nav summary {
+  .pill-nav > a,
+  .pill-nav > .more-menu > summary {
     padding: var(--space-2) var(--space-1);
     font-size: var(--text-xs);
     text-align: center;
@@ -298,6 +300,31 @@ label:has(> input[type="radio"]) {
   align-items: center;
   gap: var(--space-2);
   min-height: var(--tap);
+}
+
+/* Every other "Show …" summary is a full tap tall too, with its own open or closed arrow in place
+   of the browser's marker (which a flex summary doesn't draw). */
+details:not(.fold):not(.more-menu) > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  cursor: pointer;
+  list-style: none;
+}
+details:not(.fold):not(.more-menu) > summary::-webkit-details-marker {
+  display: none;
+}
+details:not(.fold):not(.more-menu) > summary::before {
+  content: "▸";
+}
+details[open]:not(.fold):not(.more-menu) > summary::before {
+  content: "▾";
+}
+
+/* A control given a display above must still vanish when it is marked hidden. */
+[hidden] {
+  display: none !important;
 }
 
 /* A button with no class looks like .secondary, never the browser's default grey box. */
@@ -395,11 +422,12 @@ td {
   }
 }
 
-/* The narrowest phones (320px): six items still fit the bottom bar. */
+/* The narrowest phones (320px): six items still fit the bottom bar, with almost no side padding so
+   a word such as "Pipeline" stays inside its own tab. */
 @media (max-width: 360px) {
   .pill-nav > a,
   .pill-nav summary {
-    padding: var(--space-2) var(--space-1);
+    padding: var(--space-2) 2px;
     font-size: var(--text-xs);
   }
 }
@@ -437,7 +465,7 @@ a.primary {
   margin: var(--space-3) 0;
 }
 .fold > summary {
-  display: inline-block;
+  display: inline-flex;
   list-style: none;
   cursor: pointer;
   padding: var(--space-2) var(--space-4);
@@ -695,7 +723,7 @@ samp {
 /* The rest of the Queue as compact rows: the kind and its wait, then "Look at this one". */
 .queue-rest-title {
   margin-top: var(--space-6);
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
 }
 .queue-rest {
   list-style: none;

@@ -87,42 +87,98 @@ describe("the design tokens", () => {
   });
 
   // NS-328 slice 3 (issue 574): big enough for an 80-year-old to read and press.
-  it("set body text at 18px or more, nothing under 14px, and a 48px tap size", () => {
-    const px = (name: string) => Number.parseFloat(LIGHT.get(name) ?? "0");
+  const RULES = CSS.slice(CSS.indexOf("}", darkStart) + 1).replace(/\/\*[\s\S]*?\*\//g, "");
+  // Every rule as its selectors and its declarations, in file order.
+  const blocks = [...RULES.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map((m) => ({
+    selectors: (m[1] ?? "").split(",").map((x) => x.trim()),
+    body: m[2] ?? "",
+  }));
+
+  it("set body text at 18px with roomy lines, nothing under 14px, headings bigger, and a 48px tap size", () => {
+    const sizes = [...LIGHT]
+      .filter(([k]) => k.startsWith("--text-"))
+      .map(([, v]) => Number.parseFloat(v));
+    // All of a selector's declarations, from every rule that names it.
+    const ruleFor = (sel: string) =>
+      blocks
+        .filter((b) => b.selectors.includes(sel))
+        .map((b) => b.body)
+        .join(";");
     expect({
-      body: px("--text-md"),
-      smallest: px("--text-xs"),
-      headingAboveBody: px("--text-lg") > px("--text-md"),
-      tap: px("--tap"),
-      bodyUsesIt: /body\s*\{[^}]*font-size:\s*var\(--text-md\)/.test(CSS),
-      noPixelFontSizes: /font-size:\s*\d/.test(CSS.slice(CSS.indexOf("}", darkStart) + 1)),
+      body: Number.parseFloat(LIGHT.get("--text-md") ?? "0"),
+      smallest: Math.min(...sizes),
+      tap: Number.parseFloat(LIGHT.get("--tap") ?? "0"),
+      bodyRule: /font-size:\s*var\(--text-md\)/.test(ruleFor("body")),
+      lineHeight:
+        Number.parseFloat(ruleFor("body").match(/line-height:\s*([\d.]+)/)?.[1] ?? "0") >= 1.5,
+      h1: /font-size:\s*var\(--text-display\)/.test(ruleFor("h1")),
+      h2: /font-size:\s*var\(--text-lg\)/.test(ruleFor("h2")),
+      headingsAboveBody:
+        Number.parseFloat(LIGHT.get("--text-lg") ?? "0") >
+        Number.parseFloat(LIGHT.get("--text-md") ?? "0"),
+      // Sizes come only from the tokens: no px or em font size, shorthand included.
+      fixedFontSizes: /font(-size)?:\s*[\d.]+(px|em|rem)/.test(RULES),
     }).toEqual({
       body: 18,
       smallest: 14,
-      headingAboveBody: true,
       tap: 48,
-      bodyUsesIt: true,
-      noPixelFontSizes: false,
+      bodyRule: true,
+      lineHeight: true,
+      h1: true,
+      h2: true,
+      headingsAboveBody: true,
+      fixedFontSizes: false,
     });
   });
 
+  const TAPPED = [
+    "button",
+    "a.primary",
+    'input:not([type="checkbox"]):not([type="radio"])',
+    "select",
+    ".field",
+    ".fold > summary",
+    ".pill-nav a",
+    ".pill-nav summary",
+    ".more-menu ul a",
+  ];
+
   it("make every button, field, menu item and folded section at least the tap size", () => {
-    const css = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
-    const rule = css.match(/([^{}]+)\{\s*min-height:\s*var\(--tap\);\s*\}/)?.[1] ?? "";
-    const selectors = rule.split(",").map((s) => s.trim());
-    expect(selectors).toEqual(
-      expect.arrayContaining([
-        "button",
-        "a.primary",
-        'input:not([type="checkbox"]):not([type="radio"])',
-        "select",
-        ".field",
-        ".fold > summary",
-        ".pill-nav a",
-        ".pill-nav summary",
-        ".more-menu ul a",
-      ]),
+    const rule = blocks.find((b) => /^\s*min-height:\s*var\(--tap\);\s*$/.test(b.body));
+    expect(rule?.selectors).toEqual(expect.arrayContaining(TAPPED));
+  });
+
+  it("let no later rule shrink a tapped control or turn its words back to the top", () => {
+    // Controls whose words are centered by inline-flex; a field is a full-width block on purpose.
+    const centered = TAPPED.filter((sel) => !/input|select|\.field/.test(sel));
+    const undoes = blocks.filter(
+      (b) =>
+        (b.selectors.some((sel) => TAPPED.includes(sel)) &&
+          [...b.body.matchAll(/min-height:\s*([^;]+);/g)].some(
+            (m) => m[1]?.trim() !== "var(--tap)",
+          )) ||
+        (b.selectors.some((sel) => centered.includes(sel)) &&
+          /display:\s*(block|inline-block|inline)\s*;/.test(b.body)),
     );
+    expect(undoes.map((b) => b.selectors.join(", "))).toEqual([]);
+  });
+
+  it("draw checkboxes and radios at 24px with their whole label as the tap target", () => {
+    const box = blocks.find((b) => b.selectors.includes('input[type="checkbox"]'))?.body ?? "";
+    const label =
+      blocks.find((b) => b.selectors.includes('label:has(> input[type="checkbox"])'))?.body ?? "";
+    expect([
+      /width:\s*24px/.test(box),
+      /height:\s*24px/.test(box),
+      /min-height:\s*var\(--tap\)/.test(label),
+    ]).toEqual([true, true, true]);
+  });
+
+  it("make every other show-more summary a full tap tall", () => {
+    const rule =
+      blocks.find((b) => b.selectors.includes("details:not(.fold):not(.more-menu) > summary"))
+        ?.body ?? "";
+    expect(/min-height:\s*var\(--tap\)/.test(rule)).toBe(true);
   });
 
   it("keep hard-coded colors inside the token blocks", () => {

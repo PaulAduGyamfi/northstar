@@ -27,8 +27,8 @@ Application states use one color + icon + label everywhere (UX-020): found (ink)
 ## Typography
 | Role | Font | Weight / size |
 |---|---|---|
-| Display numbers, card titles, headings | Bricolage Grotesque | 800 · 28–46px, tracking −0.02em |
-| Section heads | Bricolage Grotesque | 600 · 15–18px |
+| Display numbers, card titles, headings | Bricolage Grotesque | 800 · 30–36px (`--text-xl`, `--text-display`), tracking −0.02em |
+| Section heads | Bricolage Grotesque | 600 · 22px (`--text-lg`) |
 | UI / body | DM Sans | 400/500/700 · 18px body, 14–16px small text, never under 14px (NS-328) |
 | Stats, times, keys | DM Sans | 400/700. No monospace on any screen (NS-328): nothing may read as a code or a log |
 
