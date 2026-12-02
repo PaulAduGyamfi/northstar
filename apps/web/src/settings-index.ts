@@ -36,7 +36,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       {
         href: "/settings/features",
         title: "What Northstar does for you",
-        line: "Turn on finding jobs and getting applications ready. No file to edit.",
+        line: "Turn on getting applications ready for good jobs. No file to edit.",
       },
       {
         href: "/settings/companies",

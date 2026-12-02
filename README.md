@@ -78,7 +78,7 @@ submissions, and shows each pool
 on the Status page (More → Status; a stopped pool reads "Not running"). With the job pipeline on (off by
 default; NS-280; turned on in Settings → "What Northstar does for you" since NS-319, else
 `WORKER_JOB_PIPELINE=on`) it also runs the job pipeline every 10 minutes: ready jobs whose newest Fit
-Score is in the queue band become queued applications (at most `WORKER_QUEUE_DAILY_CAP` a day,
+Score is in the queue band become queued applications (at most the page's daily limit, else `WORKER_QUEUE_DAILY_CAP`, a day,
 default 5, never over 25), and each one's resume is tailored, its Greenhouse form read, its
 package filed to your Queue (the **To approve** tab) and its submission run started, waiting for your approval (or one by
 an approval policy you set). You can also pick a job yourself: "Prepare an application" on the

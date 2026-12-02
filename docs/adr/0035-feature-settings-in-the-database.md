@@ -59,6 +59,9 @@ whether Paul wants a feature at all; a kill switch pauses one that runs.
   while it is off. Following the stored value means starting and stopping that pool while the
   worker runs. That is its own slice, reviewed by the `security-reviewer`; until then it stays
   environment-only.
+- The page shows the starting setting as the server reads its environment; the worker reads its
+  own. Both load the same apps' settings file, so they agree unless someone runs them with
+  different files.
 - One more table, and one small indexed read per pass.
 
 ## Alternatives considered

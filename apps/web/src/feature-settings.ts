@@ -90,14 +90,18 @@ export function featureSaveWords(
   if (status === 200) {
     if (!saved) return "Nothing changed.";
     if (after?.key === "job_pipeline" && after.on === true) {
-      return "Saved. Northstar will start within 10 minutes. New applications will wait for you under To approve.";
+      return "Saved. While Northstar is running, it will start within 10 minutes. New applications will wait for you under To approve.";
     }
     if (after?.key === "job_pipeline" && after.on === false) {
       return "Saved. Northstar will not get new applications ready. Ones already started will still finish.";
     }
     return "Saved.";
   }
-  if (status === 400) return "That did not save. Pick another number, then try again.";
+  if (status === 400) {
+    return after?.key === "queue_daily_cap"
+      ? "That did not save. Pick another number, then try again."
+      : "That did not save. Reload this page, then try again.";
+  }
   if (status === 401)
     return "That did not save because you are signed out. Sign in, then try again.";
   return "That did not save. Wait a moment, then try again.";

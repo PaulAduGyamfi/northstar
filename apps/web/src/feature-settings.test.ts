@@ -76,7 +76,7 @@ describe("featureBody and countChoices", () => {
 describe("featureSaveWords", () => {
   it("says when turning on takes effect and where new applications wait", () => {
     expect(featureSaveWords(200, true, { key: "job_pipeline", on: true })).toBe(
-      "Saved. Northstar will start within 10 minutes. New applications will wait for you under To approve.",
+      "Saved. While Northstar is running, it will start within 10 minutes. New applications will wait for you under To approve.",
     );
   });
 
@@ -90,13 +90,15 @@ describe("featureSaveWords", () => {
     expect([
       featureSaveWords(200, false),
       featureSaveWords(200, true, { key: "queue_daily_cap" }),
-      featureSaveWords(400, null),
+      featureSaveWords(400, null, { key: "queue_daily_cap" }),
+      featureSaveWords(400, null, { key: "job_pipeline", on: true }),
       featureSaveWords(401, null),
       featureSaveWords(503, null),
     ]).toEqual([
       "Nothing changed.",
       "Saved.",
       "That did not save. Pick another number, then try again.",
+      "That did not save. Reload this page, then try again.",
       "That did not save because you are signed out. Sign in, then try again.",
       "That did not save. Wait a moment, then try again.",
     ]);

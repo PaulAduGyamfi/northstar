@@ -26,8 +26,8 @@ Slice 1 (this PR):
   session only. A refusal is `400 invalid:<key>`, never a value.
 - The web app: Settings → "How Northstar works" → "What Northstar does for you"
   (`/settings/features`), a big switch per live setting with what it does, what it costs and what
-  it never does, and a number picker for the daily limit; "Use the starting setting" when Paul set
-  one.
+  it never does, and a number picker for the daily limit; "Go back to the starting setting" when
+  Paul set one.
 - The worker: the job pipeline's starter is always running; each pass reads the effective
   `job_pipeline` and `queue_daily_cap` (the environment values as defaults), so turning it on in
   the app needs no restart. Off, the pass does nothing, as before.

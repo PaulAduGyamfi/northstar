@@ -23,6 +23,8 @@ export type WorkerConfig = {
   // The job pipeline's starter (NS-280 slice 3): off until Paul turns it on. On, it queues ready
   // jobs in the queue band (at most dailyCap a UTC day, never over APPLY-007's 25) and starts a
   // pipeline run per queued application. Nothing is submitted without the Gate's approval.
+  // Since NS-319 this is only the settings file's value, kept so a bad one still stops the worker
+  // at start (ADR-0035 item 2); the starter reads the setting in effect on each pass (features.ts).
   jobPipeline: { on: false } | { on: true; dailyCap: number };
   // Answer drafts in the job pipeline (NS-281 slice 3c-2): off until Paul turns it on. On, the
   // package step drafts an answer for a question the bank can't answer yet and files it with the
