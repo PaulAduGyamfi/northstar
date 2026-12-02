@@ -74,6 +74,19 @@ A `method="get"` form is never submitted natively, since that would put Paul's a
 From the click on, the route handler aborts any main-frame navigation that carries a query string.
 Greenhouse's own script sends the form instead.
 
+Known risk: if Greenhouse's own confirmation URL carries a query string, that redirect is aborted
+too. The run then finds no confirmation and becomes a handoff, which fails small. It needs one
+check against a real confirmation URL.
+
+A submit button with its own `formmethod`, `formaction`, `formtarget` or `formenctype` would change
+how the form is sent, so the form is refused (`submit_overrides`).
+
+The option the driver clicks must be a plain `div`, `li` or `span` with no `form` attribute, and
+not inside a button, link, label, `summary` or form control. A click there could submit or leave
+the page before the driver's own checks. Such an option is a `DriverError`, and nothing is clicked.
+
+The list's id must belong to exactly one element in the whole page.
+
 The recorded form may still be refused by an NS-255 submit rule. That is a handoff, not a reason to
 loosen the rule. Every other unnamed answerable field is
 still refused (`unnamed_fields`). Every refusal from NS-255 stays: a hidden submit, a CAPTCHA
@@ -115,8 +128,9 @@ Each of these is a `DriverError` (a `driver_error` handoff) or a refusal at `ope
 - a field found both by a name and by an id.
 
 ## Observability
-No new event. On the `apply.submit` span, `northstar.apply.form_problem` keeps its codes. It gets
-no new code (a new reason code needs a migration).
+No new event. On the `apply.submit` span, `northstar.apply.form_problem` gains two span-only codes:
+`ambiguous_ids` and `submit_overrides`. The handoff's reason code stays `form_changed`, so no
+migration is needed.
 
 ## Out of scope
 - The general filler and multi-page forms (until ADR-0034 is accepted).

@@ -234,11 +234,12 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
     for (let attempt = 0; attempt < COMBO_TRIES; attempt++) {
       guard();
       exact = await page.evaluate(pickComboOption, arg);
-      if (exact >= 1) break;
+      if (exact >= 1 || exact === -2) break;
       guard();
       await page.waitForTimeout(COMBO_WAIT_MS);
     }
     if (exact === -1) throw new DriverError(`${field.name} showed no options`);
+    if (exact === -2) throw new DriverError(`${field.name}'s option isn't a plain list item`);
     if (exact !== 1) {
       throw new DriverError(`${field.name} has ${exact} options matching its value, not one`);
     }

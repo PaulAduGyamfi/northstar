@@ -101,7 +101,9 @@ and never hand its `gmail.modify` token to code that reads mail.
     `aria-controls` names, checked afterwards and again before the click;
   - react-select's stand-in is skipped only when it is marked (`tabindex="-1"` or `aria-hidden`)
     and follows a required combobox;
-  - a `method="get"` form's native submit is aborted.
+  - a `method="get"` form's native submit is aborted;
+  - a submit button that overrides how the form is sent (`formmethod` and friends) refuses it;
+  - the clicked option is a plain element with no button, link, label or control above it.
 
   Never loosen these to match an option by containment or to guess an unmarked input.
   The form is read again right before the click (NS-256); any check added to `open` must hold

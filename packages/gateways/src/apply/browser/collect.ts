@@ -83,6 +83,9 @@ export type FormFacts = {
   submits: { hidden: boolean; captcha: boolean }[];
   // A `method="get"` form: a native submit would put the answers in the URL (NS-316).
   getMethod: boolean;
+  // Submit controls that override the form's method or target (`formmethod`, `formaction`,
+  // `formtarget`, `formenctype`): the form's own method no longer says how it is sent.
+  submitOverrides: number;
 };
 
 export type CollectedPage = {
@@ -127,6 +130,7 @@ export function collectPage(_arg: null, doc?: DomDocument): CollectedPage {
       comboboxes: 0,
       ambiguousIds: 0,
       submits: [],
+      submitOverrides: 0,
       // No method attribute means GET too, in HTML.
       getMethod: clean(form.getAttribute?.("method") ?? "get").toLowerCase() !== "post",
     };
@@ -217,6 +221,8 @@ export function collectPage(_arg: null, doc?: DomDocument): CollectedPage {
         const type = clean(el.getAttribute("type")).toLowerCase();
         if (tagName === "button" ? type === "submit" || type === "" : type === "submit") {
           fact.submits.push({ hidden: isHidden(el), captcha: isCaptcha(el) });
+          const overrides = ["formmethod", "formaction", "formtarget", "formenctype"];
+          if (overrides.some((a) => el.hasAttribute(a))) fact.submitOverrides++;
         }
       }
     }
@@ -289,7 +295,9 @@ export function chooseOptions(
 // Runs in the page (NS-316): in form `formIndex`, finds the one combobox with this key and the
 // option list its `aria-controls` names, and counts the options whose text is exactly `label`.
 // Exactly one is clicked (so react-select's own handler picks it); none or several click nothing.
-// Returns -1 while the list isn't showing options yet, else the number of exact matches.
+// Returns -1 while the list isn't showing options yet, -2 when the one match isn't a plain
+// element (it is, or sits inside, a button, link, label or other control), else the number of
+// exact matches.
 export function pickComboOption(
   arg: { formIndex: number; key: string; by: "name" | "id"; label: string },
   doc?: DomDocument,
@@ -305,7 +313,14 @@ export function pickComboOption(
   }
   const input = found.length === 1 ? found[0] : undefined;
   if (input?.getAttribute("role") !== "combobox") return -1;
-  const listId = input?.getAttribute("aria-controls") ?? input?.getAttribute("aria-owns");
+  const listId = input?.getAttribute("aria-controls");
+  // The list's id must be one element's alone in the whole page, so a decoy list can't stand in.
+  const everything = d.getElementsByTagName("*");
+  let withId = 0;
+  for (let i = 0; i < everything.length; i++) {
+    if (listId && everything[i]?.getAttribute("id") === listId) withId++;
+  }
+  if (withId !== 1) return -1;
   const list = listId && d.getElementById ? d.getElementById(listId) : null;
   if (!list?.getElementsByTagName || list.getAttribute("role") !== "listbox") return -1;
   const all = list.getElementsByTagName("*");
@@ -316,7 +331,25 @@ export function pickComboOption(
   }
   if (options.length === 0) return -1;
   const exact = options.filter((o) => clean(o.textContent) === arg.label);
-  if (exact.length === 1) exact[0]?.click?.();
+  // The click must only pick an option: a page may make the "option" a submit button, a link, or
+  // put it inside one (or a label), and a click there would submit or navigate before every check
+  // the driver makes before its one submit. Only a plain element outside any control is clicked.
+  const plain = ["div", "li", "span"];
+  const active = ["button", "a", "label", "summary", "input", "select", "textarea", "option"];
+  const inert = (o: DomElement): boolean => {
+    if (!plain.includes(o.tagName.toLowerCase()) || o.hasAttribute("form")) return false;
+    let up = o.parentElement ?? null;
+    while (up) {
+      if (active.includes(up.tagName.toLowerCase())) return false;
+      up = up.parentElement ?? null;
+    }
+    return true;
+  };
+  if (exact.length === 1) {
+    const only = exact[0];
+    if (!only || !inert(only)) return -2;
+    only.click?.();
+  }
   return exact.length;
 }
 
@@ -407,6 +440,7 @@ export function checkCollected(value: unknown): CollectedPage {
       comboboxes: count(f.comboboxes),
       ambiguousIds: count(f.ambiguousIds),
       getMethod: bool(f.getMethod),
+      submitOverrides: count(f.submitOverrides),
       submits: list(f.submits, COLLECT_LIMITS.controls).map((s) => {
         // A total across every form, as for controls.
         submitTotal++;
@@ -496,6 +530,7 @@ export const FORM_PROBLEMS = [
   "unnamed_fields",
   "combobox",
   "ambiguous_ids",
+  "submit_overrides",
   "no_submit",
   "several_submits",
   "hidden_submit",
@@ -507,6 +542,7 @@ export function formProblem(f: FormFacts): FormProblem | null {
   if (f.unnamedFields > 0) return "unnamed_fields";
   if (f.comboboxes > 0) return "combobox";
   if (f.ambiguousIds > 0) return "ambiguous_ids";
+  if (f.submitOverrides > 0) return "submit_overrides";
   if (f.submits.some((s) => s.captcha)) return "captcha_submit";
   if (f.submits.some((s) => s.hidden)) return "hidden_submit";
   if (f.submits.length === 0) return "no_submit";

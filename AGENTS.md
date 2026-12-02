@@ -1301,7 +1301,11 @@ Exists now:
       type, is marked `tabindex="-1"` or `aria-hidden="true"`, and comes straight after a required
       combobox (one per combobox). The committed recording kept neither mark, so the recorded form
       as kept is still refused.
-    - A combobox that isn't an input still refuses (`combobox`).
+    - A combobox that isn't an input still refuses (`combobox`). The clicked option must be a plain
+      `div`, `li` or `span` with no `form` attribute and no button, link, label or control above it,
+      in a list whose id is one element's alone in the page.
+    - A submit button with `formmethod`, `formaction`, `formtarget` or `formenctype` refuses the
+      form (`submit_overrides`).
     - From the click on, a `method="get"` form's native submit (a main-frame navigation with a query
       string) is aborted, so only the page's own script sends it.
 

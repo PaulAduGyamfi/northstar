@@ -140,6 +140,41 @@ describe("picking a combobox's option in the page", () => {
     expect(pickComboOption(arg("Yes"), pageWith(["Yes"], "menu").page)).toBe(-1);
   });
 
+  // The security review: a click on an "option" that is, or sits in, a control could submit the
+  // form or leave the page before the driver's own checks. Such an option is never clicked.
+  it.each([
+    ["a submit button", () => el("button", { type: "submit", role: "option" })],
+    ["an input tied to a form", () => el("input", { type: "submit", role: "option", form: "f" })],
+    ["a div with a form attribute", () => el("div", { role: "option", form: "f" })],
+  ])("never clicks an option that is %s", (_, make) => {
+    const { page, list } = pageWith([]);
+    const hostile = make();
+    hostile.textContent = "No";
+    list.getElementsByTagName = () => [hostile];
+    expect([pickComboOption(arg("No"), page), hostile.clicks]).toEqual([-2, 0]);
+  });
+
+  it.each([
+    ["a submit button", "button"],
+    ["a link", "a"],
+    ["a label", "label"],
+  ])("never clicks an option inside %s", (_, tag) => {
+    const { page, options } = pageWith(["No"]);
+    const option = options[0];
+    if (!option) throw new Error("an option");
+    option.parentElement = el("div", {});
+    option.parentElement.parentElement = el(tag, { type: "submit" });
+    expect([pickComboOption(arg("No"), page), option.clicks]).toEqual([-2, 0]);
+  });
+
+  it("refuses a list whose id another element in the page also has", () => {
+    const { page, list, options } = pageWith(["No"]);
+    const decoy = el("div", { id: list.attrs.id ?? "", role: "listbox" });
+    const all = Array.from(page.getElementsByTagName("*"));
+    page.getElementsByTagName = () => [...all, decoy];
+    expect([pickComboOption(arg("No"), page), options.map((o) => o.clicks)]).toEqual([-1, [0]]);
+  });
+
   it("says whether the combobox shows exactly the label", () => {
     const { page } = pageWith(["Yes"]);
     pickComboOption(arg("Yes"), page);
@@ -227,6 +262,18 @@ describe("the driver on Greenhouse's current board", () => {
     expect(clicked(fake)).toEqual([]);
   });
 
+  it("refuses a combobox whose one matching option is a submit button, and presses nothing", async () => {
+    const { fake, driver, box } = board();
+    await driver.open(URL_GH);
+    const hostile = el("button", { type: "submit", role: "option" });
+    hostile.textContent = "No";
+    box.list.getElementsByTagName = () => [hostile];
+    await expect(
+      driver.fillAndSubmit([{ field: "question_1002", value: "No" }], []),
+    ).rejects.toThrow(new DriverError("question_1002's option isn't a plain list item"));
+    expect([hostile.clicks, clicked(fake)]).toEqual([0, []]);
+  });
+
   it("refuses a combobox with two options matching its value, and presses nothing", async () => {
     const { fake, driver } = board(["No", "No"]);
     await driver.open(URL_GH);
@@ -237,7 +284,7 @@ describe("the driver on Greenhouse's current board", () => {
   });
 
   it("refuses a combobox that shows another value after the click", async () => {
-    const { driver, box } = board();
+    const { fake, driver, box } = board();
     await driver.open(URL_GH);
     const second = box.options[1];
     if (!second) throw new Error("two options");
@@ -247,6 +294,7 @@ describe("the driver on Greenhouse's current board", () => {
     await expect(
       driver.fillAndSubmit([{ field: "question_1002", value: "No" }], []),
     ).rejects.toThrow(new DriverError("question_1002 doesn't show the picked option"));
+    expect(clicked(fake)).toEqual([]);
   });
 
   it("refuses a combobox a script reset before submit, and presses nothing", async () => {
@@ -265,9 +313,12 @@ describe("the driver on Greenhouse's current board", () => {
     expect(clicked(fake)).toEqual([]);
   });
 
-  it("refuses a combobox given several values", async () => {
-    const { driver } = board();
+  it("refuses a combobox given several values, and presses nothing", async () => {
+    const { fake, driver } = board();
     await driver.open(URL_GH);
+    fake.before.set("click", () => {
+      throw new Error("nothing may be pressed");
+    });
     await expect(
       driver.fillAndSubmit([{ field: "question_1002", value: ["Yes", "No"] }], []),
     ).rejects.toThrow(new DriverError("question_1002 takes one value"));
@@ -338,9 +389,23 @@ describe("a get form is never submitted natively", () => {
 describe("the open form keeps every NS-255 refusal", () => {
   it("still finds no form to open in a page whose combobox has neither a name nor an id", () => {
     const page = doc([[el("input", { role: "combobox", type: "text" }), SUBMIT()]]);
-    expect([problemOf(page), pickForm(collectPage(null, page).forms)]).toEqual([
-      "unnamed_fields",
-      null,
-    ]);
+    // Counted as an unfillable combobox; the name-less field check comes first in formProblem.
+    expect([
+      facts(page)?.comboboxes,
+      problemOf(page),
+      pickForm(collectPage(null, page).forms),
+    ]).toEqual([1, "unnamed_fields", null]);
+  });
+
+  it.each([
+    ["formmethod", { formmethod: "get" }],
+    ["formaction", { formaction: "/elsewhere" }],
+    ["formtarget", { formtarget: "_blank" }],
+    ["formenctype", { formenctype: "text/plain" }],
+  ])("refuses a submit button whose %s overrides how the form is sent", (_, attrs) => {
+    const page = doc([[el("input", { name: "q" }), el("button", { type: "submit", ...attrs })]], {
+      formAttrs: { method: "post" },
+    });
+    expect(problemOf(page)).toBe("submit_overrides");
   });
 });
