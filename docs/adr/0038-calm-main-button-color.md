@@ -1,6 +1,6 @@
 # ADR-0038 — Main buttons in calm blue; red only for warnings
 
-**Status:** Proposed · **Date:** 2026-12-02
+**Status:** Accepted (Paul, 2026-12-02: "Calm blue/green") · **Date:** 2026-12-02
 
 ## Context
 This amends ADR-0009 (B · Momentum) on one point: the color of the page's main action.
