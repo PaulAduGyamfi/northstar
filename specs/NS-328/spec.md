@@ -1,0 +1,44 @@
+# NS-328: So simple a 13-year-old and an 80-year-old can use it
+
+Parent: #493 (beta launch). Issue: #574. Requirements: UX-019 (contrast), the UI direction in
+`docs/requirements/12-ui-ux.md`, and Paul's standard on #574.
+
+## Why
+
+Paul (2026-12-02): the UI isn't friendly. It should be so simple that a 13-year-old and an
+80-year-old who aren't technical can both use it. No text that looks like a stack trace or a log,
+and everyday English throughout.
+
+## The standard (from #574)
+
+- **Reading:** every sentence on screen reads at about a 6th-grade level.
+- **No log-like text:** no monospace, no raw times, no stacked event lines.
+- **Size:** body text at least 18px, tap targets at least 48px, AA contrast or better.
+- **Focus:** each screen does one thing, with one big verb button.
+- **No dead ends:** every error and every empty screen says the next step.
+
+## Slices (one PR each, in this order)
+
+1. **Enforce it in tests (this PR).**
+   - `apps/web/src/readability.ts`: plain code, no dependency. A sentence of 4 or more words
+     fails when it has more than 20 words, or a word of 4 or more syllables that isn't on a short
+     everyday list (`EVERYDAY`: application, notification, interview…). A sentence of 8 or more
+     words also fails above Flesch-Kincaid grade 8; shorter ones aren't graded, because one long
+     word swings the grade by several points.
+   - `plain-words.test.ts` runs it over every visible string in `app/` and `src/`, and over the
+     feed and health lines shown from `packages/domain`.
+   - The test also fails on any monospace font used on a screen, and on a raw ISO date or time
+     in visible text.
+   - Every sentence that fails today is rewritten here, so no list of known failures is needed.
+2. **Type and size tokens:** an 18px body, larger headings, 48px tap targets, held by a test on
+   `globals.css`.
+3. **Feed and timelines:** grouped, friendly cards by day, with details behind a tap, never log
+   lines.
+4. **Screen-by-screen pass:** every word on every screen read as an 80-year-old would hear it.
+5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
+   five tasks; fix where they get stuck.
+
+## Rules
+
+- Never loosen a test. A sentence that fails is rewritten, not excused.
+- Each slice gives before and after screenshots at 390 and 1280, and an old-to-new wording table.

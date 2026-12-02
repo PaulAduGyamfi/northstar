@@ -51,7 +51,7 @@ export const ROUTES: Record<string, string> = {
   "job-extract": "Reading job postings",
   "job-match": "Matching jobs to your experience",
   "mail-classify": "Sorting your email",
-  "positioning-thesis": "Drafting your positioning statement",
+  "positioning-thesis": "Writing your one-line pitch",
   "profile-extract": "Reading your resume",
   "question-confirm": "Matching application questions",
   "recruiter-extract": "Reading recruiter emails",

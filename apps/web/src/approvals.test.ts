@@ -320,7 +320,7 @@ describe("application package answers (NS-203 slice 5)", () => {
       packageEditResultWords(400, "invalid_input"),
       packageEditResultWords(413, "too_large"),
     ]).toEqual([
-      "Saved. Your edited application is waiting for your approval, every answer marked new.",
+      "Saved. Your edited application is waiting for your OK. Every answer counts as new.",
       "That application isn't waiting any more, so nothing changed.",
       "Northstar couldn't accept those answers. Check them and try again.",
       "Those answers are too long to send at once. Save fewer at a time.",

@@ -22,7 +22,7 @@ export type Spend = z.infer<typeof SpendBody>;
 const WORK = {
   low: "Sorting job mail",
   normal: "Drafting and other AI help",
-  fresh: "Reading new postings, matching jobs and verification emails",
+  fresh: "Reading new jobs, matching them and finding sign-in codes",
 } as const;
 
 // The share of a cap each priority may reach (ADR-0021's HOLD_AT), in words.
