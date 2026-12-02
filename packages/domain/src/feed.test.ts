@@ -247,6 +247,9 @@ describe("feedLine: sourcing and scoring", () => {
     expect(feedLine(ev("source.unwatched", { ats: "lever" }, { actor: "user" }))).toBe(
       "You stopped watching a Lever board",
     );
+    expect(feedLine(ev("source.discovered", { ats: "ashby", tier: 3 }))).toBe(
+      "Northstar found an Ashby board in a job posting and started checking it every hour",
+    );
   });
 
   it("describes added, merged, completed and scored jobs", () => {
@@ -540,6 +543,7 @@ describe("feedLine: fallbacks and bad payloads", () => {
       "profile.imported",
       "profile.locked_fact_edited",
       "profile.setting_set",
+      "source.discovered",
       "source.polled",
       "source.quarantined",
       "source.retried",

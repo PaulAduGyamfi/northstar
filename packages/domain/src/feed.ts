@@ -270,6 +270,9 @@ const TEMPLATES: Record<string, Template> = {
   },
   "source.retried": (p, e) => `${who(e.actor)} started checking ${board(p)} again`,
   "source.unwatched": (p, e) => `${who(e.actor)} stopped watching ${board(p)}`,
+  // Automatic discovery (NS-317): always tier 3, checked every hour.
+  "source.discovered": (p) =>
+    `Northstar found ${board(p)} in a job posting and started checking it every hour`,
 
   "job.ingested": (p) => {
     const from = name(p, "ats") === undefined ? "a link" : (siteThing(p, "posting") ?? "a posting");

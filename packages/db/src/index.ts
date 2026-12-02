@@ -840,6 +840,8 @@ export {
 } from "./voice-write.js";
 export {
   addWatch,
+  type DiscoverOutcome,
+  discoverBoard,
   dueWatches,
   listWatches,
   type NextState,

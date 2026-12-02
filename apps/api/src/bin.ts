@@ -103,6 +103,7 @@ import {
   resumeBytesToText,
 } from "@northstar/profile";
 import {
+  dbDiscover,
   type IngestDeps,
   ingestText,
   ingestUrl,
@@ -215,6 +216,8 @@ try {
       candidates: async () => readDedupeCandidates(db, await candidateId()),
       save: async (input) => saveIngestedJob(db, { candidateId: await candidateId(), ...input }),
     },
+    // Automatic company discovery (NS-317): a captured page that names a job board adds it.
+    discover: dbDiscover(db, candidateId, () => new Date()),
   };
   // The same scoring pass `jobs add` and `jobs prefs set` run (NS-186), on the same
   // packages/db paths: after a capture, and after a change on "What jobs you want" (NS-298).

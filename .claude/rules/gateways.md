@@ -135,6 +135,11 @@ and never hand its `gmail.modify` token to code that reads mail.
   the untrusted-text rules in `boards/text.ts` for both. Every YC host but `news.ycombinator.com`
   and every Work at a Startup host are `prohibited` (NS-288): changing that needs their terms read
   and quoted first (#477).
+  Automatic discovery (NS-317) reads posting text only through `boardsIn`: plain code, link
+  shapes `detectBoard` and `detectAts` already accept, never a request, model or link it can't
+  name as an ATS board. A discovered board is polled like any other: tier 3, behind its
+  `source:<ats>` switch and breaker. Never widen it to other hosts without reading their terms
+  (ADR-0003).
   A company's own site (NS-283, `research/site.ts`) is read only through `readCompanySite`: a
   domain Paul entered, `companySiteTerms` declared first, `robots.txt` asked first, the home page
   only, through `safeFetch`, and dropped unless it ends on that domain or its `www.` name (whose own
