@@ -182,6 +182,20 @@ export async function discoverBoard(
   });
 }
 
+// Every board discovery ever logged, and every board the candidate watches, as `<ats>:<board>`
+// (NS-330): Common Crawl seeding checks none of them again. Read-only.
+export async function readKnownBoards(db: Db, candidateId: CandidateId): Promise<Set<string>> {
+  const logged = await db
+    .select({ ats: boardDiscovery.ats, board: boardDiscovery.board })
+    .from(boardDiscovery)
+    .where(eq(boardDiscovery.candidateId, candidateId));
+  const watched = await db
+    .select({ ats: companyWatch.ats, board: companyWatch.board })
+    .from(companyWatch)
+    .where(eq(companyWatch.candidateId, candidateId));
+  return new Set([...logged, ...watched].map((r) => `${r.ats}:${r.board}`));
+}
+
 export async function listWatches(db: Db, candidateId: CandidateId): Promise<Watch[]> {
   const rows = await db
     .select()

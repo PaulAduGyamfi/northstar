@@ -1,6 +1,6 @@
 # NS-330: Find thousands of company job boards automatically
 
-Status: slice 1 in progress
+Status: slice 1 in review (#594); slice 2 in progress
 Issue: #590 (agent-filed, Parent: #493). Follows NS-317 (#561), which finds boards one at a time
 from saved postings.
 Requirements: SRC-003 (watchlist), SRC-012…016 (freshness), RES-002/003/008 (breakers, backoff,
@@ -64,11 +64,12 @@ public URL index lists every ATS board page it has crawled, which is enough to s
 
 ## Slice 2 behavior
 1. `jobs discover` (Paul runs it on his machine) runs only while the setting `DISCOVERY_SEED=on`
-   (default off). Paul turns it on after reading Common Crawl's terms; until then the command says
-   so and asks nothing. While the `source:discovery` switch is also on, it
+   (default off; Paul read Common Crawl's terms and found them fine, #593). Off, the command says
+   so and asks nothing. While the `source:discovery` switch is on and Paul has set job titles, it
    reads the newest crawl, gathers boards for every pattern, drops ones discovery ever logged or
-   Paul watches (`readKnownBoards`, read-only), and validates the rest freshest-pattern-first, at
-   most `SEED_VALIDATIONS_PER_RUN` (200) a run.
+   Paul watches (`readKnownBoards`, read-only), and checks the rest in pattern order, at most
+   `SEED_CHECKS_PER_RUN` (200) a run. A board whose ATS is switched off or held back by its
+   breaker is skipped, not counted, and checked by a later run.
 2. Validation is one `listBoard` read through the board's own `source:<ats>` switch and breaker,
    with a pause of at least 1 s between reads of the same ATS. A board is kept only when at least
    one posting passes `titleFit` against Paul's preference titles and `placeCheck` isn't
@@ -76,8 +77,9 @@ public URL index lists every ATS board page it has crawled, which is enough to s
 3. Kept boards go through `discoverBoard`, so the database still decides: never one discovery
    logged, never more than the day's cap. Seeding uses `SEED_DAILY_CAP` (100); posting discovery
    keeps 10. They share one count per day, so a full seeding day leaves posting discovery capped.
-4. Prints counts only: crawl id, URLs read, boards found, already known, validated, kept, added,
-   capped, failed.
+4. It stops checking once the day's cap is reached (`capped`) and says how many are left.
+5. Prints counts only: the crawl id, boards found, already known, checked, kept, added, failed,
+   left and patterns that stopped early. One `discover.seed` span with the same counts.
 
 ## Slice 3 behavior
 1. `pollDue` reads Paul's own due boards first, then at most `FOUND_POLLS_PER_PASS` (20) due found
@@ -99,7 +101,7 @@ public URL index lists every ATS board page it has crawled, which is enough to s
       network) give the expected boards; bad lines, long URLs, non-ATS hosts and the EU Lever host
       give none; a 503 stops that host and reports to the breaker; a switched-off source makes no
       request.
-- [ ] Slice 2: a board with no matching posting is not added; a known board is never validated;
+- [x] Slice 2: a board with no matching posting is not added; a known board is never validated;
       the cap holds across two runs on one day; switched off, nothing is read.
 - [ ] Slice 3: Paul's boards are read before found ones; at most 20 found boards a pass; a found
       board stores only matching postings.

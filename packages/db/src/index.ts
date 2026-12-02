@@ -846,6 +846,7 @@ export {
   dueWatches,
   listWatches,
   type NextState,
+  readKnownBoards,
   type PollResult,
   removeWatch,
   retryWatch,

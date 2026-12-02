@@ -1,0 +1,191 @@
+import type { DiscoverOutcome, PreferenceValues } from "@northstar/db";
+import { trace } from "@opentelemetry/api";
+import type { Extraction } from "../extraction.js";
+import { placeCheck, titleFit } from "../fit/score.js";
+import { type CrawlDeps, CrawlIndexUnavailable, CrawlPaused, crawlAll } from "./common-crawl.js";
+import type { BoardTarget } from "./detect.js";
+import { listBoard } from "./list.js";
+
+// Seeding boards in bulk (NS-330 slice 2): Common Crawl's index names thousands of ATS boards
+// (slice 1). Each new one is checked with one read of its own ATS's public API, and kept only
+// when it has an open job matching Paul's titles and places. Kept boards are added through the
+// same `discoverBoard` as NS-317, so the database still refuses a board discovery ever logged and
+// holds the day's cap. Nothing read during a check is saved.
+
+// Boards seeding may add a day. They share discovery's daily count, so a full seeding day leaves
+// discovery from postings capped too.
+export const SEED_DAILY_CAP = 100;
+// Board checks a run: each is one request to that ATS.
+export const SEED_CHECKS_PER_RUN = 200;
+// The least time between two checks on the same ATS, so no ATS sees a burst from us.
+export const SAME_ATS_GAP_MS = 1_000;
+// The switch that pauses every kind of automatic discovery (NS-330 slice 4 shows it on the page).
+export const DISCOVERY_SOURCE = "source:discovery";
+
+export type SeedDeps = CrawlDeps & {
+  now: () => Date;
+  sleep: (ms: number) => Promise<void>;
+  // Every board discovery ever logged or Paul watches, as `<ats>:<board>`.
+  known: () => Promise<Set<string>>;
+  // Null before Paul has set any.
+  preferences: () => Promise<PreferenceValues | null>;
+  // `discoverBoard` with SEED_DAILY_CAP.
+  add: (board: BoardTarget) => Promise<DiscoverOutcome>;
+};
+
+export type SeedSummary = {
+  crawl: string;
+  found: number;
+  known: number;
+  checked: number;
+  kept: number;
+  added: number;
+  failed: number;
+  // Boards not checked this run: past SEED_CHECKS_PER_RUN or after the day's cap.
+  left: number;
+  // Patterns whose index pages stopped early (paused or failed).
+  patternsStopped: number;
+  capped: boolean;
+};
+
+export type SeedResult =
+  | { status: "done"; summary: SeedSummary }
+  | { status: "paused" }
+  | { status: "no_titles" }
+  | { status: "index_unavailable" };
+
+// Does one posting match what Paul looks for? A title that shares words with one of his titles,
+// in a place that isn't known to be wrong. A job with no title never matches.
+export function matchesPaul(x: Extraction, prefs: PreferenceValues): boolean {
+  const f = x.fields;
+  const job = {
+    id: "",
+    title: f.title,
+    location: f.location,
+    remote: f.remote,
+    salaryMin: f.salaryMin,
+    salaryMax: f.salaryMax,
+    salaryCurrency: f.salaryCurrency,
+    salaryPeriod: f.salaryPeriod,
+    seniority: f.seniority,
+    requirements: f.requirements,
+    niceToHaves: f.niceToHaves,
+    description: null,
+  };
+  const [, title] = titleFit(job, prefs);
+  if (title.status !== "exact" && title.status !== "partial") return false;
+  return placeCheck(job, prefs).status !== "mismatch";
+}
+
+type Check = "match" | "no_match" | "failed" | "paused";
+
+// One board's check: its ATS's switch and breaker first, one read, the outcome told to the breaker
+// as a poll would. Never throws.
+async function check(
+  deps: SeedDeps,
+  board: BoardTarget,
+  prefs: PreferenceValues,
+  now: Date,
+): Promise<Check> {
+  const name = `source:${board.ats}`;
+  let token: string | null = null;
+  try {
+    if (!(await deps.guard.isOn(name))) return "paused";
+    const decision = await deps.guard.acquire(name);
+    if (!decision.allowed) return "paused";
+    token = decision.probe ? decision.probeToken : null;
+  } catch {
+    return "paused";
+  }
+  const report = async (ok: boolean, error = "Error") => {
+    try {
+      await deps.guard.report(name, ok ? { ok: true } : { ok: false, error }, token);
+    } catch {
+      // The next check reports again.
+    }
+  };
+  try {
+    const postings = await listBoard(deps, board, now);
+    await report(true);
+    return postings.some((p) => matchesPaul(p.extraction, prefs)) ? "match" : "no_match";
+  } catch (error) {
+    await report(false, error instanceof Error ? error.name : "Error");
+    return "failed";
+  }
+}
+
+export async function seedBoards(deps: SeedDeps): Promise<SeedResult> {
+  return trace
+    .getTracer("@northstar/sources")
+    .startActiveSpan("discover.seed", async (span): Promise<SeedResult> => {
+      const end = (r: SeedResult): SeedResult => {
+        // Counts and the outcome only: never a board, URL or preference.
+        span.setAttribute("discover.seed.status", r.status);
+        if (r.status === "done") {
+          for (const [k, v] of Object.entries(r.summary)) {
+            span.setAttribute(`discover.seed.${k}`, v);
+          }
+        }
+        span.end();
+        return r;
+      };
+      try {
+        if (!(await deps.guard.isOn(DISCOVERY_SOURCE))) return end({ status: "paused" });
+      } catch {
+        return end({ status: "paused" });
+      }
+      const prefs = await deps.preferences();
+      if (prefs === null || prefs.titles.length === 0) return end({ status: "no_titles" });
+      const now = deps.now();
+      let run: Awaited<ReturnType<typeof crawlAll>>;
+      try {
+        run = await crawlAll(deps, now);
+      } catch (error) {
+        if (error instanceof CrawlPaused) return end({ status: "paused" });
+        if (error instanceof CrawlIndexUnavailable) return end({ status: "index_unavailable" });
+        throw error;
+      }
+      const known = await deps.known();
+      const fresh = run.boards.filter((b) => !known.has(`${b.ats}:${b.board}`));
+      const summary: SeedSummary = {
+        crawl: run.crawl,
+        found: run.boards.length,
+        known: run.boards.length - fresh.length,
+        checked: 0,
+        kept: 0,
+        added: 0,
+        failed: 0,
+        left: 0,
+        patternsStopped: run.patterns.filter((p) => p.outcome !== "ok").length,
+        capped: false,
+      };
+      // When each ATS was last read, for the gap between checks.
+      const lastRead = new Map<string, number>();
+      for (const [i, board] of fresh.entries()) {
+        if (summary.checked >= SEED_CHECKS_PER_RUN || summary.capped) {
+          summary.left = fresh.length - i;
+          break;
+        }
+        const last = lastRead.get(board.ats);
+        const at = deps.now().getTime();
+        if (last !== undefined && at - last < SAME_ATS_GAP_MS) {
+          await deps.sleep(SAME_ATS_GAP_MS - (at - last));
+        }
+        const outcome = await check(deps, board, prefs, deps.now());
+        if (outcome === "paused") continue;
+        lastRead.set(board.ats, deps.now().getTime());
+        summary.checked++;
+        if (outcome === "failed") summary.failed++;
+        if (outcome !== "match") continue;
+        summary.kept++;
+        try {
+          const added = await deps.add(board);
+          if (added === "added") summary.added++;
+          if (added === "capped") summary.capped = true;
+        } catch {
+          summary.failed++;
+        }
+      }
+      return end({ status: "done", summary });
+    });
+}

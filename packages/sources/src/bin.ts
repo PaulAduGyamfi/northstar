@@ -6,6 +6,7 @@ import {
   addWatch,
   connectDb,
   dbSpendMeter,
+  discoverBoard,
   dueWatches,
   listDuplicateSuggestions,
   listJobs,
@@ -21,6 +22,7 @@ import {
   readFitScore,
   readJobAtsSources,
   readJobsToCheck,
+  readKnownBoards,
   readPreferences,
   readScorableJobs,
   readScoreKeys,
@@ -63,7 +65,9 @@ import {
 } from "./alerts.js";
 import { readGreenhouseForm } from "./ats/greenhouse-form.js";
 import { dbDiscover } from "./boards/discover-db.js";
+import { SEED_DAILY_CAP, seedBoards } from "./boards/seed.js";
 import { main } from "./cli.js";
+import { parseDiscoverySeed } from "./discover-cli.js";
 import { parseDuplicateThreshold, suggestDuplicates } from "./dupes.js";
 import { embedAfterScore, embedPass } from "./embed-pass.js";
 import { scorePending } from "./fit/run.js";
@@ -167,6 +171,9 @@ try {
   // Job embeddings (NS-129 slice 3, ADR-0033): off unless JOB_EMBEDDINGS=on, and then only with
   // a real key and Paul's threshold. Read at startup, so a bad setting shows at once by name.
   const embeddings = loadEmbeddings();
+  // DISCOVERY_SEED (NS-330): on or off, named when anything else.
+  const discoverySeed = parseDiscoverySeed(process.env.DISCOVERY_SEED);
+  if (discoverySeed === null) throw new AlertSettingError("DISCOVERY_SEED");
   const embedClient =
     embeddings === null
       ? null
@@ -217,6 +224,31 @@ try {
       defaults,
       read: () => readAlertSettings(db, candidateId),
       save: (change) => setAlertSettings(db, { candidateId, change }),
+    },
+    // Finding company boards through Common Crawl's index (NS-330 slice 2), off unless
+    // DISCOVERY_SEED=on. Every request goes through the stored switches and breakers.
+    discover: {
+      enabled: discoverySeed,
+      seed: () =>
+        seedBoards({
+          resolve: deps.resolve,
+          fetch,
+          guard: dbPollGuard(db, candidateId),
+          now: () => new Date(),
+          sleep: (ms) => sleep(ms),
+          known: () => readKnownBoards(db, candidateId),
+          preferences: () => readPreferences(db, candidateId),
+          // Crawled boards are ATS boards only (never the HN thread or a feed).
+          add: async (b) =>
+            b.ats === "hn_hiring" || b.ats === "feed"
+              ? "known"
+              : discoverBoard(db, {
+                  candidateId,
+                  board: { ats: b.ats, board: b.board, url: b.url },
+                  dailyCap: SEED_DAILY_CAP,
+                  now: new Date(),
+                }),
+        }),
     },
     // Duplicate suggestions from job embeddings (NS-129 slice 3), for Paul to compare.
     dupes: { list: () => listDuplicateSuggestions(db, candidateId) },
