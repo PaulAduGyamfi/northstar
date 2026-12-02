@@ -55,3 +55,7 @@ right now (S2).
     requirements;
   - a stored version of another shape gives no changes;
   - 404, 503, 400 and 401 as above.
+- **web (1b):** the change and not-claimed sentences, exactly; the PDF decoding refuses what isn't
+  base64 or a PDF; the Queue card shows "Show the resume" before "Show the answers" with one main
+  button. The blob URL's lifecycle (made on show, revoked on hide or unmount) is plain React state
+  and an effect's cleanup, read in review, not tested.

@@ -39,7 +39,14 @@ export type CheckFacts = {
   temporal: Reachable | "skipped";
   // Null when the database couldn't be read.
   profile: ProfileFacts | null;
-  flags: { boardPoll: boolean; jobPipeline: boolean; applyBrowser: boolean; answerDrafts: boolean };
+  flags: {
+    boardPoll: boolean;
+    jobPipeline: boolean;
+    // Whether Paul set the job pipeline in the app (NS-319), which wins over the settings file.
+    jobPipelineInApp: boolean;
+    applyBrowser: boolean;
+    answerDrafts: boolean;
+  };
   switches: { subsystem: string; on: boolean }[];
 };
 
@@ -309,7 +316,15 @@ function flagItems(flags: CheckFacts["flags"]): CheckItem[] {
   });
   return [
     line(flags.boardPoll, "Checking your job boards for new jobs", "WORKER_BOARD_POLL"),
-    line(flags.jobPipeline, "Preparing applications for your approval", "WORKER_JOB_PIPELINE"),
+    // Changed in the app since NS-319, so the fix is a page, not a settings file.
+    {
+      kind: "info",
+      text: flags.jobPipeline
+        ? `Preparing applications for your approval: on (${
+            flags.jobPipelineInApp ? "turned on in the app" : "WORKER_JOB_PIPELINE=on in .env.app"
+          }).`
+        : 'Preparing applications for your approval: off. To turn it on, open Settings in Northstar, then "What Northstar does for you".',
+    },
     line(
       flags.applyBrowser,
       "Filling in and sending approved applications",

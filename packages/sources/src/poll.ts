@@ -4,7 +4,7 @@ import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { listBoard } from "./boards/list.js";
 import type { Extraction } from "./extraction.js";
 import type { FetchDeps } from "./fetch.js";
-import { type IngestDeps, storeExtraction } from "./ingest.js";
+import { type DiscoverBoards, type IngestDeps, storeExtraction } from "./ingest.js";
 
 // One poll pass over the watchlist (SRC-003, ADR-0015). Plain function, every dependency passed
 // in, no process state: `jobs run` calls it once a minute today, a Temporal activity later.
@@ -27,6 +27,8 @@ export type PollGuard = {
 
 export type PollDeps = FetchDeps & {
   guard: PollGuard;
+  // Automatic company discovery (NS-317): boards the saved postings name.
+  discover?: DiscoverBoards;
   store: {
     due: (now: Date) => Promise<Watch[]>;
     candidates: () => Promise<DedupeCandidate[]>;

@@ -2,6 +2,7 @@ import { APPLICATION_STATUSES } from "@northstar/domain";
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   foreignKey,
   integer,
@@ -247,14 +248,41 @@ export const companyWatch = pgTable(
     // The last failure's error name only (FetchRefused, TimeoutError...), never a message.
     lastError: text("last_error"),
     jobsFound: integer("jobs_found").notNull().default(0),
+    // Who added it (NS-317): Paul himself, or Northstar from a board a posting named.
+    origin: text("origin").notNull().default("paul"),
     createdAt: createdAt(),
   },
   (t) => [
     unique("company_watch_board_unique").on(t.candidateId, t.ats, t.board),
+    check("company_watch_origin_valid", sql`${t.origin} in ('paul', 'northstar')`),
     check("company_watch_ats_valid", sql`${t.ats} in (${watchKindList})`),
     check("company_watch_tier_valid", sql`${t.tier} in (1, 2, 3)`),
     check("company_watch_status_valid", sql`${t.status} in (${watchStatusList})`),
     check("company_watch_failures_nonnegative", sql`${t.consecutiveFailures} >= 0`),
     check("company_watch_url_https", sql`${t.url} ~ '^https://'`),
+  ],
+);
+
+// Every board automatic discovery has seen (NS-317): one row per candidate and board, ever, so a
+// board found once is never added again, even after Paul removes it, and today's rows that added
+// a watch are the daily cap. Append-only (migration trigger), written only through
+// `discoverBoard` (watch-write.ts). The ATS and board id only, never a posting or its text.
+export const boardDiscovery = pgTable(
+  "board_discovery",
+  {
+    id: id(),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidate.id),
+    ats: text("ats").notNull(),
+    board: text("board").notNull(),
+    // Whether this discovery added a watch (false when Paul already watched the board).
+    added: boolean("added").notNull(),
+    discoveredAt: timestamp("discovered_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("board_discovery_once").on(t.candidateId, t.ats, t.board),
+    check("board_discovery_ats_valid", sql`${t.ats} in (${atsList})`),
+    check("board_discovery_board_shape", sql`char_length(${t.board}) between 1 and 200`),
   ],
 );

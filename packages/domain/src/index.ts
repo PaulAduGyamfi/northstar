@@ -11,6 +11,7 @@ export * from "./company-name.js";
 export * from "./company-snapshot.js";
 export * from "./consent.js";
 export * from "./domain-event.js";
+export * from "./feature-settings.js";
 export * from "./feed.js";
 export * from "./follow-up.js";
 export * from "./growth.js";

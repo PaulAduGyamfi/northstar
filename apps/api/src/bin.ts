@@ -33,6 +33,7 @@ import {
   readConsentText,
   readContact,
   readDedupeCandidates,
+  readFeatureSettings,
   readFeed,
   readFeedAfter,
   readFeedNames,
@@ -81,13 +82,14 @@ import {
   setAlertSettings,
   setConsentPolicy,
   setContact,
+  setFeatureSetting,
   setKillSwitch,
   setProfileSetting,
   soleCandidate,
   subscribePush,
   writeProfileImport,
 } from "@northstar/db";
-import { pipelineMetrics } from "@northstar/domain";
+import { featureEnvText, pipelineMetrics } from "@northstar/domain";
 import { loadVaultKey } from "@northstar/gateways";
 import {
   type CallGuard,
@@ -104,6 +106,7 @@ import {
   resumeBytesToText,
 } from "@northstar/profile";
 import {
+  dbDiscover,
   type IngestDeps,
   ingestText,
   ingestUrl,
@@ -117,6 +120,7 @@ import { answerEndpoints } from "./answers.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { approvalEndpoints } from "./approvals.js";
 import { captureEndpoint } from "./capture.js";
+import { captureListEndpoint } from "./capture-list.js";
 import { careerDirectionsEndpoints, directionJobs } from "./career-directions.js";
 import { careerDnaEndpoints } from "./career-dna.js";
 import { careerDnaWording } from "./career-dna-wording.js";
@@ -124,6 +128,7 @@ import { loadApiConfig, loadExtensionTokenHash, loadPushPublicKey } from "./conf
 import { consentEndpoints } from "./consent.js";
 import { contactEndpoints } from "./contact.js";
 import { deadLetterEndpoints } from "./dead-letters.js";
+import { featureSettingsEndpoints } from "./feature-settings.js";
 import { growthEndpoints } from "./growth.js";
 import { markHandoffSubmitted } from "./handoff-ports.js";
 import { handoffEndpoints } from "./handoffs.js";
@@ -217,6 +222,8 @@ try {
       candidates: async () => readDedupeCandidates(db, await candidateId()),
       save: async (input) => saveIngestedJob(db, { candidateId: await candidateId(), ...input }),
     },
+    // Automatic company discovery (NS-317): a captured page that names a job board adds it.
+    discover: dbDiscover(db, candidateId, () => new Date()),
   };
   // The same scoring pass `jobs add` and `jobs prefs set` run (NS-186), on the same
   // packages/db paths: after a capture, and after a change on "What jobs you want" (NS-298).
@@ -232,6 +239,12 @@ try {
     });
   };
   const capture = captureEndpoint({
+    byUrl: (url) => ingestUrl(ingest, url),
+    byText: (url, text) => ingestText(ingest, url, text),
+    score: scoreAll,
+  });
+  // "Save every job on this page" (NS-329): the same ingest paths, one scoring pass per list.
+  const captureList = captureListEndpoint({
     byUrl: (url) => ingestUrl(ingest, url),
     byText: (url, text) => ingestText(ingest, url, text),
     score: scoreAll,
@@ -288,6 +301,14 @@ try {
     defaults: loadAlertConfig(process.env, Intl.DateTimeFormat().resolvedOptions().timeZone),
     read: async () => readAlertSettings(db, await candidateId()),
     save: async (change) => setAlertSettings(db, { candidateId: await candidateId(), change }),
+  });
+  // "What Northstar does for you" on Settings (NS-319, ADR-0035): Paul's feature settings stored
+  // over the settings file's values, which stay the starting settings. Non-secret values only.
+  const featureSettings = featureSettingsEndpoints({
+    envText: featureEnvText(process.env),
+    read: async () => readFeatureSettings(db, await candidateId()),
+    save: async (key, value) =>
+      setFeatureSetting(db, { candidateId: await candidateId(), key, value }),
   });
   // "Your contact details" on Settings (NS-298 slice 1): read and saved through the same
   // `setContact` as `profile contact set`, behind Paul's session.
@@ -526,6 +547,7 @@ try {
     extensionTokenSha256,
     extra: [
       capture,
+      captureList,
       ...system,
       ...run,
       ...handoffs,
@@ -533,6 +555,7 @@ try {
       ...accounts,
       ...consent,
       ...alertSettings,
+      ...featureSettings,
       ...contact,
       ...jobPreferences,
       ...watches,

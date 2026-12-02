@@ -834,6 +834,34 @@
       "when": 1795889334337,
       "tag": "0118_applied_migrations",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1796223070671,
+      "tag": "0119_board_discovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1796223071768,
+      "tag": "0120_board_discovery_append_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1796236348905,
+      "tag": "0121_feature_setting",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1796236350478,
+      "tag": "0122_feature_setting_append_only",
+      "breakpoints": true
     }
   ]
 }

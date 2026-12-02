@@ -85,7 +85,8 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
           msg: "worker started",
           queues: workers.map((w) => w.options.taskQueue),
           applyBrowser: activities.applyBrowser !== null,
-          jobPipeline: config.jobPipeline.on,
+          // The settings file's value only: Paul's setting in the app wins on each pass (NS-319).
+          jobPipelineEnv: config.jobPipeline.on,
           boardPoll: config.boardPoll.on,
         }),
       );

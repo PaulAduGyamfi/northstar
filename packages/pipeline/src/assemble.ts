@@ -1,6 +1,7 @@
 import {
   type ApplicationPackage,
   type ApplyAts,
+  adapterKindOf,
   err,
   type InvalidPackage,
   isDisguisedLabel,
@@ -327,8 +328,8 @@ export function assemblePackage(
   if (!parsed.ok) return parsed;
   const facts: PackageFacts = {
     fit: input.fit,
-    // Every ATS a package can name (APPLY_ATS) has a deterministic adapter (APPLY-002).
-    adapter: "known",
+    // The same fixed list the Gate derives it from (ADR-0034 item 9); the Gate never takes this one.
+    adapter: adapterKindOf(parsed.value.ats),
     formSeenBefore: input.formSeenBefore,
     answers: factsAnswers,
   };

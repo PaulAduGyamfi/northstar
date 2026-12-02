@@ -1,6 +1,6 @@
 # NS-316: Apply on any career site
 
-Status: in progress (slice 1: spec, ADR-0034 and the policy report)
+Status: in progress (slice 1 in #563; slice 2 in #579 and #584; slice 3: the Gate's adapter fact)
 Requirements: APPLY-001, APPLY-002, APPLY-003, APPLY-004, APPLY-006, APPLY-008, APPLY-012;
 issue #560, parent #493
 Rules that apply: ADR-0002 (Gate and gateways), ADR-0003 (no evasion, handoffs), ADR-0028 (the
@@ -62,17 +62,35 @@ react-select puts a required stand-in input after a required combobox. It is rec
 combobox's stand-in, not as an unknown unnamed field, only when it meets all of these:
 - it has no name, id or type;
 - it is marked `tabindex="-1"` or `aria-hidden="true"`, as react-select's `RequiredInput` is;
-- it comes straight after a required combobox;
+- it follows a required combobox, with only `type="button"` buttons between them (react-select's
+  own clear and indicator buttons);
 - it is the only stand-in for that combobox.
 
-The committed recording kept only tag, type, name, id, role and the required flag. So the recorded
-Greenhouse form, exactly as recorded, is still refused as `unnamed_fields` until it is recorded
-again with those two attributes. Tests show the same structure with react-select's documented
-attributes passing.
+The first recording (2026-11-27) kept only tag, type, name, id, role and the required flag, so that
+form, exactly as recorded, is still refused as `unnamed_fields`.
+
+Paul approved one more recording on 2026-12-02: one public posting he chose, GETs to
+job-boards.greenhouse.io only. It kept both marks, and showed react-select's `type="button"` between
+each required dropdown and its stand-in. That recording (`greenhouseBoard2026`, synthetic ids, no
+labels or company) opens as a form. The page's script hosts were refused, so no dropdown list was
+opened. The option list's markup is still react-select's documented one, not a recorded one.
 
 A `method="get"` form is never submitted natively, since that would put Paul's answers in the URL.
 From the click on, the route handler aborts any main-frame navigation that carries a query string.
 Greenhouse's own script sends the form instead.
+
+Known risk: if Greenhouse's own confirmation URL carries a query string, that redirect is aborted
+too. The run then finds no confirmation and becomes a handoff, which fails small. It needs one
+check against a real confirmation URL.
+
+A submit button with its own `formmethod`, `formaction`, `formtarget` or `formenctype` would change
+how the form is sent, so the form is refused (`submit_overrides`).
+
+The option the driver clicks must be a plain `div`, `li` or `span` with no `form` attribute, and
+not inside a button, link, label, `summary` or form control. A click there could submit or leave
+the page before the driver's own checks. Such an option is a `DriverError`, and nothing is clicked.
+
+The list's id must belong to exactly one element in the whole page.
 
 The recorded form may still be refused by an NS-255 submit rule. That is a handoff, not a reason to
 loosen the rule. Every other unnamed answerable field is
@@ -86,23 +104,48 @@ All of this runs behind the existing switches (`auto_apply`, `adapter:greenhouse
 How "submit by itself for strong matches" works with the stored approval policies
 (`setApprovalPolicies`), and what's missing. Written to `specs/NS-316/auto-policy.md`.
 
-### Later slices, only once ADR-0034 is accepted
+### Slice 3: the Gate derives `adapter` from the package's ATS (ADR-0034 item 9)
+ADR-0034 is accepted (#577). Before any generic package can exist, the Gate stops assuming every
+package has a deterministic adapter:
+- `adapterKindOf(ats)` (`packages/domain`, `apply-package.ts`) reads an ATS on
+  `DETERMINISTIC_ADAPTER_ATS` as `known` and anything else as `generic`: an unknown ATS, the
+  general filler's packages, and names like `__proto__` or `Greenhouse` that aren't on the list
+  exactly.
+- `DETERMINISTIC_ADAPTER_ATS` is its own literal, not `APPLY_ATS`, so widening the package schema
+  for a new ATS never makes it `known` by accident. A test pins it to the four names, and a parity
+  test in `packages/gateways` checks it equals the ATSs the gateway has an adapter for
+  (`ADAPTER_ATS`).
+- `derivePackage` (`packages/db`, `package-approval.ts`) sets `adapter: adapterKindOf(pkg.ats)` in
+  place of the fixed `"known"`, and so does the producer's `assemblePackage` (`packages/pipeline`),
+  whose facts the Gate never takes. `evaluatePolicies` already fails `generic` on `adapter`, so a
+  generic package never goes by policy.
+
+Today every stored package's ATS is on `APPLY_ATS`, so nothing changes at run time. ADR-0034 item
+9's test, filing a generic package under a policy that would approve a known one, comes with the
+slice that widens the package schema.
+
+### Later slices
+- The package schema widened for a generic package (ADR-0034 item 1), with item 9's filing test
+  and its other rule: `formSeenBefore` is always false for a generic package.
 - The general filler.
 - Lever and Ashby questions read from the rendered page.
 - Multi-page forms.
 
 ## Acceptance criteria
 - [x] ADR-0034 is written with status Proposed, and linked from here and from the PR (#563).
-- [ ] The driver fills id-only fields of the recorded Greenhouse form by id. Tests run on the
+- [x] The driver fills id-only fields of the recorded Greenhouse form by id. Tests run on the
   recorded structure (`test/recorded.ts`) through `collectPage` and the fake page.
-- [ ] A combobox is filled only with an exactly matching option and checked afterwards. Tests cover
+- [x] A combobox is filled only with an exactly matching option and checked afterwards. Tests cover
   no match, two matches, and a page that shows another value after the click.
-- [ ] The recorded Greenhouse structure, with react-select's stand-in attributes, opens as a form.
+- [x] The recorded Greenhouse structure, with react-select's stand-in attributes, opens as a form.
   The recording exactly as kept still refuses. A form with an unnamed field that isn't a stand-in
   still gets `unnamed_fields`, and an id-less combobox still gets `combobox`. No NS-255 refusal is
   loosened.
-- [ ] A `method="get"` form's native submit (a navigation with a query string) is aborted.
+- [x] A `method="get"` form's native submit (a navigation with a query string) is aborted.
 - [x] The approval-policy report lists the gaps.
+- [x] Slice 3: `adapterKindOf` reads only `DETERMINISTIC_ADAPTER_ATS` as `known`, pinned to the
+  four names (`apply-package.test.ts`) and to the gateway's adapters (`adapters.test.ts`), and the
+  Gate's facts use it (the existing `package-approval.test.ts` keeps a Greenhouse package `known`).
 
 ## Failure modes
 Each of these is a `DriverError` (a `driver_error` handoff) or a refusal at `open`
@@ -115,8 +158,9 @@ Each of these is a `DriverError` (a `driver_error` handoff) or a refusal at `ope
 - a field found both by a name and by an id.
 
 ## Observability
-No new event. On the `apply.submit` span, `northstar.apply.form_problem` keeps its codes. It gets
-no new code (a new reason code needs a migration).
+No new event. On the `apply.submit` span, `northstar.apply.form_problem` gains two span-only codes:
+`ambiguous_ids` and `submit_overrides`. The handoff's reason code stays `form_changed`, so no
+migration is needed.
 
 ## Out of scope
 - The general filler and multi-page forms (until ADR-0034 is accepted).

@@ -71,6 +71,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Its `ats` column takes `WATCH_KINDS` (NS-282, migrations 0112 and 0113): the ATSs plus
   `hn_hiring` and `feed`, permissive feeds whose jobs have no ATS (a `feed` watch's board is its
   canonical URL); `job.ats` and `job_source.ats` keep `ATS_KINDS`.
+  Since NS-317 (migrations 0119–0120) a watch has an `origin`: `paul`, or `northstar` when
+  automatic discovery added it. The only write is `discoverBoard`, which also writes the
+  append-only `board_discovery` log: one row per candidate and board, ever (dedupe, the daily
+  cap, and never re-adding a board Paul removed). Its rows hold the ATS and board id only.
 - Search preferences and fit scores (NS-116) are `search_preference` (one row per version; the
   current one is the highest version) and `fit_score` (unique per job, preference version, resume
   import and job fingerprint), written only through `fit-write.ts` (`fit-schema.ts`), which only
@@ -91,6 +95,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `ALERT_*` default, and the same values store nothing. Its CHECKs are NULL-safe (a CHECK that
   evaluates to NULL passes). `alerts.settings_changed` carries field names only, never a time zone
   (it says where Paul lives).
+  Paul's feature settings (NS-319, ADR-0035, migrations 0121–0122) are `feature_setting`,
+  append-only (a trigger), one
+  row per change of one key (a CHECK lists `FEATURE_KEYS` from `packages/domain`, held equal by a
+  test; a new key needs a migration), written only through `feature-setting-write.ts`
+  (`setFeatureSetting`, `readFeatureSettings`): the newest row per key is current, a null value
+  means the environment's starting setting, and the same value stores nothing. Non-secret values
+  only (`on`, `off`, a whole number, `0.NN`); `features.setting_changed` carries the key and value.
   The mail poll's cursor (NS-247 slice 2) is `mail_poll_cursor`, append-only, written only through
   `mail-poll-write.ts`: the newest row is current, `since` never moves backwards, and it holds no
   message id, address or subject.
