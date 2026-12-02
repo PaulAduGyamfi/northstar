@@ -38,6 +38,8 @@ export {
 } from "./ats/greenhouse-form.js";
 // `jobs watch add`'s own board check (NS-115), for "Companies to watch" (NS-298 slice 3).
 export { type BoardTarget, detectBoard } from "./boards/detect.js";
+export { boardsIn } from "./boards/discover.js";
+export { DISCOVERY_DAILY_CAP, dbDiscover } from "./boards/discover-db.js";
 export { findDuplicate, type Match, nameKey, SIMILARITY, similarity } from "./dedupe.js";
 // Duplicate suggestions from job embeddings (NS-129 slice 2): they never merge a job.
 export { MAX_SUGGESTIONS_PER_JOB, type SuggestResult, suggestDuplicates } from "./dupes.js";
@@ -81,7 +83,13 @@ export {
   type ScoreStore,
   scorePending,
 } from "./fit/run.js";
-export { type IngestDeps, type IngestResult, ingestText, ingestUrl } from "./ingest.js";
+export {
+  type DiscoverBoards,
+  type IngestDeps,
+  type IngestResult,
+  ingestText,
+  ingestUrl,
+} from "./ingest.js";
 export {
   checkJobProvenance,
   type DroppedField,

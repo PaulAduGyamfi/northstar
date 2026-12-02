@@ -1077,6 +1077,25 @@ Exists now:
   are `prohibited` in `terms.ts` (which also reads a host's trailing dot away): their terms haven't been read and Work at a Startup needs a
   sign-in, so `jobs add`, watches and feed item links refuse them and Paul saves a posting himself
   (`jobs add --text`).
+  Since NS-317 (#561, slice 1) also automatic company discovery:
+  - `boardsIn` (`boards/discover.ts`, plain code, no request or model) reads a saved posting's URL,
+    apply link and description (untrusted) for Greenhouse, Lever (not its EU host), Ashby,
+    SmartRecruiters, Workable and Workday board or posting links. Each becomes its whole board
+    through `detectBoard` and `detectAts`; never the HN thread or a feed. At most 10 boards a
+    posting.
+  - `ingest.ts` hands them to an optional `discover` port after a posting is created or merged.
+    That covers `jobs add`, extension captures, board polls, HN and feeds. A failure never fails
+    the save; its class goes on the span (`northstar.discover.error`, `DiscoveryFailed` when a
+    board couldn't be stored). Links over 2,000 characters are never parsed.
+  - `dbDiscover` binds the port to `discoverBoard` (`packages/db`, `watch-write.ts`). Under the
+    candidate's row lock it adds a tier-3 watch with origin `northstar` (a `source.discovered`
+    event; feed "Northstar found a Lever board in a job posting and started checking it every
+    hour").
+  - At most `DISCOVERY_DAILY_CAP` (10) are added a UTC day. A board found once is never added
+    again, even after Paul removes it: the append-only `board_discovery` log (migrations
+    0119–0120).
+  - Wired in the `jobs` CLI, the API and the worker's board poll. Companies to watch doesn't mark
+    them yet (slice 2).
   Since NS-116 also fit scoring (`fit/`): versioned search preferences (`search_preference`) and
   a Fit Score per ready job (`fit_score`, `fit-write.ts` in `packages/db`) computed by plain code
   (no model): requirements matched to experience atoms by the technologies they name, preference
