@@ -214,6 +214,21 @@ describe("POST /growth/tracks", () => {
     expect(saved).toEqual([]);
   });
 
+  it("accepts the largest list the command's file allows, well over the usual body limit", async () => {
+    const full = Array.from({ length: 50 }, (_, i) =>
+      pageTrack({
+        key: `track-${i}`,
+        name: `Track ${i} `.padEnd(120, "n"),
+        next: { title: "s".repeat(200), minutes: 60 },
+        goal: "g".repeat(300),
+        doneWhen: "d".repeat(300),
+        milestones: Array.from({ length: 20 }, () => ({ title: "m".repeat(200), doneOn: null })),
+      }),
+    );
+    const res = await post("/growth/tracks", { tracks: full });
+    expect([res.status, JSON.parse(res.body)]).toEqual([200, { status: "set", tracks: 50 }]);
+  });
+
   it("refuses the same key twice", async () => {
     const res = await post("/growth/tracks", { tracks: [pageTrack(), pageTrack()] });
     expect(JSON.parse(res.body)).toEqual({ error: "invalid_track:2" });

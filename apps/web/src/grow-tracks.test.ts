@@ -63,6 +63,7 @@ describe("trackProblem", () => {
     expect([
       trackProblem({ ...ok, name: " " }),
       trackProblem({ ...ok, name: "A | B" }),
+      trackProblem({ ...ok, goal: "Pass\tthe exam" }),
       trackProblem({ ...ok, priority: "9" }),
       trackProblem({ ...ok, target: "2027-02-30" }),
       trackProblem({ ...ok, nextTitle: "", nextMinutes: "30" }),
@@ -71,6 +72,7 @@ describe("trackProblem", () => {
     ]).toEqual([
       "Give it a name.",
       "Please don't use the | sign.",
+      "Remove the tab or line break you pasted.",
       "Pick how much it matters, from 1 to 5.",
       "Pick a real day for the goal.",
       "Say what the next step is, or clear its minutes.",
@@ -86,11 +88,13 @@ describe("tracksSaveWords", () => {
       tracksSaveWords(200, { status: "set" }),
       tracksSaveWords(200, { status: "unchanged" }),
       tracksSaveWords(400, { error: "invalid_track:2" }),
+      tracksSaveWords(413, { error: "too_large" }),
       tracksSaveWords(503, { error: "unavailable" }),
     ]).toEqual([
       "Saved.",
       "Nothing changed.",
       "Northstar couldn't save card 2. Check its details, then save again.",
+      "This list is too long to save. Remove a few steps, then save.",
       "Northstar couldn't save this right now. Try again in a minute.",
     ]);
   });

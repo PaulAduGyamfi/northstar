@@ -22,6 +22,7 @@ import {
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 import { plannerTracks } from "./growth.js";
+import { errorClassOf } from "./prefill.js";
 
 // Building growth tracks in the app (NS-324 slice 1, GRW-001…004), behind Paul's session. What
 // `profile growth tracks set`, `growth settings set` and `growth plan` do from the terminal, with
@@ -48,25 +49,34 @@ export type GrowthTrackPorts = {
 // The file's limit, checked here too so a list can't be huge before the parser sees it.
 const MAX_TRACKS = 50;
 const KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
-// Generous bounds on raw input; the parser holds the real limits (120, 200, 300 characters).
-const Text = z.string().max(1_000);
+// The tracks file's own limits (packages/profile, growth-file.ts), so the body limit below can be
+// sized from them. The parser checks them again after trimming.
+const Name = z.string().max(120);
+const Step = z.string().max(200);
+const Detail = z.string().max(300);
+const MAX_MILESTONES = 20;
+// The largest list the schema allows: 50 tracks of a name, a next step, a goal and a done-when,
+// and 20 milestones with a day, about 5,000 characters each. Three bytes a character (UTF-8 for
+// any script) and room for the JSON around them make about 800 KB; 1 MiB keeps headroom, so a
+// list `profile growth tracks set` stored always loads and saves (NS-324 review).
+const TRACKS_MAX_BODY = 1024 * 1024;
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
-const Milestone = z.object({ title: Text, doneOn: Day.nullable() });
+const Milestone = z.object({ title: Step, doneOn: Day.nullable() });
 
 const Track = z.object({
   // Null for a track added on the page: it gets a key from its name.
   key: z.string().regex(KEY).nullable(),
-  name: Text,
+  name: Name,
   type: z.enum(TRACK_TYPES),
   status: z.enum(TRACK_STATUSES),
   priority: z.number().int(),
   target: Day.nullable(),
   untouchedDays: z.number().int(),
-  next: z.object({ title: Text, minutes: z.number().int() }).nullable(),
-  goal: Text.nullable(),
-  doneWhen: Text.nullable(),
-  milestones: z.array(Milestone).max(50),
+  next: z.object({ title: Step, minutes: z.number().int() }).nullable(),
+  goal: Detail.nullable(),
+  doneWhen: Detail.nullable(),
+  milestones: z.array(Milestone).max(MAX_MILESTONES),
 });
 type Track = z.infer<typeof Track>;
 
@@ -166,7 +176,7 @@ export function growthTrackEndpoints(ports: GrowthTrackPorts): AnyEndpoint[] {
     auth: "session",
     input: z.object({}),
     output: View,
-    handler: async () => {
+    handler: async (_input, { span }) => {
       try {
         const [current, stored] = await Promise.all([ports.tracks(), ports.settings()]);
         return {
@@ -177,7 +187,9 @@ export function growthTrackEndpoints(ports: GrowthTrackPorts): AnyEndpoint[] {
             settingsStored: stored !== null,
           },
         };
-      } catch {
+      } catch (error) {
+        // The class only: a database error's text can quote Paul's words.
+        span.setAttribute("growth.error", errorClassOf(error));
         return { ok: false, status: 503, error: "unavailable" };
       }
     },
@@ -187,15 +199,18 @@ export function growthTrackEndpoints(ports: GrowthTrackPorts): AnyEndpoint[] {
     method: "POST",
     path: "/growth/tracks",
     auth: "session",
+    maxBodyBytes: TRACKS_MAX_BODY,
     input: z.object({ tracks: z.array(Track).max(MAX_TRACKS) }),
     output: z.object({ status: z.enum(["set", "unchanged"]), tracks: z.number() }),
-    handler: async ({ tracks }) => {
+    handler: async ({ tracks }, { span }) => {
       const checked = checkTracks(tracks);
       if (!checked.ok) return { ok: false, status: 400, error: `invalid_track:${checked.track}` };
       try {
         const r = await ports.setTracks(checked.value);
         return { ok: true, body: { status: r.status, tracks: r.tracks } };
-      } catch {
+      } catch (error) {
+        // The class only: a database error's text can quote Paul's words.
+        span.setAttribute("growth.error", errorClassOf(error));
         return { ok: false, status: 503, error: "unavailable" };
       }
     },
@@ -207,7 +222,7 @@ export function growthTrackEndpoints(ports: GrowthTrackPorts): AnyEndpoint[] {
     auth: "session",
     input: Settings,
     output: z.object({ status: z.literal("saved") }),
-    handler: async (input) => {
+    handler: async (input, { span }) => {
       // The command's own check (`growth settings set`): every field in its range.
       const parsed = parsePlanSettings(input);
       if (!parsed.ok) {
@@ -216,7 +231,9 @@ export function growthTrackEndpoints(ports: GrowthTrackPorts): AnyEndpoint[] {
       try {
         await ports.setSettings(parsed.value);
         return { ok: true, body: { status: "saved" as const } };
-      } catch {
+      } catch (error) {
+        // The class only: a database error's text can quote Paul's words.
+        span.setAttribute("growth.error", errorClassOf(error));
         return { ok: false, status: 503, error: "unavailable" };
       }
     },
@@ -228,7 +245,7 @@ export function growthTrackEndpoints(ports: GrowthTrackPorts): AnyEndpoint[] {
     auth: "session",
     input: z.object({}),
     output: z.object({ status: z.enum(["planned", "already"]), weekStart: z.string() }),
-    handler: async () => {
+    handler: async (_input, { span }) => {
       try {
         // As `profile growth plan` does: planWeek over the current tracks and settings, stored once
         // a week (a second plan for the same week keeps the first).
@@ -259,7 +276,9 @@ export function growthTrackEndpoints(ports: GrowthTrackPorts): AnyEndpoint[] {
             weekStart: stored.weekStart,
           },
         };
-      } catch {
+      } catch (error) {
+        // The class only: a database error's text can quote Paul's words.
+        span.setAttribute("growth.error", errorClassOf(error));
         return { ok: false, status: 503, error: "unavailable" };
       }
     },

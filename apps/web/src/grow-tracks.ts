@@ -126,13 +126,15 @@ function realDay(d: string): boolean {
 const wholeIn = (s: string, min: number, max: number) =>
   /^\d{1,5}$/.test(s.trim()) && Number(s) >= min && Number(s) <= max;
 
-// Characters the tracks file can't hold.
-const UNWRITABLE = /[|\p{Cc}]/u;
+// Characters the tracks file can't hold: the API's `unwritableTrack` refuses the same ones.
+const BAR = /\|/;
+const UNWRITABLE = /[\p{Cc}\u2028\u2029]/u;
 
 // What to fix on one card, in plain words, or null when it is ready to send.
 export function trackProblem(t: TrackForm): string | null {
   const texts = [t.name, t.nextTitle, t.goal, t.doneWhen, ...t.milestones.map((m) => m.title)];
-  if (texts.some((s) => UNWRITABLE.test(s))) return "Please don't use the | sign.";
+  if (texts.some((s) => BAR.test(s))) return "Please don't use the | sign.";
+  if (texts.some((s) => UNWRITABLE.test(s))) return "Remove the tab or line break you pasted.";
   const name = t.name.trim();
   if (name.length === 0) return "Give it a name.";
   if (name.length > MAX_NAME) return `Keep the name under ${MAX_NAME} letters.`;
@@ -193,6 +195,7 @@ export function tracksSaveWords(
     return body.status === "unchanged" ? "Nothing changed." : "Saved.";
   }
   if (status === 401) return "You've been signed out. Sign in again, then save.";
+  if (status === 413) return "This list is too long to save. Remove a few steps, then save.";
   const place = /^invalid_track:(\d+)$/.exec(typeof body.error === "string" ? body.error : "");
   if (status === 400 && place) {
     return `Northstar couldn't save card ${place[1]}. Check its details, then save again.`;

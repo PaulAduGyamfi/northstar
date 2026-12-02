@@ -32,7 +32,8 @@ Move each into the app with **the same checks as the command**, and **no new mod
   priority, target day, days before it counts as untouched, next step (title and minutes), goal,
   "done when" and milestones (title, done day), plus the planner's settings (stored or default).
   Nothing about touches or check-ins.
-- `POST /growth/tracks` `{ tracks }` (at most 50): saves the whole list as the next version.
+- `POST /growth/tracks` `{ tracks }` (at most 50, each field held to the file's own limits, a
+  1 MiB body so the largest list the file allows still saves): saves the whole list as the next version.
   - A track with no key is new. Its key comes from its name (`newTrackKey`: lowercase words
     joined by dashes, made unique with `-2`, `-3`…). A track that keeps its key keeps its
     check-ins.
@@ -102,4 +103,5 @@ Logging time and the weekly review (already on Grow), calendar blocks, the other
   makes them the same check; refusing `|` and line breaks first means the round trip can't
   reinterpret Paul's words as options.
 - **Keys made from names.** The file's key is a terminal idea. The page never shows it; new
-  tracks get one from their name.
+  tracks get one from their name. A track removed and later added again under the same name gets the same key, so
+  its earlier logged time comes back with it, as reusing a key in the command's file does.
