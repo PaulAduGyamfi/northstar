@@ -12,6 +12,9 @@ describe("partName", () => {
 
   it("names a site's parts by the site, never its code", () => {
     expect(partName("source:greenhouse")).toBe("New jobs from Greenhouse");
+    expect(partName("source:greenhouse:found")).toBe(
+      "New jobs from companies Northstar found on Greenhouse",
+    );
     expect(partName("adapter:lever")).toBe("Applying on Lever");
     expect(partName("ats:ashby")).toBe("Ashby application pages");
     expect(partName("agent:mail-classify")).toBe("Sorting your email");

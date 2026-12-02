@@ -66,6 +66,7 @@ function setup(page: Page) {
       record: async (_w: Watch, _now: Date, result: PollResult, _next: NextState) => {
         recorded.push(result);
       },
+      preferences: async () => null,
     },
   };
   return { deps, asked: web.asked, recorded };

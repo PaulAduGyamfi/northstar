@@ -443,6 +443,8 @@ export function boardPollPorts(
             save: (input) => saveIngestedJob(db, { candidateId, ...input }),
             record: (w, now, result, next) =>
               savePollResult(db, { candidateId, watchId: w.id, now, result, next }),
+            // A found board saves only postings matching Paul (NS-330).
+            preferences: () => readPreferences(db, candidateId),
           },
         },
         new Date(),

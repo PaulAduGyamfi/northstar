@@ -153,7 +153,11 @@ and never hand its `gmail.modify` token to code that reads mail.
   (ADR-0003).
   Common Crawl's index (NS-330) is read only through `newestCrawl` and `crawlBoards`: the fixed
   host patterns, `index.commoncrawl.org` only (an answer from another host is never parsed), behind
-  `source:commoncrawl`. A crawled URL is a name for `boardOf`, never fetched.
+  `source:commoncrawl`. A crawled URL is a name for `boardOf`, never fetched. Seeding (`jobs
+  discover`) and polling a found board use the found boards' own breaker, `source:<ats>:found`
+  (`foundBreaker`), never the `source:<ats>` breaker Paul's own boards use (the switch is shared),
+  and report a gone board or our own refusal as answered (`atsAnswered`): crawled names are often
+  stale. Found boards are polled after his, at most `FOUND_POLLS_PER_PASS` a pass.
   A company's own site (NS-283, `research/site.ts`) is read only through `readCompanySite`: a
   domain Paul entered, `companySiteTerms` declared first, `robots.txt` asked first, the home page
   only, through `safeFetch`, and dropped unless it ends on that domain or its `www.` name (whose own

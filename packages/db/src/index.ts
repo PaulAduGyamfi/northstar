@@ -854,6 +854,7 @@ export {
   listWatches,
   type NextState,
   type PollResult,
+  readKnownBoards,
   removeWatch,
   retryWatch,
   savePollResult,

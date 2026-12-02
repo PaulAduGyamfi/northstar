@@ -7,7 +7,8 @@ import {
   SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { nextState, type PollDeps, pollDue, TIER_MINUTES } from "./poll.js";
+import { PREFS } from "./fit/test/sample.js";
+import { FOUND_POLLS_PER_PASS, nextState, type PollDeps, pollDue, TIER_MINUTES } from "./poll.js";
 import { fakeWeb, type Page } from "./test/fake-web.js";
 
 // Synthetic boards and postings only (invented companies and ids).
@@ -103,6 +104,7 @@ function world(pages: Record<string, Page>, watches: Watch[]) {
           consecutiveFailures: next.consecutiveFailures,
         });
       },
+      preferences: async () => PREFS,
     },
   };
   return { deps, jobs, recorded, pages, asked: web.asked, g };
@@ -584,5 +586,80 @@ describe("the feed's words for a tier (NS-305)", () => {
         (tier) => `You started watching a board (${words(TIER_MINUTES[tier])})`,
       ),
     );
+  });
+});
+
+// Boards Northstar found itself (NS-330 slice 3): read after Paul's, a few a pass, and only the
+// postings that match him are saved. PREFS wants "Backend Engineer", remote.
+describe("pollDue for boards Northstar found (NS-330)", () => {
+  const found = (n: number) =>
+    watch({ id: `w-found-${String(n)}`, board: `found${String(n)}`, tier: 3, origin: "northstar" });
+  const boardUrl = (board: string) =>
+    `https://boards-api.greenhouse.io/v1/boards/${board}/jobs?content=true&pay_transparency=true`;
+
+  it("reads Paul's due boards first, then at most FOUND_POLLS_PER_PASS found ones", async () => {
+    const many = Array.from({ length: FOUND_POLLS_PER_PASS + 3 }, (_, i) => found(i));
+    const pages = Object.fromEntries(
+      [...many.map((w) => w.board), "globex"].map((b) => [boardUrl(b), { body: { jobs: [] } }]),
+    );
+    const w = world(pages, [...many, watch({})]);
+    const summary = await pollDue(w.deps, T0);
+    expect([summary.boards, summary.deferred, w.recorded[0]?.watchId]).toEqual([
+      FOUND_POLLS_PER_PASS + 1,
+      3,
+      "w-globex",
+    ]);
+  });
+
+  it("saves only the postings that match Paul from a found board", async () => {
+    const remote = { ...ghJob(1, "Backend Engineer", "Remote") };
+    const w = world(
+      {
+        [boardUrl("found1")]: { body: { jobs: [remote, ghJob(2, "Account Executive", "Remote")] } },
+      },
+      [found(1)],
+    );
+    await pollDue(w.deps, T0);
+    expect(w.jobs.map((j) => j.title)).toEqual(["Backend Engineer"]);
+  });
+
+  it("still saves every posting from Paul's own board", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(2, "Account Executive")] } } }, [watch({})]);
+    await pollDue(w.deps, T0);
+    expect(w.jobs.map((j) => j.title)).toEqual(["Account Executive"]);
+  });
+
+  it("never counts a found board that is gone against the breaker Paul's boards share", async () => {
+    const w = world({ [boardUrl("found1")]: { status: 404, body: "gone" } }, [found(1)]);
+    const summary = await pollDue(w.deps, T0);
+    expect([summary.failed, w.g.reports.map((r) => r.outcome.ok)]).toEqual([1, [true]]);
+  });
+
+  it("counts a found board's failures only against the found boards' own breaker", async () => {
+    const w = world({ [boardUrl("found1")]: { status: 503, body: "busy" } }, [found(1)]);
+    await pollDue(w.deps, T0);
+    expect(w.g.reports.map((r) => [r.dependency, r.outcome.ok])).toEqual([
+      ["source:greenhouse:found", false],
+    ]);
+  });
+
+  it("holds found boards back when their breaker is open, but still reads Paul's", async () => {
+    const w = world(
+      { [GH]: { body: { jobs: [] } }, [boardUrl("found1")]: { body: { jobs: [] } } },
+      [found(1), watch({})],
+    );
+    w.g.decisions.set("source:greenhouse:found", {
+      allowed: false,
+      retryAt: at(5),
+      lastError: "Http503",
+    });
+    const summary = await pollDue(w.deps, T0);
+    expect([summary.paused, w.recorded.map((r) => r.watchId)]).toEqual([1, ["w-globex"]]);
+  });
+
+  it("still counts Paul's own board that is gone against its breaker", async () => {
+    const w = world({ [GH]: { status: 404, body: "gone" } }, [watch({})]);
+    await pollDue(w.deps, T0);
+    expect(w.g.reports.map((r) => r.outcome.ok)).toEqual([false]);
   });
 });

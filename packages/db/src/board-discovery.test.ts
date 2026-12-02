@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { boardDiscovery, candidate, companyWatch, domainEvent } from "./schema.js";
 import { createTestDb, sqlState } from "./test/pglite.js";
-import { addWatch, discoverBoard, listWatches, removeWatch } from "./watch-write.js";
+import {
+  addWatch,
+  discoverBoard,
+  listWatches,
+  readKnownBoards,
+  removeWatch,
+} from "./watch-write.js";
 
 // Automatic company discovery (NS-317 slice 1): a board a posting named joins the watchlist by
 // itself, at most a few a day, and never again once Paul removed it. Invented companies only.
@@ -103,5 +109,18 @@ describe("discoverBoard (NS-317)", () => {
         db.insert(companyWatch).values({ candidateId, ...board("x"), tier: 3, origin: "someone" }),
       ),
     ).toBe("23514");
+  });
+});
+
+describe("readKnownBoards (NS-330)", () => {
+  it("names every board discovery logged and every board watched, removed ones included", async () => {
+    await discover("found");
+    await addWatch(db, { candidateId, now: NOW, watch: { ...board("mine"), tier: 1 } });
+    const found = (await listWatches(db, candidateId)).find((w) => w.board === "found");
+    if (found) await removeWatch(db, { candidateId, watchId: found.id, now: NOW });
+    expect([...(await readKnownBoards(db, candidateId))].sort()).toEqual([
+      "lever:found",
+      "lever:mine",
+    ]);
   });
 });
