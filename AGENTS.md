@@ -1288,6 +1288,22 @@ Exists now:
     handoff); nothing is pressed either way. An `h-captcha` widget is a CAPTCHA even when marked
     invisible (the conservative reading of ADR-0003; Paul may relax it). No new reason code: that
     needs a migration.
+  - Since NS-316 (slice 2) it fills Greenhouse's current board:
+    - A control with no name is found by its id (`FormField.by: "id"`) with an escaped `[id="…"]`
+      selector inside its form, which must match exactly one element. An id that isn't one
+      control's alone refuses the form (`ambiguous_ids`). A radio or checkbox is never found by id.
+    - A react-select combobox (`type: "combobox"`) gets the approved label typed. Then the one
+      `role="option"` in the `role="listbox"` its `aria-controls` names, whose text is exactly that
+      label, is clicked (`pickComboOption`). The driver checks the combobox shows it
+      (`comboShows`), and checks again just before the click. No match, two matches, a list that
+      never shows options, or several values is a `DriverError`.
+    - react-select's required stand-in input is not a name-less field when it has no name, id or
+      type, is marked `tabindex="-1"` or `aria-hidden="true"`, and comes straight after a required
+      combobox (one per combobox). The committed recording kept neither mark, so the recorded form
+      as kept is still refused.
+    - A combobox that isn't an input still refuses (`combobox`).
+    - From the click on, a `method="get"` form's native submit (a main-frame navigation with a query
+      string) is aborted, so only the page's own script sends it.
 
   Its tests use a fake page and a stand-in DOM, with no browser. Its challenge markers are
   hand-written; `recordedPage` runs its in-page reader on the recorded Lever form (NS-142 slice 2).

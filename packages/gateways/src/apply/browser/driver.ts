@@ -320,12 +320,12 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
         const target = await targetOf(index, field);
         guard();
         await target.setInputFiles([
-            {
-              name: upload.fileName,
-              mimeType: mimeOf(upload.fileName),
-              buffer: Buffer.from(upload.bytes),
-            },
-          ]);
+          {
+            name: upload.fileName,
+            mimeType: mimeOf(upload.fileName),
+            buffer: Buffer.from(upload.bytes),
+          },
+        ]);
       }
       // The page's own script may have changed the form since `open` (NS-256): read it again just
       // before the one step that can't be taken back, and refuse a challenge, a different number

@@ -39,11 +39,29 @@ const SUBMIT = el("button", { type: "submit" });
 describe("formProblem", () => {
   it.each([
     [
-      { unnamedFields: 1, comboboxes: 0, ambiguousIds: 0, getMethod: false, submits: [{ hidden: false, captcha: false }] },
+      {
+        unnamedFields: 1,
+        comboboxes: 0,
+        ambiguousIds: 0,
+        getMethod: false,
+        submits: [{ hidden: false, captcha: false }],
+      },
       "unnamed_fields",
     ],
-    [{ unnamedFields: 0, comboboxes: 1, ambiguousIds: 0, getMethod: false, submits: [{ hidden: false, captcha: false }] }, "combobox"],
-    [{ unnamedFields: 0, comboboxes: 0, ambiguousIds: 0, getMethod: false, submits: [] }, "no_submit"],
+    [
+      {
+        unnamedFields: 0,
+        comboboxes: 1,
+        ambiguousIds: 0,
+        getMethod: false,
+        submits: [{ hidden: false, captcha: false }],
+      },
+      "combobox",
+    ],
+    [
+      { unnamedFields: 0, comboboxes: 0, ambiguousIds: 0, getMethod: false, submits: [] },
+      "no_submit",
+    ],
     [
       {
         unnamedFields: 0,
@@ -58,14 +76,35 @@ describe("formProblem", () => {
       "several_submits",
     ],
     [
-      { unnamedFields: 0, comboboxes: 0, ambiguousIds: 0, getMethod: false, submits: [{ hidden: true, captcha: false }] },
+      {
+        unnamedFields: 0,
+        comboboxes: 0,
+        ambiguousIds: 0,
+        getMethod: false,
+        submits: [{ hidden: true, captcha: false }],
+      },
       "hidden_submit",
     ],
     [
-      { unnamedFields: 0, comboboxes: 0, ambiguousIds: 0, getMethod: false, submits: [{ hidden: false, captcha: true }] },
+      {
+        unnamedFields: 0,
+        comboboxes: 0,
+        ambiguousIds: 0,
+        getMethod: false,
+        submits: [{ hidden: false, captcha: true }],
+      },
       "captcha_submit",
     ],
-    [{ unnamedFields: 0, comboboxes: 0, ambiguousIds: 0, getMethod: false, submits: [{ hidden: false, captcha: false }] }, null],
+    [
+      {
+        unnamedFields: 0,
+        comboboxes: 0,
+        ambiguousIds: 0,
+        getMethod: false,
+        submits: [{ hidden: false, captcha: false }],
+      },
+      null,
+    ],
   ] as const)("gives %j the problem %s", (f, problem) => {
     expect(formProblem({ ...f, submits: [...f.submits] })).toBe(problem);
   });

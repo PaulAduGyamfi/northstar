@@ -1,6 +1,6 @@
 # NS-316: Apply on any career site
 
-Status: in progress (slice 1: spec, ADR-0034 and the policy report)
+Status: in progress (slice 1 in #563; slice 2: the Greenhouse driver)
 Requirements: APPLY-001, APPLY-002, APPLY-003, APPLY-004, APPLY-006, APPLY-008, APPLY-012;
 issue #560, parent #493
 Rules that apply: ADR-0002 (Gate and gateways), ADR-0003 (no evasion, handoffs), ADR-0028 (the
@@ -93,15 +93,15 @@ How "submit by itself for strong matches" works with the stored approval policie
 
 ## Acceptance criteria
 - [x] ADR-0034 is written with status Proposed, and linked from here and from the PR (#563).
-- [ ] The driver fills id-only fields of the recorded Greenhouse form by id. Tests run on the
+- [x] The driver fills id-only fields of the recorded Greenhouse form by id. Tests run on the
   recorded structure (`test/recorded.ts`) through `collectPage` and the fake page.
-- [ ] A combobox is filled only with an exactly matching option and checked afterwards. Tests cover
+- [x] A combobox is filled only with an exactly matching option and checked afterwards. Tests cover
   no match, two matches, and a page that shows another value after the click.
-- [ ] The recorded Greenhouse structure, with react-select's stand-in attributes, opens as a form.
+- [x] The recorded Greenhouse structure, with react-select's stand-in attributes, opens as a form.
   The recording exactly as kept still refuses. A form with an unnamed field that isn't a stand-in
   still gets `unnamed_fields`, and an id-less combobox still gets `combobox`. No NS-255 refusal is
   loosened.
-- [ ] A `method="get"` form's native submit (a navigation with a query string) is aborted.
+- [x] A `method="get"` form's native submit (a navigation with a query string) is aborted.
 - [x] The approval-policy report lists the gaps.
 
 ## Failure modes

@@ -304,8 +304,8 @@ export function pickComboOption(
     if (el && el.getAttribute(arg.by) === arg.key) found.push(el);
   }
   const input = found.length === 1 ? found[0] : undefined;
-  if (!input || input.getAttribute("role") !== "combobox") return -1;
-  const listId = input.getAttribute("aria-controls") ?? input.getAttribute("aria-owns");
+  if (input?.getAttribute("role") !== "combobox") return -1;
+  const listId = input?.getAttribute("aria-controls") ?? input?.getAttribute("aria-owns");
   const list = listId && d.getElementById ? d.getElementById(listId) : null;
   if (!list?.getElementsByTagName || list.getAttribute("role") !== "listbox") return -1;
   const all = list.getElementsByTagName("*");
