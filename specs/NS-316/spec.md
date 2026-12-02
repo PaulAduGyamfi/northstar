@@ -62,13 +62,18 @@ react-select puts a required stand-in input after a required combobox. It is rec
 combobox's stand-in, not as an unknown unnamed field, only when it meets all of these:
 - it has no name, id or type;
 - it is marked `tabindex="-1"` or `aria-hidden="true"`, as react-select's `RequiredInput` is;
-- it comes straight after a required combobox;
+- it follows a required combobox, with only `type="button"` buttons between them (react-select's
+  own clear and indicator buttons);
 - it is the only stand-in for that combobox.
 
-The committed recording kept only tag, type, name, id, role and the required flag. So the recorded
-Greenhouse form, exactly as recorded, is still refused as `unnamed_fields` until it is recorded
-again with those two attributes. Tests show the same structure with react-select's documented
-attributes passing.
+The first recording (2026-11-27) kept only tag, type, name, id, role and the required flag, so that
+form, exactly as recorded, is still refused as `unnamed_fields`.
+
+Paul approved one more recording on 2026-12-02: one public posting he chose, GETs to
+job-boards.greenhouse.io only. It kept both marks, and showed react-select's `type="button"` between
+each required dropdown and its stand-in. That recording (`greenhouseBoard2026`, synthetic ids, no
+labels or company) opens as a form. The page's script hosts were refused, so no dropdown list was
+opened. The option list's markup is still react-select's documented one, not a recorded one.
 
 A `method="get"` form is never submitted natively, since that would put Paul's answers in the URL.
 From the click on, the route handler aborts any main-frame navigation that carries a query string.

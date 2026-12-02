@@ -27,7 +27,7 @@ One system that **finds jobs, applies to them, runs your inbox, and keeps your p
 | [specs/](specs/) | Ticket specs (`NS-NNN`) and templates |
 | [apps/api/](apps/api/) | The local API the web app and extension talk to (127.0.0.1, Paul's sign-in and passkeys) |
 | [apps/web/](apps/web/) | The web app: Today, To approve (the Queue), Jobs, My applications, Inbox, and under More: Grow, Interviews, Career DNA, Status, Settings |
-| [apps/extension/](apps/extension/) | "Save to Northstar" Chrome extension: save a job page, pre-fill a handed-off form |
+| [apps/extension/](apps/extension/) | "Save to Northstar" Chrome extension: save a job page or every job on a list page, pre-fill a handed-off form |
 | [apps/worker/](apps/worker/) | The worker process: Temporal workflows (the job pipeline and its starter, the board poll, submission, the stale-claim sweep, the decision relay) and their pools |
 | [packages/domain/](packages/domain/) | Pure rules: application states, approval policy, growth planner, interview prep, metrics |
 | [packages/db/](packages/db/) | Postgres schema, migrations and the append-only write paths |
@@ -93,7 +93,7 @@ or started; runs already started finish (stop them in Temporal's UI if you need 
 schedule, scores them and sends fresh-job alerts, so you don't need `jobs run` open in a terminal;
 use one or the other (off, `jobs run` still works). Northstar also finds boards by itself (NS-317):
 when a saved posting links a Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday board,
-it starts checking that board hourly (at most 10 new boards a day, never one you removed); they
+it starts checking that board hourly (at most 10 new boards a day, never one it added that you removed); they
 show in Companies to watch, where you can remove them. No mail is polled
 automatically. Its browser pool
 is off unless you turn it on (`WORKER_APPLY_BROWSER=on`); while it is off, a submission waits in

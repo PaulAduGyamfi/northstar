@@ -160,7 +160,9 @@ export function collectPage(_arg: null, doc?: DomDocument): CollectedPage {
         tag === "textarea" ||
         (tag === "input" && !["hidden", "submit", "button", "reset", "image"].includes(rawType));
       const afterRequiredCombobox = standInDue;
-      standInDue = false;
+      // react-select puts its own clear and indicator buttons (type="button") between the
+      // combobox and its stand-in (the recorded board, NS-316): only those may come between.
+      if (!(tag === "button" && rawType === "button")) standInDue = false;
       // Only an input can be typed into: a combobox on any other element (a button, a div made
       // focusable) can't be filled, so it refuses like an unfindable one.
       if (combobox && tag !== "input") {
@@ -169,8 +171,9 @@ export function collectPage(_arg: null, doc?: DomDocument): CollectedPage {
       }
       if (!name && !id) {
         // react-select's required stand-in (`RequiredInput`): an input with no name, id or type,
-        // kept out of reach (tabindex -1 or aria-hidden), straight after a required combobox, at
-        // most one per combobox. It takes the combobox's value itself and holds no answer.
+        // kept out of reach (tabindex -1 or aria-hidden), after a required combobox with only
+        // type="button" buttons between, at most one per combobox. It takes the combobox's value
+        // itself and holds no answer.
         const outOfReach =
           el.getAttribute("tabindex") === "-1" || el.getAttribute("aria-hidden") === "true";
         if (afterRequiredCombobox && tag === "input" && rawType === "" && outOfReach) continue;
