@@ -203,6 +203,26 @@ describe("markGoogleGrantBroken (NS-320)", () => {
   });
 });
 
+describe("google_grant's own guard (NS-320)", () => {
+  it("refuses any update, so sealed bytes are never swapped in place", async () => {
+    await saveGoogleGrant(db, { candidateId, grantId: randomUUID(), sealed: sealed(), now: NOW });
+    expect(
+      await sqlState(
+        db
+          .update(googleGrant)
+          .set({ masterKeyId: "b".repeat(64) })
+          .where(eq(googleGrant.candidateId, candidateId)),
+      ),
+    ).toBe("23001");
+  });
+
+  it("allows deleting a row, which Disconnect needs", async () => {
+    await saveGoogleGrant(db, { candidateId, grantId: randomUUID(), sealed: sealed(), now: NOW });
+    await db.delete(googleGrant).where(eq(googleGrant.candidateId, candidateId));
+    expect((await db.select().from(googleGrant)).length).toBe(0);
+  });
+});
+
 describe("google_grant_event (NS-320)", () => {
   it("is append-only", async () => {
     await saveGoogleGrant(db, { candidateId, grantId: randomUUID(), sealed: sealed(), now: NOW });

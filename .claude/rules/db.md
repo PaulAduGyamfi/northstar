@@ -150,7 +150,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   constant from `DEAD_LETTER_KINDS` (NS-236), never built from data; a new producer adds its kind
   there, with its words in `apps/web/src/dead-letters.ts`.
 - The stored read-only Google grant (NS-320, ADR-0040, migrations 0123–0124) is `google_grant`
-  (one sealed refresh token per candidate; not append-only, so Disconnect deletes it) and
+  (one sealed refresh token per candidate; not append-only, so Disconnect deletes it, but a
+  trigger whose function is deliberately not `*_reject_change` refuses every UPDATE and TRUNCATE:
+  insert and delete are its only writes) and
   append-only `google_grant_event`, written only through `google-grant-write.ts`. Never put its
   bytes in an event, span, log or error: events carry the grant's row id only. A broken grant is
   never read again (`readSealedGoogleGrant` leaves it out unless Disconnect asks), and only

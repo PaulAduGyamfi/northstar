@@ -1593,7 +1593,8 @@ Exists now:
   - `google_grant` holds one sealed refresh token per candidate: the vault's envelope under its own
     domain (`northstar-google-grant:v1`, a `SealDomain` in `src/vault/seal.ts`) and bound to the
     row id the caller makes, so it never opens as a tenant password or from another row. It is not
-    append-only, so Disconnect really deletes the copy.
+    append-only, so Disconnect really deletes the copy; a trigger refuses every update and
+    truncate, so insert and delete are its only writes.
   - Append-only `google_grant_event` keeps `connected`, `disconnected`, `revoke_failed` and
     `broken`, each with a fixed-word feed line (`google.*`).
   - `saveGoogleGrant` replaces an earlier grant; `deleteGoogleGrant` deletes one grant by its id;
