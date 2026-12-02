@@ -174,9 +174,8 @@ Adzuna's and The Muse's limits; OpenWeb Ninja's terms; Techmap's sources.
 
 - **Public API:** not found. **Partner, affiliate or data program:** not found; the page
   https://jobright.ai/partners showed only navigation links in search. **Official integration
-  path:** not found. Only unofficial Apify scrapers and a GitHub script that reuses a logged-in
-  session exist (https://apify.com/scrapeai/jobright-scraper,
-  https://github.com/ChauAry21/JobRight-Job-Scrape, 2026-12-02); neither is endorsed.
+  path:** not found. Search found only unofficial scrapers (2026-12-02), which break its terms
+  and which Northstar won't use or link to.
 - **Terms of service** (https://jobright.ai/legal/service, via search, 2026-12-02), listed as
   prohibited for job seekers:
   > "scraping, harvesting, or redistributing job or employer data; using bots, automated
