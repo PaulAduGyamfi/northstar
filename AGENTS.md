@@ -33,6 +33,9 @@ Exists now:
   since NS-307 also "Steps you run yourself": checking the inbox and the calendar, adding growth
   skills and planning the week, and turning on notifications). A web page that points to it names
   one of its headings through `inGuide` (`apps/web/src/setup-guide.ts`), checked by a test.
+  Since NS-317 also `job-data-apis.md`: paid and free job-data APIs compared for finding jobs at
+  companies Paul hasn't named, and Jobright (no API or partner program found; never scraped).
+  Paul picks one; nothing is signed up for or wired.
 - `specs/TEMPLATE/`: spec, plan and tasks templates. `specs/<ticket>/spec.md` per ticket.
 - `.claude/`: the agent harness (settings, hooks, subagents, skills, path rules).
 - `.github/`: `workflows/checks.yml` (commit checks, hook tests, lint/typecheck/test/build and
@@ -425,7 +428,11 @@ Exists now:
   `GET /approvals/resume` (session only, `apps/api/src/package-resume.ts`) answers the PDF as
   base64, lines used of the import's lines, skills added for the job, whether it has the projects
   section, and the requirements it doesn't claim (through `postingText`); never an atom id,
-  validation, score, contact or apply URL. No page shows it yet (slice 1b).
+  validation, score, contact or apply URL. Since slice 1b the Queue's "Show the resume" on each
+  application request (`app/approvals/resume-preview.tsx`, words in `src/resume-preview.ts`) shows
+  the PDF in a frame from a `blob:` URL (revoked on hide or unmount; never a `data:` URL, storage or
+  the page URL), an "Open the resume in a new tab" link, what changed and the requirements not
+  claimed, before "Show the answers".
   Since slice 3 also follow-up nudges (RPL-004), plain code:
   - `nudgesDue` (`packages/domain`, `follow-up.ts`) picks the applications in `applied`
     (`submitted`, `confirmed`) or `interview` (`in_process`) whose newest verified-sender linked
@@ -1073,6 +1080,28 @@ Exists now:
   are `prohibited` in `terms.ts` (which also reads a host's trailing dot away): their terms haven't been read and Work at a Startup needs a
   sign-in, so `jobs add`, watches and feed item links refuse them and Paul saves a posting himself
   (`jobs add --text`).
+  Since NS-317 (#561, slice 1) also automatic company discovery:
+  - `boardsIn` (`boards/discover.ts`, plain code, no request or model) reads a saved posting's URL,
+    apply link and description (untrusted) for Greenhouse, Lever (not its EU host), Ashby,
+    SmartRecruiters, Workable and Workday board or posting links. Each becomes its whole board
+    through `detectBoard` and `detectAts`; never the HN thread or a feed. At most 10 boards a
+    posting.
+  - `ingest.ts` hands them to an optional `discover` port after a posting is created or merged.
+    That covers `jobs add`, extension captures, board polls, HN and feeds. A failure never fails
+    the save; its class goes on the span (`northstar.discover.error`, `DiscoveryFailed` when a
+    board couldn't be stored). Links over 2,000 characters are never parsed.
+  - `dbDiscover` binds the port to `discoverBoard` (`packages/db`, `watch-write.ts`). Under the
+    candidate's row lock it adds a tier-3 watch with origin `northstar` (a `source.discovered`
+    event; feed "Northstar found a Lever board in a job posting and started checking it every
+    hour").
+  - At most `DISCOVERY_DAILY_CAP` (10) are added a UTC day. A board found once is never added
+    again, even after Paul removes it: the append-only `board_discovery` log (migrations
+    0119–0120).
+  - Wired in the `jobs` CLI, the API and the worker's board poll.
+  - Since slice 2 Companies to watch marks them: `GET /settings/companies` gives each board
+    `foundByNorthstar`, and the page says "Northstar added this one…" (`foundLine`) under it, plus
+    one line about discovery (`DISCOVERY_NOTE`, `apps/web/src/company-watch.ts`). Remove works the
+    same as for Paul's own.
   Since NS-116 also fit scoring (`fit/`): versioned search preferences (`search_preference`) and
   a Fit Score per ready job (`fit_score`, `fit-write.ts` in `packages/db`) computed by plain code
   (no model): requirements matched to experience atoms by the technologies they name, preference
@@ -1300,6 +1329,28 @@ Exists now:
     handoff); nothing is pressed either way. An `h-captcha` widget is a CAPTCHA even when marked
     invisible (the conservative reading of ADR-0003; Paul may relax it). No new reason code: that
     needs a migration.
+  - Since NS-316 (slice 2) it fills Greenhouse's current board:
+    - A control with no name is found by its id (`FormField.by: "id"`) with an escaped `[id="…"]`
+      selector inside its form, which must match exactly one element. An id that isn't one
+      control's alone refuses the form (`ambiguous_ids`). A radio or checkbox is never found by id.
+    - A react-select combobox (`type: "combobox"`) gets the approved label typed. Then the one
+      `role="option"` in the `role="listbox"` its `aria-controls` names, whose text is exactly that
+      label, is clicked (`pickComboOption`). The driver checks the combobox shows it
+      (`comboShows`), and checks again just before the click. No match, two matches, a list that
+      never shows options, or several values is a `DriverError`.
+    - react-select's required stand-in input is not a name-less field when it has no name, id or
+      type, is marked `tabindex="-1"` or `aria-hidden="true"`, and follows a required combobox with
+      only `type="button"` buttons between them (one per combobox). The 2026-11-27 recording kept
+      neither mark, so that form as kept is still refused. The 2026-12-02 recording
+      (`greenhouseBoard2026`, server-rendered, no dropdown opened) kept both marks and opens as a
+      form.
+    - A combobox that isn't an input still refuses (`combobox`). The clicked option must be a plain
+      `div`, `li` or `span` with no `form` attribute and no button, link, label or control above it,
+      in a list whose id is one element's alone in the page.
+    - A submit button with `formmethod`, `formaction`, `formtarget` or `formenctype` refuses the
+      form (`submit_overrides`).
+    - From the click on, a `method="get"` form's native submit (a main-frame navigation with a query
+      string) is aborted, so only the page's own script sends it.
 
   Its tests use a fake page and a stand-in DOM, with no browser. Its challenge markers are
   hand-written; `recordedPage` runs its in-page reader on the recorded Lever form (NS-142 slice 2).
@@ -1546,6 +1597,20 @@ Exists now:
   `jobs score` or poll pass. Since NS-304 everything it shows is in everyday words (an "extension
   key", never a token, handoff or package; `src/plain-words.test.ts`), and `pnpm keys` calls its
   token the "Extension key" too.
+  Since NS-329 also "Save every job on this page", on Paul's click only: `readJobCards`
+  (`src/cards.ts`, injected into the tab's main frame once, no scrolling, paging, opened links or
+  timers; manifest unchanged) takes up to 50 visible job links (a job site's posting, or a path
+  with a job word and more) with the link's text and its card's text (≤ 1,000 characters), shows
+  "Save 23 jobs from this page", and a second click posts them to the API's
+  `POST /jobs/capture-list` (`auth: "extension"`, 1–50 cards, 512 KiB, `apps/api/src/capture-list.ts`;
+  one list at a time, a second gets `409 busy`). A list page on a prohibited site isn't read at
+  all (`listPageAllowed`), and the reader takes https links only and looks at no more than 2,000.
+  The server handles cards one at a time: a prohibited site (`termsFor`) or non-https link is left
+  out unread; a known ATS link goes only through `ingestUrl` (never saved from the card's text,
+  which is the list site's words); anything else through `ingestText` from the card's text only
+  (never fetched, one model call a card); a `HeldBack` stops the list, no new card starts after
+  4 minutes (the popup waits 10), and one scoring pass runs at the end. It answers counts only (saved, already saved,
+  left out, not jobs, failed, not tried, why it stopped), worded by `listMessage`.
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;

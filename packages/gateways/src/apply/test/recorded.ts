@@ -34,6 +34,8 @@ export type RecordedControl = {
   hiddenByClass?: boolean;
   // A radio's or checkbox's label (synthetic), or an ATS-written label.
   label?: string;
+  // Any other attribute the recording kept (NS-316: tabindex, aria-hidden, aria-required).
+  attrs?: Record<string, string>;
 };
 
 export type RecordedForm = {
@@ -50,8 +52,13 @@ export type RecordedForm = {
 // board has no names; #353).
 export const controlKey = (c: RecordedControl): string | undefined => c.name ?? c.id;
 
+// The attributes the 2026-12-02 recording showed on a required control and on react-select's stand-in.
+const ARIA_REQUIRED = { "aria-required": "true" };
+const STAND_IN = { tabindex: "-1", "aria-hidden": "true" };
+
 export const RECORDED: {
   greenhouse: RecordedForm;
+  greenhouseBoard2026: RecordedForm;
   lever: RecordedForm;
   smartrecruiters: RecordedForm;
   ashby: RecordedForm;
@@ -77,6 +84,58 @@ export const RECORDED: {
       { tag: "input", type: "text", id: "gender", role: "combobox", required: false },
       { tag: "input", type: "text", id: "hispanic_ethnicity", role: "combobox", required: false },
       { tag: "input", type: "text", id: "veteran_status", role: "combobox", required: false },
+      { tag: "button", type: "submit", required: false },
+    ],
+    captcha: [],
+  },
+  // job-boards.greenhouse.io again (NS-316, 2026-12-02, `specs/NS-316/spec.md`): one public
+  // posting Paul chose, rendered once in headless Chromium by `specs/NS-316/record-greenhouse.mjs`
+  // with only GETs to job-boards.greenhouse.io let through. The page's script hosts
+  // (job-boards.cdn.greenhouse.io, s2-recruiting.cdn.greenhouse.io) were refused, so this is the
+  // server-rendered structure, and no dropdown list was opened. Kept per control: tag, type, id,
+  // role, required, and the tabindex, aria-hidden and aria-required attributes. Question ids are
+  // synthetic, repeated education dropdowns are cut to one, and no label, company or posting text
+  // is kept.
+  greenhouseBoard2026: {
+    source: { host: "job-boards.greenhouse.io", path: "/<board>/jobs/<id>", fetched: "2026-12-02" },
+    formAttrs: { method: "get", action: "/examplecorp/jobs/4001" },
+    controls: [
+      { tag: "input", type: "text", id: "first_name", required: false, attrs: ARIA_REQUIRED },
+      { tag: "input", type: "text", id: "last_name", required: false, attrs: ARIA_REQUIRED },
+      { tag: "input", type: "text", id: "email", required: false, attrs: ARIA_REQUIRED },
+      // A required dropdown, react-select's own button, then its stand-in.
+      {
+        tag: "input",
+        type: "text",
+        id: "country",
+        role: "combobox",
+        required: false,
+        attrs: ARIA_REQUIRED,
+      },
+      { tag: "button", type: "button", required: false, attrs: { tabindex: "-1" } },
+      { tag: "input", required: true, attrs: STAND_IN },
+      { tag: "input", type: "tel", id: "phone", required: false, attrs: ARIA_REQUIRED },
+      // An optional dropdown has no stand-in.
+      { tag: "input", type: "text", id: "candidate-location", role: "combobox", required: false },
+      { tag: "button", type: "button", required: false },
+      { tag: "input", type: "file", id: "resume", required: false, hiddenByClass: true },
+      { tag: "button", type: "button", required: false },
+      { tag: "input", type: "file", id: "cover_letter", required: false, hiddenByClass: true },
+      { tag: "input", type: "text", id: "school--0", role: "combobox", required: false },
+      { tag: "button", type: "button", required: false, attrs: { tabindex: "-1" } },
+      { tag: "input", type: "number", id: "start-year--0", required: false },
+      { tag: "button", type: "button", required: false },
+      { tag: "input", type: "text", id: "question_1001", required: false },
+      {
+        tag: "input",
+        type: "text",
+        id: "question_1002",
+        role: "combobox",
+        required: false,
+        attrs: ARIA_REQUIRED,
+      },
+      { tag: "button", type: "button", required: false, attrs: { tabindex: "-1" } },
+      { tag: "input", required: true, attrs: STAND_IN },
       { tag: "button", type: "submit", required: false },
     ],
     captcha: [],
@@ -211,10 +270,11 @@ export function recordedPage(r: RecordedForm): DomDocument {
     if (c.role !== undefined) attrs.role = c.role;
     if (c.required) attrs.required = "";
     if (c.hiddenByClass) attrs.class = "hidden";
+    Object.assign(attrs, c.attrs ?? {});
     return el(c.tag, attrs, c.label === undefined ? {} : { label: c.label });
   });
   const captcha = r.captcha.map((a) => el("div", a));
   // A page with no form element: its controls are loose on the page.
   if (r.formAttrs === null) return doc([], { others: [...controls, ...captcha] });
-  return doc([controls], { others: captcha });
+  return doc([controls], { others: captcha, formAttrs: r.formAttrs });
 }

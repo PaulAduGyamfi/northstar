@@ -30,14 +30,22 @@ export function el(
 
 export function doc(
   forms: FakeElement[][],
-  options: { others?: FakeElement[]; title?: string; text?: string } = {},
+  options: {
+    others?: FakeElement[];
+    title?: string;
+    text?: string;
+    // The form's own attributes (its method, NS-316).
+    formAttrs?: Record<string, string>;
+  } = {},
 ): DomDocument {
   const all = [...forms.flat(), ...(options.others ?? [])];
   return {
+    getElementById: (id: string) => all.find((e) => e.attrs.id === id) ?? null,
     title: options.title ?? "Apply",
     // A stand-in form's descendants are its elements; a test that needs them apart builds its own.
     forms: forms.map((elements) => ({
       elements,
+      getAttribute: (name: string) => options.formAttrs?.[name] ?? null,
       getElementsByTagName: (name: string) =>
         elements.filter((e) => e.tagName === name.toUpperCase()),
     })),
@@ -111,3 +119,36 @@ export const ASHBY_PAGE = (): DomDocument =>
       el("input", { type: "submit", value: "Submit Application" }),
     ],
   ]);
+
+// A react-select combobox in the stand-in DOM (NS-316): the input with its id, inside a control box
+// whose text is the picked value, and an option list (role="listbox") the input's aria-controls
+// names. Clicking an option shows its text in the control box, as react-select does.
+export function comboBox(
+  id: string,
+  labels: string[],
+  options: { required?: boolean; listRole?: string } = {},
+): { input: FakeElement; list: FakeElement; options: FakeElement[]; control: FakeElement } {
+  const control = el("div", { class: "select__control" });
+  const input = el("input", {
+    id,
+    type: "text",
+    role: "combobox",
+    "aria-controls": `${id}-listbox`,
+    ...(options.required ? { required: "" } : {}),
+  });
+  input.parentElement = el("div", { class: "select__value-container" });
+  input.parentElement.parentElement = control;
+  control.textContent = "";
+  const optionEls = labels.map((label) => {
+    const o = el("div", { role: "option" });
+    o.textContent = label;
+    o.click = () => {
+      o.clicks++;
+      control.textContent = label;
+    };
+    return o;
+  });
+  const list = el("div", { id: `${id}-listbox`, role: options.listRole ?? "listbox" });
+  list.getElementsByTagName = () => optionEls;
+  return { input, list, options: optionEls, control };
+}

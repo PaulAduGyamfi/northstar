@@ -28,6 +28,8 @@ const WatchView = z.object({
   // Whole minutes since the board was last read, by the API's clock; null before the first read.
   lastReadMinutesAgo: z.number().int().nonnegative().nullable(),
   jobsFound: z.number().int().nonnegative(),
+  // Northstar added it by itself from a link in a saved posting (NS-317), not Paul.
+  foundByNorthstar: z.boolean(),
 });
 
 // Whole minutes from `then` to `now`, never negative.
@@ -42,6 +44,7 @@ const view = (w: Watch, now: Date): z.infer<typeof WatchView> => ({
   status: w.status,
   lastReadMinutesAgo: w.lastSuccessAt ? minutesSince(w.lastSuccessAt, now) : null,
   jobsFound: w.jobsFound,
+  foundByNorthstar: w.origin === "northstar",
 });
 
 const unavailable = { ok: false, status: 503, error: "unavailable" } as const;

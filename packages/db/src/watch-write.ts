@@ -2,7 +2,15 @@ import { randomUUID } from "node:crypto";
 import type { CandidateId } from "@northstar/domain";
 import { and, asc, eq, lte, ne, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
-import { companyWatch, domainEvent, type WATCH_KINDS, type WATCH_STATUSES } from "./schema.js";
+import type { Ats } from "./job-write.js";
+import {
+  boardDiscovery,
+  candidate,
+  companyWatch,
+  domainEvent,
+  type WATCH_KINDS,
+  type WATCH_STATUSES,
+} from "./schema.js";
 
 // The watchlist's write path (NS-115, ADR-0015). packages/sources decides when a board is next
 // due and whether it backs off or quarantines; this module only stores the result.
@@ -21,6 +29,8 @@ export type Watch = WatchInput & {
   consecutiveFailures: number;
   lastError: string | null;
   jobsFound: number;
+  // Who added it (NS-317): Paul, or Northstar's automatic discovery.
+  origin: "paul" | "northstar";
 };
 
 const toWatch = (r: typeof companyWatch.$inferSelect): Watch => ({
@@ -36,6 +46,7 @@ const toWatch = (r: typeof companyWatch.$inferSelect): Watch => ({
   consecutiveFailures: r.consecutiveFailures,
   lastError: r.lastError,
   jobsFound: r.jobsFound,
+  origin: r.origin === "northstar" ? "northstar" : "paul",
 });
 
 // Adds a board, due at once. The same board twice is reported, not duplicated.
@@ -73,6 +84,101 @@ export async function addWatch(
       },
     );
     return { status: "added", id: row.id } as const;
+  });
+}
+
+// What automatic discovery did with one board (NS-317).
+export type DiscoverOutcome = "added" | "known" | "already_watched" | "capped";
+
+// Automatic discovery's one write (NS-317 slice 1): a board a saved posting named. Under the
+// candidate's row lock, so two postings naming boards at once can't pass the cap together:
+// - known: discovery saw this board before (even if Paul has since removed its watch), so it is
+//   never added again;
+// - already_watched: Paul watches it; logged, so his later removal is respected too;
+// - capped: today's discoveries (UTC, the database clock) that added a watch reached `dailyCap`;
+//   nothing is stored, so another posting may add it another day;
+// - added: a tier-3 watch with origin `northstar`, due at once, a log row and a `source.discovered`
+//   event (the ATS only).
+export async function discoverBoard(
+  db: Db,
+  input: {
+    candidateId: CandidateId;
+    board: { ats: Ats; board: string; url: string };
+    dailyCap: number;
+    now: Date;
+  },
+): Promise<DiscoverOutcome> {
+  const { candidateId, board, now } = input;
+  return db.transaction(async (tx) => {
+    await tx
+      .select({ id: candidate.id })
+      .from(candidate)
+      .where(eq(candidate.id, candidateId))
+      .for("update");
+    const [seen] = await tx
+      .select({ id: boardDiscovery.id })
+      .from(boardDiscovery)
+      .where(
+        and(
+          eq(boardDiscovery.candidateId, candidateId),
+          eq(boardDiscovery.ats, board.ats),
+          eq(boardDiscovery.board, board.board),
+        ),
+      );
+    if (seen) return "known";
+    const [watched] = await tx
+      .select({ id: companyWatch.id })
+      .from(companyWatch)
+      .where(
+        and(
+          eq(companyWatch.candidateId, candidateId),
+          eq(companyWatch.ats, board.ats),
+          eq(companyWatch.board, board.board),
+        ),
+      );
+    if (watched) {
+      await tx
+        .insert(boardDiscovery)
+        .values({ candidateId, ats: board.ats, board: board.board, added: false });
+      return "already_watched";
+    }
+    const [today] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(boardDiscovery)
+      .where(
+        and(
+          eq(boardDiscovery.candidateId, candidateId),
+          eq(boardDiscovery.added, true),
+          sql`${boardDiscovery.discoveredAt} >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'`,
+        ),
+      );
+    if ((today?.n ?? 0) >= input.dailyCap) return "capped";
+    const [row] = await tx
+      .insert(companyWatch)
+      .values({
+        candidateId,
+        ats: board.ats,
+        board: board.board,
+        url: board.url,
+        tier: 3,
+        origin: "northstar",
+        nextPollAt: now,
+      })
+      .returning({ id: companyWatch.id });
+    if (!row) throw new Error("company_watch insert returned no row");
+    await tx
+      .insert(boardDiscovery)
+      .values({ candidateId, ats: board.ats, board: board.board, added: true });
+    await insertEvent(
+      tx,
+      candidateId,
+      row.id,
+      now,
+      "source.discovered",
+      "Northstar found a job board in a posting and started checking it",
+      { ats: board.ats, tier: 3 },
+    );
+    return "added";
   });
 }
 
@@ -247,7 +353,8 @@ async function insertEvent(
     | "source.polled"
     | "source.quarantined"
     | "source.retried"
-    | "source.unwatched",
+    | "source.unwatched"
+    | "source.discovered",
   reason: string,
   // Counts, ATS kinds, tiers and error names only: never a board name, company or URL.
   payload: Record<string, string | number>,
@@ -257,7 +364,10 @@ async function insertEvent(
     candidateId,
     aggregate: `company_watch:${watchId}`,
     type,
-    actor: type === "source.polled" || type === "source.quarantined" ? "system" : "user",
+    actor:
+      type === "source.polled" || type === "source.quarantined" || type === "source.discovered"
+        ? "system"
+        : "user",
     reason,
     inputsSummary: "",
     payload,

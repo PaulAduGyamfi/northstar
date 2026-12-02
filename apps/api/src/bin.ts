@@ -104,6 +104,7 @@ import {
   resumeBytesToText,
 } from "@northstar/profile";
 import {
+  dbDiscover,
   type IngestDeps,
   ingestText,
   ingestUrl,
@@ -117,6 +118,7 @@ import { answerEndpoints } from "./answers.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { approvalEndpoints } from "./approvals.js";
 import { captureEndpoint } from "./capture.js";
+import { captureListEndpoint } from "./capture-list.js";
 import { careerDirectionsEndpoints, directionJobs } from "./career-directions.js";
 import { careerDnaEndpoints } from "./career-dna.js";
 import { careerDnaWording } from "./career-dna-wording.js";
@@ -217,6 +219,8 @@ try {
       candidates: async () => readDedupeCandidates(db, await candidateId()),
       save: async (input) => saveIngestedJob(db, { candidateId: await candidateId(), ...input }),
     },
+    // Automatic company discovery (NS-317): a captured page that names a job board adds it.
+    discover: dbDiscover(db, candidateId, () => new Date()),
   };
   // The same scoring pass `jobs add` and `jobs prefs set` run (NS-186), on the same
   // packages/db paths: after a capture, and after a change on "What jobs you want" (NS-298).
@@ -232,6 +236,12 @@ try {
     });
   };
   const capture = captureEndpoint({
+    byUrl: (url) => ingestUrl(ingest, url),
+    byText: (url, text) => ingestText(ingest, url, text),
+    score: scoreAll,
+  });
+  // "Save every job on this page" (NS-329): the same ingest paths, one scoring pass per list.
+  const captureList = captureListEndpoint({
     byUrl: (url) => ingestUrl(ingest, url),
     byText: (url, text) => ingestText(ingest, url, text),
     score: scoreAll,
@@ -526,6 +536,7 @@ try {
     extensionTokenSha256,
     extra: [
       capture,
+      captureList,
       ...system,
       ...run,
       ...handoffs,

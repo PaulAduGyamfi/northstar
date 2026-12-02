@@ -434,3 +434,56 @@ describe("similarity", () => {
     expect(similarity(DESCRIPTION, "entirely unrelated words here now")).toBe(0);
   });
 });
+
+describe("automatic company discovery (NS-317)", () => {
+  const withBoardLink = {
+    ...ghPosting,
+    content: `&lt;p&gt;${DESCRIPTION} Our sister team hires at https://jobs.lever.co/initech.&lt;/p&gt;`,
+  };
+
+  it("hands the boards a saved posting names to discovery: its own board and any it links", async () => {
+    const { deps } = setup({ [GH_API]: { body: withBoardLink } });
+    const found: string[] = [];
+    deps.discover = async (boards) => {
+      found.push(...boards.map((b) => `${b.ats}:${b.board}`));
+    };
+    await ingestUrl(deps, GH_URL);
+    expect(found).toEqual(["greenhouse:globex", "lever:initech"]);
+  });
+
+  it("still saves the posting when discovery fails", async () => {
+    const { deps, store } = setup({ [GH_API]: { body: withBoardLink } });
+    deps.discover = async () => {
+      throw new Error("database down");
+    };
+    expect(await ingestUrl(deps, GH_URL)).toMatchObject({ status: "created" });
+    expect(store.jobs).toHaveLength(1);
+  });
+
+  it("hands discovery the boards a posting merged into a saved job names", async () => {
+    const careers = "https://globex.example/careers/backend";
+    const page = careersPage().replace(
+      `${DESCRIPTION}</p>`,
+      `${DESCRIPTION} Our sister team hires at https://jobs.lever.co/initech.</p>`,
+    );
+    const { deps } = setup({ [GH_API]: { body: withBoardLink }, [careers]: { body: page } });
+    await ingestUrl(deps, GH_URL);
+    const found: string[] = [];
+    deps.discover = async (boards) => {
+      found.push(...boards.map((b) => `${b.ats}:${b.board}`));
+    };
+    expect(await ingestUrl(deps, careers)).toMatchObject({ status: "merged" });
+    expect(found).toEqual(["lever:initech"]);
+  });
+
+  it("asks nothing of discovery for a posting already stored", async () => {
+    const { deps } = setup({ [GH_API]: { body: withBoardLink } });
+    let calls = 0;
+    deps.discover = async () => {
+      calls += 1;
+    };
+    await ingestUrl(deps, GH_URL);
+    await ingestUrl(deps, GH_URL);
+    expect(calls).toBe(1);
+  });
+});
