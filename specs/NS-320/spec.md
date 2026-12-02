@@ -1,6 +1,6 @@
 # NS-320: Connect Gmail and Calendar once, read them automatically
 
-Status: draft
+Status: slice 1 in progress
 Issue: #566 (agent-filed, Parent: #493). Paul decided on the issue (2026-12-02): keep a long-lived
 Google sign-in, stored encrypted, so Gmail and Calendar are read automatically.
 Requirements: INB-001/002 (reading job mail), CAL-002 (interview detection), NFR-SEC-001 (tokens
@@ -22,13 +22,14 @@ once and have Northstar read on its own.
 - `funnel inbox` and `funnel interviews` still work by hand, with their own per-run consent.
 
 ## Slices
-1. **ADR-0040 and storage.** Migration 0121: `google_grant` holds the sealed refresh token, one
-   live row per candidate. Rows can be deleted, so "Disconnect deletes the sealed copy" is true.
-   `google_grant_event` is append-only: connected, refreshed-failed, disconnected, revoked. Plus
-   sealing and opening in `packages/gateways` (the vault's envelope, its own AAD purpose
-   `google-grant`). It's opened only by the reader's token exchange, never handed out. It is
-   behind the `google_reads` kill switch and needs no Gate decision, since it is read-only access
-   Paul granted (the ADR records why).
+1. **ADR-0040 and storage.** Migrations 0123–0124: `google_grant` holds the sealed refresh token,
+   one row per candidate. Rows can be deleted, so "Disconnect deletes the sealed copy" is true.
+   `google_grant_event` is append-only: `connected`, `disconnected`, `revoke_failed` and `broken`.
+   Sealing and opening are in `packages/gateways` (the vault's envelope, its own associated data
+   `google:reads`). It is opened only by `src/google/reads.ts`: `googleReadAccess` swaps it for an
+   access token for one run, and `revokeGoogleGrant` revokes and deletes it. Never handed out.
+   It is behind the new `google_reads` kill switch and needs no Gate decision, since it is
+   read-only access Paul granted (the ADR records why). No caller yet.
 2. **Connect and disconnect in the app.**
    - Settings → "Gmail and Calendar" has "Connect" and "Disconnect".
    - Connect: the API starts one consent for both scopes. It uses `access_type=offline` and
@@ -51,6 +52,16 @@ once and have Northstar read on its own.
    - The worker loads the vault key (`VAULT_MASTER_KEY_FILE`).
 4. **Docs and the setup check.** `pnpm beta:check` says whether Google is connected. The runbook,
    AGENTS.md and README are updated.
+
+## Slice 1 acceptance criteria
+- [x] Storing replaces an earlier grant, deleting its sealed copy; wrong-size bytes are refused.
+- [x] Disconnect deletes the sealed copy, and says so when Google didn't confirm.
+- [x] A broken grant is never read again; connecting again clears it.
+- [x] The access token prints `[redacted]`; the refresh token goes only to Google's endpoints.
+- [x] A grant with any other scope, or `invalid_grant`, is marked broken and never used.
+- [x] Paused or not connected, nothing is asked.
+- [x] Boundary: only `src/google/` opens it; only packages/db's grant files read its table; no
+      fetch-shaped port in `src/google/`.
 
 ## Acceptance criteria (each slice adds its own)
 - [ ] The token never appears in a response, log, span, event, error or Temporal history (tests

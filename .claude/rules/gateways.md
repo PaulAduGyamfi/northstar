@@ -111,6 +111,13 @@ and never hand its `gmail.modify` token to code that reads mail.
   further browser action. Its tests run on the fake page and stand-in DOM in
   `src/apply/browser/test/`, never a live site.
 
+- The stored read-only Google grant (NS-320, ADR-0040) is sealed and opened only by
+  `src/vault/google-grant.ts`, and used only in `src/google/`: `googleReadAccess` (an access token
+  for one run, behind the `google_reads` switch; a grant with any scope but exactly the two read
+  scopes, or Google's `invalid_grant`, is marked broken and never used) and `revokeGoogleGrant`.
+  The refresh token goes only to Google's token and revoke endpoints, through the global `fetch`:
+  never a fetch-shaped port, a return value, a log or an error. It never covers a write: drafts
+  and prep blocks keep their own per-run consent and the Gate.
 - The credential vault (NS-122, ADR-0010) is sealed and opened only in `src/vault/`. Never export
   `src/vault/open.ts` from the package or import it from outside `packages/gateways/src` (a
   boundary test enforces this, CRD-002, as it does for `createDecipheriv`, the master key's bytes

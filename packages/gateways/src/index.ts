@@ -65,6 +65,19 @@ export {
   type WritePrepInput,
   writePrepPlan,
 } from "./calendar/gateway.js";
+// The stored read-only Google grant (NS-320, ADR-0040): a short-lived access token for one run of
+// reads, and Disconnect. The refresh token never leaves src/google/; sealing and opening are not
+// exported.
+export {
+  GOOGLE_READS_SUBSYSTEM,
+  type GoogleClient,
+  type GoogleReadPorts,
+  GoogleReadToken,
+  googleReadAccess,
+  type ReadAccess,
+  type RevokePorts,
+  revokeGoogleGrant,
+} from "./google/reads.js";
 // The Mail Gateway's draft writer (NS-237 slice 4, ADR-0025): an approved reply becomes a Gmail
 // draft, never sent. Only the entry point, its token type and its errors are exported; the Gmail
 // requests (src/mail/drafts.ts) stay inside src/mail/ (a boundary test).

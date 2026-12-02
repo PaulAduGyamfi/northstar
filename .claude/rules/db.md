@@ -149,6 +149,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   the shapes). A producer passes its own idempotency key; one resolution per letter. The kind is a
   constant from `DEAD_LETTER_KINDS` (NS-236), never built from data; a new producer adds its kind
   there, with its words in `apps/web/src/dead-letters.ts`.
+- The stored read-only Google grant (NS-320, ADR-0040, migrations 0123–0124) is `google_grant`
+  (one sealed refresh token per candidate; not append-only, so Disconnect deletes it) and
+  append-only `google_grant_event`, written only through `google-grant-write.ts`. Never put its
+  bytes in an event, span, log or error: events carry the grant's row id only. A broken grant is
+  never read again (`readSealedGoogleGrant` leaves it out unless Disconnect asks), and only
+  packages/gateways' `src/google/` opens one (the boundary test).
 - Profile settings (NS-141, ANS-001) are `profile_setting`, append-only (a trigger), written only
   through `settings-write.ts`; the newest row per field and qualifier (case-insensitive) is the
   value. Its field list and keyed fields duplicate `FACTUAL_FIELDS` in `packages/profile` (a test

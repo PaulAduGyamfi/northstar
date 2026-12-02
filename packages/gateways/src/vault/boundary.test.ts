@@ -207,3 +207,71 @@ describe("the vault's decrypt boundary (CRD-002)", () => {
     expect(names.filter((n) => /^(openSecret|useTenantPassword)$|decrypt/i.test(n))).toEqual([]);
   });
 });
+
+// The stored read-only Google grant (NS-320, ADR-0040): opened only by src/google/, its table read
+// only through packages/db's grant files, and Google called with the global fetch, never a port a
+// caller could pass to see the refresh token.
+const OPENS_GRANT = /\bopenGoogleGrant\b/;
+const GRANT_ROWS = /\bgoogleGrant\b|\bgoogle_grant\b(?![_:])/;
+const FETCH_PORT = /\bfetch\??\s*:\s*(typeof\s+fetch|\()/;
+const GRANT_DB = ["google-grant-schema.ts", "google-grant-write.ts", "google-grant.test.ts"].map(
+  (f) => `packages/db/src/${f}`,
+);
+const inGoogle = (rel: string) => rel.startsWith("packages/gateways/src/google/");
+
+describe("the stored Google grant's boundary (NS-320)", () => {
+  it(
+    "only the grant's vault module and src/google/ name its opening",
+    async () => {
+      const found = await offenders(
+        OPENS_GRANT,
+        (rel) =>
+          rel === `${VAULT_DIR}google-grant.ts` ||
+          rel === `${VAULT_DIR}boundary.test.ts` ||
+          inGoogle(rel),
+      );
+      expect(found).toEqual([]);
+    },
+    REPO_WALK_TIMEOUT_MS,
+  );
+
+  it(
+    "only packages/db's grant files read the sealed grant table",
+    async () => {
+      const found = await offenders(
+        GRANT_ROWS,
+        (rel) => GRANT_DB.includes(rel) || rel === `${VAULT_DIR}boundary.test.ts`,
+      );
+      expect(found).toEqual([]);
+    },
+    REPO_WALK_TIMEOUT_MS,
+  );
+
+  it(
+    "no file in src/google/ takes a fetch port",
+    async () => {
+      const found = await offenders(
+        FETCH_PORT,
+        (rel) => !inGoogle(rel) || rel.endsWith(".test.ts"),
+      );
+      expect(found).toEqual([]);
+    },
+    REPO_WALK_TIMEOUT_MS,
+  );
+
+  it("the checks above would catch each way in", () => {
+    expect([
+      OPENS_GRANT.test("openGoogleGrant(key, c, sealed)"),
+      GRANT_ROWS.test("db.select().from(googleGrantSchema.googleGrant)"),
+      GRANT_ROWS.test("select * from google_grant"),
+      GRANT_ROWS.test("google_grant_event"),
+      FETCH_PORT.test("fetch: typeof fetch;"),
+      FETCH_PORT.test("fetch?: (url: string) => Promise<Response>"),
+    ]).toEqual([true, true, true, false, true, true]);
+  });
+
+  it("@northstar/gateways doesn't export the grant's sealing or opening", () => {
+    const names = Object.keys(gateways);
+    expect(names.filter((n) => /GoogleGrant$/.test(n) && /^(open|seal)/.test(n))).toEqual([]);
+  });
+});
