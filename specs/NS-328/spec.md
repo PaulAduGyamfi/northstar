@@ -39,7 +39,7 @@ and everyday English throughout.
    200% zoom is checked on screenshots only: at 200% a 1280px window is 640 CSS pixels, the phone
    layout.
 4a. **Paul's three decisions (2026-12-02, after slice 5):** the main button is calm blue (`--action`,
-   7:1 or more in both themes, ADR-0035); the tabs are Today, To approve, Jobs, My applications and
+   7:1 or more in both themes, ADR-0038); the tabs are Today, To approve, Jobs, My applications and
    Inbox, with Grow first under More; "Pipeline" is never a word on screen (the route stays
    `/pipeline`; `BANNED` holds it). Six tabs fit a 320px phone. Each is held by a test.
 4b. **Today and Status:** Today has one main button (`todayMain`: "Finish setting up", else "Finish
@@ -53,7 +53,7 @@ and everyday English throughout.
    five tasks; fix where they get stuck.
 
 ## Rules
-- ADR-0035 (Proposed; relayed as Paul's decision of 2026-12-02, to be confirmed by him): the main
+- ADR-0038 (Proposed; relayed as Paul's decision of 2026-12-02, to be confirmed by him): the main
   button is calm blue, never coral.
 
 - Never loosen a test. A sentence that fails is rewritten, not excused.

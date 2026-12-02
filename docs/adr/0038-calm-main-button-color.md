@@ -1,4 +1,4 @@
-# ADR-0035 — Main buttons in calm blue; red only for warnings
+# ADR-0038 — Main buttons in calm blue; red only for warnings
 
 **Status:** Proposed · **Date:** 2026-12-02
 
