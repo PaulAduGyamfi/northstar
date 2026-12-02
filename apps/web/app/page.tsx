@@ -5,11 +5,13 @@ import { AppShell } from "../src/app-shell";
 import { QueueBody } from "../src/approvals";
 import { CantReach } from "../src/cant-reach";
 import { webConfig } from "../src/config";
+import { DeadLettersBody } from "../src/dead-letters";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
+import { statusView } from "../src/health";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
 import { SetupBody, todaySetup } from "../src/setup";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
-import { todayCounts } from "../src/today";
+import { problemLine, todayCounts, todayMain } from "../src/today";
 import { AddPasskey } from "./add-passkey";
 import { LiveFeed } from "./live-feed";
 import { NeedsYourHands } from "./needs-your-hands";
@@ -26,19 +28,33 @@ export const dynamic = "force-dynamic";
 export default async function TodayPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [session, health, feed, handoffs, approvals, setupFacts] = await Promise.all([
+  const [session, health, feed, handoffs, approvals, setupFacts, stuck] = await Promise.all([
     readSession(deps),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/feed?limit=20", FeedBody),
     readApi(deps, "/handoffs", HandoffsBody),
     readApi(deps, "/approvals", QueueBody),
     readApi(deps, "/setup", SetupBody),
+    readApi(deps, "/dead-letters", DeadLettersBody),
   ]);
   // What needs Paul (NS-207, DSH-003), counted from the same lists their pages show.
   const counts = todayCounts(approvals, handoffs);
   const cards = handoffs.kind === "ok" ? handoffCards(handoffs.body.items) : [];
   // Whether Northstar is running and what's left to set up (NS-296, from NS-297's GET /setup).
   const setup = todaySetup(setupFacts);
+  const main = todayMain(
+    setup.kind === "read" ? setup.left.length : null,
+    handoffs.kind === "ok" ? handoffs.body.items.length : null,
+    approvals.kind === "ok" ? approvals.body.items.length : null,
+  );
+  // What needs a look: Status's own count, plus the items stuck under "Needs your attention".
+  const problem = problemLine(
+    health.kind === "ok" && stuck.kind === "ok"
+      ? statusView(health.body, () => "").needs + stuck.body.items.length
+      : health.kind === "ok"
+        ? statusView(health.body, () => "").needs
+        : null,
+  );
   const view = todayView(session);
   if ("redirect" in view) redirect(view.redirect);
   if (view.render === "unreachable") {
@@ -56,6 +72,18 @@ export default async function TodayPage() {
       <div className="card">
         <h1>Today</h1>
         {setup.kind === "read" ? <p className="running-line">{setup.running}</p> : null}
+        {/* A problem never hides behind "Northstar is running." (NS-328). */}
+        {problem ? (
+          <p>
+            {problem} <Link href="/health">See what to do</Link>
+          </p>
+        ) : null}
+        {/* The one next step that matters most (NS-328). */}
+        <p>
+          <Link href={main.href} className="primary">
+            {main.label}
+          </Link>
+        </p>
       </div>
       {setup.kind === "unreadable" ? (
         <div className="card">
