@@ -87,10 +87,10 @@ Several things force the design:
      the tenant's tag. So Settings → Accounts lets Paul mark an employer "I already have an
      account here". That registers the tenant with his plain address and moves it `none` →
      `needs_human`, reason `paul_owned`. That move doesn't exist today: a later slice adds it
-     to `nextAccountStatus`, by `user` only. Northstar never creates there. A tenant whose
-     newest `needs_human` move has reason `paul_owned` leaves it only for `active`, never `none`:
-     `moveAccount` refuses that move, though the domain allows `needs_human` → `none` otherwise.
-     Otherwise a later `create` package could make a second account. Applying there stays a handoff until Paul resets that
+     to `nextAccountStatus`, by `user` only. Northstar never creates there. Once a tenant has any
+     `paul_owned` move, `moveAccount` refuses every later move to `none`, whatever its status,
+     though the domain allows `needs_human` → `none` otherwise. Otherwise a later `create`
+     package could make a second account. Applying there stays a handoff until Paul resets that
      account through Northstar (a later slice). This replaces ACC-006's "attempt sign-in" with
      the registry plus Paul's mark.
    - **`none`, package `create`:** `beginAccountCreation`. Only the caller it returns `creating`
@@ -105,7 +105,7 @@ Several things force the design:
      the sign-up was never sent, since the seal comes first. The `none` → `creating` move stores
      the submission's claim id (a new column on `tenant_account_status`; today it holds only the
      status and reason). A retry checks it under the tenant's row lock: the same claim goes on
-     creating. Any other run gets `needs_human`, reason `account_incomplete`. Any other case is `needs_human` with reason `account_incomplete`.
+     creating. Any other run gets `needs_human`, reason `account_incomplete`.
    - **`creating` or `verifying` with a sealed password, left by a crashed run:** try signing in
      with the stored password before anything else. Never create again.
    - **Sign-in fails:** reset the password once (forgot-password, item 4). The new password is
@@ -117,10 +117,13 @@ Several things force the design:
      with reason `locked`. Nothing retries a lock in a loop: one reset, then `needs_human`.
    - **Every vault opening is bound to this package and tenant.** Creating doesn't open the vault,
      since the new password is already in hand. Signing in and resetting pass the package's
-     decision id and a purpose code: `sign_in` or `password_reset`. Today `openSealedSecret` only checks the decision is a live approval of the
-     candidate. This ADR adds, in the same transaction:
+     decision id and a purpose code: `sign_in` or `password_reset`. Today `openSealedSecret`
+     only checks the decision is a live approval of the candidate. This ADR adds, in the same
+     transaction:
      - the decision's request is `application_package`;
      - its stored package's `account.tenantKey` equals the tenant being opened;
+     - the decision has a live, unfinished submission claim, so a spent round's approval opens
+       nothing;
      - the purpose is one of those two codes.
 
      `vault_access` records each opening (CRD-003). The `vault` kill switch (CRD-005) stops every
