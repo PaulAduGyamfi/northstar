@@ -189,11 +189,6 @@ export const pipelineView = (count: number, filtered: boolean): PipelineView =>
 export const PIPELINE_EMPTY =
   "Every application Northstar prepares for you shows up here, from the first draft to an offer. To start one, pick a job you like.";
 
-// When something happened, short. The page renders on the server, so this is the server's
-// language and time zone (on Paul's own machine, his).
-export const whenText = (iso: string): string =>
-  new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-
 // The pipeline's filters and view (NS-207, DSH-001), kept in the URL so a view can be bookmarked.
 // The API applies them; the page only reads and writes the query string.
 export const FIT_BANDS = ["queue", "suggest", "skip"] as const;

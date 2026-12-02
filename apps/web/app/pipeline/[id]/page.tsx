@@ -4,13 +4,13 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { CANT_REACH } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
+import { feedDays, whenWords } from "../../../src/feed-cards";
 import {
   cardTitle,
   detailAction,
   nextStep,
   STATUS_WORDS,
   TimelineBody,
-  whenText,
 } from "../../../src/pipeline";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
@@ -25,6 +25,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // own sentences. Since NS-293 a turned-down application has "Prepare it again".
 export default async function ApplicationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  // One clock for the whole timeline, so every "2 hours ago" agrees.
+  const now = new Date();
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
   // Only a uuid is ever put into the API path.
@@ -38,7 +40,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   return (
     <AppShell current="/pipeline" health={dotStatus(health)}>
       <p>
-        <Link href="/pipeline">Back to the pipeline</Link>
+        <Link href="/pipeline">Back to My applications</Link>
       </p>
       <div className="card">
         {found.kind === "ok" ? (
@@ -72,15 +74,41 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {found.body.items.length === 0 ? (
               <p className="muted">Nothing has happened to it yet.</p>
             ) : (
-              <ol className="feed">
-                {found.body.items.map((i, n) => (
-                  // Events have no id here; their order is fixed (oldest first).
-                  // biome-ignore lint/suspicious/noArrayIndexKey: the list is static and ordered
-                  <li key={n}>
-                    <span className="muted">{whenText(i.occurredAt)}</span> {i.line}
-                  </li>
-                ))}
-              </ol>
+              // By day, oldest first, with repeats folded and times in words (NS-328 slice 2).
+              feedDays(
+                found.body.items.map((i, n) => ({ ...i, position: `${n}` })),
+                now,
+              ).map((day) => (
+                <section key={day.key} className="feed-day">
+                  <h3>{day.label}</h3>
+                  <ul className="feed">
+                    {day.cards.map((card) => (
+                      <li key={card.key}>
+                        <p className="feed-title">{card.title}</p>
+                        {card.items.length === 1 && card.items[0] ? (
+                          <p className="muted feed-when">
+                            {whenWords(card.items[0].occurredAt, now)}
+                          </p>
+                        ) : (
+                          <details>
+                            <summary>Show all {card.items.length}</summary>
+                            <ul className="feed">
+                              {card.items.map((item) => (
+                                <li key={item.position}>
+                                  <p className="feed-title">{item.line}</p>
+                                  <p className="muted feed-when">
+                                    {whenWords(item.occurredAt, now)}
+                                  </p>
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))
             )}
           </>
         ) : (

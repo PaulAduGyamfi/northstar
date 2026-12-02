@@ -64,10 +64,12 @@ export default async function PipelinePage({
   return (
     <AppShell current="/pipeline" health={dotStatus(health)}>
       <div className="card">
-        <h1>Pipeline</h1>
+        <h1>My applications</h1>
         {apps.kind !== "ok" ? (
           <p className="muted">
-            {apps.kind === "unreachable" ? CANT_REACH : "The pipeline can't be read right now."}
+            {apps.kind === "unreachable"
+              ? CANT_REACH
+              : "Your applications can't be read right now."}
           </p>
         ) : shown === "empty" ? (
           // A first visit (NS-301): what will appear here, and the one way to start. No filters

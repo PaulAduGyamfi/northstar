@@ -1113,12 +1113,12 @@ Exists now:
   until `DISCOVERY_SEED=on`, paused by the `source:discovery` switch, and asking for job titles
   first. `seedBoards` drops boards discovery ever logged or Paul watches (`readKnownBoards`,
   `packages/db`, read-only), then checks at most 200 a run with one `listBoard` read each, behind
-  that ATS's `source:<ats>` switch and breaker, at least 1 s apart per ATS. A board is kept only
+  that ATS's `source:<ats>` switch and the found boards' breaker, at least 1 s apart per ATS. A board is kept only
   when a posting matches Paul (`matchesPaul`: a title sharing a word with one of his, a place not
   known to be wrong), and it is added through `discoverBoard` at `SEED_DAILY_CAP` (100, the same
   daily count as discovery from postings), with `via: "crawl"` on its `source.discovered` (feed
   "…in a public web index…"). A board that is gone or answers in an unknown shape is the ATS
-  answering (`atsAnswered`, `boards/types.ts`) and never counts against the breaker; boards of a
+  answering (`atsAnswered`, `boards/types.ts`) and never counts against a breaker; boards of a
   paused ATS are skipped and counted. Nothing read during a check is saved; it prints counts only.
   Since slice 3 `pollDue` reads Paul's due boards first, then at most `FOUND_POLLS_PER_PASS` (20)
   found ones (`deferred` counts the rest), and a found board saves only postings `matchesPaul`
@@ -1285,6 +1285,10 @@ Exists now:
   and `company` (or `null`), read per page by `readFeedNames` from Paul's own job rows for
   `job:<id>` and `application:<id>` aggregates; never stored in events or put in the line text.
   The web feed shows them after the line as plain text (`feedSubject`).
+  Since NS-328 (slice 2) the feed on Today and an application's "What happened" read as cards by
+  day (`feedDays`, `src/feed-cards.ts`): Today, Yesterday, a weekday, then a date; neighbors of
+  the same kind on one day fold into one card with a plain sum ("Northstar saved 3 new jobs") and
+  "Show all"; times in words (`whenWords`: "2 hours ago", "at 3:05 PM"), never a timestamp list.
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its
   offset and its LLM call record copied field by field, plus totals; the API's `GET /feed/run`
@@ -1581,6 +1585,21 @@ Exists now:
   `vault_reveal` decision; nobody withdraws a reveal (`withdrawApproval` answers `NotFound`, the
   withdrawal trigger refuses it); and its `approval.requested` reads "You asked to see a saved
   password", never naming the tenant.
+- Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
+  settings and their numbers are stored in the database and win over the settings file's values,
+  which stay the starting settings; secrets stay in the environment. The catalog is
+  `FEATURE_SPECS` in `packages/domain` (`feature-settings.ts`: key, environment name, kind,
+  bounds, default; `effectiveFeature`, `featureEnvText`; `LIVE_FEATURES` lists those whose readers
+  follow the stored value, today `job_pipeline` and `queue_daily_cap`). Stored in append-only
+  `feature_setting` (`packages/db`, `feature-setting-write.ts`: `setFeatureSetting`,
+  `readFeatureSettings`; `features.setting_changed` by `user`, the key and value only). The API's
+  `GET` and `POST /settings/features` (session only, `apps/api/src/feature-settings.ts`; a refusal
+  is `400 invalid:<key>`) and the web app's "What Northstar does for you" (`/settings/features`,
+  listed first under "How Northstar works"). The worker's job pipeline starter now runs always and
+  reads the setting on every pass (`src/features.ts`), so turning it on needs no restart, and
+  `pnpm beta:check` reports it from the app's setting. The apply-browser pool, answer drafts,
+  `funnel inbox`'s settings and the embeddings follow in later slices; kill switches are
+  unchanged.
 - `docker-compose.yml` + `.env.example` (NS-104): the local stack. Named volumes only, ports on
   127.0.0.1, images pinned by digest. No host bind mounts, `privileged` or `build:` in it, ever.
   Editing any compose file with the editor asks Paul. The sandboxed shell can't write
@@ -1634,8 +1653,10 @@ Exists now:
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;
-  since NS-292 slice 2 the nav has the five tabs plus a "More" menu with Jobs, Interviews, Career DNA,
-  Status and Settings (`/settings`, an index of the settings pages), `sectionOf` in
+  since NS-292 slice 2 the nav has five tabs plus a "More" menu (since NS-328 the tabs are Today, To
+  approve, Jobs, My applications and Inbox, and "More" holds Grow, Interviews, Career DNA, Status
+  and Settings, `/settings` being an index of the settings pages; the page at `/pipeline` is named
+  "My applications" on screen, and its main button and every page's are calm blue, ADR-0038), `sectionOf` in
   `src/pill-nav.tsx` marks where each page lives, and `src/nav.test.tsx` checks every page is
   reachable; since slice 3 root `loading.tsx`, `error.tsx` and `not-found.tsx`, and one
   "can't reach Northstar" line, `src/cant-reach.tsx`; since slice 4 every visible string in plain
@@ -1775,7 +1796,7 @@ Exists now:
   `countQueuedToday` counts only the rule's (`actor = system`). The API's `POST /jobs/queue`
   (session only) serves it, `GET /jobs` gives each job its id and application
   (`readJobApplications`), and `/jobs` has "Prepare an application" (`app/jobs/queue-button.tsx`,
-  `queueResultWords`), or a link to the job's application on the Pipeline. Since NS-293 slice 2
+  `queueResultWords`), or a link to the job's application in My applications. Since NS-293 slice 2
   (#474 superseded: by hand only) Paul can also send an application whose package he turned down
   back to be prepared: `requeueTurnedDown` (`packages/db`, `requeue-write.ts`) moves it
   `awaiting_approval` → `queued` through `transitionApplication` by `user` with
