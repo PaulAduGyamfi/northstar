@@ -25,7 +25,10 @@ Slice 1 decides how, in ADR-0039, and changes no code:
 Later slices, each after Paul accepts the ADR:
 1. Package `account` part, derived by the Gate from the stored tenant status; the `new_account`
    policy condition; the per-tenant tag in `mail_tag` and the Gate's check of it; the vault
-   opening bound to the package's tenant; the `account_create` switch (migration)
+   opening bound to the package's tenant; the `account_create` switch (migration); the new
+   moves `none → needs_human` (`paul_owned`, by `user`) and application `needs_human → queued`
+   (`account_ready`, by `user`, only from an account-stage handoff, never after
+   `outcome_unknown`); the claim id on `none → creating`; `paul_owned` never back to `none`
    (`packages/domain`, `packages/db`).
 2. A recorded Workday sign-up and sign-in page (structure only), and `accounts/workday.ts` with
    its marker tests.

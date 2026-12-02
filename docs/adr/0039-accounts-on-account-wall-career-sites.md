@@ -51,8 +51,11 @@ Several things force the design:
      email is the registry's. The run refuses a package whose account email differs from the
      registry's.
    - **The Gate decides `create`, never the producer.** `requestPackageApproval` reads the
-     tenant's stored status, as it derives every other fact (NS-213). Anything but `active` makes
-     the package `create`, and the `new_account` fact comes from that. A producer's own value is
+     tenant's stored status, as it derives every other fact (NS-213). `active` makes the package
+     `sign_in`. `none`, or `creating` or `verifying` left by a crash, makes it `create`, and the
+     `new_account` fact comes from that. A tenant at `needs_human` or `locked` isn't filed at all:
+     the producer stops with `package.needs_human`, reason `account_needs_you`, since Northstar
+     won't create there and can't sign in. A producer's own value is
      refused when it differs.
    - A package with `create` never goes by policy. `evaluatePolicies` gains a `new_account`
      condition that fails it. Creating an account leaves a lasting record on a third party's site
@@ -82,20 +85,27 @@ Several things force the design:
    - **An account Paul made himself** (ACC-006). Northstar can't try signing in first: it has no
      password for an account it didn't make, and Paul's own account uses his plain address, not
      the tenant's tag. So Settings → Accounts lets Paul mark an employer "I already have an
-     account here". That registers the tenant as `needs_human` with his plain address, and
-     Northstar never creates there. Applying there stays a handoff until Paul resets that
+     account here". That registers the tenant with his plain address and moves it `none` →
+     `needs_human`, reason `paul_owned`. That move doesn't exist today: a later slice adds it
+     to `nextAccountStatus`, by `user` only. Northstar never creates there. A tenant whose
+     newest `needs_human` move has reason `paul_owned` leaves it only for `active`, never `none`:
+     `moveAccount` refuses that move, though the domain allows `needs_human` → `none` otherwise.
+     Otherwise a later `create` package could make a second account. Applying there stays a handoff until Paul resets that
      account through Northstar (a later slice). This replaces ACC-006's "attempt sign-in" with
      the registry plus Paul's mark.
    - **`none`, package `create`:** `beginAccountCreation`. Only the caller it returns `creating`
-     to creates.
-     `AlreadyStarted` waits like `InProgress`; it never creates a second account.
+     to creates. `AlreadyStarted` never creates a second account. It waits like `InProgress` only
+     when the status is `creating` or `verifying` and another run's claim is live. At
+     `needs_human` or `locked` it stops at once with a handoff.
    - **Create:** generate the password and seal it with `storeTenantPassword` *before* the
      sign-up form is sent, so a crash after sending never loses it. Then fill the sign-up page,
      handle consent (item 5), press its one submit (NS-255's rules), move the tenant to
      `verifying`, verify the email (item 4), then move it to `active`.
    - **`creating` with no sealed password** (a crash between `beginAccountCreation` and the seal):
-     the sign-up was never sent, since the seal comes first. A `create` run under this claim goes
-     on creating. Any other case is `needs_human` with reason `account_incomplete`.
+     the sign-up was never sent, since the seal comes first. The `none` → `creating` move stores
+     the submission's claim id (a new column on `tenant_account_status`; today it holds only the
+     status and reason). A retry checks it under the tenant's row lock: the same claim goes on
+     creating. Any other run gets `needs_human`, reason `account_incomplete`. Any other case is `needs_human` with reason `account_incomplete`.
    - **`creating` or `verifying` with a sealed password, left by a crashed run:** try signing in
      with the stored password before anything else. Never create again.
    - **Sign-in fails:** reset the password once (forgot-password, item 4). The new password is
@@ -194,9 +204,23 @@ Several things force the design:
    - **After the handoff**, Paul's "I'm done" moves the tenant from `creating` or `verifying` to
      `active` (both moves exist in `nextAccountStatus`).
    - **What runs next.** The submission run ended at `needs_human` and its decision is spent.
-     "I'm done" on an account handoff moves the application back to `queued` by `user`, as
-     "Prepare it again" does (NS-293). The pipeline files a new round, now `sign_in`, for a new
-     approval, which may go by policy. Nothing reuses the old decision or claim.
+     "I'm done" on an account handoff moves the application `needs_human` → `queued` by `user`,
+     reason `account_ready`. That move doesn't exist today (`application-status.ts` allows
+     `needs_human` only to `submitting`, `submitted` or `withdrawn`), so a later slice adds it,
+     only under these limits, each with a test of the refusal:
+     - The handoff was raised by an account step, before the application form was opened: the
+       handoff records its stage (`account`), and only that stage allows the move.
+     - Never after `outcome_unknown`, and never after a challenge on the application form. There
+       the form may already have gone out, so a new round could submit twice (RES-006).
+     - The move is keyed per handoff (`application:<id>:handoff:<handoffId>:requeue`), as
+       `requeueTurnedDown` keys its own, so it happens once.
+
+     Since the first claim never reached the form's submit, it sent nothing. The ledger's
+     requisition check still stands for any claim that did. The pipeline files a new round, now `sign_in`, under a new package id,
+     for a new approval. Nothing reuses the old decision or claim. The spent request stays
+     approved in the Gate's records, but its run has ended: the relay signals only a waiting
+     run, and `readPipelineWork` reads open rounds only for applications at
+     `awaiting_approval`, so it is never picked up again.
 8. **Mirror and reveal.** ADR-0010 item 3 and CRD-004 mirror every new password to Paul's
    password manager (1Password, Q-16). This ADR builds account creation before that mirror, so
    it amends item 3: until the mirror exists, Paul sees an account's password only through
@@ -228,8 +252,10 @@ Several things force the design:
   without Paul seeing that employer. Rejected for now; it can be its own ADR.
 
 ## Consequences
-- + On a new employer, Paul taps once. Once #566's connection exists, nothing else is his unless a
-  challenge shows.
+- + Once #566's connection exists, a new employer with no challenge takes one tap: the approval.
+- − A handoff costs a second approval: the new `sign_in` round. Until #566 every new account
+  hands off at verification, and a Workday package is `generic` (ADR-0034 item 9), so it never
+  goes by policy. So today a new Workday employer is two approvals and a handoff.
 - + Every account step runs under the package's decision. The vault checks that decision names
   this tenant, and the Gate's claim keys the run, so a retry never makes a second account.
 - − Until #566's Gmail connection exists, each new account ends in a "confirm your email"
