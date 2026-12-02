@@ -45,16 +45,18 @@ a time, in order:
 - a link that isn't https, or is on a `prohibited` site (LinkedIn, Indeed, Glassdoor, YC, Work
   at a Startup: `termsFor`), is left out and counted as `leftOut`; nothing is read or saved;
 - a known ATS link (`detectAts`) goes through `ingestUrl` (the ATS's own public API), exactly as
-  `/jobs/capture` does; if that ends refused or failed (no model read it), the card text is
-  tried. A `not_a_job` there came from the model, so the card isn't read a second time: at most
-  one model call a card;
+  `/jobs/capture` does, and only so: if the job site doesn't answer it counts as failed and the
+  next click tries again. Its card's text is never saved under that link, because the text is the
+  list site's words and would become that job site's posting (its form, and a Fit Score the Gate
+  reads);
 - anything else is saved from the card's text only, through `ingestText` and the `job-extract`
   route behind its switch, breaker and the spend cap. The server never fetches that host;
 - `created` counts as saved; `merged` and `unchanged` as already saved (ingest's own dedupe: same
   URL, same ATS posting, or the same role); `not_a_job` as not a job; `refused`, `failed` and any
   thrown error (named by class on the span) as failed, and the list goes on;
 - a `HeldBack` stops the list: the rest are `notTried`, `stoppedBy: "paused"`;
-- after 4 minutes no new item starts (the extension waits 5): the rest are `notTried`,
+- after 4 minutes no new item starts (the extension waits 10, enough for a last card's worst
+  model call and the scoring pass): the rest are `notTried`,
   `stoppedBy: "time"`, and a second click finishes them;
 - one Fit Score pass runs at the end when anything was saved or merged.
 
@@ -79,7 +81,13 @@ job id, title, URL or reason text.
 - AI help paused (switch, breaker, spend cap): the list stops; "N weren't saved because
   Northstar's AI help is paused. Try again later."
 - One posting's read fails: counted, the rest go on.
-- A slow list: no new item starts after 4 minutes; Paul clicks again.
+- A slow list: no new item starts after 4 minutes; Paul clicks again. If the popup stops waiting
+  anyway, it says Northstar is still saving (never that it isn't running), and while saving it asks
+  Paul to keep the window open.
+- A second list while one is saving: `409 busy`, "Northstar is still saving another list. Wait a
+  minute, then try again."
+- Cost: each card off a known job site is one `job-extract` call (a `fresh` route, ADR-0021), so
+  one click can make up to 50; one list at a time keeps that from running in parallel.
 
 ## Observability
 

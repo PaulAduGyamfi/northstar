@@ -22,8 +22,9 @@ export const MAX_CARD_TITLE = 300;
 // 50 cards at their limits, in the worst JSON case (a URL is ASCII; text escaped at up to 6 bytes
 // a character), fit in this.
 const LIST_MAX_BODY = 512 * 1024;
-// The extension waits 5 minutes (CAPTURE_TIMEOUT_MS); no new card starts after 4, so the answer
-// arrives before the popup gives up. A second click finishes the rest: saved cards come back as
+// The extension waits 10 minutes (LIST_TIMEOUT_MS); no new card starts after 4, so even a last
+// card whose model call takes its worst case (3 tries of 90 s) and the scoring pass answer before
+// the popup gives up. A second click finishes the rest: saved cards come back as
 // already saved.
 export const LIST_TIME_BUDGET_MS = 4 * 60_000;
 
@@ -54,11 +55,6 @@ export type CaptureListPorts = CapturePorts & {
   // The clock, for the time budget; tests drive it.
   now?: () => number;
 };
-
-// What reading an ATS link can end in that the card's text may still save: the link was refused
-// or the ATS didn't answer, so no model read it. A `not_a_job` came from the model reading the
-// ATS page, so the card's few words aren't sent for a second read (one model call a card at most).
-const TRY_TEXT = new Set<IngestResult["status"]>(["refused", "failed"]);
 
 // A card's link is left out, unread, when it isn't an https link or its site's terms forbid
 // automated reading (termsFor: LinkedIn, Indeed, Glassdoor, YC and Work at a Startup). A one-page
@@ -167,15 +163,17 @@ async function saveList(
   return { ok: true, body: counts };
 }
 
-// One card: a known ATS's link first (its own public API), then the card's text.
+// One card. A known ATS's link is read only through that ATS (its own public API), never from the
+// card: unlike /jobs/capture, where the text is the posting's own page, a card's text is the list
+// site's words, and saving it under the link would store them as that ATS posting (its `ats` and
+// posting id, so a real form and a Fit Score from words the list site chose). A link the ATS
+// didn't answer counts as failed, and the next click tries it again. Anything else is saved from
+// the card's text, one model call a card at most.
 async function saveCard(
   ports: CapturePorts,
   card: { url: string; title?: string | undefined; text: string },
 ): Promise<IngestResult> {
-  if (detectAts(card.url) !== null) {
-    const byLink = await ports.byUrl(card.url);
-    if (!TRY_TEXT.has(byLink.status)) return byLink;
-  }
+  if (detectAts(card.url) !== null) return ports.byUrl(card.url);
   // The link's text leads, as a page's title does in capture.ts, unless the card already starts
   // with it.
   const title = card.title?.trim() ?? "";

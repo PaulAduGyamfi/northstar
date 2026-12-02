@@ -160,8 +160,22 @@ export function listPageAllowed(tabUrl: string | undefined): boolean {
 export const PROHIBITED_LIST_WORDS =
   "Northstar doesn't read job lists on this site. Open a job and use Save to Northstar there.";
 
-// How long the popup waits: the server stops starting cards after 4 minutes.
-export const LIST_TIMEOUT_MS = 5 * 60_000;
+// How long the popup waits: the server starts no card after 4 minutes, and a last card's model
+// call (3 tries of 90 s) and the scoring pass fit in the rest (RES-005).
+export const LIST_TIMEOUT_MS = 10 * 60_000;
+
+// What the popup says while saving: a Chrome popup closes when Paul clicks elsewhere.
+export const SAVING_WORDS = "Saving… Keep this window open until it's done.";
+
+// What Paul is told when the request threw: the popup stopped waiting (the server goes on saving,
+// so the next click finds those jobs already saved), or nothing answered at all.
+export function listErrorMessage(error: unknown): string {
+  const name = error instanceof Error || error instanceof DOMException ? error.name : "";
+  if (name === "TimeoutError" || name === "AbortError") {
+    return "Northstar is still saving these jobs. Wait a minute, then click Save every job on this page again to see what's left.";
+  }
+  return listMessage(0, null);
+}
 
 function timeoutSignal(ms: number): AbortSignal {
   const controller = new AbortController();
@@ -276,7 +290,7 @@ export function listMessage(httpStatus: number, body: unknown): string {
     parts.push(
       a.stoppedBy === "paused"
         ? `${was(a.notTried)} not saved because Northstar's AI help is paused. Try again later.`
-        : `${was(a.notTried)} not saved yet. Click save again to finish.`,
+        : `${was(a.notTried)} not saved yet. Click Save every job on this page again to finish.`,
     );
   }
   return parts.length > 0 ? parts.join(" ") : "Northstar didn't save anything from this page.";

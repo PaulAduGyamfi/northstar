@@ -3,11 +3,13 @@ import {
   cardsToSend,
   foundWords,
   type JobCard,
+  listErrorMessage,
   listMessage,
   listPageAllowed,
   listRequest,
   PROHIBITED_LIST_WORDS,
   readJobCards,
+  SAVING_WORDS,
 } from "./cards.js";
 import { type FillResult, fillForm } from "./prefill.js";
 import { runPrefill } from "./prefill-run.js";
@@ -157,15 +159,15 @@ async function saveJobs(): Promise<void> {
   try {
     const res = await fetch(url, init);
     listStatus.textContent = listMessage(res.status, await res.json().catch(() => null));
-  } catch {
-    listStatus.textContent = listMessage(0, null);
+  } catch (error) {
+    listStatus.textContent = listErrorMessage(error);
   }
 }
 
 listButton.addEventListener("click", () => {
   const saving = found.length > 0;
   listButton.disabled = true;
-  listStatus.textContent = saving ? "Saving…" : "Looking for jobs…";
+  listStatus.textContent = saving ? SAVING_WORDS : "Looking for jobs…";
   void (saving ? saveJobs() : findJobs())
     .catch(() => {
       listStatus.textContent = "Northstar couldn't read this page.";

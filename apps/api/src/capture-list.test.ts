@@ -185,7 +185,7 @@ describe("POST /jobs/capture-list: what it saves", () => {
     expect(scored).toBe(1);
   });
 
-  it("leaves out Indeed, Glassdoor and links that aren't web links, unread", async () => {
+  it("leaves out Indeed, Glassdoor, YC, Work at a Startup and links that aren't https, unread", async () => {
     const res = await post({
       cards: [
         card("https://www.indeed.com/viewjob?jk=1"),
@@ -193,9 +193,11 @@ describe("POST /jobs/capture-list: what it saves", () => {
         card("javascript:alert(1)"),
         card("ftp://list.example.com/jobs/1"),
         card("http://list.example.com/jobs/info/plain"),
+        card("https://www.ycombinator.com/companies/example/jobs/1"),
+        card("https://www.workatastartup.com/jobs/1"),
       ],
     });
-    expect(JSON.parse(res.body)).toMatchObject({ saved: 0, leftOut: 5 });
+    expect(JSON.parse(res.body)).toMatchObject({ saved: 0, leftOut: 7 });
     expect(calls).toEqual([]);
     expect(scored).toBe(0);
   });
@@ -216,11 +218,12 @@ describe("POST /jobs/capture-list: what it saves", () => {
     expect(sent).toBe("Engineer\nExample Co\nRemote · Full time");
   });
 
-  it("tries the card's text when the ATS link can't be read", async () => {
+  it("never saves a job site's link from the card's text, even when the site didn't answer", async () => {
+    // The card's words are the list site's: saved under the link, they'd become that posting.
     byUrl = async () => ({ status: "failed", reason: "the page answered 503" });
     const res = await post({ cards: [card(ATS_1)] });
-    expect(JSON.parse(res.body)).toMatchObject({ saved: 1 });
-    expect(calls).toEqual([`url ${ATS_1}`, `text ${ATS_1} Engineer`]);
+    expect(JSON.parse(res.body)).toMatchObject({ saved: 0, failed: 1 });
+    expect(calls).toEqual([`url ${ATS_1}`]);
   });
 
   it("doesn't send a card's text to the model again when the ATS page wasn't a job", async () => {

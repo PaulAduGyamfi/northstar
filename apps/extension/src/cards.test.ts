@@ -5,6 +5,7 @@ import {
   cardsToSend,
   foundWords,
   LIST_TIMEOUT_MS,
+  listErrorMessage,
   listMessage,
   listPageAllowed,
   listRequest,
@@ -297,7 +298,7 @@ describe("listMessage", () => {
       "Saved 1 new job. 4 were not saved because Northstar's AI help is paused. Try again later.",
     );
     expect(listMessage(200, answer({ saved: 1, notTried: 1, stoppedBy: "time" }))).toBe(
-      "Saved 1 new job. 1 was not saved yet. Click save again to finish.",
+      "Saved 1 new job. 1 was not saved yet. Click Save every job on this page again to finish.",
     );
   });
 
@@ -313,6 +314,15 @@ describe("listMessage", () => {
     );
     expect(listMessage(401, null)).toBe(
       "Northstar didn't accept the extension key. Check it in the extension's options.",
+    );
+  });
+
+  it("says Northstar is still saving when the popup stopped waiting, not that it isn't running", () => {
+    expect(listErrorMessage(new DOMException("timed out", "TimeoutError"))).toBe(
+      "Northstar is still saving these jobs. Wait a minute, then click Save every job on this page again to see what's left.",
+    );
+    expect(listErrorMessage(new TypeError("Failed to fetch"))).toBe(
+      "Northstar isn't running on this computer. Start it, then try again.",
     );
   });
 
