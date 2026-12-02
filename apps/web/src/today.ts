@@ -1,6 +1,7 @@
 import type { ApiResult } from "./system";
 
-// Today's counts of what needs Paul (NS-207, DSH-003): each links to its page. A count comes
+// Today's counts of what needs Paul (NS-207, DSH-003; the first two tiles since NS-328 4d): each
+// links to its page. A count comes
 // from the same list its page shows, so the two always agree. A count that can't be read says
 // so, never 0. What isn't built yet (interviews, follow-ups, growth blocks) isn't listed (NS-296):
 // a row that can only say "not set up yet" is clutter. Each comes back with its feature.
@@ -66,4 +67,71 @@ export function todayMain(
 export function problemLine(needLook: number | null): string | null {
   if (needLook === null || needLook === 0) return null;
   return needLook === 1 ? "One thing needs a look." : `${needLook} things need a look.`;
+}
+
+// The greeting at the top of Today (NS-328 slice 4d), by the hour in Paul's own time zone. Worked
+// out in the browser only, so the server's render never disagrees with it.
+export function greetingFor(hour: number): string {
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+// The "Up next" card's sentence above its one button: why that button is the next step.
+export function upNextLine(main: TodayMain, firstWaiting: string | null): string {
+  if (main.href === "#get-started")
+    return "Northstar needs a few details before it can apply for you.";
+  if (main.href === "#needs-your-hands")
+    return "A check only you can pass stopped an application. Finish it on the job site.";
+  if (main.href === "/approvals")
+    return firstWaiting
+      ? `${firstWaiting} is waiting for your OK. Nothing is sent until you approve.`
+      : "Something is waiting for your OK. Nothing is sent until you approve.";
+  return "Nothing needs you right now.";
+}
+
+// Today's number tiles (NS-328 slice 4d): what needs Paul, from todayCounts (so Today and each
+// page always agree), then the applications sent from the metrics report My applications shows,
+// each with what it counts in words (UX-014). One that can't be read says so, never 0. Replies get
+// a tile only once something records them (#224): a tile that can only say 0 would mislead.
+export type TodayTile = { label: string; value: string; about: string; href: string | null };
+
+type Funnel = { funnel: { stage: string; count: number }[] };
+
+const ABOUT: Record<string, string> = {
+  "Waiting for your OK": "Northstar made these. They wait for your yes.",
+  "Needs your hands": "A check only you can pass stopped these.",
+};
+
+export function todayTiles(
+  approvals: ApiResult<{ items: unknown[] }>,
+  handoffs: ApiResult<{ items: unknown[] }>,
+  metrics: ApiResult<Funnel>,
+): TodayTile[] {
+  return [
+    ...todayCounts(approvals, handoffs).map((c) => ({ ...c, about: ABOUT[c.label] ?? "" })),
+    {
+      label: "Applications sent",
+      value:
+        metrics.kind === "ok"
+          ? String(metrics.body.funnel.find((s) => s.stage === "applied")?.count ?? 0)
+          : UNREADABLE,
+      about: "Every application that went out.",
+      href: "/pipeline",
+    },
+  ];
+}
+
+// A day in the coming week as people say it: Today, Tomorrow, else the weekday ("Thursday").
+export function scheduleDay(iso: string, now: Date, zone?: string): string {
+  const key = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: zone });
+  const when = new Date(iso);
+  if (key(when) === key(now)) return "Today";
+  // The next calendar day, counted on the date itself, so a clock change never skips it.
+  const [y, m, d] = key(now).split("-").map(Number);
+  const tomorrow = new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, (d ?? 1) + 1))
+    .toISOString()
+    .slice(0, 10);
+  if (key(when) === tomorrow) return "Tomorrow";
+  return when.toLocaleDateString("en-US", { timeZone: zone, weekday: "long" });
 }

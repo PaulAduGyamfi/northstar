@@ -167,7 +167,11 @@ are CSS variables in `apps/web/app/globals.css`.
   isn't built has no row (NS-296). Today opens with whether Northstar is running and, until
   everything is set up, "Get started" (`todaySetup`, `src/setup.ts`, from `GET /setup`: yes-or-no
   facts only). Notifications are one button whose words follow this browser's state
-  (`pushControl`, `pushedHere` in `src/push.ts`).
+  (`pushControl`, `pushedHere` in `src/push.ts`). Since NS-328 slice 4d Today is laid out as a dashboard: `Greeting`,
+  the "Up next" card with the page's one `.primary` (`upNextLine`), number tiles (`todayTiles`: the
+  two `todayCounts`, then applications sent; no reply tile until replies are recorded, #224), setup,
+  "This week" (`ThisWeek`: interviews in the next 7 days, worked out in the browser only), then
+  Activity; "Your account" in `.today-side`. An unreadable handoff list gets its own card.
 - Pipeline metrics (NS-208, `/pipeline/metrics`, `src/metrics.ts`): every rate shows its count,
   and one with too few data points reads "3 of 5, too few yet for a percentage", never a
   percentage (DX-003, NS-312).
