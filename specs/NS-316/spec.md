@@ -169,6 +169,18 @@ the gateway, handoffs, push payloads, the extension) is untouched.
   named by `resume.sha256`, never anything from a value string; each later-page key is used at
   most `maxUses` times and once a page; at most `MAX_GENERIC_PAGES` pages.
 - The general filler: the in-page reader, the `form-map` route and its eval, `checkFieldMap`.
+  Notes from slice 4's reviews, for these slices:
+  - The reader reads a label with lookalike letters as null (`isDisguisedLabel`); the schema
+    catches only hidden characters.
+  - A required field with no mapping is `needs_human` (`unmapped_required`, ADR-0034 item 4), in
+    `checkFieldMap`; `mapProblems` checks only what is mapped.
+  - A react-select combobox lists its options only after typing, so the reader must read them, or
+    every combobox fails `option_mismatch` (safe, but then none can be mapped).
+  - A `checkbox_group` takes one option today; ticking several needs its own rule.
+  - `mapProblems` strings carry the employer's locator: callers put only the code on a span, event
+    or feed line (item 10).
+  - A `setting` key's qualifier should match whether its field is keyed; the filing slice's
+    re-resolve catches a mismatch.
 - Lever and Ashby questions read from the rendered page.
 - Multi-page forms.
 
