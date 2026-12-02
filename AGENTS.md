@@ -1120,7 +1120,8 @@ Exists now:
   "…in a public web index…"). A board that is gone or answers in an unknown shape is the ATS
   answering (`atsAnswered`, `boards/types.ts`) and never counts against a breaker; boards of a
   paused ATS are skipped and counted. Nothing read during a check is saved; it prints counts only.
-  Since slice 3 `pollDue` reads Paul's due boards first, then at most `FOUND_POLLS_PER_PASS` (20)
+  Since slice 3 `pollDue` reads Paul's due boards first, then at most `FOUND_POLLS_PER_PASS` (5; a pass a
+  minute, so at most 300 an hour)
   found ones (`deferred` counts the rest), and a found board saves only postings `matchesPaul`
   keeps (nothing before Paul has preferences; the store's `preferences` port). Found boards, and
   seeding's checks, use their own breaker per ATS, `source:<ats>:found` (`foundBreaker`; Status

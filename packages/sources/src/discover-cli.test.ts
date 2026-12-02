@@ -75,6 +75,11 @@ describe("jobs discover (NS-330)", () => {
     expect(r.lines[2]).toBe("Today's limit was reached. Run it again tomorrow for more.");
   });
 
+  it("says boards are left for another day, since a second run the same day checks the same ones", async () => {
+    const r = await run({ status: "done", summary: { ...SUMMARY, left: 40 } });
+    expect(r.lines[2]).toBe("40 left to check. Run it again tomorrow for more.");
+  });
+
   it("asks for job titles first when Paul has none", async () => {
     const r = await run({ status: "no_titles" });
     expect([r.code, r.lines]).toEqual([

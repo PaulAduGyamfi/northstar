@@ -79,13 +79,16 @@ public URL index lists every ATS board page it has crawled, which is enough to s
    logged, never more than the day's cap. Seeding uses `SEED_DAILY_CAP` (100); posting discovery
    keeps 10. They share one count per day, so a full seeding day leaves posting discovery capped.
 4. It stops checking once the day's cap is reached (`capped`) and says how many are left.
-5. Prints counts only: the crawl id, boards found, already known, checked, kept, added, failed,
+5. Pages are chosen by the UTC day and unmatched boards aren't stored, so a second run the same day
+   checks the same boards: the command says "Run it again tomorrow for more".
+6. Prints counts only: the crawl id, boards found, already known, checked, kept, added, failed,
    left and patterns that stopped early. One `discover.seed` span with the same counts.
 
 ## Slice 3 behavior
-1. `pollDue` reads Paul's own due boards first, then at most `FOUND_POLLS_PER_PASS` (20) due found
-   boards. The rest stay due for the next pass. With hourly passes over thousands of found boards,
-   each is read less often than tier 3 says; that is the low-priority lane.
+1. `pollDue` reads Paul's own due boards first, then at most `FOUND_POLLS_PER_PASS` (5) due found
+   boards. The rest stay due for the next pass. A pass runs every minute (`jobs run` and the
+   worker's board poll), so found boards make at most 300 reads an hour, however many there are;
+   with thousands found, each is read less often than tier 3 says. That is the low-priority lane.
 2. A found board saves only postings that pass the same title and place checks (`matchesPaul`);
    the rest are never stored. With no preferences yet, a found board saves nothing. Paul's own
    boards save everything, as today.
@@ -111,7 +114,7 @@ public URL index lists every ATS board page it has crawled, which is enough to s
       request.
 - [x] Slice 2: a board with no matching posting is not added; a known board is never validated;
       the cap holds across two runs on one day; switched off, nothing is read.
-- [x] Slice 3: Paul's boards are read before found ones; at most 20 found boards a pass; a found
+- [x] Slice 3: Paul's boards are read before found ones; at most 5 found boards a pass; a found
       board stores only matching postings.
 - [ ] Slice 4: the count and the switch show; pausing stops both kinds of discovery (test); words
       pass `plain-words.test.ts`.
@@ -148,8 +151,7 @@ public URL index lists every ATS board page it has crawled, which is enough to s
   bound (security review).
 
 ## Open questions
-- Common Crawl's terms: this session couldn't reach commoncrawl.org. Search summaries say the data
-  may not be republished or resold and must be used lawfully; Northstar only reads the index for
-  Paul's own use. Paul reads https://commoncrawl.org/terms-of-use before the first real run.
+- Common Crawl's terms: settled. Paul read https://commoncrawl.org/terms-of-use and found them fine
+  for a personal job-search tool (#593, 2026-12-02).
 - The CDX parameters come from Common Crawl's announcement and the pywb CDX server docs, via
   search; the fixtures follow that documented shape, not a recorded answer.

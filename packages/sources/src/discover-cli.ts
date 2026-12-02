@@ -58,7 +58,7 @@ export async function discoverCommand(
         `Checked ${s.checked}: ${s.kept} had jobs you want, ${s.added} added, ${s.failed} couldn't be read.`,
       );
       if (s.capped) deps.print("Today's limit was reached. Run it again tomorrow for more.");
-      else if (s.left > 0) deps.print(`${s.left} left to check. Run it again for more.`);
+      else if (s.left > 0) deps.print(`${s.left} left to check. Run it again tomorrow for more.`);
       if (s.skipped > 0) {
         deps.print(
           `${s.skipped} skipped because their job site is paused. A later run checks them.`,

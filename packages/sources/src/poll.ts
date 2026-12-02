@@ -8,10 +8,10 @@ import type {
 import type { CallDecision, CallOutcome } from "@northstar/domain";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { listBoard } from "./boards/list.js";
-import { matchesPaul } from "./boards/seed.js";
 import { atsAnswered, foundBreaker } from "./boards/types.js";
 import type { Extraction } from "./extraction.js";
 import type { FetchDeps } from "./fetch.js";
+import { matchesPaul } from "./fit/paul-match.js";
 import { type DiscoverBoards, type IngestDeps, storeExtraction } from "./ingest.js";
 
 // One poll pass over the watchlist (SRC-003, ADR-0015). Plain function, every dependency passed
@@ -25,8 +25,9 @@ export const MAX_BACKOFF_MINUTES = 6 * 60;
 // Quarantine (RES-003): skipped until Paul runs `jobs watch retry`.
 export const QUARANTINE_AFTER = 5;
 // Boards Northstar found itself (NS-317, NS-330) read a pass, after all of Paul's own due boards:
-// the low-priority lane. The rest stay due for a later pass.
-export const FOUND_POLLS_PER_PASS = 20;
+// the low-priority lane. A pass runs every minute (`jobs run`, the worker's board poll), so this is
+// at most 300 found-board reads an hour. The rest stay due for a later pass.
+export const FOUND_POLLS_PER_PASS = 5;
 
 // The kill switch and circuit breaker for each ATS (RES-008, RES-002), both named
 // `source:<ats>`. bin.ts wires them to packages/db; tests pass fakes.

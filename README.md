@@ -98,7 +98,7 @@ it starts checking that board hourly (at most 10 new boards a day, never one it 
 show in Companies to watch, where you can remove them. With `DISCOVERY_SEED=on`,
 `pnpm --filter @northstar/sources jobs discover` also finds boards through Common Crawl's public
 index (NS-330): it checks each new one once and adds up to 100 a day that have jobs matching your
-titles and places. Boards Northstar found are checked after yours, at most 20 a pass, and keep
+titles and places. Boards Northstar found are checked after yours, at most 5 a minute, and keep
 only the jobs that match you. No mail is polled
 automatically. Its browser pool
 is off unless you turn it on (`WORKER_APPLY_BROWSER=on`); while it is off, a submission waits in

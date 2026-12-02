@@ -1,11 +1,13 @@
 import type { DiscoverOutcome, PreferenceValues } from "@northstar/db";
 import { trace } from "@opentelemetry/api";
-import type { Extraction } from "../extraction.js";
-import { placeCheck, titleFit } from "../fit/score.js";
+import { matchesPaul } from "../fit/paul-match.js";
 import { type CrawlDeps, CrawlIndexUnavailable, CrawlPaused, crawlAll } from "./common-crawl.js";
 import type { BoardTarget } from "./detect.js";
 import { listBoard } from "./list.js";
 import { atsAnswered, foundBreaker } from "./types.js";
+
+// Where callers have always found it.
+export { matchesPaul };
 
 // Seeding boards in bulk (NS-330 slice 2): Common Crawl's index names thousands of ATS boards
 // (slice 1). Each new one is checked with one read of its own ATS's public API, and kept only
@@ -56,29 +58,6 @@ export type SeedResult =
   | { status: "paused" }
   | { status: "no_titles" }
   | { status: "index_unavailable" };
-
-// Does one posting match what Paul looks for? A title that shares words with one of his titles,
-// in a place that isn't known to be wrong. A job with no title never matches.
-export function matchesPaul(x: Extraction, prefs: PreferenceValues): boolean {
-  const f = x.fields;
-  const job = {
-    id: "",
-    title: f.title,
-    location: f.location,
-    remote: f.remote,
-    salaryMin: f.salaryMin,
-    salaryMax: f.salaryMax,
-    salaryCurrency: f.salaryCurrency,
-    salaryPeriod: f.salaryPeriod,
-    seniority: f.seniority,
-    requirements: f.requirements,
-    niceToHaves: f.niceToHaves,
-    description: null,
-  };
-  const [, title] = titleFit(job, prefs);
-  if (title.status !== "exact" && title.status !== "partial") return false;
-  return placeCheck(job, prefs).status !== "mismatch";
-}
 
 type Check = "match" | "no_match" | "failed" | "paused";
 
