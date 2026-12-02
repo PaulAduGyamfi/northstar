@@ -1,0 +1,57 @@
+# NS-318: See the tailored resume before approving, and live progress for every application
+
+Parent: #493 (beta launch). Issue: #562 (titled NS-317; renumbered NS-318 after a collision with #561). Requirements: APR-002 (Paul sees what goes out before he
+approves), TLR-003 (the diff view), UX-020 (status in plain words), OBS-001 (if it isn't in the
+feed it didn't happen).
+
+## Why
+
+Paul ran the beta, and it fell short of his success criteria. He can't see the resume an
+application will send before he approves it (S1). And he can't tell where each application is
+right now (S2).
+
+## What
+
+1. **To approve shows the resume.** An application request's card shows the tailored resume it
+   sends, before Approve:
+   - the stored PDF, the package's own resume file, read from `stored_file` by its SHA-256,
+     candidate-scoped and read-only;
+   - a short "What changed from your resume" list: lines used of the resume's lines, skills added
+     for this job, and the projects section;
+   - the job's requirements the resume doesn't claim.
+2. **Live progress.** Each application says where it is now, in plain words: Found → Matched →
+   Tailoring your resume → Filling in the form → Waiting for your OK → Sending → Sent, or
+   "Needs you: …".
+   - It shows on the Pipeline card and on the application's own page.
+   - Today gets a "Working on now" strip that polls every 5 seconds.
+   - It is derived from stored events and pipeline state. No new writes.
+
+## Slices (each under ~300 lines)
+
+- **1a (this PR):** `readPackageResume` (`packages/db`, read-only) and
+  `GET /approvals/resume` (session only, `apps/api/src/package-resume.ts`).
+  - The response is the PDF as base64, the change counts and added skill names, and the
+    not-claimed requirements.
+  - It never includes an atom id, validation, score, contact or apply URL.
+  - Employer text goes through `postingText`.
+- **1b:** the Queue card shows it ("Show the resume": the PDF in a frame from a `blob:` URL, an
+  "Open it" link, the change lines and the not-claimed lines in plain words).
+- **2a:** the stage derivation (plain code) and its API.
+- **2b:** the Pipeline card and detail, and Today's "Working on now".
+
+## Rules
+
+- Read-only: nothing here writes a row or an event.
+- Every read is scoped by the server's candidate. A request that isn't the candidate's own
+  application package answers 404, and a store failure answers 503, never 404.
+- The PDF bytes and resume lines go to the page only, never into a span, an event or a log.
+
+## Tests
+
+- **db:** the reader gives the package's own PDF, its version and the import's line count, and
+  nothing for another candidate's request or a bad id.
+- **api:**
+  - the response is built field by field: no atom id, and hidden characters are removed from
+    requirements;
+  - a stored version of another shape gives no changes;
+  - 404, 503, 400 and 401 as above.
