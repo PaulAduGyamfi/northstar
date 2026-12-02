@@ -608,8 +608,21 @@ samp {
 }
 
 .feed li {
-  padding: 6px 0;
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
+}
+/* The feed and timelines as cards by day (NS-328 slice 2): the day as a small heading, then what
+   happened in a sentence, with the job and the time in words under it. */
+.feed-day h3 {
+  margin: var(--space-5) 0 0;
+  font-size: var(--text-md);
+}
+.feed-title,
+.feed-when {
+  margin: 0;
+}
+.feed-title {
+  font-weight: 500;
 }
 
 @media (prefers-reduced-motion: reduce) {
