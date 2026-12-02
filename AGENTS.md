@@ -1102,6 +1102,14 @@ Exists now:
     `foundByNorthstar`, and the page says "Northstar added this one…" (`foundLine`) under it, plus
     one line about discovery (`DISCOVERY_NOTE`, `apps/web/src/company-watch.ts`). Remove works the
     same as for Paul's own.
+  Since NS-330 (#590, slice 1) also a reader of Common Crawl's public URL index
+  (`boards/common-crawl.ts`, plain code): `newestCrawl` (`collinfo.json`, a `CC-MAIN-YYYY-NN` id),
+  then `crawlBoards` per fixed ATS host pattern (`CRAWL_PATTERNS`): the page count, then at most 3
+  pages a run from a start that moves with the UTC day (`pagesToRead`). Each JSON line's URL is a
+  name only, turned into a board by NS-317's `boardOf` and never fetched. Behind the
+  `source:commoncrawl` switch and breaker; an answer that ends on another host is never parsed.
+  `termsFor` declares the host `official-api` provisionally: Paul reads Common Crawl's terms before
+  slice 2's `jobs discover` runs. No caller yet.
   Since NS-116 also fit scoring (`fit/`): versioned search preferences (`search_preference`) and
   a Fit Score per ready job (`fit_score`, `fit-write.ts` in `packages/db`) computed by plain code
   (no model): requirements matched to experience atoms by the technologies they name, preference
