@@ -21,7 +21,7 @@
   --handoff: #7b4fe0;
   /* Text on a lime or coral fill: ink in both themes (lime is never text on light). */
   --on-accent: #1b1530;
-  /* The main action (ADR-0035, amending ADR-0009's accent): a calm deep blue with white text,
+  /* The main action (ADR-0038, amending ADR-0009's accent): a calm deep blue with white text,
      7.8:1. Coral is kept for warnings and things that can't be undone. */
   --action: #2148b8;
   --on-action: #ffffff;
@@ -441,7 +441,7 @@ td {
   user-select: all;
 }
 
-/* The page's one main action: calm blue, never red (ADR-0035). */
+/* The page's one main action: calm blue, never red (ADR-0038). */
 .primary {
   background: var(--action);
   color: var(--on-action);

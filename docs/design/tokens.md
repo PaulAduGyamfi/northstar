@@ -11,8 +11,8 @@ Source of truth for the UI. Implemented as CSS variables plus a Tailwind theme i
 | `--line` | `#F0E9DF` | `#2F2A40` | Dividers, ring tracks |
 | `--ink` | `#1B1530` | `#F3F0FA` | Primary text, nav pill |
 | `--muted` | `#6C6580` | `#A49DB8` | Secondary text |
-| `--coral` | `#FF5A4E` | `#FF6F64` | Warnings, apply ring, fresh highlights (fills only); not the main action since ADR-0035 |
-| `--action` | `#2148B8` | `#9DB9FF` | The page's one main button (ADR-0035), with `--on-action` text (`#FFFFFF` / `#121018`, 7:1 or more) |
+| `--coral` | `#FF5A4E` | `#FF6F64` | Warnings, apply ring, fresh highlights (fills only); not the main action since ADR-0038 |
+| `--action` | `#2148B8` | `#9DB9FF` | The page's one main button (ADR-0038), with `--on-action` text (`#FFFFFF` / `#121018`, 7:1 or more) |
 | `--coral-text` | `#C8302A` | `#FF8A80` | Coral used as text (AA-safe on `--surface-2`; darkened from `#E0362B` by NS-292) |
 | `--lime` | `#B6F24A` | `#B6F24A` | Active nav, completed quests. **Never as text on light backgrounds** |
 | `--iris` | `#5B5BF7` | `#8B8BFF` | Agent voice, growth ring, links |
