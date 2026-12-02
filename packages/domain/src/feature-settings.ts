@@ -3,7 +3,7 @@
 // environment value is the default; the stored value wins. Plain code, no I/O.
 
 // Every feature setting, in the order the issue lists them. The database's CHECK lists the same
-// keys (migration 0119), held equal by a test in packages/db.
+// keys (migration 0121), held equal by a test in packages/db.
 export const FEATURE_KEYS = [
   "job_pipeline",
   "queue_daily_cap",

@@ -16,7 +16,7 @@ Slice 1 (this PR):
   `effectiveFeature(stored, envValue)` (stored wins, else the environment, else the default).
   `LIVE_FEATURES` names the ones whose readers already read the database: slice 1 has
   `job_pipeline` and `queue_daily_cap`.
-- `packages/db`: append-only `feature_setting` (migration 0119; one row per change of one key, a
+- `packages/db`: append-only `feature_setting` (migrations 0121–0122; one row per change of one key, a
   null value means "back to the default", CHECKs on key and value shape) with `setFeatureSetting`
   (the candidate's row lock, the same value stores nothing, `features.setting_changed` by `user`
   with the key and value only, feed "You turned on: …" / "You changed a setting") and
