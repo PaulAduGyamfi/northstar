@@ -1298,9 +1298,11 @@ Exists now:
       (`comboShows`), and checks again just before the click. No match, two matches, a list that
       never shows options, or several values is a `DriverError`.
     - react-select's required stand-in input is not a name-less field when it has no name, id or
-      type, is marked `tabindex="-1"` or `aria-hidden="true"`, and comes straight after a required
-      combobox (one per combobox). The committed recording kept neither mark, so the recorded form
-      as kept is still refused.
+      type, is marked `tabindex="-1"` or `aria-hidden="true"`, and follows a required combobox with
+      only `type="button"` buttons between them (one per combobox). The 2026-11-27 recording kept
+      neither mark, so that form as kept is still refused. The 2026-12-02 recording
+      (`greenhouseBoard2026`, server-rendered, no dropdown opened) kept both marks and opens as a
+      form.
     - A combobox that isn't an input still refuses (`combobox`). The clicked option must be a plain
       `div`, `li` or `span` with no `form` attribute and no button, link, label or control above it,
       in a list whose id is one element's alone in the page.

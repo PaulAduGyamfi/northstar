@@ -78,6 +78,66 @@ describe("react-select's required stand-in input", () => {
   });
 });
 
+describe("the 2026-12-02 recording of Greenhouse's board (NS-316)", () => {
+  const recorded = () => recordedPage(RECORDED.greenhouseBoard2026);
+
+  it("opens as a form: each required dropdown's stand-in follows it past react-select's own button", () => {
+    expect(problemOf(recorded())).toBeNull();
+  });
+
+  it("reads its fields by id, its dropdowns as comboboxes, and the stand-ins as no fields", () => {
+    const fields = pickForm(collectPage(null, recorded()).forms)?.fields ?? [];
+    expect([
+      fields.map((f) => f.name),
+      fields.filter((f) => f.type === "combobox").map((f) => [f.name, f.required]),
+    ]).toEqual([
+      [
+        "first_name",
+        "last_name",
+        "email",
+        "country",
+        "phone",
+        "candidate-location",
+        "resume",
+        "cover_letter",
+        "school--0",
+        "start-year--0",
+        "question_1001",
+        "question_1002",
+      ],
+      [
+        ["country", true],
+        ["candidate-location", false],
+        ["school--0", false],
+        ["question_1002", true],
+      ],
+    ]);
+  });
+
+  it("reads it as a get form, so its native submit would be aborted", () => {
+    expect(facts(recorded())?.getMethod).toBe(true);
+  });
+
+  it("still refuses a stand-in with anything but a type=button button between it and the dropdown", () => {
+    const { input } = comboBox("question_1002", ["Yes"], { required: true });
+    const page = doc([
+      [
+        input,
+        el("input", { id: "other", type: "text" }),
+        el("input", { tabindex: "-1" }),
+        SUBMIT(),
+      ],
+    ]);
+    expect(problemOf(page)).toBe("unnamed_fields");
+  });
+
+  it("still refuses a stand-in after a submit button between it and the dropdown", () => {
+    const { input } = comboBox("question_1002", ["Yes"], { required: true });
+    const page = doc([[input, SUBMIT(), el("input", { tabindex: "-1" })]]);
+    expect(problemOf(page)).toBe("unnamed_fields");
+  });
+});
+
 describe("finding a field by its id", () => {
   it("refuses a form where two controls share an id", () => {
     const page = doc([
