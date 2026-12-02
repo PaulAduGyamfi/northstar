@@ -5,7 +5,9 @@ import {
   checkCollected,
   chooseOptions,
   collectPage,
+  comboShows,
   formProblem,
+  pickComboOption,
   pickForm,
 } from "./collect.js";
 
@@ -47,6 +49,8 @@ export interface DriverPage {
   close(): Promise<void>;
   // Every action's own limit, so a click waiting on a disabled button can't outlive the step.
   setDefaultTimeout(timeout: number): void;
+  // A short pause while a combobox's option list renders (NS-316).
+  waitForTimeout(timeout: number): Promise<void>;
 }
 
 export type DriverOptions = {
@@ -65,6 +69,10 @@ export class DriverError extends Error {
 }
 
 const DEFAULT_STEP_TIMEOUT_MS = 60_000;
+// How long a combobox's option list may take to show its options: COMBO_TRIES reads, COMBO_WAIT_MS
+// apart (NS-316). A list that never shows them is a DriverError, so nothing is pressed.
+const COMBO_TRIES = 10;
+const COMBO_WAIT_MS = 200;
 // The form's submit control. Exactly one must match, or the driver won't guess which to press.
 // The page's forms outside shadow roots, in document order: the same forms, in the same order, as
 // `document.forms` in `collectPage` (a CSS `form` selector would also count forms inside shadow
@@ -97,15 +105,28 @@ export function onHosts(hosts: readonly string[], url: string): boolean {
   );
 }
 
-// A CSS attribute selector for a form's own field name. A name with a control character is
-// refused rather than escaped.
-function byName(name: string): string {
-  if (/[\p{Cc}]/u.test(name)) throw new DriverError("a field name has a control character");
-  return `[name="${name.replace(/["\\]/g, "\\$&")}"]`;
+// A CSS attribute selector for a form's own field name, or (NS-316) a control's id. A key with a
+// control character is refused rather than escaped.
+function byAttr(attr: "name" | "id", key: string): string {
+  if (/[\p{Cc}]/u.test(key)) throw new DriverError(`a field ${attr} has a control character`);
+  return `[${attr}="${key.replace(/["\\]/g, "\\$&")}"]`;
 }
+const byName = (name: string): string => byAttr("name", name);
+// How the driver finds a field: by the attribute the reader found it by, never both.
+const selectorOf = (field: FormField): string =>
+  field.by === "id" ? byAttr("id", field.name) : byName(field.name);
 
 const mimeOf = (fileName: string): string =>
   MIME[fileName.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
+
+// Whether a URL carries a query string (a get form's native submit puts its fields there).
+function hasQuery(url: string): boolean {
+  try {
+    return new URL(url).search !== "";
+  } catch {
+    return true;
+  }
+}
 
 export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   const { page, hosts } = options;
@@ -116,7 +137,17 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   let routed = false;
   // The form `open` found: its index among the page's forms and its fields by name.
   // `count` is how many forms the page had then, checked again before anything is typed.
-  let form: { index: number; count: number; fields: Map<string, FormField> } | null = null;
+  let form: {
+    index: number;
+    count: number;
+    fields: Map<string, FormField>;
+    getMethod: boolean;
+  } | null = null;
+  // Comboboxes filled in this submit, with their labels: checked again just before the click.
+  let picked: { field: FormField; label: string }[] = [];
+  // From the click on a `method="get"` form, a main-frame navigation with a query string is the
+  // browser's native submit putting the answers in the URL: it is aborted (NS-316).
+  let blockQueryNavigation = false;
 
   // Called before every browser action: after close, nothing more happens on the page.
   const guard = (): void => {
@@ -136,7 +167,7 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       if (
         request.isNavigationRequest() &&
         request.frame() === page.mainFrame() &&
-        !onHosts(hosts, request.url())
+        (!onHosts(hosts, request.url()) || (blockQueryNavigation && hasQuery(request.url())))
       ) {
         await route.abort("blockedbyclient");
         return;
@@ -168,6 +199,7 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
           index: picked.index,
           count: collected.forms.length,
           fields: new Map(picked.fields.map((f) => [f.name, f])),
+          getMethod: facts?.getMethod ?? true,
         };
         return { kind: "form", url: page.url(), fields: picked.fields };
       }
@@ -179,9 +211,53 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
     return { kind: "page", url: page.url(), html, screenshotPng: new Uint8Array(screenshot) };
   }
 
+  // The field's one element in the form. Found by id, it must be exactly one (NS-316): an id is
+  // meant to be unique, and a page that repeats one gets nothing typed into either.
+  async function targetOf(index: number, field: FormField) {
+    const target = page.locator(FORMS).nth(index).locator(selectorOf(field));
+    if (field.by === "id") {
+      guard();
+      const n = await target.count();
+      if (n !== 1) throw new DriverError(`${field.name} matches ${n} elements, not one`);
+    }
+    return target;
+  }
+
+  // A react-select combobox (NS-316): type the approved label, then click the one option in the
+  // combobox's own list whose text is exactly that label, then check the combobox shows it.
+  async function pickCombo(index: number, field: FormField, label: string): Promise<void> {
+    const target = await targetOf(index, field);
+    guard();
+    await target.fill(label);
+    const arg = { formIndex: index, key: field.name, by: field.by ?? "name", label } as const;
+    let exact = -1;
+    for (let attempt = 0; attempt < COMBO_TRIES; attempt++) {
+      guard();
+      exact = await page.evaluate(pickComboOption, arg);
+      if (exact >= 1) break;
+      guard();
+      await page.waitForTimeout(COMBO_WAIT_MS);
+    }
+    if (exact === -1) throw new DriverError(`${field.name} showed no options`);
+    if (exact !== 1) {
+      throw new DriverError(`${field.name} has ${exact} options matching its value, not one`);
+    }
+    guard();
+    if (!(await page.evaluate(comboShows, arg))) {
+      throw new DriverError(`${field.name} doesn't show the picked option`);
+    }
+    picked.push({ field, label });
+  }
+
   async function fillOne(fill: Fill, index: number, field: FormField): Promise<void> {
     const values = typeof fill.value === "string" ? [fill.value] : [...fill.value];
-    const target = page.locator(FORMS).nth(index).locator(byName(field.name));
+    if (field.type === "combobox") {
+      // One value only: a multi-select combobox isn't handled (NS-316), so it is refused.
+      if (typeof fill.value !== "string") throw new DriverError(`${field.name} takes one value`);
+      await pickCombo(index, field, fill.value);
+      return;
+    }
+    const target = await targetOf(index, field);
     if (TEXT_LIKE.has(field.type)) {
       if (typeof fill.value !== "string") throw new DriverError(`${field.name} takes one value`);
       guard();
@@ -227,7 +303,8 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
     async fillAndSubmit(fills: readonly Fill[], uploads: readonly Upload[]) {
       guard();
       if (form === null) throw new DriverError("no form is open");
-      const { index, count, fields } = form;
+      const { index, count, fields, getMethod } = form;
+      picked = [];
       guard();
       const forms = await page.locator(FORMS).count();
       if (forms !== count) throw new DriverError(`the page now has ${forms} forms, not ${count}`);
@@ -240,12 +317,9 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
         const field = fields.get(upload.field);
         if (field?.type !== "file")
           throw new DriverError(`the form has no file field ${upload.field}`);
+        const target = await targetOf(index, field);
         guard();
-        await page
-          .locator(FORMS)
-          .nth(index)
-          .locator(byName(field.name))
-          .setInputFiles([
+        await target.setInputFiles([
             {
               name: upload.fileName,
               mimeType: mimeOf(upload.fileName),
@@ -275,12 +349,23 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
         trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, nowProblem);
         throw new DriverError(`the form changed before submit: ${nowProblem}`);
       }
+      // A script may have reset a combobox since it was picked (NS-316): each must still show it.
+      for (const { field, label } of picked) {
+        guard();
+        const arg = { formIndex: index, key: field.name, by: field.by ?? "name", label } as const;
+        if (!(await page.evaluate(comboShows, arg))) {
+          throw new DriverError(`${field.name} no longer shows the picked option`);
+        }
+      }
       const submit = page.locator(FORMS).nth(index).locator(SUBMIT_SELECTOR);
       guard();
       const buttons = await submit.count();
       if (buttons !== 1) throw new DriverError(`the form has ${buttons} submit buttons, not one`);
       // The last check before the one step that can't be taken back.
       guard();
+      // A get form's native submit would carry the answers in its URL: from here on, such a
+      // navigation is aborted, so only the page's own script can send the form (NS-316).
+      blockQueryNavigation = getMethod;
       await submit.click();
       form = null;
       // The button is pressed, so a page that never goes quiet (beacons, long polls) still gets

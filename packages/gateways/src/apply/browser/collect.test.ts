@@ -29,13 +29,13 @@ describe("reading a form", () => {
 
   it("reads url, number, date and search inputs as text and leaves out buttons and passwords", () => {
     const fields = toFields([
-      { tag: "input", type: "url", name: "site", required: false, options: [] },
-      { tag: "input", type: "number", name: "years", required: true, options: [] },
-      { tag: "input", type: "date", name: "start", required: false, options: [] },
-      { tag: "input", type: "search", name: "q", required: false, options: [] },
-      { tag: "input", type: "submit", name: "go", required: false, options: [] },
-      { tag: "button", type: "submit", name: "send", required: false, options: [] },
-      { tag: "input", type: "password", name: "pw", required: false, options: [] },
+      { tag: "input", type: "url", name: "site", by: "name", required: false, options: [] },
+      { tag: "input", type: "number", name: "years", by: "name", required: true, options: [] },
+      { tag: "input", type: "date", name: "start", by: "name", required: false, options: [] },
+      { tag: "input", type: "search", name: "q", by: "name", required: false, options: [] },
+      { tag: "input", type: "submit", name: "go", by: "name", required: false, options: [] },
+      { tag: "button", type: "submit", name: "send", by: "name", required: false, options: [] },
+      { tag: "input", type: "password", name: "pw", by: "name", required: false, options: [] },
     ]);
     expect(fields).toEqual([
       { name: "site", type: "text", required: false },
@@ -47,8 +47,8 @@ describe("reading a form", () => {
 
   it("makes a radio group required when any of its inputs is", () => {
     const fields = toFields([
-      { tag: "input", type: "radio", name: "r", required: false, options: ["A"] },
-      { tag: "input", type: "radio", name: "r", required: true, options: ["B"] },
+      { tag: "input", type: "radio", name: "r", by: "name", required: false, options: ["A"] },
+      { tag: "input", type: "radio", name: "r", by: "name", required: true, options: ["B"] },
     ]);
     expect(fields).toEqual([{ name: "r", type: "radio", required: true, options: ["A", "B"] }]);
   });
