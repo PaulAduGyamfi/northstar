@@ -2,7 +2,7 @@
 
 Status: draft (slice 1: the ADR)
 Requirements: ACC-001…008, VER-001…007, CRD-002…005, APPLY-002, APPLY-006
-Rules that apply: ADR-0038 (this slice, Proposed), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
+Rules that apply: ADR-0039 (this slice, Proposed), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
 ADR-0017, ADR-0024, ADR-0028, ADR-0034, `.claude/rules/gateways.md`
 
 ## Why
@@ -12,13 +12,13 @@ reset a forgotten password, so a Workday application needs nothing from Paul but
 or a challenge only he can do (#568, parent #493).
 
 ## Behavior
-Slice 1 decides how, in ADR-0038, and changes no code:
+Slice 1 decides how, in ADR-0039, and changes no code:
 - Account steps run only inside a submission run, under the package's own approval. A package
   that creates an account always waits for Paul.
 - Per-platform account flows, starting with Workday, from recorded pages.
 - The password is sealed in the vault before the sign-up form is sent.
-- Verification email goes through the stored catcher. Until Paul decides on a stored Gmail token,
-  each verification step is a handoff.
+- Verification email goes through the stored catcher, over the Gmail connection Paul decided on
+  in #566 (NS-320). Until that exists, each verification step is a handoff.
 - Consent under Paul's policy; optional and marketing boxes are never ticked.
 - One tagged email per tenant.
 
@@ -28,11 +28,12 @@ Later slices, each after Paul accepts the ADR:
 2. A recorded Workday sign-up and sign-in page (structure only), and `accounts/workday.ts` with
    its marker tests.
 3. The account steps in `submitApplication`, with crash and repeat tests.
-4. Verification through the catcher (a handoff until the Gmail decision), and password reset.
+4. Verification through the catcher (a handoff until #566's connection exists), and password
+   reset. Blocked by NS-320 (#566) for the automatic part.
 
 ## Acceptance criteria
 Slice 1:
-- [ ] `docs/adr/0038-accounts-on-account-wall-career-sites.md` exists with Status Proposed and
+- [ ] `docs/adr/0039-accounts-on-account-wall-career-sites.md` exists with Status Proposed and
       the house sections.
 - [ ] The ADR names the functions it builds on, and each exists on `main`.
 
@@ -47,16 +48,17 @@ Whole ticket (later slices), from #568:
 Slice 1 changes no code. The ADR covers each dependency (site, Gmail, vault) in items 3, 4 and 9.
 
 ## Observability
-None in slice 1. ADR-0038 item 10 sets the later spans and events.
+None in slice 1. ADR-0039 item 10 sets the later spans and events.
 
 ## Out of scope
 - Any code. The Workday adapter's slices come after Paul accepts the ADR.
-- A stored Gmail token (its own ADR, Paul's decision).
+- The stored Gmail connection itself (#566, NS-320, its own ADR).
 - The 1Password mirror (CRD-004).
 - iCIMS and Taleo flows.
 - Third-party sign-in (ACC-010).
 
 ## Open questions
-1. A stored, read-only Gmail refresh token for the catcher: Paul's call (ADR-0038 open question 1).
-2. ADR number: 0035 was skipped because #583 numbered its ADRs from 0036, so this one takes the
-   next free number after #583, 0038.
+1. Workday's verification sender domains and forgot-password markers (ADR-0039 open question 1):
+   from a recording.
+2. ADR number: 0035 to 0038 are used on other open branches (ns-319, #583, ns-328-s4a), so this
+   one is 0039.

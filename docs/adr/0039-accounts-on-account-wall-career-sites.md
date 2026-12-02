@@ -1,4 +1,4 @@
-# ADR-0038 — Accounts on account-wall career sites: created and signed in under the package's approval
+# ADR-0039 — Accounts on account-wall career sites: created and signed in under the package's approval
 
 **Status:** Proposed · **Date:** 2026-12-02 · **Amends:** ADR-0034 item 8 ("this ADR adds no
 sign-in")
@@ -27,9 +27,10 @@ Several things force the design:
   every sign-in needs an approval it serves.
 - **The application form sits behind the account.** ADR-0034's read-only visit before approval
   (item 5) sees only the sign-in wall on these sites, never page 1 of the form.
-- **Gmail can't be read by an unattended run.** ADR-0014 keeps the Gmail token in memory for one
-  run, after Paul's consent in his browser, with no refresh token. A submission runs in the
-  worker, with nobody there to consent.
+- **Gmail can't be read by an unattended run yet.** ADR-0014 keeps the Gmail token in memory for
+  one run, after Paul's consent in his browser, with no refresh token. A submission runs in the
+  worker, with nobody there to consent. Paul has decided to change that for reads (#566, NS-320).
+  That ADR is not written yet.
 - **The account email must stay fixed per tenant** (VER-007), while today's package email is the
   application's own tagged address (NS-248).
 - **No evasion** (ADR-0003). CAPTCHAs and SMS or phone checks stay Paul's.
@@ -86,11 +87,14 @@ Several things force the design:
      expected.
    - Codes and links stay in a `VerificationSecret`. They are never logged, stored, put in a span,
      an event or the feed (VER-005). The feed says "Verified email for <company> (Workday)".
-   - **Reading Gmail from the worker needs Paul's decision.** It needs a stored, read-only Gmail
-     refresh token, used only by the catcher, which ADR-0014 rules out today. That is its own
-     ADR, amending ADR-0014, and Paul's call. Until he decides, every verification step is a
-     handoff: the run stops with `needs_human`, reason `account`, and the handoff says "Confirm
-     your email for <host>, then press I'm done". Everything before it is still done.
+   - **Reading Gmail from the worker depends on #566 (NS-320).** Paul decided on 2026-12-02 to
+     keep a long-lived, read-only Google sign-in, sealed with the vault key, so the worker reads
+     Gmail on its own. #566's ADR amends ADR-0014 and ADR-0026 for that. The catcher uses that
+     connection only to read a window's mail. It never holds the token itself, and it adds no
+     scope. Until #566's ADR is accepted and its connection exists, or while Paul is
+     disconnected, every verification step is a handoff: the run stops with `needs_human`,
+     reason `account`, and the handoff says "Confirm your email for <host>, then press I'm
+     done". Everything before it is still done.
 5. **Consent** (ACC-008). The flow reads each notice on the sign-up page: its kind
    (`terms`, `privacy` or `marketing`, from the checkbox's own marker and a fixed word list) and
    its text, cut to 20,000 characters.
@@ -139,11 +143,11 @@ Several things force the design:
   without Paul seeing that employer. Rejected for now; it can be its own ADR.
 
 ## Consequences
-- + On a new employer, Paul taps once. With the Gmail decision made, nothing else is his unless a
+- + On a new employer, Paul taps once. Once #566's connection exists, nothing else is his unless a
   challenge shows.
 - + Every account step runs under a decision the vault and the Gate already check, keyed by the
   package's claim, so a retry never makes a second account.
-- − Until Paul decides on a stored Gmail token, each new account ends in a "confirm your email"
+- − Until #566's Gmail connection exists, each new account ends in a "confirm your email"
   handoff, and so does each reset.
 - − The application pages behind the wall are mapped after approval, from ADR-0034 item 6's
   approved value set. Paul approves values, not each field.
@@ -155,8 +159,7 @@ Several things force the design:
   submission run; no ticked optional or marketing box; no stored cookie.
 
 ## Open questions
-1. A stored, read-only Gmail refresh token for the catcher (amending ADR-0014): Paul's decision.
-2. Workday's sender domains for verification mail and its forgot-password markers: read from a
+1. Workday's sender domains for verification mail and its forgot-password markers: read from a
    recording, not assumed here.
-3. Whether a tenant's password should rotate on a schedule. Nothing here rotates one except a
+2. Whether a tenant's password should rotate on a schedule. Nothing here rotates one except a
    reset.
