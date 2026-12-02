@@ -135,7 +135,7 @@ describe("the Grow tab for a first-time user (NS-301)", () => {
   });
   it("says what Grow is for when there are no skills yet", () => {
     expect(GROW_EMPTY).toBe(
-      "Grow helps you set aside time each week for the skills you're building. It keeps count of the time you put in. You haven't added any skills yet: \"Add the skills you're building\" in the setup guide shows how.",
+      "Grow helps you set aside time each week for the skills you're building. It keeps count of the time you put in. You haven't added any skills yet.",
     );
   });
   it("names the week by its Monday, without UTC, and says when planned time is an estimate", () => {

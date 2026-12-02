@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { inGuide } from "./setup-guide";
 
 // The Grow tab (NS-214, GRW-005…007): the API's answer and the plain words it is shown in.
 // Progress is counted, never shamed (UX-032): no "broken streak", "missed" or "behind" copy.
@@ -125,9 +124,10 @@ export function reviewLines(review: ReviewView): string[] {
   ];
 }
 
-// What an empty Grow tab says (NS-301): what it is for, and where skills come from. Skills are
-// added during setup (`profile growth tracks set`), so the page points to that step of the guide.
-export const GROW_EMPTY = `Grow helps you set aside time each week for the skills you're building. It keeps count of the time you put in. You haven't added any skills yet: ${inGuide("skills")} shows how.`;
+// What an empty Grow tab says (NS-301): what it is for, and where skills come from. Since NS-324
+// skills are added on "Your skills and projects", which the page links to under this line.
+export const GROW_EMPTY =
+  "Grow helps you set aside time each week for the skills you're building. It keeps count of the time you put in. You haven't added any skills yet.";
 
 // "Monday, Nov 23" from the API's YYYY-MM-DD, read as a calendar day (weeks start on Monday, UTC),
 // so the reader's time zone can't move it to Sunday. Anything else is shown as it came.
@@ -154,7 +154,8 @@ export function weekLine(weekStart: string, planStored: boolean): string {
 export const GROW_MESSAGES: Record<string, string> = {
   unknown_track: "That skill isn't one of yours any more. Reload the page.",
   invalid_input: "Minutes must be 1 to 600, and the percent 0 to 100.",
-  no_plan: `Last week had no plan, so there's nothing to review. ${inGuide("skills")} shows how to plan each week.`,
+  no_plan:
+    "Last week had no plan, so there's nothing to review. Press Plan my week at the start of each week.",
   unavailable: "Northstar couldn't save that right now. Try again.",
   unauthenticated: "You've been signed out. Sign in again.",
 };

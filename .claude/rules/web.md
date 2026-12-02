@@ -157,6 +157,10 @@ are CSS variables in `apps/web/app/globals.css`.
   and a review through `reviewLines`, every status in words and no guilt copy (UX-032: never
   "missed", "behind" or a broken streak). A check-in form keeps one idempotency key until a save
   succeeds, so a double submit stores one.
+  Since NS-324 "Your skills and projects" (`/grow/tracks`, `src/grow-tracks.ts`) edits the
+  tracks and the planner's settings, and Grow has "Plan my week". The page checks each card in
+  plain words (`trackProblem`) and never shows a track's key; the API checks the list again with
+  the command's own parser and names a refused card by its place only.
 - "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
   in words (`letterLine`), never its subject, and after Retry, Skip or Hand off says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.

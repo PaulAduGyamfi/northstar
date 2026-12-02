@@ -66,6 +66,16 @@ Exists now:
   and in the app: the API's `GET /growth`, `POST /growth/check-ins` and `POST /growth/review`
   (session only, `apps/api/src/growth.ts`) and the web app's Grow tab (`/grow`). `weekStartOf`
   lives here now. No auto-detected progress or heatmap yet.
+  Since NS-324 (slice 1) the tracks, the planner's settings and the week's plan are in the app
+  too: the API's `GET`/`POST /growth/tracks`, `POST /growth/settings` and `POST /growth/plan`
+  (session only, `apps/api/src/growth-tracks.ts`) use the commands' own checks. A saved list is
+  refused if any text holds `|`, a line break or a control character (`unwritableTrack`), then
+  written in the tracks file's format (`formatGrowthTracks`, `packages/profile`) and read back
+  by `parseGrowthTracks`; only what it accepts is stored (`setGrowthTracks`), and a refusal names
+  the track by its place only (`invalid_track:<n>`). A new track's key comes from its name
+  (`newTrackKey`). Settings pass `parsePlanSettings`; a plan is `planWeek` and `saveWeekPlan`, once
+  a week. The web app's "Your skills and projects" (`/grow/tracks`, `src/grow-tracks.ts`) and
+  "Plan my week" on `/grow`.
   Since NS-164 also `mailStatusChange` (`mail-status.ts`, INB-004/011): a linked email's kind
   gives a target status (confirmation → `confirmed`; assessment, interview request, scheduling →
   `in_process`; offer; rejection), taken only as a `nextStatus` move. It applies by itself only on
