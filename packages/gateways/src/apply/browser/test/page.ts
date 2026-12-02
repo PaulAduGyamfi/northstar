@@ -54,6 +54,15 @@ export function fakePage(script: {
       await step("count", selector);
       // The page's forms, or the form's submit buttons.
       if (selector === "xpath=//form") return dom?.forms.length ?? 0;
+      // A field found by id (NS-316): how many of the form's elements have that id.
+      const byId = /\[id="([^"]*)"\]$/.exec(selector);
+      if (byId && dom) {
+        let n = 0;
+        for (const form of Array.from(dom.forms)) {
+          for (const e of Array.from(form.elements)) if (e.getAttribute("id") === byId[1]) n++;
+        }
+        return n;
+      }
       return script.submitButtons ?? 1;
     },
     fill: async (value) => step("fill", selector, value),
@@ -129,6 +138,8 @@ export function fakePage(script: {
     mainFrame: () => MAIN_FRAME,
     locator,
     waitForLoadState: async (state) => step("waitForLoadState", undefined, state),
+    // No real time passes: the in-page reads that follow see the stand-in DOM as it is now.
+    waitForTimeout: async (ms) => step("waitForTimeout", undefined, ms),
     on: (_event, listener) => {
       popupListeners.push(listener);
       return null;

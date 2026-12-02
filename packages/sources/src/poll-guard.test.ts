@@ -48,6 +48,7 @@ const globex: Watch = {
   consecutiveFailures: 0,
   lastError: null,
   jobsFound: 0,
+  origin: "paul",
 };
 
 // A board that is always due (its own backoff isn't under test here), on a fake web.

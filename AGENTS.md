@@ -425,7 +425,11 @@ Exists now:
   `GET /approvals/resume` (session only, `apps/api/src/package-resume.ts`) answers the PDF as
   base64, lines used of the import's lines, skills added for the job, whether it has the projects
   section, and the requirements it doesn't claim (through `postingText`); never an atom id,
-  validation, score, contact or apply URL. No page shows it yet (slice 1b).
+  validation, score, contact or apply URL. Since slice 1b the Queue's "Show the resume" on each
+  application request (`app/approvals/resume-preview.tsx`, words in `src/resume-preview.ts`) shows
+  the PDF in a frame from a `blob:` URL (revoked on hide or unmount; never a `data:` URL, storage or
+  the page URL), an "Open the resume in a new tab" link, what changed and the requirements not
+  claimed, before "Show the answers".
   Since slice 3 also follow-up nudges (RPL-004), plain code:
   - `nudgesDue` (`packages/domain`, `follow-up.ts`) picks the applications in `applied`
     (`submitted`, `confirmed`) or `interview` (`in_process`) whose newest verified-sender linked
@@ -1073,6 +1077,25 @@ Exists now:
   are `prohibited` in `terms.ts` (which also reads a host's trailing dot away): their terms haven't been read and Work at a Startup needs a
   sign-in, so `jobs add`, watches and feed item links refuse them and Paul saves a posting himself
   (`jobs add --text`).
+  Since NS-317 (#561, slice 1) also automatic company discovery:
+  - `boardsIn` (`boards/discover.ts`, plain code, no request or model) reads a saved posting's URL,
+    apply link and description (untrusted) for Greenhouse, Lever (not its EU host), Ashby,
+    SmartRecruiters, Workable and Workday board or posting links. Each becomes its whole board
+    through `detectBoard` and `detectAts`; never the HN thread or a feed. At most 10 boards a
+    posting.
+  - `ingest.ts` hands them to an optional `discover` port after a posting is created or merged.
+    That covers `jobs add`, extension captures, board polls, HN and feeds. A failure never fails
+    the save; its class goes on the span (`northstar.discover.error`, `DiscoveryFailed` when a
+    board couldn't be stored). Links over 2,000 characters are never parsed.
+  - `dbDiscover` binds the port to `discoverBoard` (`packages/db`, `watch-write.ts`). Under the
+    candidate's row lock it adds a tier-3 watch with origin `northstar` (a `source.discovered`
+    event; feed "Northstar found a Lever board in a job posting and started checking it every
+    hour").
+  - At most `DISCOVERY_DAILY_CAP` (10) are added a UTC day. A board found once is never added
+    again, even after Paul removes it: the append-only `board_discovery` log (migrations
+    0119–0120).
+  - Wired in the `jobs` CLI, the API and the worker's board poll. Companies to watch doesn't mark
+    them yet (slice 2).
   Since NS-116 also fit scoring (`fit/`): versioned search preferences (`search_preference`) and
   a Fit Score per ready job (`fit_score`, `fit-write.ts` in `packages/db`) computed by plain code
   (no model): requirements matched to experience atoms by the technologies they name, preference
@@ -1299,6 +1322,26 @@ Exists now:
     handoff); nothing is pressed either way. An `h-captcha` widget is a CAPTCHA even when marked
     invisible (the conservative reading of ADR-0003; Paul may relax it). No new reason code: that
     needs a migration.
+  - Since NS-316 (slice 2) it fills Greenhouse's current board:
+    - A control with no name is found by its id (`FormField.by: "id"`) with an escaped `[id="…"]`
+      selector inside its form, which must match exactly one element. An id that isn't one
+      control's alone refuses the form (`ambiguous_ids`). A radio or checkbox is never found by id.
+    - A react-select combobox (`type: "combobox"`) gets the approved label typed. Then the one
+      `role="option"` in the `role="listbox"` its `aria-controls` names, whose text is exactly that
+      label, is clicked (`pickComboOption`). The driver checks the combobox shows it
+      (`comboShows`), and checks again just before the click. No match, two matches, a list that
+      never shows options, or several values is a `DriverError`.
+    - react-select's required stand-in input is not a name-less field when it has no name, id or
+      type, is marked `tabindex="-1"` or `aria-hidden="true"`, and comes straight after a required
+      combobox (one per combobox). The committed recording kept neither mark, so the recorded form
+      as kept is still refused.
+    - A combobox that isn't an input still refuses (`combobox`). The clicked option must be a plain
+      `div`, `li` or `span` with no `form` attribute and no button, link, label or control above it,
+      in a list whose id is one element's alone in the page.
+    - A submit button with `formmethod`, `formaction`, `formtarget` or `formenctype` refuses the
+      form (`submit_overrides`).
+    - From the click on, a `method="get"` form's native submit (a main-frame navigation with a query
+      string) is aborted, so only the page's own script sends it.
 
   Its tests use a fake page and a stand-in DOM, with no browser. Its challenge markers are
   hand-written; `recordedPage` runs its in-page reader on the recorded Lever form (NS-142 slice 2).

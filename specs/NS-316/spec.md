@@ -1,6 +1,6 @@
 # NS-316: Apply on any career site
 
-Status: in progress (slice 1: spec, ADR-0034 and the policy report)
+Status: in progress (slice 1 in #563; slice 2: the Greenhouse driver)
 Requirements: APPLY-001, APPLY-002, APPLY-003, APPLY-004, APPLY-006, APPLY-008, APPLY-012;
 issue #560, parent #493
 Rules that apply: ADR-0002 (Gate and gateways), ADR-0003 (no evasion, handoffs), ADR-0028 (the
@@ -74,6 +74,19 @@ A `method="get"` form is never submitted natively, since that would put Paul's a
 From the click on, the route handler aborts any main-frame navigation that carries a query string.
 Greenhouse's own script sends the form instead.
 
+Known risk: if Greenhouse's own confirmation URL carries a query string, that redirect is aborted
+too. The run then finds no confirmation and becomes a handoff, which fails small. It needs one
+check against a real confirmation URL.
+
+A submit button with its own `formmethod`, `formaction`, `formtarget` or `formenctype` would change
+how the form is sent, so the form is refused (`submit_overrides`).
+
+The option the driver clicks must be a plain `div`, `li` or `span` with no `form` attribute, and
+not inside a button, link, label, `summary` or form control. A click there could submit or leave
+the page before the driver's own checks. Such an option is a `DriverError`, and nothing is clicked.
+
+The list's id must belong to exactly one element in the whole page.
+
 The recorded form may still be refused by an NS-255 submit rule. That is a handoff, not a reason to
 loosen the rule. Every other unnamed answerable field is
 still refused (`unnamed_fields`). Every refusal from NS-255 stays: a hidden submit, a CAPTCHA
@@ -93,15 +106,15 @@ How "submit by itself for strong matches" works with the stored approval policie
 
 ## Acceptance criteria
 - [x] ADR-0034 is written with status Proposed, and linked from here and from the PR (#563).
-- [ ] The driver fills id-only fields of the recorded Greenhouse form by id. Tests run on the
+- [x] The driver fills id-only fields of the recorded Greenhouse form by id. Tests run on the
   recorded structure (`test/recorded.ts`) through `collectPage` and the fake page.
-- [ ] A combobox is filled only with an exactly matching option and checked afterwards. Tests cover
+- [x] A combobox is filled only with an exactly matching option and checked afterwards. Tests cover
   no match, two matches, and a page that shows another value after the click.
-- [ ] The recorded Greenhouse structure, with react-select's stand-in attributes, opens as a form.
+- [x] The recorded Greenhouse structure, with react-select's stand-in attributes, opens as a form.
   The recording exactly as kept still refuses. A form with an unnamed field that isn't a stand-in
   still gets `unnamed_fields`, and an id-less combobox still gets `combobox`. No NS-255 refusal is
   loosened.
-- [ ] A `method="get"` form's native submit (a navigation with a query string) is aborted.
+- [x] A `method="get"` form's native submit (a navigation with a query string) is aborted.
 - [x] The approval-policy report lists the gaps.
 
 ## Failure modes
@@ -115,8 +128,9 @@ Each of these is a `DriverError` (a `driver_error` handoff) or a refusal at `ope
 - a field found both by a name and by an id.
 
 ## Observability
-No new event. On the `apply.submit` span, `northstar.apply.form_problem` keeps its codes. It gets
-no new code (a new reason code needs a migration).
+No new event. On the `apply.submit` span, `northstar.apply.form_problem` gains two span-only codes:
+`ambiguous_ids` and `submit_overrides`. The handoff's reason code stays `form_changed`, so no
+migration is needed.
 
 ## Out of scope
 - The general filler and multi-page forms (until ADR-0034 is accepted).

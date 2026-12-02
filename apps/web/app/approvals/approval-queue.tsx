@@ -45,6 +45,7 @@ import { REACH_FAILED } from "../../src/plain-words";
 import { hasPlanPreview } from "../../src/prep-plan";
 import { AnswerPreview } from "./answer-preview";
 import { PrepPlanPreview } from "./prep-plan-preview";
+import { ResumePreview } from "./resume-preview";
 
 // How long focus waits for an undone request to come back on the card before giving up.
 const FOCUS_WAIT_MS = 5000;
@@ -584,13 +585,17 @@ function RequestDetails({
     );
   }
   if (item.kind === "application_package") {
+    // The resume it sends first (NS-318), then its answers.
     return (
-      <PackagePreview
-        key={item.requestId}
-        requestId={item.requestId}
-        isEdited={item.edited}
-        onEdited={onEdited}
-      />
+      <>
+        <ResumePreview key={`resume-${item.requestId}`} requestId={item.requestId} />
+        <PackagePreview
+          key={item.requestId}
+          requestId={item.requestId}
+          isEdited={item.edited}
+          onEdited={onEdited}
+        />
+      </>
     );
   }
   if (hasPlanPreview(item.kind))
