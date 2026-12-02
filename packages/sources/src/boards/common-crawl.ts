@@ -1,7 +1,7 @@
 import type { CallDecision, CallOutcome } from "@northstar/domain";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { z } from "zod";
-import { type FetchDeps, safeFetch } from "../fetch.js";
+import { type FetchDeps, FetchRefused, safeFetch } from "../fetch.js";
 import { termsFor } from "../terms.js";
 import type { BoardTarget } from "./detect.js";
 import { boardOf, MAX_LINK } from "./discover.js";
@@ -36,7 +36,8 @@ export type CrawlPattern = (typeof CRAWL_PATTERNS)[number];
 // The monthly crawls' ids, as collinfo.json names them.
 const CRAWL_ID = /^CC-MAIN-\d{4}-\d{2}$/;
 const CollInfo = z.array(z.object({ id: z.string() }).passthrough()).min(1);
-const NumPages = z.object({ pages: z.number().int().nonnegative() }).passthrough();
+// No crawl has anywhere near this many pages; a larger count is an answer we don't trust.
+const NumPages = z.object({ pages: z.number().int().nonnegative().max(1_000_000) }).passthrough();
 const Line = z.object({ url: z.string().max(MAX_LINK) }).passthrough();
 
 // The index can't be used this run: no newest crawl, or an answer in a shape we don't know.
@@ -84,6 +85,9 @@ async function ask(deps: CrawlDeps, url: string): Promise<Asked> {
   };
   try {
     const res = await safeFetch(deps, url);
+    // An answer that ended on another host (a redirect) isn't the index's: never parsed, and not
+    // the index failing either.
+    if (termsFor(res.url).source !== "commoncrawl") return { ok: false, why: "failed" };
     if (res.status === 429 || res.status >= 500) {
       await report({ ok: false, error: `Http${res.status}` });
       return { ok: false, why: "failed", status: res.status };
@@ -93,6 +97,8 @@ async function ask(deps: CrawlDeps, url: string): Promise<Asked> {
     if (res.status !== 200) return { ok: false, why: "failed", status: res.status };
     return { ok: true, body: res.body };
   } catch (error) {
+    // Our own refusal (too big, a private address) is not the server failing.
+    if (error instanceof FetchRefused) return { ok: false, why: "failed" };
     await report({ ok: false, error: error instanceof Error ? error.name : "Error" });
     return { ok: false, why: "failed" };
   }

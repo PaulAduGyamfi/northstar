@@ -54,12 +54,17 @@ public URL index lists every ATS board page it has crawled, which is enough to s
    - A failed or held-back request stops that pattern for the run, and the boards found before it
      are kept.
    - A guard check that throws holds the request back.
+   - An answer that ends on another host (a redirect) is never parsed and doesn't count against
+     the breaker; neither does our own refusal (too big, a private address). A page count over a
+     million is refused.
    - Nothing about Paul is sent: the query is the fixed pattern only.
 6. `crawlAll` runs every pattern on the newest crawl. Each pattern gets one `discover.crawl` span:
    the crawl id, pattern, counts and outcome, never a board name or crawled URL.
 
 ## Slice 2 behavior
-1. `jobs discover` (Paul runs it on his machine): while the `source:discovery` switch is on, it
+1. `jobs discover` (Paul runs it on his machine) runs only while the setting `DISCOVERY_SEED=on`
+   (default off). Paul turns it on after reading Common Crawl's terms; until then the command says
+   so and asks nothing. While the `source:discovery` switch is also on, it
    reads the newest crawl, gathers boards for every pattern, drops ones discovery ever logged or
    Paul watches (`readKnownBoards`, read-only), and validates the rest freshest-pattern-first, at
    most `SEED_VALIDATIONS_PER_RUN` (200) a run.

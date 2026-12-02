@@ -31,11 +31,18 @@ function index(opts: {
   pages?: Record<string, number>;
   page?: (pattern: string, n: number) => Reply;
   status?: (url: URL) => number | null;
+  // Pages served by another host, for redirects off the index.
+  other?: Record<string, string>;
 }) {
   const asked: URL[] = [];
   const fetchImpl = (async (input: string | URL | Request) => {
     const url = new URL(String(input));
     asked.push(url);
+    const elsewhere = opts.other?.[url.toString()];
+    if (elsewhere !== undefined) return new Response(elsewhere, { status: 200 });
+    if (url.searchParams.get("redirect") === "away") {
+      return new Response("", { status: 302, headers: { location: "https://cdn.example.com/x" } });
+    }
     const forced = opts.status?.(url);
     if (forced) return new Response("busy", { status: forced });
     if (url.pathname === "/collinfo.json") {
@@ -243,6 +250,36 @@ describe("crawlBoards (NS-330)", () => {
     expect([r.outcome, r.pages, r.boards.length, i.asked.length]).toEqual(["failed", 1, 1, 3]);
     expect(g.reports.map((x) => x.outcome.ok)).toEqual([true, true, false]);
     expect(g.reports.every((x) => x.dependency === CRAWL_SOURCE)).toBe(true);
+  });
+
+  it("never parses an answer that a redirect took to another host, and doesn't blame the index", async () => {
+    const g = guard();
+    const i = index({
+      pages: { "jobs.lever.co/*": 1 },
+      status: () => null,
+      other: { "https://cdn.example.com/x": lines("https://jobs.lever.co/initech") },
+    });
+    // Every page request is redirected away.
+    const redirected: CrawlDeps = {
+      ...deps(i, g),
+      fetch: ((input: string | URL | Request, init?: RequestInit) => {
+        const u = new URL(String(input));
+        if (u.searchParams.has("page")) u.searchParams.set("redirect", "away");
+        return i.fetchDeps.fetch(u, init);
+      }) as typeof fetch,
+    };
+    const r = await crawlBoards(redirected, CRAWL, LEVER, NOW);
+    expect([r.outcome, r.boards, g.reports.map((x) => x.outcome.ok)]).toEqual([
+      "failed",
+      [],
+      [true],
+    ]);
+  });
+
+  it("refuses a page count no crawl could have", async () => {
+    const i = index({ pages: { "jobs.lever.co/*": 1e300 } });
+    const r = await crawlBoards(deps(i), CRAWL, LEVER, NOW);
+    expect([r.outcome, i.asked.length]).toEqual(["failed", 1]);
   });
 
   it("asks nothing while the breaker holds calls back", async () => {
