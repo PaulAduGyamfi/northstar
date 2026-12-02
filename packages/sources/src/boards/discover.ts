@@ -60,7 +60,8 @@ function boardUrlOf(t: AtsTarget, link: URL): string | null {
 }
 
 // One link to its whole board: a board link as it is, a posting link through its own board.
-function boardOf(raw: string): BoardTarget | null {
+// Exported for the Common Crawl reader (NS-330), which names boards from crawled URLs.
+export function boardOf(raw: string): BoardTarget | null {
   const direct = detectBoard(raw);
   if (direct) return DISCOVERABLE.has(direct.ats) ? direct : null;
   let link: URL;

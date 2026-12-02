@@ -1,6 +1,6 @@
 # NS-330: Find thousands of company job boards automatically
 
-Status: draft
+Status: slice 1 in progress
 Issue: #590 (agent-filed, Parent: #493). Follows NS-317 (#561), which finds boards one at a time
 from saved postings.
 Requirements: SRC-003 (watchlist), SRC-012…016 (freshness), RES-002/003/008 (breakers, backoff,
@@ -26,25 +26,37 @@ public URL index lists every ATS board page it has crawled, which is enough to s
    with a button to pause finding new ones.
 
 ## Slice 1 behavior
-1. `commonCrawlTerms` declares the source's terms status (`official-api`: Common Crawl's own public
-   index server). Paul reads the full terms before the first real run (see Open questions).
-2. `newestCrawl(deps)` reads `https://index.commoncrawl.org/collinfo.json` once per run through
-   `safeFetch` and takes the first entry's id. The id must match `CC-MAIN-YYYY-NN`; anything
-   else stops the run (`CrawlIndexUnavailable`).
-3. `crawlBoards(deps, crawl, host)` asks `https://index.commoncrawl.org/<id>-index` for one host
-   pattern from the fixed list (`CRAWL_PATTERNS`): `boards.greenhouse.io/*`,
-   `job-boards.greenhouse.io/*`, `jobs.lever.co/*`, `jobs.ashbyhq.com/*`,
-   `apply.workable.com/*`, `jobs.smartrecruiters.com/*`, `*.myworkdayjobs.com`
-   (`matchType=domain`). It sends `output=json`, `fl=url`, `filter=status:200` and asks
-   `showNumPages` first, then reads at most `MAX_CRAWL_PAGES` (3) pages per host.
-4. Each answer line is parsed on its own: JSON with a string `url` of at most 2,000 characters.
-   A bad line is skipped and counted. Each URL becomes a board through NS-317's `boardOf`
-   (`detectBoard`, else `detectAts` then its board). Only `DISCOVERABLE` kinds are kept, each once.
-   No URL is ever fetched.
-5. Every request goes through `safeFetch` (https only, public addresses, size and time limits),
-   behind the `source:commoncrawl` kill switch and the `commoncrawl` breaker. A 503 or 429 opens
-   toward the breaker and stops that host's pages for the run.
-6. The run sends no identity of Paul's: a fixed User-Agent naming Northstar, nothing else.
+`packages/sources/src/boards/common-crawl.ts`, plain code, no storage:
+1. `termsFor` declares `index.commoncrawl.org` an `official-api` source (`commoncrawl`): Common
+   Crawl's own public index server. Every request is checked against it first. Paul reads the
+   full terms before the first real run (see Open questions).
+2. `newestCrawl` reads `https://index.commoncrawl.org/collinfo.json` and takes the first entry's
+   id, which must match `CC-MAIN-YYYY-NN`. Anything else is `CrawlIndexUnavailable`. A switched-off
+   source or a held-back breaker is `CrawlPaused`, and nothing is asked.
+3. `crawlBoards(deps, crawl, pattern, now)` asks `<crawl>-index` for one pattern from the fixed
+   `CRAWL_PATTERNS`: `boards.greenhouse.io/*`, `job-boards.greenhouse.io/*`, `jobs.lever.co/*`,
+   `jobs.ashbyhq.com/*`, `apply.workable.com/*`, `jobs.smartrecruiters.com/*`, and
+   `myworkdayjobs.com` with `matchType=domain` (each Workday tenant has its own host).
+   - It always sends `output=json` and `pageSize=1`, so one page is one index block and stays well
+     under `safeFetch`'s 2 MB.
+   - It asks `showNumPages` first.
+   - It then reads at most `MAX_CRAWL_PAGES` (3) pages, with `fl=url` and `filter=status:200`.
+   - `pagesToRead` starts at a page that moves with the UTC day, so runs on later days cover the
+     rest of the index.
+4. `boardsInIndex` reads at most 20,000 lines a page. Each line must be JSON with a string `url` of
+   at most 2,000 characters; any other line is counted and read no further.
+   - The URL is only a name. `http://` is read as `https://`.
+   - Each URL becomes a board through NS-317's `boardOf`, so only `DISCOVERABLE` kinds are kept
+     (not Lever's EU host), each once across pages and patterns.
+   - No crawled URL is ever fetched.
+5. Every request goes through `safeFetch`, behind the `source:commoncrawl` kill switch and breaker.
+   - Only no answer, 429 and 5xx count against the breaker; a 404 or 400 is the server answering.
+   - A failed or held-back request stops that pattern for the run, and the boards found before it
+     are kept.
+   - A guard check that throws holds the request back.
+   - Nothing about Paul is sent: the query is the fixed pattern only.
+6. `crawlAll` runs every pattern on the newest crawl. Each pattern gets one `discover.crawl` span:
+   the crawl id, pattern, counts and outcome, never a board name or crawled URL.
 
 ## Slice 2 behavior
 1. `jobs discover` (Paul runs it on his machine): while the `source:discovery` switch is on, it
@@ -77,7 +89,7 @@ public URL index lists every ATS board page it has crawled, which is enough to s
 3. Every string passes NS-328's rules.
 
 ## Acceptance criteria
-- [ ] Slice 1: recorded-shape fixtures of collinfo and index answers (synthetic boards, no
+- [x] Slice 1: documented-shape fixtures of collinfo and index answers (synthetic boards, no
       network) give the expected boards; bad lines, long URLs, non-ATS hosts and the EU Lever host
       give none; a 503 stops that host and reports to the breaker; a switched-off source makes no
       request.
@@ -109,8 +121,8 @@ public URL index lists every ATS board page it has crawled, which is enough to s
 - Any source but Common Crawl's index and the ATSs' own public APIs.
 
 ## Decisions made without Paul (ADR-0016)
-- No migration: the pause is the `source:discovery` kill switch and Common Crawl's guard is
-  `source:commoncrawl` with the `commoncrawl` breaker, all names the existing pattern accepts.
+- No migration: the pause is the `source:discovery` kill switch and Common Crawl's guard is the
+  `source:commoncrawl` switch and breaker, all names the existing pattern accepts.
   (If #565's feature switches land first, the pause may move there.)
 - Seeding and posting discovery share one daily count rather than adding a column.
 

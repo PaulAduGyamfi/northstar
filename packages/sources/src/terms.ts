@@ -29,6 +29,8 @@ const ATS_HOSTS: [RegExp, string][] = [
   [/^(boards-api\.greenhouse\.io|api\.lever\.co|api\.ashbyhq\.com)$/, "ats-api"],
   // HN's documented public search API (NS-282): the monthly "Who is hiring?" thread.
   [/^hn\.algolia\.com$/, "hn"],
+  // Common Crawl's public URL index server (NS-330): which ATS board pages the crawl saw.
+  [/^index\.commoncrawl\.org$/, "commoncrawl"],
 ];
 
 // Public, but not a documented API: the endpoint behind Workable's embeddable jobs widget.
