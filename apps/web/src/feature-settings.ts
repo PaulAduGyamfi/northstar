@@ -7,7 +7,12 @@ import { z } from "zod";
 
 // The settings this page can change: a copy of LIVE_FEATURES in packages/domain (the web app holds
 // no server package). A key the server sends that isn't here is left off the page.
-export const FEATURE_KEYS = ["job_pipeline", "queue_daily_cap", "apply_browser"] as const;
+export const FEATURE_KEYS = [
+  "job_pipeline",
+  "queue_daily_cap",
+  "apply_browser",
+  "answer_drafts",
+] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 const Feature = z.discriminatedUnion("kind", [
@@ -60,6 +65,15 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
     needs:
       "It also needs a web browser set up for Northstar. That step is in your settings file, not on this page. Ask for help with it.",
   },
+  answer_drafts: {
+    title: "Draft answers to new questions",
+    does: "Some forms ask things you have not answered yet. Northstar writes a draft from your own stories, and you check it under To approve.",
+    costs:
+      "It uses paid AI, for about 10 drafts a day at most. Your daily AI spending limit still applies.",
+    never: "It never sends an answer you did not approve. It never makes up facts about you.",
+    needs:
+      "It also needs your Claude key in your settings file, not on this page. Ask for help with it.",
+  },
 };
 
 const isKey = (k: string): k is FeatureKey => (FEATURE_KEYS as readonly string[]).includes(k);
@@ -105,6 +119,12 @@ export function featureSaveWords(
     }
     if (after?.key === "job_pipeline" && after.on === false) {
       return "Saved. Northstar will not get new applications ready. Ones already started will still finish.";
+    }
+    if (after?.key === "answer_drafts" && after.on === true) {
+      return "Saved. The next time a form asks something new, Northstar will draft an answer for you to check.";
+    }
+    if (after?.key === "answer_drafts" && after.on === false) {
+      return "Saved. Northstar will not draft new answers. Drafts already waiting stay under To approve.";
     }
     if (after?.key === "apply_browser" && after.on === true) {
       return "Saved. While Northstar is running, it starts sending within a minute. It sends only what you approved.";

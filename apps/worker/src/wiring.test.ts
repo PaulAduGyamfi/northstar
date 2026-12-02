@@ -3,7 +3,7 @@ import { CandidateId } from "@northstar/domain";
 import type { FormDriver } from "@northstar/gateways";
 import { describe, expect, it, vi } from "vitest";
 import { loadWorkerConfig } from "./config.js";
-import { browserPorts, workerActivities } from "./wiring.js";
+import { browserPorts, pipelinePorts, workerActivities } from "./wiring.js";
 
 // Temporal's activity context, faked: the default heartbeat binding must call it with the step.
 const heartbeats = vi.hoisted(() => [] as unknown[]);
@@ -57,6 +57,28 @@ describe("workerActivities", () => {
       launch,
     );
     expect(Object.keys(pools.applyBrowser ?? {})).toEqual(["submitApplication"]);
+  });
+});
+
+describe("the answer-draft step's setting (NS-319 slice 3)", () => {
+  const CANDIDATE = CandidateId.parse("00000000-0000-4000-8000-0000000000c1");
+  const temporal = () => {
+    throw new Error("no Temporal in this test");
+  };
+  const drafting = {
+    llm: { apiKey: "test-key" },
+    budget: { dailyUsd: null, monthlyUsd: null },
+  };
+
+  it("drafts nothing and reads nothing without a Claude key", async () => {
+    const ports = pipelinePorts(db, temporal, undefined, null, { answer_drafts: "on" });
+    await expect(ports.draftAnswers(CANDIDATE, "a1")).resolves.toBeUndefined();
+  });
+
+  it("reads the setting before anything else, so a failed read fails the step and is never on", async () => {
+    // The stand-in database has no query methods: the setting's read is the first thing to fail.
+    const ports = pipelinePorts(db, temporal, undefined, drafting, { answer_drafts: "on" });
+    await expect(ports.draftAnswers(CANDIDATE, "a1")).rejects.toBeInstanceOf(TypeError);
   });
 });
 

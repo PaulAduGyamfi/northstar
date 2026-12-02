@@ -132,8 +132,11 @@ Each one is a line in `.env.app` (remove the `#` at the start and set it to `on`
    resume, fills in the application and puts it in **To approve** for your OK. Nothing is sent at
    this step. The same page sets the most new applications in a day. (`WORKER_JOB_PIPELINE=on` in
    `.env.app` still works as the starting setting; what you choose on the page wins.)
-3. `WORKER_ANSWER_DRAFTS=on`: when an application asks a question you haven't answered before,
-   Northstar drafts an answer from your own stories and puts it in **To approve** for your OK.
+3. Answer drafts: on the same page, tap **Turn it on** under "Draft answers to new questions". No
+   restart (NS-319). When an application asks a question you haven't answered before, Northstar
+   drafts an answer from your own stories and puts it in **To approve** for your OK. It uses paid
+   AI (about 10 drafts a day) and needs your Claude key in `ANTHROPIC_API_KEY` in `.env.app`.
+   (`WORKER_ANSWER_DRAFTS=on` still works as the starting setting.)
 4. Sending applications: on the same page, tap **Turn it on** under "Send applications you
    approved". No restart: it starts within a minute (NS-319). Approved applications (by you, or by
    a rule you set to approve some for you) can now be sent, but only while **Sending

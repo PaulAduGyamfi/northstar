@@ -182,6 +182,19 @@ describe("loadWorkerConfig", () => {
     });
   });
 
+  it("reads the Claude key and caps while drafting is off, so the app can turn it on (NS-319 slice 3)", () => {
+    expect(
+      loadWorkerConfig({ ANTHROPIC_API_KEY: "test-key", LLM_MONTHLY_CAP_USD: "40" }).draftingLlm,
+    ).toEqual({ llm: { apiKey: "test-key" }, budget: { dailyUsd: null, monthlyUsd: 40 } });
+  });
+
+  it("has no drafting key while the key is unset or still the placeholder", () => {
+    expect([
+      loadWorkerConfig({}).draftingLlm,
+      loadWorkerConfig({ ANTHROPIC_API_KEY: "change-me" }).draftingLlm,
+    ]).toEqual([null, null]);
+  });
+
   it("refuses answer drafts on without a key, and any other value, naming the setting only", () => {
     expect(() => loadWorkerConfig({ WORKER_ANSWER_DRAFTS: "on" })).toThrow(
       /^ANTHROPIC_API_KEY is missing$/,
