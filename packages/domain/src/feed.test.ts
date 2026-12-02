@@ -146,7 +146,7 @@ describe("feedLine: employer accounts and consent (NS-124)", () => {
 
   it("says which consent policy Paul chose", () => {
     expect(feedLine(ev("consent.policy_set", { policy: "auto" }, { actor: "user" }))).toBe(
-      "You set notices to be accepted automatically (marketing always declined)",
+      "You chose to let Northstar accept job sites' terms, but never marketing emails",
     );
     expect(
       feedLine(ev("consent.policy_set", { policy: "ask_per_tenant" }, { actor: "user" })),
@@ -631,7 +631,7 @@ describe("feedLine: lines speak to you (NS-311)", () => {
       "independent_work.set",
       {},
       "Paul updated his independent work",
-      "You updated your independent work",
+      "You updated your own projects",
     ],
     [
       "story.approved",
@@ -649,7 +649,7 @@ describe("feedLine: lines speak to you (NS-311)", () => {
       "thesis.approved",
       {},
       "Paul approved a positioning thesis",
-      "You approved your positioning statement",
+      "You approved your one-line pitch",
     ],
     [
       "answer.approved",

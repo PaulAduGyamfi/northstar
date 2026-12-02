@@ -702,7 +702,7 @@ Exists now:
   mail the classifier skipped is stored too, as outcome `skipped` (no kind, reason or prompt
   version, by `rules`; `mail.verification_left_alone`, feed "Left a verification email alone"),
   through `funnel inbox`'s own `recordSkipped` port, so later runs never read it again. The Inbox
-  shows it as "Verification email, left alone" (`readInboxThreads` gives the kind `verification`).
+  shows it as "Email with a code, left alone" (`readInboxThreads` gives the kind `verification`).
   Nothing about the code is kept (VER-005).
   Since NS-238 item 1 (slice 1) the loop has a caller Paul runs, `funnel inbox` (`packages/funnel`,
   `inbox.ts`; Paul decided on #400: Gmail consent each run, no stored token, no schedule). In one
@@ -1550,7 +1550,9 @@ Exists now:
   reachable; since slice 3 root `loading.tsx`, `error.tsx` and `not-found.tsx`, and one
   "can't reach Northstar" line, `src/cant-reach.tsx`; since slice 4 every visible string in plain
   words, held by `src/plain-words.test.ts`, and Northstar's codes named by `partName`,
-  `src/plain-words.ts`; since slice 5 no page scrolls sideways at 390 or 320 wide: tables are
+  `src/plain-words.ts`; since NS-328 (#574) every visible sentence also short and everyday
+  (`src/readability.ts`: at most 20 words, no long word off `EVERYDAY`, Flesch-Kincaid grade 8 at
+  most from 8 words), no monospace and no raw ISO date on screen, held by the same test; since slice 5 no page scrolls sideways at 390 or 320 wide: tables are
   `stack-table`s that turn into labelled cards under 640px, filters wrap, held by
   `src/phone.test.tsx`) with
   Today, since NS-153 `/health`, since NS-139 the Queue (`/approvals`), and since NS-168 the

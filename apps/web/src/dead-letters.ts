@@ -86,7 +86,7 @@ const KINDS: Record<string, KindWords> = {
         "Nothing runs now: the next time you add prep blocks, this plan is tried again. Blocks already added aren't added twice.",
       skip: "Nothing more is done about this plan. Blocks already added stay on your Northstar calendar.",
       hand_off:
-        "Nothing runs now. Add the prep blocks to your calendar yourself; any already added stay on your Northstar calendar.",
+        "Nothing runs now. Add the prep blocks to your calendar yourself. Any that were already added stay on your Northstar calendar.",
     },
   },
   // NS-238 item 1: an email that stopped `funnel inbox` from reading new mail three times in a
@@ -128,7 +128,7 @@ const KINDS: Record<string, KindWords> = {
     what: "Sending you a notification",
     next: {
       retry:
-        'Nothing is sent again: each item gets at most one notification. An application that needs your hands is still on Today under "Needs your hands", and a fresh job is still on the jobs page.',
+        "Nothing is sent again: each item gets at most one notification. An application that needs your hands is still on Today. A new job is still on the jobs page.",
       skip: "Nothing more is done about this notification. What it was about is still on Today or the jobs page.",
       hand_off:
         'Nothing is sent again. Check "Needs your hands" on Today and the jobs page yourself; check this page if notifications keep failing.',
@@ -163,10 +163,10 @@ const KINDS: Record<string, KindWords> = {
     what: "Preparing an application",
     next: {
       retry:
-        "Nothing runs now: an application's preparation can't be restarted from here yet. It stays where it is on the Pipeline.",
+        "Nothing runs now: Northstar can't start preparing an application again from here yet. It stays where it is on the Pipeline.",
       skip: "Nothing more is done about this run. The application stays where it is on the Pipeline.",
       hand_off:
-        "Nothing runs now. Check the application on the Pipeline; if nothing is waiting for your OK for it, apply on the job's own page yourself.",
+        "Nothing runs now. Check the application on the Pipeline. If it isn't waiting for your OK, apply on the job's own page yourself.",
     },
   },
   // NS-280 slice 3: a pass of the job pipeline's starter. It reads again on every pass, so
@@ -220,7 +220,7 @@ const REASONS: Record<string, string> = {
   daily_limit: "too many possible interviews in one day",
   invalid_detection: "the calendar event couldn't be stored as it is",
   unknown_application: "its application wasn't found",
-  write_failed: "every attempt to write to Google Calendar failed",
+  write_failed: "every try to add it to Google Calendar failed",
   claims_exhausted: "too many tries stopped part-way",
   plan_not_found: "its stored plan wasn't found",
   plan_changed: "its stored plan changed after you approved it",
@@ -229,7 +229,7 @@ const REASONS: Record<string, string> = {
   draft_failed: "every attempt to write the Gmail draft failed",
   draft_not_found: "its stored reply wasn't found",
   draft_changed: "its stored reply changed after you approved it",
-  draft_conflict: "a different Gmail draft is already recorded for this approval",
+  draft_conflict: "Gmail already has a different draft for this one",
   read_failed: "Gmail wouldn't give the email",
   step_failed: "linking it to your applications failed",
   classify_failed: "sorting it failed",

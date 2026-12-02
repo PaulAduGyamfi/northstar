@@ -107,7 +107,7 @@ const STOP_WORDS: Record<string, string> = {
   // Every way the gateway ends at form_changed: no form, a form off the job site, a form shape it
   // refuses, a field it can't map or a missing file (NS-305 review).
   form_changed: "a form Northstar can't fill in safely by itself",
-  no_confirmation: "no confirmation page after submitting",
+  no_confirmation: "no thank-you page showed after sending",
   driver_error: "a browser error, so it may or may not have gone out",
   outcome_unknown: "an earlier attempt that never finished",
   status_conflict: "an application that wasn't waiting for approval",
@@ -231,7 +231,7 @@ const TEMPLATES: Record<string, Template> = {
   "consent.policy_set": (p, e) => {
     const policy = name(p, "policy");
     if (policy === "auto") {
-      return `${who(e.actor)} set notices to be accepted automatically (marketing always declined)`;
+      return `${who(e.actor)} chose to let Northstar accept job sites' terms, but never marketing emails`;
     }
     if (policy === "ask_per_tenant") {
       return `${who(e.actor)} set notices to be asked about per employer`;
@@ -395,10 +395,10 @@ const TEMPLATES: Record<string, Template> = {
       : `You logged ${plural(n, "minute", "minutes")} on a growth track`;
   },
   "growth.reviewed": () => "You reviewed a week of growth time",
-  "independent_work.set": () => "You updated your independent work",
+  "independent_work.set": () => "You updated your own projects",
   "story.approved": () => "You approved a story for your story bank",
   "story.interview_abandoned": () => "You skipped a resume line in the story interview",
-  "thesis.approved": () => "You approved your positioning statement",
+  "thesis.approved": () => "You approved your one-line pitch",
   "answer.approved": () => "You approved an answer to reuse on applications",
   "profile.setting_set": () => "You updated your answers for application forms",
   "answer.factual_used": () =>

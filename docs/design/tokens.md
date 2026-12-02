@@ -30,7 +30,7 @@ Application states use one color + icon + label everywhere (UX-020): found (ink)
 | Display numbers, card titles, headings | Bricolage Grotesque | 800 · 28–46px, tracking −0.02em |
 | Section heads | Bricolage Grotesque | 600 · 15–18px |
 | UI / body | DM Sans | 400/500/700 · 13–16px |
-| Stats, timestamps, keys | Space Mono | 400/700 · 11–13px, tabular |
+| Stats, times, keys | DM Sans, tabular numbers | 400/700. No monospace on any screen (NS-328): nothing may read as a code or a log |
 
 ## Shape, space, depth
 - Radius: cards 22px · hero card 26px · tiles 14px · chips/nav 999px.
