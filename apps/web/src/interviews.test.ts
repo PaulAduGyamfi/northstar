@@ -94,7 +94,7 @@ describe("InterviewsBody", () => {
 describe("the Interviews page for a first-time user (NS-302)", () => {
   it("says what will show up and points to the guide's calendar step, never a command", () => {
     expect([NO_INTERVIEWS, /funnel|pnpm|run /.test(NO_INTERVIEWS)]).toEqual([
-      'Interviews on your calendar with companies you\'ve applied to show up here, for you to confirm. Northstar looks for them each time you check your calendar with it ("Check your calendar for interviews" in the setup guide shows how). None found yet.',
+      'Interviews with companies you applied to show up here. Confirm the ones that are right. Northstar looks for them each time you check your calendar with it ("Check your calendar for interviews" in the setup guide shows how). None found yet.',
       false,
     ]);
   });

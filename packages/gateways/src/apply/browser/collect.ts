@@ -18,12 +18,19 @@ export type DomElement = {
   labels?: ArrayLike<{ textContent: string | null }> | null;
   checked?: boolean;
   click?(): void;
+  // For react-select comboboxes (NS-316): the option list's options, the displayed value's text,
+  // and the way up to the control that shows it.
+  getElementsByTagName?(name: string): ArrayLike<DomElement>;
+  textContent?: string | null;
+  parentElement?: DomElement | null;
 };
 // `getElementsByTagName` finds the form's descendants: the same buttons the driver's click locator
 // searches (a CSS search inside the form), which `elements` may not be (a `form="…"` attribute
 // moves a button in or out of `elements` without moving it in the page).
 export type DomForm = {
   elements: ArrayLike<DomElement>;
+  // The form's own attributes (its method, NS-316).
+  getAttribute?(name: string): string | null;
   getElementsByTagName(name: string): ArrayLike<DomElement>;
 };
 export type DomDocument = {
@@ -31,16 +38,20 @@ export type DomDocument = {
   forms: ArrayLike<DomForm>;
   getElementsByTagName(name: string): ArrayLike<DomElement>;
   body: { textContent: string | null } | null;
+  // A combobox's option list, named by its `aria-controls` (NS-316).
+  getElementById?(id: string): DomElement | null;
 };
 
 // The page's own `document` when the function runs in the browser. Tests pass a plain object.
 declare const document: DomDocument;
 
-// One named control of a form, as the page shows it.
+// One control of a form, as the page shows it. `name` is its key: the form's own field name, or,
+// for a control with no name, its id (NS-316: Greenhouse's current board has ids and no names).
 export type RawControl = {
   tag: string;
   type: string;
   name: string;
+  by: "name" | "id";
   required: boolean;
   // A select's option labels, or a radio's / checkbox's own label.
   options: string[];
@@ -58,12 +69,23 @@ export type ChallengeSignals = {
 // What else a form holds that the driver can't fill or press safely (NS-255, from recorded
 // Greenhouse and Lever forms). Counts and flags only.
 export type FormFacts = {
-  // Answerable controls (not hidden, not a button) with no name: the driver fills by name.
+  // Answerable controls (not hidden, not a button) with neither a name nor an id, so the driver
+  // can't find them (NS-316: by id when there is no name). A react-select required stand-in right
+  // after a required combobox isn't one: it holds no answer of its own.
   unnamedFields: number;
-  // react-select style dropdowns: an input with role="combobox", not a native select.
+  // react-select style dropdowns (role="combobox") the driver can't fill: no name or id to find
+  // them by, or not an input to type into.
   comboboxes: number;
+  // Controls the driver would find by id but whose id isn't one control's alone: another control
+  // has the same id, or another's name is that id. Filling one could land in the other.
+  ambiguousIds: number;
   // Every control `SUBMIT_SELECTOR` would match, in order.
   submits: { hidden: boolean; captcha: boolean }[];
+  // A `method="get"` form: a native submit would put the answers in the URL (NS-316).
+  getMethod: boolean;
+  // Submit controls that override the form's method or target (`formmethod`, `formaction`,
+  // `formtarget`, `formenctype`): the form's own method no longer says how it is sent.
+  submitOverrides: number;
 };
 
 export type CollectedPage = {
@@ -103,23 +125,77 @@ export function collectPage(_arg: null, doc?: DomDocument): CollectedPage {
     const form = d.forms[f];
     if (!form) continue;
     const controls: RawControl[] = [];
-    const fact: FormFacts = { unnamedFields: 0, comboboxes: 0, submits: [] };
+    const fact: FormFacts = {
+      unnamedFields: 0,
+      comboboxes: 0,
+      ambiguousIds: 0,
+      submits: [],
+      submitOverrides: 0,
+      // No method attribute means GET too, in HTML.
+      getMethod: clean(form.getAttribute?.("method") ?? "get").toLowerCase() !== "post",
+    };
+    // Every name and every id in the form, to find ids that aren't one control's alone.
+    const names: string[] = [];
+    const ids: string[] = [];
+    for (let i = 0; i < form.elements.length; i++) {
+      const el = form.elements[i];
+      if (!el) continue;
+      const n = el.getAttribute("name");
+      const id = el.getAttribute("id");
+      if (n) names.push(n);
+      if (id) ids.push(id);
+    }
+    // Whether the previous element was a required combobox whose stand-in hasn't come yet.
+    let standInDue = false;
     for (let i = 0; i < form.elements.length; i++) {
       const el = form.elements[i];
       if (!el) continue;
       const tag = el.tagName.toLowerCase();
       const rawType = clean(el.getAttribute("type")).toLowerCase();
-      if (el.getAttribute("role") === "combobox") fact.comboboxes++;
+      const combobox = el.getAttribute("role") === "combobox";
       const name = el.getAttribute("name");
-      if (!name) {
-        const answerable =
-          tag === "select" ||
-          tag === "textarea" ||
-          (tag === "input" && !["hidden", "submit", "button", "reset", "image"].includes(rawType));
+      const id = el.getAttribute("id");
+      const answerable =
+        tag === "select" ||
+        tag === "textarea" ||
+        (tag === "input" && !["hidden", "submit", "button", "reset", "image"].includes(rawType));
+      const afterRequiredCombobox = standInDue;
+      standInDue = false;
+      // Only an input can be typed into: a combobox on any other element (a button, a div made
+      // focusable) can't be filled, so it refuses like an unfindable one.
+      if (combobox && tag !== "input") {
+        fact.comboboxes++;
+        continue;
+      }
+      if (!name && !id) {
+        // react-select's required stand-in (`RequiredInput`): an input with no name, id or type,
+        // kept out of reach (tabindex -1 or aria-hidden), straight after a required combobox, at
+        // most one per combobox. It takes the combobox's value itself and holds no answer.
+        const outOfReach =
+          el.getAttribute("tabindex") === "-1" || el.getAttribute("aria-hidden") === "true";
+        if (afterRequiredCombobox && tag === "input" && rawType === "" && outOfReach) continue;
+        if (combobox) fact.comboboxes++;
         if (answerable) fact.unnamedFields++;
         continue;
       }
-      const type = rawType || (tag === "input" ? "text" : tag);
+      const required = el.hasAttribute("required") || el.getAttribute("aria-required") === "true";
+      if (combobox) standInDue = required;
+      // By name when it has one; else by id, and only for a control an id alone finds safely:
+      // a radio or checkbox is a group only its name ties together.
+      const by: "name" | "id" = name ? "name" : "id";
+      const key = (name || id) as string;
+      if (by === "id") {
+        if (rawType === "radio" || rawType === "checkbox") {
+          if (answerable) fact.unnamedFields++;
+          continue;
+        }
+        if (ids.filter((x) => x === key).length !== 1 || names.includes(key)) {
+          if (answerable) fact.ambiguousIds++;
+          continue;
+        }
+      }
+      // A combobox is its own kind: its options show only once it is opened, so it has none here.
+      const type = combobox ? "combobox" : rawType || (tag === "input" ? "text" : tag);
       const options: string[] = [];
       if (tag === "select" && el.options) {
         for (let o = 0; o < el.options.length; o++) {
@@ -131,13 +207,7 @@ export function collectPage(_arg: null, doc?: DomDocument): CollectedPage {
         const label = el.labels && el.labels.length > 0 ? el.labels[0]?.textContent : null;
         options.push(clean(label) || clean(el.getAttribute("value")));
       }
-      controls.push({
-        tag,
-        type,
-        name,
-        required: el.hasAttribute("required") || el.getAttribute("aria-required") === "true",
-        options,
-      });
+      controls.push({ tag, type, name: key, by, required, options });
     }
     // Submit candidates from the form's descendants, the place the driver's click locator searches,
     // so the button judged here is the button that would be pressed. At least SUBMIT_SELECTOR's set
@@ -151,6 +221,8 @@ export function collectPage(_arg: null, doc?: DomDocument): CollectedPage {
         const type = clean(el.getAttribute("type")).toLowerCase();
         if (tagName === "button" ? type === "submit" || type === "" : type === "submit") {
           fact.submits.push({ hidden: isHidden(el), captcha: isCaptcha(el) });
+          const overrides = ["formmethod", "formaction", "formtarget", "formenctype"];
+          if (overrides.some((a) => el.hasAttribute(a))) fact.submitOverrides++;
         }
       }
     }
@@ -220,6 +292,93 @@ export function chooseOptions(
   return found;
 }
 
+// Runs in the page (NS-316): in form `formIndex`, finds the one combobox this control names and the
+// option list its `aria-controls` names, and counts the options whose text is exactly `label`.
+// Exactly one is clicked (so react-select's own handler picks it); none or several click nothing.
+// Returns -1 while the list isn't showing options yet, -2 when the one match isn't a plain
+// element (it is, or sits inside, a button, link, label or other control), else the number of
+// exact matches.
+export function pickComboOption(
+  arg: { formIndex: number; control: string; by: "name" | "id"; label: string },
+  doc?: DomDocument,
+): number {
+  const d = doc ?? document;
+  const clean = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").trim();
+  const form = d.forms[arg.formIndex];
+  if (!form) return -1;
+  const found: DomElement[] = [];
+  for (let i = 0; i < form.elements.length; i++) {
+    const el = form.elements[i];
+    if (el && el.getAttribute(arg.by) === arg.control) found.push(el);
+  }
+  const input = found.length === 1 ? found[0] : undefined;
+  if (input?.getAttribute("role") !== "combobox") return -1;
+  const listId = input?.getAttribute("aria-controls");
+  // The list's id must be one element's alone in the whole page, so a decoy list can't stand in.
+  const everything = d.getElementsByTagName("*");
+  let withId = 0;
+  for (let i = 0; i < everything.length; i++) {
+    if (listId && everything[i]?.getAttribute("id") === listId) withId++;
+  }
+  if (withId !== 1) return -1;
+  const list = listId && d.getElementById ? d.getElementById(listId) : null;
+  if (!list?.getElementsByTagName || list.getAttribute("role") !== "listbox") return -1;
+  const all = list.getElementsByTagName("*");
+  const options: DomElement[] = [];
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i];
+    if (el && el.getAttribute("role") === "option") options.push(el);
+  }
+  if (options.length === 0) return -1;
+  const exact = options.filter((o) => clean(o.textContent) === arg.label);
+  // The click must only pick an option: a page may make the "option" a submit button, a link, or
+  // put it inside one (or a label), and a click there would submit or navigate before every check
+  // the driver makes before its one submit. Only a plain element outside any control is clicked.
+  const plain = ["div", "li", "span"];
+  const active = ["button", "a", "label", "summary", "input", "select", "textarea", "option"];
+  const inert = (o: DomElement): boolean => {
+    if (!plain.includes(o.tagName.toLowerCase()) || o.hasAttribute("form")) return false;
+    let up = o.parentElement ?? null;
+    while (up) {
+      if (active.includes(up.tagName.toLowerCase())) return false;
+      up = up.parentElement ?? null;
+    }
+    return true;
+  };
+  if (exact.length === 1) {
+    const only = exact[0];
+    if (!only || !inert(only)) return -2;
+    only.click?.();
+  }
+  return exact.length;
+}
+
+// Runs in the page (NS-316): whether the combobox this control names now shows exactly `label`. The
+// shown value is the text of the nearest ancestor (up to 5 up) with a class ending in "control",
+// react-select's own control box. No such box, or other text, is false.
+export function comboShows(
+  arg: { formIndex: number; control: string; by: "name" | "id"; label: string },
+  doc?: DomDocument,
+): boolean {
+  const d = doc ?? document;
+  const clean = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").trim();
+  const form = d.forms[arg.formIndex];
+  if (!form) return false;
+  const found: DomElement[] = [];
+  for (let i = 0; i < form.elements.length; i++) {
+    const el = form.elements[i];
+    if (el && el.getAttribute(arg.by) === arg.control) found.push(el);
+  }
+  if (found.length !== 1) return false;
+  let node = found[0]?.parentElement ?? null;
+  for (let up = 0; node && up < 5; up++) {
+    const classes = clean(node.getAttribute("class")).split(" ");
+    if (classes.some((c) => /control$/i.test(c))) return clean(node.textContent) === arg.label;
+    node = node.parentElement ?? null;
+  }
+  return false;
+}
+
 // Limits on what a page may report. Real application forms are far smaller; a page past them is
 // refused instead of filling the worker's memory.
 export const COLLECT_LIMITS = { forms: 50, controls: 500, options: 200, chars: 1000 } as const;
@@ -258,10 +417,12 @@ export function checkCollected(value: unknown): CollectedPage {
       controls++;
       if (controls > COLLECT_LIMITS.controls) fail("too many controls");
       const c = obj(raw);
+      const by = c.by === "name" || c.by === "id" ? c.by : fail("a bad key kind");
       return {
         tag: str(c.tag),
         type: str(c.type),
         name: str(c.name),
+        by,
         required: bool(c.required),
         options: list(c.options, COLLECT_LIMITS.options).map(str),
       };
@@ -277,6 +438,9 @@ export function checkCollected(value: unknown): CollectedPage {
     return {
       unnamedFields: count(f.unnamedFields),
       comboboxes: count(f.comboboxes),
+      ambiguousIds: count(f.ambiguousIds),
+      getMethod: bool(f.getMethod),
+      submitOverrides: count(f.submitOverrides),
       submits: list(f.submits, COLLECT_LIMITS.controls).map((s) => {
         // A total across every form, as for controls.
         submitTotal++;
@@ -311,10 +475,20 @@ export function toFields(controls: readonly RawControl[]): FormField[] {
   const fields: FormField[] = [];
   const groups = new Map<string, FormField & { options: string[] }>();
   for (const c of controls) {
-    if (c.tag === "select") {
-      fields.push({ name: c.name, type: "select", required: c.required, options: [...c.options] });
+    // Found by id (NS-316): marked, so the driver looks it up by id and nothing else.
+    const by = c.by === "id" ? { by: "id" as const } : {};
+    if (c.type === "combobox" && c.tag === "input") {
+      fields.push({ name: c.name, type: "combobox", required: c.required, ...by });
+    } else if (c.tag === "select") {
+      fields.push({
+        name: c.name,
+        type: "select",
+        required: c.required,
+        options: [...c.options],
+        ...by,
+      });
     } else if (c.tag === "textarea") {
-      fields.push({ name: c.name, type: "textarea", required: c.required });
+      fields.push({ name: c.name, type: "textarea", required: c.required, ...by });
     } else if (c.tag === "input" && (c.type === "radio" || c.type === "checkbox")) {
       const group = groups.get(c.name);
       if (group && group.type === c.type) {
@@ -331,9 +505,9 @@ export function toFields(controls: readonly RawControl[]): FormField[] {
         fields.push(field);
       }
     } else if (c.tag === "input" && TEXT_TYPES.has(c.type)) {
-      fields.push({ name: c.name, type: "text", required: c.required });
+      fields.push({ name: c.name, type: "text", required: c.required, ...by });
     } else if (c.tag === "input" && KEPT_TYPES.has(c.type)) {
-      fields.push({ name: c.name, type: c.type as FormField["type"], required: c.required });
+      fields.push({ name: c.name, type: c.type as FormField["type"], required: c.required, ...by });
     }
   }
   return fields;
@@ -355,6 +529,8 @@ export function challengeOf(s: ChallengeSignals): Challenge | null {
 export const FORM_PROBLEMS = [
   "unnamed_fields",
   "combobox",
+  "ambiguous_ids",
+  "submit_overrides",
   "no_submit",
   "several_submits",
   "hidden_submit",
@@ -365,6 +541,8 @@ export type FormProblem = (typeof FORM_PROBLEMS)[number];
 export function formProblem(f: FormFacts): FormProblem | null {
   if (f.unnamedFields > 0) return "unnamed_fields";
   if (f.comboboxes > 0) return "combobox";
+  if (f.ambiguousIds > 0) return "ambiguous_ids";
+  if (f.submitOverrides > 0) return "submit_overrides";
   if (f.submits.some((s) => s.captcha)) return "captcha_submit";
   if (f.submits.some((s) => s.hidden)) return "hidden_submit";
   if (f.submits.length === 0) return "no_submit";

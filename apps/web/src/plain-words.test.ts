@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { letterLine, REASON_CODES } from "./dead-letters";
+import { sentencesOf, tooHard } from "./readability";
 
 // Plain words (NS-292 slice 4, #493 and #494): Northstar is made for someone who has never seen a
 // terminal, so no text a person can see on a page uses an engineering word they'd have to ask
@@ -185,6 +187,82 @@ describe("plain words", () => {
       const path = join(ROOT, "..", "..", "packages", "domain", "src", file);
       for (const text of visibleText(readFileSync(path, "utf8"))) {
         if (!/^[a-z_]+$/.test(text) && BANNED_RE.test(text)) hits.push(`${file}: ${text}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+});
+
+// NS-328 (#574): so simple a 13-year-old and an 80-year-old can use it. Every sentence a person
+// can see reads easily (readability.ts), nothing on a screen is monospace, and no raw date or time
+// is written into a page.
+describe("simple for everyone", () => {
+  const pageFiles = () => [...filesUnder(join(ROOT, "app")), ...filesUnder(join(ROOT, "src"))];
+
+  it("keeps every sentence on a page short and in everyday words", () => {
+    const hits: string[] = [];
+    for (const file of pageFiles()) {
+      for (const text of visibleText(readFileSync(file, "utf8"))) {
+        for (const sentence of sentencesOf(text)) {
+          const why = tooHard(sentence);
+          if (why !== null) hits.push(`${relative(ROOT, file)}: [${why}] ${sentence}`);
+        }
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it("keeps the feed lines and health reasons the pages show short and in everyday words", () => {
+    const hits: string[] = [];
+    for (const file of SHOWN_FROM_DOMAIN) {
+      const path = join(ROOT, "..", "..", "packages", "domain", "src", file);
+      for (const text of visibleText(readFileSync(path, "utf8"))) {
+        if (/^[a-z_]+$/.test(text)) continue;
+        for (const sentence of sentencesOf(text)) {
+          const why = tooHard(sentence);
+          if (why !== null) hits.push(`${file}: [${why}] ${sentence}`);
+        }
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it("keeps each stuck item's line short and everyday once its reason is put into it", () => {
+    const hits = REASON_CODES.flatMap((reasonCode) =>
+      sentencesOf(
+        letterLine({
+          deadLetterId: "x",
+          kind: "mail.classify",
+          reasonCode,
+          attempts: 3,
+          deadAt: "",
+        }).why,
+      ).flatMap((s) => (tooHard(s) === null ? [] : [`${reasonCode}: ${s}`])),
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it("uses no monospace font on any screen, and shows code-like elements in the body's font", () => {
+    const css = readFileSync(join(ROOT, "app", "globals.css"), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    expect([
+      /monospace|font-mono|Space Mono/i.test(css),
+      /code,\s*kbd,\s*pre,\s*samp\s*\{\s*font-family:\s*inherit;/.test(css),
+    ]).toEqual([false, true]);
+  });
+
+  it("writes no raw date or time into a page", () => {
+    const iso = /\b\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?\b/;
+    const hits: string[] = [];
+    for (const file of pageFiles()) {
+      const source = readFileSync(file, "utf8");
+      for (const text of visibleText(source))
+        if (iso.test(text)) hits.push(`${relative(ROOT, file)}: ${text}`);
+      // A date turned straight into its ISO text inside JSX would show "2026-12-02T15:00:00.000Z".
+      if (/\{[^{}]*\.toISOString\(\)[^{}]*\}/.test(source) && file.endsWith(".tsx")) {
+        hits.push(`${relative(ROOT, file)}: toISOString() in a page`);
       }
     }
     expect(hits).toEqual([]);

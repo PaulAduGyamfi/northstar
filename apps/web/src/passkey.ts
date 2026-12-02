@@ -101,8 +101,7 @@ export function authenticationJson(credential: PublicKeyCredential) {
 }
 
 // The API's answers in plain words.
-const WRONG_ADDRESS =
-  "Open Northstar at http://northstar.localhost:3100 (or your NORTHSTAR_WEB_ORIGIN) and try again.";
+const WRONG_ADDRESS = "Open Northstar at http://northstar.localhost:3100, then try again.";
 const TOO_MANY = "Too many tries. Wait a minute, then try again.";
 const SIGN_IN_MESSAGES: Record<number, string> = {
   401: "That passkey wasn't accepted. Try again, or use your sign-in key.",

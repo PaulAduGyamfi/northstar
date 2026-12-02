@@ -422,6 +422,17 @@ Exists now:
   `POST /approvals/edit-package` (session only, `editPackage`), and the web app's "Show the
   answers" on a waiting application with Edit for its text answers (`packageLines`,
   `changedAnswers`, `packageEditProblem`, `packageEditResultWords` in `src/approvals.ts`).
+  Since NS-318 (slice 1a) the Queue can read the resume a waiting package sends:
+  `readPackageResume` (`packages/db`, `package-resume-read.ts`, read-only) finds the package's
+  stored PDF by its resume SHA-256 and the job's tailored version naming it, and the API's
+  `GET /approvals/resume` (session only, `apps/api/src/package-resume.ts`) answers the PDF as
+  base64, lines used of the import's lines, skills added for the job, whether it has the projects
+  section, and the requirements it doesn't claim (through `postingText`); never an atom id,
+  validation, score, contact or apply URL. Since slice 1b the Queue's "Show the resume" on each
+  application request (`app/approvals/resume-preview.tsx`, words in `src/resume-preview.ts`) shows
+  the PDF in a frame from a `blob:` URL (revoked on hide or unmount; never a `data:` URL, storage or
+  the page URL), an "Open the resume in a new tab" link, what changed and the requirements not
+  claimed, before "Show the answers".
   Since slice 3 also follow-up nudges (RPL-004), plain code:
   - `nudgesDue` (`packages/domain`, `follow-up.ts`) picks the applications in `applied`
     (`submitted`, `confirmed`) or `interview` (`in_process`) whose newest verified-sender linked
@@ -698,7 +709,7 @@ Exists now:
   mail the classifier skipped is stored too, as outcome `skipped` (no kind, reason or prompt
   version, by `rules`; `mail.verification_left_alone`, feed "Left a verification email alone"),
   through `funnel inbox`'s own `recordSkipped` port, so later runs never read it again. The Inbox
-  shows it as "Verification email, left alone" (`readInboxThreads` gives the kind `verification`).
+  shows it as "Email with a code or sign-in link, left alone" (`readInboxThreads` gives the kind `verification`).
   Nothing about the code is kept (VER-005).
   Since NS-238 item 1 (slice 1) the loop has a caller Paul runs, `funnel inbox` (`packages/funnel`,
   `inbox.ts`; Paul decided on #400: Gmail consent each run, no stored token, no schedule). In one
@@ -1313,6 +1324,26 @@ Exists now:
     handoff); nothing is pressed either way. An `h-captcha` widget is a CAPTCHA even when marked
     invisible (the conservative reading of ADR-0003; Paul may relax it). No new reason code: that
     needs a migration.
+  - Since NS-316 (slice 2) it fills Greenhouse's current board:
+    - A control with no name is found by its id (`FormField.by: "id"`) with an escaped `[id="…"]`
+      selector inside its form, which must match exactly one element. An id that isn't one
+      control's alone refuses the form (`ambiguous_ids`). A radio or checkbox is never found by id.
+    - A react-select combobox (`type: "combobox"`) gets the approved label typed. Then the one
+      `role="option"` in the `role="listbox"` its `aria-controls` names, whose text is exactly that
+      label, is clicked (`pickComboOption`). The driver checks the combobox shows it
+      (`comboShows`), and checks again just before the click. No match, two matches, a list that
+      never shows options, or several values is a `DriverError`.
+    - react-select's required stand-in input is not a name-less field when it has no name, id or
+      type, is marked `tabindex="-1"` or `aria-hidden="true"`, and comes straight after a required
+      combobox (one per combobox). The committed recording kept neither mark, so the recorded form
+      as kept is still refused.
+    - A combobox that isn't an input still refuses (`combobox`). The clicked option must be a plain
+      `div`, `li` or `span` with no `form` attribute and no button, link, label or control above it,
+      in a list whose id is one element's alone in the page.
+    - A submit button with `formmethod`, `formaction`, `formtarget` or `formenctype` refuses the
+      form (`submit_overrides`).
+    - From the click on, a `method="get"` form's native submit (a main-frame navigation with a query
+      string) is aborted, so only the page's own script sends it.
 
   Its tests use a fake page and a stand-in DOM, with no browser. Its challenge markers are
   hand-written; `recordedPage` runs its in-page reader on the recorded Lever form (NS-142 slice 2).
@@ -1568,7 +1599,9 @@ Exists now:
   reachable; since slice 3 root `loading.tsx`, `error.tsx` and `not-found.tsx`, and one
   "can't reach Northstar" line, `src/cant-reach.tsx`; since slice 4 every visible string in plain
   words, held by `src/plain-words.test.ts`, and Northstar's codes named by `partName`,
-  `src/plain-words.ts`; since slice 5 no page scrolls sideways at 390 or 320 wide: tables are
+  `src/plain-words.ts`; since NS-328 (#574) every visible sentence also short and everyday
+  (`src/readability.ts`: at most 20 words, no long word off `EVERYDAY` or `NAMES`, Flesch-Kincaid grade 8 at
+  most from 8 words), no monospace and no raw ISO date on screen, held by the same test; since slice 5 no page scrolls sideways at 390 or 320 wide: tables are
   `stack-table`s that turn into labelled cards under 640px, filters wrap, held by
   `src/phone.test.tsx`) with
   Today, since NS-153 `/health`, since NS-139 the Queue (`/approvals`), and since NS-168 the

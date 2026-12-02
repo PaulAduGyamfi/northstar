@@ -104,7 +104,7 @@ export function AlertSettingForm({
         </fieldset>
       ) : field === "zone" ? (
         <label>
-          Your time zone, like Europe/Berlin or America/New_York{" "}
+          Your time zone, like Europe/London or Asia/Tokyo{" "}
           <input
             type="text"
             value={zone}

@@ -117,7 +117,7 @@ export const TimelineBody = z.object({
 // click. Plain words: a new version comes to the Queue, and nothing is sent until Paul approves.
 export const PREPARE_AGAIN_BUTTON = "Prepare it again";
 export const PREPARE_AGAIN_HINT =
-  "You turned this application down. If you want another try, change anything you like first (your answers, settings or resume), then ask Northstar to prepare a new version for you to approve.";
+  "You turned this application down. Want another try? First change anything you like, such as your answers or resume. Then ask Northstar to make a new one for you to approve.";
 
 export function prepareAgainWords(code: unknown): string {
   switch (code) {
