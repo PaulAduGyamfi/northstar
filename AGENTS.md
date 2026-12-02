@@ -1231,6 +1231,10 @@ Exists now:
   and `company` (or `null`), read per page by `readFeedNames` from Paul's own job rows for
   `job:<id>` and `application:<id>` aggregates; never stored in events or put in the line text.
   The web feed shows them after the line as plain text (`feedSubject`).
+  Since NS-328 (slice 2) the feed on Today and an application's "What happened" read as cards by
+  day (`feedDays`, `src/feed-cards.ts`): Today, Yesterday, a weekday, then a date; neighbors of
+  the same kind on one day fold into one card with a plain sum ("Northstar saved 3 new jobs") and
+  "Show all"; times in words (`whenWords`: "2 hours ago", "at 3:05 PM"), never a timestamp list.
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its
   offset and its LLM call record copied field by field, plus totals; the API's `GET /feed/run`

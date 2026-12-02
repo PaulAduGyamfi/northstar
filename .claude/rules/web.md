@@ -69,6 +69,9 @@ are CSS variables in `apps/web/app/globals.css`.
   menu item and nav tab, held by `src/shell.test.tsx` (which also fails on a later rule that shrinks
   one or sets it back to `block`); size text only with the tokens, never a px or em font size.
   A link that stands alone as an action is made a full tap tall in slice 4.
+  Since slice 2 a list of things that happened (the feed, a timeline) goes through `feedDays` and
+  `whenWords` (`src/feed-cards.ts`): cards by day, repeats folded, times in words; never a column
+  of clock times. A kind that often repeats gets its own sum in `SUMMARIES`.
 - A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
   `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
   fails on a pointer written by hand or a section the guide has no heading for.
