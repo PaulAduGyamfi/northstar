@@ -419,6 +419,13 @@ Exists now:
   `POST /approvals/edit-package` (session only, `editPackage`), and the web app's "Show the
   answers" on a waiting application with Edit for its text answers (`packageLines`,
   `changedAnswers`, `packageEditProblem`, `packageEditResultWords` in `src/approvals.ts`).
+  Since NS-318 (slice 1a) the Queue can read the resume a waiting package sends:
+  `readPackageResume` (`packages/db`, `package-resume-read.ts`, read-only) finds the package's
+  stored PDF by its resume SHA-256 and the job's tailored version naming it, and the API's
+  `GET /approvals/resume` (session only, `apps/api/src/package-resume.ts`) answers the PDF as
+  base64, lines used of the import's lines, skills added for the job, whether it has the projects
+  section, and the requirements it doesn't claim (through `postingText`); never an atom id,
+  validation, score, contact or apply URL. No page shows it yet (slice 1b).
   Since slice 3 also follow-up nudges (RPL-004), plain code:
   - `nudgesDue` (`packages/domain`, `follow-up.ts`) picks the applications in `applied`
     (`submitted`, `confirmed`) or `interview` (`in_process`) whose newest verified-sender linked

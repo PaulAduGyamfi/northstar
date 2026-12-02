@@ -43,6 +43,7 @@ import {
   readInboxThreads,
   readJobApplications,
   readLinkTargets,
+  readPackageResume,
   readPasskey,
   readPreferences,
   readPrepPlanView,
@@ -131,6 +132,7 @@ import { interviewBriefEndpoints } from "./interview-brief.js";
 import { interviewEndpoints } from "./interviews.js";
 import { jobPreferenceEndpoints } from "./job-preferences.js";
 import { jobsEndpoints } from "./jobs.js";
+import { packageResumeEndpoints } from "./package-resume.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
 import { pipelineEndpoints } from "./pipeline.js";
 import { createPrefillGrants, prefillEndpoints } from "./prefill.js";
@@ -334,6 +336,10 @@ try {
   // The approval queue (NS-139): the only path to decideApprovals and undoDecision, behind
   // Paul's session, so every decision is his (ADR-0002).
   const approvals = approvalEndpoints(dbApprovalPorts(db, candidateId));
+  // The tailored resume a waiting application request sends (NS-318 slice 1), read-only.
+  const packageResume = packageResumeEndpoints({
+    read: async (requestId) => readPackageResume(db, await candidateId(), requestId),
+  });
   // A prep plan as the Queue shows it (NS-241 slice 6), read-only.
   const prepPlan = prepPlanEndpoints({
     read: async (requestId) => readPrepPlanView(db, await candidateId(), requestId),
@@ -532,6 +538,7 @@ try {
       ...watches,
       ...answers,
       ...approvals,
+      ...packageResume,
       ...prepPlan,
       ...pipeline,
       ...inbox,

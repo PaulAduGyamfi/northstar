@@ -208,15 +208,17 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   and the hash, or (NS-242) `readDecisionPackage`, the submission activity's reader, which checks
   the hash and application it is given and leaves the approval to the Apply Gateway, or (NS-203
   slice 5) `readPackageAnswers`, the Queue's reader, which gives each filled field's form label,
-  value and whether it is editable, never the contact, files or apply URL; never copy it
-  into an event, span, log or error.
+  value and whether it is editable, never the contact, files or apply URL, or (NS-318)
+  `readPackageResume` (`package-resume-read.ts`), the Queue's resume reader, which takes only the
+  package's resume SHA-256 and gives that stored PDF, the job's tailored version naming it and the
+  import's line count; never copy it into an event, span, log or error.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
   transaction; today only `saveTailoredResume`). CHECKs make the hash the bytes' own
   (`sha256(bytes)`), the type `application/pdf` and the size 1 byte to 5 MiB. A new
   `tailored_resume` version names its PDF in `pdf_sha256` (a foreign key; null on older versions).
   The bytes are Paul's resume: events carry the hash and size only. `readStoredFile` serves the
-  Apply Gateway's `readFile`.
+  Apply Gateway's `readFile` and (NS-318) the Queue's `readPackageResume`.
 - Job embeddings (NS-129 slice 2, ADR-0033, migration 0111) are `job_embedding` (a new row whenever
   a job's text SHA-256 differs from its newest, under the job's row lock, so the newest per job and
   model is current even after a text goes back to an earlier one; CHECKs pin the model to
