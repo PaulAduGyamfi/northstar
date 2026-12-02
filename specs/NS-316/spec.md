@@ -42,8 +42,9 @@ No exact match, or more than one, is a `DriverError`, so the gateway hands off a
 pressed.
 
 These rules hold for every combobox:
-- The approved label must be one of the stored form's choices for that question. The Gate already
-  checks this against the Greenhouse API's form.
+- The approved label must be one of the stored form's choices for that question. The producer
+  checks this (`pickChoice`, `not_a_choice` in `packages/pipeline`). The Gate doesn't. The driver
+  adds its own check: it clicks only an option the live page shows with exactly that text.
 - The option list is the one element the combobox's `aria-controls` names. It may sit outside the
   form, but it must have `role="listbox"`.
 - Exactly one `role="option"` in it must have text equal to the label. A "Create …" option or
@@ -81,7 +82,7 @@ submit, several submits and no submit.
 All of this runs behind the existing switches (`auto_apply`, `adapter:greenhouse`, the
 `ats:greenhouse` breaker, `WORKER_APPLY_BROWSER`).
 
-### Slice 3: report
+### Slice 1 also: the report
 How "submit by itself for strong matches" works with the stored approval policies
 (`setApprovalPolicies`), and what's missing. Written to `specs/NS-316/auto-policy.md`.
 
@@ -91,7 +92,7 @@ How "submit by itself for strong matches" works with the stored approval policie
 - Multi-page forms.
 
 ## Acceptance criteria
-- [x] ADR-0034 is written with status Proposed, and linked from here and from the PR.
+- [ ] ADR-0034 is written with status Proposed, and linked from here and from the PR.
 - [ ] The driver fills id-only fields of the recorded Greenhouse form by id. Tests run on the
   recorded structure (`test/recorded.ts`) through `collectPage` and the fake page.
 - [ ] A combobox is filled only with an exactly matching option and checked afterwards. Tests cover

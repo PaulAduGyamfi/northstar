@@ -34,35 +34,44 @@ practice.
    - No ADR needed: APPLY-004 and ADR-0002 already allow it.
 2. **"Form seen before" is almost never true.** `readPackageInputs.seenBefore` needs another job's
    application, sent by the Apply Gateway, whose stored form has the same SHA-256. That hash covers
-   the job's whole question list, including the question ids, which Greenhouse numbers per posting.
-   Two postings, even at one company, almost never share it. So the APPLY-003 floor ("no autonomous
+   the job's whole question list: each field name, label, kind, choices and group
+   (`job-form-write.ts`). The field names hold Greenhouse's question ids. The recordings suggest
+   Greenhouse numbers them per posting; that is observed, not certain. If so, two postings, even at
+   one company, almost never share the hash. So the APPLY-003 floor ("no autonomous
    submit on unseen form shapes") blocks every first application to every job.
    - Fix: define the shape from what Paul approved rather than from ids. For example, every
      required question's normalized label, kind and choices, each sent before through the Gateway.
    - Needs an ADR: it reinterprets APPLY-003's floor.
-3. **Factual answers count as "new".** `bankSource` marks every answer from a setting as `new`
-   (NS-141: marked for review). Almost every form asks work authorization or sponsorship, so
-   `answers_reused` fails on nearly every package.
+3. **Factual answers count as "new".** The Gate's own `derivePackage` (`package-approval.ts`)
+   counts every field with no verified bank claim as `new`. A factual setting is never a bank
+   claim. The producer's `bankSource` agrees: it marks a settings answer `new` (NS-141: marked for
+   review). Almost every form asks work authorization or sponsorship, so `answers_reused` fails on
+   nearly every package.
    - Fix: a rule flag such as `allowSettingAnswers`. A settings answer would then count as reuse
      when the canonical factual question matched by code (never a model's pick) and the choice is
      an exact option.
-   - Needs an ADR amendment to APPLY-004's wording, and the Gate's own check in
-     `package-approval.ts`.
+   - Needs an ADR amendment to APPLY-004's wording. The fix lands first in the Gate's
+     `derivePackage`, since that's the binding rule, then in `bankSource`.
 4. **A required cover letter is always `new`.** Any posting that requires one waits. That's
    probably right until cover letters are drafted and banked.
 5. **Nothing submits on Greenhouse yet.** The driver refused Greenhouse's current board (id-only
    fields, comboboxes). NS-316 slice 2 fixes that. A visible reCAPTCHA on real boards would still
    make each one a handoff (ADR-0028's open question).
-6. **Only Greenhouse forms are read.** Lever's and Ashby's APIs publish no questions, so their
-   packages stop at `no_form`. The general filler (ADR-0034, Proposed) would read them from the
+6. **Only Greenhouse packages are built.** `preparePackage` (`packages/pipeline/src/prepare.ts`)
+   builds a package only from a Greenhouse source and form. A Lever or Ashby job stops at
+   `no_ats_source` or `no_form`. It would still stop there if its questions were read, because
+   package building itself is Greenhouse-only. Lever's and Ashby's APIs publish no questions
+   either. The general filler (ADR-0034, Proposed) would read them from the
    page, but it keeps APPLY-003's floor: generic forms always wait for Paul.
-7. **Everything is off by default:**
-   - `WORKER_JOB_PIPELINE`;
-   - `WORKER_APPLY_BROWSER`, with `WORKER_CHROMIUM_PATH`;
-   - the `auto_apply` switch;
-   - `adapter:greenhouse`.
+7. **Two worker settings are off by default:** `WORKER_JOB_PIPELINE`, and `WORKER_APPLY_BROWSER`
+   with `WORKER_CHROMIUM_PATH`. Nothing is built or submitted until Paul turns them on. The runbook
+   turns them on one at a time.
 
-   That's on purpose (the runbook turns them on one at a time), but Paul has to do it.
+   The safety switches are the opposite. `auto_apply` and `adapter:greenhouse` are **on** unless
+   Paul pauses them: with no stored row, a switch reads as on (`currentState`,
+   `packages/db/src/kill-switch-write.ts`). That's why the runbook (`docs/runbooks/beta.md`)
+   pauses "Sending applications" (`auto_apply`) first. On a fresh install, the two worker settings
+   are what keep anything from being submitted.
 
 ## Smallest path to the first hands-free submission
 1. NS-316 slice 2: the driver fills Greenhouse's current board.
