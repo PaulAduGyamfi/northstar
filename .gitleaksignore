@@ -6,3 +6,6 @@
 0d5f95e1157cf3523bf966a36924936cfcfd6b25:packages/db/src/handoff.test.ts:generic-api-key:329
 0d5f95e1157cf3523bf966a36924936cfcfd6b25:packages/db/src/handoff.test.ts:generic-api-key:342
 c8c6a9151ca741b295364d18ebd7ca4ba73f9d22:packages/gateways/src/push/encrypt.test.ts:generic-api-key:15
+# Synthetic form-field key "question_1002" in a test (NS-316 #576, branch ns-316, which this
+# environment can't delete). Replaced in #579. Allowed by Paul on 2026-12-02.
+3b8ce9c10dd9b4a343c582ba913569ee1b01b23c:packages/gateways/src/apply/browser/combobox.test.ts:generic-api-key:118
