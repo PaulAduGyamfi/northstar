@@ -59,6 +59,22 @@ and the `jobs` embeddings and threshold.
 - [ ] `ensureLoops` starts the starter whatever the environment says.
 - [ ] The page's words pass the plain-words test; screenshots at 390 and 1280.
 
+Slice 2:
+- [x] Turning sending on in the app starts the browser pool within one check, and off shuts it
+      down, with no restart (`browser-pool.test.ts`).
+- [x] A failed read never starts the pool; three in a row stop a running one; a good read in
+      between resets the count.
+- [x] A running pool's own failure ends the worker; a pool that ended on its own is started
+      again on the next check while sending is on.
+- [x] No Chromium named: the pool never starts, and `pnpm beta:check` says so.
+- [x] Ctrl-C still ends the worker: when one pool ends, `runPools` stops the others
+      (`run-pools.test.ts`).
+- [x] Health's beat follows whether the pool runs (`heartbeat.test.ts`).
+- [x] A relative `WORKER_CHROMIUM_PATH` is refused at start even while sending is off.
+- [x] The page says what sending does, costs and never does, and that the browser is set up in
+      the settings file; the plain-words and readability tests pass.
+- [x] The Gate's checks, `auto_apply` and the submit activity are unchanged.
+
 ## Failure modes
 - The settings read fails in a starter pass: the attempt fails and retries (3 attempts, then the
   existing `pipeline.start` dead letter). It never falls back to "on".

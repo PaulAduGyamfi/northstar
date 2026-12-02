@@ -87,7 +87,7 @@ function applyBrowser(env: Record<string, string | undefined>): WorkerConfig["ap
   const path = chromiumPath(env);
   if (path === null) {
     throw new Error(
-      "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, when the browser pool is on",
+      "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, which sending applications needs",
     );
   }
   return { on: true, chromiumPath: path };
@@ -100,7 +100,7 @@ function chromiumPath(env: Record<string, string | undefined>): string | null {
   if (value === undefined) return null;
   if (!isAbsolute(value)) {
     throw new Error(
-      "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, when the browser pool is on",
+      "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, which sending applications needs",
     );
   }
   return value;

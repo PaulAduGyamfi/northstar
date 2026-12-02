@@ -30,8 +30,10 @@ function harness(opts: {
   createFails?: boolean;
   // Holds the pool's creation until the test lets it finish.
   holdCreate?: Promise<void>;
+  // Reads in order, an Error being a failed read; overrides `on` when given.
+  reads?: (boolean | Error)[];
 }) {
-  const settings = [...opts.on];
+  const settings: (boolean | Error)[] = [...(opts.reads ?? opts.on)];
   const pools: FakePool[] = [];
   const states: BrowserPoolState[] = [];
   const errors: string[] = [];
@@ -42,6 +44,7 @@ function harness(opts: {
     setting: async () => {
       const next = settings.shift();
       if (next === undefined) throw new TypeError("no more settings");
+      if (next instanceof Error) throw next;
       return next;
     },
     create:
@@ -125,7 +128,30 @@ describe("browserPool", () => {
     const h = harness({ on: [] });
     void h.pool.run();
     await h.settle();
-    expect([h.pools.length, h.errors, h.states]).toEqual([0, ["TypeError"], []]);
+    await h.next();
+    expect([h.pools.length, h.errors, h.states]).toEqual([0, ["TypeError", "TypeError"], []]);
+  });
+
+  it("counts failed reads only in a row: a good read in between keeps the pool running", async () => {
+    const fail = () => new TypeError("read failed");
+    const reads: (boolean | Error)[] = [true, fail(), fail(), true, fail(), fail()];
+    const h = harness({ on: [], reads });
+    void h.pool.run();
+    await h.settle();
+    for (let i = 0; i < 5; i++) await h.next();
+    expect([h.pool.running(), h.pools.length, h.errors.length]).toEqual([true, 1, 4]);
+  });
+
+  it("marks a pool that ended on its own as off, and starts a new one on the next check", async () => {
+    const h = harness({ on: [true, true] });
+    void h.pool.run();
+    await h.settle();
+    // Temporal stopped the Worker by itself.
+    h.pools[0]?.shutdown();
+    await h.settle();
+    const afterEnd = h.pool.running();
+    await h.next();
+    expect([afterEnd, h.pools.length, h.states]).toEqual([false, 2, ["running", "off", "running"]]);
   });
 
   it("keeps a running pool through one failed read, and stops it after three in a row", async () => {
@@ -146,10 +172,11 @@ describe("browserPool", () => {
   });
 
   it("reports a pool it couldn't create and tries again on the next check", async () => {
-    const h = harness({ on: [true], createFails: true });
+    const h = harness({ on: [true, true], createFails: true });
     void h.pool.run();
     await h.settle();
-    expect([h.errors, h.pool.running()]).toEqual([["RangeError"], false]);
+    await h.next();
+    expect([h.errors, h.pool.running()]).toEqual([["RangeError", "RangeError"], false]);
   });
 
   it("ends with the pool's own error when the running pool fails, so the process stops", async () => {

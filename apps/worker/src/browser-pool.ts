@@ -2,8 +2,10 @@ import type { Pool } from "./run-pools.js";
 
 // The apply-browser pool, turned on and off from the app (NS-319 slice 2, ADR-0035). Paul's
 // stored `apply_browser` setting (else WORKER_APPLY_BROWSER) is read every CHECK_MS; on, the pool
-// is created and run; off, it is shut down, which lets a submission already under way finish its
-// steps. Nothing else changes: every submission still needs the Gate's approval, and the
+// is created and run; off, it is shut down. Temporal's Worker then asks running activities to
+// cancel at once (shutdownGraceTime 0) and waits for them (no shutdownForceTime); the submit
+// activity never reads its cancellation (activities/apply.ts), so a submission already under way
+// finishes its steps. A change there would cut it short instead. Nothing else changes: every submission still needs the Gate's approval, and the
 // `auto_apply` kill switch still stops one at its next step.
 //
 // It is itself a Pool for runPools: run() lasts until shutdown(), and a browser pool whose own
@@ -30,6 +32,12 @@ export type BrowserPoolDeps = {
 };
 
 export type BrowserPool = Pool & { running: () => boolean };
+
+// The class name only, kept to a plain identifier, never a message.
+function errorClass(error: unknown): string {
+  const name = error instanceof Error ? error.name : "";
+  return /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name) ? name : "unknown";
+}
 
 export function browserPool(deps: BrowserPoolDeps): BrowserPool {
   let current: { pool: Pool; done: Promise<void> } | null = null;
@@ -97,18 +105,12 @@ export function browserPool(deps: BrowserPoolDeps): BrowserPool {
   };
 
   const checkOnce = async () => {
+    let on: boolean;
     try {
-      const on = await deps.setting();
+      on = await deps.setting();
       failedReads = 0;
-      if (stopped) return;
-      if (on && current === null) await start();
-      else if (!on) {
-        await stopCurrent();
-        report("off");
-      }
     } catch (error) {
-      const name = error instanceof Error ? error.name : "";
-      deps.onError(/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name) ? name : "unknown");
+      deps.onError(errorClass(error));
       // Fail closed: a setting that can't be read for MAX_FAILED_READS checks in a row (about
       // 90 s) stops a running pool, since Paul may have turned sending off meanwhile. One brief
       // error doesn't, so a submission isn't cut short by a blip.
@@ -117,6 +119,18 @@ export function browserPool(deps: BrowserPoolDeps): BrowserPool {
         await stopCurrent();
         report("off");
       }
+      return;
+    }
+    if (stopped) return;
+    try {
+      if (on && current === null) await start();
+      else if (!on) {
+        await stopCurrent();
+        report("off");
+      }
+    } catch (error) {
+      // A pool that couldn't be created: the next check tries again. Not a failed read.
+      deps.onError(errorClass(error));
     }
   };
 

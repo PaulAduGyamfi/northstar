@@ -61,10 +61,21 @@ describe("loadWorkerConfig", () => {
     "refuses the browser pool on without an absolute Chromium path (%o)",
     (extra) => {
       expect(() => loadWorkerConfig({ WORKER_APPLY_BROWSER: "on", ...extra })).toThrow(
-        "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, when the browser pool is on",
+        "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, which sending applications needs",
       );
     },
   );
+
+  it("refuses a relative WORKER_CHROMIUM_PATH even while sending is off, since the app may turn it on", () => {
+    expect(() => loadWorkerConfig({ WORKER_CHROMIUM_PATH: "chrome" })).toThrow(
+      "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, which sending applications needs",
+    );
+  });
+
+  it("keeps the named Chromium while sending is off in the settings file (NS-319 slice 2)", () => {
+    const c = loadWorkerConfig({ WORKER_CHROMIUM_PATH: "/opt/chromium/chrome" });
+    expect([c.applyBrowser, c.chromiumPath]).toEqual([{ on: false }, "/opt/chromium/chrome"]);
+  });
 
   it("refuses any other value for the browser pool, without echoing it", () => {
     expect(() => loadWorkerConfig({ WORKER_APPLY_BROWSER: "yes-please" })).toThrow(

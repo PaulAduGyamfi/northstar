@@ -81,7 +81,7 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
         throw error;
       }
       // The browser pool follows the setting in effect: created while sending is on, shut down
-      // (letting a submission under way finish its steps) while it is off. Every submission still
+      // (a submission under way finishes its steps: see browser-pool.ts) while it is off. Every submission still
       // needs the Gate's approval, and `auto_apply` still stops one at its next step.
       const browserActivities = activities.applyBrowser;
       const browser = browserPool({
