@@ -12,11 +12,14 @@ import { changeLines, notClaimedLead, pdfBytes, ResumeBody } from "../../src/res
 export function ResumePreview({ requestId }: { requestId: string }) {
   const [body, setBody] = useState<ResumeBody | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  // The PDF came back but isn't one Northstar can show (it doesn't decode as a PDF).
+  const [unreadable, setUnreadable] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // One blob URL per shown PDF, revoked when it changes or the card unmounts.
   useEffect(() => {
     const bytes = body?.pdfBase64 ? pdfBytes(body.pdfBase64) : null;
+    setUnreadable(Boolean(body?.pdfBase64) && bytes === null);
     if (bytes === null) {
       setUrl(null);
       return;
@@ -59,11 +62,16 @@ export function ResumePreview({ requestId }: { requestId: string }) {
               </a>
             </p>
           </>
-        ) : (
+        ) : null}
+        {/* Only what is true: no file saved, or one that can't be shown. Nothing while the frame
+            is being made, so no wrong line flashes first. */}
+        {body.pdfBase64 === null ? (
           <p className="muted">
             The resume file for this application isn't saved, so it can't be shown.
           </p>
-        )}
+        ) : unreadable ? (
+          <p className="muted">The resume file couldn't be shown. Try again.</p>
+        ) : null}
         <h3>What changed from your resume</h3>
         <ul>
           {changeLines(body.changes).map((line) => (

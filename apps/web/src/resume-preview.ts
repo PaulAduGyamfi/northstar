@@ -24,11 +24,13 @@ export function changeLines(changes: ResumeBody["changes"]): string[] {
   if (changes === null) return ["Northstar can't say what changed for this one."];
   const out: string[] = [];
   const { linesUsed: used, linesInResume: total } = changes;
+  // Only when the counts make a true sentence: a version can cite lines a newer import lacks, so
+  // "used" past "total" says nothing rather than "all".
   if (total > 0 && used < total) {
     out.push(
       `Uses ${used} of your ${lines(total)}: the ones that fit this job best. The rest are left out to keep it to one page.`,
     );
-  } else if (total > 0) {
+  } else if (total > 0 && used === total) {
     out.push(
       total === 1 ? "Uses your resume's one line." : `Uses all ${total} lines of your resume.`,
     );
@@ -49,13 +51,13 @@ export function notClaimedLead(notClaimed: string[]): string {
 }
 
 // The PDF's bytes from the API's base64, for a blob: URL (never a data: URL, storage or the page
-// URL). Null when it doesn't decode.
+// URL). Null when it doesn't decode or isn't a PDF (its first bytes aren't "%PDF-").
 export function pdfBytes(base64: string): Uint8Array<ArrayBuffer> | null {
   try {
     const raw = atob(base64);
     const bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    return bytes;
+    return raw.startsWith("%PDF-") ? bytes : null;
   } catch {
     return null;
   }

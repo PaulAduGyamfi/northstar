@@ -33,6 +33,12 @@ describe("changeLines", () => {
     ]);
   });
 
+  it("says nothing about lines when it uses more than the resume now has", () => {
+    expect(changeLines({ ...CHANGES, linesUsed: 10 })).toEqual([
+      "Nothing changed from your resume.",
+    ]);
+  });
+
   it("says it can't tell when the API has no changes", () => {
     expect(changeLines(null)).toEqual(["Northstar can't say what changed for this one."]);
   });
@@ -54,10 +60,10 @@ describe("notClaimedLead", () => {
 
 describe("pdfBytes", () => {
   it("decodes the API's base64 into the PDF's bytes", () => {
-    expect(Array.from(pdfBytes(btoa("%PDF")) ?? [])).toEqual([37, 80, 68, 70]);
+    expect(Array.from(pdfBytes(btoa("%PDF-1")) ?? [])).toEqual([37, 80, 68, 70, 45, 49]);
   });
 
-  it("gives null for text that isn't base64", () => {
-    expect(pdfBytes("not base64!")).toBeNull();
+  it("gives null for text that isn't base64, and for bytes that aren't a PDF", () => {
+    expect([pdfBytes("not base64!"), pdfBytes(btoa("<html>"))]).toEqual([null, null]);
   });
 });
