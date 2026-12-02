@@ -44,7 +44,9 @@ export default async function GrowPage() {
           <>
             <p className="muted">{weekLine(grow.body.weekStart, grow.body.planStored)}</p>
             {/* NS-324: plan the week and change the list here, not from the terminal. */}
-            {grow.body.planStored ? null : <PlanButton />}
+            {/* Always there once you have skills: its answer stays on screen after the page
+                refreshes, and a second press says the week is already planned. */}
+            <PlanButton />
             <p>
               <Link href="/grow/tracks">Change your skills and projects</Link>
             </p>

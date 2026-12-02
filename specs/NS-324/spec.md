@@ -63,7 +63,8 @@ Move each into the app with **the same checks as the command**, and **no new mod
   check.
 - "How much time you have": the five planner settings in words (hours a week, skills in focus at
   once, a focus session's minutes, a short session's minutes, focus sessions a week), with Save.
-- On `/grow`: a "Plan my week" button ("Planned your week." / "This week is already planned.")
+- On `/grow`: a "Plan my week" button, always there once you have skills ("Planned your week." /
+  "This week is already planned.")
   and a link to "Change your skills and projects". The empty Grow page points there instead of
   to a command.
 - Body text 18px or more, tap targets 48px, at 390 and 1280 wide with nothing scrolling sideways.
@@ -98,10 +99,16 @@ Logging time and the weekly review (already on Grow), calendar blocks, the other
 
 ## Decisions made without Paul (ADR-0016)
 
+- **Over ~300 lines.** About 1,700 lines with tests and docs: the API, the page and their tests
+  belong together (the page can't be checked without the endpoints). Splitting the plan button and
+  settings out would have saved about 300 lines and added a PR for no gain in review.
+- **A new read in `packages/db`, no schema change.** `readGrowthKeysEverUsed` reads keys across
+  versions, touches and check-ins, read-only.
+
 - **Validation through the file format.** Building a second validator would drift from the
   command's. Writing the list in the file format and reading it back with `parseGrowthTracks`
   makes them the same check; refusing `|` and line breaks first means the round trip can't
   reinterpret Paul's words as options.
 - **Keys made from names.** The file's key is a terminal idea. The page never shows it; new
-  tracks get one from their name. A track removed and later added again under the same name gets the same key, so
-  its earlier logged time comes back with it, as reusing a key in the command's file does.
+  tracks get one from their name. A new track's key is unlike any key used before (any version, touch or check-in,
+  `readGrowthKeysEverUsed`), so a removed track's time never comes back under a new one.

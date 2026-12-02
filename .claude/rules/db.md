@@ -306,6 +306,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `done_on`; the same-candidate foreign key), stored with the version in one transaction. The
   version's hash covers them only when given, so an older file isn't stored again. They are
   Paul's words: no event, span or error carries them.
+  `readGrowthKeysEverUsed` (NS-324, read-only) lists every key any version, touch or check-in
+  used, so the app never gives a new track a key whose time it would inherit.
 - Reply drafts (NS-237) are `reply_draft`, one per Gate request (`email_reply`), append-only (a
   trigger), written only through `reply-write.ts` (`fileReplyDraft`: `requestApproval` and the
   insert in one transaction; `readReplyDraft`). Its foreign key names the request's id, candidate,

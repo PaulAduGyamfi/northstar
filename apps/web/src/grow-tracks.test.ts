@@ -109,6 +109,15 @@ describe("settings", () => {
     minFocusSessions: 2,
   };
 
+  it("shows a total set in minutes from the terminal and saves it back unchanged", () => {
+    const form = settingsForm({ ...SETTINGS, weeklyMinutes: 500 });
+    expect(form.weeklyMinutes).toBe("8.33");
+    expect(settingsBody(form)).toEqual({
+      ok: true,
+      body: JSON.stringify({ ...SETTINGS, weeklyMinutes: 500 }),
+    });
+  });
+
   it("shows the week in hours and sends it back in minutes", () => {
     const form = settingsForm(SETTINGS);
     expect(form.weeklyMinutes).toBe("8");

@@ -140,7 +140,7 @@ export function trackProblem(t: TrackForm): string | null {
   if (name.length > MAX_NAME) return `Keep the name under ${MAX_NAME} letters.`;
   if (!wholeIn(t.priority, 1, 5)) return "Pick how much it matters, from 1 to 5.";
   if (t.target.trim() !== "" && !realDay(t.target.trim())) return "Pick a real day for the goal.";
-  if (!wholeIn(t.untouchedDays, 1, 365)) return "Pick 1 to 365 days for the reminder.";
+  if (!wholeIn(t.untouchedDays, 1, 365)) return "Pick 1 to 365 days without time on it.";
   const step = t.nextTitle.trim();
   const minutes = t.nextMinutes.trim();
   if (step === "" && minutes !== "") return "Say what the next step is, or clear its minutes.";
@@ -217,10 +217,11 @@ export const SETTING_FIELDS: {
   { key: "minFocusSessions", label: "Focus sessions a week for each", min: 1, max: 7 },
 ];
 
-// The settings as the boxes show them: hours for the week, minutes for the rest.
+// The settings as the boxes show them: hours for the week (to two places, so a total set in
+// minutes from the terminal, like 500, reads 8.33 and saves back as 500), minutes for the rest.
 export function settingsForm(s: PlanSettings): Record<keyof PlanSettings, string> {
   return {
-    weeklyMinutes: String(Math.round((s.weeklyMinutes / 60) * 10) / 10),
+    weeklyMinutes: String(Math.round((s.weeklyMinutes / 60) * 100) / 100),
     wipLimit: String(s.wipLimit),
     blockMinutes: String(s.blockMinutes),
     maintenanceMinutes: String(s.maintenanceMinutes),
@@ -236,18 +237,19 @@ export function settingsBody(
   for (const f of SETTING_FIELDS) {
     const raw = form[f.key].trim();
     const n = Number(raw);
+    // Hours may have a fraction (rounded to whole minutes below); every other box is whole.
     const fine =
       raw !== "" &&
       Number.isFinite(n) &&
       n >= f.min &&
       n <= f.max &&
-      (f.key === "weeklyMinutes" ? Number.isInteger(n * 2) : Number.isInteger(n));
+      (f.key === "weeklyMinutes" || Number.isInteger(n));
     if (!fine) {
       return {
         ok: false,
         problem:
           f.key === "weeklyMinutes"
-            ? `Pick ${f.min} to ${f.max} hours, in whole or half hours.`
+            ? `Pick ${f.min} to ${f.max} hours.`
             : `"${f.label}" takes a number from ${f.min} to ${f.max}.`,
       };
     }

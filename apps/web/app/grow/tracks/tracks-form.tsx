@@ -137,7 +137,7 @@ export function TracksForm({ tracks }: { tracks: StoredTrack[] }) {
               onChange={text(i, "target")}
             />
             <label htmlFor={id("untouched")}>
-              Remind me after this many days without time on it
+              Mark it as needing time after this many days without any
             </label>
             <input
               id={id("untouched")}

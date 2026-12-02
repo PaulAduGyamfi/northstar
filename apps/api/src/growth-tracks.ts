@@ -33,6 +33,8 @@ import { errorClassOf } from "./prefill.js";
 export type GrowthTrackPorts = {
   now: () => Date;
   tracks: () => Promise<{ version: number; tracks: GrowthTrackView[] } | null>;
+  // Every key any earlier track, touch or check-in used, so a new track never inherits one's time.
+  usedKeys: () => Promise<string[]>;
   setTracks: (
     tracks: GrowthTrackInput[],
   ) => Promise<{ status: "set" | "unchanged"; version: number; tracks: number }>;
@@ -114,9 +116,10 @@ export function newTrackKey(name: string, used: ReadonlySet<string>): string {
   }
 }
 
-// The page's list with every track keyed: kept keys as they are, new ones from their names.
-function keyed(tracks: Track[]): TrackLine[] {
-  const used = new Set(tracks.flatMap((t) => (t.key === null ? [] : [t.key])));
+// The page's list with every track keyed: kept keys as they are, new ones from their names and
+// unlike any key used before (`everUsed`), so a new track starts with no logged time.
+function keyed(tracks: Track[], everUsed: readonly string[]): TrackLine[] {
+  const used = new Set([...everUsed, ...tracks.flatMap((t) => (t.key === null ? [] : [t.key]))]);
   return tracks.map((t) => {
     const key = t.key ?? newTrackKey(t.name, used);
     used.add(key);
@@ -140,8 +143,9 @@ function keyed(tracks: Track[]): TrackLine[] {
 // first track it refuses. Never the parser's words, which can repeat Paul's.
 export function checkTracks(
   tracks: Track[],
+  everUsed: readonly string[] = [],
 ): { ok: true; value: TrackLine[] } | { ok: false; track: number } {
-  const lines = keyed(tracks);
+  const lines = keyed(tracks, everUsed);
   const unwritable = lines.findIndex(unwritableTrack);
   if (unwritable >= 0) return { ok: false, track: unwritable + 1 };
   const { text, firstLines } = formatGrowthTracks(lines);
@@ -203,7 +207,14 @@ export function growthTrackEndpoints(ports: GrowthTrackPorts): AnyEndpoint[] {
     input: z.object({ tracks: z.array(Track).max(MAX_TRACKS) }),
     output: z.object({ status: z.enum(["set", "unchanged"]), tracks: z.number() }),
     handler: async ({ tracks }, { span }) => {
-      const checked = checkTracks(tracks);
+      let everUsed: string[];
+      try {
+        everUsed = await ports.usedKeys();
+      } catch (error) {
+        span.setAttribute("growth.error", errorClassOf(error));
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      const checked = checkTracks(tracks, everUsed);
       if (!checked.ok) return { ok: false, status: 400, error: `invalid_track:${checked.track}` };
       try {
         const r = await ports.setTracks(checked.value);

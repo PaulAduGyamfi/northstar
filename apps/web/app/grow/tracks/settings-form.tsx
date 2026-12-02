@@ -59,7 +59,7 @@ export function SettingsForm({ settings }: { settings: PlanSettings }) {
             type="number"
             min={f.min}
             max={f.max}
-            step={f.key === "weeklyMinutes" ? 0.5 : 1}
+            step={f.key === "weeklyMinutes" ? "any" : 1}
             value={form[f.key]}
             onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
           />

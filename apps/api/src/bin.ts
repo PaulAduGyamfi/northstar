@@ -37,6 +37,7 @@ import {
   readFeedAfter,
   readFeedNames,
   readFitWhy,
+  readGrowthKeysEverUsed,
   readGrowthSettings,
   readGrowthTracks,
   readHandoffPackage,
@@ -424,6 +425,7 @@ try {
   const growthTracks = growthTrackEndpoints({
     now: () => new Date(),
     tracks: async () => readGrowthTracks(db, await candidateId()),
+    usedKeys: async () => readGrowthKeysEverUsed(db, await candidateId()),
     setTracks: async (tracks) => setGrowthTracks(db, { candidateId: await candidateId(), tracks }),
     settings: async () => readGrowthSettings(db, await candidateId()),
     setSettings: async (settings) =>

@@ -73,7 +73,8 @@ Exists now:
   written in the tracks file's format (`formatGrowthTracks`, `packages/profile`) and read back
   by `parseGrowthTracks`; only what it accepts is stored (`setGrowthTracks`), and a refusal names
   the track by its place only (`invalid_track:<n>`). A new track's key comes from its name
-  (`newTrackKey`). Settings pass `parsePlanSettings`; a plan is `planWeek` and `saveWeekPlan`, once
+  (`newTrackKey`), unlike any key used before (`readGrowthKeysEverUsed`, `packages/db`), so it
+  never inherits a removed track's time. Settings pass `parsePlanSettings`; a plan is `planWeek` and `saveWeekPlan`, once
   a week. The web app's "Your skills and projects" (`/grow/tracks`, `src/grow-tracks.ts`) and
   "Plan my week" on `/grow`.
   Since NS-164 also `mailStatusChange` (`mail-status.ts`, INB-004/011): a linked email's kind

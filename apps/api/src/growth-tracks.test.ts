@@ -52,6 +52,7 @@ let savedSettings: GrowthSettingsInput[];
 let plans: string[];
 let stored: GrowthTrackView[] | null;
 let failWrites: boolean;
+let everUsed: string[];
 
 beforeEach(async () => {
   saved = [];
@@ -59,9 +60,11 @@ beforeEach(async () => {
   plans = [];
   stored = [STORED];
   failWrites = false;
+  everUsed = ["cloud-cert"];
   const ports: GrowthTrackPorts = {
     now: () => NOW,
     tracks: async () => (stored === null ? null : { version: 3, tracks: stored }),
+    usedKeys: async () => everUsed,
     setTracks: async (tracks) => {
       if (failWrites) throw new Error("database down");
       saved.push(tracks);
@@ -191,6 +194,14 @@ describe("POST /growth/tracks", () => {
       ],
     });
     expect(saved[0]?.map((t) => t.key)).toEqual(["cloud-cert", "cloud-cert-2", "cloud-cert-3"]);
+  });
+
+  it("never gives a new track the key of one removed earlier, so it starts with no logged time", async () => {
+    everUsed = ["cloud-cert", "old-app"];
+    await post("/growth/tracks", {
+      tracks: [pageTrack({ key: null, name: "Old app", next: null, goal: null, milestones: [] })],
+    });
+    expect(saved[0]?.map((t) => t.key)).toEqual(["old-app-2"]);
   });
 
   it("refuses what the command refuses, naming the track by its place only", async () => {
