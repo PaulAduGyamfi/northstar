@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { addWords, changeWords, type WatchRow, watchLines, watchName } from "./company-watch";
+import {
+  addWords,
+  changeWords,
+  foundLine,
+  type WatchRow,
+  watchLines,
+  watchName,
+} from "./company-watch";
 
 // "Companies to watch" (NS-298 slice 3): each board and every answer in plain words. Synthetic
 // boards only.
@@ -12,6 +19,7 @@ const ROW: WatchRow = {
   status: "ok",
   lastReadMinutesAgo: 4,
   jobsFound: 12,
+  foundByNorthstar: false,
 };
 
 describe("watchName (NS-298)", () => {
@@ -35,6 +43,18 @@ describe("watchName (NS-298)", () => {
     expect(watchName({ ...ROW, kind: "workday", board: "acme.wd5/External" })).toBe(
       "acme on Workday",
     );
+  });
+});
+
+describe("foundLine (NS-317)", () => {
+  it("says Northstar added a board it found, and that Paul can remove it", () => {
+    expect(foundLine({ ...ROW, foundByNorthstar: true })).toBe(
+      "Northstar added this one. A job you saved had a link to it. Remove it if you don't want it.",
+    );
+  });
+
+  it("says nothing about a board Paul added", () => {
+    expect(foundLine(ROW)).toBeNull();
   });
 });
 

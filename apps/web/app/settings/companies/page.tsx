@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { CantReach } from "../../../src/cant-reach";
-import { WatchesBody } from "../../../src/company-watch";
+import { DISCOVERY_NOTE, WatchesBody } from "../../../src/company-watch";
 import { webConfig } from "../../../src/config";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
@@ -37,6 +37,7 @@ export default async function CompaniesSettingsPage() {
               Northstar checks these companies' job lists for new jobs and tells you about fresh
               ones that fit.
             </p>
+            <p className="muted">{DISCOVERY_NOTE}</p>
             <AddCompany />
             <WatchList watches={watches.body.watches} />
           </>

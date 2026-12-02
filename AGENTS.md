@@ -1083,8 +1083,11 @@ Exists now:
   - At most `DISCOVERY_DAILY_CAP` (10) are added a UTC day. A board found once is never added
     again, even after Paul removes it: the append-only `board_discovery` log (migrations
     0119–0120).
-  - Wired in the `jobs` CLI, the API and the worker's board poll. Companies to watch doesn't mark
-    them yet (slice 2).
+  - Wired in the `jobs` CLI, the API and the worker's board poll.
+  - Since slice 2 Companies to watch marks them: `GET /settings/companies` gives each board
+    `foundByNorthstar`, and the page says "Northstar added this one…" (`foundLine`) under it, plus
+    one line about discovery (`DISCOVERY_NOTE`, `apps/web/src/company-watch.ts`). Remove works the
+    same as for Paul's own.
   Since NS-116 also fit scoring (`fit/`): versioned search preferences (`search_preference`) and
   a Fit Score per ready job (`fit_score`, `fit-write.ts` in `packages/db`) computed by plain code
   (no model): requirements matched to experience atoms by the technologies they name, preference
