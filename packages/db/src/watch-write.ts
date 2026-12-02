@@ -106,6 +106,8 @@ export async function discoverBoard(
     board: { ats: Ats; board: string; url: string };
     dailyCap: number;
     now: Date;
+    // Where it was found: a saved posting (NS-317, the default) or Common Crawl's index (NS-330).
+    via?: "posting" | "crawl";
   },
 ): Promise<DiscoverOutcome> {
   const { candidateId, board, now } = input;
@@ -175,8 +177,12 @@ export async function discoverBoard(
       row.id,
       now,
       "source.discovered",
-      "Northstar found a job board in a posting and started checking it",
-      { ats: board.ats, tier: 3 },
+      input.via === "crawl"
+        ? "Northstar found a job board in a public web index and started checking it"
+        : "Northstar found a job board in a posting and started checking it",
+      input.via === "crawl"
+        ? { ats: board.ats, tier: 3, via: "crawl" }
+        : { ats: board.ats, tier: 3 },
     );
     return "added";
   });

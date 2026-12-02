@@ -13,6 +13,7 @@ const SUMMARY: SeedSummary = {
   added: 12,
   failed: 3,
   left: 0,
+  skipped: 0,
   patternsStopped: 0,
   capped: false,
 };

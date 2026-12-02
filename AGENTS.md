@@ -1116,8 +1116,14 @@ Exists now:
   that ATS's `source:<ats>` switch and breaker, at least 1 s apart per ATS. A board is kept only
   when a posting matches Paul (`matchesPaul`: a title sharing a word with one of his, a place not
   known to be wrong), and it is added through `discoverBoard` at `SEED_DAILY_CAP` (100, the same
-  daily count as discovery from postings). Nothing read during a check is saved; it prints counts
-  only.
+  daily count as discovery from postings), with `via: "crawl"` on its `source.discovered` (feed
+  "…in a public web index…"). A board that is gone or answers in an unknown shape is the ATS
+  answering (`atsAnswered`, `boards/types.ts`) and never counts against the breaker; boards of a
+  paused ATS are skipped and counted. Nothing read during a check is saved; it prints counts only.
+  Since slice 3 `pollDue` reads Paul's due boards first, then at most `FOUND_POLLS_PER_PASS` (20)
+  found ones (`deferred` counts the rest), and a found board saves only postings `matchesPaul`
+  keeps (nothing before Paul has preferences; the store's `preferences` port) and never opens its
+  ATS's breaker for being gone.
   Since NS-116 also fit scoring (`fit/`): versioned search preferences (`search_preference`) and
   a Fit Score per ready job (`fit_score`, `fit-write.ts` in `packages/db`) computed by plain code
   (no model): requirements matched to experience atoms by the technologies they name, preference

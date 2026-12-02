@@ -1,6 +1,7 @@
 # NS-330: Find thousands of company job boards automatically
 
-Status: slice 1 in review (#594); slice 2 in progress
+Status: slice 1 in review (#594); slices 2 and 3 in progress (one PR, so seeding never runs
+without the polite poll)
 Issue: #590 (agent-filed, Parent: #493). Follows NS-317 (#561), which finds boards one at a time
 from saved postings.
 Requirements: SRC-003 (watchlist), SRC-012…016 (freshness), RES-002/003/008 (breakers, backoff,
@@ -85,8 +86,13 @@ public URL index lists every ATS board page it has crawled, which is enough to s
 1. `pollDue` reads Paul's own due boards first, then at most `FOUND_POLLS_PER_PASS` (20) due found
    boards. The rest stay due for the next pass. With hourly passes over thousands of found boards,
    each is read less often than tier 3 says; that is the low-priority lane.
-2. A found board saves only postings that pass the same title and place checks; the rest are
-   counted as `skipped` and never stored. Paul's own boards save everything, as today.
+2. A found board saves only postings that pass the same title and place checks (`matchesPaul`);
+   the rest are never stored. With no preferences yet, a found board saves nothing. Paul's own
+   boards save everything, as today.
+3. A found board that is gone (404) or answers in a shape we don't know backs off and is
+   quarantined like any board, but counts as the ATS answering for its `source:<ats>` breaker,
+   which Paul's own boards share. Paul's own boards count every failure, as today. Seeding's
+   checks follow the same rule (`atsAnswered`).
 
 ## Slice 4 behavior
 1. `GET /settings/companies` adds `foundCount` and `discoveryOn` (the `source:discovery` switch).
@@ -103,7 +109,7 @@ public URL index lists every ATS board page it has crawled, which is enough to s
       request.
 - [x] Slice 2: a board with no matching posting is not added; a known board is never validated;
       the cap holds across two runs on one day; switched off, nothing is read.
-- [ ] Slice 3: Paul's boards are read before found ones; at most 20 found boards a pass; a found
+- [x] Slice 3: Paul's boards are read before found ones; at most 20 found boards a pass; a found
       board stores only matching postings.
 - [ ] Slice 4: the count and the switch show; pausing stops both kinds of discovery (test); words
       pass `plain-words.test.ts`.
@@ -134,6 +140,10 @@ public URL index lists every ATS board page it has crawled, which is enough to s
   `source:commoncrawl` switch and breaker, all names the existing pattern accepts.
   (If #565's feature switches land first, the pause may move there.)
 - Seeding and posting discovery share one daily count rather than adding a column.
+- A crawled board's feed line says where it came from: `source.discovered` carries `via: "crawl"`,
+  and its template reads "…in a public web index…" (the reviewer found "in a job posting" untrue).
+- Slices 2 and 3 ship in one PR: seeding without slice 3's limit would grow hourly reads without
+  bound (security review).
 
 ## Open questions
 - Common Crawl's terms: this session couldn't reach commoncrawl.org. Search summaries say the data

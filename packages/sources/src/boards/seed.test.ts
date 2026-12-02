@@ -165,10 +165,24 @@ describe("seedBoards (NS-330)", () => {
     const s = setup(w, { cap: 1 });
     const r = await seedBoards(s.deps);
     expect(s.added).toEqual(["lever:a1"]);
+    // a2 was kept but refused by the cap: it and a3 wait for another day.
     expect(r.status === "done" && [r.summary.capped, r.summary.checked, r.summary.left]).toEqual([
       true,
       2,
-      1,
+      2,
+    ]);
+  });
+
+  it("adds nothing on a second run once the first reached the day's cap", async () => {
+    const w = world({ companies: { a1: [backend], a2: [backend], a3: [backend] } });
+    const first = setup(w, { cap: 1 });
+    await seedBoards(first.deps);
+    // The same day: the database's count is shared, and a1 is now known.
+    const second = setup(w, { known: first.added });
+    const r = await seedBoards({ ...second.deps, add: first.deps.add });
+    expect([first.added, r.status === "done" && [r.summary.added, r.summary.capped]]).toEqual([
+      ["lever:a1"],
+      [0, true],
     ]);
   });
 
@@ -200,12 +214,24 @@ describe("seedBoards (NS-330)", () => {
     ).toEqual([false, true]);
   });
 
+  it("never counts boards that are gone against the breaker Paul's polling shares", async () => {
+    const companies = Object.fromEntries(
+      Array.from({ length: 6 }, (_, i) => [`gone${String(i)}`, 404] as const),
+    );
+    const s = setup(world({ companies }));
+    const r = await seedBoards(s.deps);
+    expect([
+      r.status === "done" && r.summary.failed,
+      s.reports.filter((x) => x.dependency === "source:lever").map((x) => x.outcome.ok),
+    ]).toEqual([6, [true, true, true, true, true, true]]);
+  });
+
   it("checks no board of an ATS whose switch is off", async () => {
     const w = world({ companies: { initech: [backend] } });
     const s = setup(w, { off: ["source:lever"] });
     const r = await seedBoards(s.deps);
     expect([s.added, w.asked.some((u) => u.includes("api.lever.co"))]).toEqual([[], false]);
-    expect(r.status === "done" && r.summary.checked).toBe(0);
+    expect(r.status === "done" && [r.summary.checked, r.summary.skipped]).toEqual([0, 1]);
   });
 
   it("does nothing while discovery is paused", async () => {

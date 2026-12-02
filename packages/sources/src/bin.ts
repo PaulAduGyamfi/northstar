@@ -246,6 +246,7 @@ try {
                   candidateId,
                   board: { ats: b.ats, board: b.board, url: b.url },
                   dailyCap: SEED_DAILY_CAP,
+                  via: "crawl",
                   now: new Date(),
                 }),
         }),
@@ -311,6 +312,8 @@ try {
               save: deps.store.save,
               record: (w, now, result, next) =>
                 savePollResult(db, { candidateId, watchId: w.id, now, result, next }),
+              // A found board saves only postings matching Paul (NS-330).
+              preferences: () => readPreferences(db, candidateId),
             },
           },
           new Date(),

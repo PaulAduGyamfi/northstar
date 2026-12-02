@@ -171,7 +171,9 @@ async function read<T>(
   json?: unknown,
 ): Promise<T> {
   const res = await safeFetch(deps, url, { maxBytes: BOARD_MAX_BYTES, json });
-  if (res.status !== 200) throw new BoardUnavailable(`the board answered ${res.status}`);
+  if (res.status !== 200) {
+    throw new BoardUnavailable(`the board answered ${res.status}`, res.status);
+  }
   const parsed = shape.safeParse(safeJson(res.body));
   if (!parsed.success) {
     throw new BoardUnavailable("the board's response didn't have the expected shape");

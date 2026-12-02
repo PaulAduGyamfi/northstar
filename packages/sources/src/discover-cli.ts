@@ -59,6 +59,11 @@ export async function discoverCommand(
       );
       if (s.capped) deps.print("Today's limit was reached. Run it again tomorrow for more.");
       else if (s.left > 0) deps.print(`${s.left} left to check. Run it again for more.`);
+      if (s.skipped > 0) {
+        deps.print(
+          `${s.skipped} skipped because their job site is paused. A later run checks them.`,
+        );
+      }
       if (s.patternsStopped > 0) {
         deps.print(
           `${plural(s.patternsStopped, "job site")} stopped early. The next run tries again.`,

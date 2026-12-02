@@ -1,10 +1,12 @@
 import type { DiscoverOutcome, PreferenceValues } from "@northstar/db";
 import { trace } from "@opentelemetry/api";
 import type { Extraction } from "../extraction.js";
+import { FetchRefused } from "../fetch.js";
 import { placeCheck, titleFit } from "../fit/score.js";
 import { type CrawlDeps, CrawlIndexUnavailable, CrawlPaused, crawlAll } from "./common-crawl.js";
 import type { BoardTarget } from "./detect.js";
 import { listBoard } from "./list.js";
+import { atsAnswered } from "./types.js";
 
 // Seeding boards in bulk (NS-330 slice 2): Common Crawl's index names thousands of ATS boards
 // (slice 1). Each new one is checked with one read of its own ATS's public API, and kept only
@@ -41,8 +43,10 @@ export type SeedSummary = {
   kept: number;
   added: number;
   failed: number;
-  // Boards not checked this run: past SEED_CHECKS_PER_RUN or after the day's cap.
+  // Boards not checked this run: past SEED_CHECKS_PER_RUN, or from the one the day's cap refused.
   left: number;
+  // Boards whose job site was paused (its switch off, its breaker open): a later run checks them.
+  skipped: number;
   // Patterns whose index pages stopped early (paused or failed).
   patternsStopped: number;
   capped: boolean;
@@ -109,7 +113,12 @@ async function check(
     await report(true);
     return postings.some((p) => matchesPaul(p.extraction, prefs)) ? "match" : "no_match";
   } catch (error) {
-    await report(false, error instanceof Error ? error.name : "Error");
+    // Crawled names are often stale: a board that is gone (404) or answers in a shape we don't
+    // know is the ATS working, so it never opens the breaker Paul's own polling shares. Only no
+    // answer, 429 and 5xx count against it; our own refusal (too big, a private address) is
+    // neither.
+    if (error instanceof FetchRefused) return "failed";
+    await report(atsAnswered(error), error instanceof Error ? error.name : "Error");
     return "failed";
   }
 }
@@ -130,62 +139,85 @@ export async function seedBoards(deps: SeedDeps): Promise<SeedResult> {
         return r;
       };
       try {
-        if (!(await deps.guard.isOn(DISCOVERY_SOURCE))) return end({ status: "paused" });
-      } catch {
-        return end({ status: "paused" });
-      }
-      const prefs = await deps.preferences();
-      if (prefs === null || prefs.titles.length === 0) return end({ status: "no_titles" });
-      const now = deps.now();
-      let run: Awaited<ReturnType<typeof crawlAll>>;
-      try {
-        run = await crawlAll(deps, now);
+        try {
+          if (!(await deps.guard.isOn(DISCOVERY_SOURCE))) return end({ status: "paused" });
+        } catch {
+          return end({ status: "paused" });
+        }
+        const prefs = await deps.preferences();
+        if (prefs === null || prefs.titles.length === 0) return end({ status: "no_titles" });
+        const now = deps.now();
+        let run: Awaited<ReturnType<typeof crawlAll>>;
+        try {
+          run = await crawlAll(deps, now);
+        } catch (error) {
+          if (error instanceof CrawlPaused) return end({ status: "paused" });
+          if (error instanceof CrawlIndexUnavailable) return end({ status: "index_unavailable" });
+          throw error;
+        }
+        const known = await deps.known();
+        const fresh = run.boards.filter((b) => !known.has(`${b.ats}:${b.board}`));
+        const summary: SeedSummary = {
+          crawl: run.crawl,
+          found: run.boards.length,
+          known: run.boards.length - fresh.length,
+          checked: 0,
+          kept: 0,
+          added: 0,
+          failed: 0,
+          left: 0,
+          skipped: 0,
+          patternsStopped: run.patterns.filter((p) => p.outcome !== "ok").length,
+          capped: false,
+        };
+        // When each ATS was last read, for the gap between checks.
+        const lastRead = new Map<string, number>();
+        // Job sites found paused this run: their other boards are skipped without asking again.
+        const paused = new Set<string>();
+        for (const [i, board] of fresh.entries()) {
+          if (summary.checked >= SEED_CHECKS_PER_RUN) {
+            summary.left = fresh.length - i;
+            break;
+          }
+          if (paused.has(board.ats)) {
+            summary.skipped++;
+            continue;
+          }
+          const last = lastRead.get(board.ats);
+          const at = deps.now().getTime();
+          if (last !== undefined && at - last < SAME_ATS_GAP_MS) {
+            await deps.sleep(SAME_ATS_GAP_MS - (at - last));
+          }
+          const outcome = await check(deps, board, prefs, deps.now());
+          if (outcome === "paused") {
+            paused.add(board.ats);
+            summary.skipped++;
+            continue;
+          }
+          lastRead.set(board.ats, deps.now().getTime());
+          summary.checked++;
+          if (outcome === "failed") summary.failed++;
+          if (outcome !== "match") continue;
+          summary.kept++;
+          try {
+            const added = await deps.add(board);
+            if (added === "added") summary.added++;
+            if (added === "capped") {
+              // This board and every one after it wait for another day.
+              summary.capped = true;
+              summary.left = fresh.length - i;
+              break;
+            }
+          } catch {
+            summary.failed++;
+          }
+        }
+        return end({ status: "done", summary });
       } catch (error) {
-        if (error instanceof CrawlPaused) return end({ status: "paused" });
-        if (error instanceof CrawlIndexUnavailable) return end({ status: "index_unavailable" });
+        // Ended on every path, failures included; the error goes on to the caller.
+        span.setAttribute("discover.seed.status", "error");
+        span.end();
         throw error;
       }
-      const known = await deps.known();
-      const fresh = run.boards.filter((b) => !known.has(`${b.ats}:${b.board}`));
-      const summary: SeedSummary = {
-        crawl: run.crawl,
-        found: run.boards.length,
-        known: run.boards.length - fresh.length,
-        checked: 0,
-        kept: 0,
-        added: 0,
-        failed: 0,
-        left: 0,
-        patternsStopped: run.patterns.filter((p) => p.outcome !== "ok").length,
-        capped: false,
-      };
-      // When each ATS was last read, for the gap between checks.
-      const lastRead = new Map<string, number>();
-      for (const [i, board] of fresh.entries()) {
-        if (summary.checked >= SEED_CHECKS_PER_RUN || summary.capped) {
-          summary.left = fresh.length - i;
-          break;
-        }
-        const last = lastRead.get(board.ats);
-        const at = deps.now().getTime();
-        if (last !== undefined && at - last < SAME_ATS_GAP_MS) {
-          await deps.sleep(SAME_ATS_GAP_MS - (at - last));
-        }
-        const outcome = await check(deps, board, prefs, deps.now());
-        if (outcome === "paused") continue;
-        lastRead.set(board.ats, deps.now().getTime());
-        summary.checked++;
-        if (outcome === "failed") summary.failed++;
-        if (outcome !== "match") continue;
-        summary.kept++;
-        try {
-          const added = await deps.add(board);
-          if (added === "added") summary.added++;
-          if (added === "capped") summary.capped = true;
-        } catch {
-          summary.failed++;
-        }
-      }
-      return end({ status: "done", summary });
     });
 }
