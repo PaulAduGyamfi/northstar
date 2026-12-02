@@ -16,6 +16,10 @@ const ADAPTERS: Readonly<Record<ApplyAts, AtsAdapter>> = {
 
 export const adapterFor = (ats: ApplyAts): AtsAdapter => ADAPTERS[ats];
 
+// The ATSs this gateway has a deterministic adapter for, for the parity test against the Gate's
+// `DETERMINISTIC_ADAPTER_ATS` (ADR-0034 item 9).
+export const ADAPTER_ATS: readonly string[] = Object.keys(ADAPTERS);
+
 // Is this apply URL on the adapter's own host, over https, with no port or credentials? A package
 // may never point the gateway at another site.
 export function hostAllowed(adapter: AtsAdapter, applyUrl: string): boolean {

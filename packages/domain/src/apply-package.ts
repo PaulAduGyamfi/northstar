@@ -16,8 +16,18 @@ export type ApplyAts = z.infer<typeof ApplyAts>;
 // from the producer (ADR-0034 item 9). Only an ATS with a deterministic adapter reads as `known`;
 // anything else, the general filler's packages included, reads as `generic`, so it fails closed:
 // `evaluatePolicies` never auto-approves a generic form (APPLY-003).
-const KNOWN_ADAPTER_ATS: ReadonlySet<string> = new Set<string>(APPLY_ATS);
-export const adapterFor = (ats: string): "known" | "generic" =>
+// Its own literal, not `APPLY_ATS`: widening the package schema for a new ATS must never make that
+// ATS `known` by accident. A test pins it, and the gateway's parity test checks every name here has
+// a deterministic adapter.
+export const DETERMINISTIC_ADAPTER_ATS = [
+  "greenhouse",
+  "lever",
+  "ashby",
+  "smartrecruiters",
+] as const;
+// A Set, not an object: `__proto__` or `constructor` is never a key it holds.
+const KNOWN_ADAPTER_ATS: ReadonlySet<string> = new Set<string>(DETERMINISTIC_ADAPTER_ATS);
+export const adapterKindOf = (ats: string): "known" | "generic" =>
   KNOWN_ADAPTER_ATS.has(ats) ? "known" : "generic";
 
 const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);

@@ -1,6 +1,6 @@
 import {
   type ApplicationPackage,
-  adapterFor,
+  adapterKindOf,
   type CandidateId,
   isSafeCompany,
   isTaggableAddress,
@@ -199,7 +199,7 @@ export async function derivePackage(
     fit: inputs.fit,
     // From the stored package's ATS through a fixed list, never the producer's word (ADR-0034
     // item 9): anything but a deterministic adapter reads as `generic` and fails closed.
-    adapter: adapterFor(pkg.ats),
+    adapter: adapterKindOf(pkg.ats),
     // Only stored shapes and the ledger count (APPLY-003), and only for this package's ATS.
     formSeenBefore: form !== null && inputs.formSeenBefore,
     answers,

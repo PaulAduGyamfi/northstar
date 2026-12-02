@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   APPLY_ATS,
   type ApplicationPackage,
-  adapterFor,
+  adapterKindOf,
+  DETERMINISTIC_ADAPTER_ATS,
   packageSha256,
   packageSubject,
   parsePackage,
@@ -72,13 +73,17 @@ describe("packageSubject", () => {
   });
 });
 
-describe("adapterFor", () => {
+describe("adapterKindOf", () => {
+  it("pins the deterministic adapters to exactly these four, apart from the package schema's list", () => {
+    expect(DETERMINISTIC_ADAPTER_ATS).toEqual(["greenhouse", "lever", "ashby", "smartrecruiters"]);
+  });
+
   it("reads every ATS with a deterministic adapter as known", () => {
-    expect(APPLY_ATS.map(adapterFor)).toEqual(["known", "known", "known", "known"]);
+    expect(APPLY_ATS.map(adapterKindOf)).toEqual(["known", "known", "known", "known"]);
   });
 
   it("reads the general filler, an unknown ATS and an empty name as generic", () => {
-    expect(["generic", "workday", "icims", ""].map(adapterFor)).toEqual([
+    expect(["generic", "workday", "icims", ""].map(adapterKindOf)).toEqual([
       "generic",
       "generic",
       "generic",
@@ -88,7 +93,7 @@ describe("adapterFor", () => {
 
   it("reads object property names and case variants as generic, never known", () => {
     expect(
-      ["__proto__", "constructor", "toString", "Greenhouse", " lever"].map(adapterFor),
+      ["__proto__", "constructor", "toString", "Greenhouse", " lever"].map(adapterKindOf),
     ).toEqual(["generic", "generic", "generic", "generic", "generic"]);
   });
 });

@@ -107,11 +107,17 @@ How "submit by itself for strong matches" works with the stored approval policie
 ### Slice 3: the Gate derives `adapter` from the package's ATS (ADR-0034 item 9)
 ADR-0034 is accepted (#577). Before any generic package can exist, the Gate stops assuming every
 package has a deterministic adapter:
-- `adapterFor(ats)` (`packages/domain`, `apply-package.ts`) reads an ATS on `APPLY_ATS` as `known`
-  and anything else as `generic`: an unknown ATS, the general filler's packages, and names like
-  `__proto__` or `Greenhouse` that aren't on the list exactly.
-- `derivePackage` (`packages/db`, `package-approval.ts`) sets `adapter: adapterFor(pkg.ats)` in
-  place of the fixed `"known"`. `evaluatePolicies` already fails `generic` on `adapter`, so a
+- `adapterKindOf(ats)` (`packages/domain`, `apply-package.ts`) reads an ATS on
+  `DETERMINISTIC_ADAPTER_ATS` as `known` and anything else as `generic`: an unknown ATS, the
+  general filler's packages, and names like `__proto__` or `Greenhouse` that aren't on the list
+  exactly.
+- `DETERMINISTIC_ADAPTER_ATS` is its own literal, not `APPLY_ATS`, so widening the package schema
+  for a new ATS never makes it `known` by accident. A test pins it to the four names, and a parity
+  test in `packages/gateways` checks it equals the ATSs the gateway has an adapter for
+  (`ADAPTER_ATS`).
+- `derivePackage` (`packages/db`, `package-approval.ts`) sets `adapter: adapterKindOf(pkg.ats)` in
+  place of the fixed `"known"`, and so does the producer's `assemblePackage` (`packages/pipeline`),
+  whose facts the Gate never takes. `evaluatePolicies` already fails `generic` on `adapter`, so a
   generic package never goes by policy.
 
 Today every stored package's ATS is on `APPLY_ATS`, so nothing changes at run time. ADR-0034 item
@@ -119,7 +125,8 @@ Today every stored package's ATS is on `APPLY_ATS`, so nothing changes at run ti
 slice that widens the package schema.
 
 ### Later slices
-- The package schema widened for a generic package (ADR-0034 item 1), with item 9's filing test.
+- The package schema widened for a generic package (ADR-0034 item 1), with item 9's filing test
+  and its other rule: `formSeenBefore` is always false for a generic package.
 - The general filler.
 - Lever and Ashby questions read from the rendered page.
 - Multi-page forms.
@@ -136,7 +143,8 @@ slice that widens the package schema.
   loosened.
 - [x] A `method="get"` form's native submit (a navigation with a query string) is aborted.
 - [x] The approval-policy report lists the gaps.
-- [ ] Slice 3: `adapterFor` reads only `APPLY_ATS` as `known` (`apply-package.test.ts`), and the
+- [x] Slice 3: `adapterKindOf` reads only `DETERMINISTIC_ADAPTER_ATS` as `known`, pinned to the
+  four names (`apply-package.test.ts`) and to the gateway's adapters (`adapters.test.ts`), and the
   Gate's facts use it (the existing `package-approval.test.ts` keeps a Greenhouse package `known`).
 
 ## Failure modes
