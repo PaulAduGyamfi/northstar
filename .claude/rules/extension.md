@@ -49,4 +49,6 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   link or tab, or leave a timer or listener on the page. Cards are untrusted: the server
   (`/jobs/capture-list`) leaves prohibited sites unread, reads only a known ATS's own API and saves
   anything else from the card's text, and answers counts only. Keep its limits (50 cards, 1,000
-  characters, 300 for a title) equal on both sides.
+  characters, 300 for a title) equal on both sides. `listPageAllowed` holds a copy of `termsFor`'s
+  prohibited sites; `packages/sources`' `terms-parity.test.ts` fails if they differ: change both
+  together (run it with `--force` after changing the extension's copy).
