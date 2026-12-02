@@ -118,6 +118,7 @@ import { answerEndpoints } from "./answers.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { approvalEndpoints } from "./approvals.js";
 import { captureEndpoint } from "./capture.js";
+import { captureListEndpoint } from "./capture-list.js";
 import { careerDirectionsEndpoints, directionJobs } from "./career-directions.js";
 import { careerDnaEndpoints } from "./career-dna.js";
 import { careerDnaWording } from "./career-dna-wording.js";
@@ -235,6 +236,12 @@ try {
     });
   };
   const capture = captureEndpoint({
+    byUrl: (url) => ingestUrl(ingest, url),
+    byText: (url, text) => ingestText(ingest, url, text),
+    score: scoreAll,
+  });
+  // "Save every job on this page" (NS-329): the same ingest paths, one scoring pass per list.
+  const captureList = captureListEndpoint({
     byUrl: (url) => ingestUrl(ingest, url),
     byText: (url, text) => ingestText(ingest, url, text),
     score: scoreAll,
@@ -529,6 +536,7 @@ try {
     extensionTokenSha256,
     extra: [
       capture,
+      captureList,
       ...system,
       ...run,
       ...handoffs,
