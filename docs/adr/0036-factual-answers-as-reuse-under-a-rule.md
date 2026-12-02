@@ -29,24 +29,45 @@ uses.
    - the label is not flagged by `isNegatedQuestion` or `isDisguisedLabel`, and every word in it
      comes from the canonical wording, its examples or `KNOWN_FILLER` (`isKnownWording`), as for
      `bank_high_confidence`;
-   - for a keyed field (work authorization, years of experience, previously employed), the
-     qualifier is found as a whole word in the label, as `answerFactual` requires;
+   - for a keyed field (work authorization, years of experience, previously employed), the label
+     must be one of the canonical question's wordings or examples, with its `{country}`,
+     `{skill}` or `{company}` slot filled by exactly one stored qualifier, in the case Paul
+     stored it (`isExactWording` with the qualifier as the slot value). A high-confidence match
+     isn't enough for a keyed field. A whole-word, case-blind match isn't either: a stored `US`
+     would match the pronoun "us";
+   - for an unkeyed field, a wording or example that has a slot never counts. For example, "Will
+     you require sponsorship to work in {country}?" has a place in it that Paul's single answer
+     doesn't name;
+   - the match is a `matched` result, never `ambiguous` or `negated`;
    - the package's value is exactly what `answerFactual` gives from the newest stored setting;
-   - for a choice field, that value is exactly one of the stored form's options.
+   - for a choice field, that value is exactly one of the stored form's options, and that
+     option's label is unique in the stored list.
+
+   The Gate reads no producer claim for `setting`: it derives the answer itself from the
+   stored setting and the stored form.
 
    Anything else is `new`.
-3. **A rule flag, `allowSettingAnswers`** (default false), joins `PolicyRule`. `evaluatePolicies`
-   counts `setting` as reused only under a rule that sets it. Existing stored rules parse with it
-   false, so nothing changes until Paul turns it on.
-4. **Some fields never count:**
-   - `salary_expectation`, because it commits Paul to a number;
-   - any APPLY-012 sensitive field: gender, race, veteran or disability status. These have no
-     setting today, so they fail closed anyway.
-
-   Sponsorship and work authorization do count: they are the most common factual questions, and
-   Paul sets them explicitly.
-5. **The producer mirrors it.** `bankSource` gives `setting` under the same rule (shared code in
-   `packages/domain`), so the Queue and the Gate say the same thing. The Gate's own reading wins.
+3. **A rule list, `settingAnswers`**, joins `PolicyRule`: the canonical question ids this rule
+   accepts as reuse, a subset of the allowlist in item 4. It defaults to `[]`.
+   - `evaluatePolicies` counts a `setting` answer as reused only when its canonical id is on the
+     rule's list. So Paul turns questions on one by one.
+   - Stored rules read with `[]`, so nothing changes until he sets one.
+   - `parsePolicySet`, used by the API, requires the list to be given explicitly.
+4. **Only listed questions count.** A field counts as `setting` only when code's match is one of
+   `SETTING_REUSE_IDS` (`packages/domain`). That is a fixed allowlist Paul decides when he accepts
+   this ADR. It starts as `work-authorization`, `sponsorship`, `linkedin-url`, `portfolio-url` and
+   `years-experience`.
+   - Every other factual question is `new`, including any added to the canon later. That covers
+     start date, notice period, relocation, work arrangement, current location and referral
+     source, which are statements Paul may not want sent unseen.
+   - APPLY-012's fields are gender, race, veteran and disability status, sponsorship and salary
+     expectation. Salary and the four EEO fields are never on the list.
+   - Sponsorship is on the list because APPLY-012 asks only that it be answered from an explicit
+     setting, never inferred, and this rule keeps to that.
+5. **The producer mirrors it.** `answerFactual` and `parseSettingValue` move to `packages/domain`,
+   as the canon did in NS-249, so the Gate never imports `packages/profile`. `bankSource` gives
+   `setting` under the same rule, so the Queue and the Gate say the same thing. The Gate's own
+   reading wins.
 6. **Observability.** The policy decision's feed line already names the rule. The
    `approval.request` span gets the count of `setting` answers.
 
@@ -66,6 +87,10 @@ uses.
   over.
 - − A setting Paul got wrong goes out without review on every matching form until he fixes it.
   Settings → Answers should say that, in words.
-- − `PackageFacts` and `PolicyRule` both change shape. Stored policy rows need the flag's default
-  when read, and the Zod schemas change in one PR.
+- − Facts are derived when the package is filed. A policy approval made before Paul changes a
+  setting still submits the old value; the 2-minute undo window is the only stop. Open question:
+  should changing a setting withdraw open policy approvals that used it (by `system`)? That is
+  Gate work for its own ticket.
+- − `PackageFacts` and `PolicyRule` both change shape. Stored policy rows need the list's default
+  (`[]`) when read, and the Zod schemas change in one PR.
 - This changes nothing for a rule without the flag.

@@ -24,33 +24,49 @@ questions, so the floor can be checked per question without loosening its intent
 
 ## Decision
 1. **A question's shape** is a value computed by code in `packages/domain`
-   (`questionShape(question)`). It is the SHA-256 of these parts:
-   - the ATS;
-   - the field's kind;
-   - its required flag;
-   - its label, after `normalize` (`text-normalize.ts`);
-   - its sorted, normalized choices.
+   (`questionShape(question)`). It is the SHA-256 of one canonical JSON array,
+   `[ats, kind, required, label, choices]`, never of joined strings, so no two shapes collide by
+   their separators:
+   - the label is normalized by `normalize` (`text-normalize.ts`);
+   - the choices are the normalized option labels, in code-point order.
 
    The field name and question id are left out, so the same question on two postings has one
    shape.
-2. **A shape is seen** when an application the Apply Gateway sent had that shape among its
-   form's required questions, and the shape's field was filled in that package. Concretely:
-   - the application's `apply_submission` row finished `submitted`;
-   - the form is the job's newest form read before the submission started, the same rule as
-     today.
 
-   Paul's own submissions (by hand, or "I submitted it" on a handoff) never count, also as today.
-3. **`formSeenBefore` is true** only when every required, answerable question of the package's
-   form has a seen shape. The standard contact, resume and cover-letter fields and hidden fields
-   are left out, as `formQuestions` already does. A form with no such question is seen when any
-   application to the same ATS went out.
-4. **A label `isDisguisedLabel` or `isNegatedQuestion` flags never has a seen shape**, even when
-   the same text went out before. A disguised or negated question always waits for Paul.
+   These questions have **no** seen shape, ever:
+   - a label that `isDisguisedLabel` or `isNegatedQuestion` flags;
+   - a choice list with two equal normalized labels;
+   - a choice label that `isDisguisedLabel` flags.
+2. **A shape is seen** only when all of these hold:
+   - an application the Apply Gateway submitted had it: its `apply_submission` finished
+     `submitted`;
+   - that package was approved by **Paul's own decision** (`decidedBy` user), never a policy. So
+     the policy can never produce the "seen" set that gates it;
+   - the package filled that field;
+   - the shape is computed from **the form the Gate derived that package's facts from**: the
+     form SHA-256 pinned with the package's approval request. A form read later never counts, so
+     a label an employer changes after filing is never "seen".
+
+   Paul's own submissions outside the Gateway (by hand, or "I submitted it" on a handoff) never
+   count, as today.
+3. **`formSeenBefore` is true** only when both hold:
+   - every question the package fills, required or optional, has a seen shape;
+   - every required answerable question has one too.
+
+   The employer sets the required flag, so an unusual question marked optional is still checked
+   when it is filled. The standard contact, resume and cover-letter fields and hidden fields are
+   left out, as `formQuestions` already does. A form with no such question is seen when any
+   Paul-approved application to the same ATS went out.
+4. **A disguised or negated question always waits for Paul** (item 1), even when the same text
+   went out before.
 5. **The Gate computes it, never the producer.** `requestPackageApproval` reads the stored forms
    of submitted applications itself (`packages/db`, read-only, the candidate's own rows), as it
    reads every other fact. The producer's `formSeenBefore` stops being an input to the Gate.
-6. **No new table.** Shapes are computed from stored `job_form` rows. An index or a stored shape
-   column can come later if the query grows slow; that would be a migration with its own ticket.
+6. **A schema change.** Today the request doesn't pin which `job_form` version its facts came
+   from. A migration adds the form's SHA-256 to `application_package` (or its request), written by
+   `requestPackageApproval` from the same form it derived the facts from. Shapes are then
+   computed from those pinned `job_form` rows. A stored shape column or an index can come later
+   if the query grows slow.
 7. **Observability.** On the `approval.request` span: how many required questions there were and
    how many were seen (counts only, never a label).
 
@@ -76,5 +92,5 @@ questions, so the floor can be checked per question without loosening its intent
 - − The Gate reads more stored forms per request.
 - This doesn't change the other conditions: fit, a known adapter, answer reuse and free-text
   length still apply. Factual answers are ADR-0036.
-- Open question: whether an optional question with a value filled in should also need a seen
-  shape. This ADR says no, because optional answers still face the answer-reuse condition.
+- − Until Paul has approved one submission that has a given question, it can't go by policy. The
+  first applications after this lands all wait for him, as today.
