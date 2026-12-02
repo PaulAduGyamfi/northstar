@@ -7,7 +7,7 @@ paths:
 # Web app and UI kit (ADR-0009: B · Momentum)
 
 `apps/web` exists since NS-156 (a Next.js shell; Today, `/health` since NS-153, the Queue,
-`/approvals`, since NS-139, the Pipeline, `/pipeline`, since NS-168, and Settings → Accounts,
+`/approvals`, since NS-139, My applications ("the Pipeline" before NS-328), `/pipeline`, since NS-168, and Settings → Accounts,
 `/settings/accounts`, since NS-198, Settings → Search, `/settings/search`, since NS-199, and "Your
 contact details", `/settings/contact`, "What jobs you want", `/settings/jobs`, "Companies to
 watch", `/settings/companies`, and "Answers for application forms", `/settings/answers`, since
@@ -38,7 +38,9 @@ are CSS variables in `apps/web/app/globals.css`.
   color appears, and new spacing, type and motion use its `--space-*`, `--text-*` and motion
   tokens. No inline `style={…}`: add a class.
   `src/shell.test.tsx` checks all of this, the AA text colors and the `:focus-visible` ring.
-- Navigation (NS-292 slice 2, UX-013): the five tabs stay fixed; every other page goes in `MORE`
+- Navigation (NS-292 slice 2, UX-013; NS-328 for the set): the five tabs (Today, To approve, Jobs,
+  My applications, Inbox) stay fixed, and "Pipeline" is never a word on screen (the route stays
+  `/pipeline`); the page's one `.primary` is calm blue (`--action`, ADR-0038), never coral; every other page goes in `MORE`
   (`src/pill-nav.tsx`) and passes its own path as `current`, so `sectionOf` marks exactly one tab
   or "More" entry. A new page needs a nav entry or a section that owns its path:
   `src/nav.test.tsx` fails otherwise. On a phone the health dot is hidden; Status is in "More".
