@@ -5,12 +5,14 @@ import { type Added, addBody, addedView, addFailedWords, askForText } from "./ad
 
 const base: Added = {
   status: "saved",
-  signIn: false,
+  askWhy: null,
   jobId: "job-1",
   title: "Platform Engineer",
   company: "Globex",
   fit: { score: 88, band: "queue" },
+  applied: false,
   prepares: true,
+  canPrepare: false,
 };
 
 describe("addedView", () => {
@@ -20,7 +22,7 @@ describe("addedView", () => {
       lines: [
         "Added: Platform Engineer at Globex.",
         "It is a strong match: 88 out of 100.",
-        "Northstar will prepare an application. It will wait under To approve.",
+        "Northstar will prepare an application soon, within your daily limit. It will wait under To approve.",
       ],
       offerPrepare: false,
       jobId: "job-1",
@@ -28,7 +30,7 @@ describe("addedView", () => {
   });
 
   it("offers the prepare button for a strong match while preparing is off", () => {
-    const v = addedView({ ...base, prepares: false });
+    const v = addedView({ ...base, prepares: false, canPrepare: true });
     expect(v.kind === "saved" && [v.lines.length, v.offerPrepare]).toEqual([2, true]);
   });
 
@@ -59,12 +61,13 @@ describe("addedView", () => {
   });
 
   it("asks for the description, saying why for a sign-in site", () => {
-    expect(addedView({ ...base, status: "needs_text", signIn: true })).toEqual({
+    expect(addedView({ ...base, status: "needs_text", askWhy: "sign_in" })).toEqual({
       kind: "needs_text",
-      line: askForText(true),
+      line: askForText("sign_in"),
     });
-    expect(askForText(true)).toMatch(/sign in/);
-    expect(askForText(false)).toMatch(/big job sites/);
+    expect(askForText("sign_in")).toMatch(/sign in/);
+    expect(askForText("not_opened")).toMatch(/big job sites/);
+    expect(askForText("unreadable")).toMatch(/couldn't read that job site/);
   });
 
   it("says what happened and what to do for each problem", () => {
@@ -82,6 +85,16 @@ describe("addedView", () => {
         line: "That isn't a web link. Copy the address from the job's page, then try again.",
       },
       { kind: "problem", line: "Northstar couldn't add the job. Try again in a minute." },
+    ]);
+  });
+});
+
+describe("a job that already has its application", () => {
+  it("says so and promises nothing", () => {
+    const v = addedView({ ...base, applied: true, prepares: false });
+    expect(v.kind === "saved" && [v.lines[2], v.offerPrepare]).toEqual([
+      "This job already has an application. See it on the Pipeline.",
+      false,
     ]);
   });
 });

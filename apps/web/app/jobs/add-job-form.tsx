@@ -119,16 +119,13 @@ export function AddJobForm({ main }: { main: boolean }) {
         {view === null ? null : view.kind === "problem" ? (
           <p>{view.line}</p>
         ) : view.kind === "saved" ? (
-          <>
-            {view.lines.map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-            {view.offerPrepare && view.jobId !== null ? (
-              <QueueButton jobId={view.jobId} label="the job you added" />
-            ) : null}
-          </>
+          view.lines.map((line) => <p key={line}>{line}</p>)
         ) : null}
       </div>
+      {/* Outside the status area: the button has its own, and two nested ones read twice. */}
+      {view?.kind === "saved" && view.offerPrepare && view.jobId !== null ? (
+        <QueueButton jobId={view.jobId} label="the job you added" />
+      ) : null}
     </form>
   );
 }

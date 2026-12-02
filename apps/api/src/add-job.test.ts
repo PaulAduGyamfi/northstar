@@ -31,15 +31,25 @@ let cookie: string;
 let calls: string[];
 let byUrl: AddJobPorts["byUrl"];
 let byText: AddJobPorts["byText"];
+let score: AddJobPorts["score"];
+let job: AddJobPorts["job"];
 let pipelineOn: boolean;
-let band: "queue" | "suggest" | "skip";
+
+const goodJob = (jobId: string) => ({
+  title: `Platform Engineer​ ${jobId}`,
+  company: "Globex",
+  fit: { score: 88, band: "queue" as const },
+  applied: false,
+  open: true,
+});
 
 beforeEach(async () => {
   calls = [];
   byUrl = async () => saved("created", "job-1");
   byText = async () => saved("created", "job-2");
+  score = async () => {};
+  job = async (jobId) => goodJob(jobId);
   pipelineOn = true;
-  band = "queue";
   const ports: AddJobPorts = {
     byUrl: (url) => {
       calls.push(`url ${url}`);
@@ -49,14 +59,11 @@ beforeEach(async () => {
       calls.push(`text ${url} ${text.length}`);
       return byText(url, text);
     },
-    score: async () => {
+    score: () => {
       calls.push("score");
+      return score();
     },
-    job: async (jobId) => ({
-      title: `Platform Engineer​ ${jobId}`,
-      company: "Globex",
-      fit: { score: 88, band },
-    }),
+    job: (jobId) => job(jobId),
     pipelineOn: async () => pipelineOn,
   };
   const sessions = createSessions(() => 0);
@@ -79,14 +86,17 @@ const post = (body: unknown, withCookie = true): Promise<Sent> =>
     body: JSON.stringify(body),
   });
 
-const NEEDS = {
-  status: "needs_text",
+const EMPTY = {
+  askWhy: null,
   jobId: null,
   title: null,
   company: null,
   fit: null,
+  applied: false,
   prepares: false,
+  canPrepare: false,
 };
+const body = (res: Sent) => JSON.parse(res.body);
 
 describe("who may call it", () => {
   it("refuses a request without a session with 401 and reads nothing", async () => {
@@ -98,11 +108,11 @@ describe("who may call it", () => {
 describe("a job site's link", () => {
   it("is saved through the site's own API, scored, and answered with its title and fit", async () => {
     const res = await post({ url: ATS_LINK });
-    expect([res.status, JSON.parse(res.body), calls]).toEqual([
+    expect([res.status, body(res), calls]).toEqual([
       200,
       {
+        ...EMPTY,
         status: "saved",
-        signIn: false,
         jobId: "job-1",
         // Hidden characters in posting text are removed before it reaches the page.
         title: "Platform Engineer job-1",
@@ -116,28 +126,42 @@ describe("a job site's link", () => {
 
   it("says a second paste was already saved", async () => {
     byUrl = async () => saved("unchanged", "job-1");
-    const res = await post({ url: ATS_LINK });
-    expect(JSON.parse(res.body).status).toBe("already_saved");
+    expect(body(await post({ url: ATS_LINK })).status).toBe("already_saved");
   });
 
-  it("doesn't promise an application while the job pipeline is off", async () => {
+  it("offers Paul the choice, not a promise, while the job pipeline is off", async () => {
     pipelineOn = false;
-    const res = await post({ url: ATS_LINK });
-    expect(JSON.parse(res.body).prepares).toBe(false);
+    const b = body(await post({ url: ATS_LINK }));
+    expect([b.prepares, b.canPrepare]).toEqual([false, true]);
   });
 
-  it("doesn't promise an application below the queue band", async () => {
-    band = "suggest";
-    const res = await post({ url: ATS_LINK });
-    expect(JSON.parse(res.body).prepares).toBe(false);
+  it("promises and offers nothing below the queue band", async () => {
+    job = async (id) => ({ ...goodJob(id), fit: { score: 61, band: "suggest" } });
+    const b = body(await post({ url: ATS_LINK }));
+    expect([b.prepares, b.canPrepare]).toEqual([false, false]);
   });
 
-  it("asks for the description when the site's API can't read it, and uses it when given", async () => {
+  it("promises nothing for a job that already has its application, and says so", async () => {
+    job = async (id) => ({ ...goodJob(id), applied: true });
+    const b = body(await post({ url: ATS_LINK }));
+    expect([b.applied, b.prepares, b.canPrepare]).toEqual([true, false, false]);
+  });
+
+  it("promises nothing for a job whose posting is closed", async () => {
+    job = async (id) => ({ ...goodJob(id), open: false });
+    const b = body(await post({ url: ATS_LINK }));
+    expect([b.prepares, b.canPrepare]).toEqual([false, false]);
+  });
+
+  it("asks for the description, saying the site couldn't be read, and uses it when given", async () => {
     byUrl = async () => ({ status: "failed", reason: "ats answered 503" });
-    const first = await post({ url: ATS_LINK });
-    expect(JSON.parse(first.body)).toEqual({ ...NEEDS, signIn: false });
+    expect(body(await post({ url: ATS_LINK }))).toEqual({
+      ...EMPTY,
+      status: "needs_text",
+      askWhy: "unreadable",
+    });
     const second = await post({ url: ATS_LINK, text: "Platform Engineer at Globex" });
-    expect(JSON.parse(second.body).status).toBe("saved");
+    expect(body(second).status).toBe("saved");
     expect(calls).toEqual([`url ${ATS_LINK}`, `url ${ATS_LINK}`, `text ${ATS_LINK} 27`, "score"]);
   });
 });
@@ -145,33 +169,40 @@ describe("a job site's link", () => {
 describe("a sign-in site's link", () => {
   it("is never read: without text it asks for the description", async () => {
     const res = await post({ url: LINKEDIN });
-    expect([JSON.parse(res.body), calls]).toEqual([{ ...NEEDS, signIn: true }, []]);
+    expect([body(res), calls]).toEqual([{ ...EMPTY, status: "needs_text", askWhy: "sign_in" }, []]);
   });
 
   it("is saved from the pasted description only", async () => {
     const res = await post({ url: LINKEDIN, text: "Platform Engineer at Globex" });
-    expect([JSON.parse(res.body).status, calls]).toEqual([
-      "saved",
-      [`text ${LINKEDIN} 27`, "score"],
-    ]);
+    expect([body(res).status, calls]).toEqual(["saved", [`text ${LINKEDIN} 27`, "score"]]);
   });
 });
 
 describe("any other link", () => {
   it("is never fetched by the server: without text it asks for the description", async () => {
     const res = await post({ url: OWN_SITE, text: "   " });
-    expect([JSON.parse(res.body), calls]).toEqual([{ ...NEEDS, signIn: false }, []]);
+    expect([body(res), calls]).toEqual([
+      { ...EMPTY, status: "needs_text", askWhy: "not_opened" },
+      [],
+    ]);
   });
 
   it("answers bad_link for something that isn't a web link, reading nothing", async () => {
     const res = await post({ url: "javascript:alert(1)" });
-    expect([JSON.parse(res.body).status, calls]).toEqual(["bad_link", []]);
+    expect([body(res).status, calls]).toEqual(["bad_link", []]);
   });
 
   it("answers not_a_job when the description isn't a job", async () => {
     byText = async () => ({ status: "not_a_job", record: null });
     const res = await post({ url: OWN_SITE, text: "A recipe for soup" });
-    expect([JSON.parse(res.body).status, calls]).toEqual(["not_a_job", [`text ${OWN_SITE} 17`]]);
+    expect([body(res).status, calls]).toEqual(["not_a_job", [`text ${OWN_SITE} 17`]]);
+  });
+
+  it("answers failed with no reason at all when saving fails", async () => {
+    byText = async () => ({ status: "failed", reason: "secret detail from https://example.com" });
+    const res = await post({ url: OWN_SITE, text: "Platform Engineer at Globex" });
+    expect([res.status, body(res)]).toEqual([200, { ...EMPTY, status: "failed" }]);
+    expect(res.body).not.toContain("secret detail");
   });
 
   it("answers 503 paused when the AI help is held back", async () => {
@@ -179,6 +210,27 @@ describe("any other link", () => {
       throw new HeldBack("kill_switch", "agent:job-extract");
     };
     const res = await post({ url: OWN_SITE, text: "Platform Engineer at Globex" });
-    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "paused" }]);
+    expect([res.status, body(res)]).toEqual([503, { error: "paused" }]);
+  });
+});
+
+describe("when a step after saving fails", () => {
+  it("still answers saved, with the score, when the scoring pass throws", async () => {
+    score = async () => {
+      throw new Error("database is down");
+    };
+    const b = body(await post({ url: ATS_LINK }));
+    expect([b.status, b.jobId, b.fit]).toEqual(["saved", "job-1", { score: 88, band: "queue" }]);
+  });
+
+  it("still answers saved, promising nothing, when the job can't be read back", async () => {
+    job = async () => {
+      throw new Error("database is down");
+    };
+    expect(body(await post({ url: ATS_LINK }))).toEqual({
+      ...EMPTY,
+      status: "saved",
+      jobId: "job-1",
+    });
   });
 });

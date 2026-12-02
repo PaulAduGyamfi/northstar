@@ -251,10 +251,24 @@ try {
     byText: (url, text) => ingestText(ingest, url, text),
     score: scoreAll,
     job: async (jobId) => {
-      const found = (await listJobs(db, await candidateId())).find((j) => j.id === jobId);
+      const owner = await candidateId();
+      const [listed, open, applications] = await Promise.all([
+        listJobs(db, owner),
+        readScorableJobs(db, owner),
+        readJobApplications(db, owner),
+      ]);
+      const found = listed.find((j) => j.id === jobId);
       if (!found) return null;
       const fit = found.fit === null ? null : { score: found.fit.score, band: found.fit.band };
-      return { title: found.title, company: found.company, fit };
+      return {
+        title: found.title,
+        company: found.company,
+        fit,
+        // One application per job, open or not (application_one_per_job).
+        applied: applications.some((a) => a.jobId === jobId),
+        // Ready and its posting not known closed: the jobs the queueing rule can still take.
+        open: open.some((j) => j.id === jobId),
+      };
     },
     pipelineOn: async () =>
       effectiveFeature(

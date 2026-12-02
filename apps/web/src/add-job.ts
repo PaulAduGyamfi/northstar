@@ -6,12 +6,14 @@ import { z } from "zod";
 
 export const AddedBody = z.object({
   status: z.enum(["saved", "already_saved", "needs_text", "not_a_job", "bad_link", "failed"]),
-  signIn: z.boolean(),
+  askWhy: z.enum(["sign_in", "not_opened", "unreadable"]).nullable(),
   jobId: z.string().nullable(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   fit: z.object({ score: z.number(), band: z.enum(["queue", "suggest", "skip"]) }).nullable(),
+  applied: z.boolean(),
   prepares: z.boolean(),
+  canPrepare: z.boolean(),
 });
 export type Added = z.infer<typeof AddedBody>;
 
@@ -22,10 +24,14 @@ export const TEXT_LABEL = "Paste the job description";
 export const SAVING = "Adding the job…";
 
 // Why Northstar wants the description, said before the box opens.
-export function askForText(signIn: boolean): string {
-  return signIn
-    ? "That site needs you to sign in, so Northstar can't open it. Copy the job description from the page and paste it below."
-    : "Northstar only opens links from the big job sites. Copy the job description from the page and paste it below.";
+export function askForText(why: Added["askWhy"]): string {
+  if (why === "sign_in") {
+    return "That site needs you to sign in, so Northstar can't open it. Copy the job description from the page and paste it below.";
+  }
+  if (why === "unreadable") {
+    return "Northstar couldn't read that job site just now. Copy the job description from the page and paste it below.";
+  }
+  return "Northstar only opens links from the big job sites. Copy the job description from the page and paste it below.";
 }
 
 // The job's name as one line, or a plain stand-in when the posting gave none.
@@ -56,14 +62,17 @@ export function addedView(a: Added): AddedView {
         a.status === "saved" ? `Added: ${jobName(a)}.` : `You already added ${jobName(a)}.`,
         fitWords(a.fit),
       ];
-      if (a.prepares)
-        lines.push("Northstar will prepare an application. It will wait under To approve.");
-      // A strong match while preparing is off: offer the one-tap button instead.
-      const offerPrepare = !a.prepares && a.fit?.band === "queue";
-      return { kind: "saved", lines, offerPrepare, jobId: a.jobId };
+      if (a.applied) lines.push("This job already has an application. See it on the Pipeline.");
+      if (a.prepares) {
+        lines.push(
+          "Northstar will prepare an application soon, within your daily limit. It will wait under To approve.",
+        );
+      }
+      // A strong match that can still get an application while preparing is off: offer the button.
+      return { kind: "saved", lines, offerPrepare: a.canPrepare, jobId: a.jobId };
     }
     case "needs_text":
-      return { kind: "needs_text", line: askForText(a.signIn) };
+      return { kind: "needs_text", line: askForText(a.askWhy) };
     case "not_a_job":
       return {
         kind: "problem",
@@ -93,6 +102,6 @@ export function addBody(url: string, text: string): string {
   return JSON.stringify(t === "" ? { url: url.trim() } : { url: url.trim(), text: t });
 }
 
-// Saving from a description waits on the AI help, whose own limit is 180 s: wait a little longer
-// than that, inside next.config's 240 s proxy limit.
-export const ADD_JOB_TIMEOUT_MS = 200_000;
+// Saving from a description waits on the AI help (its own limit is 180 s), then a scoring pass:
+// wait as long as next.config's 240 s proxy limit allows, less a little.
+export const ADD_JOB_TIMEOUT_MS = 230_000;
