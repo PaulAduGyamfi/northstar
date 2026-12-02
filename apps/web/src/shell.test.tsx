@@ -140,12 +140,15 @@ describe("the design tokens", () => {
     ".fold > summary",
     ".pill-nav a",
     ".pill-nav summary",
-    ".more-menu ul a",
+    ".pill-nav .more-menu ul a",
   ];
 
   it("make every button, field, menu item and folded section at least the tap size", () => {
-    const rule = blocks.find((b) => /^\s*min-height:\s*var\(--tap\);\s*$/.test(b.body));
-    expect(rule?.selectors).toEqual(expect.arrayContaining(TAPPED));
+    // Every selector some rule gives the tap height.
+    const tapped = blocks
+      .filter((b) => /min-height:\s*var\(--tap\)/.test(b.body))
+      .flatMap((b) => b.selectors);
+    expect(tapped).toEqual(expect.arrayContaining(TAPPED));
   });
 
   it("let no later rule shrink a tapped control or turn its words back to the top", () => {

@@ -141,6 +141,27 @@ h2 {
   color: var(--muted);
 }
 
+/* Every control a finger presses is at least --tap tall (NS-328 slice 3), with its words centered.
+   Checkboxes and radios are drawn bigger and take their whole label as the target. */
+button,
+a.primary,
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+.field,
+.fold > summary,
+.pill-nav a,
+.pill-nav summary {
+  min-height: var(--tap);
+}
+button,
+a.primary,
+.fold > summary,
+.pill-nav a,
+.pill-nav summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 /* PillNav: floating pill on desktop, bottom tab bar on mobile (tokens.md). */
 .pill-nav {
   display: flex;
@@ -181,7 +202,8 @@ h2 {
   position: relative;
 }
 .more-menu summary {
-  display: block;
+  display: flex;
+  align-items: center;
   cursor: pointer;
   list-style: none;
 }
@@ -209,6 +231,7 @@ h2 {
 .pill-nav .more-menu ul a {
   display: flex;
   align-items: center;
+  min-height: var(--tap);
   color: var(--ink);
   border-radius: var(--radius-tile);
 }
@@ -266,28 +289,6 @@ textarea {
   color: inherit;
 }
 
-/* Every control a finger presses is at least --tap tall (NS-328 slice 3), with its words centered.
-   Checkboxes and radios are drawn bigger and take their whole label as the target. */
-button,
-a.primary,
-input:not([type="checkbox"]):not([type="radio"]),
-select,
-.field,
-.fold > summary,
-.pill-nav a,
-.pill-nav summary,
-.more-menu ul a {
-  min-height: var(--tap);
-}
-button,
-a.primary,
-.fold > summary,
-.pill-nav a,
-.pill-nav summary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
 input[type="checkbox"],
 input[type="radio"] {
   width: 24px;
@@ -302,28 +303,9 @@ label:has(> input[type="radio"]) {
   min-height: var(--tap);
 }
 
-/* Every other "Show …" summary is a full tap tall too, with its own open or closed arrow in place
-   of the browser's marker (which a flex summary doesn't draw). */
-details:not(.fold):not(.more-menu) > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--tap);
-  cursor: pointer;
-  list-style: none;
-}
-details:not(.fold):not(.more-menu) > summary::-webkit-details-marker {
-  display: none;
-}
-details:not(.fold):not(.more-menu) > summary::before {
-  content: "▸";
-}
-details[open]:not(.fold):not(.more-menu) > summary::before {
-  content: "▾";
-}
-
 /* A control given a display above must still vanish when it is marked hidden. */
 [hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: it must beat every display rule above */
   display: none !important;
 }
 
@@ -778,4 +760,24 @@ samp {
 .queue-keys {
   margin-top: var(--space-2);
   font-size: var(--text-sm);
+}
+
+/* Every other "Show …" summary is a full tap tall too, with its own open or closed arrow in place
+   of the browser's marker (which a flex summary doesn't draw). */
+details:not(.fold):not(.more-menu) > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  cursor: pointer;
+  list-style: none;
+}
+details:not(.fold):not(.more-menu) > summary::-webkit-details-marker {
+  display: none;
+}
+details:not(.fold):not(.more-menu) > summary::before {
+  content: "▸";
+}
+details[open]:not(.fold):not(.more-menu) > summary::before {
+  content: "▾";
 }
