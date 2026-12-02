@@ -287,6 +287,8 @@ export {
   saveFunnelMessages,
   setManualRows,
 } from "./funnel-write.js";
+export { requestGenericPackageApproval } from "./generic-package-approval.js";
+export * as genericPackageSchema from "./generic-package-schema.js";
 export * as growthSchema from "./growth-schema.js";
 export {
   type CheckInInput,

@@ -80,7 +80,14 @@ Exists now:
   `GenericApplicationPackage` (`ats: "generic"`, the first page in full with its map, the
   later-page values with `maxUses`), structured value keys (`contact`, `setting`, `answer`,
   `file`; never free text), `mapProblems` (the one map-to-page rule) and the `fieldListSha256` /
-  `genericPackageSha256` hashes over `canonicalJson`. No caller yet.
+  `genericPackageSha256` hashes over `canonicalJson`.
+  Since slice 5 the Gate files one: `requestGenericPackageApproval` (`packages/db`,
+  `generic-package-approval.ts`) resolves every value again from storage (the checked contact, the
+  stored setting for its field and qualifier, the newest banked answer with only `{company}`
+  filled, the resume's own name), requires an apply URL on one of the job's own source hosts,
+  Paul's contact and the newest tailored PDF, derives `adapter: generic`, `formSeenBefore: false`
+  and every value `new` (so no policy approves it), and stores it in its own append-only
+  `generic_application_package` (the deterministic readers never see it). No caller yet.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.

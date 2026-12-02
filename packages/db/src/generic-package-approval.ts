@@ -1,0 +1,227 @@
+import {
+  adapterKindOf,
+  type CandidateId,
+  type GenericApplicationPackage,
+  genericPackageSha256,
+  type PackageFacts,
+  parseGenericPackage,
+  type ValueKey,
+} from "@northstar/domain";
+import {
+  type RequestError,
+  type RequestResult,
+  requestApprovalWithFacts,
+} from "./approval-write.js";
+import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
+import { readApplicationTag } from "./mail-link-write.js";
+import { fill, sameContact } from "./package-approval.js";
+import { type PackageInputs, readPackageInputs } from "./package-read.js";
+import { isQualifiedField } from "./settings-write.js";
+
+// The Gate's entry point for a general form filler package (NS-316 slice 5, ADR-0034 items 5 and
+// 9). As for the deterministic package (requestPackageApproval), nothing its producer says is
+// trusted: every value is resolved again from Paul's stored records and must be exactly what the
+// package says, the map is checked against the page again (by parsing), and the policy facts are
+// derived here. A generic package never auto-approves: its adapter is `generic`, which fails every
+// policy (evaluatePolicies), and its form is never "seen before".
+
+// Kinds whose value is one of the field's own options: no free text to count.
+const CHOICE_KINDS: ReadonlySet<string> = new Set([
+  "select",
+  "radio_group",
+  "checkbox_group",
+  "combobox",
+]);
+const words = (text: string) => text.split(/\s+/).filter((w) => w.length > 0).length;
+// A setting's stored value against a value on the form, case and spacing aside: "yes" is the
+// option "Yes". Nothing looser (assemblePackage's pickChoice rule), so "onsite" never fits "On-site".
+const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+export async function requestGenericPackageApproval(
+  db: Db,
+  input: {
+    candidateId: CandidateId;
+    package: unknown;
+    actor: string;
+    idempotencyKey: string;
+  },
+): Promise<{ ok: true; value: RequestResult } | { ok: false; error: RequestError }> {
+  const derived = await deriveGenericPackage(db, input.candidateId, input.package);
+  if (!derived.ok) return derived;
+  const { pkg, sha, facts } = derived.value;
+  // One transaction: the request and the package behind it commit together (as NS-192's).
+  return db.transaction(async (tx) => {
+    const scoped = tx as unknown as Db;
+    const filed = await requestApprovalWithFacts(
+      scoped,
+      {
+        candidateId: input.candidateId,
+        kind: "application_package",
+        // The deterministic package's subject shape: one live request per package id.
+        subject: `application_package:${pkg.packageId}`,
+        contentSha256: sha,
+        facts,
+        actor: input.actor,
+        idempotencyKey: input.idempotencyKey,
+      },
+      pkg.applicationId,
+    );
+    if (!filed.ok) return filed;
+    await storeGenericPackage(scoped, input.candidateId, filed.value.requestId, pkg);
+    return filed;
+  });
+}
+
+type Derived = { pkg: GenericApplicationPackage; sha: string; facts: PackageFacts };
+
+// Checks a generic package against the candidate's stored records and derives its facts. Errors
+// name the package's parts by position, never a locator, label or value (employer text and Paul's
+// answers stay out of errors).
+export async function deriveGenericPackage(
+  db: Db,
+  candidateId: CandidateId,
+  input: unknown,
+): Promise<{ ok: true; value: Derived } | { ok: false; error: RequestError }> {
+  // Parsing runs mapProblems on the first page, so a map that doesn't fit its page never files.
+  const parsed = parseGenericPackage(input);
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      error: { kind: "InvalidRequest", fields: parsed.error.fields.map((f) => `package.${f}`) },
+    };
+  }
+  const pkg = parsed.value;
+  const inputs = await readPackageInputs(db, candidateId, pkg.applicationId);
+  if (!inputs) {
+    return { ok: false, error: { kind: "InvalidRequest", fields: ["package.applicationId"] } };
+  }
+  const tag = await readApplicationTag(db, candidateId, pkg.applicationId);
+  const mismatched = [
+    // The apply URL is on a host one of the job's own stored sources is on: a package can't send
+    // Paul's details to a site the job never named.
+    sameHostAsSource(pkg.applyUrl, inputs.sources) ? null : "package.applyUrl",
+    sameContact(inputs.contact, pkg.contact, tag) ? null : "package.contact",
+    inputs.resume?.pdfSha256 === pkg.resume.sha256 ? null : "package.resume",
+  ].filter((f): f is string => f !== null);
+  if (mismatched.length > 0) {
+    return { ok: false, error: { kind: "InvalidRequest", fields: mismatched } };
+  }
+
+  const kinds = new Map(pkg.firstPage.page.fields.map((f) => [f.locator, f.kind]));
+  const wrong: string[] = [];
+  pkg.firstPage.fields.forEach((mapped, i) => {
+    if (!resolves(mapped.key, mapped.value, pkg, inputs))
+      wrong.push(`package.firstPage.fields.${i}`);
+  });
+  pkg.laterPageValues.forEach((later, i) => {
+    if (!resolves(later.key, later.value, pkg, inputs)) wrong.push(`package.laterPageValues.${i}`);
+  });
+  if (wrong.length > 0) return { ok: false, error: { kind: "InvalidRequest", fields: wrong } };
+
+  // Every value counts as new text for Paul: generic fails every policy anyway (item 9), and the
+  // counts keep the facts honest for anyone reading them.
+  const answers: PackageFacts["answers"] = [
+    ...pkg.firstPage.fields.map((mapped) => {
+      const kind = kinds.get(mapped.locator) ?? "";
+      return {
+        source: "new" as const,
+        freeTextWords: CHOICE_KINDS.has(kind) || kind === "file" ? 0 : words(mapped.value),
+      };
+    }),
+    ...pkg.laterPageValues.map((later) => ({
+      source: "new" as const,
+      freeTextWords: later.key.source === "file" ? 0 : words(later.value),
+    })),
+  ];
+  const facts: PackageFacts = {
+    fit: inputs.fit,
+    // Through the fixed list (ADR-0034 item 9): "generic" is no deterministic adapter.
+    adapter: adapterKindOf(pkg.ats),
+    // No generic page shape counts as seen: the ledger only knows adapter forms (item 9).
+    formSeenBefore: false,
+    answers,
+  };
+  return { ok: true, value: { pkg, sha: genericPackageSha256(pkg), facts } };
+}
+
+// Whether a key, read from storage now, gives exactly this value. The package's contact was
+// already checked against Paul's stored details (and the application's own tag).
+function resolves(
+  key: ValueKey,
+  value: string,
+  pkg: GenericApplicationPackage,
+  inputs: PackageInputs,
+): boolean {
+  switch (key.source) {
+    case "contact": {
+      const stored = pkg.contact[key.field];
+      return stored !== null && stored === value;
+    }
+    case "setting": {
+      // A keyed field (a country, a skill, a company) needs its qualifier, and only a keyed one
+      // takes one: a mismatch names no stored setting.
+      if (isQualifiedField(key.field) !== (key.qualifier !== null)) return false;
+      const qualifier = (key.qualifier ?? "").toLowerCase();
+      const setting = inputs.settings.find(
+        (s) => s.field === key.field && s.qualifier.toLowerCase() === qualifier,
+      );
+      return setting !== undefined && norm(setting.value) === norm(value);
+    }
+    case "answer": {
+      // The newest approved version only (inputs.bank), long or short, with only {company} filled
+      // by a plain short name: Paul's approved words, nothing else.
+      const row = inputs.bank.find((b) => b.canonicalId === key.code);
+      if (row === undefined) return false;
+      const company = inputs.companyName?.trim() ?? "";
+      return [row.longText, row.shortText].some(
+        (template) => typeof template === "string" && fill(template, company) === value,
+      );
+    }
+    case "file":
+      // The resume's own name: the file uploaded is the stored PDF its SHA-256 names, never a value.
+      return value === pkg.resume.fileName;
+  }
+}
+
+function sameHostAsSource(applyUrl: string, sources: PackageInputs["sources"]): boolean {
+  const host = hostOf(applyUrl);
+  return host !== null && sources.some((s) => hostOf(s.url) === host);
+}
+
+function hostOf(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" ? parsed.hostname.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+// Stores the package behind its Gate request, inside the caller's transaction. It hashes the
+// package itself, so the stored hash is always the package's own (the foreign key then ties it to
+// the request's pinned hash).
+async function storeGenericPackage(
+  scoped: Db,
+  candidateId: CandidateId,
+  requestId: string,
+  pkg: GenericApplicationPackage,
+): Promise<void> {
+  try {
+    await scoped
+      .insert(genericApplicationPackage)
+      .values({
+        candidateId,
+        requestId,
+        applicationId: pkg.applicationId,
+        contentSha256: genericPackageSha256(pkg),
+        package: pkg,
+      })
+      // A replay of the same filing returns the same request: it stores nothing new.
+      .onConflictDoNothing({ target: genericApplicationPackage.requestId });
+  } catch {
+    // A fresh error with no cause: the driver's message lists the insert's parameters, which hold
+    // Paul's contact details and answers.
+    throw new Error("generic_application_package insert failed");
+  }
+}

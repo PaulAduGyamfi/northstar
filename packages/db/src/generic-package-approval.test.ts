@@ -1,0 +1,501 @@
+import { randomUUID } from "node:crypto";
+import {
+  CandidateId,
+  type GenericApplicationPackage,
+  type GenericFormPage,
+  genericPackageSha256,
+  type MappedField,
+  type PackageFacts,
+  UNDO_WINDOW_MS,
+} from "@northstar/domain";
+import { eq, sql } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
+import { readDecisionPackage } from "./application-package-read.js";
+import { approvalRequest } from "./approval-schema.js";
+import { decideApprovals, requestApproval, setApprovalPolicies } from "./approval-write.js";
+import { setContact } from "./contact-write.js";
+import type { Db } from "./db.js";
+import { searchPreference } from "./fit-schema.js";
+import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
+import { requestGenericPackageApproval } from "./generic-package-approval.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
+import { assignTag } from "./mail-link-write.js";
+import { readPackageInputs } from "./package-read.js";
+import { profileSource } from "./profile-schema.js";
+import { writeProfileImport } from "./profile-write.js";
+import { jobSource } from "./schema.js";
+import { setProfileSetting } from "./settings-write.js";
+import { saveTailoredResume } from "./tailor-write.js";
+import { createTestDb, seedApplication } from "./test/pglite.js";
+
+// The Gate files a general form filler package (NS-316 slice 5, ADR-0034): every value resolved
+// again from storage, the facts derived here, and never an automatic approval. Synthetic data only;
+// the seeded company is "Example Corp".
+
+const NOW = new Date("2026-12-02T12:00:00Z");
+
+let db: Db;
+let close: () => Promise<void>;
+let candidateId: CandidateId;
+let applicationId: string;
+let jobId: string;
+let sourceId = "";
+let resumeSha = "";
+
+const CONTACT = { firstName: "Test", lastName: "Person", email: "test@example.com", phone: null };
+
+beforeEach(async () => {
+  ({ db, close } = await createTestDb());
+  const seeded = await seedApplication(db, "queued");
+  candidateId = CandidateId.parse(seeded.candidateId);
+  applicationId = seeded.applicationId;
+  jobId = seeded.jobId;
+  await setClock(NOW);
+  await storeJobInputs();
+});
+afterEach(() => close());
+
+let clock = NOW;
+async function setClock(at: Date): Promise<void> {
+  clock = at;
+  await db.execute(sql`select set_config('northstar.gate_test_now', ${at.toISOString()}, false)`);
+}
+
+// The job's own career site, Paul's contact, a tailored PDF and one setting.
+async function storeJobInputs(): Promise<void> {
+  await db.insert(jobSource).values({
+    candidateId,
+    jobId,
+    url: "https://careers.example.com/jobs/42",
+    method: "jsonld",
+    ats: null,
+    atsPostingId: null,
+  });
+  await setContact(db, { candidateId, contact: CONTACT });
+  await setProfileSetting(db, {
+    candidateId,
+    field: "work_authorization",
+    qualifier: "United States",
+    value: "yes",
+  });
+  await writeProfileImport(db, {
+    candidateId,
+    fileName: "resume.txt",
+    textSha256: "e".repeat(64),
+    promptVersion: 1,
+    model: "claude-opus-5-5",
+    traceId: null,
+    call: {},
+    extract: { roles: [], education: [], atoms: [], skills: [], certifications: [], links: [] },
+  });
+  const [source] = await db.select({ id: profileSource.id }).from(profileSource);
+  sourceId = source?.id ?? "";
+  await saveTailoredResume(db, {
+    candidateId,
+    jobId,
+    profileSourceId: sourceId,
+    resume: {},
+    validation: {},
+    score: {},
+    droppedSkills: [],
+    summary: {
+      lines: 0,
+      atoms: 0,
+      addedSkills: 0,
+      droppedSkills: 0,
+      notClaimed: 0,
+      keywordsCovered: 0,
+      keywordsTotal: 0,
+      titleMatch: "none",
+      atsPass: true,
+      valid: true,
+      failures: 0,
+    },
+    pdf: new TextEncoder().encode("%PDF-1.7 synthetic"),
+  });
+  resumeSha = (await readPackageInputs(db, candidateId, applicationId))?.resume?.pdfSha256 ?? "";
+}
+
+const PAGE: GenericFormPage = {
+  actionHost: "careers.example.com",
+  method: "post",
+  fields: [
+    {
+      locator: "first_name",
+      kind: "text",
+      required: true,
+      label: "First name",
+      options: [],
+      maxLength: 100,
+    },
+    {
+      locator: "authorized",
+      kind: "select",
+      required: true,
+      label: "Are you authorized to work in the United States?",
+      options: ["Yes", "No"],
+      maxLength: null,
+    },
+    {
+      locator: "why",
+      kind: "textarea",
+      required: false,
+      label: "Why this company?",
+      options: [],
+      maxLength: 500,
+    },
+    { locator: "cv", kind: "file", required: true, label: "Resume", options: [], maxLength: null },
+  ],
+};
+
+const NAME: MappedField = {
+  locator: "first_name",
+  key: { source: "contact", field: "firstName" },
+  optionIndex: null,
+  value: "Test",
+};
+const AUTHORIZED: MappedField = {
+  locator: "authorized",
+  key: { source: "setting", field: "work_authorization", qualifier: "United States" },
+  optionIndex: 0,
+  value: "Yes",
+};
+const CV: MappedField = {
+  locator: "cv",
+  key: { source: "file", file: "resume" },
+  optionIndex: null,
+  value: "Test-Person-resume.pdf",
+};
+
+const genericPkg = (
+  fields: MappedField[] = [NAME, AUTHORIZED, CV],
+  over: Partial<GenericApplicationPackage> = {},
+): GenericApplicationPackage => ({
+  packageId: randomUUID(),
+  applicationId,
+  ats: "generic",
+  applyUrl: "https://careers.example.com/jobs/42/apply",
+  contact: CONTACT,
+  resume: { fileName: "Test-Person-resume.pdf", sha256: resumeSha },
+  firstPage: { page: PAGE, fields },
+  laterPageValues: [
+    { key: { source: "contact", field: "email" }, value: CONTACT.email, maxUses: 1 },
+  ],
+  ...over,
+});
+
+const request = (p: unknown, idempotencyKey: string = randomUUID()) =>
+  requestGenericPackageApproval(db, { candidateId, package: p, actor: "system", idempotencyKey });
+
+const refusal = async (p: unknown) => {
+  const result = await request(p);
+  return result.ok ? "filed" : result.error;
+};
+
+async function storedFacts(p: unknown): Promise<PackageFacts | null> {
+  const filed = await request(p);
+  if (!filed.ok) throw new Error(filed.error.kind);
+  const [row] = await db
+    .select({ facts: approvalRequest.facts })
+    .from(approvalRequest)
+    .where(eq(approvalRequest.id, filed.value.requestId));
+  return row?.facts ?? null;
+}
+
+// One banked answer to "why this company" (version 1), approved through the Gate as the bank does.
+async function bankAnswer(shortText: string, longText: string | null = null): Promise<void> {
+  const answerId = randomUUID();
+  const content = { canonicalId: "why-this-company", shortText, longText };
+  const requested = await requestApproval(db, {
+    candidateId,
+    kind: "answer",
+    subject: `answer:${answerId}`,
+    contentSha256: answerContentSha256({ ...content, kind: "company_specific", applicationId }),
+    facts: null,
+    actor: "agent:answers",
+    idempotencyKey: randomUUID(),
+  });
+  if (!requested.ok) throw new Error(requested.error.kind);
+  const decided = await decideApprovals(db, {
+    candidateId,
+    requestIds: [requested.value.requestId],
+    decision: "approve",
+  });
+  const result = decided.ok ? decided.value[0]?.result : undefined;
+  if (!result?.ok) throw new Error("not approved");
+  await setClock(new Date(clock.getTime() + UNDO_WINDOW_MS + 60_000));
+  const saved = await saveApprovedAnswer(db, {
+    candidateId,
+    answerId,
+    decisionId: result.value.decisionId,
+    applicationId,
+    kind: "company_specific",
+    edited: false,
+    confidence: 0.9,
+    storyIds: [],
+    atomIds: [],
+    traceId: null,
+    ...content,
+  });
+  if (!saved.ok) throw new Error(saved.error.kind);
+}
+
+async function scoreJob(score: number): Promise<void> {
+  await savePreferences(db, { candidateId, values: PREFERENCE_DEFAULTS, now: NOW });
+  const [pref] = await db.select({ id: searchPreference.id }).from(searchPreference);
+  await saveFitScore(db, {
+    candidateId,
+    now: NOW,
+    jobId,
+    preferenceId: pref?.id ?? "",
+    preferenceVersion: 1,
+    profileSourceId: sourceId,
+    jobFingerprint: "f".repeat(64),
+    score,
+    band: "queue",
+    reason: "ok",
+    stretch: false,
+    components: {},
+    evidence: {},
+  });
+}
+
+describe("requestGenericPackageApproval", () => {
+  it("files a package whose every value is Paul's stored one, with generic facts and no form seen before", async () => {
+    await scoreJob(91);
+    const why: MappedField = {
+      locator: "why",
+      key: { source: "answer", code: "why-this-company" },
+      optionIndex: null,
+      value: "I want to build at Example Corp.",
+    };
+    await bankAnswer("I want to build at {company}.");
+    expect(await storedFacts(genericPkg([NAME, AUTHORIZED, why, CV]))).toEqual({
+      fit: 91,
+      adapter: "generic",
+      formSeenBefore: false,
+      answers: [
+        { source: "new", freeTextWords: 1 },
+        { source: "new", freeTextWords: 0 },
+        { source: "new", freeTextWords: 7 },
+        { source: "new", freeTextWords: 0 },
+        { source: "new", freeTextWords: 1 },
+      ],
+    });
+  });
+
+  it("waits for Paul under a policy that would approve a known package (ADR-0034 item 9)", async () => {
+    await scoreJob(95);
+    const set = await setApprovalPolicies(db, {
+      candidateId,
+      rules: [
+        {
+          name: "anything",
+          kind: "application_package",
+          minFit: 0,
+          allowHighConfidenceAnswers: true,
+          maxFreeTextWords: 1000,
+        },
+      ],
+    });
+    expect(set.ok).toBe(true);
+    // The rule's own conditions pass (fit, text length); what holds it are the facts the Gate
+    // derived for a generic package: no known adapter, no form seen before, no reuse.
+    const filed = await request(genericPkg());
+    expect(filed.ok ? filed.value.outcome : filed.error).toEqual({
+      auto: false,
+      why: [{ rule: "anything", failed: ["adapter", "form_seen_before", "answers_reused"] }],
+    });
+  });
+
+  it("stores the package behind its request, hashed as the request pins it", async () => {
+    const p = genericPkg();
+    const filed = await request(p);
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const rows = await db
+      .select({
+        requestId: genericApplicationPackage.requestId,
+        sha: genericApplicationPackage.contentSha256,
+        pkg: genericApplicationPackage.package,
+      })
+      .from(genericApplicationPackage);
+    expect(rows).toEqual([
+      { requestId: filed.value.requestId, sha: genericPackageSha256(p), pkg: p },
+    ]);
+  });
+
+  it("stores one package when the same filing is replayed", async () => {
+    const p = genericPkg();
+    const key = randomUUID();
+    const first = await request(p, key);
+    const second = await request(p, key);
+    const rows = await db.select().from(genericApplicationPackage);
+    expect([first.ok && first.value.requestId, rows.length]).toEqual([
+      second.ok && second.value.requestId,
+      1,
+    ]);
+  });
+
+  it("leaves the deterministic readers out of it: the submission reader finds no package", async () => {
+    const p = genericPkg();
+    const filed = await request(p);
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    const decision = decided.ok ? decided.value[0]?.result : undefined;
+    if (!decision?.ok) throw new Error("not approved");
+    expect(
+      await readDecisionPackage(db, candidateId, {
+        decisionId: decision.value.decisionId,
+        applicationId,
+        contentSha256: genericPackageSha256(p),
+      }),
+    ).toEqual({ ok: false, error: { kind: "NoPackage" } });
+  });
+
+  it("refuses an apply URL on a host none of the job's sources is on", async () => {
+    expect(
+      await refusal(genericPkg(undefined, { applyUrl: "https://elsewhere.example.net/apply" })),
+    ).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.applyUrl"],
+    });
+  });
+
+  it("refuses other contact details and another resume file", async () => {
+    const results = [
+      await refusal(genericPkg(undefined, { contact: { ...CONTACT, email: "other@example.com" } })),
+      await refusal(
+        genericPkg(undefined, { resume: { fileName: "r.pdf", sha256: "b".repeat(64) } }),
+      ),
+    ];
+    expect(results).toEqual([
+      { kind: "InvalidRequest", fields: ["package.contact"] },
+      { kind: "InvalidRequest", fields: ["package.resume"] },
+    ]);
+  });
+
+  it("accepts the stored address tagged with the application's own tag, as a value too", async () => {
+    await assignTag(db, { candidateId, target: { applicationId }, newTag: () => "k3q2m7" });
+    const email = "test+ns-k3q2m7@example.com";
+    const filed = await request(
+      genericPkg(undefined, {
+        contact: { ...CONTACT, email },
+        laterPageValues: [{ key: { source: "contact", field: "email" }, value: email, maxUses: 1 }],
+      }),
+    );
+    expect(filed.ok).toBe(true);
+  });
+
+  it("refuses a contact value that isn't the package's checked contact, by its position only", async () => {
+    expect(await refusal(genericPkg([{ ...NAME, value: "Someone" }, AUTHORIZED, CV]))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.firstPage.fields.0"],
+    });
+  });
+
+  it("refuses a phone key when Paul stored no phone", async () => {
+    const phone = {
+      key: { source: "contact" as const, field: "phone" as const },
+      value: "",
+      maxUses: 1,
+    };
+    expect(await refusal(genericPkg(undefined, { laterPageValues: [phone] }))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.laterPageValues.0"],
+    });
+  });
+
+  it("refuses a setting value Paul didn't store, one with no setting and one keyed wrongly", async () => {
+    const no: MappedField = { ...AUTHORIZED, optionIndex: 1, value: "No" };
+    const otherCountry: MappedField = {
+      ...AUTHORIZED,
+      key: { source: "setting", field: "work_authorization", qualifier: "Canada" },
+    };
+    const unkeyed: MappedField = {
+      ...AUTHORIZED,
+      key: { source: "setting", field: "work_authorization", qualifier: null },
+    };
+    const results = [
+      await refusal(genericPkg([NAME, no, CV])),
+      await refusal(genericPkg([NAME, otherCountry, CV])),
+      await refusal(genericPkg([NAME, unkeyed, CV])),
+    ];
+    expect(results).toEqual(
+      Array(3).fill({ kind: "InvalidRequest", fields: ["package.firstPage.fields.1"] }),
+    );
+  });
+
+  it("matches a setting's qualifier whatever its case", async () => {
+    const lower: MappedField = {
+      ...AUTHORIZED,
+      key: { source: "setting", field: "work_authorization", qualifier: "united states" },
+    };
+    expect(await refusal(genericPkg([NAME, lower, CV]))).toBe("filed");
+  });
+
+  it("refuses an answer that isn't the newest banked text with the company filled in", async () => {
+    await bankAnswer("I want to build at {company}.", "I want to build at {company}, for years.");
+    const why = (value: string): MappedField => ({
+      locator: "why",
+      key: { source: "answer", code: "why-this-company" },
+      optionIndex: null,
+      value,
+    });
+    const results = [
+      await refusal(genericPkg([why("I want to build at Example Corp, for years.")])),
+      await refusal(genericPkg([why("I want to build at Example Corp, for ever.")])),
+      await refusal(genericPkg([why("I want to build at {company}.")])),
+    ];
+    expect(results).toEqual([
+      "filed",
+      { kind: "InvalidRequest", fields: ["package.firstPage.fields.0"] },
+      { kind: "InvalidRequest", fields: ["package.firstPage.fields.0"] },
+    ]);
+  });
+
+  it("refuses an answer key with no banked answer", async () => {
+    const why: MappedField = {
+      locator: "why",
+      key: { source: "answer", code: "why-this-company" },
+      optionIndex: null,
+      value: "Anything.",
+    };
+    expect(await refusal(genericPkg([why]))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.firstPage.fields.0"],
+    });
+  });
+
+  it("refuses a file value that isn't the resume's own name", async () => {
+    expect(await refusal(genericPkg([NAME, AUTHORIZED, { ...CV, value: "other.pdf" }]))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.firstPage.fields.2"],
+    });
+  });
+
+  it("refuses a map that doesn't fit its page, before reading anything", async () => {
+    expect(await refusal(genericPkg([{ ...AUTHORIZED, optionIndex: 1 }]))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.firstPage.fields"],
+    });
+  });
+
+  it("refuses another candidate's application", async () => {
+    expect(await refusal(genericPkg(undefined, { applicationId: randomUUID() }))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.applicationId"],
+    });
+  });
+
+  it("refuses a deterministic adapter's package shape", async () => {
+    expect(await refusal({ ...genericPkg(), ats: "greenhouse" })).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.ats"],
+    });
+  });
+});
