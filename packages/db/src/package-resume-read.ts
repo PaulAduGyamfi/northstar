@@ -10,7 +10,8 @@ import { tailoredResume } from "./tailor-schema.js";
 // The tailored resume an application request will send (NS-318 slice 1, APR-002, TLR-003), so
 // Paul sees it in the Queue before he approves. Read-only. Everything is scoped by the server's
 // candidate: the package behind the request, its application's job, the tailored version whose
-// stored PDF is the package's own resume file, and that PDF's bytes. The resume and its bytes go
+// stored PDF is the package's own resume file, and that PDF's bytes. Any stored package reads,
+// waiting or decided: it is read-only and the candidate's own. The resume and its bytes go
 // back to the caller only, never into a span, an event or an error.
 
 export type PackageResume = {

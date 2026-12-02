@@ -19,7 +19,7 @@ const R2 = "5b2e9c40-1a3d-4f6e-8b72-9c0d1e2f3a42";
 const STORED: PackageResume = {
   pdf: new TextEncoder().encode("%PDF-1.7 synthetic"),
   resume: {
-    summary: [{ text: "Builds search tools.", atomIds: ["atom-secret-1"] }],
+    summary: [{ text: "Builds search tools.", atomIds: ["atom-secret-3"] }],
     sections: [
       {
         roleId: "role-1",

@@ -15,9 +15,6 @@ export type PackageResumePorts = {
   read: (requestId: string) => Promise<PackageResume | null>;
 };
 
-// Lists are short on the card; a stored version never holds more than this.
-const MAX_ITEMS = 30;
-
 const ResumeView = z.object({
   // The PDF's bytes, base64, or null when the file isn't stored.
   pdfBase64: z.string().nullable(),
@@ -36,7 +33,6 @@ const ResumeView = z.object({
 // The parts of a stored TailoredResume (packages/profile) this view reads; anything else in it is
 // ignored, and a version that doesn't have this shape shows no changes rather than wrong ones.
 const Stored = z.object({
-  summary: z.array(z.object({ atomIds: z.array(z.string()) })),
   sections: z.array(z.object({ lines: z.array(z.object({ atomIds: z.array(z.string()) })) })),
   skills: z.array(z.object({ name: z.string(), added: z.boolean() })),
   notClaimed: z.array(z.string()),
@@ -56,25 +52,24 @@ export function changesOf(found: PackageResume): Pick<View, "changes" | "notClai
   const parsed = Stored.safeParse(found.resume);
   if (!parsed.success) return { changes: null, notClaimed: [] };
   const r = parsed.data;
-  // Distinct resume lines (atoms) the tailored version cites, summary included.
-  const used = new Set(
-    [...r.summary, ...r.sections.flatMap((s) => s.lines)].flatMap((l) => l.atomIds),
-  );
+  // Distinct resume lines (atoms) the version's body cites. The summary isn't counted, as in
+  // diffResume: a line cited only there was left out of the body.
+  const used = new Set(r.sections.flatMap((s) => s.lines).flatMap((l) => l.atomIds));
   return {
     changes: {
       linesUsed: used.size,
-      linesInResume: found.importLines ?? used.size,
+      // importLines is null only when no version is found, which the parse above already refused.
+      linesInResume: found.importLines ?? 0,
       addedSkills: r.skills
         .filter((s) => s.added)
         .map((s) => postingText(s.name))
-        .filter((s) => s.length > 0)
-        .slice(0, MAX_ITEMS),
+        .filter((s) => s.length > 0),
       projects: (r.independentWork?.entries.length ?? 0) > 0,
     },
     notClaimed: r.notClaimed
       .map(requirementOf)
-      .filter((s) => s.length > 0)
-      .slice(0, MAX_ITEMS),
+      // Every one: these are what Paul should see before he approves (APR-002), never cut short.
+      .filter((s) => s.length > 0),
   };
 }
 
