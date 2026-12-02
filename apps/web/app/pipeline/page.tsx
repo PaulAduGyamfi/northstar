@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { QueueBody } from "../../src/approvals";
-import { CANT_REACH } from "../../src/cant-reach";
+import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
   ApplicationsBody,
@@ -66,11 +66,7 @@ export default async function PipelinePage({
       <div className="card">
         <h1>My applications</h1>
         {apps.kind !== "ok" ? (
-          <p className="muted">
-            {apps.kind === "unreachable"
-              ? CANT_REACH
-              : "Your applications can't be read right now."}
-          </p>
+          <Unreadable what="Your applications" unreachable={apps.kind === "unreachable"} />
         ) : shown === "empty" ? (
           // A first visit (NS-301): what will appear here, and the one way to start. No filters
           // or views yet: there is nothing to filter.

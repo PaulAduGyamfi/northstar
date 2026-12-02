@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
-import { CantReach } from "../../../src/cant-reach";
+import { CantReach, Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { AlertSettingsBody, alertRows } from "../../../src/search-settings";
 import { SESSION_COOKIE } from "../../../src/session";
@@ -31,7 +31,7 @@ export default async function SearchSettingsPage() {
           // The API is down: say so and show nothing else (web.md).
           <CantReach />
         ) : alerts.kind !== "ok" ? (
-          <p className="muted">Your alert settings can't be read right now.</p>
+          <Unreadable what="Your alert settings" />
         ) : (
           <>
             <p className="muted">

@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { focusLine, focusRequestId, QUEUE_EMPTY, QueueBody } from "../../src/approvals";
-import { CANT_REACH } from "../../src/cant-reach";
+import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
@@ -34,11 +34,11 @@ export default async function ApprovalsPage({
       <div className="card">
         <h1>Waiting for your OK</h1>
         {queue.kind !== "ok" ? (
-          <p className="muted">
-            {queue.kind === "unreachable"
-              ? CANT_REACH
-              : "This list can't be read right now. Nothing has been decided."}
-          </p>
+          <Unreadable
+            what="This list"
+            unreachable={queue.kind === "unreachable"}
+            note="Nothing has been decided."
+          />
         ) : (
           <>
             {queue.body.items.length === 0 ? null : (

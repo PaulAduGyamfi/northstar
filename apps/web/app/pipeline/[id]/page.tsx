@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
-import { CANT_REACH } from "../../../src/cant-reach";
+import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { feedDays, whenWords } from "../../../src/feed-cards";
 import {
@@ -111,14 +111,10 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               ))
             )}
           </>
+        ) : found.kind === "error" && found.status === 404 ? (
+          <p className="muted">That application doesn't exist.</p>
         ) : (
-          <p className="muted">
-            {found.kind === "unreachable"
-              ? CANT_REACH
-              : found.kind === "error" && found.status === 404
-                ? "That application doesn't exist."
-                : "This application can't be read right now."}
-          </p>
+          <Unreadable what="This application" unreachable={found.kind === "unreachable"} />
         )}
       </div>
     </AppShell>

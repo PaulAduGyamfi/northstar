@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
-import { CANT_REACH } from "../../src/cant-reach";
+import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { DeadLettersBody } from "../../src/dead-letters";
 import { shortTime, statusView } from "../../src/health";
@@ -32,11 +32,11 @@ export default async function HealthPage() {
       <AppShell current="/health" health="down">
         <div className="card">
           <h1>Status: can't be read</h1>
-          <p className="muted">
-            {result.kind === "unreachable"
-              ? CANT_REACH
-              : "Northstar can't read its saved information right now. Restarting Northstar usually fixes this."}
-          </p>
+          <Unreadable
+            what="Your status"
+            unreachable={result.kind === "unreachable"}
+            note="Northstar can't read its saved information. Nothing is lost, and restarting it usually fixes this."
+          />
         </div>
       </AppShell>
     );
@@ -95,7 +95,7 @@ export default async function HealthPage() {
         {letters.kind === "ok" ? (
           <StuckWork items={letters.body.items} />
         ) : (
-          <p className="muted">This list can't be read right now.</p>
+          <Unreadable what="This list" />
         )}
       </div>
       <div className="card">
@@ -110,7 +110,7 @@ export default async function HealthPage() {
         {spend.kind === "ok" ? (
           <SpendCard view={spendView(spend.body)} />
         ) : (
-          <p className="muted">Costs can't be read right now.</p>
+          <Unreadable what="Costs" />
         )}
       </div>
     </AppShell>

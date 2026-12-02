@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
-import { CANT_REACH } from "../../src/cant-reach";
+import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
   applicationTitle,
@@ -47,9 +47,7 @@ export default async function InboxPage() {
       <div className="card">
         <h1>Inbox</h1>
         {inbox.kind !== "ok" ? (
-          <p className="muted">
-            {inbox.kind === "unreachable" ? CANT_REACH : "The inbox can't be read right now."}
-          </p>
+          <Unreadable what="Your inbox" unreachable={inbox.kind === "unreachable"} />
         ) : empty ? (
           <>
             <p>{INBOX_EMPTY}</p>
