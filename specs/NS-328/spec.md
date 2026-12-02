@@ -43,5 +43,7 @@ and everyday English throughout.
 
 ## Rules
 
+- ADR-0035 (Proposed, Paul's decision of 2026-12-02): the main button is calm blue, never coral.
+
 - Never loosen a test. A sentence that fails is rewritten, not excused.
 - Each slice gives before and after screenshots at 390 and 1280, and an old-to-new wording table.

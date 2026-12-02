@@ -31,7 +31,7 @@ export const dynamic = "force-dynamic";
 // Since slice 11 each job lists why it scored as it did (UX-014), under its score.
 // Signed out redirects to sign-in. No nav link: the nav's five tabs are fixed.
 // Since NS-293 each job without an application has "Prepare an application", and one with an
-// application links to it on the Pipeline.
+// application links to it in My applications.
 export default async function JobsPage({
   searchParams,
 }: {

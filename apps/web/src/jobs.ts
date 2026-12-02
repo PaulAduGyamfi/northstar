@@ -165,7 +165,7 @@ export type JobRow = {
   // The job's id for "Prepare an application", or null where the button shouldn't show (it has
   // an application, or the API didn't say).
   queueId: string | null;
-  // A line about the job's application and a link to it on the Pipeline, when it has one.
+  // A line about the job's application and a link to it in My applications, when it has one.
   application: { words: string; link: string } | null;
 };
 
@@ -197,7 +197,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
 export const QUEUE_BUTTON = "Prepare an application";
 export const APPLYING = "You're applying to this job.";
 export const APPLIED_BEFORE = "You applied to this job before.";
-export const SEE_IN_PIPELINE = "See it in Pipeline";
+export const SEE_IN_PIPELINE = "See it in My applications";
 
 export function queueResultWords(code: unknown): string {
   switch (code) {

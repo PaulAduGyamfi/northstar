@@ -184,6 +184,19 @@ describe("the design tokens", () => {
     expect(/min-height:\s*var\(--tap\)/.test(rule)).toBe(true);
   });
 
+  // ADR-0035 (NS-328): the main button is calm blue, not the warning coral, at AAA contrast.
+  it("give the main button a calm color with at least 7:1 text in both themes, never coral", () => {
+    const ratios = [LIGHT, DARK].map(
+      (t) => Math.round(contrast(token(t, "--on-action"), token(t, "--action")) * 10) / 10,
+    );
+    const primary = CSS.match(/\.primary\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect({
+      enough: ratios.every((r) => r >= 7),
+      usesAction: /background:\s*var\(--action\)/.test(primary),
+      usesCoral: /coral/.test(primary),
+    }).toEqual({ enough: true, usesAction: true, usesCoral: false });
+  });
+
   it("keep hard-coded colors inside the token blocks", () => {
     const rules = CSS.slice(CSS.indexOf("}", darkStart) + 1);
     expect(rules.match(/#[0-9a-f]{3,8}\b/gi)).toBeNull();
