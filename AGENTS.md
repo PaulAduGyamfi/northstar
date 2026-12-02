@@ -33,6 +33,9 @@ Exists now:
   since NS-307 also "Steps you run yourself": checking the inbox and the calendar, adding growth
   skills and planning the week, and turning on notifications). A web page that points to it names
   one of its headings through `inGuide` (`apps/web/src/setup-guide.ts`), checked by a test.
+  Since NS-317 also `job-data-apis.md`: paid and free job-data APIs compared for finding jobs at
+  companies Paul hasn't named, and Jobright (no API or partner program found; never scraped).
+  Paul picks one; nothing is signed up for or wired.
 - `specs/TEMPLATE/`: spec, plan and tasks templates. `specs/<ticket>/spec.md` per ticket.
 - `.claude/`: the agent harness (settings, hooks, subagents, skills, path rules).
 - `.github/`: `workflows/checks.yml` (commit checks, hook tests, lint/typecheck/test/build and
