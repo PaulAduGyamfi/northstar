@@ -86,6 +86,45 @@ describe("the design tokens", () => {
     for (const name of scales) expect(LIGHT.has(name), name).toBe(true);
   });
 
+  // NS-328 slice 3 (issue 574): big enough for an 80-year-old to read and press.
+  it("set body text at 18px or more, nothing under 14px, and a 48px tap size", () => {
+    const px = (name: string) => Number.parseFloat(LIGHT.get(name) ?? "0");
+    expect({
+      body: px("--text-md"),
+      smallest: px("--text-xs"),
+      headingAboveBody: px("--text-lg") > px("--text-md"),
+      tap: px("--tap"),
+      bodyUsesIt: /body\s*\{[^}]*font-size:\s*var\(--text-md\)/.test(CSS),
+      noPixelFontSizes: /font-size:\s*\d/.test(CSS.slice(CSS.indexOf("}", darkStart) + 1)),
+    }).toEqual({
+      body: 18,
+      smallest: 14,
+      headingAboveBody: true,
+      tap: 48,
+      bodyUsesIt: true,
+      noPixelFontSizes: false,
+    });
+  });
+
+  it("make every button, field, menu item and folded section at least the tap size", () => {
+    const css = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = css.match(/([^{}]+)\{\s*min-height:\s*var\(--tap\);\s*\}/)?.[1] ?? "";
+    const selectors = rule.split(",").map((s) => s.trim());
+    expect(selectors).toEqual(
+      expect.arrayContaining([
+        "button",
+        "a.primary",
+        'input:not([type="checkbox"]):not([type="radio"])',
+        "select",
+        ".field",
+        ".fold > summary",
+        ".pill-nav a",
+        ".pill-nav summary",
+        ".more-menu ul a",
+      ]),
+    );
+  });
+
   it("keep hard-coded colors inside the token blocks", () => {
     const rules = CSS.slice(CSS.indexOf("}", darkStart) + 1);
     expect(rules.match(/#[0-9a-f]{3,8}\b/gi)).toBeNull();

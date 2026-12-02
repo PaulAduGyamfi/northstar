@@ -29,13 +29,14 @@ Application states use one color + icon + label everywhere (UX-020): found (ink)
 |---|---|---|
 | Display numbers, card titles, headings | Bricolage Grotesque | 800 · 28–46px, tracking −0.02em |
 | Section heads | Bricolage Grotesque | 600 · 15–18px |
-| UI / body | DM Sans | 400/500/700 · 13–16px |
+| UI / body | DM Sans | 400/500/700 · 18px body, 14–16px small text, never under 14px (NS-328) |
 | Stats, times, keys | DM Sans | 400/700. No monospace on any screen (NS-328): nothing may read as a code or a log |
 
 ## Shape, space, depth
 - Radius: cards 22px · hero card 26px · tiles 14px · chips/nav 999px.
 - Spacing scale: 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40 (`--space-1` … `--space-8`).
-- Type scale: 12 · 13 · 15 · 18 · 28 · 32 (`--text-xs` … `--text-display`).
+- Type scale: 14 · 16 · 18 · 22 · 30 · 36 (`--text-xs` … `--text-display`; NS-328 raised it so body text is 18px).
+- Tap size: 48px (`--tap`), the least height of every button, field, menu item and nav tab (NS-328).
 - Shadow: `0 1px 0 #1B153010, 0 12px 30px #1B15300D` (card); `0 20px 50px #1B153022` (hero card).
 
 ## Motion
