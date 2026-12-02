@@ -7,7 +7,7 @@ paths:
 # Web app and UI kit (ADR-0009: B · Momentum)
 
 `apps/web` exists since NS-156 (a Next.js shell; Today, `/health` since NS-153, the Queue,
-`/approvals`, since NS-139, the Pipeline, `/pipeline`, since NS-168, and Settings → Accounts,
+`/approvals`, since NS-139, My applications ("the Pipeline" before NS-328), `/pipeline`, since NS-168, and Settings → Accounts,
 `/settings/accounts`, since NS-198, Settings → Search, `/settings/search`, since NS-199, and "Your
 contact details", `/settings/contact`, "What jobs you want", `/settings/jobs`, "Companies to
 watch", `/settings/companies`, and "Answers for application forms", `/settings/answers`, since

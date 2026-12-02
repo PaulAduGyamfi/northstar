@@ -1691,7 +1691,7 @@ Exists now:
   `countQueuedToday` counts only the rule's (`actor = system`). The API's `POST /jobs/queue`
   (session only) serves it, `GET /jobs` gives each job its id and application
   (`readJobApplications`), and `/jobs` has "Prepare an application" (`app/jobs/queue-button.tsx`,
-  `queueResultWords`), or a link to the job's application on the Pipeline. Since NS-293 slice 2
+  `queueResultWords`), or a link to the job's application in My applications. Since NS-293 slice 2
   (#474 superseded: by hand only) Paul can also send an application whose package he turned down
   back to be prepared: `requeueTurnedDown` (`packages/db`, `requeue-write.ts`) moves it
   `awaiting_approval` → `queued` through `transitionApplication` by `user` with

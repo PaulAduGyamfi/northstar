@@ -411,7 +411,7 @@ td {
 }
 
 /* The narrowest phones (320px): six items still fit the bottom bar, with almost no side padding so
-   a word such as "Pipeline" stays inside its own tab. */
+   a word such as "applications" stays inside its own tab. */
 @media (max-width: 360px) {
   .pill-nav {
     padding-left: 2px;
@@ -458,7 +458,7 @@ a.primary {
   text-decoration: none;
 }
 
-/* A section folded away until asked for (NS-301), such as the Pipeline's filters. */
+/* A section folded away until asked for (NS-301), such as My applications' filters. */
 .fold {
   margin: var(--space-3) 0;
 }

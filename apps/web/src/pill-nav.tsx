@@ -24,7 +24,7 @@ export const MORE: readonly NavItem[] = [
 ];
 
 // The nav item a page lives under: Today only for "/" itself, any other section for its path and
-// the paths under it (/pipeline/metrics is Pipeline). Null when no item owns the path.
+// the paths under it (/pipeline/metrics is My applications). Null when no item owns the path.
 export function sectionOf(path: string): NavItem | null {
   for (const item of [...TABS, ...MORE]) {
     if (item.section === "/") {

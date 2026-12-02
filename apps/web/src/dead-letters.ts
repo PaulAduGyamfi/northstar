@@ -194,7 +194,8 @@ const KINDS: Record<string, KindWords> = {
   "pipeline.answer_draft": {
     what: "Drafting an answer to an application question",
     next: {
-      retry: "The application's next pipeline run, the next day, drafts this answer again.",
+      retry:
+        "The next time Northstar prepares this application, the next day, it drafts this answer again.",
       skip: "Later runs leave this question for you to answer.",
       hand_off:
         "Later runs leave this question for you. The application waits in My applications; apply on the job's own page yourself, answering it there.",
