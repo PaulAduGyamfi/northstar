@@ -1,4 +1,5 @@
 import type { Extraction } from "../extraction.js";
+import { FetchRefused } from "../fetch.js";
 
 // What every board reader shares (NS-282: split out of list.ts so a feed reader such as hn.ts can
 // use them without importing list.ts, which imports it).
@@ -27,10 +28,18 @@ export class BoardUnavailable extends Error {
   }
 }
 
+// The breaker for boards Northstar found itself on one ATS (NS-330): their own, so nothing a found
+// board does (a gone tenant, a DNS failure, a burst) can pause Paul's own boards on that ATS. The
+// kill switch stays `source:<ats>`, so switching an ATS off stops both.
+export const foundBreaker = (ats: string): string => `source:${ats}:found`;
+
 // Did the ATS answer, so this failure is the board's and not the ATS's (NS-330)? A board that is
 // gone (404) or answers in a shape we don't know is the ATS working; no answer, 429 and 5xx are
 // not. Only those may count against the ATS's breaker for a board Northstar found itself.
+// Our own refusal (a found Workday tenant whose host no longer resolves, a body too big) is not
+// the ATS failing either.
 export function atsAnswered(error: unknown): boolean {
+  if (error instanceof FetchRefused) return true;
   return (
     error instanceof BoardUnavailable &&
     (error.status === null || (error.status !== 429 && error.status < 500))

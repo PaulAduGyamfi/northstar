@@ -1122,8 +1122,11 @@ Exists now:
   paused ATS are skipped and counted. Nothing read during a check is saved; it prints counts only.
   Since slice 3 `pollDue` reads Paul's due boards first, then at most `FOUND_POLLS_PER_PASS` (20)
   found ones (`deferred` counts the rest), and a found board saves only postings `matchesPaul`
-  keeps (nothing before Paul has preferences; the store's `preferences` port) and never opens its
-  ATS's breaker for being gone.
+  keeps (nothing before Paul has preferences; the store's `preferences` port). Found boards, and
+  seeding's checks, use their own breaker per ATS, `source:<ats>:found` (`foundBreaker`; Status
+  says "New jobs from companies Northstar found on …"), under the same `source:<ats>` switch, so
+  nothing a found board does can pause Paul's own boards; a gone board or our own refusal doesn't
+  count against it either.
   Since NS-116 also fit scoring (`fit/`): versioned search preferences (`search_preference`) and
   a Fit Score per ready job (`fit_score`, `fit-write.ts` in `packages/db`) computed by plain code
   (no model): requirements matched to experience atoms by the technologies they name, preference

@@ -89,10 +89,12 @@ public URL index lists every ATS board page it has crawled, which is enough to s
 2. A found board saves only postings that pass the same title and place checks (`matchesPaul`);
    the rest are never stored. With no preferences yet, a found board saves nothing. Paul's own
    boards save everything, as today.
-3. A found board that is gone (404) or answers in a shape we don't know backs off and is
-   quarantined like any board, but counts as the ATS answering for its `source:<ats>` breaker,
-   which Paul's own boards share. Paul's own boards count every failure, as today. Seeding's
-   checks follow the same rule (`atsAnswered`).
+3. Found boards and seeding's checks have their own breaker per ATS, `source:<ats>:found`, under
+   the same `source:<ats>` kill switch: nothing a found board does can pause Paul's own boards.
+   A found board that is gone (404), answers in a shape we don't know, or that we refuse (its host
+   no longer resolves) backs off and is quarantined like any board, but counts as answered
+   (`atsAnswered`). Paul's own boards keep their breaker and count every failure, as today. The
+   Status page names the new breaker "New jobs from companies Northstar found on <site>".
 
 ## Slice 4 behavior
 1. `GET /settings/companies` adds `foundCount` and `discoveryOn` (the `source:discovery` switch).

@@ -1,12 +1,11 @@
 import type { DiscoverOutcome, PreferenceValues } from "@northstar/db";
 import { trace } from "@opentelemetry/api";
 import type { Extraction } from "../extraction.js";
-import { FetchRefused } from "../fetch.js";
 import { placeCheck, titleFit } from "../fit/score.js";
 import { type CrawlDeps, CrawlIndexUnavailable, CrawlPaused, crawlAll } from "./common-crawl.js";
 import type { BoardTarget } from "./detect.js";
 import { listBoard } from "./list.js";
-import { atsAnswered } from "./types.js";
+import { atsAnswered, foundBreaker } from "./types.js";
 
 // Seeding boards in bulk (NS-330 slice 2): Common Crawl's index names thousands of ATS boards
 // (slice 1). Each new one is checked with one read of its own ATS's public API, and kept only
@@ -92,10 +91,12 @@ async function check(
   now: Date,
 ): Promise<Check> {
   const name = `source:${board.ats}`;
+  // Checks count against the found boards' own breaker, never the one Paul's boards use.
+  const breaker = foundBreaker(board.ats);
   let token: string | null = null;
   try {
     if (!(await deps.guard.isOn(name))) return "paused";
-    const decision = await deps.guard.acquire(name);
+    const decision = await deps.guard.acquire(breaker);
     if (!decision.allowed) return "paused";
     token = decision.probe ? decision.probeToken : null;
   } catch {
@@ -103,7 +104,7 @@ async function check(
   }
   const report = async (ok: boolean, error = "Error") => {
     try {
-      await deps.guard.report(name, ok ? { ok: true } : { ok: false, error }, token);
+      await deps.guard.report(breaker, ok ? { ok: true } : { ok: false, error }, token);
     } catch {
       // The next check reports again.
     }
@@ -114,10 +115,8 @@ async function check(
     return postings.some((p) => matchesPaul(p.extraction, prefs)) ? "match" : "no_match";
   } catch (error) {
     // Crawled names are often stale: a board that is gone (404) or answers in a shape we don't
-    // know is the ATS working, so it never opens the breaker Paul's own polling shares. Only no
-    // answer, 429 and 5xx count against it; our own refusal (too big, a private address) is
-    // neither.
-    if (error instanceof FetchRefused) return "failed";
+    // know is the ATS working, and so is our own refusal (a host that no longer resolves). Only
+    // no answer, 429 and 5xx count against the found boards' breaker.
     await report(atsAnswered(error), error instanceof Error ? error.name : "Error");
     return "failed";
   }

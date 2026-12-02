@@ -9,7 +9,7 @@ import type { CallDecision, CallOutcome } from "@northstar/domain";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { listBoard } from "./boards/list.js";
 import { matchesPaul } from "./boards/seed.js";
-import { atsAnswered } from "./boards/types.js";
+import { atsAnswered, foundBreaker } from "./boards/types.js";
 import type { Extraction } from "./extraction.js";
 import type { FetchDeps } from "./fetch.js";
 import { type DiscoverBoards, type IngestDeps, storeExtraction } from "./ingest.js";
@@ -113,13 +113,19 @@ type Admission =
 
 // May this board be read now? Its ATS's switch must be on and its breaker must allow the call.
 // A check that throws (Postgres down) holds the board back: no unguarded call goes out.
+// A board Northstar found has its own breaker (`foundBreaker`), under the same switch.
 async function admit(guard: PollGuard, watch: Watch): Promise<Admission> {
   const name = `source:${watch.ats}`;
+  const breaker = watch.origin === "northstar" ? foundBreaker(watch.ats) : name;
   try {
     if (!(await guard.isOn(name))) return { ok: false, by: "kill_switch" };
-    const decision = await guard.acquire(name);
+    const decision = await guard.acquire(breaker);
     if (!decision.allowed) return { ok: false, by: "breaker" };
-    return { ok: true, dependency: name, probeToken: decision.probe ? decision.probeToken : null };
+    return {
+      ok: true,
+      dependency: breaker,
+      probeToken: decision.probe ? decision.probeToken : null,
+    };
   } catch (error) {
     return { ok: false, by: "guard_error", error: errorName(error) };
   }
@@ -201,7 +207,7 @@ function pollBoard(
           postings = await listBoard(deps, { ats: watch.ats, board: watch.board }, now);
         } catch (error) {
           // A found board that is gone is the ATS answering: it backs off and is quarantined like
-          // any board, but never opens the breaker Paul's own boards share (NS-330).
+          // any board, but doesn't count against the found boards' own breaker either (NS-330).
           const answered = watch.origin === "northstar" && atsAnswered(error);
           await report(answered ? { ok: true } : { ok: false, error: errorName(error) });
           throw error;

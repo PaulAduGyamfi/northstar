@@ -635,6 +635,28 @@ describe("pollDue for boards Northstar found (NS-330)", () => {
     expect([summary.failed, w.g.reports.map((r) => r.outcome.ok)]).toEqual([1, [true]]);
   });
 
+  it("counts a found board's failures only against the found boards' own breaker", async () => {
+    const w = world({ [boardUrl("found1")]: { status: 503, body: "busy" } }, [found(1)]);
+    await pollDue(w.deps, T0);
+    expect(w.g.reports.map((r) => [r.dependency, r.outcome.ok])).toEqual([
+      ["source:greenhouse:found", false],
+    ]);
+  });
+
+  it("holds found boards back when their breaker is open, but still reads Paul's", async () => {
+    const w = world(
+      { [GH]: { body: { jobs: [] } }, [boardUrl("found1")]: { body: { jobs: [] } } },
+      [found(1), watch({})],
+    );
+    w.g.decisions.set("source:greenhouse:found", {
+      allowed: false,
+      retryAt: at(5),
+      lastError: "Http503",
+    });
+    const summary = await pollDue(w.deps, T0);
+    expect([summary.paused, w.recorded.map((r) => r.watchId)]).toEqual([1, ["w-globex"]]);
+  });
+
   it("still counts Paul's own board that is gone against its breaker", async () => {
     const w = world({ [GH]: { status: 404, body: "gone" } }, [watch({})]);
     await pollDue(w.deps, T0);

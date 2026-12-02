@@ -210,7 +210,7 @@ describe("seedBoards (NS-330)", () => {
     const r = await seedBoards(s.deps);
     expect([s.added, r.status === "done" && r.summary.failed]).toEqual([["lever:globex"], 1]);
     expect(
-      s.reports.filter((x) => x.dependency === "source:lever").map((x) => x.outcome.ok),
+      s.reports.filter((x) => x.dependency === "source:lever:found").map((x) => x.outcome.ok),
     ).toEqual([false, true]);
   });
 
@@ -222,7 +222,7 @@ describe("seedBoards (NS-330)", () => {
     const r = await seedBoards(s.deps);
     expect([
       r.status === "done" && r.summary.failed,
-      s.reports.filter((x) => x.dependency === "source:lever").map((x) => x.outcome.ok),
+      s.reports.filter((x) => x.dependency === "source:lever:found").map((x) => x.outcome.ok),
     ]).toEqual([6, [true, true, true, true, true, true]]);
   });
 
