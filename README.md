@@ -93,7 +93,7 @@ or started; runs already started finish (stop them in Temporal's UI if you need 
 schedule, scores them and sends fresh-job alerts, so you don't need `jobs run` open in a terminal;
 use one or the other (off, `jobs run` still works). Northstar also finds boards by itself (NS-317):
 when a saved posting links a Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday board,
-it starts checking that board hourly (at most 10 new boards a day, never one you removed); they
+it starts checking that board hourly (at most 10 new boards a day, never one it added that you removed); they
 show in Companies to watch, where you can remove them. No mail is polled
 automatically. Its browser pool
 is off unless you turn it on (`WORKER_APPLY_BROWSER=on`); while it is off, a submission waits in

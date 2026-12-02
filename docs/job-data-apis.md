@@ -30,7 +30,7 @@ RSS). The gap is **jobs at companies Paul hasn't named**. A good source for that
 |---|---|---|---|---|---|
 | Fantastic.jobs / Active Jobs DB | Employer career sites, 54 ATSs | ATSs polled hourly | ~$1 per 1,000 jobs (RapidAPI); free trial | Not read | **Best fit, check terms** (career-site product only) |
 | Adzuna | ~20 countries incl. US; aggregator | Not found | Free key (meant for evaluation) | Allows publishing with attribution | **Free second source, check terms** |
-| USAJOBS | US federal jobs only | Not found | Free | Allowed; no resale | Eligible, narrow |
+| USAJOBS | US federal jobs only | Not found | Free | Appears allowed (terms not read in full); no resale | Eligible, narrow |
 | Remotive | Remote jobs only | **24 h delay** | Free | Link back and credit required | Eligible, narrow |
 | Himalayas | Remote jobs only | Not found | Free, no key | Credit and link back (third party) | Eligible, narrow |
 | Arbeitnow | Mostly Europe | Hourly (third party) | Free, no key | Link back asked | Eligible, wrong region |
@@ -72,13 +72,13 @@ RSS). The gap is **jobs at companies Paul hasn't named**. A good source for that
   one person are "misuse". Whether a private, unpublished tool needs a paid licence: not found.
   https://developer.adzuna.com/docs/terms_of_service (2026-12-02)
 - **Fit:** title, company, location, salary, description snippet; the link goes through
-  Adzuna's redirect, not straight to the ATS (from memory of the API, not verified here).
+  Adzuna's own link; whether it leads straight to the ATS: not found.
 
 ### USAJOBS
 - **Coverage:** US federal government jobs only. https://developer.usajobs.gov/
 - **Terms:** use "only for purposes that are legal, proper and in accordance with these
   Terms"; data may not be "rented, leased, loaned, sold, traded, or redistributed to third
-  parties as a standalone product or feed". Fine for personal use.
+  parties as a standalone product or feed". Personal use appears allowed (terms not read in full).
   https://developer.usajobs.gov/guides/terms-of-use (2026-12-02)
 - **Rate limit:** a guide exists but the numbers were not found.
   https://developer.usajobs.gov/guides/rate-limiting

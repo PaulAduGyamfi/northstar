@@ -49,7 +49,7 @@ describe("watchName (NS-298)", () => {
 describe("foundLine (NS-317)", () => {
   it("says Northstar added a board it found, and that Paul can remove it", () => {
     expect(foundLine({ ...ROW, foundByNorthstar: true })).toBe(
-      "Northstar added this one. A job you saved had a link to it. Remove it if you don't want it.",
+      "Northstar added this one. A saved job had a link to it. Remove it if you don't want it.",
     );
   });
 

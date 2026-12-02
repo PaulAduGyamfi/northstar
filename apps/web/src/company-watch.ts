@@ -67,13 +67,13 @@ const jobs = (n: number) => (n === 1 ? "1 job found" : `${n} jobs found`);
 // Where a board came from, when Northstar added it by itself (NS-317); null when Paul did.
 export function foundLine(w: WatchRow): string | null {
   return w.foundByNorthstar
-    ? "Northstar added this one. A job you saved had a link to it. Remove it if you don't want it."
+    ? "Northstar added this one. A saved job had a link to it. Remove it if you don't want it."
     : null;
 }
 
 // What the page says about companies Northstar adds by itself (NS-317).
 export const DISCOVERY_NOTE =
-  "Northstar also adds companies by itself. When a job you save links to another company's job list, Northstar checks that list every hour. It adds at most 10 a day, and never one you removed.";
+  "Northstar also adds companies by itself. When a saved job links to a company's job list, Northstar checks that list every hour. It adds at most 10 a day. If you remove one it added, it won't add it again.";
 
 // One board's state in words: the status first (never color alone), then what it has done.
 export function watchLines(w: WatchRow): { status: string; detail: string } {
