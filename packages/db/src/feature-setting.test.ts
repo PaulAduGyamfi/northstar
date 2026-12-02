@@ -1,0 +1,123 @@
+import { CandidateId, FEATURE_KEYS } from "@northstar/domain";
+import { eq, sql } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Db } from "./db.js";
+import { featureSetting } from "./feature-setting-schema.js";
+import { readFeatureSettings, setFeatureSetting } from "./feature-setting-write.js";
+import { domainEvent } from "./schema.js";
+import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
+
+// Paul's feature settings (NS-319, ADR-0035). Synthetic values only.
+
+const RESTRICT_VIOLATION = "23001";
+const CHECK_VIOLATION = "23514";
+
+let db: Db;
+let close: () => Promise<void>;
+let candidateId: CandidateId;
+
+beforeEach(async () => {
+  ({ db, close } = await createTestDb());
+  candidateId = CandidateId.parse((await seedApplication(db, "discovered")).candidateId);
+});
+
+afterEach(async () => {
+  await close();
+});
+
+const events = () =>
+  db
+    .select({ payload: domainEvent.payload, reason: domainEvent.reason, actor: domainEvent.actor })
+    .from(domainEvent)
+    .where(eq(domainEvent.type, "features.setting_changed"));
+
+describe("setFeatureSetting and readFeatureSettings", () => {
+  it("reads nothing before Paul sets any feature", async () => {
+    expect(await readFeatureSettings(db, candidateId)).toEqual({});
+  });
+
+  it("stores a switch turned on with one event naming the key and value only", async () => {
+    const r = await setFeatureSetting(db, { candidateId, key: "job_pipeline", value: true });
+    expect(r).toEqual({ ok: true, value: { saved: true } });
+    expect(await readFeatureSettings(db, candidateId)).toEqual({ job_pipeline: "on" });
+    const [e] = await events();
+    expect(e?.reason).toBe("You turned on a Northstar feature");
+    expect(e?.actor).toBe("user");
+    expect(Object.keys(e?.payload as object).sort()).toEqual(["key", "settingId", "value"]);
+  });
+
+  it("reads the newest value per key", async () => {
+    await setFeatureSetting(db, { candidateId, key: "job_pipeline", value: true });
+    await setFeatureSetting(db, { candidateId, key: "queue_daily_cap", value: 9 });
+    await setFeatureSetting(db, { candidateId, key: "job_pipeline", value: false });
+    expect(await readFeatureSettings(db, candidateId)).toEqual({
+      job_pipeline: "off",
+      queue_daily_cap: "9",
+    });
+  });
+
+  it("stores nothing when the value is the same as the newest", async () => {
+    await setFeatureSetting(db, { candidateId, key: "queue_daily_cap", value: 9 });
+    const r = await setFeatureSetting(db, { candidateId, key: "queue_daily_cap", value: 9 });
+    expect(r).toEqual({ ok: true, value: { saved: false } });
+    expect((await db.select().from(featureSetting)).length).toBe(1);
+    expect((await events()).length).toBe(1);
+  });
+
+  it("puts a setting back to the starting setting with a null row", async () => {
+    await setFeatureSetting(db, { candidateId, key: "job_pipeline", value: true });
+    expect(await setFeatureSetting(db, { candidateId, key: "job_pipeline", value: null })).toEqual({
+      ok: true,
+      value: { saved: true },
+    });
+    expect(await readFeatureSettings(db, candidateId)).toEqual({ job_pipeline: null });
+  });
+
+  it("stores nothing for a reset of a setting Paul never changed", async () => {
+    const r = await setFeatureSetting(db, { candidateId, key: "job_pipeline", value: null });
+    expect(r).toEqual({ ok: true, value: { saved: false } });
+    expect((await db.select().from(featureSetting)).length).toBe(0);
+  });
+
+  it("refuses an unknown key and a value of the wrong kind or out of bounds", async () => {
+    for (const [key, value] of [
+      ["auto_apply", true],
+      ["job_pipeline", 1],
+      ["queue_daily_cap", 26],
+      ["queue_daily_cap", true],
+    ] as const) {
+      expect(await setFeatureSetting(db, { candidateId, key, value })).toEqual({
+        ok: false,
+        error: { kind: "InvalidFeatureSetting", key },
+      });
+    }
+    expect((await db.select().from(featureSetting)).length).toBe(0);
+  });
+});
+
+describe("feature_setting in the database", () => {
+  it("lists exactly the catalog's keys in its CHECK", async () => {
+    const r = (await db.execute(
+      sql`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'feature_setting_key_known'`,
+    )) as unknown as { rows: { def: string }[] };
+    const def = String(r.rows[0]?.def);
+    const keys = [...def.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort();
+    expect(keys).toEqual([...FEATURE_KEYS].sort());
+  });
+
+  it("refuses a value of another shape", async () => {
+    const insert = db
+      .insert(featureSetting)
+      .values({ candidateId, key: "job_pipeline", value: "maybe" });
+    expect(await sqlState(insert)).toBe(CHECK_VIOLATION);
+  });
+
+  it("refuses an update, a delete and a truncate", async () => {
+    await setFeatureSetting(db, { candidateId, key: "job_pipeline", value: true });
+    expect(await sqlState(db.update(featureSetting).set({ value: "off" }))).toBe(
+      RESTRICT_VIOLATION,
+    );
+    expect(await sqlState(db.delete(featureSetting))).toBe(RESTRICT_VIOLATION);
+    expect(await sqlState(db.execute(sql`truncate feature_setting`))).toBe(RESTRICT_VIOLATION);
+  });
+});

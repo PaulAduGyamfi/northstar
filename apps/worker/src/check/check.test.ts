@@ -32,6 +32,7 @@ const READY_DB: DatabaseFacts = {
   profile: { resume: true, contact: true, settings: 3, preferences: true, watches: 2 },
   switched: [],
   watchedSources: ["greenhouse"],
+  features: {},
 };
 
 function ports(over: Partial<CheckPorts> = {}): CheckPorts {
@@ -233,9 +234,21 @@ describe("the setup check's report (NS-295)", () => {
         "Checking your job boards for new jobs: on (WORKER_BOARD_POLL=on in .env.app).",
       ),
       r.text.includes(
-        "Preparing applications for your approval: off. To turn it on, set WORKER_JOB_PIPELINE=on",
+        'Preparing applications for your approval: off. To turn it on, open Settings in Northstar, then "What Northstar does for you".',
       ),
     ]).toEqual([true, true]);
+  });
+
+  it("shows the job pipeline on when Paul turned it on in the app, whatever the settings file says", async () => {
+    const r = await report(
+      ports({
+        env: { ...GOOD_ENV, WORKER_JOB_PIPELINE: "off" },
+        database: async () => ({ ...READY_DB, features: { job_pipeline: "on" } }),
+      }),
+    );
+    expect(
+      r.text.includes("Preparing applications for your approval: on (turned on in the app)."),
+    ).toBe(true);
   });
 
   it("lists every safety switch in words, sending applications first", async () => {

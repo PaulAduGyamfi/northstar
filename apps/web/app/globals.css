@@ -792,6 +792,40 @@ samp {
   font-size: var(--text-sm);
 }
 
+/* "What Northstar does for you" (NS-319): its cards' layout. Text sizes and the 48px tap height
+   come from the app-wide tokens (NS-328 slice 3). */
+.feature-list {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+}
+.feature-card {
+  border-top: 1px solid var(--line);
+  padding: var(--space-6) 0;
+}
+.feature-text {
+  margin: 0 0 var(--space-3);
+}
+.feature-state {
+  font-weight: 700;
+}
+.feature-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+.feature-actions form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+.feature-actions p[role="status"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 /* Every other "Show …" summary is a full tap tall too, with its own open or closed arrow in place
    of the browser's marker (which a flex summary doesn't draw). */
 details:not(.fold):not(.more-menu) > summary {

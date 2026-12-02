@@ -14,7 +14,9 @@ watch", `/settings/companies`, and "Answers for application forms", `/settings/a
 NS-298, all listed on `/settings` in two groups, "Your details" and "How Northstar works"
 (`SETTINGS_GROUPS`, `src/settings-index.ts`, NS-303: a test fails on a Settings page it doesn't
 list). Since NS-303 Accounts reads "Job site accounts" and Search "Fresh-job alerts", in everyday
-words). A setup page saves
+words. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
+a big switch or picker per feature the server lists, each saying what it does, what it costs and
+what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off). A setup page saves
 only through its API session endpoint, which uses the CLI's own write path and checks, and says
 what to fix for each refused field, never a code. `packages/ui` doesn't exist yet: if you are
 about to create it outside its ticket, stop and ask Paul. Until it lands, the color tokens
