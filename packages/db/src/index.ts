@@ -287,6 +287,18 @@ export {
   saveFunnelMessages,
   setManualRows,
 } from "./funnel-write.js";
+// The stored read-only Google grant (NS-320, ADR-0040).
+export * as googleGrantSchema from "./google-grant-schema.js";
+export {
+  deleteGoogleGrant,
+  GOOGLE_READ_SCOPES,
+  type GoogleGrantStatus,
+  markGoogleGrantBroken,
+  readGoogleGrantStatus,
+  readSealedGoogleGrant,
+  type SealedGoogleGrant,
+  saveGoogleGrant,
+} from "./google-grant-write.js";
 export * as growthSchema from "./growth-schema.js";
 export {
   type CheckInInput,

@@ -9,7 +9,7 @@ import type {
 } from "@northstar/db";
 import { type CandidateId, err, ok, type Result } from "@northstar/domain";
 import { keyBytes, type MasterKey } from "./key.js";
-import { associatedData } from "./seal.js";
+import { associatedData, type SealDomain } from "./seal.js";
 import { VaultSecret } from "./secret.js";
 
 // Opening a vault secret (NS-122, CRD-002/003). The only decrypt in Northstar. This module is
@@ -61,6 +61,7 @@ export function openSecret(
   masterKey: MasterKey,
   candidateId: CandidateId,
   sealed: SealedVersion,
+  domain?: SealDomain,
 ): Result<VaultSecret, VaultKeyMismatch | VaultTampered> {
   if (sealed.masterKeyId !== masterKey.id) return err({ kind: "VaultKeyMismatch" });
   const dataKey = decrypt(
@@ -68,7 +69,7 @@ export function openSecret(
     sealed.wrappedKeyIv,
     sealed.wrappedKey,
     sealed.wrappedKeyTag,
-    associatedData(candidateId, sealed.tenantKey, "key"),
+    associatedData(candidateId, sealed.tenantKey, "key", domain),
   );
   if (dataKey === null) return err({ kind: "VaultTampered" });
   try {
@@ -77,7 +78,7 @@ export function openSecret(
       sealed.iv,
       sealed.ciphertext,
       sealed.tag,
-      associatedData(candidateId, sealed.tenantKey, "secret"),
+      associatedData(candidateId, sealed.tenantKey, "secret", domain),
     );
     if (plaintext === null) return err({ kind: "VaultTampered" });
     const secret = new VaultSecret(plaintext.toString("utf8"));
