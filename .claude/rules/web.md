@@ -66,6 +66,11 @@ are CSS variables in `apps/web/app/globals.css`.
   failing sentence; never add to `EVERYDAY` to pass one unless the word is truly everyday.
   `globals.css` uses no monospace (code, kbd, pre and samp take the body's font), and no page
   writes a raw ISO date or `toISOString()` into its text.
+  Since slice 3 the type scale is 14 · 16 · 18 · 22 · 30 · 36 (`--text-md`, the body, is 18px) and
+  `--tap` (48px) is the least height of every button, field, folded section, show-more summary,
+  menu item and nav tab, held by `src/shell.test.tsx` (which also fails on a later rule that shrinks
+  one or sets it back to `block`); size text only with the tokens, never a px or em font size.
+  A link that stands alone as an action is made a full tap tall in slice 4.
 - A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
   `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
   fails on a pointer written by hand or a section the guide has no heading for.

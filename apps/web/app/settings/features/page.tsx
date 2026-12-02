@@ -24,7 +24,7 @@ export default async function FeatureSettingsPage() {
   if (features.kind === "signed_out") redirect("/sign-in");
   return (
     <AppShell current="/settings/features" health={dotStatus(health)}>
-      <div className="card feature-page">
+      <div className="card">
         <h1>What Northstar does for you</h1>
         {features.kind === "unreachable" ? (
           // The server is down: say so and show nothing else (web.md).

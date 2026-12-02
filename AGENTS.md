@@ -1599,6 +1599,20 @@ Exists now:
   `jobs score` or poll pass. Since NS-304 everything it shows is in everyday words (an "extension
   key", never a token, handoff or package; `src/plain-words.test.ts`), and `pnpm keys` calls its
   token the "Extension key" too.
+  Since NS-329 also "Save every job on this page", on Paul's click only: `readJobCards`
+  (`src/cards.ts`, injected into the tab's main frame once, no scrolling, paging, opened links or
+  timers; manifest unchanged) takes up to 50 visible job links (a job site's posting, or a path
+  with a job word and more) with the link's text and its card's text (≤ 1,000 characters), shows
+  "Save 23 jobs from this page", and a second click posts them to the API's
+  `POST /jobs/capture-list` (`auth: "extension"`, 1–50 cards, 512 KiB, `apps/api/src/capture-list.ts`;
+  one list at a time, a second gets `409 busy`). A list page on a prohibited site isn't read at
+  all (`listPageAllowed`), and the reader takes https links only and looks at no more than 2,000.
+  The server handles cards one at a time: a prohibited site (`termsFor`) or non-https link is left
+  out unread; a known ATS link goes only through `ingestUrl` (never saved from the card's text,
+  which is the list site's words); anything else through `ingestText` from the card's text only
+  (never fetched, one model call a card); a `HeldBack` stops the list, no new card starts after
+  4 minutes (the popup waits 10), and one scoring pass runs at the end. It answers counts only (saved, already saved,
+  left out, not jobs, failed, not tried, why it stopped), worded by `listMessage`.
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;
