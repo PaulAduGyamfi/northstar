@@ -98,6 +98,13 @@ describe("the app's states", () => {
     expect(own).toEqual([]);
   });
 
+  it("leaves no page telling Paul to reload it by hand instead of a Try again button", () => {
+    // A read that failed shows Unreadable, whose Try again does the reload; any other wording
+    // ("can't show", "reload this page") would slip past the line above.
+    const own = TSX.filter((f) => /reload (this|the) page/i.test(readFileSync(f, "utf8")));
+    expect(own).toEqual([]);
+  });
+
   it("retries the page on Try again, re-fetching it, never just redrawing the failure", () => {
     let retried = 0;
     const page = ErrorPage({ error: new Error("x"), retry: () => retried++ });
