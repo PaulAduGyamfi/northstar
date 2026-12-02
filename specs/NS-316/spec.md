@@ -92,7 +92,7 @@ How "submit by itself for strong matches" works with the stored approval policie
 - Multi-page forms.
 
 ## Acceptance criteria
-- [ ] ADR-0034 is written with status Proposed, and linked from here and from the PR.
+- [x] ADR-0034 is written with status Proposed, and linked from here and from the PR (#563).
 - [ ] The driver fills id-only fields of the recorded Greenhouse form by id. Tests run on the
   recorded structure (`test/recorded.ts`) through `collectPage` and the fake page.
 - [ ] A combobox is filled only with an exactly matching option and checked afterwards. Tests cover
