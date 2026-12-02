@@ -48,7 +48,7 @@ describe("spendView", () => {
       paused: [
         "Sorting job mail is paused: today's spend reached 80% of the daily limit. It starts again when the daily limit resets, or sooner if you raise it.",
         "Drafting and other AI help is paused: today's spend reached the daily limit. It starts again when the daily limit resets, or sooner if you raise it.",
-        "Reading new postings, matching jobs and verification emails is paused: this month's spend reached 125% of the monthly limit. It starts again when the monthly limit resets, or sooner if you raise it.",
+        "Reading new jobs, matching them and finding sign-in codes is paused: this month's spend reached 125% of the monthly limit. It starts again when the monthly limit resets, or sooner if you raise it.",
       ],
       summary: "Some AI help is paused because it reached your spending limit.",
     });
