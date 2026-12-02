@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardTitle, dayLabel, type FeedItem, feedDays, whenWords } from "./feed-cards";
+import { cardTitle, dayLabel, type FeedItem, feedDays, whenFull, whenWords } from "./feed-cards";
 
 // The feed and timelines as friendly cards (NS-328 slice 2). Fixed times in a fixed zone.
 
@@ -43,6 +43,21 @@ describe("whenWords", () => {
 
   it("says just now for a moment a little ahead of this clock", () => {
     expect(whenWords("2026-12-02T20:00:30Z", NOW, ZONE)).toBe("just now");
+  });
+});
+
+describe("whenFull", () => {
+  it("adds the day to a time from another day, and says so when the time can't be read", () => {
+    expect(
+      ["2026-12-02T18:00:00Z", "2026-12-01T20:05:00Z", "2026-11-20T20:05:00Z", "not a time"].map(
+        (iso) => whenFull(iso, NOW, ZONE),
+      ),
+    ).toEqual([
+      "2 hours ago",
+      "Yesterday at 3:05 PM",
+      "Nov 20 at 3:05 PM",
+      "at a time Northstar can't read",
+    ]);
   });
 });
 

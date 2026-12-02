@@ -1249,8 +1249,9 @@ Exists now:
   `resolveDeadLetter` records Paul's retry, skip or hand-off once. Its first producer is the
   stale-claim sweep (NS-220, `apply.stale_sweep`). Since NS-215 also the view: the API's
   `GET /dead-letters` (never the subject) and `POST /dead-letters/resolve` (session only, always
-  as Paul; `apps/api/src/dead-letters.ts`), and "Needs your attention" (titled "Stuck work" before NS-292) on the Status page (`/health`) with Retry, Skip and
-  Hand off buttons that say what happens next (`src/dead-letters.ts`). Since NS-236
+  as Paul; `apps/api/src/dead-letters.ts`), and "Needs your attention" (titled "Stuck work" before NS-292) on the Status page (`/health`) with Try again, Stop trying and
+  I'll do it myself buttons (Retry, Skip and Hand off before NS-328) that say what happens next, each
+  item one sentence ("It stopped after 3 tries: …") with its time in words (`src/dead-letters.ts`). Since NS-236
   `recordDeadLetter` takes only a kind on `DEAD_LETTER_KINDS` (`apply.stale_sweep`,
   `apply.submission`, `calendar.interview_detection`, since NS-213 slice 2
   `apply.signal_relay`, since NS-241 slice 4 `calendar.prep_write`, since NS-193 slice 3
@@ -1642,6 +1643,17 @@ Exists now:
   (never fetched, one model call a card); a `HeldBack` stops the list, no new card starts after
   4 minutes (the popup waits 10), and one scoring pass runs at the end. It answers counts only (saved, already saved,
   left out, not jobs, failed, not tried, why it stopped), worded by `listMessage`.
+- Pasting a job link in the app (NS-323, SRC-001): the API's `POST /jobs/add` (session only,
+  `apps/api/src/add-job.ts`, `{ url, text? }`). A sign-in site's link (`termsFor` prohibited) is
+  never read; a known job site's link (`detectAts`) goes through `ingestUrl`; any other link is
+  never fetched by the server. Without Paul's pasted description those answer `needs_text`, and
+  with it they are saved from that text only (`ingestText`). After a save one scoring pass runs,
+  and it answers the job's id, title and company (through `postingText`), fit score and band, and
+  `prepares` (queue band and the job pipeline on, NS-319). A held-back model is `503 paused`; the
+  ingest step's own reason never reaches the browser. The web app's "Add a job you found"
+  (`app/jobs/add-job-form.tsx`, words in `src/add-job.ts`) is on Jobs and on Today while the feed
+  is empty; it asks for the description when told to and offers "Prepare an application" for a
+  strong match while preparing is off.
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;
@@ -1665,7 +1677,10 @@ Exists now:
   Pipeline also filters by company, fit band, source (the job's ATS, or `other`) and creation day,
   applied in `listApplications`' SQL and kept in the URL, has a table view, and Today shows counts
   of approvals waiting and needs-your-hands items (`src/today.ts`); since NS-296 nothing unbuilt
-  is listed, and the account buttons and notifications sit in a "Your account" card at the bottom. Since NS-214 also the Grow tab (`/grow`, `src/grow.ts`:
+  is listed, and the account buttons and notifications sit in a "Your account" card at the bottom;
+  since NS-328 it has one main button (`todayMain`: "Finish setting up", else "Finish N applications
+  yourself", else "Review N waiting for your OK", else "Find jobs") and says how many things need a
+  look, Status's problems plus stuck items, with a link to Status (`problemLine`). Since NS-214 also the Grow tab (`/grow`, `src/grow.ts`:
   each track's week in words, a check-in form, last week's review). Since NS-208 also `/pipeline/metrics`: the funnel (found →
   applied → heard back → interviewing → offer), median days to apply and to the first reply, and
   reply rates by source, fit band and time from posting to applying, each with its count and a
