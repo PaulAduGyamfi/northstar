@@ -35,15 +35,19 @@ describe("todayCounts", () => {
 });
 
 describe("todayMain (NS-328)", () => {
-  it("points to setting up first, then what waits for your OK, then finding jobs", () => {
+  it("points to setting up, then applications to finish yourself, then your OK, then finding jobs", () => {
     expect([
-      todayMain(2, 3),
-      todayMain(0, 1),
-      todayMain(null, 4),
-      todayMain(0, 0),
-      todayMain(null, null),
+      todayMain(2, 1, 3),
+      todayMain(0, 2, 1),
+      todayMain(0, 1, 0),
+      todayMain(0, 0, 1),
+      todayMain(null, null, 4),
+      todayMain(0, 0, 0),
+      todayMain(null, null, null),
     ]).toEqual([
       { label: "Finish setting up", href: "#get-started" },
+      { label: "Finish 2 applications yourself", href: "#needs-your-hands" },
+      { label: "Finish 1 application yourself", href: "#needs-your-hands" },
       { label: "Review 1 waiting for your OK", href: "/approvals" },
       { label: "Review 4 waiting for your OK", href: "/approvals" },
       { label: "Find jobs", href: "/jobs" },

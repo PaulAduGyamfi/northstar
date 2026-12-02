@@ -42,6 +42,12 @@ and everyday English throughout.
    7:1 or more in both themes, ADR-0035); the tabs are Today, To approve, Jobs, My applications and
    Inbox, with Grow first under More; "Pipeline" is never a word on screen (the route stays
    `/pipeline`; `BANNED` holds it). Six tabs fit a 320px phone. Each is held by a test.
+4b. **Today and Status:** Today has one main button (`todayMain`: "Finish setting up", else "Finish
+   N applications yourself", else "Review N waiting for your OK", else "Find jobs") and, when
+   something needs a look, says how many with a link to Status: Status's own count (`needs`, paused
+   switches left out) plus the items stuck under "Needs your attention". Status's buttons say what
+   they do (Try again, Stop trying, I'll do it myself), each stuck item is one sentence ("It stopped
+   after 3 tries: …") with its time in words and its day when not today, worked out in the browser.
 4. **Screen-by-screen pass:** every word on every screen read as an 80-year-old would hear it.
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.

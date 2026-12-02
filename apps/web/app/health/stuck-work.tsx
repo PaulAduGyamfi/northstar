@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import {
   ACTION_LABELS,
@@ -12,14 +12,17 @@ import {
   nextStep,
   resolveMessage,
 } from "../../src/dead-letters";
-import { whenWords } from "../../src/feed-cards";
+import { whenFull } from "../../src/feed-cards";
 import { REACH_FAILED } from "../../src/plain-words";
 
-// Stuck work (NS-215, RES-007): each open dead letter with Try again, Leave it and I'll do it myself
-// buttons (named so since NS-328). The
-// API records the resolution as Paul's; the page says what happens next, then reloads the list.
+// Stuck work (NS-215, RES-007): each open dead letter with Try again, Stop trying and I'll do it
+// myself buttons (named so since NS-328). The API records the resolution as Paul's; the page says
+// what happens next, then reloads the list.
 export function StuckWork({ items }: { items: DeadLetterItem[] }) {
   const router = useRouter();
+  // The browser's clock, set once it runs, so the server never words a time (web.md).
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => setNow(new Date()), []);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -77,10 +80,8 @@ export function StuckWork({ items }: { items: DeadLetterItem[] }) {
                 <span className="status-label status-word">Stuck</span>
                 <strong>{line.what}</strong>
                 <span>{line.why}</span>
-                {/* When, in words; a moment between server and browser may change them. */}
-                <span className="muted" suppressHydrationWarning>
-                  {whenWords(item.deadAt, new Date())}
-                </span>
+                {/* When, in words, worked out in the browser only (web.md). */}
+                {now ? <span className="muted">{whenFull(item.deadAt, now)}</span> : null}
                 <span>
                   {DEAD_LETTER_ACTIONS.map((action) => (
                     <button

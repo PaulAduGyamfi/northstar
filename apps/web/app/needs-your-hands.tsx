@@ -76,7 +76,7 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
               <PrefillCode handoffId={card.handoffId} />{" "}
               <button
                 type="button"
-                className="primary"
+                className="secondary"
                 disabled={busy === card.handoffId}
                 onClick={() => void resolve(card.handoffId, "submitted")}
               >

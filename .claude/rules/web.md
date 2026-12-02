@@ -165,7 +165,7 @@ are CSS variables in `apps/web/app/globals.css`.
   "missed", "behind" or a broken streak). A check-in form keeps one idempotency key until a save
   succeeds, so a double submit stores one.
 - "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
-  in words (`letterLine`), never its subject, and after Try again, Leave it or I'll do it myself (NS-328) says what happens
+  in words (`letterLine`), never its subject, and after Try again, Stop trying or I'll do it myself (NS-328) says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.
 - The Inbox (NS-165, `/inbox`, `src/inbox.ts`) shows Gmail ids, counts, steps and flags only:
   subjects, senders and bodies are never stored, so never fetch or show them. A thread's link is

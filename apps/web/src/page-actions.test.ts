@@ -9,6 +9,8 @@ import { describe, expect, it } from "vitest";
 // render one action from two branches that exclude each other (Pipeline's PrimaryLink).
 const APP = join(import.meta.dirname, "..", "app");
 const PAGES = [
+  // Today (NS-328): its one main button follows the situation.
+  "page.tsx",
   "pipeline/page.tsx",
   "pipeline/[id]/page.tsx",
   "pipeline/metrics/page.tsx",

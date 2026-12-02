@@ -225,8 +225,8 @@ keys you make once:
 
 The Status page (**More** → **Status**) shows a **Needs your attention** list: things Northstar
 tried several times and gave up on.
-Each says what it was and why it stopped. For each one, choose **Try again**, **Leave it** or
-**I'll do it myself**; the page says what happens next after you choose. Leave it means it won't be tried
+Each says what it was and why it stopped. For each one, choose **Try again**, **Stop trying** or
+**I'll do it myself**; the page says what happens next after you choose. Stop trying means it won't be tried
 again.
 
 An application that needs your hands (a CAPTCHA, a sign-in or a code to type in) shows on Today

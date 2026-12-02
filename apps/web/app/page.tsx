@@ -5,6 +5,7 @@ import { AppShell } from "../src/app-shell";
 import { QueueBody } from "../src/approvals";
 import { CantReach } from "../src/cant-reach";
 import { webConfig } from "../src/config";
+import { DeadLettersBody } from "../src/dead-letters";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
 import { statusView } from "../src/health";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
@@ -27,13 +28,14 @@ export const dynamic = "force-dynamic";
 export default async function TodayPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [session, health, feed, handoffs, approvals, setupFacts] = await Promise.all([
+  const [session, health, feed, handoffs, approvals, setupFacts, stuck] = await Promise.all([
     readSession(deps),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/feed?limit=20", FeedBody),
     readApi(deps, "/handoffs", HandoffsBody),
     readApi(deps, "/approvals", QueueBody),
     readApi(deps, "/setup", SetupBody),
+    readApi(deps, "/dead-letters", DeadLettersBody),
   ]);
   // What needs Paul (NS-207, DSH-003), counted from the same lists their pages show.
   const counts = todayCounts(approvals, handoffs);
@@ -42,13 +44,16 @@ export default async function TodayPage() {
   const setup = todaySetup(setupFacts);
   const main = todayMain(
     setup.kind === "read" ? setup.left.length : null,
+    handoffs.kind === "ok" ? handoffs.body.items.length : null,
     approvals.kind === "ok" ? approvals.body.items.length : null,
   );
-  // What Status counts as needing a look: its problems, less what Paul paused himself.
+  // What needs a look: Status's own count, plus the items stuck under "Needs your attention".
   const problem = problemLine(
-    health.kind === "ok"
-      ? statusView(health.body, () => "").problems.filter((p) => p.label !== "Paused").length
-      : null,
+    health.kind === "ok" && stuck.kind === "ok"
+      ? statusView(health.body, () => "").needs + stuck.body.items.length
+      : health.kind === "ok"
+        ? statusView(health.body, () => "").needs
+        : null,
   );
   const view = todayView(session);
   if ("redirect" in view) redirect(view.redirect);

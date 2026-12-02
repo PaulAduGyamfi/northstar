@@ -15,7 +15,7 @@ describe("letterLine", () => {
   it("says what stopped and why, in words", () => {
     expect(letterLine(ITEM)).toEqual({
       what: "Closing stale application claims",
-      why: "It stopped after 3 tries: every attempt failed.",
+      why: "It stopped after 3 tries: none of the tries worked.",
     });
   });
 
@@ -52,7 +52,7 @@ describe("nextStep", () => {
     expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("apply.stale_sweep", a))).toEqual([
       "Nothing runs now: Northstar tries again every few minutes on its own. If it keeps failing, a new item shows here.",
       "Nothing more is done about this pass. Later passes still run.",
-      "Nothing runs now: Northstar keeps trying on its own every few minutes. If this keeps happening, tell whoever set Northstar up.",
+      "Noted. Northstar still tries this on its own every few minutes, so there is nothing for you to do here. If it keeps happening, tell whoever set Northstar up.",
     ]);
   });
 
@@ -169,7 +169,7 @@ describe("nextStep", () => {
     ]).toEqual([
       "Putting an approved reply in your Gmail drafts",
       "It stopped after 1 try: every attempt to write the Gmail draft failed.",
-      "It stopped after 1 try: too many tries stopped part-way.",
+      "It stopped after 1 try: another run kept starting it and stopping part-way.",
       "It stopped after 1 try: its stored reply wasn't found.",
       "It stopped after 1 try: its stored reply changed after you approved it.",
       "It stopped after 1 try: its approval no longer stands.",
@@ -240,12 +240,12 @@ describe("nextStep", () => {
     const relay = { ...ITEM, kind: "apply.signal_relay", reasonCode: "relay_failed", attempts: 3 };
     expect(letterLine(relay)).toEqual({
       what: "Passing your approval decisions to waiting submissions",
-      why: "It stopped after 3 tries: every attempt failed.",
+      why: "It stopped after 3 tries: none of the tries worked.",
     });
     expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("apply.signal_relay", a))).toEqual([
       "Nothing runs now: Northstar tries again every minute. If it keeps failing, a new item shows here.",
       "Nothing more is done about this pass. Later passes still run.",
-      "Nothing more to do now: Northstar keeps trying on its own. If this keeps showing up, an approved application may be waiting; check Background work on this page.",
+      "Noted. Northstar still tries this on its own. If it keeps showing up, an approved application may be waiting; check Background work on this page.",
     ]);
   });
 

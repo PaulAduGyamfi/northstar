@@ -20,11 +20,11 @@ export type DeadLetterItem = z.infer<typeof DeadLettersBody>["items"][number];
 export const DEAD_LETTER_ACTIONS = ["retry", "skip", "hand_off"] as const;
 export type DeadLetterAction = (typeof DEAD_LETTER_ACTIONS)[number];
 
-// What each button does, in its own words (NS-328): trying again, leaving it (nothing is deleted),
-// or doing it yourself.
+// What each button does, in its own words (NS-328): trying again, stopping for good (nothing is
+// deleted, but it isn't tried again), or doing it yourself.
 export const ACTION_LABELS: Record<DeadLetterAction, string> = {
   retry: "Try again",
-  skip: "Leave it",
+  skip: "Stop trying",
   hand_off: "I'll do it myself",
 };
 
@@ -40,7 +40,7 @@ const KINDS: Record<string, KindWords> = {
         "Nothing runs now: Northstar tries again every few minutes on its own. If it keeps failing, a new item shows here.",
       skip: "Nothing more is done about this pass. Later passes still run.",
       hand_off:
-        "Nothing runs now: Northstar keeps trying on its own every few minutes. If this keeps happening, tell whoever set Northstar up.",
+        "Noted. Northstar still tries this on its own every few minutes, so there is nothing for you to do here. If it keeps happening, tell whoever set Northstar up.",
     },
   },
   // NS-226: a submission run that ended without being sent (apps/worker ending.ts). Resolving a
@@ -64,7 +64,7 @@ const KINDS: Record<string, KindWords> = {
         "Nothing runs now: Northstar tries again every minute. If it keeps failing, a new item shows here.",
       skip: "Nothing more is done about this pass. Later passes still run.",
       hand_off:
-        "Nothing more to do now: Northstar keeps trying on its own. If this keeps showing up, an approved application may be waiting; check Background work on this page.",
+        "Noted. Northstar still tries this on its own. If it keeps showing up, an approved application may be waiting; check Background work on this page.",
     },
   },
   // NS-240: a detected interview the store refused. Resolving only records Paul's choice; the
@@ -178,7 +178,7 @@ const KINDS: Record<string, KindWords> = {
     next: {
       retry: "The next pass, within minutes, queues and starts again on its own.",
       skip: "Nothing more is done about this pass. The next pass still runs.",
-      hand_off: `Northstar tries again on its next round. If it keeps failing, ${inGuide("turningOn")} shows how to turn off preparing applications.`,
+      hand_off: `Noted. Northstar still tries again on its next round. If it keeps failing, ${inGuide("turningOn")} shows how to turn off preparing applications.`,
     },
   },
   // NS-294: a pass of the worker's board poll. It reads the boards again on every pass, so
@@ -188,7 +188,7 @@ const KINDS: Record<string, KindWords> = {
     next: {
       retry: "The next check, within a minute, looks at your boards again on its own.",
       skip: "Nothing more is done about this check. The next one still runs.",
-      hand_off: `Northstar checks again on its next round. If it keeps failing, ${inGuide("turningOn")} shows how to turn off checking job boards.`,
+      hand_off: `Noted. Northstar still checks again on its next round. If it keeps failing, ${inGuide("turningOn")} shows how to turn off checking job boards.`,
     },
   },
   // NS-281 slice 3c-2: a form question the job pipeline couldn't draft an answer to. Later runs
@@ -216,15 +216,15 @@ const KINDS: Record<string, KindWords> = {
 };
 
 const REASONS: Record<string, string> = {
-  sweep_failed: "every attempt failed",
-  relay_failed: "every attempt failed",
+  sweep_failed: "none of the tries worked",
+  relay_failed: "none of the tries worked",
   activity_failed: "every attempt to run it failed",
   too_many_changes: "one calendar event changed too many times",
   daily_limit: "too many possible interviews in one day",
   invalid_detection: "the calendar event couldn't be stored as it is",
   unknown_application: "its application wasn't found",
   write_failed: "every try to add them to Google Calendar failed",
-  claims_exhausted: "too many tries stopped part-way",
+  claims_exhausted: "another run kept starting it and stopping part-way",
   plan_not_found: "its stored plan wasn't found",
   plan_changed: "its stored plan changed after you approved it",
   approval_not_valid: "its approval no longer stands",
@@ -246,15 +246,15 @@ const REASONS: Record<string, string> = {
   file_refused: "Northstar's approval check refused the reply",
   unknown_grade: "its stored grade isn't one this version knows",
   not_delivered: "no browser took the notification",
-  push_paused: "notifications were paused when it was sent",
-  outcome_unknown: "a run stopped before it knew whether the notification went out",
-  notify_failed: "every attempt failed",
+  push_paused: "notifications were paused when it was due",
+  outcome_unknown: "it can't tell whether the notification went out",
+  notify_failed: "none of the tries worked",
   tailor_failed: "every try at fitting your resume to the job failed",
   form_failed: "the job's application form couldn't be read from the company's job site",
   prepare_failed: "every try at preparing the application failed",
   start_failed: "every attempt to start the submission failed",
   stored_package_missing: "its prepared application wasn't found",
-  start_pass_failed: "every attempt failed",
+  start_pass_failed: "none of the tries worked",
   no_evidence: "none of your stories or resume lines answer the question",
   provenance: "the draft said something your stories and resume don't",
   voice: "the draft used a phrase you keep deleting",
