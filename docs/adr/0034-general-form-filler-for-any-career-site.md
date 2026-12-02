@@ -1,6 +1,6 @@
 # ADR-0034 — A general form filler: the model picks approved values, code checks every pick
 
-**Status:** Proposed · **Date:** 2026-12-02 · **Amends:** ADR-0003's "deterministic adapters" for
+**Status:** Accepted (Paul, 2026-12-02) · **Date:** 2026-12-02 · **Amends:** ADR-0003's "deterministic adapters" for
 applying, only for hosts that no `prohibited` source names
 
 ## Context
