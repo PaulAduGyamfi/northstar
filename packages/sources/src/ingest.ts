@@ -6,6 +6,8 @@ import { type AtsTarget, detectAts } from "./ats/detect.js";
 import { greenhouse } from "./ats/greenhouse.js";
 import { lever } from "./ats/lever.js";
 import { workday } from "./ats/workday.js";
+import type { BoardTarget } from "./boards/detect.js";
+import { boardsIn } from "./boards/discover.js";
 import { findDuplicate } from "./dedupe.js";
 import { cleanApplyUrl, type Extraction, emptyFields, htmlToText } from "./extraction.js";
 import { canonicalUrl, type FetchDeps, FetchRefused, safeFetch } from "./fetch.js";
@@ -21,10 +23,16 @@ import { termsFor } from "./terms.js";
 // Adding one job (SRC-001): pick the most reliable way to read the posting, then store it once
 // (SRC-006). Plain code wherever the page offers structure; the model only for a page without it.
 
+// Automatic company discovery (NS-317): what to do with the boards a saved posting names. Bound
+// to packages/db's `discoverBoard` by each caller; optional, so a caller without it discovers
+// nothing.
+export type DiscoverBoards = (boards: BoardTarget[]) => Promise<void>;
+
 export type IngestDeps = FetchDeps & {
   now: () => Date;
   gateway: LlmGateway;
   route: Route<JobExtractInput, JobExtract>;
+  discover?: DiscoverBoards;
   store: {
     candidates: () => Promise<DedupeCandidate[]>;
     save: (input: {
@@ -227,7 +235,7 @@ async function viaModel(
 // A posting read some other way (a board poll, NS-115), stored exactly as `jobs add` stores one:
 // the same dedupe (SRC-006), apply-link cleanup and event.
 export function storeExtraction(
-  deps: { store: Pick<IngestDeps["store"], "save"> },
+  deps: { store: Pick<IngestDeps["store"], "save">; discover?: DiscoverBoards },
   existing: DedupeCandidate[],
   url: string,
   x: Extraction,
@@ -235,8 +243,29 @@ export function storeExtraction(
   return store(deps, existing, url, x, [], null);
 }
 
+// The boards a saved posting names go to discovery (NS-317). Its URL, apply link and description
+// are untrusted text: `boardsIn` reads them with plain code. A discovery failure never fails the
+// save: its error's class goes on the active span, never its message.
+async function discoverFrom(
+  deps: { discover?: DiscoverBoards },
+  texts: (string | null)[],
+): Promise<void> {
+  if (!deps.discover) return;
+  try {
+    const boards = boardsIn(texts);
+    if (boards.length > 0) await deps.discover(boards);
+  } catch (error) {
+    trace
+      .getActiveSpan()
+      ?.setAttribute(
+        "northstar.discover.error",
+        error instanceof Error ? error.constructor.name : "unknown",
+      );
+  }
+}
+
 async function store(
-  deps: { store: Pick<IngestDeps["store"], "save"> },
+  deps: { store: Pick<IngestDeps["store"], "save">; discover?: DiscoverBoards },
   existing: DedupeCandidate[],
   url: string,
   x: Extraction,
@@ -266,6 +295,9 @@ async function store(
     const v = fields[k];
     return Array.isArray(v) ? v.length > 0 : v !== null;
   });
+  if (saved.status !== "unchanged") {
+    await discoverFrom(deps, [url, fields.applyUrl, fields.description]);
+  }
   const created = saved.status === "created";
   return done(saved, x.method, created ? found : [], created ? missing : [], dropped, record);
 }

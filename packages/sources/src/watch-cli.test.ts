@@ -22,6 +22,7 @@ const globex: Watch = {
   consecutiveFailures: 0,
   lastError: null,
   jobsFound: 4,
+  origin: "paul",
 };
 
 function deps(argv: string[], over: Partial<BoardCliDeps> = {}, jobs: JobListItem[] = []) {
