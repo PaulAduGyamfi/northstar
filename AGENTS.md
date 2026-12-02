@@ -74,6 +74,13 @@ Exists now:
   `in_process`; offer; rejection), taken only as a `nextStatus` move. It applies by itself only on
   a `matchMail` link with `senderVerified`; otherwise it is a proposal for Paul's confirm queue.
   No caller yet (#224).
+  Since NS-316 (slices 3–4, ADR-0034) also `adapterKindOf` (`apply-package.ts`: `known` only for
+  `DETERMINISTIC_ADAPTER_ATS`, its own list pinned against the gateway's adapters; the Gate's and
+  the producer's `adapter` fact) and the general filler's package shape (`generic-package.ts`):
+  `GenericApplicationPackage` (`ats: "generic"`, the first page in full with its map, the
+  later-page values with `maxUses`), structured value keys (`contact`, `setting`, `answer`,
+  `file`; never free text), `mapProblems` (the one map-to-page rule) and the `fieldListSha256` /
+  `genericPackageSha256` hashes over `canonicalJson`. No caller yet.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.

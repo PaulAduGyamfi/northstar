@@ -1,6 +1,6 @@
 # NS-316: Apply on any career site
 
-Status: in progress (slice 1 in #563; slice 2 in #579 and #584; slice 3: the Gate's adapter fact)
+Status: in progress (slice 1 in #563; slice 2 in #579 and #584; slice 3 in #597; slice 4: the generic package's shape)
 Requirements: APPLY-001, APPLY-002, APPLY-003, APPLY-004, APPLY-006, APPLY-008, APPLY-012;
 issue #560, parent #493
 Rules that apply: ADR-0002 (Gate and gateways), ADR-0003 (no evasion, handoffs), ADR-0028 (the
@@ -124,10 +124,63 @@ Today every stored package's ATS is on `APPLY_ATS`, so nothing changes at run ti
 9's test, filing a generic package under a policy that would approve a known one, comes with the
 slice that widens the package schema.
 
+### Slice 4: the generic package's shape (ADR-0034 items 1–6)
+Plain data in `packages/domain` (`generic-package.ts`), with no caller yet:
+- `GenericApplicationPackage`: `ats` is the literal `generic` (so a deterministic adapter's name
+  can't ride along), an https apply URL, Paul's contact, the tailored resume by its SHA-256, the
+  first page **in full** with its map, and the later-page values he allows. The page is in the
+  package, so the approval's hash covers every label and option the Queue shows.
+- `GenericFormPage` and `fieldListSha256`: per field in page order its locator (printable ASCII),
+  kind, required flag, label (at most 200 characters; refused with a hidden character, so the
+  reader gives null), options (at most 100, same rule) and max length, plus the form's action host
+  (a lowercase host name) and method. The page is parsed before it is hashed.
+- A value key is structured, never an encoded string: `contact` (a field name), `setting` (a
+  `FACTUAL_FIELDS` name and the stored qualifier exactly as `parseQualifier` keeps it, or null),
+  `answer` (a `CANONICAL_QUESTIONS` id) or `file` (`resume`). No free text.
+- `mapProblems(page, map)`, the one place the map-to-page rule lives (the Gate, the Queue and the
+  driver will all call it): every mapped locator is on the page and mapped once; a choice field's
+  value is exactly `options[optionIndex]`; a free-text field has no index; the resume goes only to
+  a file field and a file field takes only the resume; no value is longer than its field allows
+  (never cut, ANS-003). `parseGenericPackage` refuses a package with any problem.
+- A value refuses invisible formatting and control characters, keeping line breaks and tabs.
+- A later-page value names its `maxUses` (1–10): how many fields in the application it may fill,
+  1 unless Paul's list says otherwise. Each key appears once.
+- `genericPackageSha256` hashes the parsed package with the same `canonicalJson` as
+  `packageSha256` (moved to `canonical-json.ts`, unchanged).
+
+**How it meets ADR-0034 item 1.** The item says the package schema widens past `APPLY_ATS` and the
+generic package uses the same `submitApplication` path. Here the generic shape is its own schema,
+discriminated by `ats`. The slice that wires the Apply Gateway joins the two as one union parsed by
+`ats`, so `submitApplication` takes either. Until then the deterministic path (the Gate's checks,
+the gateway, handoffs, push payloads, the extension) is untouched.
+
 ### Later slices
-- The package schema widened for a generic package (ADR-0034 item 1), with item 9's filing test
-  and its other rule: `formSeenBefore` is always false for a generic package.
-- The general filler.
+- Filing a generic package with the Gate:
+  - `adapter` is `generic` and `formSeenBefore` is always false;
+  - item 9's test: a generic package filed under a policy that would approve a known one waits for
+    Paul;
+  - every key, on the first page and later pages, is resolved again from stored records (contact,
+    the tagged address, settings, banked answers, the newest tailored PDF) and any mismatch is
+    refused, as `requestPackageApproval` does for the deterministic package;
+  - `mapProblems` runs again on the stored package.
+- The gateway: the union with `ApplicationPackage`; the requisition is the job id plus the
+  normalized apply URL (host and path), since a generic package has no ATS posting id (item 7);
+  the form's action host must be the apply URL's host; the resume uploaded is the `stored_file`
+  named by `resume.sha256`, never anything from a value string; each later-page key is used at
+  most `maxUses` times and once a page; at most `MAX_GENERIC_PAGES` pages.
+- The general filler: the in-page reader, the `form-map` route and its eval, `checkFieldMap`.
+  Notes from slice 4's reviews, for these slices:
+  - The reader reads a label with lookalike letters as null (`isDisguisedLabel`); the schema
+    catches only hidden characters.
+  - A required field with no mapping is `needs_human` (`unmapped_required`, ADR-0034 item 4), in
+    `checkFieldMap`; `mapProblems` checks only what is mapped.
+  - A react-select combobox lists its options only after typing, so the reader must read them, or
+    every combobox fails `option_mismatch` (safe, but then none can be mapped).
+  - A `checkbox_group` takes one option today; ticking several needs its own rule.
+  - `mapProblems` strings carry the employer's locator: callers put only the code on a span, event
+    or feed line (item 10).
+  - A `setting` key's qualifier should match whether its field is keyed; the filing slice's
+    re-resolve catches a mismatch.
 - Lever and Ashby questions read from the rendered page.
 - Multi-page forms.
 
@@ -146,6 +199,14 @@ slice that widens the package schema.
 - [x] Slice 3: `adapterKindOf` reads only `DETERMINISTIC_ADAPTER_ATS` as `known`, pinned to the
   four names (`apply-package.test.ts`) and to the gateway's adapters (`adapters.test.ts`), and the
   Gate's facts use it (the existing `package-approval.test.ts` keeps a Greenhouse package `known`).
+- [x] Slice 4: `parseGenericPackage` accepts a package whose map fits its page and refuses, by field
+  name only: another ATS, a non-https URL, a key outside the menu, a non-canonical answer code, a
+  padded qualifier, a field not on the page, an option index that doesn't pick the shown value, an
+  over-long value, the resume on a non-file field (and the reverse), hidden characters in labels,
+  options and values, a repeated later-page key, `maxUses` over 10 and unknown keys.
+  `fieldListSha256` changes with each part it covers, field order included, and
+  `genericPackageSha256` with the URL, a label, a key, a value and a later-page value
+  (`generic-package.test.ts`).
 
 ## Failure modes
 Each of these is a `DriverError` (a `driver_error` handoff) or a refusal at `open`
