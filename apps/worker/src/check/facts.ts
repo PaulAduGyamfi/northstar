@@ -1,7 +1,7 @@
 import type { StoredFeatures } from "@northstar/db";
 import { showsSwitch } from "@northstar/domain";
 import { loadWorkerConfig } from "../config.js";
-import { jobPipelineSetting } from "../features.js";
+import { applyBrowserOn, jobPipelineSetting } from "../features.js";
 import type { CheckFacts, ProfileFacts, Reachable, SettingsFacts } from "./report.js";
 
 // What `pnpm beta:check` finds (NS-295), through ports so tests need no files, database or
@@ -126,7 +126,14 @@ export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
           ? false
           : jobPipelineSetting(db?.reach === "ok" ? db.features : {}, config.featureEnv).on,
       jobPipelineInApp: db?.reach === "ok" && typeof db.features.job_pipeline === "string",
-      applyBrowser: config?.applyBrowser.on ?? false,
+      // The same since NS-319 slice 2 for sending: the app's setting wins.
+      applyBrowser:
+        config === null
+          ? false
+          : applyBrowserOn(db?.reach === "ok" ? db.features : {}, config.featureEnv),
+      applyBrowserInApp: db?.reach === "ok" && typeof db.features.apply_browser === "string",
+      // Whether WORKER_CHROMIUM_PATH names a browser (never the path itself).
+      chromiumNamed: config !== null && config.chromiumPath !== null,
       answerDrafts: config?.answerDrafts.on ?? false,
     },
     switches: db?.reach === "ok" ? switchList(db.switched, db.watchedSources) : [],

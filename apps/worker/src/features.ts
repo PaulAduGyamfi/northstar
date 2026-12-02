@@ -22,3 +22,14 @@ export function jobPipelineSetting(
   // The catalog bounds the cap to 1–25 (APPLY-007); anything else reads as the default 5.
   return { on: true, dailyCap: typeof cap === "number" ? cap : 5 };
 }
+
+// Sending applications (the apply-browser pool) in effect now (NS-319 slice 2): Paul's stored
+// `apply_browser` wins, else WORKER_APPLY_BROWSER, else off. Only an explicit on counts as on.
+export function applyBrowserOn(
+  stored: StoredFeatures,
+  envText: WorkerConfig["featureEnv"],
+): boolean {
+  return (
+    effectiveFeature("apply_browser", stored.apply_browser, envText.apply_browser).value === true
+  );
+}

@@ -32,9 +32,20 @@ Slice 1 (this PR):
   `job_pipeline` and `queue_daily_cap` (the environment values as defaults), so turning it on in
   the app needs no restart. Off, the pass does nothing, as before.
 
-Later slices: the apply-browser pool following the stored value (start and stop the pool while
-the worker runs), answer drafts, the `funnel inbox` settings (recruiter grading, replies,
-follow-ups) and the `jobs` embeddings and threshold.
+Slice 2 (sending applications, Paul's ask through the orchestrator):
+- `apply_browser` joins `LIVE_FEATURES`; the page shows "Send applications you approved" with what
+  it does, costs and never does, and one plain line that it also needs a web browser set up in the
+  settings file (`WORKER_CHROMIUM_PATH` stays there: it names a program to run).
+- The worker: `browserPool` (`src/browser-pool.ts`) reads the effective `apply_browser` every 30 s
+  (`applyBrowserOn`, `src/features.ts`), creates the apply-browser pool's Worker while it is on and
+  shuts it down while it is off; a failed read never counts as on; the pool's own failure still
+  ends the worker. No Chromium named means the pool never starts. Health's beat follows it.
+- Unchanged: the Gate's checks, `auto_apply`, the submit activity and its gateway.
+- `pnpm beta:check` reports sending from the app's setting and says when it can't run without
+  Chromium.
+
+Later slices: answer drafts, the `funnel inbox` settings (recruiter grading, replies, follow-ups)
+and the `jobs` embeddings and threshold.
 
 ## Acceptance criteria
 - [ ] A catalog test: every key has an environment name, a kind and a default; the db CHECK's key

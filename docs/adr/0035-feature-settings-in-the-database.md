@@ -55,10 +55,11 @@ whether Paul wants a feature at all; a kill switch pauses one that runs.
   app. The page says which ones he set and offers "Use the starting setting".
 - Each reader moves over in its own slice. Until a setting's reader reads the database, the page
   doesn't show it, so no switch on screen ever does nothing.
-- The apply-browser pool (`WORKER_APPLY_BROWSER`) is the hardest: today the pool isn't created
-  while it is off. Following the stored value means starting and stopping that pool while the
-  worker runs. That is its own slice, reviewed by the `security-reviewer`; until then it stays
-  environment-only.
+- The apply-browser pool (`WORKER_APPLY_BROWSER`) is the hardest: the pool isn't created while it
+  is off. Following the stored value means starting and stopping that pool while the worker runs.
+  That is its own slice (NS-319 slice 2), reviewed by the `security-reviewer`: a supervisor reads
+  the setting every 30 s and creates or shuts down the pool's Worker. The Chromium path stays an
+  environment setting (it names a program to run), and the page says so.
 - The page shows the starting setting as the server reads its environment; the worker reads its
   own. Both load the same apps' settings file, so they agree unless someone runs them with
   different files.

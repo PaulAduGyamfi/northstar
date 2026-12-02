@@ -113,6 +113,11 @@ Rules:
 - A Temporal reset gives the run a new run id, so an ending already recorded files a second dead
   letter (`endingKey`): a visible duplicate, not handled.
 - The worker connects only to a Temporal on this machine (`TEMPORAL_ADDRESS` is loopback only; no
-  TLS), and the `apply-browser` pool starts only with `WORKER_APPLY_BROWSER=on` (default off).
-  Never default it on or start it some other way: off is how Paul keeps anything from being
-  submitted. A pool gets only its own activities (`workerActivities`).
+  TLS), and the `apply-browser` pool runs only while sending applications is on: Paul's stored
+  `apply_browser` from Settings → "What Northstar does for you", else `WORKER_APPLY_BROWSER=on`
+  (default off), read every 30 s by `browserPool` (`src/browser-pool.ts`, NS-319 slice 2), which
+  creates the pool's Worker while it is on and shuts it down while it is off. A failed read never
+  counts as on. Never default it on or start the pool some other way: off is how Paul keeps
+  anything from being submitted. It also needs `WORKER_CHROMIUM_PATH`; without it the pool never
+  starts. The Gate's checks and the `auto_apply` switch stay the immediate stop. A pool gets only
+  its own activities (`workerActivities`).

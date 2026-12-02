@@ -122,7 +122,8 @@ export type PoolActivities = {
     ReturnType<typeof createPipelineActivities> &
     ReturnType<typeof createStarterActivities> &
     ReturnType<typeof createBoardPollActivities>;
-  // Null while WORKER_APPLY_BROWSER is off: nothing can be submitted.
+  // Null while no Chromium is named (WORKER_CHROMIUM_PATH): nothing can be submitted. Bound
+  // whenever one is, and run only while sending is on (browser-pool.ts, NS-319 slice 2).
   applyBrowser: ReturnType<typeof createApplyActivities> | null;
 };
 
@@ -132,7 +133,7 @@ export type PoolActivities = {
 // slice 2), so no second connection.
 export function workerActivities(
   db: Db,
-  config: Pick<WorkerConfig, "applyBrowser" | "applyLimits" | "push"> &
+  config: Pick<WorkerConfig, "chromiumPath" | "applyLimits" | "push"> &
     Partial<Pick<WorkerConfig, "answerDrafts" | "boardPoll" | "featureEnv">>,
   launch: typeof launchFormDriver = launchFormDriver,
   beat: (step: BeatStep) => void = (step) => Context.current().heartbeat(step),
@@ -155,8 +156,8 @@ export function workerActivities(
     // The board poll (NS-294): registered always, and does nothing while WORKER_BOARD_POLL is off.
     ...createBoardPollActivities(boardPollPorts(db, config.boardPoll ?? { on: false })),
   };
-  const browser = config.applyBrowser;
-  if (!browser.on) return { pipeline, applyBrowser: null };
+  const chromium = config.chromiumPath;
+  if (chromium === null) return { pipeline, applyBrowser: null };
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -166,7 +167,7 @@ export function workerActivities(
       dbPorts(
         db,
         {
-          ...browserPorts(input.candidateId, browser.chromiumPath, {
+          ...browserPorts(input.candidateId, chromium, {
             readFile: (c, sha256) => readStoredFile(db, c, sha256),
             launch,
           }),

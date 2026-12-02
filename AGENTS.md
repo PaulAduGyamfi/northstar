@@ -1364,8 +1364,8 @@ Exists now:
   Since NS-225 the gateway's `openDriver` port takes the adapter's hosts, and
   `deferredFormDriver` (`browser/deferred.ts`) launches the browser only on the form's first open
   (after `close()` it launches nothing and takes no further action). The worker's browser pool
-  binds it, off unless `WORKER_APPLY_BROWSER=on`, and nothing starts a submission workflow yet,
-  so nothing can be submitted yet.
+  binds it, off unless sending applications is on (Paul's setting in the app since NS-319 slice 2,
+  else `WORKER_APPLY_BROWSER=on`).
   Since NS-211 a Gate `ContentChanged` (the package changed after approval) also withdraws that
   approval (`requestOfDecision`, then `withdrawApproval` by `gateway` with the new package hash),
   then still throws `NotApprovedError("ContentChanged")`, so the subject can be requested again.
@@ -1573,16 +1573,25 @@ Exists now:
   which stay the starting settings; secrets stay in the environment. The catalog is
   `FEATURE_SPECS` in `packages/domain` (`feature-settings.ts`: key, environment name, kind,
   bounds, default; `effectiveFeature`, `featureEnvText`; `LIVE_FEATURES` lists those whose readers
-  follow the stored value, today `job_pipeline` and `queue_daily_cap`). Stored in append-only
+  follow the stored value, today `job_pipeline`, `queue_daily_cap` and, since slice 2,
+  `apply_browser`). Stored in append-only
   `feature_setting` (`packages/db`, `feature-setting-write.ts`: `setFeatureSetting`,
   `readFeatureSettings`; `features.setting_changed` by `user`, the key and value only). The API's
   `GET` and `POST /settings/features` (session only, `apps/api/src/feature-settings.ts`; a refusal
   is `400 invalid:<key>`) and the web app's "What Northstar does for you" (`/settings/features`,
   listed first under "How Northstar works"). The worker's job pipeline starter now runs always and
   reads the setting on every pass (`src/features.ts`), so turning it on needs no restart, and
-  `pnpm beta:check` reports it from the app's setting. The apply-browser pool, answer drafts,
-  `funnel inbox`'s settings and the embeddings follow in later slices; kill switches are
-  unchanged.
+  `pnpm beta:check` reports it from the app's setting. Since slice 2 sending applications too:
+  the worker's apply-browser pool is a supervised pool (`browserPool`, `src/browser-pool.ts`) that
+  reads the effective `apply_browser` (`applyBrowserOn`) every 30 s, creates the pool's Temporal
+  `Worker` while it is on and shuts it down while it is off (a submission under way finishes its
+  steps), so no restart is needed; a failed read never counts as on, and the pool's own failure
+  still stops the worker. The submit activity is bound whenever `WORKER_CHROMIUM_PATH` names a
+  browser (`config.chromiumPath`, checked at start), which stays a settings-file value: the page
+  says so in plain words, and `pnpm beta:check` says when sending is on but can't run without it.
+  Health's beat follows the pool. The Gate's checks and the `auto_apply` kill switch are
+  unchanged. Answer drafts, `funnel inbox`'s settings and the embeddings follow in later slices;
+  kill switches are unchanged.
 - `docker-compose.yml` + `.env.example` (NS-104): the local stack. Named volumes only, ports on
   127.0.0.1, images pinned by digest. No host bind mounts, `privileged` or `build:` in it, ever.
   Editing any compose file with the editor asks Paul. The sandboxed shell can't write
@@ -1833,12 +1842,14 @@ Exists now:
   Since NS-225 (slice 1) also the worker process: `pnpm --filter @northstar/worker start` runs
   `src/bin.ts` → `main.ts`, which reads its settings through `loadWorkerConfig` (`config.ts`:
   `TEMPORAL_ADDRESS`, loopback only, default `127.0.0.1:7233`; `TEMPORAL_NAMESPACE`, default
-  `default`; `WORKER_APPLY_BROWSER`, default `off`; `WORKER_CHROMIUM_PATH`, an absolute path,
-  required when on; plus the pool limits and apply pacing), binds the activities to the database
+  `default`; `WORKER_APPLY_BROWSER`, default `off`, since NS-319 slice 2 only the starting setting;
+  `WORKER_CHROMIUM_PATH`, an absolute path, required when that is on; plus the pool limits and
+  apply pacing), binds the activities to the database
   (`workerActivities`, `wiring.ts`: `pipeline` gets the ending and sweep activities, the browser
   pool only `submitApplication`, its gateway ports bound per call so a file read is the
   submission's own candidate's), and runs one Temporal `Worker` per queue with `workerOptions`:
-  `pipeline` with the workflow bundle, `apply-browser` only when it is on. Since slice 3 it
+  `pipeline` with the workflow bundle, `apply-browser` only while sending is on (since NS-319
+  slice 2 started and stopped while the worker runs, `src/browser-pool.ts`). Since slice 3 it
   beats for both queues every 30 s (`startHeartbeats`, `src/heartbeat.ts`; the browser pool as
   `enabled: false` while off) into `worker_heartbeat` (`packages/db`, migration 0099: one row per
   candidate and queue, state not history; `recordWorkerHeartbeat`, `readWorkerHeartbeats`; the

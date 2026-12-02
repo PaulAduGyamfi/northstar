@@ -97,7 +97,8 @@ when a saved posting links a Greenhouse, Lever, Ashby, SmartRecruiters, Workable
 it starts checking that board hourly (at most 10 new boards a day, never one it added that you removed); they
 show in Companies to watch, where you can remove them. No mail is polled
 automatically. Its browser pool
-is off unless you turn it on (`WORKER_APPLY_BROWSER=on`); while it is off, a submission waits in
+is off unless you turn it on (Settings → "What Northstar does for you" → "Send applications you
+approved", no restart; it also needs `WORKER_CHROMIUM_PATH`); while it is off, a submission waits in
 Temporal's queue (it isn't dropped) and still needs your approval when the pool comes on. Interviews on your calendar are found when you run `pnpm --filter @northstar/funnel funnel
 interviews` (Google consent each run, no stored token) and wait for you on the Interviews page;
 detection doesn't run on its own yet. New job mail is linked to your applications and sorted when

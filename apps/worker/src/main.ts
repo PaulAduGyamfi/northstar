@@ -1,11 +1,19 @@
 import { constants } from "node:fs";
 import { access } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { connectDb, loadDbConfig, recordWorkerHeartbeat, soleCandidate } from "@northstar/db";
+import {
+  connectDb,
+  loadDbConfig,
+  readFeatureSettings,
+  recordWorkerHeartbeat,
+  soleCandidate,
+} from "@northstar/db";
 import { Client, Connection } from "@temporalio/client";
 import { NativeConnection, Worker } from "@temporalio/worker";
+import { browserPool } from "./browser-pool.js";
 import { ensureLoops, temporalPort } from "./client.js";
 import { loadWorkerConfig } from "./config.js";
+import { applyBrowserOn } from "./features.js";
 import { startHeartbeats } from "./heartbeat.js";
 import { workerOptions } from "./pools.js";
 import { APPLY_BROWSER_QUEUE, PIPELINE_QUEUE } from "./queues.js";
@@ -14,7 +22,8 @@ import { workerActivities } from "./wiring.js";
 
 // The worker process (NS-225, ADR-0001): connects to Temporal and runs one Worker per domain
 // queue (RES-001). `pipeline` runs the workflows and the database activities; `apply-browser`
-// runs the Apply Gateway's submit activity, only while WORKER_APPLY_BROWSER is on. A thin shell:
+// runs the Apply Gateway's submit activity, only while sending applications is on: Paul's
+// setting in the app, else WORKER_APPLY_BROWSER, read every 30 s (browser-pool.ts, NS-319 slice 2). A thin shell:
 // the settings (config.ts), the bound activities (wiring.ts), the pool limits (pools.ts) and
 // running and stopping the pools together (run-pools.ts) are tested without a server. Temporal's
 // Worker stops cleanly on SIGINT and SIGTERM.
@@ -26,8 +35,9 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
   const config = loadWorkerConfig(env);
   // A wrong Chromium path would otherwise surface only per submission, after its claim, as a
   // needs_human item each time: fail at start instead.
-  if (config.applyBrowser.on) {
-    await access(config.applyBrowser.chromiumPath, constants.X_OK).catch(() => {
+  // Checked whenever one is named, since Paul may turn sending on in the app at any time.
+  if (config.chromiumPath !== null) {
+    await access(config.chromiumPath, constants.X_OK).catch(() => {
       throw new Error("WORKER_CHROMIUM_PATH: not an executable file");
     });
   }
@@ -65,26 +75,43 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
             activities: activities.pipeline,
           }),
         );
-        if (activities.applyBrowser !== null) {
-          workers.push(
-            await Worker.create({
-              ...shared,
-              ...workerOptions(APPLY_BROWSER_QUEUE, config.pools),
-              activities: activities.applyBrowser,
-            }),
-          );
-        }
       } catch (error) {
         // A later pool couldn't be created: let the ones already made go before closing.
         await stopPools(workers);
         throw error;
       }
+      // The browser pool follows the setting in effect: created while sending is on, shut down
+      // (letting a submission under way finish its steps) while it is off. Every submission still
+      // needs the Gate's approval, and `auto_apply` still stops one at its next step.
+      const browserActivities = activities.applyBrowser;
+      const browser = browserPool({
+        setting: async () =>
+          applyBrowserOn(await readFeatureSettings(db, candidateId), config.featureEnv),
+        create:
+          browserActivities === null
+            ? null
+            : () =>
+                Worker.create({
+                  ...shared,
+                  ...workerOptions(APPLY_BROWSER_QUEUE, config.pools),
+                  activities: browserActivities,
+                }),
+        repeat: (fn, ms) => setInterval(fn, ms),
+        cancel: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+        // One line per change, with no setting values.
+        onState: (state) => console.log(JSON.stringify({ msg: "apply-browser pool", state })),
+        onError: (errorClass) =>
+          console.error(
+            JSON.stringify({ level: "warn", msg: "apply-browser pool check failed", errorClass }),
+          ),
+      });
       // One line, with no setting values: which pools run.
       console.log(
         JSON.stringify({
           msg: "worker started",
           queues: workers.map((w) => w.options.taskQueue),
-          applyBrowser: activities.applyBrowser !== null,
+          // Whether a Chromium is named; whether the pool runs follows the setting (logged above).
+          applyBrowserReady: browserActivities !== null,
           // The settings file's value only: Paul's setting in the app wins on each pass (NS-319).
           jobPipelineEnv: config.jobPipeline.on,
           boardPoll: config.boardPoll.on,
@@ -94,9 +121,9 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
       // off, as "turned off", so an earlier run's beat never reads as a pool that died.
       const startedAt = new Date();
       const heartbeats = startHeartbeats(
-        [
+        () => [
           { queue: PIPELINE_QUEUE, enabled: true, startedAt },
-          { queue: APPLY_BROWSER_QUEUE, enabled: activities.applyBrowser !== null, startedAt },
+          { queue: APPLY_BROWSER_QUEUE, enabled: browser.running(), startedAt },
         ],
         {
           record: (beat) => recordWorkerHeartbeat(db, candidateId, beat),
@@ -110,7 +137,7 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
       // process, so a pool is never silently down while another runs. While the others shut
       // down the beats go on for a moment: Health reads a pool's process, not its poller.
       try {
-        await runPools(workers);
+        await runPools([...workers, browser]);
       } finally {
         heartbeats.stop();
       }
