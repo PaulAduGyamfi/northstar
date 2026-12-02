@@ -287,3 +287,12 @@ export {
   type VoiceProfile,
 } from "./voice/measure.js";
 export { loadVoice, recordEdit, type StoredVoice } from "./voice/store.js";
+// Growth tracks as the file the command reads (NS-324): the app writes its form in this format
+// and reads it back with the command's parser.
+export {
+  formatGrowthTracks,
+  parseGrowthTracks,
+  type TrackLine,
+  trackAtLine,
+  unwritableTrack,
+} from "./growth-file.js";
