@@ -100,74 +100,100 @@ export function isReadOnlyGrant(scope: unknown): boolean {
   );
 }
 
+// Asks Google to revoke a refresh token. True when Google confirms, or says it already forgot it
+// (400 `invalid_token`).
+async function revokeAtGoogle(refreshToken: string): Promise<boolean> {
+  const res = await post(REVOKE_URL, new URLSearchParams({ token: refreshToken }));
+  if (res === null) return false;
+  return res.status === 200 || (res.status === 400 && (await json(res)).error === "invalid_token");
+}
+
+// Runs `fn` in a span that always ends, with the outcome or the error's class name: never a
+// token, scope list or grant bytes.
+async function inSpan<R extends object>(
+  name: string,
+  fn: (s: ReturnType<typeof span>) => Promise<R>,
+): Promise<R> {
+  const s = span(name, {});
+  try {
+    const r = await fn(s);
+    if ("kind" in r && typeof r.kind === "string") s.setAttribute("google.outcome", r.kind);
+    return r;
+  } catch (error) {
+    s.setAttribute("google.error", error instanceof Error ? error.name : "Error");
+    throw error;
+  } finally {
+    s.end();
+  }
+}
+
 // A short-lived access token from the stored grant, for one run of reads.
 export async function googleReadAccess(
   ports: GoogleReadPorts,
   candidateId: CandidateId,
 ): Promise<ReadAccess> {
-  const s = span("google.read_access", {});
-  const done = (r: ReadAccess): ReadAccess => {
-    // The outcome only: never a token, scope list or grant bytes.
-    s.setAttribute("google.outcome", r.kind);
-    s.end();
-    return r;
-  };
-  if (!(await ports.isOn(GOOGLE_READS_SUBSYSTEM))) return done({ kind: "paused" });
-  const sealed = await ports.readSealed(candidateId);
-  if (sealed === null) return done({ kind: "not_connected" });
-  const opened = openGoogleGrant(ports.masterKey, candidateId, sealed);
-  if (!opened.ok) return done({ kind: "unreadable" });
-  const res = await post(
-    TOKEN_URL,
-    new URLSearchParams({
-      grant_type: "refresh_token",
-      client_id: ports.client.clientId,
-      client_secret: ports.client.clientSecret,
-      refresh_token: opened.value.reveal(),
-    }),
-  );
-  if (res === null) return done({ kind: "unavailable" });
-  const body = await json(res);
-  if (res.status === 400 && body.error === "invalid_grant") {
-    await ports.markBroken(candidateId, sealed.grantId);
-    return done({ kind: "broken" });
-  }
-  if (res.status !== 200 || typeof body.access_token !== "string" || body.access_token === "") {
-    return done({ kind: "unavailable" });
-  }
-  // A grant that now holds any other scope is never used (ADR-0040 item 1).
-  if (!isReadOnlyGrant(body.scope)) {
-    await ports.markBroken(candidateId, sealed.grantId);
-    return done({ kind: "broken" });
-  }
-  return done({ kind: "ok", token: new GoogleReadToken(body.access_token) });
+  return inSpan("google.read_access", async (): Promise<ReadAccess> => {
+    if (!(await ports.isOn(GOOGLE_READS_SUBSYSTEM))) return { kind: "paused" };
+    const sealed = await ports.readSealed(candidateId);
+    if (sealed === null) return { kind: "not_connected" };
+    const opened = openGoogleGrant(ports.masterKey, candidateId, sealed);
+    if (!opened.ok) return { kind: "unreadable" };
+    const res = await post(
+      TOKEN_URL,
+      new URLSearchParams({
+        grant_type: "refresh_token",
+        client_id: ports.client.clientId,
+        client_secret: ports.client.clientSecret,
+        refresh_token: opened.value.reveal(),
+      }),
+    );
+    if (res === null) return { kind: "unavailable" };
+    const body = await json(res);
+    if (res.status === 400 && body.error === "invalid_grant") {
+      await ports.markBroken(candidateId, sealed.grantId);
+      return { kind: "broken" };
+    }
+    if (res.status !== 200 || typeof body.access_token !== "string" || body.access_token === "") {
+      return { kind: "unavailable" };
+    }
+    // An answer that doesn't list its scopes is never used; a later run asks again.
+    if (typeof body.scope !== "string") return { kind: "unavailable" };
+    // A grant that now holds any other scope is never used, and Google is asked to revoke it at
+    // once, since its stored copy could do more than read (ADR-0040 item 1).
+    if (!isReadOnlyGrant(body.scope)) {
+      await revokeAtGoogle(opened.value.reveal());
+      await ports.markBroken(candidateId, sealed.grantId);
+      return { kind: "broken" };
+    }
+    return { kind: "ok", token: new GoogleReadToken(body.access_token) };
+  });
 }
 
-export type RevokePorts = Omit<GoogleReadPorts, "isOn" | "markBroken"> & {
-  // Deletes the sealed copy; `revoked` says whether Google confirmed.
-  deleteGrant: (candidateId: CandidateId, revoked: boolean) => Promise<{ deleted: boolean }>;
+export type RevokePorts = {
+  masterKey: MasterKey;
+  // The candidate's grant even when it is broken, so a broken grant is still revoked at Google.
+  readSealedForRevoke: (candidateId: CandidateId) => Promise<SealedGoogleGrant | null>;
+  // Deletes that one grant's sealed copy; `revoked` says whether Google confirmed.
+  deleteGrant: (
+    candidateId: CandidateId,
+    grantId: string,
+    revoked: boolean,
+  ) => Promise<{ deleted: boolean }>;
 };
 
-// Disconnect (ADR-0040 item 4): ask Google to revoke, then delete the sealed copy either way.
+// Disconnect (ADR-0040 item 4): ask Google to revoke, then delete that grant's sealed copy either
+// way. A grant a reconnect saved in the meantime is left alone.
 export async function revokeGoogleGrant(
   ports: RevokePorts,
   candidateId: CandidateId,
 ): Promise<{ deleted: boolean; revoked: boolean }> {
-  const s = span("google.revoke", {});
-  let revoked = false;
-  const sealed = await ports.readSealed(candidateId);
-  if (sealed !== null) {
+  return inSpan("google.revoke", async (s) => {
+    const sealed = await ports.readSealedForRevoke(candidateId);
+    if (sealed === null) return { deleted: false, revoked: false };
     const opened = openGoogleGrant(ports.masterKey, candidateId, sealed);
-    if (opened.ok) {
-      const res = await post(REVOKE_URL, new URLSearchParams({ token: opened.value.reveal() }));
-      // 200 is revoked; 400 `invalid_token` means Google already forgot it, which is the same.
-      revoked =
-        res !== null &&
-        (res.status === 200 || (res.status === 400 && (await json(res)).error === "invalid_token"));
-    }
-  }
-  const { deleted } = await ports.deleteGrant(candidateId, revoked);
-  s.setAttributes({ "google.revoked": revoked, "google.deleted": deleted });
-  s.end();
-  return { deleted, revoked };
+    const revoked = opened.ok ? await revokeAtGoogle(opened.value.reveal()) : false;
+    const { deleted } = await ports.deleteGrant(candidateId, sealed.grantId, revoked);
+    s.setAttributes({ "google.revoked": revoked, "google.deleted": deleted });
+    return { deleted, revoked };
+  });
 }

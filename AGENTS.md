@@ -1590,11 +1590,14 @@ Exists now:
 - The stored read-only Google grant (NS-320, #566, ADR-0040, Proposed), slice 1: storage and its
   use, with no caller yet. In `packages/db` (migrations 0123–0124, `google-grant-schema.ts`,
   `google-grant-write.ts`):
-  - `google_grant` holds one sealed refresh token per candidate (the vault's envelope, its own
-    associated data `google:reads`). It is not append-only, so Disconnect really deletes the copy.
+  - `google_grant` holds one sealed refresh token per candidate: the vault's envelope under its own
+    domain (`northstar-google-grant:v1`, a `SealDomain` in `src/vault/seal.ts`) and bound to the
+    row id the caller makes, so it never opens as a tenant password or from another row. It is not
+    append-only, so Disconnect really deletes the copy.
   - Append-only `google_grant_event` keeps `connected`, `disconnected`, `revoke_failed` and
     `broken`, each with a fixed-word feed line (`google.*`).
-  - `saveGoogleGrant` replaces an earlier grant; `deleteGoogleGrant`; `markGoogleGrantBroken`
+  - `saveGoogleGrant` replaces an earlier grant; `deleteGoogleGrant` deletes one grant by its id;
+    `markGoogleGrantBroken`
     marks the current grant once, and a broken grant is never read again (connecting again makes a
     new one); `readGoogleGrantStatus` gives no bytes; `readSealedGoogleGrant` is for the opening
     module only.
@@ -1605,9 +1608,14 @@ Exists now:
     prints `[redacted]`) at Google's token endpoint, through the global `fetch`.
   - It asks nothing while the new `google_reads` kill switch is off (a migration widens
     `SUBSYSTEM_PATTERN`; listed as not built until the worker loops arrive).
-  - It marks the grant broken on `invalid_grant`, or when Google's answer names any scope but
-    exactly `gmail.readonly` and `calendar.events.readonly`.
-  - `revokeGoogleGrant` asks Google to revoke, then deletes the sealed copy either way.
+  - It marks the grant broken on `invalid_grant`. When Google's answer names any scope but exactly
+    `gmail.readonly` and `calendar.events.readonly`, it asks Google to revoke it at once and marks
+    it broken; an answer listing no scopes is never used.
+  - `revokeGoogleGrant` asks Google to revoke (a broken grant too, through its own
+    `readSealedForRevoke` port), then deletes that grant's sealed copy either way.
+
+  ADR-0040 gives the grant its own Desktop OAuth client (slice 2), so it can never pick up write
+  scopes, and a reconnect revokes the old grant first.
 
   A boundary test (`src/vault/boundary.test.ts`) keeps the opening in `src/google/`, the table in
   `packages/db`'s grant files, and any fetch-shaped port out of `src/google/`.

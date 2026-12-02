@@ -114,7 +114,9 @@ and never hand its `gmail.modify` token to code that reads mail.
 - The stored read-only Google grant (NS-320, ADR-0040) is sealed and opened only by
   `src/vault/google-grant.ts`, and used only in `src/google/`: `googleReadAccess` (an access token
   for one run, behind the `google_reads` switch; a grant with any scope but exactly the two read
-  scopes, or Google's `invalid_grant`, is marked broken and never used) and `revokeGoogleGrant`.
+  scopes is revoked at Google at once, and one Google answers `invalid_grant` for is marked
+  broken; neither is used again) and `revokeGoogleGrant` (a broken grant too, by its id). Its seal
+  has its own domain and is bound to its row id: never seal or open it with the vault's domain.
   The refresh token goes only to Google's token and revoke endpoints, through the global `fetch`:
   never a fetch-shaped port, a return value, a log or an error. It never covers a write: drafts
   and prep blocks keep their own per-run consent and the Gate.

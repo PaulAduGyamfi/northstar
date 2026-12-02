@@ -82,9 +82,11 @@ async function record(
 
 // Stores a newly sealed grant, replacing any earlier one in the same transaction (one per
 // candidate): the earlier sealed copy is deleted, its history kept.
+// `grantId` is the id the grant was sealed for (packages/gateways binds the seal to it), made by
+// the caller; the row is stored under it.
 export async function saveGoogleGrant(
   db: Db,
-  input: { candidateId: CandidateId; sealed: SealedSecret; now: Date },
+  input: { candidateId: CandidateId; grantId: string; sealed: SealedSecret; now: Date },
 ): Promise<{ grantId: string }> {
   return inSpan("google.grant_save", {}, (span) =>
     db.transaction(async (tx) => {
@@ -105,6 +107,7 @@ export async function saveGoogleGrant(
       const [row] = await tx
         .insert(googleGrant)
         .values({
+          id: input.grantId,
           candidateId: input.candidateId,
           masterKeyId: s.masterKeyId,
           wrappedKeyIv: s.wrappedKeyIv,
@@ -124,11 +127,12 @@ export async function saveGoogleGrant(
   );
 }
 
-// Deletes the sealed copy (Disconnect). `revoked` says whether Google confirmed the revoke; when
-// it didn't, `revoke_failed` is written too, so the page can tell Paul to remove it himself.
+// Deletes one sealed copy (Disconnect): only the grant named, so a grant saved by a reconnect in
+// the meantime is never deleted unrevoked. `revoked` says whether Google confirmed the revoke;
+// when it didn't, `revoke_failed` is written too, so the page can tell Paul to remove it himself.
 export async function deleteGoogleGrant(
   db: Db,
-  input: { candidateId: CandidateId; revoked: boolean; now: Date },
+  input: { candidateId: CandidateId; grantId: string; revoked: boolean; now: Date },
 ): Promise<{ deleted: boolean }> {
   return inSpan("google.grant_delete", { "google.revoked": input.revoked }, (span) =>
     db.transaction(async (tx) => {
@@ -139,7 +143,9 @@ export async function deleteGoogleGrant(
         .for("update");
       const gone = await tx
         .delete(googleGrant)
-        .where(eq(googleGrant.candidateId, input.candidateId))
+        .where(
+          and(eq(googleGrant.candidateId, input.candidateId), eq(googleGrant.id, input.grantId)),
+        )
         .returning({ id: googleGrant.id });
       for (const g of gone) {
         await record(tx, span, input.candidateId, g.id, "disconnected", input.now);

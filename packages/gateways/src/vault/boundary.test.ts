@@ -213,7 +213,8 @@ describe("the vault's decrypt boundary (CRD-002)", () => {
 // caller could pass to see the refresh token.
 const OPENS_GRANT = /\bopenGoogleGrant\b/;
 const GRANT_ROWS = /\bgoogleGrant\b|\bgoogle_grant\b(?![_:])/;
-const FETCH_PORT = /\bfetch\??\s*:\s*(typeof\s+fetch|\()/;
+// Any port shaped like fetch, whatever its name (as the mail boundary's check).
+const FETCH_PORT = /\btypeof\s+(globalThis\.)?fetch\b|=>\s*Promise<\s*Response\s*>/;
 const GRANT_DB = ["google-grant-schema.ts", "google-grant-write.ts", "google-grant.test.ts"].map(
   (f) => `packages/db/src/${f}`,
 );
@@ -266,8 +267,9 @@ describe("the stored Google grant's boundary (NS-320)", () => {
       GRANT_ROWS.test("select * from google_grant"),
       GRANT_ROWS.test("google_grant_event"),
       FETCH_PORT.test("fetch: typeof fetch;"),
-      FETCH_PORT.test("fetch?: (url: string) => Promise<Response>"),
-    ]).toEqual([true, true, true, false, true, true]);
+      FETCH_PORT.test("http?: (url: string) => Promise<Response>"),
+      FETCH_PORT.test("send: typeof globalThis.fetch"),
+    ]).toEqual([true, true, true, false, true, true, true]);
   });
 
   it("@northstar/gateways doesn't export the grant's sealing or opening", () => {

@@ -23,9 +23,10 @@ const KEY = masterKeyFrom(randomBytes(32));
 const REFRESH = "test-refresh-token";
 const SCOPES = GOOGLE_READ_SCOPES.join(" ");
 
+const GRANT_ID = "00000000-0000-4000-8000-0000000000aa";
 const grant = (refresh = REFRESH, key = KEY): SealedGoogleGrant => ({
-  grantId: "00000000-0000-4000-8000-0000000000aa",
-  ...sealGoogleGrant(key, CANDIDATE, new VaultSecret(refresh)),
+  grantId: GRANT_ID,
+  ...sealGoogleGrant(key, CANDIDATE, GRANT_ID, new VaultSecret(refresh)),
 });
 
 type Sent = { url: string; body: string };
@@ -115,6 +116,22 @@ describe("googleReadAccess (NS-320)", () => {
     expect([await googleReadAccess(p, CANDIDATE), broken.length]).toEqual([{ kind: "broken" }, 1]);
   });
 
+  it("asks Google to revoke a grant that holds any other scope, at once", async () => {
+    const sent = google((url) =>
+      url.endsWith("/token")
+        ? {
+            status: 200,
+            body: { access_token: "test-access", scope: `${SCOPES} https://mail.google.com/` },
+          }
+        : { status: 200, body: {} },
+    );
+    await googleReadAccess(ports().p, CANDIDATE);
+    expect(sent.map((x) => x.url)).toEqual([
+      "https://oauth2.googleapis.com/token",
+      "https://oauth2.googleapis.com/revoke",
+    ]);
+  });
+
   it("says Google is unavailable on no answer or a 5xx, and breaks nothing", async () => {
     for (const reply of ["drop", { status: 503, body: {} }] as const) {
       google(() => reply);
@@ -130,14 +147,28 @@ describe("googleReadAccess (NS-320)", () => {
     expect([r, sent]).toEqual([{ kind: "unreadable" }, []]);
   });
 
-  it("won't open a tenant password sealed as a grant", async () => {
+  it("won't open a vault secret sealed under the grant's own id as a grant", async () => {
     google(() => ({ status: 200, body: {} }));
+    // Same candidate, same key name: only the domain differs, and that is enough.
     const tenant: SealedGoogleGrant = {
-      grantId: "00000000-0000-4000-8000-0000000000aa",
-      ...sealSecret(KEY, CANDIDATE, "workday:acme", new VaultSecret("test-password")),
+      grantId: GRANT_ID,
+      ...sealSecret(KEY, CANDIDATE, GRANT_ID, new VaultSecret("test-password")),
     };
     const r = await googleReadAccess(ports({ readSealed: async () => tenant }).p, CANDIDATE);
     expect(r).toEqual({ kind: "unreadable" });
+  });
+
+  it("won't open an older grant swapped into another grant's row", async () => {
+    google(() => ({ status: 200, body: {} }));
+    const swapped = { ...grant(), grantId: "00000000-0000-4000-8000-0000000000bb" };
+    const r = await googleReadAccess(ports({ readSealed: async () => swapped }).p, CANDIDATE);
+    expect(r).toEqual({ kind: "unreadable" });
+  });
+
+  it("never uses an answer that doesn't list its scopes, and breaks nothing", async () => {
+    google(() => ({ status: 200, body: { access_token: "test-access" } }));
+    const { p, broken } = ports();
+    expect([await googleReadAccess(p, CANDIDATE), broken]).toEqual([{ kind: "unavailable" }, []]);
   });
 });
 
@@ -154,28 +185,27 @@ describe("isReadOnlyGrant (NS-320)", () => {
 });
 
 describe("revokeGoogleGrant (NS-320)", () => {
-  const revokePorts = (deleted: { revoked: boolean }[]) => ({
+  const revokePorts = (deleted: { grantId: string; revoked: boolean }[], sealed = grant()) => ({
     masterKey: KEY,
-    client: { clientId: "test-client", clientSecret: "test-secret" },
-    readSealed: async () => grant(),
-    deleteGrant: async (_c: CandidateId, revoked: boolean) => {
-      deleted.push({ revoked });
+    readSealedForRevoke: async () => sealed,
+    deleteGrant: async (_c: CandidateId, grantId: string, revoked: boolean) => {
+      deleted.push({ grantId, revoked });
       return { deleted: true };
     },
   });
 
-  it("asks Google to revoke the grant, then deletes it", async () => {
+  it("asks Google to revoke the grant, then deletes that grant", async () => {
     const sent = google(() => ({ status: 200, body: {} }));
-    const deleted: { revoked: boolean }[] = [];
+    const deleted: { grantId: string; revoked: boolean }[] = [];
     const r = await revokeGoogleGrant(revokePorts(deleted), CANDIDATE);
     expect([
       r,
       deleted,
-      sent.map((s) => s.url),
+      sent.map((x) => x.url),
       new URLSearchParams(sent[0]?.body).get("token"),
     ]).toEqual([
       { deleted: true, revoked: true },
-      [{ revoked: true }],
+      [{ grantId: GRANT_ID, revoked: true }],
       ["https://oauth2.googleapis.com/revoke"],
       REFRESH,
     ]);
@@ -183,16 +213,26 @@ describe("revokeGoogleGrant (NS-320)", () => {
 
   it("still deletes the sealed copy when Google doesn't answer", async () => {
     google(() => "drop");
-    const deleted: { revoked: boolean }[] = [];
+    const deleted: { grantId: string; revoked: boolean }[] = [];
     expect([await revokeGoogleGrant(revokePorts(deleted), CANDIDATE), deleted]).toEqual([
       { deleted: true, revoked: false },
-      [{ revoked: false }],
+      [{ grantId: GRANT_ID, revoked: false }],
     ]);
   });
 
   it("counts a token Google already forgot as revoked", async () => {
     google(() => ({ status: 400, body: { error: "invalid_token" } }));
-    const deleted: { revoked: boolean }[] = [];
+    const deleted: { grantId: string; revoked: boolean }[] = [];
     expect((await revokeGoogleGrant(revokePorts(deleted), CANDIDATE)).revoked).toBe(true);
+  });
+
+  it("does nothing without a grant", async () => {
+    const sent = google(() => ({ status: 200, body: {} }));
+    const deleted: { grantId: string; revoked: boolean }[] = [];
+    const r = await revokeGoogleGrant(
+      { ...revokePorts(deleted), readSealedForRevoke: async () => null },
+      CANDIDATE,
+    );
+    expect([r, deleted, sent]).toEqual([{ deleted: false, revoked: false }, [], []]);
   });
 });
