@@ -1,4 +1,4 @@
-# ADR-0035 — "Form seen before" means every required question was sent before
+# ADR-0036 — "Form seen before" means every required question was sent before
 
 **Status:** Proposed · **Date:** 2026-12-02 · **Amends:** how APPLY-003's "no autonomous submit on
 unseen form shapes" is checked (`formSeenBefore`, NS-227 slice 5)
@@ -91,6 +91,6 @@ questions, so the floor can be checked per question without loosening its intent
   risk is limited to context the label doesn't carry.
 - − The Gate reads more stored forms per request.
 - This doesn't change the other conditions: fit, a known adapter, answer reuse and free-text
-  length still apply. Factual answers are ADR-0036.
+  length still apply. Factual answers are ADR-0037.
 - − Until Paul has approved one submission that has a given question, it can't go by policy. The
   first applications after this lands all wait for him, as today.

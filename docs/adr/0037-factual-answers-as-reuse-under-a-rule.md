@@ -1,4 +1,4 @@
-# ADR-0036 — A factual answer from Paul's settings may count as reuse, when a rule says so
+# ADR-0037 — A factual answer from Paul's settings may count as reuse, when a rule says so
 
 **Status:** Proposed · **Date:** 2026-12-02 · **Amends:** APPLY-004's "all answers from bank or
 high-confidence" condition (`answers_reused`, `packages/domain/src/approval.ts`)
@@ -81,7 +81,7 @@ uses.
   holds.
 
 ## Consequences
-- + With ADR-0035, a strong match whose questions were all sent before and are all factual or
+- + With ADR-0036, a strong match whose questions were all sent before and are all factual or
   banked can go by policy. That is the hands-free path Paul chose.
 - + The checks are the ones the bank already relies on (NS-249 to NS-278), so their tests carry
   over.
