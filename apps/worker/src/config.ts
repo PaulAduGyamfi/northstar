@@ -1,5 +1,6 @@
 import { isAbsolute } from "node:path";
 import { type ApplyLimits, loadApplyLimits } from "@northstar/db";
+import { type FeatureKey, featureEnvText } from "@northstar/domain";
 import { loadVapidConfig, type VapidConfig } from "@northstar/gateways";
 import { type LlmBudget, type LlmConfig, loadLlmBudget, loadLlmConfig } from "@northstar/llm";
 import { type AlertConfig, loadAlertConfig } from "@northstar/sources";
@@ -32,6 +33,10 @@ export type WorkerConfig = {
   // board when its tier says it is due, as `jobs run` does, then scores and runs the fresh-job
   // alert pass with these ALERT_* defaults (Paul's stored alert settings still win, field by field).
   boardPoll: { on: false } | { on: true; alerts: AlertConfig };
+  // The environment's text for each feature setting Paul can change in the app (NS-319,
+  // ADR-0035): the starting setting, which his stored value overrides on every pass. Non-secret
+  // values only (on, off, a number); unset keys are absent.
+  featureEnv: Partial<Record<FeatureKey, string>>;
 };
 
 const DEFAULT_ADDRESS = "127.0.0.1:7233";
@@ -140,5 +145,6 @@ export function loadWorkerConfig(
     jobPipeline: jobPipeline(env),
     answerDrafts: answerDrafts(env),
     boardPoll: boardPoll(env, machineZone),
+    featureEnv: featureEnvText(env),
   };
 }

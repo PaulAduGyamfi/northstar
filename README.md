@@ -75,8 +75,9 @@ ADR-0016 (the autonomous lane, see [docs/adr/](docs/adr/)). The building blocks 
 tested on synthetic data, but **nothing runs on a schedule unless you turn it on**. The worker process exists
 (`pnpm --filter @northstar/worker start`, NS-225), runs the stale-claim sweep and the relay that passes your approval decisions to waiting
 submissions, and shows each pool
-on the Status page (More → Status; a stopped pool reads "Not running"). With `WORKER_JOB_PIPELINE=on` (off by
-default; NS-280) it also runs the job pipeline every 10 minutes: ready jobs whose newest Fit
+on the Status page (More → Status; a stopped pool reads "Not running"). With the job pipeline on (off by
+default; NS-280; turned on in Settings → "What Northstar does for you" since NS-319, else
+`WORKER_JOB_PIPELINE=on`) it also runs the job pipeline every 10 minutes: ready jobs whose newest Fit
 Score is in the queue band become queued applications (at most `WORKER_QUEUE_DAILY_CAP` a day,
 default 5, never over 25), and each one's resume is tailored, its Greenhouse form read, its
 package filed to your Queue (the **To approve** tab) and its submission run started, waiting for your approval (or one by

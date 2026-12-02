@@ -12,6 +12,7 @@ import {
   savePreferences,
   schema,
   setContact,
+  setFeatureSetting,
   setProfileSetting,
   withdrawApproval,
   writeProfileImport,
@@ -165,10 +166,12 @@ afterEach(() => close());
 describe("the job pipeline end to end (NS-280)", () => {
   it("takes a ready job to a filed package and one started submission run, and a second pass and run add nothing", async () => {
     const temporal = fakeTemporal();
+    // Turned on in the app (NS-319), with nothing in the environment.
+    await setFeatureSetting(db, { candidateId, key: "job_pipeline", value: true });
     const starter = createStarterActivities(
       starterPorts(
         db,
-        { on: true, dailyCap: 5 },
+        {},
         () => temporal.port,
         () => "2026-11-28",
       ),
@@ -240,7 +243,7 @@ describe("the job pipeline end to end (NS-280)", () => {
     const starter = createStarterActivities(
       starterPorts(
         db,
-        { on: true, dailyCap: 5 },
+        { job_pipeline: "on" },
         () => temporal.port,
         () => "2026-11-28",
       ),

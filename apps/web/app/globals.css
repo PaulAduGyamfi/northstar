@@ -683,3 +683,49 @@ a.primary {
   margin-top: var(--space-2);
   font-size: var(--text-sm);
 }
+
+/* "What Northstar does for you" (NS-319): held to issue 574's bar on this page ahead of the app-wide
+   type pass: 18px body text, generous line spacing and 48px-tall buttons and pickers. */
+.feature-page {
+  font-size: var(--text-lg);
+  line-height: 1.6;
+}
+.feature-list {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+}
+.feature-card {
+  border-top: 1px solid var(--line);
+  padding: var(--space-6) 0;
+}
+.feature-card h2 {
+  font-size: var(--text-xl);
+}
+.feature-text {
+  margin: 0 0 var(--space-3);
+}
+.feature-state {
+  font-weight: 700;
+}
+.feature-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+.feature-actions form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+.feature-actions p[role="status"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+.feature-actions button,
+.feature-actions select {
+  min-height: calc(var(--space-8) + var(--space-2));
+  font-size: var(--text-lg);
+}

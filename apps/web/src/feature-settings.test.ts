@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import {
+  countChoices,
+  FEATURE_KEYS,
+  FEATURE_WORDS,
+  featureBody,
+  featureRows,
+  featureSaveWords,
+  sourceWords,
+  stateWords,
+  switchButtonWords,
+} from "./feature-settings";
+
+// Settings → "What Northstar does for you" (NS-319): the features in words and the bodies the
+// page sends.
+
+describe("featureRows", () => {
+  it("gives each known setting its words, in the server's order", () => {
+    const rows = featureRows({
+      features: [
+        { key: "job_pipeline", kind: "switch", on: true, setByYou: true },
+        { key: "queue_daily_cap", kind: "count", value: 5, min: 1, max: 25, setByYou: false },
+      ],
+    });
+    expect(rows.map((r) => [r.key, r.words.title])).toEqual([
+      ["job_pipeline", "Get applications ready for good jobs"],
+      ["queue_daily_cap", "Most new applications in a day"],
+    ]);
+  });
+
+  it("leaves out a setting this page doesn't know yet, never showing its code", () => {
+    expect(
+      featureRows({
+        features: [{ key: "apply_browser", kind: "switch", on: false, setByYou: false }],
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("the words", () => {
+  it("says for every setting what it does, what it costs and what it never does", () => {
+    for (const key of FEATURE_KEYS) {
+      const w = FEATURE_WORDS[key];
+      expect([w.does.length > 0, w.costs.length > 0, /never/i.test(w.never)]).toEqual([
+        true,
+        true,
+        true,
+      ]);
+    }
+  });
+
+  it("says the state and where it came from in words", () => {
+    expect([stateWords(true), stateWords(false)]).toEqual(["On", "Off"]);
+    expect([sourceWords(true), sourceWords(false)]).toEqual([
+      "You chose this.",
+      "Northstar's starting setting.",
+    ]);
+    expect([switchButtonWords(false), switchButtonWords(true)]).toEqual([
+      "Turn it on",
+      "Turn it off",
+    ]);
+  });
+});
+
+describe("featureBody and countChoices", () => {
+  it("sends the key and value, or null to go back to the starting setting", () => {
+    expect(featureBody("job_pipeline", true)).toBe('{"key":"job_pipeline","value":true}');
+    expect(featureBody("queue_daily_cap", null)).toBe('{"key":"queue_daily_cap","value":null}');
+  });
+
+  it("offers every whole number from the lowest to the highest", () => {
+    expect(countChoices(1, 4)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe("featureSaveWords", () => {
+  it("says when turning on takes effect and where new applications wait", () => {
+    expect(featureSaveWords(200, true, { key: "job_pipeline", on: true })).toBe(
+      "Saved. Northstar will start within 10 minutes. New applications will wait for you under To approve.",
+    );
+  });
+
+  it("says what turning off stops and what still finishes", () => {
+    expect(featureSaveWords(200, true, { key: "job_pipeline", on: false })).toBe(
+      "Saved. Northstar will not get new applications ready. Ones already started will still finish.",
+    );
+  });
+
+  it("says what happened and what to do for every refusal", () => {
+    expect([
+      featureSaveWords(200, false),
+      featureSaveWords(200, true, { key: "queue_daily_cap" }),
+      featureSaveWords(400, null),
+      featureSaveWords(401, null),
+      featureSaveWords(503, null),
+    ]).toEqual([
+      "Nothing changed.",
+      "Saved.",
+      "That did not save. Pick another number, then try again.",
+      "That did not save because you are signed out. Sign in, then try again.",
+      "That did not save. Wait a moment, then try again.",
+    ]);
+  });
+});

@@ -1505,6 +1505,21 @@ Exists now:
   `vault_reveal` decision; nobody withdraws a reveal (`withdrawApproval` answers `NotFound`, the
   withdrawal trigger refuses it); and its `approval.requested` reads "You asked to see a saved
   password", never naming the tenant.
+- Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
+  settings and their numbers are stored in the database and win over the settings file's values,
+  which stay the starting settings; secrets stay in the environment. The catalog is
+  `FEATURE_SPECS` in `packages/domain` (`feature-settings.ts`: key, environment name, kind,
+  bounds, default; `effectiveFeature`, `featureEnvText`; `LIVE_FEATURES` lists those whose readers
+  follow the stored value, today `job_pipeline` and `queue_daily_cap`). Stored in append-only
+  `feature_setting` (`packages/db`, `feature-setting-write.ts`: `setFeatureSetting`,
+  `readFeatureSettings`; `features.setting_changed` by `user`, the key and value only). The API's
+  `GET` and `POST /settings/features` (session only, `apps/api/src/feature-settings.ts`; a refusal
+  is `400 invalid:<key>`) and the web app's "What Northstar does for you" (`/settings/features`,
+  listed first under "How Northstar works"). The worker's job pipeline starter now runs always and
+  reads the setting on every pass (`src/features.ts`), so turning it on needs no restart, and
+  `pnpm beta:check` reports it from the app's setting. The apply-browser pool, answer drafts,
+  `funnel inbox`'s settings and the embeddings follow in later slices; kill switches are
+  unchanged.
 - `docker-compose.yml` + `.env.example` (NS-104): the local stack. Named volumes only, ports on
   127.0.0.1, images pinned by digest. No host bind mounts, `privileged` or `build:` in it, ever.
   Editing any compose file with the editor asks Paul. The sandboxed shell can't write

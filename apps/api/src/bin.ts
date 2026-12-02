@@ -33,6 +33,7 @@ import {
   readConsentText,
   readContact,
   readDedupeCandidates,
+  readFeatureSettings,
   readFeed,
   readFeedAfter,
   readFeedNames,
@@ -81,13 +82,14 @@ import {
   setAlertSettings,
   setConsentPolicy,
   setContact,
+  setFeatureSetting,
   setKillSwitch,
   setProfileSetting,
   soleCandidate,
   subscribePush,
   writeProfileImport,
 } from "@northstar/db";
-import { pipelineMetrics } from "@northstar/domain";
+import { featureEnvText, pipelineMetrics } from "@northstar/domain";
 import { loadVaultKey } from "@northstar/gateways";
 import {
   type CallGuard,
@@ -124,6 +126,7 @@ import { loadApiConfig, loadExtensionTokenHash, loadPushPublicKey } from "./conf
 import { consentEndpoints } from "./consent.js";
 import { contactEndpoints } from "./contact.js";
 import { deadLetterEndpoints } from "./dead-letters.js";
+import { featureSettingsEndpoints } from "./feature-settings.js";
 import { growthEndpoints } from "./growth.js";
 import { markHandoffSubmitted } from "./handoff-ports.js";
 import { handoffEndpoints } from "./handoffs.js";
@@ -288,6 +291,14 @@ try {
     defaults: loadAlertConfig(process.env, Intl.DateTimeFormat().resolvedOptions().timeZone),
     read: async () => readAlertSettings(db, await candidateId()),
     save: async (change) => setAlertSettings(db, { candidateId: await candidateId(), change }),
+  });
+  // "What Northstar does for you" on Settings (NS-319, ADR-0035): Paul's feature settings stored
+  // over the settings file's values, which stay the starting settings. Non-secret values only.
+  const featureSettings = featureSettingsEndpoints({
+    envText: featureEnvText(process.env),
+    read: async () => readFeatureSettings(db, await candidateId()),
+    save: async (key, value) =>
+      setFeatureSetting(db, { candidateId: await candidateId(), key, value }),
   });
   // "Your contact details" on Settings (NS-298 slice 1): read and saved through the same
   // `setContact` as `profile contact set`, behind Paul's session.
@@ -533,6 +544,7 @@ try {
       ...accounts,
       ...consent,
       ...alertSettings,
+      ...featureSettings,
       ...contact,
       ...jobPreferences,
       ...watches,
