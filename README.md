@@ -81,7 +81,9 @@ default; NS-280; turned on in Settings → "What Northstar does for you" since N
 Score is in the queue band become queued applications (at most the page's daily limit, else `WORKER_QUEUE_DAILY_CAP`, a day,
 default 5, never over 25), and each one's resume is tailored, its Greenhouse form read, its
 package filed to your Queue (the **To approve** tab) and its submission run started, waiting for your approval (or one by
-an approval policy you set). You can also pick a job yourself: "Prepare an application" on the
+an approval policy you set). To add a job you found, paste its link in "Add a job you found" on
+the Jobs page (NS-323); a sign-in site or a company's own page asks for the job description
+instead. You can also pick a job yourself: "Prepare an application" on the
 Jobs page (NS-293) adds it for the pipeline's next run (with `WORKER_JOB_PIPELINE=on`), outside the daily limit. An application whose package you turned down can be sent back with "Prepare it again" on
 its page in My applications; the new version always waits for your approval. A job that needs something from you (a missing setting, answer or
 file) says so on its timeline instead, and is tried again the next day. With
@@ -95,7 +97,11 @@ schedule, scores them and sends fresh-job alerts, so you don't need `jobs run` o
 use one or the other (off, `jobs run` still works). Northstar also finds boards by itself (NS-317):
 when a saved posting links a Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday board,
 it starts checking that board hourly (at most 10 new boards a day, never one it added that you removed); they
-show in Companies to watch, where you can remove them. No mail is polled
+show in Companies to watch, where you can remove them. With `DISCOVERY_SEED=on`,
+`pnpm --filter @northstar/sources jobs discover` also finds boards through Common Crawl's public
+index (NS-330): it checks each new one once and adds up to 100 a day that have jobs matching your
+titles and places. Boards Northstar found are checked after yours, at most 5 a minute, and keep
+only the jobs that match you. No mail is polled
 automatically. Its browser pool
 is off unless you turn it on (`WORKER_APPLY_BROWSER=on`); while it is off, a submission waits in
 Temporal's queue (it isn't dropped) and still needs your approval when the pool comes on. Interviews on your calendar are found when you run `pnpm --filter @northstar/funnel funnel

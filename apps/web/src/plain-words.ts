@@ -74,6 +74,10 @@ export function partName(code: string): string {
   const fixed = own(PARTS, code);
   if (fixed) return fixed;
   const [kind, rest = ""] = code.split(/:(.*)/s);
+  // Boards Northstar found itself have their own breaker per site (NS-330), "<site>:found".
+  if (kind === "source" && rest.endsWith(":found")) {
+    return `New jobs from companies Northstar found on ${siteName(rest.slice(0, -":found".length))}`;
+  }
   if (kind === "source") return `New jobs from ${siteName(rest)}`;
   if (kind === "adapter") return `Applying on ${siteName(rest)}`;
   if (kind === "ats") return `${capitalize(siteName(rest))} application pages`;

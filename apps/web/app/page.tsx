@@ -17,6 +17,7 @@ import { problemLine, todayMain, todayTiles, upNextLine } from "../src/today";
 import { TryAgain } from "../src/try-again";
 import { AddPasskey } from "./add-passkey";
 import { Greeting } from "./greeting";
+import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
 import { NeedsYourHands } from "./needs-your-hands";
 import { Notifications } from "./notifications";
@@ -191,6 +192,13 @@ export default async function TodayPage() {
               <Unreadable what="Your interviews" />
             )}
           </section>
+          {/* Nothing has happened yet: offer the quickest way to start (NS-323). Up next keeps
+              the page's one main button. */}
+          {feed.kind === "ok" && feed.body.items.length === 0 ? (
+            <div className="card">
+              <AddJobForm main={false} />
+            </div>
+          ) : null}
           <div className="card">
             <h2>Activity</h2>
             {feed.kind === "ok" ? null : (

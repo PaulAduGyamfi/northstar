@@ -252,6 +252,9 @@ describe("feedLine: sourcing and scoring", () => {
     expect(feedLine(ev("source.discovered", { ats: "ashby", tier: 3 }))).toBe(
       "Northstar found an Ashby board in a job posting and started checking it every hour",
     );
+    expect(feedLine(ev("source.discovered", { ats: "lever", tier: 3, via: "crawl" }))).toBe(
+      "Northstar found a Lever board in a public web index and started checking it every hour",
+    );
   });
 
   it("describes added, merged, completed and scored jobs", () => {

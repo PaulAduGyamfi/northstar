@@ -1108,8 +1108,26 @@ Exists now:
   pages a run from a start that moves with the UTC day (`pagesToRead`). Each JSON line's URL is a
   name only, turned into a board by NS-317's `boardOf` and never fetched. Behind the
   `source:commoncrawl` switch and breaker; an answer that ends on another host is never parsed.
-  `termsFor` declares the host `official-api` provisionally: Paul reads Common Crawl's terms before
-  slice 2's `jobs discover` runs. No caller yet.
+  `termsFor` declares the host `official-api`: Paul read Common Crawl's terms and found them fine
+  (#593). Since slice 2 its caller is `jobs discover` (`discover-cli.ts`, `boards/seed.ts`), off
+  until `DISCOVERY_SEED=on`, paused by the `source:discovery` switch, and asking for job titles
+  first. `seedBoards` drops boards discovery ever logged or Paul watches (`readKnownBoards`,
+  `packages/db`, read-only), then checks at most 200 a run with one `listBoard` read each, behind
+  that ATS's `source:<ats>` switch and the found boards' breaker, at least 1 s apart per ATS. A board is kept only
+  when a posting matches Paul (`matchesPaul`: a title sharing a word with one of his, a place not
+  known to be wrong), and it is added through `discoverBoard` at `SEED_DAILY_CAP` (100, the same
+  daily count as discovery from postings), with `via: "crawl"` on its `source.discovered` (feed
+  "…in a public web index…"). A board that is gone or answers in an unknown shape is the ATS
+  answering (`atsAnswered`, `boards/types.ts`) and never counts against a breaker; boards of a
+  paused ATS are skipped and counted. Nothing read during a check is saved; it prints counts only.
+  Since slice 3 `pollDue` reads Paul's due boards first, then at most `FOUND_POLLS_PER_PASS` (5; a pass a
+  minute, so at most 300 an hour)
+  found ones (`deferred` counts the rest), and a found board saves only postings `matchesPaul`
+  keeps (nothing before Paul has preferences; the store's `preferences` port). Found boards, and
+  seeding's checks, use their own breaker per ATS, `source:<ats>:found` (`foundBreaker`; Status
+  says "New jobs from companies Northstar found on …"), under the same `source:<ats>` switch, so
+  nothing a found board does can pause Paul's own boards; a gone board or our own refusal doesn't
+  count against it either.
   Since NS-116 also fit scoring (`fit/`): versioned search preferences (`search_preference`) and
   a Fit Score per ready job (`fit_score`, `fit-write.ts` in `packages/db`) computed by plain code
   (no model): requirements matched to experience atoms by the technologies they name, preference
@@ -1634,6 +1652,17 @@ Exists now:
   (never fetched, one model call a card); a `HeldBack` stops the list, no new card starts after
   4 minutes (the popup waits 10), and one scoring pass runs at the end. It answers counts only (saved, already saved,
   left out, not jobs, failed, not tried, why it stopped), worded by `listMessage`.
+- Pasting a job link in the app (NS-323, SRC-001): the API's `POST /jobs/add` (session only,
+  `apps/api/src/add-job.ts`, `{ url, text? }`). A sign-in site's link (`termsFor` prohibited) is
+  never read; a known job site's link (`detectAts`) goes through `ingestUrl`; any other link is
+  never fetched by the server. Without Paul's pasted description those answer `needs_text`, and
+  with it they are saved from that text only (`ingestText`). After a save one scoring pass runs,
+  and it answers the job's id, title and company (through `postingText`), fit score and band, and
+  `prepares` (queue band and the job pipeline on, NS-319). A held-back model is `503 paused`; the
+  ingest step's own reason never reaches the browser. The web app's "Add a job you found"
+  (`app/jobs/add-job-form.tsx`, words in `src/add-job.ts`) is on Jobs and on Today while the feed
+  is empty; it asks for the description when told to and offers "Prepare an application" for a
+  strong match while preparing is off.
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;
@@ -2020,6 +2049,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs form <job-id>` | read a saved Greenhouse job's application questions from its public API and store them with the job (a changed form is a new version; the same form stores nothing); prints counts and the required questions' labels. Paul only: real network and database |
 | repo root | `pnpm --filter @northstar/sources jobs alerts` / `jobs alerts set quiet <HH:MM-HH:MM\|off>` / `jobs alerts set zone <IANA zone>` / `jobs alerts set tier1 <true\|false>` / `jobs alerts reset quiet\|zone\|tier1` | show the fresh-job alert settings in effect and whether each is set here or the `ALERT_*` default / store one (checked like the env value; the next alert pass uses it, no restart) / put one back to its default. Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs domains` / `jobs domains add <company-id> <domain>` / `jobs domains remove <company-id> <domain>` | list each company with its id and mail domains / add or remove one (checked as a plain domain; one another company holds is refused; the mail-link step reads it each time; freemail, shared ATS and hosting domains and bare public suffixes are refused). Paul only: needs `DATABASE_URL` |
+| repo root | `pnpm --filter @northstar/sources jobs discover` | find company job boards through Common Crawl's public index (NS-330): reads the newest crawl's Greenhouse, Lever, Ashby, Workable, SmartRecruiters and Workday boards, checks each new one with one read of its public job list, and adds up to 100 a day that have a job matching your titles and places (checked hourly after that; remove any in Companies to watch). Off until `DISCOVERY_SEED=on`; prints counts only. Paul only: real network and database |
 | repo root | `pnpm --filter @northstar/sources jobs dupes` | the newest 50 pairs of saved jobs that look like the same role (from job embeddings, NS-129), each with both jobs' titles, companies and ids and how alike they are; nothing is merged. With `JOB_EMBEDDINGS=on` (off by default) and `JOB_DUPLICATE_THRESHOLD` set, every `jobs` scoring pass embeds up to 64 changed jobs through OpenAI first (costs money, behind the `agent:job-embed` switch, the `openai` breaker and the spend cap). Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs check` | re-check the postings of saved jobs not tried in a day (closed ones weekly; at most 50 a pass); a job closes after two closed answers in a row and leaves scoring; prints counts only. Paul only: real network and database |
 | repo root | `cp .env.example .env` | once per clone (Paul): keep the part above the "Apps" line in `.env` (compose and `db:migrate`: the owner's credentials) and move the "Apps" part into `.env.app`, which the API and the `profile`, `jobs`, `funnel` and `eval` commands load (NS-235); then replace every `change-me`. An app refuses to start while `DATABASE_MIGRATION_URL` or `POSTGRES_PASSWORD` is in its environment |
