@@ -1676,7 +1676,9 @@ Exists now:
   words, held by `src/plain-words.test.ts`, and Northstar's codes named by `partName`,
   `src/plain-words.ts`; since NS-328 (#574) every visible sentence also short and everyday
   (`src/readability.ts`: at most 20 words, no long word off `EVERYDAY` or `NAMES`, Flesch-Kincaid grade 8 at
-  most from 8 words), no monospace and no raw ISO date on screen, held by the same test; since slice 5 no page scrolls sideways at 390 or 320 wide: tables are
+  most from 8 words), no monospace and no raw ISO date on screen, held by the same test, and (NS-328
+  slice 4c) no dead end: a part that can't be read says "Nothing is lost." with Try again
+  (`Unreadable`, `src/try-again.tsx`), held by `src/states.test.tsx`; since NS-292 slice 5 no page scrolls sideways at 390 or 320 wide: tables are
   `stack-table`s that turn into labelled cards under 640px, filters wrap, held by
   `src/phone.test.tsx`) with
   Today, since NS-153 `/health`, since NS-139 the Queue (`/approvals`), and since NS-168 the

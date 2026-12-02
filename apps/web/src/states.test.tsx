@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import ErrorPage from "../app/error";
 import Loading from "../app/loading";
 import NotFound from "../app/not-found";
-import { CANT_REACH, CantReach } from "./cant-reach";
+import { CANT_REACH, CantReach, NOTHING_LOST, Unreadable, unreadableLine } from "./cant-reach";
+import { TryAgain } from "./try-again";
 
 // Loading, error and not-found states (NS-292 slice 3, UX-010/015), and one shared line for
 // "can't reach Northstar".
@@ -57,6 +58,50 @@ describe("the app's states", () => {
       const text = readFileSync(f, "utf8");
       return /"unreachable"/.test(text) && !text.includes("src/cant-reach");
     });
+    expect(own).toEqual([]);
+  });
+
+  it("offers Try again and says nothing is lost when part of a page can't be read", () => {
+    const html = renderToStaticMarkup(<Unreadable what="Your jobs" />);
+    expect(html).toContain(unreadableLine("Your jobs").replaceAll("'", "&#x27;"));
+    expect(unreadableLine("Your jobs")).toContain(NOTHING_LOST);
+    expect(html).toContain("Try again");
+    expect(html).toContain('role="status"');
+  });
+
+  it("says the shared line, still with Try again, when Northstar didn't answer at all", () => {
+    const html = renderToStaticMarkup(<Unreadable what="Your jobs" unreachable />);
+    expect(html).toContain(CANT_REACH.replaceAll("'", "&#x27;"));
+    expect(html).not.toContain("Your jobs");
+    expect(renderToStaticMarkup(<CantReach />)).toContain("Try again");
+  });
+
+  it("keeps a note that says what didn't happen in place of the default", () => {
+    expect(unreadableLine("This list", "Nothing has been decided.")).toBe(
+      "This list can't be read right now. Nothing has been decided.",
+    );
+  });
+
+  it("loads the page again on Try again", () => {
+    let reloaded = 0;
+    const button = TryAgain({ reload: () => reloaded++ }) as { props: { onClick: () => void } };
+    button.props.onClick();
+    expect(reloaded).toBe(1);
+  });
+
+  it("leaves no page with a dead-end can't-be-read line of its own", () => {
+    // Every can't-be-read line under app/ goes on to say nothing is lost (Unreadable, or a
+    // button's own words); any quote style or ending counts.
+    const own = TSX.filter((f) =>
+      /can't be read right now\.(?! Nothing is lost)/.test(readFileSync(f, "utf8")),
+    );
+    expect(own).toEqual([]);
+  });
+
+  it("leaves no page telling Paul to reload it by hand instead of a Try again button", () => {
+    // A read that failed shows Unreadable, whose Try again does the reload; any other wording
+    // ("can't show", "reload this page") would slip past the line above.
+    const own = TSX.filter((f) => /reload (this|the) page/i.test(readFileSync(f, "utf8")));
     expect(own).toEqual([]);
   });
 

@@ -20,9 +20,14 @@ export function NoticeText({ recordId }: { recordId: string }) {
       const value =
         body !== null && typeof body === "object" && "text" in body ? body.text : undefined;
       if (typeof value === "string") setText(value);
-      else setError("The text can't be read right now.");
+      else
+        setError(
+          "The text can't be read right now. Nothing is lost: press Show the text to try again.",
+        );
     } catch (e) {
-      setError(isTimeout(e) ? "No answer in time." : "Couldn't reach Northstar.");
+      setError(
+        `${isTimeout(e) ? "No answer in time." : "Couldn't reach Northstar."} Press Show the text to try again.`,
+      );
     } finally {
       setBusy(false);
     }

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../src/app-shell";
 import { QueueBody } from "../src/approvals";
-import { CantReach } from "../src/cant-reach";
+import { CantReach, Unreadable } from "../src/cant-reach";
 import { webConfig } from "../src/config";
 import { DeadLettersBody } from "../src/dead-letters";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
@@ -12,6 +12,7 @@ import { readSession, SESSION_COOKIE, todayView } from "../src/session";
 import { SetupBody, todaySetup } from "../src/setup";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
 import { problemLine, todayCounts, todayMain } from "../src/today";
+import { TryAgain } from "../src/try-again";
 import { AddPasskey } from "./add-passkey";
 import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
@@ -90,6 +91,9 @@ export default async function TodayPage() {
         <div className="card">
           <h2>Get started</h2>
           <p className="muted">{setup.line}</p>
+          <p>
+            <TryAgain />
+          </p>
         </div>
       ) : setup.left.length > 0 ? (
         <div className="card" id="get-started">
@@ -152,7 +156,7 @@ export default async function TodayPage() {
       <div className="card">
         <h2>Activity</h2>
         {feed.kind === "ok" ? null : (
-          <p className="muted">Your activity can't be read right now. It fills in once it can.</p>
+          <Unreadable what="Your activity" note="It fills in once it can." />
         )}
         {/* Always mounted, so polling picks the feed up once the API can read it again. */}
         <LiveFeed initial={feed.kind === "ok" ? feed.body.items : []} />

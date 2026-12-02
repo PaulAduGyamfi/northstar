@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
-import { CantReach } from "../../../src/cant-reach";
+import { CantReach, Unreadable } from "../../../src/cant-reach";
 import { DISCOVERY_NOTE, WatchesBody } from "../../../src/company-watch";
 import { webConfig } from "../../../src/config";
 import { SESSION_COOKIE } from "../../../src/session";
@@ -30,7 +30,7 @@ export default async function CompaniesSettingsPage() {
           // The API is down: say so and show nothing else (web.md).
           <CantReach />
         ) : watches.kind !== "ok" ? (
-          <p className="muted">Your companies can't be read right now.</p>
+          <Unreadable what="Your companies" />
         ) : (
           <>
             <p className="muted">

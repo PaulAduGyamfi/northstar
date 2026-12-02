@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
-import { CANT_REACH } from "../../src/cant-reach";
+import { Unreadable } from "../../src/cant-reach";
 import {
   DirectionsBody,
   directionRow,
@@ -54,11 +54,7 @@ export default async function CareerDnaPage() {
       <div className="card">
         <h1>Career DNA</h1>
         {dna.kind !== "ok" ? (
-          <p className="muted">
-            {dna.kind === "unreachable"
-              ? CANT_REACH
-              : "Your Career DNA report can't be read right now."}
-          </p>
+          <Unreadable what="Your Career DNA report" unreachable={dna.kind === "unreachable"} />
         ) : report === null ? (
           <>
             <p>{empty.text}</p>
@@ -109,7 +105,7 @@ export default async function CareerDnaPage() {
           <section className="card" aria-labelledby="directions">
             <h2 id="directions">Roles your work points to</h2>
             {directions.kind !== "ok" ? (
-              <p className="muted">Directions can't be read right now.</p>
+              <Unreadable what="Directions" />
             ) : where === null ? (
               <p className="muted">{NO_RESUME_DIRECTIONS}</p>
             ) : where.list.length === 0 ? (

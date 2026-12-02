@@ -9,7 +9,7 @@ import {
   PolicyBody,
 } from "../../../src/accounts";
 import { AppShell } from "../../../src/app-shell";
-import { CantReach } from "../../../src/cant-reach";
+import { CantReach, Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { accountName } from "../../../src/plain-words";
 import { SESSION_COOKIE } from "../../../src/session";
@@ -58,7 +58,7 @@ export default async function AccountsPage() {
           one with your passkey.
         </p>
         {accounts.kind !== "ok" ? (
-          <p className="muted">Your job site accounts can't be read right now.</p>
+          <Unreadable what="Your job site accounts" />
         ) : rows.length === 0 ? (
           <p className="muted">
             None yet. When an application needs you to sign up on a job site, Northstar makes the
@@ -84,14 +84,14 @@ export default async function AccountsPage() {
         {policy.kind === "ok" ? (
           <ConsentPolicyForm current={policy.body.policy} />
         ) : (
-          <p className="muted">Your choice can't be read right now.</p>
+          <Unreadable what="Your choice" />
         )}
         <p className="muted">{MARKETING_NOTE}</p>
       </div>
       <div className="card">
         <h2>Terms you agreed to</h2>
         {consents.kind !== "ok" ? (
-          <p className="muted">The terms you agreed to can't be read right now.</p>
+          <Unreadable what="The terms you agreed to" />
         ) : notices.length === 0 ? (
           <p className="muted">None yet.</p>
         ) : (

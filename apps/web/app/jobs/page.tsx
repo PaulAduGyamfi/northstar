@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
-import { CANT_REACH } from "../../src/cant-reach";
+import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
   JOBS_INTRO,
@@ -63,9 +63,7 @@ export default async function JobsPage({
           </p>
         )}
         {jobs.kind !== "ok" ? (
-          <p className="muted">
-            {jobs.kind === "unreachable" ? CANT_REACH : "Your jobs can't be read right now."}
-          </p>
+          <Unreadable what="Your jobs" unreachable={jobs.kind === "unreachable"} />
         ) : list.length === 0 && role === null ? (
           <>
             <p>{NO_JOBS}</p>

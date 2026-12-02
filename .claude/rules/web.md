@@ -26,7 +26,10 @@ are CSS variables in `apps/web/app/globals.css`.
   API's `GET /me`) or `readApi` (`src/system.ts`), and renders nothing else when the API is
   unreachable (ADR-0018).
   That one line is `CantReach` / `CANT_REACH` (`src/cant-reach.tsx`, NS-292 slice 3), never a
-  page's own words or a command. `app/loading.tsx`, `app/error.tsx` (never shows the error's text)
+  page's own words or a command. Since NS-328 slice 4c no part of a page is a dead end: a read that
+  failed shows `Unreadable` (`src/cant-reach.tsx`: "<what> can't be read right now. Nothing is
+  lost.", or a note saying what didn't happen, and a Try again button, `src/try-again.tsx`), and
+  `CantReach` has Try again too; `src/states.test.tsx` fails on a page's own can't-be-read line. `app/loading.tsx`, `app/error.tsx` (never shows the error's text)
   and `app/not-found.tsx` cover every route; `src/states.test.tsx` checks them.
 - A status is always shown in words as well as color (`.status-label`), never color alone.
 - Fonts are never downloaded at build time: the build runs offline in CI.

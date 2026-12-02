@@ -22,9 +22,14 @@ export function RunDetails({ position }: { position: string }) {
       if (body?.success) setRun(body.data);
       // Signed out or expired: say so rather than blaming the run.
       else if (res.status === 401) setError("Sign in again to see the details.");
-      else setError("The details can't be read right now.");
+      else
+        setError(
+          "The details can't be read right now. Nothing is lost: press Show details to try again.",
+        );
     } catch (e) {
-      setError(isTimeout(e) ? "No answer in time." : "Couldn't reach Northstar.");
+      setError(
+        `${isTimeout(e) ? "No answer in time." : "Couldn't reach Northstar."} Press Show details to try again.`,
+      );
     } finally {
       setBusy(false);
     }

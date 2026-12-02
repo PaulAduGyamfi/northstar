@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
-import { CANT_REACH } from "../../src/cant-reach";
+import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { INTERVIEWS_INTRO, InterviewsBody, NO_INTERVIEWS } from "../../src/interviews";
 import { SESSION_COOKIE } from "../../src/session";
@@ -29,9 +29,7 @@ export default async function InterviewsPage() {
       <div className="card">
         <h1>Interviews</h1>
         {interviews.kind !== "ok" ? (
-          <p className="muted">
-            {interviews.kind === "unreachable" ? CANT_REACH : "Interviews can't be read right now."}
-          </p>
+          <Unreadable what="Your interviews" unreachable={interviews.kind === "unreachable"} />
         ) : interviews.body.items.length === 0 ? (
           <p>{NO_INTERVIEWS}</p>
         ) : (

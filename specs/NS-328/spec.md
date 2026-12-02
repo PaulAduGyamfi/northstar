@@ -48,6 +48,12 @@ and everyday English throughout.
    switches left out) plus the items stuck under "Needs your attention". Status's buttons say what
    they do (Try again, Stop trying, I'll do it myself), each stuck item is one sentence ("It stopped
    after 3 tries: …") with its time in words and its day when not today, worked out in the browser.
+4c. **No dead ends:** every part of a page that couldn't be read says so with "Nothing is lost."
+   (or what didn't happen, such as "Nothing has been decided.") and a Try again button
+   (`Unreadable`, `TryAgain`); the "can't reach Northstar" line gets Try again too. A missing
+   application still says it doesn't exist.
+   Today's setup card gets Try again too. Today's own counts ("can't be read right now" in a
+   list) keep their word for now; a later 4x slice gives them a way out.
 4. **Screen-by-screen pass:** every word on every screen read as an 80-year-old would hear it.
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.

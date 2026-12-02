@@ -115,8 +115,7 @@ export function runningLine(facts: Pick<SetupView, "running">): string {
 }
 
 // Shown when the checklist can't be read (the database didn't answer).
-export const SETUP_UNREADABLE =
-  "Northstar can't check your setup right now. Try again in a minute.";
+export const SETUP_UNREADABLE = "Northstar can't check your setup right now. Nothing is lost.";
 
 // What Today shows from `GET /setup` (NS-296): whether Northstar is running, and what's left to set
 // up. A read that failed shows SETUP_UNREADABLE instead, and the rest of Today renders as before.
