@@ -41,8 +41,40 @@ It fills a react-select combobox:
 No exact match, or more than one, is a `DriverError`, so the gateway hands off and nothing is
 pressed.
 
-The required stand-in input react-select puts after a required combobox is recognized as that
-combobox's stand-in, not as an unknown unnamed field. Every other unnamed answerable field is
+These rules hold for every combobox:
+- The approved label must be one of the stored form's choices for that question. The Gate already
+  checks this against the Greenhouse API's form.
+- The option list is the one element the combobox's `aria-controls` names. It may sit outside the
+  form, but it must have `role="listbox"`.
+- Exactly one `role="option"` in it must have text equal to the label. A "Create …" option or
+  leftover typed text is no match.
+- A combobox given several values (multi-select) is refused.
+- After the click, the driver checks that the combobox shows the label. It checks again in the
+  re-read just before submit (NS-256), since a script can reset it.
+
+An id is used only when it is that control's alone in the form. Two controls with the same id, or
+an id equal to another control's name, refuses the form (`ambiguous_ids`). A radio or checkbox is
+never found by id. A field found by id is located inside its form with an escaped `[id="…"]`
+selector, and must match exactly one element. Uploads find their field the same way.
+
+react-select puts a required stand-in input after a required combobox. It is recognized as that
+combobox's stand-in, not as an unknown unnamed field, only when it meets all of these:
+- it has no name, id or type;
+- it is marked `tabindex="-1"` or `aria-hidden="true"`, as react-select's `RequiredInput` is;
+- it comes straight after a required combobox;
+- it is the only stand-in for that combobox.
+
+The committed recording kept only tag, type, name, id, role and the required flag. So the recorded
+Greenhouse form, exactly as recorded, is still refused as `unnamed_fields` until it is recorded
+again with those two attributes. Tests show the same structure with react-select's documented
+attributes passing.
+
+A `method="get"` form is never submitted natively, since that would put Paul's answers in the URL.
+From the click on, the route handler aborts any main-frame navigation that carries a query string.
+Greenhouse's own script sends the form instead.
+
+The recorded form may still be refused by an NS-255 submit rule. That is a handoff, not a reason to
+loosen the rule. Every other unnamed answerable field is
 still refused (`unnamed_fields`). Every refusal from NS-255 stays: a hidden submit, a CAPTCHA
 submit, several submits and no submit.
 
@@ -64,9 +96,11 @@ How "submit by itself for strong matches" works with the stored approval policie
   recorded structure (`test/recorded.ts`) through `collectPage` and the fake page.
 - [ ] A combobox is filled only with an exactly matching option and checked afterwards. Tests cover
   no match, two matches, and a page that shows another value after the click.
-- [ ] The recorded Greenhouse form no longer gets the problem `unnamed_fields` or `combobox`. A form
-  with an unnamed field that isn't a combobox's stand-in still gets `unnamed_fields`. No NS-255
-  refusal test is loosened.
+- [ ] The recorded Greenhouse structure, with react-select's stand-in attributes, opens as a form.
+  The recording exactly as kept still refuses. A form with an unnamed field that isn't a stand-in
+  still gets `unnamed_fields`, and an id-less combobox still gets `combobox`. No NS-255 refusal is
+  loosened.
+- [ ] A `method="get"` form's native submit (a navigation with a query string) is aborted.
 - [x] The approval-policy report lists the gaps.
 
 ## Failure modes
