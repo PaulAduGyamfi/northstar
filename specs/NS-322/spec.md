@@ -23,13 +23,17 @@ Slice 1 decides how, in ADR-0039, and changes no code:
 - One tagged email per tenant.
 
 Later slices, each after Paul accepts the ADR:
-1. Package `account` part, the `new_account` policy condition, the per-tenant tag and the Gate's
-   check of it (`packages/domain`, `packages/db`).
+1. Package `account` part, derived by the Gate from the stored tenant status; the `new_account`
+   policy condition; the per-tenant tag in `mail_tag` and the Gate's check of it; the vault
+   opening bound to the package's tenant; the `account_create` switch (migration)
+   (`packages/domain`, `packages/db`).
 2. A recorded Workday sign-up and sign-in page (structure only), and `accounts/workday.ts` with
    its marker tests.
 3. The account steps in `submitApplication`, with crash and repeat tests.
 4. Verification through the catcher (a handoff until #566's connection exists), and password
    reset. Blocked by NS-320 (#566) for the automatic part.
+5. Settings → Accounts: "I already have an account here", and the account handoff's "Show the
+   password" and "I'm done" (UI to the #574 standard).
 
 ## Acceptance criteria
 Slice 1:
@@ -58,7 +62,8 @@ None in slice 1. ADR-0039 item 10 sets the later spans and events.
 - Third-party sign-in (ACC-010).
 
 ## Open questions
-1. Workday's verification sender domains and forgot-password markers (ADR-0039 open question 1):
+1. Workday's verification sender domains, link hosts and forgot-password markers, and whether its
+   sign-up notices can be read without pressing anything (ADR-0039's open questions 1 and 2):
    from a recording.
 2. ADR number: 0035 to 0038 are used on other open branches (ns-319, #583, ns-328-s4a), so this
    one is 0039.
