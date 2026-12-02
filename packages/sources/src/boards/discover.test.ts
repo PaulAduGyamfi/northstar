@@ -88,4 +88,13 @@ describe("boardsIn (NS-317)", () => {
     expect(boardsIn([long])).toEqual([]);
     expect(performance.now() - started).toBeLessThan(1000);
   });
+
+  it("reads a link made of a long run of punctuation quickly and finds nothing in it", () => {
+    const dots = `https://a${".".repeat(99_000)}x ${",;".repeat(400)}`;
+    const started = performance.now();
+    expect(boardsIn([dots, `https://jobs.lever.co/initech${".".repeat(1_500)}`])).toEqual([
+      expect.objectContaining({ ats: "lever", board: "initech" }),
+    ]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
 });

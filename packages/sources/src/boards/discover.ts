@@ -15,7 +15,17 @@ export const MAX_BOARDS_PER_POSTING = 10;
 // nesting, so no input makes it backtrack.
 const LINK = /https:\/\/[^\s"'<>()[\]{}\\^`|]+/g;
 // Punctuation a sentence puts after a link, never part of it.
-const TRAILING = /[.,;:!?*_~]+$/;
+const TRAILING = new Set([".", ",", ";", ":", "!", "?", "*", "_", "~"]);
+// No board or posting link is longer; a longer match is noise and is never parsed.
+export const MAX_LINK = 2_000;
+
+// The link without the sentence's punctuation after it. A loop from the end, not a regex: an
+// anchored character-class regex retries from every start and is quadratic on long runs of dots.
+function trimTrailing(link: string): string {
+  let end = link.length;
+  while (end > 0 && TRAILING.has(link[end - 1] ?? "")) end--;
+  return link.slice(0, end);
+}
 
 // The ATS boards discovery may add: the whole-board kinds board polling can read. Never the HN
 // thread or a feed (those are Paul's own choices).
@@ -78,7 +88,8 @@ export function boardsIn(texts: readonly (string | null | undefined)[]): BoardTa
     budget -= slice.length;
     for (const m of slice.matchAll(LINK)) {
       if (++links > MAX_LINKS || out.length >= MAX_BOARDS_PER_POSTING) return out;
-      const board = boardOf(m[0].replace(TRAILING, ""));
+      if (m[0].length > MAX_LINK) continue;
+      const board = boardOf(trimTrailing(m[0]));
       if (!board) continue;
       const key = `${board.ats}:${board.board}`;
       if (seen.has(key)) continue;

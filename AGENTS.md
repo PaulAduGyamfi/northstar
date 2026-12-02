@@ -1074,7 +1074,8 @@ Exists now:
     posting.
   - `ingest.ts` hands them to an optional `discover` port after a posting is created or merged.
     That covers `jobs add`, extension captures, board polls, HN and feeds. A failure never fails
-    the save.
+    the save; its class goes on the span (`northstar.discover.error`, `DiscoveryFailed` when a
+    board couldn't be stored). Links over 2,000 characters are never parsed.
   - `dbDiscover` binds the port to `discoverBoard` (`packages/db`, `watch-write.ts`). Under the
     candidate's row lock it adds a tier-3 watch with origin `northstar` (a `source.discovered`
     event; feed "Northstar found a Lever board in a job posting and started checking it every
