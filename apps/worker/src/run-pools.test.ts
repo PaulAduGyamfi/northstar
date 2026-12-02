@@ -50,6 +50,24 @@ describe("runPools", () => {
     expect(await running).toBe("first");
   });
 
+  it("shuts the others down and returns when one pool stops on its own, as on Ctrl-C (NS-319 slice 2)", async () => {
+    const log: string[] = [];
+    const pipeline = fakePool("pipeline", log);
+    // The browser pool's supervisor ends only when asked.
+    const supervisor: Pool = {
+      run: () => new Promise<void>((r) => (stopSupervisor = r)),
+      shutdown: () => {
+        log.push("supervisor shutdown");
+        stopSupervisor();
+      },
+    };
+    let stopSupervisor: () => void = () => {};
+    const running = runPools([pipeline.pool, supervisor]);
+    pipeline.pool.shutdown();
+    await expect(running).resolves.toBeUndefined();
+    expect(log).toEqual(["pipeline run", "pipeline shutdown", "supervisor shutdown"]);
+  });
+
   it("returns when every pool stops cleanly", async () => {
     const log: string[] = [];
     const a = fakePool("a", log);

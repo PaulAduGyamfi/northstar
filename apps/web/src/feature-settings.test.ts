@@ -31,7 +31,7 @@ describe("featureRows", () => {
   it("leaves out a setting this page doesn't know yet, never showing its code", () => {
     expect(
       featureRows({
-        features: [{ key: "apply_browser", kind: "switch", on: false, setByYou: false }],
+        features: [{ key: "answer_drafts", kind: "switch", on: false, setByYou: false }],
       }),
     ).toEqual([]);
   });
@@ -83,6 +83,24 @@ describe("featureSaveWords", () => {
   it("says what turning off stops and what still finishes", () => {
     expect(featureSaveWords(200, true, { key: "job_pipeline", on: false })).toBe(
       "Saved. Northstar will not get new applications ready. Ones already started will still finish.",
+    );
+  });
+
+  it("says when sending starts, and that it sends only what Paul approved (NS-319 slice 2)", () => {
+    expect(featureSaveWords(200, true, { key: "apply_browser", on: true })).toBe(
+      "Saved. While Northstar is running, it starts sending within a minute. It sends only what you approved.",
+    );
+  });
+
+  it("says turning sending off lets the one being sent finish", () => {
+    expect(featureSaveWords(200, true, { key: "apply_browser", on: false })).toBe(
+      "Saved. Northstar stops sending within a minute. One being sent now will finish first.",
+    );
+  });
+
+  it("says plainly that sending needs a browser set up outside this page", () => {
+    expect(FEATURE_WORDS.apply_browser.needs).toBe(
+      "It also needs a web browser set up for Northstar. That step is in your settings file, not on this page. Ask for help with it.",
     );
   });
 

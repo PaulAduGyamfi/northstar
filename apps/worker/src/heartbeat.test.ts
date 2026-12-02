@@ -45,6 +45,21 @@ describe("startHeartbeats", () => {
     ]);
   });
 
+  it("reads a pool that starts and stops at each beat, so Health follows it (NS-319 slice 2)", async () => {
+    let browserOn = false;
+    const seen: boolean[] = [];
+    const hb = startHeartbeats(
+      () => [{ queue: "apply-browser", enabled: browserOn, startedAt: STARTED }],
+      deps(async (b) => {
+        seen.push(b.enabled);
+      }),
+    );
+    browserOn = true;
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    hb.stop();
+    expect(seen).toEqual([false, true]);
+  });
+
   it("logs a failed beat by its error class only, and keeps beating", async () => {
     const errors: string[] = [];
     let calls = 0;

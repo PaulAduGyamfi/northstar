@@ -103,7 +103,8 @@ index (NS-330): it checks each new one once and adds up to 100 a day that have j
 titles and places. Boards Northstar found are checked after yours, at most 5 a minute, and keep
 only the jobs that match you. No mail is polled
 automatically. Its browser pool
-is off unless you turn it on (`WORKER_APPLY_BROWSER=on`); while it is off, a submission waits in
+is off unless you turn it on (Settings → "What Northstar does for you" → "Send applications you
+approved", no restart; it also needs `WORKER_CHROMIUM_PATH`); while it is off, a submission waits in
 Temporal's queue (it isn't dropped) and still needs your approval when the pool comes on. Interviews on your calendar are found when you run `pnpm --filter @northstar/funnel funnel
 interviews` (Google consent each run, no stored token) and wait for you on the Interviews page;
 detection doesn't run on its own yet. New job mail is linked to your applications and sorted when

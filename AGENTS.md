@@ -1383,8 +1383,8 @@ Exists now:
   Since NS-225 the gateway's `openDriver` port takes the adapter's hosts, and
   `deferredFormDriver` (`browser/deferred.ts`) launches the browser only on the form's first open
   (after `close()` it launches nothing and takes no further action). The worker's browser pool
-  binds it, off unless `WORKER_APPLY_BROWSER=on`, and nothing starts a submission workflow yet,
-  so nothing can be submitted yet.
+  binds it, off unless sending applications is on (Paul's setting in the app since NS-319 slice 2,
+  else `WORKER_APPLY_BROWSER=on`).
   Since NS-211 a Gate `ContentChanged` (the package changed after approval) also withdraws that
   approval (`requestOfDecision`, then `withdrawApproval` by `gateway` with the new package hash),
   then still throws `NotApprovedError("ContentChanged")`, so the subject can be requested again.
@@ -1592,16 +1592,25 @@ Exists now:
   which stay the starting settings; secrets stay in the environment. The catalog is
   `FEATURE_SPECS` in `packages/domain` (`feature-settings.ts`: key, environment name, kind,
   bounds, default; `effectiveFeature`, `featureEnvText`; `LIVE_FEATURES` lists those whose readers
-  follow the stored value, today `job_pipeline` and `queue_daily_cap`). Stored in append-only
+  follow the stored value, today `job_pipeline`, `queue_daily_cap` and, since slice 2,
+  `apply_browser`). Stored in append-only
   `feature_setting` (`packages/db`, `feature-setting-write.ts`: `setFeatureSetting`,
   `readFeatureSettings`; `features.setting_changed` by `user`, the key and value only). The API's
   `GET` and `POST /settings/features` (session only, `apps/api/src/feature-settings.ts`; a refusal
   is `400 invalid:<key>`) and the web app's "What Northstar does for you" (`/settings/features`,
   listed first under "How Northstar works"). The worker's job pipeline starter now runs always and
   reads the setting on every pass (`src/features.ts`), so turning it on needs no restart, and
-  `pnpm beta:check` reports it from the app's setting. The apply-browser pool, answer drafts,
-  `funnel inbox`'s settings and the embeddings follow in later slices; kill switches are
-  unchanged.
+  `pnpm beta:check` reports it from the app's setting. Since slice 2 sending applications too:
+  the worker's apply-browser pool is a supervised pool (`browserPool`, `src/browser-pool.ts`) that
+  reads the effective `apply_browser` (`applyBrowserOn`) every 30 s, creates the pool's Temporal
+  `Worker` while it is on and shuts it down while it is off (a submission under way finishes its
+  steps), so no restart is needed; a failed read never starts it and three in a row stop it, and the pool's own failure
+  still stops the worker. The submit activity is bound whenever `WORKER_CHROMIUM_PATH` names a
+  browser (`config.chromiumPath`, checked at start), which stays a settings-file value: the page
+  says so in plain words, and `pnpm beta:check` says when sending is on but can't run without it.
+  Health's beat follows the pool. The Gate's checks and the `auto_apply` kill switch are
+  unchanged. Answer drafts, `funnel inbox`'s settings and the embeddings follow in later slices;
+  kill switches are unchanged.
 - `docker-compose.yml` + `.env.example` (NS-104): the local stack. Named volumes only, ports on
   127.0.0.1, images pinned by digest. No host bind mounts, `privileged` or `build:` in it, ever.
   Editing any compose file with the editor asks Paul. The sandboxed shell can't write
@@ -1868,12 +1877,14 @@ Exists now:
   Since NS-225 (slice 1) also the worker process: `pnpm --filter @northstar/worker start` runs
   `src/bin.ts` → `main.ts`, which reads its settings through `loadWorkerConfig` (`config.ts`:
   `TEMPORAL_ADDRESS`, loopback only, default `127.0.0.1:7233`; `TEMPORAL_NAMESPACE`, default
-  `default`; `WORKER_APPLY_BROWSER`, default `off`; `WORKER_CHROMIUM_PATH`, an absolute path,
-  required when on; plus the pool limits and apply pacing), binds the activities to the database
+  `default`; `WORKER_APPLY_BROWSER`, default `off`, since NS-319 slice 2 only the starting setting;
+  `WORKER_CHROMIUM_PATH`, an absolute path, required when that is on; plus the pool limits and
+  apply pacing), binds the activities to the database
   (`workerActivities`, `wiring.ts`: `pipeline` gets the ending and sweep activities, the browser
   pool only `submitApplication`, its gateway ports bound per call so a file read is the
   submission's own candidate's), and runs one Temporal `Worker` per queue with `workerOptions`:
-  `pipeline` with the workflow bundle, `apply-browser` only when it is on. Since slice 3 it
+  `pipeline` with the workflow bundle, `apply-browser` only while sending is on (since NS-319
+  slice 2 started and stopped while the worker runs, `src/browser-pool.ts`). Since slice 3 it
   beats for both queues every 30 s (`startHeartbeats`, `src/heartbeat.ts`; the browser pool as
   `enabled: false` while off) into `worker_heartbeat` (`packages/db`, migration 0099: one row per
   candidate and queue, state not history; `recordWorkerHeartbeat`, `readWorkerHeartbeats`; the
@@ -2062,7 +2073,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/db db:generate` | new migration from `packages/db/src/schema.ts` (no database needed); prints "No schema changes" when migrations match |
 | repo root | `pnpm --filter @northstar/db db:migrate` | apply pending migrations as the tables' owner, `DATABASE_MIGRATION_URL`, which Node loads from the root `.env` (Paul, outside the sandbox, stack up). Builds `domain` and `db` first. The apps use `DATABASE_URL`, the `northstar_app` role (NS-212) |
 | repo root | `pnpm --filter @northstar/api start` | build and run the API on 127.0.0.1:`NORTHSTAR_API_PORT` (8787), reading the root `.env.app`; refuses to start until `NORTHSTAR_SIGNIN_KEY_SHA256` and `DATABASE_URL` are set (Paul) |
-| repo root | `pnpm --filter @northstar/worker start` | build and run the worker process (NS-225): connects to Temporal on this machine (`TEMPORAL_ADDRESS`, default 127.0.0.1:7233; stack up) and runs the `pipeline` pool, plus the `apply-browser` pool only with `WORKER_APPLY_BROWSER=on` and `WORKER_CHROMIUM_PATH`; reads the root `.env.app` like the API and needs `DATABASE_URL`. At start it ensures the stale-claim sweep and the package decision relay run, the handoff notifier (NS-193) while the `PUSH_VAPID_*` settings are set, the board poll (NS-294) while `WORKER_BOARD_POLL=on` (off by default: checks your watched boards on their own schedule, scores and alerts, in place of `jobs run`), and the job pipeline's starter (NS-280) while `WORKER_JOB_PIPELINE=on` (off by default; `WORKER_QUEUE_DAILY_CAP`, default 5): it queues ready jobs in the queue band, files their packages to the Queue and starts their submission runs, which wait for Paul's approval or one by a policy he set. With `WORKER_ANSWER_DRAFTS=on` too (off by default; needs `ANTHROPIC_API_KEY`), a package that stops at a question the bank can't answer gets a drafted answer sent to the Queue (about 10 a day). Turning it off stops new runs; runs already started finish, and `auto_apply` off stops any submission at once. Paul only: real database and Temporal; agents never run it |
+| repo root | `pnpm --filter @northstar/worker start` | build and run the worker process (NS-225): connects to Temporal on this machine (`TEMPORAL_ADDRESS`, default 127.0.0.1:7233; stack up) and runs the `pipeline` pool, plus the `apply-browser` pool only while sending applications is on (Settings → "What Northstar does for you", else `WORKER_APPLY_BROWSER=on`; checked every 30 s, no restart, NS-319) and `WORKER_CHROMIUM_PATH` names the installed Chromium (checked at start whenever it is set); reads the root `.env.app` like the API and needs `DATABASE_URL`. At start it ensures the stale-claim sweep and the package decision relay run, the handoff notifier (NS-193) while the `PUSH_VAPID_*` settings are set, the board poll (NS-294) while `WORKER_BOARD_POLL=on` (off by default: checks your watched boards on their own schedule, scores and alerts, in place of `jobs run`), and the job pipeline's starter (NS-280) while `WORKER_JOB_PIPELINE=on` (off by default; `WORKER_QUEUE_DAILY_CAP`, default 5): it queues ready jobs in the queue band, files their packages to the Queue and starts their submission runs, which wait for Paul's approval or one by a policy he set. With `WORKER_ANSWER_DRAFTS=on` too (off by default; needs `ANTHROPIC_API_KEY`), a package that stops at a question the bank can't answer gets a drafted answer sent to the Queue (about 10 a day). Turning it off stops new runs; runs already started finish, and `auto_apply` off stops any submission at once. Paul only: real database and Temporal; agents never run it |
 | repo root | `pnpm --filter @northstar/web build` / `pnpm --filter @northstar/web start` | build and serve the web app on 127.0.0.1:3100; open it at `http://northstar.localhost:3100` (`NORTHSTAR_WEB_ORIGIN`, ADR-0018). It doesn't read the root `.env` or `.env.app`: export `NORTHSTAR_API_ORIGIN` (default `http://127.0.0.1:8787`) in the shell before build and start if the API's port changed. `pnpm --filter @northstar/web dev` while developing |
 | repo root | `pnpm --filter @northstar/extension build` | build the browser extension into `apps/extension/dist`; load that folder in `chrome://extensions` ("Load unpacked"), then paste the extension token in its options (Paul). The API needs `NORTHSTAR_EXTENSION_TOKEN_SHA256` and `DATABASE_URL` for captures |
 

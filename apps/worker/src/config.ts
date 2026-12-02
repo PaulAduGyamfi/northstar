@@ -15,7 +15,13 @@ export type WorkerConfig = {
   temporalAddress: string;
   temporalNamespace: string;
   // The apply-browser pool runs only when Paul turns it on: off, nothing can be submitted.
+  // Since NS-319 slice 2 this is only the settings file's starting value: the pool follows the
+  // setting in effect (Paul's stored `apply_browser`, else this), read every 30 s
+  // (browser-pool.ts). Kept so a bad value still stops the worker at start.
   applyBrowser: { on: false } | { on: true; chromiumPath: string };
+  // The installed Chromium the pool runs (WORKER_CHROMIUM_PATH), or null when none is named: then
+  // the pool can't start, whatever the setting says.
+  chromiumPath: string | null;
   pools: PoolLimits;
   applyLimits: ApplyLimits;
   // Web push (NS-193, ADR-0032): Paul's VAPID key pair, or null while push is off (unset).
@@ -78,13 +84,26 @@ function applyBrowser(env: Record<string, string | undefined>): WorkerConfig["ap
   if (value === "off") return { on: false };
   if (value !== "on") throw new Error("WORKER_APPLY_BROWSER: on or off");
   // playwright-core downloads no browser (ADR-0028): the installed one must be named.
-  const chromiumPath = raw(env, "WORKER_CHROMIUM_PATH");
-  if (chromiumPath === undefined || !isAbsolute(chromiumPath)) {
+  const path = chromiumPath(env);
+  if (path === null) {
     throw new Error(
-      "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, when the browser pool is on",
+      "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, which sending applications needs",
     );
   }
-  return { on: true, chromiumPath };
+  return { on: true, chromiumPath: path };
+}
+
+// Read whenever it is set, so Paul can turn sending on in the app (NS-319 slice 2) with the path
+// already named; a relative path is refused at start, never guessed.
+function chromiumPath(env: Record<string, string | undefined>): string | null {
+  const value = raw(env, "WORKER_CHROMIUM_PATH");
+  if (value === undefined) return null;
+  if (!isAbsolute(value)) {
+    throw new Error(
+      "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, which sending applications needs",
+    );
+  }
+  return value;
 }
 
 // The queueing cap when Paul doesn't set one: a few applications a day while he watches it.
@@ -141,6 +160,7 @@ export function loadWorkerConfig(
     temporalAddress: address(env),
     temporalNamespace: namespace(env),
     applyBrowser: applyBrowser(env),
+    chromiumPath: chromiumPath(env),
     pools: loadPoolLimits(env),
     applyLimits: loadApplyLimits(env),
     push: loadVapidConfig(env),

@@ -81,7 +81,12 @@ export const FEATURE_SPECS: Readonly<Record<FeatureKey, FeatureSpec>> = {
 
 // The settings whose readers read the stored value on every pass. The page shows only these, so
 // no switch on screen ever does nothing; each later slice adds its own (ADR-0035).
-export const LIVE_FEATURES: readonly FeatureKey[] = ["job_pipeline", "queue_daily_cap"];
+export const LIVE_FEATURES: readonly FeatureKey[] = [
+  "job_pipeline",
+  "queue_daily_cap",
+  // Since NS-319 slice 2: the worker starts and stops its browser pool by it (browser-pool.ts).
+  "apply_browser",
+];
 
 export const isFeatureKey = (k: unknown): k is FeatureKey =>
   typeof k === "string" && (FEATURE_KEYS as readonly string[]).includes(k);
