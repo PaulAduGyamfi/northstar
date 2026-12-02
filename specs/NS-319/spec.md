@@ -38,7 +38,7 @@ Slice 2 (sending applications, Paul's ask through the orchestrator):
   settings file (`WORKER_CHROMIUM_PATH` stays there: it names a program to run).
 - The worker: `browserPool` (`src/browser-pool.ts`) reads the effective `apply_browser` every 30 s
   (`applyBrowserOn`, `src/features.ts`), creates the apply-browser pool's Worker while it is on and
-  shuts it down while it is off; a failed read never counts as on; the pool's own failure still
+  shuts it down while it is off; a failed read never starts it, three in a row stop a running one; the pool's own failure still
   ends the worker. No Chromium named means the pool never starts. Health's beat follows it.
 - Unchanged: the Gate's checks, `auto_apply`, the submit activity and its gateway.
 - `pnpm beta:check` reports sending from the app's setting and says when it can't run without

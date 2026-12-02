@@ -1585,7 +1585,7 @@ Exists now:
   the worker's apply-browser pool is a supervised pool (`browserPool`, `src/browser-pool.ts`) that
   reads the effective `apply_browser` (`applyBrowserOn`) every 30 s, creates the pool's Temporal
   `Worker` while it is on and shuts it down while it is off (a submission under way finishes its
-  steps), so no restart is needed; a failed read never counts as on, and the pool's own failure
+  steps), so no restart is needed; a failed read never starts it and three in a row stop it, and the pool's own failure
   still stops the worker. The submit activity is bound whenever `WORKER_CHROMIUM_PATH` names a
   browser (`config.chromiumPath`, checked at start), which stays a settings-file value: the page
   says so in plain words, and `pnpm beta:check` says when sending is on but can't run without it.

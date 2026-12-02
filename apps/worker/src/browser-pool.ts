@@ -11,6 +11,8 @@ import type { Pool } from "./run-pools.js";
 // Paul turned on (as before, when the pool was fixed at start).
 
 export const CHECK_MS = 30_000;
+// Failed reads in a row that stop a running pool (fail closed).
+export const MAX_FAILED_READS = 3;
 
 export type BrowserPoolState = "running" | "off" | "no_chromium";
 
@@ -34,6 +36,7 @@ export function browserPool(deps: BrowserPoolDeps): BrowserPool {
   let state: BrowserPoolState | null = null;
   let stopped = false;
   let checking: Promise<void> | null = null;
+  let failedReads = 0;
   let handle: unknown = null;
   let finish: { resolve: () => void; reject: (e: unknown) => void } | null = null;
 
@@ -96,6 +99,7 @@ export function browserPool(deps: BrowserPoolDeps): BrowserPool {
   const checkOnce = async () => {
     try {
       const on = await deps.setting();
+      failedReads = 0;
       if (stopped) return;
       if (on && current === null) await start();
       else if (!on) {
@@ -105,6 +109,14 @@ export function browserPool(deps: BrowserPoolDeps): BrowserPool {
     } catch (error) {
       const name = error instanceof Error ? error.name : "";
       deps.onError(/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name) ? name : "unknown");
+      // Fail closed: a setting that can't be read for MAX_FAILED_READS checks in a row (about
+      // 90 s) stops a running pool, since Paul may have turned sending off meanwhile. One brief
+      // error doesn't, so a submission isn't cut short by a blip.
+      failedReads += 1;
+      if (failedReads >= MAX_FAILED_READS && current !== null && !stopped) {
+        await stopCurrent();
+        report("off");
+      }
     }
   };
 

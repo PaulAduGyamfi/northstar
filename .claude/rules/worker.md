@@ -117,7 +117,7 @@ Rules:
   `apply_browser` from Settings → "What Northstar does for you", else `WORKER_APPLY_BROWSER=on`
   (default off), read every 30 s by `browserPool` (`src/browser-pool.ts`, NS-319 slice 2), which
   creates the pool's Worker while it is on and shuts it down while it is off. A failed read never
-  counts as on. Never default it on or start the pool some other way: off is how Paul keeps
+  starts it, and three failed reads in a row stop a running one (fail closed). Never default it on or start the pool some other way: off is how Paul keeps
   anything from being submitted. It also needs `WORKER_CHROMIUM_PATH`; without it the pool never
   starts. The Gate's checks and the `auto_apply` switch stay the immediate stop. A pool gets only
   its own activities (`workerActivities`).
