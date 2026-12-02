@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
-import { CantReach } from "../../../src/cant-reach";
+import { CantReach, Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { FeaturesBody, featureRows, sourceWords, stateWords } from "../../../src/feature-settings";
 import { SESSION_COOKIE } from "../../../src/session";
@@ -30,7 +30,7 @@ export default async function FeatureSettingsPage() {
           // The server is down: say so and show nothing else (web.md).
           <CantReach />
         ) : features.kind !== "ok" ? (
-          <p>Northstar can't show these right now. Wait a moment, then reload this page.</p>
+          <Unreadable what="These settings" />
         ) : (
           <>
             <p>Turn on what you want Northstar to do. You can change it any time.</p>

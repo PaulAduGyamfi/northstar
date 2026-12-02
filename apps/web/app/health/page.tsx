@@ -35,7 +35,7 @@ export default async function HealthPage() {
           <Unreadable
             what="Your status"
             unreachable={result.kind === "unreachable"}
-            note="Northstar can't read its saved information. Nothing is lost, and restarting it usually fixes this."
+            note="Nothing is lost. Restarting Northstar usually fixes this."
           />
         </div>
       </AppShell>
