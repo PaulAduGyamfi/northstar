@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { todayCounts } from "./today";
+import { problemLine, todayCounts, todayMain } from "./today";
 
 // Today's counts (NS-207, DSH-003), from the same lists the Queue and the handoff card show.
 
@@ -30,6 +30,35 @@ describe("todayCounts", () => {
     expect(todayCounts(list(0), list(0)).map((r) => r.label)).toEqual([
       "Waiting for your OK",
       "Needs your hands",
+    ]);
+  });
+});
+
+describe("todayMain (NS-328)", () => {
+  it("points to setting up first, then what waits for your OK, then finding jobs", () => {
+    expect([
+      todayMain(2, 3),
+      todayMain(0, 1),
+      todayMain(null, 4),
+      todayMain(0, 0),
+      todayMain(null, null),
+    ]).toEqual([
+      { label: "Finish setting up", href: "#get-started" },
+      { label: "Review 1 waiting for your OK", href: "/approvals" },
+      { label: "Review 4 waiting for your OK", href: "/approvals" },
+      { label: "Find jobs", href: "/jobs" },
+      { label: "Find jobs", href: "/jobs" },
+    ]);
+  });
+});
+
+describe("problemLine (NS-328)", () => {
+  it("says how many things need a look, and nothing when none do or it can't tell", () => {
+    expect([problemLine(1), problemLine(3), problemLine(0), problemLine(null)]).toEqual([
+      "One thing needs a look.",
+      "3 things need a look.",
+      null,
+      null,
     ]);
   });
 });

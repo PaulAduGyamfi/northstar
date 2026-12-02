@@ -89,8 +89,8 @@ export default async function HealthPage() {
       <div className="card">
         <h2>Needs your attention</h2>
         <p className="muted">
-          Things Northstar tried several times and couldn't finish. Try again, skip, or do it
-          yourself.
+          Things Northstar tried several times and couldn't finish. Try again, leave it, or do it
+          yourself. Leaving it deletes nothing.
         </p>
         {letters.kind === "ok" ? (
           <StuckWork items={letters.body.items} />

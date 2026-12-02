@@ -15,14 +15,14 @@ describe("letterLine", () => {
   it("says what stopped and why, in words", () => {
     expect(letterLine(ITEM)).toEqual({
       what: "Closing stale application claims",
-      why: "Stopped after 3 attempts: every attempt failed",
+      why: "It stopped after 3 tries: every attempt failed.",
     });
   });
 
   it("never finds an object's built-in names as words", () => {
     expect(letterLine({ ...ITEM, kind: "constructor", reasonCode: "constructor" })).toEqual({
       what: "Something Northstar was doing",
-      why: "Stopped after 3 attempts: a problem Northstar has no words for yet",
+      why: "It stopped after 3 tries: something went wrong that Northstar can't name yet.",
     });
   });
 
@@ -31,7 +31,7 @@ describe("letterLine", () => {
       letterLine({ ...ITEM, kind: "llm.route:story-draft", reasonCode: "held_back", attempts: 1 }),
     ).toEqual({
       what: "Something Northstar was doing",
-      why: "Stopped after 1 attempt: a problem Northstar has no words for yet",
+      why: "It stopped after 1 try: something went wrong that Northstar can't name yet.",
     });
   });
 });
@@ -42,7 +42,7 @@ describe("letterLine for a submission", () => {
       letterLine({ ...ITEM, kind: "apply.submission", reasonCode: "activity_failed", attempts: 5 }),
     ).toEqual({
       what: "Submitting an application",
-      why: "Stopped after 5 attempts: every attempt to run it failed",
+      why: "It stopped after 5 tries: every attempt to run it failed.",
     });
   });
 });
@@ -75,7 +75,7 @@ describe("nextStep", () => {
         "its application wasn't found",
       ].map((why) => ({
         what: "Finding interviews on your calendar",
-        why: `Stopped after 1 attempt: ${why}`,
+        why: `It stopped after 1 try: ${why}.`,
       })),
     );
   });
@@ -99,16 +99,16 @@ describe("nextStep", () => {
     ]).toEqual([
       {
         what: "Reading new job mail",
-        why: "Stopped after 3 attempts: linking it to your applications failed",
+        why: "It stopped after 3 tries: linking it to your applications failed.",
       },
       {
         what: "Sorting a job email",
-        why: "Stopped after 1 attempt: Gmail wouldn't give the email",
+        why: "It stopped after 1 try: Gmail wouldn't give the email.",
       },
-      { what: "Sorting a job email", why: "Stopped after 1 attempt: sorting it failed" },
+      { what: "Sorting a job email", why: "It stopped after 1 try: sorting it failed." },
       {
         what: "Sorting a job email",
-        why: "Stopped after 1 attempt: its result couldn't be stored",
+        why: "It stopped after 1 try: its result couldn't be stored.",
       },
     ]);
   });
@@ -124,12 +124,12 @@ describe("nextStep", () => {
       "record_refused",
     ];
     expect(reasons.map((reasonCode) => letterLine({ ...grade, reasonCode }).why)).toEqual([
-      "Stopped after 1 attempt: Claude declined to read it",
-      "Stopped after 1 attempt: Claude's answer was cut off",
-      "Stopped after 1 attempt: Claude's answer couldn't be used",
-      "Stopped after 1 attempt: Gmail wouldn't give the email",
-      "Stopped after 1 attempt: grading it failed",
-      "Stopped after 1 attempt: its result couldn't be stored",
+      "It stopped after 1 try: Claude declined to read it.",
+      "It stopped after 1 try: Claude's answer was cut off.",
+      "It stopped after 1 try: Claude's answer couldn't be used.",
+      "It stopped after 1 try: Gmail wouldn't give the email.",
+      "It stopped after 1 try: grading it failed.",
+      "It stopped after 1 try: its result couldn't be stored.",
     ]);
     expect(letterLine(grade).what).toBe("Grading a recruiter email");
   });
@@ -144,11 +144,11 @@ describe("nextStep", () => {
       "unknown_grade",
     ];
     expect(reasons.map((reasonCode) => letterLine({ ...reply, reasonCode }).why)).toEqual([
-      "Stopped after 1 attempt: Gmail wouldn't give the email",
-      "Stopped after 1 attempt: its sender, subject or thread headers can't be replied to safely",
-      "Stopped after 1 attempt: it came from a no-reply address",
-      "Stopped after 1 attempt: Northstar's approval check refused the reply",
-      "Stopped after 1 attempt: its stored grade isn't one this version knows",
+      "It stopped after 1 try: Gmail wouldn't give the email.",
+      "It stopped after 1 try: its sender, subject or thread headers can't be replied to safely.",
+      "It stopped after 1 try: it came from a no-reply address.",
+      "It stopped after 1 try: Northstar's approval check refused the reply.",
+      "It stopped after 1 try: its stored grade isn't one this version knows.",
     ]);
     expect(letterLine(reply).what).toBe("Preparing a reply to a recruiter email");
   });
@@ -168,12 +168,12 @@ describe("nextStep", () => {
       ...reasons.map((reasonCode) => letterLine({ ...draft, reasonCode }).why),
     ]).toEqual([
       "Putting an approved reply in your Gmail drafts",
-      "Stopped after 1 attempt: every attempt to write the Gmail draft failed",
-      "Stopped after 1 attempt: too many tries stopped part-way",
-      "Stopped after 1 attempt: its stored reply wasn't found",
-      "Stopped after 1 attempt: its stored reply changed after you approved it",
-      "Stopped after 1 attempt: its approval no longer stands",
-      "Stopped after 1 attempt: Northstar already made a different draft of this reply",
+      "It stopped after 1 try: every attempt to write the Gmail draft failed.",
+      "It stopped after 1 try: too many tries stopped part-way.",
+      "It stopped after 1 try: its stored reply wasn't found.",
+      "It stopped after 1 try: its stored reply changed after you approved it.",
+      "It stopped after 1 try: its approval no longer stands.",
+      "It stopped after 1 try: Northstar already made a different draft of this reply.",
     ]);
   });
 
@@ -192,7 +192,7 @@ describe("nextStep", () => {
       nextStep("mail.nudge", "skip"),
     ]).toEqual([
       "Preparing a follow-up on an application",
-      "Stopped after 1 attempt: it came from a no-reply address",
+      "It stopped after 1 try: it came from a no-reply address.",
       "Later inbox checks prepare no follow-up on this email.",
     ]);
   });
@@ -211,12 +211,12 @@ describe("nextStep", () => {
       nextStep("pipeline.answer_draft", "skip"),
     ]).toEqual([
       "Drafting an answer to an application question",
-      "Stopped after 1 attempt: none of your stories or resume lines answer the question",
-      "Stopped after 1 attempt: the draft said something your stories and resume don't",
-      "Stopped after 1 attempt: the draft used a phrase you keep deleting",
-      "Stopped after 1 attempt: the draft needed more from you first",
-      "Stopped after 1 attempt: Northstar's approval check refused the answer",
-      "Stopped after 1 attempt: the drafted answer couldn't be stored",
+      "It stopped after 1 try: none of your stories or resume lines answer the question.",
+      "It stopped after 1 try: the draft said something your stories and resume don't.",
+      "It stopped after 1 try: the draft used a phrase you keep deleting.",
+      "It stopped after 1 try: the draft needed more from you first.",
+      "It stopped after 1 try: Northstar's approval check refused the answer.",
+      "It stopped after 1 try: the drafted answer couldn't be stored.",
       "Later runs leave this question for you to answer.",
     ]);
   });
@@ -240,7 +240,7 @@ describe("nextStep", () => {
     const relay = { ...ITEM, kind: "apply.signal_relay", reasonCode: "relay_failed", attempts: 3 };
     expect(letterLine(relay)).toEqual({
       what: "Passing your approval decisions to waiting submissions",
-      why: "Stopped after 3 attempts: every attempt failed",
+      why: "It stopped after 3 tries: every attempt failed.",
     });
     expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("apply.signal_relay", a))).toEqual([
       "Nothing runs now: Northstar tries again every minute. If it keeps failing, a new item shows here.",
@@ -253,7 +253,7 @@ describe("nextStep", () => {
     const prep = { ...ITEM, kind: "calendar.prep_write", reasonCode: "write_failed", attempts: 5 };
     expect(letterLine(prep)).toEqual({
       what: "Adding approved prep blocks to your Northstar calendar",
-      why: "Stopped after 5 attempts: every try to add them to Google Calendar failed",
+      why: "It stopped after 5 tries: every try to add them to Google Calendar failed.",
     });
     expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("calendar.prep_write", a))).toEqual([
       "Nothing runs now: the next time you add prep blocks, this plan is tried again. Blocks already added aren't added twice.",
@@ -268,10 +268,10 @@ describe("nextStep", () => {
     expect(
       ["plan_not_found", "plan_changed", "approval_not_valid", "rescheduled"].map(why),
     ).toEqual([
-      "Stopped after 1 attempt: its stored plan wasn't found",
-      "Stopped after 1 attempt: its stored plan changed after you approved it",
-      "Stopped after 1 attempt: its approval no longer stands",
-      "Stopped after 1 attempt: the interview moved and the old approval couldn't be closed",
+      "It stopped after 1 try: its stored plan wasn't found.",
+      "It stopped after 1 try: its stored plan changed after you approved it.",
+      "It stopped after 1 try: its approval no longer stands.",
+      "It stopped after 1 try: the interview moved and the old approval couldn't be closed.",
     ]);
   });
 
@@ -301,11 +301,11 @@ describe("a submission run's ending, by its family (NS-302)", () => {
         "refusedx",
       ].map((reasonCode) => letterLine({ ...item, reasonCode }).why),
     ).toEqual([
-      "Stopped after 20 attempts: Northstar stopped it before it went out",
-      "Stopped after 20 attempts: it waited for its turn too many times",
-      "Stopped after 20 attempts: it stayed paused too long (a pause below, or the AI spending limit)",
-      "Stopped after 20 attempts: its approval no longer stands",
-      "Stopped after 20 attempts: a problem Northstar has no words for yet",
+      "It stopped after 20 tries: Northstar stopped it before it went out.",
+      "It stopped after 20 tries: it waited for its turn too many times.",
+      "It stopped after 20 tries: it stayed paused too long (a pause below, or the AI spending limit).",
+      "It stopped after 20 tries: its approval no longer stands.",
+      "It stopped after 20 tries: something went wrong that Northstar can't name yet.",
     ]);
   });
 });

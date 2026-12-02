@@ -6,10 +6,11 @@ import { QueueBody } from "../src/approvals";
 import { CantReach } from "../src/cant-reach";
 import { webConfig } from "../src/config";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
+import { statusView } from "../src/health";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
 import { SetupBody, todaySetup } from "../src/setup";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
-import { todayCounts } from "../src/today";
+import { problemLine, todayCounts, todayMain } from "../src/today";
 import { AddPasskey } from "./add-passkey";
 import { LiveFeed } from "./live-feed";
 import { NeedsYourHands } from "./needs-your-hands";
@@ -39,6 +40,16 @@ export default async function TodayPage() {
   const cards = handoffs.kind === "ok" ? handoffCards(handoffs.body.items) : [];
   // Whether Northstar is running and what's left to set up (NS-296, from NS-297's GET /setup).
   const setup = todaySetup(setupFacts);
+  const main = todayMain(
+    setup.kind === "read" ? setup.left.length : null,
+    approvals.kind === "ok" ? approvals.body.items.length : null,
+  );
+  // What Status counts as needing a look: its problems, less what Paul paused himself.
+  const problem = problemLine(
+    health.kind === "ok"
+      ? statusView(health.body, () => "").problems.filter((p) => p.label !== "Paused").length
+      : null,
+  );
   const view = todayView(session);
   if ("redirect" in view) redirect(view.redirect);
   if (view.render === "unreachable") {
@@ -56,6 +67,18 @@ export default async function TodayPage() {
       <div className="card">
         <h1>Today</h1>
         {setup.kind === "read" ? <p className="running-line">{setup.running}</p> : null}
+        {/* A problem never hides behind "Northstar is running." (NS-328). */}
+        {problem ? (
+          <p>
+            {problem} <Link href="/health">See what to do</Link>
+          </p>
+        ) : null}
+        {/* The one next step that matters most (NS-328). */}
+        <p>
+          <Link href={main.href} className="primary">
+            {main.label}
+          </Link>
+        </p>
       </div>
       {setup.kind === "unreadable" ? (
         <div className="card">

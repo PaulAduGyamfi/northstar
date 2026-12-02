@@ -12,10 +12,11 @@ import {
   nextStep,
   resolveMessage,
 } from "../../src/dead-letters";
-import { shortTime } from "../../src/health";
+import { whenWords } from "../../src/feed-cards";
 import { REACH_FAILED } from "../../src/plain-words";
 
-// Stuck work (NS-215, RES-007): each open dead letter with Retry, Skip and Hand off buttons. The
+// Stuck work (NS-215, RES-007): each open dead letter with Try again, Leave it and I'll do it myself
+// buttons (named so since NS-328). The
 // API records the resolution as Paul's; the page says what happens next, then reloads the list.
 export function StuckWork({ items }: { items: DeadLetterItem[] }) {
   const router = useRouter();
@@ -75,8 +76,10 @@ export function StuckWork({ items }: { items: DeadLetterItem[] }) {
               <li key={item.deadLetterId}>
                 <span className="status-label status-word">Stuck</span>
                 <strong>{line.what}</strong>
-                <span className="muted">
-                  {line.why}, {shortTime(item.deadAt)}
+                <span>{line.why}</span>
+                {/* When, in words; a moment between server and browser may change them. */}
+                <span className="muted" suppressHydrationWarning>
+                  {whenWords(item.deadAt, new Date())}
                 </span>
                 <span>
                   {DEAD_LETTER_ACTIONS.map((action) => (

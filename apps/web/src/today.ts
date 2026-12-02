@@ -31,3 +31,28 @@ export function todayCounts(
     },
   ];
 }
+
+// Today's one main button (NS-328 slice 4, #574): the single next step that matters most, so a
+// first look at the page answers "what should I do?". Setting up comes first, then what waits for
+// Paul's OK, then finding jobs.
+export type TodayMain = { label: string; href: string };
+
+export function todayMain(setupLeft: number | null, waiting: number | null): TodayMain {
+  if (setupLeft !== null && setupLeft > 0)
+    return { label: "Finish setting up", href: "#get-started" };
+  if (waiting !== null && waiting > 0) {
+    return {
+      label:
+        waiting === 1 ? "Review 1 waiting for your OK" : `Review ${waiting} waiting for your OK`,
+      href: "/approvals",
+    };
+  }
+  return { label: "Find jobs", href: "/jobs" };
+}
+
+// Said under "Northstar is running." when something needs a look (NS-328), so a problem never hides
+// behind a calm line; null when nothing does.
+export function problemLine(needLook: number | null): string | null {
+  if (needLook === null || needLook === 0) return null;
+  return needLook === 1 ? "One thing needs a look." : `${needLook} things need a look.`;
+}
