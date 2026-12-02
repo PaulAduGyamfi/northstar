@@ -93,8 +93,19 @@ and never hand its `gmail.modify` token to code that reads mail.
   never pass it a value, URL or page, never let it decide anything, and keep a throwing hook
   ignored. The driver only reports what it sees: a challenge is never solved, and there is no
   stealth or fingerprint change. A form it can't fill or submit safely (`formProblem`, NS-255:
-  name-less fields, comboboxes, no single visible submit, a hidden or CAPTCHA-tied submit) is no
-  form: refuse, never type into or press around it. Handling one of those needs its own spec.
+  fields with neither a name nor an id, comboboxes it can't type into, ids that aren't one
+  control's alone, no single visible submit, a hidden or CAPTCHA-tied submit) is no form: refuse,
+  never type into or press around it. Handling one of those needs its own spec. NS-316 slice 2 is
+  that spec for id-only fields and react-select comboboxes:
+  - a combobox gets only one option whose text is exactly the approved label, in the listbox its
+    `aria-controls` names, checked afterwards and again before the click;
+  - react-select's stand-in is skipped only when it is marked (`tabindex="-1"` or `aria-hidden`)
+    and follows a required combobox;
+  - a `method="get"` form's native submit is aborted;
+  - a submit button that overrides how the form is sent (`formmethod` and friends) refuses it;
+  - the clicked option is a plain element with no button, link, label or control above it.
+
+  Never loosen these to match an option by containment or to guess an unmarked input.
   The form is read again right before the click (NS-256); any check added to `open` must hold
   there too, since a page's script can change the form in between. It stays on the adapter's hosts, and after `close()` it takes no
   further browser action. Its tests run on the fake page and stand-in DOM in

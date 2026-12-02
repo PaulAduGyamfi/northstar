@@ -6,8 +6,23 @@
 // One form field as the page shows it. `name` is the form's own field name.
 export type FormField = {
   name: string;
-  type: "text" | "email" | "tel" | "textarea" | "select" | "radio" | "checkbox" | "file" | "hidden";
+  type:
+    | "text"
+    | "email"
+    | "tel"
+    | "textarea"
+    | "select"
+    | "radio"
+    | "checkbox"
+    | "file"
+    | "hidden"
+    // A react-select style dropdown (NS-316): typed into, then one exact option picked. Its
+    // options show only once it is opened, so the form reports none.
+    | "combobox";
   required: boolean;
+  // Found by its id, for a control with no name (NS-316: Greenhouse's current board). `name` then
+  // holds the id. Absent means found by name.
+  by?: "id";
   // The allowed values of a select, radio or checkbox group.
   options?: readonly string[];
 };

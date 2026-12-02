@@ -743,6 +743,20 @@ samp {
   margin: var(--space-2) 0;
 }
 
+/* The resume an application sends (NS-318), shown on its Queue card before Paul approves: a
+   page-shaped frame as wide as the card, never wider than the screen or taller than it. */
+.resume-frame {
+  display: block;
+  width: 100%;
+  /* A letter page plus the viewer's toolbar, so a phone shows the whole page without empty space. */
+  aspect-ratio: 8.5 / 12;
+  height: auto;
+  max-height: 85vh;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  background: var(--surface);
+}
+
 /* The Queue's keys, said once under the card. */
 .queue-keys {
   margin-top: var(--space-2);
