@@ -39,6 +39,13 @@ describe("tooHard", () => {
     expect(tooHard("Drafting your positioning statement")).toBe("hard word: positioning");
   });
 
+  it("reads the app's and job sites' names whole, but checks any other capitalized word", () => {
+    expect([
+      tooHard("Paste a link from SmartRecruiters or Workday."),
+      tooHard("Your Verification Is Pending Authorization."),
+    ]).toEqual([null, "hard word: Verification, Authorization"]);
+  });
+
   it("refuses a sentence over twenty words", () => {
     expect(tooHard(`${"one ".repeat(21)}end.`)).toBe("22 words");
   });

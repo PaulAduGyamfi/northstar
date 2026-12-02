@@ -59,8 +59,8 @@ are CSS variables in `apps/web/app/globals.css`.
 - Simple for everyone (NS-328, #574: "so simple a 13-year-old and an 80-year-old can use it").
   The same test holds every visible sentence, and the domain lines shown as sent, to
   `src/readability.ts`. A sentence of 4 or more words fails when it is over 20 words, or has a word
-  of 4 or more syllables that isn't on `EVERYDAY`. A capitalized word after the first is a name and
-  never fails. A sentence of 8 or more words also fails above Flesch-Kincaid grade 8. Rewrite a
+  of 4 or more syllables that isn't on `EVERYDAY` or `NAMES` (the app, Google's products and the
+  job sites; any other capitalized word is checked, so Title Case hides nothing). A sentence of 8 or more words also fails above Flesch-Kincaid grade 8. Rewrite a
   failing sentence; never add to `EVERYDAY` to pass one unless the word is truly everyday.
   `globals.css` uses no monospace (code, kbd, pre and samp take the body's font), and no page
   writes a raw ISO date or `toISOString()` into its text.
@@ -158,7 +158,7 @@ are CSS variables in `apps/web/app/globals.css`.
   subjects, senders and bodies are never stored, so never fetch or show them. A thread's link is
   shown only when `safeHref` passes and it points at `https://mail.google.com/`.
   A thread whose newest decided message was verification mail left alone (NS-271, kind
-  `verification`) reads "Email with a code, left alone".
+  `verification`) reads "Email with a code or sign-in link, left alone".
   A thread's recruiter grade (NS-238) shows as words through `gradeWords`, with every reason
   (UX-014); an unknown reason code is left out, never shown raw.
 - "AI help costs" (NS-219 as Model spend, renamed in NS-292; on `/health`, `src/spend.ts`) shows spend against each cap and every

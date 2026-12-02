@@ -173,7 +173,7 @@ describe("nextStep", () => {
       "Stopped after 1 attempt: its stored reply wasn't found",
       "Stopped after 1 attempt: its stored reply changed after you approved it",
       "Stopped after 1 attempt: its approval no longer stands",
-      "Stopped after 1 attempt: Gmail already has a different draft for this one",
+      "Stopped after 1 attempt: Northstar already made a different draft of this reply",
     ]);
   });
 
@@ -253,7 +253,7 @@ describe("nextStep", () => {
     const prep = { ...ITEM, kind: "calendar.prep_write", reasonCode: "write_failed", attempts: 5 };
     expect(letterLine(prep)).toEqual({
       what: "Adding approved prep blocks to your Northstar calendar",
-      why: "Stopped after 5 attempts: every try to add it to Google Calendar failed",
+      why: "Stopped after 5 attempts: every try to add them to Google Calendar failed",
     });
     expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("calendar.prep_write", a))).toEqual([
       "Nothing runs now: the next time you add prep blocks, this plan is tried again. Blocks already added aren't added twice.",

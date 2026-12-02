@@ -10,7 +10,10 @@ export const MAX_GRADE = 8;
 // And never longer than this many words, whatever its grade.
 export const MAX_WORDS = 20;
 
-// Vowel groups, less a silent final "e", at least one: a common estimate, right for most words.
+// Vowel groups, less a silent final "e" or "-es"/"-ed", at least one: the widely shared syllable
+// regex (the one in Stack Overflow's "count syllables" answers and the npm syllable-count snippets),
+// lightly changed. It is an estimate: it undercounts some "-ted"/"-ded" words ("wanted" is 1) and
+// overcounts a few ("beautiful" is 4), so a surprising failure may be the count, not the sentence.
 export function syllables(word: string): number {
   const w = word.toLowerCase().replace(/[^a-z]/g, "");
   if (w.length === 0) return 0;
@@ -42,48 +45,53 @@ export const GRADED_FROM = 8;
 export const EVERYDAY = new Set([
   "application",
   "applications",
+  "information",
+  "everything",
   "notification",
   "notifications",
-  "information",
-  "experience",
-  "everything",
-  "anything",
-  "everyone",
-  "automatically",
-  "available",
   "interviewing",
   "interviewer",
   "interviewers",
   "conversation",
-  "conversations",
   "activity",
   "requirement",
   "requirements",
-  "unfortunately",
 ]);
 
 const isEveryday = (w: string) => EVERYDAY.has(w.toLowerCase().replace(/'s$/, ""));
 
-// A capitalized word after the first is a name (America, SmartRecruiters): people read a name
-// whole, so it is never a hard word and counts like a two-syllable one. The first word's capital
-// says nothing, so it is checked like any other.
-const isName = (w: string, i: number) => i > 0 && /^[A-Z]/.test(w);
+// Names Northstar's pages use: the app, Google's products and the job sites it reads. A person reads
+// a name whole, so one is never a hard word and counts like a two-syllable one. Only these: any
+// other capitalized word is checked like the rest, so Title Case can't hide a hard word.
+export const NAMES = new Set([
+  "Northstar",
+  "Gmail",
+  "Google",
+  "Greenhouse",
+  "Lever",
+  "Ashby",
+  "SmartRecruiters",
+  "Workable",
+  "Workday",
+]);
+
+const isName = (w: string) => NAMES.has(w.replace(/'s$/, ""));
 
 // The syllables a reader spends on a word: an everyday long word or a name reads like two.
-const readSyllables = (w: string, i: number) =>
-  isEveryday(w) || isName(w, i) ? Math.min(2, syllables(w)) : syllables(w);
+const readSyllables = (w: string) =>
+  isEveryday(w) || isName(w) ? Math.min(2, syllables(w)) : syllables(w);
 
 // The Flesch-Kincaid grade of one sentence.
 export function grade(sentence: string): number {
   const words = wordsOf(sentence);
   if (words.length === 0) return 0;
-  const syl = words.reduce((n, w, i) => n + readSyllables(w, i), 0);
+  const syl = words.reduce((n, w) => n + readSyllables(w), 0);
   return 0.39 * words.length + 11.8 * (syl / words.length) - 15.59;
 }
 
 // The words of four or more syllables that aren't everyday ones.
 export function longWords(sentence: string): string[] {
-  return wordsOf(sentence).filter((w, i) => readSyllables(w, i) >= 4);
+  return wordsOf(sentence).filter((w) => readSyllables(w) >= 4);
 }
 
 // Why a sentence is too hard, or null when it reads easily.

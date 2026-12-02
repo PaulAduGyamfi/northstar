@@ -85,7 +85,7 @@ const REASON_WORDS = {
 // What an empty inbox says (NS-301): what will appear here, in a newcomer's words.
 // Mail comes in only when Paul checks his inbox from Northstar (`funnel inbox`, #400: Gmail consent
 // each run, no schedule), so the empty state says that, without the command.
-export const INBOX_EMPTY = `Emails about your applications show up here, grouped by job. That means replies, interview invites and notes from recruiters. Northstar looks for them each time you check your inbox with it (${inGuide("inbox")} shows how). Nothing has come in yet.`;
+export const INBOX_EMPTY = `Emails about your applications show up here, grouped by job. That includes replies from companies and notes from recruiters. Northstar looks for them each time you check your inbox with it (${inGuide("inbox")} shows how). Nothing has come in yet.`;
 // The page's intro once there is mail: where to read an email, since its text never comes here.
 export const INBOX_INTRO =
   "Emails about your job search, grouped by the job they're about. Open one in Gmail to read it.";
@@ -192,7 +192,7 @@ const KIND_WORDS: Record<string, string> = {
 // inbox-read.ts (the web app doesn't import packages/db).
 export function kindWords(kind: string | null): string {
   if (kind === null) return "Not sorted yet";
-  if (kind === "verification") return "Email with a code, left alone";
+  if (kind === "verification") return "Email with a code or sign-in link, left alone";
   return Object.hasOwn(KIND_WORDS, kind) ? (KIND_WORDS[kind] as string) : "Other news about it";
 }
 

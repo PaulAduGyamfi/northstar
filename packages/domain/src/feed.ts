@@ -107,7 +107,7 @@ const STOP_WORDS: Record<string, string> = {
   // Every way the gateway ends at form_changed: no form, a form off the job site, a form shape it
   // refuses, a field it can't map or a missing file (NS-305 review).
   form_changed: "a form Northstar can't fill in safely by itself",
-  no_confirmation: "no thank-you page showed after sending",
+  no_confirmation: "no thank-you page after sending",
   driver_error: "a browser error, so it may or may not have gone out",
   outcome_unknown: "an earlier attempt that never finished",
   status_conflict: "an application that wasn't waiting for approval",
@@ -231,7 +231,7 @@ const TEMPLATES: Record<string, Template> = {
   "consent.policy_set": (p, e) => {
     const policy = name(p, "policy");
     if (policy === "auto") {
-      return `${who(e.actor)} chose to let Northstar accept job sites' terms, but never marketing emails`;
+      return `${who(e.actor)} chose to let Northstar accept job sites' terms and privacy notices. Marketing emails are always turned down`;
     }
     if (policy === "ask_per_tenant") {
       return `${who(e.actor)} set notices to be asked about per employer`;

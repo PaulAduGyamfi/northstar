@@ -220,7 +220,7 @@ const REASONS: Record<string, string> = {
   daily_limit: "too many possible interviews in one day",
   invalid_detection: "the calendar event couldn't be stored as it is",
   unknown_application: "its application wasn't found",
-  write_failed: "every try to add it to Google Calendar failed",
+  write_failed: "every try to add them to Google Calendar failed",
   claims_exhausted: "too many tries stopped part-way",
   plan_not_found: "its stored plan wasn't found",
   plan_changed: "its stored plan changed after you approved it",
@@ -229,7 +229,7 @@ const REASONS: Record<string, string> = {
   draft_failed: "every attempt to write the Gmail draft failed",
   draft_not_found: "its stored reply wasn't found",
   draft_changed: "its stored reply changed after you approved it",
-  draft_conflict: "Gmail already has a different draft for this one",
+  draft_conflict: "Northstar already made a different draft of this reply",
   read_failed: "Gmail wouldn't give the email",
   step_failed: "linking it to your applications failed",
   classify_failed: "sorting it failed",
@@ -267,6 +267,9 @@ const REASONS: Record<string, string> = {
 // Own keys only: a code such as "constructor" must not find Object's built-ins.
 const own = <T>(map: Record<string, T>, key: string): T | undefined =>
   Object.hasOwn(map, key) ? map[key] : undefined;
+
+// Every reason code with words, for the readability check on the composed lines (NS-328).
+export const REASON_CODES: readonly string[] = Object.keys(REASONS);
 
 export const UNKNOWN_KIND = "Something Northstar was doing";
 export const UNKNOWN_REASON = "a problem Northstar has no words for yet";

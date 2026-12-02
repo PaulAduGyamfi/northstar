@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { letterLine, REASON_CODES } from "./dead-letters";
 import { sentencesOf, tooHard } from "./readability";
 
 // Plain words (NS-292 slice 4, #493 and #494): Northstar is made for someone who has never seen a
@@ -223,6 +224,21 @@ describe("simple for everyone", () => {
         }
       }
     }
+    expect(hits).toEqual([]);
+  });
+
+  it("keeps each stuck item's line short and everyday once its reason is put into it", () => {
+    const hits = REASON_CODES.flatMap((reasonCode) =>
+      sentencesOf(
+        letterLine({
+          deadLetterId: "x",
+          kind: "mail.classify",
+          reasonCode,
+          attempts: 3,
+          deadAt: "",
+        }).why,
+      ).flatMap((s) => (tooHard(s) === null ? [] : [`${reasonCode}: ${s}`])),
+    );
     expect(hits).toEqual([]);
   });
 

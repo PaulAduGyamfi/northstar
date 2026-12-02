@@ -85,10 +85,12 @@ describe("feedLine: the Apply Gateway (NS-120, NS-160)", () => {
       feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "captcha" })),
       feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "outcome_unknown" })),
       feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "form_changed" })),
+      feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "no_confirmation" })),
     ]).toEqual([
       "An application through a Lever form stopped at a CAPTCHA",
       "An application through a Lever form stopped at an earlier attempt that never finished",
       "An application through a Lever form stopped at a form Northstar can't fill in safely by itself",
+      "An application through a Lever form stopped at no thank-you page after sending",
     ]);
   });
 
@@ -146,7 +148,7 @@ describe("feedLine: employer accounts and consent (NS-124)", () => {
 
   it("says which consent policy Paul chose", () => {
     expect(feedLine(ev("consent.policy_set", { policy: "auto" }, { actor: "user" }))).toBe(
-      "You chose to let Northstar accept job sites' terms, but never marketing emails",
+      "You chose to let Northstar accept job sites' terms and privacy notices. Marketing emails are always turned down",
     );
     expect(
       feedLine(ev("consent.policy_set", { policy: "ask_per_tenant" }, { actor: "user" })),

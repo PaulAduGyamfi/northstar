@@ -73,7 +73,7 @@ describe("threadRows", () => {
   it("says a thread whose newest message was verification mail was left alone (NS-271)", () => {
     const thread = { ...(APP.threads[0] as InboxApplicationView["threads"][number]) };
     const rows = threadRows({ ...APP, threads: [{ ...thread, kind: "verification" }] }, NOW);
-    expect(rows.map((r) => r.kind)).toEqual(["Email with a code, left alone"]);
+    expect(rows.map((r) => r.kind)).toEqual(["Email with a code or sign-in link, left alone"]);
   });
 });
 
@@ -275,7 +275,7 @@ describe("kindWords (NS-301)", () => {
   });
   it("says what an empty inbox will show", () => {
     expect(INBOX_EMPTY).toBe(
-      'Emails about your applications show up here, grouped by job. That means replies, interview invites and notes from recruiters. Northstar looks for them each time you check your inbox with it ("Check your inbox" in the setup guide shows how). Nothing has come in yet.',
+      'Emails about your applications show up here, grouped by job. That includes replies from companies and notes from recruiters. Northstar looks for them each time you check your inbox with it ("Check your inbox" in the setup guide shows how). Nothing has come in yet.',
     );
   });
 });
