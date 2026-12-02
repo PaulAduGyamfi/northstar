@@ -42,8 +42,8 @@ links are thrown away.
    - **Capped** when today's added count (UTC, the database clock) has reached the daily cap.
      Nothing is stored, so a later posting may add it another day.
    - **Added** otherwise: a new watch at tier 3 with origin `northstar`, a log row and a
-     `source.discovered` event (the ATS only). Its feed line reads "Northstar found a job board on
-     Lever and started checking it every hour".
+     `source.discovered` event (the ATS only). Its feed line reads "Northstar found a Lever board
+     in a job posting and started checking it every hour" (it says where the board came from).
 3. **The hook (`ingest.ts`).** After a posting is created or merged, an optional `discover` port
    gets `boardsIn`'s boards. The port is wired in the `jobs` CLI (add, poll, run), the API
    (extension captures) and the worker's board poll. A discover failure never fails the save: it
