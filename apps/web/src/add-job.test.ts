@@ -93,7 +93,7 @@ describe("a job that already has its application", () => {
   it("says so and promises nothing", () => {
     const v = addedView({ ...base, applied: true, prepares: false });
     expect(v.kind === "saved" && [v.lines[2], v.offerPrepare]).toEqual([
-      "This job already has an application. See it on the Pipeline.",
+      "This job already has an application. See it in My applications.",
       false,
     ]);
   });
