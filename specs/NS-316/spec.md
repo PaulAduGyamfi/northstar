@@ -1,6 +1,6 @@
 # NS-316: Apply on any career site
 
-Status: in progress (slice 1 in #563; slice 2 in #579 and #584; slice 3: the Gate's adapter fact)
+Status: in progress (slice 1 in #563; slice 2 in #579 and #584; slice 3 in #597; slice 4: the generic package's shape)
 Requirements: APPLY-001, APPLY-002, APPLY-003, APPLY-004, APPLY-006, APPLY-008, APPLY-012;
 issue #560, parent #493
 Rules that apply: ADR-0002 (Gate and gateways), ADR-0003 (no evasion, handoffs), ADR-0028 (the
@@ -124,9 +124,28 @@ Today every stored package's ATS is on `APPLY_ATS`, so nothing changes at run ti
 9's test, filing a generic package under a policy that would approve a known one, comes with the
 slice that widens the package schema.
 
+### Slice 4: the generic package's shape (ADR-0034 items 1, 2, 3, 5 and 6)
+Plain data in `packages/domain` (`generic-package.ts`), with no caller yet:
+- `GenericApplicationPackage`: `ats` is the literal `generic` (so a deterministic adapter's name
+  can't ride along), an https apply URL, Paul's contact, the tailored resume, the first page's
+  `fieldListSha256` and its map, and the later-page values he allows.
+- A mapped field holds its locator, a value key (`contact.*`, `setting:<field>[:<qualifier>]`,
+  `answer:<code>` or `file:resume`; never free text), the picked option's index for a choice, and
+  the resolved value. Locators and later-page keys are each unique.
+- `GenericFormPage` and `fieldListSha256`: per field in page order its locator, kind, required
+  flag, label (at most 200 characters, null when hidden characters were found), options and max
+  length, plus the form's action host and method.
+- `genericPackageSha256` hashes the whole package with the same `canonicalJson` as
+  `packageSha256` (moved to `canonical-json.ts`, unchanged).
+
+It is a separate schema, not a wider `ApplicationPackage`, so the deterministic path (the Gate's
+checks, the Apply Gateway, handoffs, push payloads, the extension) is untouched until each one
+learns the generic kind in its own slice.
+
 ### Later slices
-- The package schema widened for a generic package (ADR-0034 item 1), with item 9's filing test
-  and its other rule: `formSeenBefore` is always false for a generic package.
+- Filing a generic package with the Gate: `adapter` `generic`, `formSeenBefore` always false, and
+  item 9's test (a generic package filed under a policy that would approve a known one waits for
+  Paul).
 - The general filler.
 - Lever and Ashby questions read from the rendered page.
 - Multi-page forms.
@@ -146,6 +165,10 @@ slice that widens the package schema.
 - [x] Slice 3: `adapterKindOf` reads only `DETERMINISTIC_ADAPTER_ATS` as `known`, pinned to the
   four names (`apply-package.test.ts`) and to the gateway's adapters (`adapters.test.ts`), and the
   Gate's facts use it (the existing `package-approval.test.ts` keeps a Greenhouse package `known`).
+- [ ] Slice 4: `parseGenericPackage` accepts a mapped package and refuses another ATS, a non-https
+  URL, a free-text value key, a repeated locator or later-page key, and an unknown key, by field
+  name only; `fieldListSha256` and `genericPackageSha256` change with every part they cover
+  (`generic-package.test.ts`).
 
 ## Failure modes
 Each of these is a `DriverError` (a `driver_error` handoff) or a refusal at `open`
