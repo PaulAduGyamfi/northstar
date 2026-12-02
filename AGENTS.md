@@ -425,7 +425,11 @@ Exists now:
   `GET /approvals/resume` (session only, `apps/api/src/package-resume.ts`) answers the PDF as
   base64, lines used of the import's lines, skills added for the job, whether it has the projects
   section, and the requirements it doesn't claim (through `postingText`); never an atom id,
-  validation, score, contact or apply URL. No page shows it yet (slice 1b).
+  validation, score, contact or apply URL. Since slice 1b the Queue's "Show the resume" on each
+  application request (`app/approvals/resume-preview.tsx`, words in `src/resume-preview.ts`) shows
+  the PDF in a frame from a `blob:` URL (revoked on hide or unmount; never a `data:` URL, storage or
+  the page URL), an "Open the resume in a new tab" link, what changed and the requirements not
+  claimed, before "Show the answers".
   Since slice 3 also follow-up nudges (RPL-004), plain code:
   - `nudgesDue` (`packages/domain`, `follow-up.ts`) picks the applications in `applied`
     (`submitted`, `confirmed`) or `interview` (`in_process`) whose newest verified-sender linked

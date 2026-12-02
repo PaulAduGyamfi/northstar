@@ -122,6 +122,12 @@ are CSS variables in `apps/web/app/globals.css`.
   (a choice field says it isn't editable here), sends only the changed ones (`changedAnswers`)
   through `POST /approvals/edit-package` after `packageEditProblem`, and words the result with
   `packageEditResultWords`; the edited package then counts every answer as new.
+  Since NS-318 it also shows the resume it sends, before its answers, only when Paul asks ("Show
+  the resume", `app/approvals/resume-preview.tsx`, the API's `GET /approvals/resume`): the PDF in
+  a frame from a `blob:` URL of type `application/pdf`, made in that component and revoked on hide
+  or unmount, never a `data:` URL, storage or the page URL; a link to open it in a new tab; and
+  `changeLines` and `notClaimedLead` (`src/resume-preview.ts`) in words. Requirements are the API's
+  `postingText` output, shown as text, never as HTML.
 - An "Answer" in the Queue (NS-281 slice 3b) shows its stored draft only when Paul asks ("Show
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,
