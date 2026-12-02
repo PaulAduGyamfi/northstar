@@ -33,6 +33,9 @@ Exists now:
   since NS-307 also "Steps you run yourself": checking the inbox and the calendar, adding growth
   skills and planning the week, and turning on notifications). A web page that points to it names
   one of its headings through `inGuide` (`apps/web/src/setup-guide.ts`), checked by a test.
+  Since NS-317 also `job-data-apis.md`: paid and free job-data APIs compared for finding jobs at
+  companies Paul hasn't named, and Jobright (no API or partner program found; never scraped).
+  Paul picks one; nothing is signed up for or wired.
 - `specs/TEMPLATE/`: spec, plan and tasks templates. `specs/<ticket>/spec.md` per ticket.
 - `.claude/`: the agent harness (settings, hooks, subagents, skills, path rules).
 - `.github/`: `workflows/checks.yml` (commit checks, hook tests, lint/typecheck/test/build and
@@ -1094,8 +1097,11 @@ Exists now:
   - At most `DISCOVERY_DAILY_CAP` (10) are added a UTC day. A board found once is never added
     again, even after Paul removes it: the append-only `board_discovery` log (migrations
     0119–0120).
-  - Wired in the `jobs` CLI, the API and the worker's board poll. Companies to watch doesn't mark
-    them yet (slice 2).
+  - Wired in the `jobs` CLI, the API and the worker's board poll.
+  - Since slice 2 Companies to watch marks them: `GET /settings/companies` gives each board
+    `foundByNorthstar`, and the page says "Northstar added this one…" (`foundLine`) under it, plus
+    one line about discovery (`DISCOVERY_NOTE`, `apps/web/src/company-watch.ts`). Remove works the
+    same as for Paul's own.
   Since NS-116 also fit scoring (`fit/`): versioned search preferences (`search_preference`) and
   a Fit Score per ready job (`fit_score`, `fit-write.ts` in `packages/db`) computed by plain code
   (no model): requirements matched to experience atoms by the technologies they name, preference
