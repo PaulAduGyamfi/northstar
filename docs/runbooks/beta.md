@@ -190,7 +190,7 @@ pnpm --filter @northstar/funnel funnel interviews
 
 ### Add the skills you're building
 
-The **Grow** tab tracks time on the skills you're building. Make a folder called `data` inside the
+**Grow** (under **More**) tracks time on the skills you're building. Make a folder called `data` inside the
 `northstar` folder if there isn't one (`mkdir -p data`; it's never shared), and write your skills
 in a file there, one per line: a short name in lowercase letters, numbers and dashes (no spaces),
 the name you'll see, the kind (`skill`, `course`, `cert` or `project`), `active`, and how much it

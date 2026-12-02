@@ -1628,8 +1628,10 @@ Exists now:
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;
-  since NS-292 slice 2 the nav has the five tabs plus a "More" menu with Jobs, Interviews, Career DNA,
-  Status and Settings (`/settings`, an index of the settings pages), `sectionOf` in
+  since NS-292 slice 2 the nav has five tabs plus a "More" menu (since NS-328 the tabs are Today, To
+  approve, Jobs, My applications and Inbox, and "More" holds Grow, Interviews, Career DNA, Status
+  and Settings, `/settings` being an index of the settings pages; the page at `/pipeline` is named
+  "My applications" on screen, and its main button and every page's are calm blue, ADR-0038), `sectionOf` in
   `src/pill-nav.tsx` marks where each page lives, and `src/nav.test.tsx` checks every page is
   reachable; since slice 3 root `loading.tsx`, `error.tsx` and `not-found.tsx`, and one
   "can't reach Northstar" line, `src/cant-reach.tsx`; since slice 4 every visible string in plain
@@ -1769,7 +1771,7 @@ Exists now:
   `countQueuedToday` counts only the rule's (`actor = system`). The API's `POST /jobs/queue`
   (session only) serves it, `GET /jobs` gives each job its id and application
   (`readJobApplications`), and `/jobs` has "Prepare an application" (`app/jobs/queue-button.tsx`,
-  `queueResultWords`), or a link to the job's application on the Pipeline. Since NS-293 slice 2
+  `queueResultWords`), or a link to the job's application in My applications. Since NS-293 slice 2
   (#474 superseded: by hand only) Paul can also send an application whose package he turned down
   back to be prepared: `requeueTurnedDown` (`packages/db`, `requeue-write.ts`) moves it
   `awaiting_approval` → `queued` through `transitionApplication` by `user` with

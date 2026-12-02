@@ -57,7 +57,7 @@ export default async function MetricsPage() {
             </Link>
           </p>
           <p>
-            <Link href="/pipeline">Back to the pipeline</Link>
+            <Link href="/pipeline">Back to My applications</Link>
           </p>
         </div>
       </AppShell>
@@ -73,7 +73,7 @@ export default async function MetricsPage() {
       <div className="card">
         <h1>How your applications are doing</h1>
         <p>
-          <Link href="/pipeline">Back to the pipeline</Link>
+          <Link href="/pipeline">Back to My applications</Link>
         </p>
         <h2>From found to offer</h2>
         <ul className="switch-list">

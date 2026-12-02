@@ -13,7 +13,7 @@ export function QueueButton({ jobId, label }: { jobId: string; label: string }) 
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Once added, the button stays down and its words stay up: reloading at once would swap the row
-  // for its Pipeline link before Paul reads that nothing is sent until he approves. The next visit
+  // for its My applications link before Paul reads that nothing is sent until he approves. The next visit
   // shows the link.
   const [added, setAdded] = useState(false);
 
