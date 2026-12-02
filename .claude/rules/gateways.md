@@ -100,7 +100,7 @@ and never hand its `gmail.modify` token to code that reads mail.
   - a combobox gets only one option whose text is exactly the approved label, in the listbox its
     `aria-controls` names, checked afterwards and again before the click;
   - react-select's stand-in is skipped only when it is marked (`tabindex="-1"` or `aria-hidden`)
-    and follows a required combobox;
+    and follows a required combobox with only `type="button"` buttons between;
   - a `method="get"` form's native submit is aborted;
   - a submit button that overrides how the form is sent (`formmethod` and friends) refuses it;
   - the clicked option is a plain element with no button, link, label or control above it.
