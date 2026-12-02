@@ -200,6 +200,10 @@ are CSS variables in `apps/web/app/globals.css`.
   `whyLines` (codes in words, an unknown one left out): the checks, must-haves backed of total and
   the unmatched must-haves the API sends. Never show which atom backs a requirement or Paul's
   dealbreaker words on the page; `jobs why <id>` keeps those.
+  Since NS-323 Jobs (and Today while its feed is empty) also has "Add a job you found"
+  (`app/jobs/add-job-form.tsx`, `src/add-job.ts`): it saves only through `POST /jobs/add`, words
+  each answer with `addedView`, and its button is the page's main one only when no other is.
+  Never fetch the pasted link from the browser or show the server's ingest reason.
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not

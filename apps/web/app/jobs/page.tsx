@@ -20,6 +20,7 @@ import {
 import { SESSION_COOKIE } from "../../src/session";
 import { SetupBody } from "../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { AddJobForm } from "./add-job-form";
 import { QueueButton } from "./queue-button";
 
 // Asked for on every request: a new or re-scored job shows at once, behind Paul's session.
@@ -89,6 +90,12 @@ export default async function JobsPage({
           </>
         )}
       </div>
+      {/* Paste a job's link (NS-323). Its button is the main one unless the empty state's is. */}
+      {jobs.kind === "ok" ? (
+        <div className="card">
+          <AddJobForm main={!(list.length === 0 && role === null)} />
+        </div>
+      ) : null}
       {list.length === 0 ? null : (
         <section className="card" aria-label="Jobs">
           <ul className="mail-list">

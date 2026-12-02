@@ -89,7 +89,7 @@ import {
   subscribePush,
   writeProfileImport,
 } from "@northstar/db";
-import { featureEnvText, pipelineMetrics } from "@northstar/domain";
+import { effectiveFeature, featureEnvText, pipelineMetrics } from "@northstar/domain";
 import { loadVaultKey } from "@northstar/gateways";
 import {
   type CallGuard,
@@ -115,6 +115,7 @@ import {
   scorePending,
 } from "@northstar/sources";
 import { accountsEndpoints } from "./accounts.js";
+import { addJobEndpoint } from "./add-job.js";
 import { alertSettingsEndpoints } from "./alert-settings.js";
 import { answerEndpoints } from "./answers.js";
 import { dbApprovalPorts } from "./approval-ports.js";
@@ -242,6 +243,25 @@ try {
     byUrl: (url) => ingestUrl(ingest, url),
     byText: (url, text) => ingestText(ingest, url, text),
     score: scoreAll,
+  });
+  // "Paste a job link" in the app (NS-323): the same ingest paths, behind Paul's session. Only a
+  // known job site's link is read; any other is saved from the description Paul pastes.
+  const addJob = addJobEndpoint({
+    byUrl: (url) => ingestUrl(ingest, url),
+    byText: (url, text) => ingestText(ingest, url, text),
+    score: scoreAll,
+    job: async (jobId) => {
+      const found = (await listJobs(db, await candidateId())).find((j) => j.id === jobId);
+      if (!found) return null;
+      const fit = found.fit === null ? null : { score: found.fit.score, band: found.fit.band };
+      return { title: found.title, company: found.company, fit };
+    },
+    pipelineOn: async () =>
+      effectiveFeature(
+        "job_pipeline",
+        (await readFeatureSettings(db, await candidateId())).job_pipeline,
+        featureEnvText(process.env).job_pipeline,
+      ).value === true,
   });
   // "Save every job on this page" (NS-329): the same ingest paths, one scoring pass per list.
   const captureList = captureListEndpoint({
@@ -548,6 +568,7 @@ try {
     extra: [
       capture,
       captureList,
+      addJob,
       ...system,
       ...run,
       ...handoffs,
