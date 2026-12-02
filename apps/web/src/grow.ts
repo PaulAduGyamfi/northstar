@@ -127,7 +127,7 @@ export function reviewLines(review: ReviewView): string[] {
 
 // What an empty Grow tab says (NS-301): what it is for, and where skills come from. Skills are
 // added during setup (`profile growth tracks set`), so the page points to that step of the guide.
-export const GROW_EMPTY = `Grow helps you set aside time each week for the skills you're building, and keeps count of what you put in. You haven't added any skills yet: ${inGuide("skills")} shows how.`;
+export const GROW_EMPTY = `Grow helps you set aside time each week for the skills you're building. It keeps count of the time you put in. You haven't added any skills yet: ${inGuide("skills")} shows how.`;
 
 // "Monday, Nov 23" from the API's YYYY-MM-DD, read as a calendar day (weeks start on Monday, UTC),
 // so the reader's time zone can't move it to Sunday. Anything else is shown as it came.

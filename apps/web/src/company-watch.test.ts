@@ -87,7 +87,7 @@ describe("addWords (NS-298)", () => {
 
   it("says which links work when the link isn't a job list, with no code", () => {
     expect(addWords(400, { error: "not_a_board" })).toBe(
-      "Not added: that link isn't a company's job list Northstar can read. Paste the link to the company's jobs on Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday, like https://boards.greenhouse.io/acme.",
+      "Not added: that link isn't a company's job list Northstar can read. Paste the link to the company's jobs page, like https://boards.greenhouse.io/acme. It can be on Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday.",
     );
   });
 

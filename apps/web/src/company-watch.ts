@@ -87,7 +87,7 @@ export function watchLines(w: WatchRow): { status: string; detail: string } {
 }
 
 const NOT_A_BOARD =
-  "Not added: that link isn't a company's job list Northstar can read. Paste the link to the company's jobs on Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday, like https://boards.greenhouse.io/acme.";
+  "Not added: that link isn't a company's job list Northstar can read. Paste the link to the company's jobs page, like https://boards.greenhouse.io/acme. It can be on Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday.";
 
 // What the page says after Add.
 export function addWords(status: number, body: { status?: unknown; error?: unknown }): string {

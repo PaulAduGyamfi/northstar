@@ -286,7 +286,7 @@ export function packageEditBody(requestId: string, changed: ReadonlyMap<string, 
 // A package edit's answer in plain words, like editResultWords for a reply.
 export function packageEditResultWords(status: number, code: unknown): string {
   if (status === 200) {
-    return "Saved. Your edited application is waiting for your approval, every answer marked new.";
+    return "Saved. Your edited application is waiting for your OK. Every answer counts as new.";
   }
   if (status === 401) return "You've been signed out. Sign in again to edit.";
   if (code === "not_pending") return "That application isn't waiting any more, so nothing changed.";
