@@ -13,6 +13,7 @@ import { SetupBody, todaySetup } from "../src/setup";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
 import { problemLine, todayCounts, todayMain } from "../src/today";
 import { AddPasskey } from "./add-passkey";
+import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
 import { NeedsYourHands } from "./needs-your-hands";
 import { Notifications } from "./notifications";
@@ -140,6 +141,12 @@ export default async function TodayPage() {
             what happened.
           </p>
           <NeedsYourHands cards={cards} />
+        </div>
+      ) : null}
+      {/* Nothing has happened yet: offer the quickest way to start (NS-323). */}
+      {feed.kind === "ok" && feed.body.items.length === 0 ? (
+        <div className="card">
+          <AddJobForm main={false} />
         </div>
       ) : null}
       <div className="card">

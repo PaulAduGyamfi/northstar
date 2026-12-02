@@ -1634,6 +1634,17 @@ Exists now:
   (never fetched, one model call a card); a `HeldBack` stops the list, no new card starts after
   4 minutes (the popup waits 10), and one scoring pass runs at the end. It answers counts only (saved, already saved,
   left out, not jobs, failed, not tried, why it stopped), worded by `listMessage`.
+- Pasting a job link in the app (NS-323, SRC-001): the API's `POST /jobs/add` (session only,
+  `apps/api/src/add-job.ts`, `{ url, text? }`). A sign-in site's link (`termsFor` prohibited) is
+  never read; a known job site's link (`detectAts`) goes through `ingestUrl`; any other link is
+  never fetched by the server. Without Paul's pasted description those answer `needs_text`, and
+  with it they are saved from that text only (`ingestText`). After a save one scoring pass runs,
+  and it answers the job's id, title and company (through `postingText`), fit score and band, and
+  `prepares` (queue band and the job pipeline on, NS-319). A held-back model is `503 paused`; the
+  ingest step's own reason never reaches the browser. The web app's "Add a job you found"
+  (`app/jobs/add-job-form.tsx`, words in `src/add-job.ts`) is on Jobs and on Today while the feed
+  is empty; it asks for the description when told to and offers "Prepare an application" for a
+  strong match while preparing is off.
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;
