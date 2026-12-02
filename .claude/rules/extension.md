@@ -44,3 +44,9 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   `reason`, in the same sentences as the API's `CAPTURE_REASONS` (`apps/api/src/capture.ts`, which
   never sends the ingest step's terminal text either); the same test also reads that API file
   (`SERVER_FILES`).
+- "Save every job on this page" (NS-329): the reader (`readJobCards`, `src/cards.ts`) runs only
+  on Paul's click, once, in the tab's main frame, on the page as it is. Never scroll, page, open a
+  link or tab, or leave a timer or listener on the page. Cards are untrusted: the server
+  (`/jobs/capture-list`) leaves prohibited sites unread, reads only a known ATS's own API and saves
+  anything else from the card's text, and answers counts only. Keep its limits (50 cards, 1,000
+  characters, 300 for a title) equal on both sides.
