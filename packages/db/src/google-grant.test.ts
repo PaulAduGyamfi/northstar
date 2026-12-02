@@ -51,22 +51,31 @@ const events = async () =>
 const kinds = async () =>
   (await db.select({ kind: googleGrantEvent.kind }).from(googleGrantEvent)).map((e) => e.kind);
 
+// Stores a grant and gives its id; a refusal fails the test.
+async function save(fill = 1): Promise<string> {
+  const r = await saveGoogleGrant(db, {
+    candidateId,
+    grantId: randomUUID(),
+    sealed: sealed(fill),
+    now: NOW,
+  });
+  if (!r.saved) throw new Error(r.reason);
+  return r.grantId;
+}
+const disconnect = (grantId: string, revoked = true) =>
+  deleteGoogleGrant(db, { candidateId, grantId, revoked, now: NOW });
+
 describe("saveGoogleGrant (NS-320)", () => {
   it("stores one sealed grant and says it is connected, with one feed event", async () => {
-    const { grantId } = await saveGoogleGrant(db, {
-      candidateId,
-      grantId: randomUUID(),
-      sealed: sealed(),
-      now: NOW,
-    });
+    const grantId = await save();
     expect([await readGoogleGrantStatus(db, candidateId), await events()]).toEqual([
       { connected: true, grantId, connectedAt: NOW, broken: false },
       ["google.connected"],
     ]);
   });
 
-  it("replaces an earlier grant, deleting its sealed copy", async () => {
-    await saveGoogleGrant(db, { candidateId, grantId: randomUUID(), sealed: sealed(1), now: NOW });
+  it("refuses a second grant while one is stored, so none is dropped unrevoked", async () => {
+    const first = await save(1);
     const second = await saveGoogleGrant(db, {
       candidateId,
       grantId: randomUUID(),
@@ -74,10 +83,21 @@ describe("saveGoogleGrant (NS-320)", () => {
       now: NOW,
     });
     const rows = await db.select({ id: googleGrant.id }).from(googleGrant);
-    expect([rows.map((r) => r.id), await kinds()]).toEqual([
-      [second.grantId],
+    expect([second, rows.map((r) => r.id)]).toEqual([
+      { saved: false, reason: "already_connected" },
+      [first],
+    ]);
+  });
+
+  it("stores a new grant once the old one is disconnected", async () => {
+    const first = await save(1);
+    await disconnect(first);
+    const second = await save(2);
+    expect([(await readGoogleGrantStatus(db, candidateId)).connected, await kinds()]).toEqual([
+      true,
       ["connected", "disconnected", "connected"],
     ]);
+    expect(second).not.toBe(first);
   });
 
   it("refuses sealed bytes of the wrong size", async () => {
@@ -92,13 +112,8 @@ describe("saveGoogleGrant (NS-320)", () => {
 
 describe("deleteGoogleGrant (NS-320)", () => {
   it("deletes the sealed copy and keeps its history", async () => {
-    const { grantId } = await saveGoogleGrant(db, {
-      candidateId,
-      grantId: randomUUID(),
-      sealed: sealed(),
-      now: NOW,
-    });
-    const r = await deleteGoogleGrant(db, { candidateId, grantId, revoked: true, now: NOW });
+    const grantId = await save();
+    const r = await disconnect(grantId);
     expect([
       r.deleted,
       (await db.select().from(googleGrant)).length,
@@ -108,13 +123,7 @@ describe("deleteGoogleGrant (NS-320)", () => {
   });
 
   it("still deletes when Google didn't confirm, and says so", async () => {
-    const { grantId } = await saveGoogleGrant(db, {
-      candidateId,
-      grantId: randomUUID(),
-      sealed: sealed(),
-      now: NOW,
-    });
-    await deleteGoogleGrant(db, { candidateId, grantId, revoked: false, now: NOW });
+    await disconnect(await save(), false);
     expect([(await db.select().from(googleGrant)).length, await events()]).toEqual([
       0,
       ["google.connected", "google.disconnected", "google.revoke_failed"],
@@ -122,45 +131,24 @@ describe("deleteGoogleGrant (NS-320)", () => {
   });
 
   it("does nothing when there is no grant", async () => {
-    expect(
-      await deleteGoogleGrant(db, { candidateId, grantId: randomUUID(), revoked: true, now: NOW }),
-    ).toEqual({ deleted: false });
+    expect(await disconnect(randomUUID())).toEqual({ deleted: false });
   });
 
-  it("never deletes a grant a reconnect saved after the one it was asked to delete", async () => {
-    const old = await saveGoogleGrant(db, {
-      candidateId,
-      grantId: randomUUID(),
-      sealed: sealed(1),
-      now: NOW,
-    });
-    const fresh = await saveGoogleGrant(db, {
-      candidateId,
-      grantId: randomUUID(),
-      sealed: sealed(2),
-      now: NOW,
-    });
-    const r = await deleteGoogleGrant(db, {
-      candidateId,
-      grantId: old.grantId,
-      revoked: true,
-      now: NOW,
-    });
-    expect([r, (await readGoogleGrantStatus(db, candidateId)).connected && fresh.grantId]).toEqual([
-      { deleted: false },
-      fresh.grantId,
-    ]);
+  it("never deletes a grant saved after the one it was asked to delete", async () => {
+    const old = await save(1);
+    await disconnect(old);
+    const fresh = await save(2);
+    expect([
+      await disconnect(old),
+      (await readGoogleGrantStatus(db, candidateId)).connected,
+    ]).toEqual([{ deleted: false }, true]);
+    expect((await readSealedGoogleGrant(db, candidateId))?.grantId).toBe(fresh);
   });
 });
 
 describe("markGoogleGrantBroken (NS-320)", () => {
   it("stops the sealed grant being read, once", async () => {
-    const { grantId } = await saveGoogleGrant(db, {
-      candidateId,
-      grantId: randomUUID(),
-      sealed: sealed(),
-      now: NOW,
-    });
+    const grantId = await save();
     const first = await markGoogleGrantBroken(db, { candidateId, grantId, now: NOW });
     const second = await markGoogleGrantBroken(db, { candidateId, grantId, now: NOW });
     expect([
@@ -172,40 +160,27 @@ describe("markGoogleGrantBroken (NS-320)", () => {
     ]).toEqual([{ marked: true }, { marked: false }, null, true, grantId]);
   });
 
-  it("is cleared by connecting again", async () => {
-    const { grantId } = await saveGoogleGrant(db, {
-      candidateId,
-      grantId: randomUUID(),
-      sealed: sealed(1),
-      now: NOW,
-    });
-    await markGoogleGrantBroken(db, { candidateId, grantId, now: NOW });
-    const again = await saveGoogleGrant(db, {
-      candidateId,
-      grantId: randomUUID(),
-      sealed: sealed(2),
-      now: NOW,
-    });
-    expect((await readSealedGoogleGrant(db, candidateId))?.grantId).toBe(again.grantId);
+  it("is cleared by disconnecting and connecting again", async () => {
+    const old = await save(1);
+    await markGoogleGrantBroken(db, { candidateId, grantId: old, now: NOW });
+    await disconnect(old);
+    const again = await save(2);
+    expect((await readSealedGoogleGrant(db, candidateId))?.grantId).toBe(again);
   });
 
-  it("doesn't mark a grant that was replaced", async () => {
-    const old = await saveGoogleGrant(db, {
-      candidateId,
-      grantId: randomUUID(),
-      sealed: sealed(1),
-      now: NOW,
+  it("doesn't mark a grant that is gone", async () => {
+    const old = await save(1);
+    await disconnect(old);
+    await save(2);
+    expect(await markGoogleGrantBroken(db, { candidateId, grantId: old, now: NOW })).toEqual({
+      marked: false,
     });
-    await saveGoogleGrant(db, { candidateId, grantId: randomUUID(), sealed: sealed(2), now: NOW });
-    expect(
-      await markGoogleGrantBroken(db, { candidateId, grantId: old.grantId, now: NOW }),
-    ).toEqual({ marked: false });
   });
 });
 
 describe("google_grant's own guard (NS-320)", () => {
   it("refuses any update, so sealed bytes are never swapped in place", async () => {
-    await saveGoogleGrant(db, { candidateId, grantId: randomUUID(), sealed: sealed(), now: NOW });
+    await save();
     expect(
       await sqlState(
         db
@@ -217,7 +192,7 @@ describe("google_grant's own guard (NS-320)", () => {
   });
 
   it("allows deleting a row, which Disconnect needs", async () => {
-    await saveGoogleGrant(db, { candidateId, grantId: randomUUID(), sealed: sealed(), now: NOW });
+    await save();
     await db.delete(googleGrant).where(eq(googleGrant.candidateId, candidateId));
     expect((await db.select().from(googleGrant)).length).toBe(0);
   });
@@ -225,7 +200,7 @@ describe("google_grant's own guard (NS-320)", () => {
 
 describe("google_grant_event (NS-320)", () => {
   it("is append-only", async () => {
-    await saveGoogleGrant(db, { candidateId, grantId: randomUUID(), sealed: sealed(), now: NOW });
+    await save();
     expect(
       await sqlState(
         db

@@ -1597,7 +1597,8 @@ Exists now:
     truncate, so insert and delete are its only writes.
   - Append-only `google_grant_event` keeps `connected`, `disconnected`, `revoke_failed` and
     `broken`, each with a fixed-word feed line (`google.*`).
-  - `saveGoogleGrant` replaces an earlier grant; `deleteGoogleGrant` deletes one grant by its id;
+  - `saveGoogleGrant` refuses while a grant is stored (`already_connected`), so a reconnect must
+    revoke and delete the old one first; `deleteGoogleGrant` deletes one grant by its id;
     `markGoogleGrantBroken`
     marks the current grant once, and a broken grant is never read again (connecting again makes a
     new one); `readGoogleGrantStatus` gives no bytes; `readSealedGoogleGrant` is for the opening

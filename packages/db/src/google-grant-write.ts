@@ -80,14 +80,15 @@ async function record(
   });
 }
 
-// Stores a newly sealed grant, replacing any earlier one in the same transaction (one per
-// candidate): the earlier sealed copy is deleted, its history kept.
+// Stores a newly sealed grant. Refused while the candidate still has one: a reconnect must first
+// revoke and delete it (`revokeGoogleGrant` in packages/gateways), so a live refresh token is
+// never dropped here without being revoked at Google (ADR-0040 item 4).
 // `grantId` is the id the grant was sealed for (packages/gateways binds the seal to it), made by
 // the caller; the row is stored under it.
 export async function saveGoogleGrant(
   db: Db,
   input: { candidateId: CandidateId; grantId: string; sealed: SealedSecret; now: Date },
-): Promise<{ grantId: string }> {
+): Promise<{ saved: true; grantId: string } | { saved: false; reason: "already_connected" }> {
   return inSpan("google.grant_save", {}, (span) =>
     db.transaction(async (tx) => {
       // One writer at a time per candidate: connect and disconnect can't interleave.
@@ -96,13 +97,11 @@ export async function saveGoogleGrant(
         .from(candidate)
         .where(eq(candidate.id, input.candidateId))
         .for("update");
-      const earlier = await tx
-        .delete(googleGrant)
-        .where(eq(googleGrant.candidateId, input.candidateId))
-        .returning({ id: googleGrant.id });
-      for (const e of earlier) {
-        await record(tx, span, input.candidateId, e.id, "disconnected", input.now);
-      }
+      const [earlier] = await tx
+        .select({ id: googleGrant.id })
+        .from(googleGrant)
+        .where(eq(googleGrant.candidateId, input.candidateId));
+      if (earlier) return { saved: false as const, reason: "already_connected" as const };
       const s = input.sealed;
       const [row] = await tx
         .insert(googleGrant)
@@ -122,7 +121,7 @@ export async function saveGoogleGrant(
       if (!row) throw new Error("google_grant insert returned no row");
       await record(tx, span, input.candidateId, row.id, "connected", input.now);
       span.setAttribute("google.grant_id", row.id);
-      return { grantId: row.id };
+      return { saved: true as const, grantId: row.id };
     }),
   );
 }

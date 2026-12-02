@@ -61,7 +61,8 @@ ADR-0025, `funnel drafts`) and prep blocks (`calendar.app.created`, ADR-0031, `f
    and writes `disconnected`. A broken grant is revoked too. If Google doesn't answer, the row is
    deleted anyway, `revoke_failed` is written, and the page tells Paul to remove access in his
    Google account. **Reconnecting** first revokes and deletes the old grant the same way, then
-   stores the new one, so no old refresh token stays live at Google.
+   stores the new one, so no old refresh token stays live at Google: storing refuses while a grant
+   is stored, so nothing can skip the revoke.
 5. **A refused or widened refresh breaks the grant.** If Google answers `invalid_grant` (revoked,
    expired or the password changed), the grant is marked broken (`broken`), and reads stop. If
    its answer names any scope but exactly the two read scopes, Google is asked to revoke it at
