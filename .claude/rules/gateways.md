@@ -151,6 +151,9 @@ and never hand its `gmail.modify` token to code that reads mail.
   name as an ATS board. A discovered board is polled like any other: tier 3, behind its
   `source:<ats>` switch and breaker. Never widen it to other hosts without reading their terms
   (ADR-0003).
+  Common Crawl's index (NS-330) is read only through `newestCrawl` and `crawlBoards`: the fixed
+  host patterns, `index.commoncrawl.org` only (an answer from another host is never parsed), behind
+  `source:commoncrawl`. A crawled URL is a name for `boardOf`, never fetched.
   A company's own site (NS-283, `research/site.ts`) is read only through `readCompanySite`: a
   domain Paul entered, `companySiteTerms` declared first, `robots.txt` asked first, the home page
   only, through `safeFetch`, and dropped unless it ends on that domain or its `www.` name (whose own

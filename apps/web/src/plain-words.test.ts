@@ -35,6 +35,8 @@ export const BANNED = [
   "pnpm",
   "handoffs?",
   "tiers?",
+  // NS-328: the page is "My applications" on screen.
+  "pipelines?",
 ];
 const BANNED_RE = new RegExp(`\\b(${BANNED.join("|")})\\b`, "i");
 

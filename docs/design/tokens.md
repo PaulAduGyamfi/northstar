@@ -11,7 +11,8 @@ Source of truth for the UI. Implemented as CSS variables plus a Tailwind theme i
 | `--line` | `#F0E9DF` | `#2F2A40` | Dividers, ring tracks |
 | `--ink` | `#1B1530` | `#F3F0FA` | Primary text, nav pill |
 | `--muted` | `#6C6580` | `#A49DB8` | Secondary text |
-| `--coral` | `#FF5A4E` | `#FF6F64` | Primary action, apply ring, fresh highlights (fills only) |
+| `--coral` | `#FF5A4E` | `#FF6F64` | Warnings, apply ring, fresh highlights (fills only); not the main action since ADR-0038 |
+| `--action` | `#2148B8` | `#9DB9FF` | The page's one main button (ADR-0038), with `--on-action` text (`#FFFFFF` / `#121018`, 7:1 or more) |
 | `--coral-text` | `#C8302A` | `#FF8A80` | Coral used as text (AA-safe on `--surface-2`; darkened from `#E0362B` by NS-292) |
 | `--lime` | `#B6F24A` | `#B6F24A` | Active nav, completed quests. **Never as text on light backgrounds** |
 | `--iris` | `#5B5BF7` | `#8B8BFF` | Agent voice, growth ring, links |
@@ -20,7 +21,7 @@ Source of truth for the UI. Implemented as CSS variables plus a Tailwind theme i
 | `--success-text` | `#357A00` | `#8FD14F` | Success used as text (AA-safe on `--surface-2`, NS-292) |
 | `--closed` | `#8C86A0` | `#7D7690` | Closed or rejected. Neutral, **never red** |
 | `--handoff` | `#7B4FE0` | `#B18CFF` | "Needs your hands" |
-| `--on-accent` | `#1B1530` | `#1B1530` | Text on a lime or coral fill (active tab, primary button) |
+| `--on-accent` | `#1B1530` | `#1B1530` | Text on a lime or coral fill (active tab) |
 
 Application states use one color + icon + label everywhere (UX-020): found (ink) · queued (iris) · awaiting you (coral) · submitting (sky, animated) · submitted (iris solid) · replied (sky) · screen/interview (success) · offer (success + lime) · closed (closed gray) · needs hands (handoff).
 
