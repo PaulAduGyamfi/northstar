@@ -1,6 +1,7 @@
 import type { ApiResult } from "./system";
 
-// Today's counts of what needs Paul (NS-207, DSH-003): each links to its page. A count comes
+// Today's counts of what needs Paul (NS-207, DSH-003; the first two tiles since NS-328 4d): each
+// links to its page. A count comes
 // from the same list its page shows, so the two always agree. A count that can't be read says
 // so, never 0. What isn't built yet (interviews, follow-ups, growth blocks) isn't listed (NS-296):
 // a row that can only say "not set up yet" is clutter. Each comes back with its feature.
@@ -86,45 +87,37 @@ export function upNextLine(main: TodayMain, firstWaiting: string | null): string
     return firstWaiting
       ? `${firstWaiting} is waiting for your OK. Nothing is sent until you approve.`
       : "Something is waiting for your OK. Nothing is sent until you approve.";
-  return "Nothing needs you right now. Northstar keeps looking for new jobs.";
+  return "Nothing needs you right now.";
 }
 
-// Today's number tiles (NS-328 slice 4d): the Queue's count from todayCounts (so Today and the
-// Queue always agree), then two from the metrics report My applications shows, each with what it
-// counts in words (UX-014). One that can't be read says so, never 0.
-export type TodayTile = { label: string; value: string; about: string; href: string };
+// Today's number tiles (NS-328 slice 4d): what needs Paul, from todayCounts (so Today and each
+// page always agree), then the applications sent from the metrics report My applications shows,
+// each with what it counts in words (UX-014). One that can't be read says so, never 0. Replies get
+// a tile only once something records them (#224): a tile that can only say 0 would mislead.
+export type TodayTile = { label: string; value: string; about: string; href: string | null };
 
 type Funnel = { funnel: { stage: string; count: number }[] };
 
-const stageCount = (metrics: ApiResult<Funnel>, stage: string): string =>
-  metrics.kind === "ok"
-    ? String(metrics.body.funnel.find((s) => s.stage === stage)?.count ?? 0)
-    : UNREADABLE;
+const ABOUT: Record<string, string> = {
+  "Waiting for your OK": "Northstar made these. They wait for your yes.",
+  "Needs your hands": "A check only you can pass stopped these.",
+};
 
 export function todayTiles(
   approvals: ApiResult<{ items: unknown[] }>,
   handoffs: ApiResult<{ items: unknown[] }>,
   metrics: ApiResult<Funnel>,
 ): TodayTile[] {
-  const waiting = todayCounts(approvals, handoffs)[0];
   return [
-    {
-      label: waiting?.label ?? "Waiting for your OK",
-      value: waiting?.value ?? UNREADABLE,
-      about: "Northstar made these. They wait for your yes.",
-      href: "/approvals",
-    },
+    ...todayCounts(approvals, handoffs).map((c) => ({ ...c, about: ABOUT[c.label] ?? "" })),
     {
       label: "Applications sent",
-      value: stageCount(metrics, "applied"),
+      value:
+        metrics.kind === "ok"
+          ? String(metrics.body.funnel.find((s) => s.stage === "applied")?.count ?? 0)
+          : UNREADABLE,
       about: "Every application that went out.",
       href: "/pipeline",
-    },
-    {
-      label: "Companies wrote back",
-      value: stageCount(metrics, "responded"),
-      about: "Replies to applications you sent.",
-      href: "/pipeline/metrics",
     },
   ];
 }
@@ -134,6 +127,11 @@ export function scheduleDay(iso: string, now: Date, zone?: string): string {
   const key = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: zone });
   const when = new Date(iso);
   if (key(when) === key(now)) return "Today";
-  if (key(when) === key(new Date(now.getTime() + 24 * 60 * 60 * 1000))) return "Tomorrow";
+  // The next calendar day, counted on the date itself, so a clock change never skips it.
+  const [y, m, d] = key(now).split("-").map(Number);
+  const tomorrow = new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, (d ?? 1) + 1))
+    .toISOString()
+    .slice(0, 10);
+  if (key(when) === tomorrow) return "Tomorrow";
   return when.toLocaleDateString("en-US", { timeZone: zone, weekday: "long" });
 }

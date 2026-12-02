@@ -103,25 +103,38 @@ describe("Today as a dashboard (NS-328 slice 4d)", () => {
     expect(upNextLine(todayMain(0, 0, 2), "Engineer at Acme")).toBe(
       "Engineer at Acme is waiting for your OK. Nothing is sent until you approve.",
     );
-    expect(upNextLine(todayMain(0, 0, 0), null)).toBe(
-      "Nothing needs you right now. Northstar keeps looking for new jobs.",
-    );
+    expect(upNextLine(todayMain(0, 0, 0), null)).toBe("Nothing needs you right now.");
     expect(upNextLine(todayMain(1, 0, 0), null)).toBe(
       "Northstar needs a few details before it can apply for you.",
     );
   });
 
-  it("counts the tiles from the Queue and the metrics report, each linking to its page", () => {
-    expect(todayTiles(list(3), list(0), funnel(7, 2)).map((t) => [t.value, t.href])).toEqual([
+  it("counts the tiles from the Queue, the handoffs and the metrics report", () => {
+    expect(todayTiles(list(3), list(1), funnel(7, 2)).map((t) => [t.value, t.href])).toEqual([
       ["3", "/approvals"],
+      ["1", "#needs-your-hands"],
       ["7", "/pipeline"],
-      ["2", "/pipeline/metrics"],
     ]);
   });
 
   it("says a tile can't be read rather than showing 0", () => {
-    const tiles = todayTiles({ kind: "unreachable" }, list(0), { kind: "error", status: 503 });
+    const tiles = todayTiles(
+      { kind: "unreachable" },
+      { kind: "unreachable" },
+      {
+        kind: "error",
+        status: 503,
+      },
+    );
     expect(tiles.map((t) => t.value)).toEqual(Array(3).fill("can't be read right now"));
+  });
+
+  it("gives no reply tile until something records replies", () => {
+    expect(todayTiles(list(0), list(0), funnel(1, 1)).map((t) => t.label)).toEqual([
+      "Waiting for your OK",
+      "Needs your hands",
+      "Applications sent",
+    ]);
   });
 
   it("names a day in the coming week as Today, Tomorrow or its weekday", () => {

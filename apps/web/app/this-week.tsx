@@ -21,7 +21,13 @@ export function ThisWeek({ items }: { items: InterviewItem[] }) {
       return start >= now.getTime() && start - now.getTime() < WEEK_MS;
     })
     .sort((a, b) => a.start.localeCompare(b.start));
-  if (soon.length === 0) return <p className="muted">No interviews in the next 7 days.</p>;
+  if (soon.length === 0)
+    return (
+      <p className="muted">
+        None found for the next 7 days. Interviews show up here once Northstar finds them on your
+        calendar.
+      </p>
+    );
   return (
     <ul className="schedule">
       {soon.map((item) => {

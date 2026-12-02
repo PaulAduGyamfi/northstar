@@ -79,8 +79,8 @@ export default async function TodayPage() {
     );
   }
   // Laid out like a dashboard (NS-328 slice 4d): a greeting, the one next step as the "Up next"
-  // card, three number tiles, this week's interviews and the activity; setup and the account sit
-  // beside them on a wide screen and below them on a phone.
+  // card, three number tiles, setup while it isn't done, this week's interviews and the activity;
+  // the account sits beside them on a wide screen and below them on a phone.
   return (
     <AppShell current="/" health={dotStatus(health)}>
       <header className="today-head">
@@ -110,45 +110,20 @@ export default async function TodayPage() {
           <ul className="tiles">
             {tiles.map((tile) => (
               <li key={tile.label} className="card tile">
-                <Link href={tile.href} className="tile-link">
-                  <span className={/^\d+$/.test(tile.value) ? "tile-value" : "tile-value muted"}>
-                    {tile.value}
+                {/* A tile with nothing to open (no handoffs waiting) is plain text, not a link. */}
+                {tile.href ? (
+                  <Link href={tile.href} className="tile-link">
+                    <TileBody value={tile.value} label={tile.label} />
+                  </Link>
+                ) : (
+                  <span className="tile-link">
+                    <TileBody value={tile.value} label={tile.label} />
                   </span>
-                  <span className="tile-label">{tile.label}</span>
-                </Link>
+                )}
                 <p className="muted tile-about">{tile.about}</p>
               </li>
             ))}
           </ul>
-          {/* Shown only when a challenge stopped an application (NS-121). */}
-          {cards.length > 0 ? (
-            <div className="card" id="needs-your-hands">
-              <h2>Needs your hands</h2>
-              <p className="muted">
-                A check only you can pass stopped these. Open the page, finish it yourself, then say
-                what happened.
-              </p>
-              <NeedsYourHands cards={cards} />
-            </div>
-          ) : null}
-          <section className="card" aria-labelledby="this-week">
-            <h2 id="this-week">This week</h2>
-            {interviews.kind === "ok" ? (
-              <ThisWeek items={interviews.body.items} />
-            ) : (
-              <Unreadable what="Your interviews" />
-            )}
-          </section>
-          <div className="card">
-            <h2>Activity</h2>
-            {feed.kind === "ok" ? null : (
-              <Unreadable what="Your activity" note="It fills in once it can." />
-            )}
-            {/* Always mounted, so polling picks the feed up once the API can read it again. */}
-            <LiveFeed initial={feed.kind === "ok" ? feed.body.items : []} />
-          </div>
-        </div>
-        <aside className="today-side">
           {setup.kind === "unreadable" ? (
             <div className="card">
               <h2>Get started</h2>
@@ -187,6 +162,45 @@ export default async function TodayPage() {
               </ol>
             </div>
           ) : null}
+          {/* A list that can't be read is said out loud, never left out (fail small). */}
+          {handoffs.kind === "ok" ? null : (
+            <div className="card">
+              <h2>Needs your hands</h2>
+              <Unreadable
+                what="Applications that need your hands"
+                unreachable={handoffs.kind === "unreachable"}
+              />
+            </div>
+          )}
+          {/* Shown only when a challenge stopped an application (NS-121). */}
+          {cards.length > 0 ? (
+            <div className="card" id="needs-your-hands">
+              <h2>Needs your hands</h2>
+              <p className="muted">
+                A check only you can pass stopped these. Open the page, finish it yourself, then say
+                what happened.
+              </p>
+              <NeedsYourHands cards={cards} />
+            </div>
+          ) : null}
+          <section className="card" aria-labelledby="this-week">
+            <h2 id="this-week">This week</h2>
+            {interviews.kind === "ok" ? (
+              <ThisWeek items={interviews.body.items} />
+            ) : (
+              <Unreadable what="Your interviews" />
+            )}
+          </section>
+          <div className="card">
+            <h2>Activity</h2>
+            {feed.kind === "ok" ? null : (
+              <Unreadable what="Your activity" note="It fills in once it can." />
+            )}
+            {/* Always mounted, so polling picks the feed up once the API can read it again. */}
+            <LiveFeed initial={feed.kind === "ok" ? feed.body.items : []} />
+          </div>
+        </div>
+        <aside className="today-side">
           {/* Account and this browser's settings: needed rarely, so last and quiet (NS-296). */}
           <div className="card">
             <h2>Your account</h2>
@@ -203,5 +217,15 @@ export default async function TodayPage() {
         </aside>
       </div>
     </AppShell>
+  );
+}
+
+// A tile's big number (or, when it can't be read, a sentence) and what it counts.
+function TileBody({ value, label }: { value: string; label: string }) {
+  return (
+    <>
+      <span className={/^\d+$/.test(value) ? "tile-value" : "tile-value muted"}>{value}</span>
+      <span className="tile-label">{label}</span>
+    </>
   );
 }

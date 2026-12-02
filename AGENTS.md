@@ -1570,7 +1570,8 @@ Exists now:
   served by the API's `GET /applications` and `GET /applications/timeline`). Read-only. Since NS-207 the
   Pipeline also filters by company, fit band, source (the job's ATS, or `other`) and creation day,
   applied in `listApplications`' SQL and kept in the URL, has a table view, and Today shows counts
-  of approvals waiting and needs-your-hands items (`src/today.ts`); since NS-296 nothing unbuilt
+  of approvals waiting and needs-your-hands items (`src/today.ts`); since NS-328 slice 4d Today reads as a dashboard (a greeting, an "Up next" card with its
+  one button, three number tiles, this week's interviews, then the activity); since NS-296 nothing unbuilt
   is listed, and the account buttons and notifications sit in a "Your account" card at the bottom;
   since NS-328 it has one main button (`todayMain`: "Finish setting up", else "Finish N applications
   yourself", else "Review N waiting for your OK", else "Find jobs") and says how many things need a

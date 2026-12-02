@@ -54,6 +54,11 @@ and everyday English throughout.
    application still says it doesn't exist.
    Today's setup card gets Try again too. Today's own counts ("can't be read right now" in a
    list) keep their word for now; a later 4x slice gives them a way out.
+4d. **Today as a dashboard (Paul's references, 2026-12-02):** a greeting by the browser's own hour,
+   the "Up next" card holding the one main button with a sentence saying why (`upNextLine`), three
+   number tiles (waiting for your OK, needs your hands, applications sent: `todayTiles`; one that can't be read says
+   so; no reply tile until something records replies, #224), setup while it isn't done, this week's interviews as schedule rows (`ThisWeek`, worked out in the browser), then the
+   activity; the account sits beside them from 960px. Nothing unbuilt (no "Ask" box).
 4. **Screen-by-screen pass:** every word on every screen read as an 80-year-old would hear it.
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.

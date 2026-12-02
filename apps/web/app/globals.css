@@ -888,6 +888,7 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
 
 /* A count that can't be read is a sentence, not a big number. */
 .tile-value.muted {
+  overflow-wrap: anywhere;
   font-family: var(--font-body);
   font-size: var(--text-md);
   font-weight: 400;
@@ -895,6 +896,7 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
 
 .tile-label {
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .tile-about {
@@ -938,4 +940,58 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   gap: var(--space-2);
   align-items: center;
   flex: 1 1 12rem;
+}
+
+/* On a phone the three tiles stay side by side as a compact row, and the Up next sentence is
+   one step smaller, so the one button stays near the top. */
+@media (max-width: 640px) {
+  .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .tiles .tile {
+    padding: var(--space-3);
+  }
+
+  .tile-value {
+    font-size: var(--text-xl);
+  }
+
+  .tile-label {
+    font-size: var(--text-xs);
+  }
+
+  /* Kept for screen readers (what each number counts), hidden from sight to save room. */
+  .tile-about {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .up-next-line {
+    font-size: var(--text-lg);
+  }
+}
+
+/* On the narrowest phones the tiles stack, each one row: the number, then what it counts. */
+@media (max-width: 400px) {
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tile-link {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-3);
+  }
+
+  .tile-label {
+    font-size: var(--text-sm);
+    overflow-wrap: normal;
+  }
 }
