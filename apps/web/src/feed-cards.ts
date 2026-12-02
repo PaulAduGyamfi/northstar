@@ -70,6 +70,14 @@ export function whenWords(iso: string, now: Date, zone?: string): string {
   return `at ${when.toLocaleTimeString("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" })}`;
 }
 
+// When, in words, for a list with no day headings (NS-328 review): "2 hours ago" today, else the day
+// too ("Yesterday at 3:05 PM", "Nov 20 at 3:05 PM"), so an old item never reads as today's.
+export function whenFull(iso: string, now: Date, zone?: string): string {
+  if (Number.isNaN(new Date(iso).getTime())) return "at a time Northstar can't read";
+  const words = whenWords(iso, now, zone);
+  return words.startsWith("at ") ? `${dayLabel(iso, now, zone)} ${words}` : words;
+}
+
 // What several events of one kind add up to, in a sentence that is true of every line of that kind
 // (NS-328 review). Only these kinds fold lines that differ; any other kind folds only lines that
 // read exactly the same, so a reveal, an auto-approval or a failed read never hides inside a sum.

@@ -1,6 +1,6 @@
 # ADR-0039 — Accounts on account-wall career sites: created and signed in under the package's approval
 
-**Status:** Proposed · **Date:** 2026-12-02 · **Amends:** ADR-0034 item 8 ("this ADR adds no
+**Status:** Accepted (Paul, 2026-12-02: "Yes" to Northstar creating and signing in to accounts) · **Date:** 2026-12-02 · **Amends:** ADR-0034 item 8 ("this ADR adds no
 sign-in"); ADR-0034 items 5 and 6, for pages behind an account (item 3 below); ADR-0010 item 3,
 by putting off the password-manager mirror (item 8 below)
 

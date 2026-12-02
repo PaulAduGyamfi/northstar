@@ -25,6 +25,8 @@ export type ProblemRow = {
 
 export type StatusView = {
   summary: string;
+  // The problems that need a look, less what Paul paused himself.
+  needs: number;
   problems: ProblemRow[];
   // The parts that work, by name, each name once, behind "Show details".
   working: string[];
@@ -98,6 +100,8 @@ export function statusView(health: HealthView, timeText: (iso: string) => string
   const needs = problems.length - paused;
   return {
     summary: summaryOf(parts.length, needs, paused),
+    // How many need a look, less what Paul paused himself: Today's count too (NS-328).
+    needs,
     problems,
     working: workingNames(parts.filter((s) => s.health === "healthy")),
   };

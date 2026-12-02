@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import {
   ACTION_LABELS,
@@ -12,13 +12,17 @@ import {
   nextStep,
   resolveMessage,
 } from "../../src/dead-letters";
-import { shortTime } from "../../src/health";
+import { whenFull } from "../../src/feed-cards";
 import { REACH_FAILED } from "../../src/plain-words";
 
-// Stuck work (NS-215, RES-007): each open dead letter with Retry, Skip and Hand off buttons. The
-// API records the resolution as Paul's; the page says what happens next, then reloads the list.
+// Stuck work (NS-215, RES-007): each open dead letter with Try again, Stop trying and I'll do it
+// myself buttons (named so since NS-328). The API records the resolution as Paul's; the page says
+// what happens next, then reloads the list.
 export function StuckWork({ items }: { items: DeadLetterItem[] }) {
   const router = useRouter();
+  // The browser's clock, set once it runs, so the server never words a time (web.md).
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => setNow(new Date()), []);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -75,9 +79,9 @@ export function StuckWork({ items }: { items: DeadLetterItem[] }) {
               <li key={item.deadLetterId}>
                 <span className="status-label status-word">Stuck</span>
                 <strong>{line.what}</strong>
-                <span className="muted">
-                  {line.why}, {shortTime(item.deadAt)}
-                </span>
+                <span>{line.why}</span>
+                {/* When, in words, worked out in the browser only (web.md). */}
+                {now ? <span className="muted">{whenFull(item.deadAt, now)}</span> : null}
                 <span>
                   {DEAD_LETTER_ACTIONS.map((action) => (
                     <button
