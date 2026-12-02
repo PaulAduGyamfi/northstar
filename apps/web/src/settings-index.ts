@@ -34,6 +34,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     heading: "How Northstar works",
     pages: [
       {
+        href: "/settings/features",
+        title: "What Northstar does for you",
+        line: "Turn on getting applications ready for good jobs. No file to edit.",
+      },
+      {
         href: "/settings/companies",
         title: "Companies to watch",
         line: "The companies Northstar checks for new jobs.",

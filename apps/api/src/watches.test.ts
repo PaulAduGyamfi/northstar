@@ -28,6 +28,7 @@ const WATCH: Watch = {
   consecutiveFailures: 0,
   lastError: "FetchFailed: secret detail",
   jobsFound: 12,
+  origin: "paul",
 };
 
 let server: Server;
@@ -107,10 +108,16 @@ describe("GET /settings/companies (NS-298)", () => {
             status: "ok",
             lastReadMinutesAgo: 4,
             jobsFound: 12,
+            foundByNorthstar: false,
           },
         ],
       },
     ]);
+  });
+
+  it("marks a board Northstar found by itself (NS-317)", async () => {
+    ports.list = async () => [{ ...WATCH, origin: "northstar" }];
+    expect(JSON.parse((await get()).body).watches[0].foundByNorthstar).toBe(true);
   });
 
   it("says a board not read yet has no last read", async () => {

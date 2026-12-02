@@ -220,6 +220,13 @@ export {
   type SetFactsResult,
   setEmploymentFacts,
 } from "./facts-write.js";
+// Paul's feature settings, stored over the environment's values (NS-319, ADR-0035).
+export {
+  type FeatureRefusal,
+  readFeatureSettings,
+  type StoredFeatures,
+  setFeatureSetting,
+} from "./feature-setting-write.js";
 export {
   type FeedItem,
   type FeedNames,
@@ -841,6 +848,8 @@ export {
 } from "./voice-write.js";
 export {
   addWatch,
+  type DiscoverOutcome,
+  discoverBoard,
   dueWatches,
   listWatches,
   type NextState,

@@ -38,6 +38,7 @@ const watch = (over: Partial<Watch>): Watch => ({
   consecutiveFailures: 0,
   lastError: null,
   jobsFound: 0,
+  origin: "paul",
   ...over,
 });
 
