@@ -1,5 +1,6 @@
 import {
   type ApplicationPackage,
+  adapterFor,
   type CandidateId,
   isSafeCompany,
   isTaggableAddress,
@@ -196,8 +197,9 @@ export async function derivePackage(
   }
   const facts: PackageFacts = {
     fit: inputs.fit,
-    // Every ATS the package schema allows (APPLY_ATS) has a deterministic adapter (APPLY-002).
-    adapter: "known",
+    // From the stored package's ATS through a fixed list, never the producer's word (ADR-0034
+    // item 9): anything but a deterministic adapter reads as `generic` and fails closed.
+    adapter: adapterFor(pkg.ats),
     // Only stored shapes and the ledger count (APPLY-003), and only for this package's ATS.
     formSeenBefore: form !== null && inputs.formSeenBefore,
     answers,

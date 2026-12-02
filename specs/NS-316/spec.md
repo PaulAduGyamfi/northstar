@@ -1,6 +1,6 @@
 # NS-316: Apply on any career site
 
-Status: in progress (slice 1 in #563; slice 2: the Greenhouse driver)
+Status: in progress (slice 1 in #563; slice 2 in #579 and #584; slice 3: the Gate's adapter fact)
 Requirements: APPLY-001, APPLY-002, APPLY-003, APPLY-004, APPLY-006, APPLY-008, APPLY-012;
 issue #560, parent #493
 Rules that apply: ADR-0002 (Gate and gateways), ADR-0003 (no evasion, handoffs), ADR-0028 (the
@@ -104,7 +104,22 @@ All of this runs behind the existing switches (`auto_apply`, `adapter:greenhouse
 How "submit by itself for strong matches" works with the stored approval policies
 (`setApprovalPolicies`), and what's missing. Written to `specs/NS-316/auto-policy.md`.
 
-### Later slices, only once ADR-0034 is accepted
+### Slice 3: the Gate derives `adapter` from the package's ATS (ADR-0034 item 9)
+ADR-0034 is accepted (#577). Before any generic package can exist, the Gate stops assuming every
+package has a deterministic adapter:
+- `adapterFor(ats)` (`packages/domain`, `apply-package.ts`) reads an ATS on `APPLY_ATS` as `known`
+  and anything else as `generic`: an unknown ATS, the general filler's packages, and names like
+  `__proto__` or `Greenhouse` that aren't on the list exactly.
+- `derivePackage` (`packages/db`, `package-approval.ts`) sets `adapter: adapterFor(pkg.ats)` in
+  place of the fixed `"known"`. `evaluatePolicies` already fails `generic` on `adapter`, so a
+  generic package never goes by policy.
+
+Today every stored package's ATS is on `APPLY_ATS`, so nothing changes at run time. ADR-0034 item
+9's test, filing a generic package under a policy that would approve a known one, comes with the
+slice that widens the package schema.
+
+### Later slices
+- The package schema widened for a generic package (ADR-0034 item 1), with item 9's filing test.
 - The general filler.
 - Lever and Ashby questions read from the rendered page.
 - Multi-page forms.
@@ -121,6 +136,8 @@ How "submit by itself for strong matches" works with the stored approval policie
   loosened.
 - [x] A `method="get"` form's native submit (a navigation with a query string) is aborted.
 - [x] The approval-policy report lists the gaps.
+- [ ] Slice 3: `adapterFor` reads only `APPLY_ATS` as `known` (`apply-package.test.ts`), and the
+  Gate's facts use it (the existing `package-approval.test.ts` keeps a Greenhouse package `known`).
 
 ## Failure modes
 Each of these is a `DriverError` (a `driver_error` handoff) or a refusal at `open`
