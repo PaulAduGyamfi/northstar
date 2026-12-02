@@ -31,12 +31,26 @@ describe("each adapter's fields are on its recorded form", () => {
     },
   );
 
-  // The adapter's names are there as ids only. The driver reads and fills by name, so on the real
-  // board it finds no form at all and refuses: a known gap, and the safe outcome, until #353.
-  it("reads no fields from the recorded Greenhouse form, because it names none of its controls", () => {
+  // The adapter's names are there as ids only. Since NS-316 the driver reads a name-less control by
+  // its id, so it finds the fields the Greenhouse adapter fills. Whether the form opens is decided
+  // by its refusals (refuse.test.ts): the recording kept no mark on its stand-in input.
+  it("reads the recorded Greenhouse form's controls by their ids, with no name among them", () => {
     const named = RECORDED.greenhouse.controls.filter((c) => c.name !== undefined);
     const picked = pickForm(collectPage(null, recordedPage(RECORDED.greenhouse)).forms);
-    expect([named, picked]).toEqual([[], null]);
+    const standard = picked?.fields.filter((f) =>
+      ["first_name", "last_name", "email", "phone", "resume", "cover_letter"].includes(f.name),
+    );
+    expect([named, standard]).toEqual([
+      [],
+      [
+        { name: "first_name", type: "text", required: true, by: "id" },
+        { name: "last_name", type: "text", required: true, by: "id" },
+        { name: "email", type: "text", required: true, by: "id" },
+        { name: "phone", type: "tel", required: false, by: "id" },
+        { name: "resume", type: "file", required: false, by: "id" },
+        { name: "cover_letter", type: "file", required: false, by: "id" },
+      ],
+    ]);
   });
 });
 

@@ -74,6 +74,7 @@ import {
 } from "@northstar/profile";
 import {
   alertPass,
+  dbDiscover,
   dbPollGuard,
   detectAts,
   type FetchDeps,
@@ -430,6 +431,12 @@ export function boardPollPorts(
           ...deps,
           // Each ATS's kill switch and breaker, `source:<ats>` (RES-008, RES-002).
           guard: dbPollGuard(db, candidateId),
+          // Automatic company discovery (NS-317): boards the saved postings name.
+          discover: dbDiscover(
+            db,
+            () => candidateId,
+            () => new Date(),
+          ),
           store: {
             due: (now) => dueWatches(db, candidateId, now),
             candidates: () => readDedupeCandidates(db, candidateId),

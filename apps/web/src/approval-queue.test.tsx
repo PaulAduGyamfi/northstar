@@ -113,7 +113,19 @@ describe("the Queue's keys and focus (NS-296 slice 3)", () => {
     ]).toEqual([true, true, false]);
   });
 
+  it("shows an application's resume before its answers, still with one main button (NS-318)", () => {
+    const html = render();
+    const resume = html.indexOf(">Show the resume</button>");
+    const answers = html.indexOf(">Show the answers</button>");
+    expect([resume > -1, resume < answers, html.match(/class="primary"/g)?.length]).toEqual([
+      true,
+      true,
+      1,
+    ]);
+  });
+
   it.each([
+    ["application_package", "Show the resume"],
     ["application_package", "Show the answers"],
     ["email_reply", "Show the reply"],
     ["answer", "Show the answer"],

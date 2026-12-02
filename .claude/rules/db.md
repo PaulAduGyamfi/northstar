@@ -71,6 +71,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Its `ats` column takes `WATCH_KINDS` (NS-282, migrations 0112 and 0113): the ATSs plus
   `hn_hiring` and `feed`, permissive feeds whose jobs have no ATS (a `feed` watch's board is its
   canonical URL); `job.ats` and `job_source.ats` keep `ATS_KINDS`.
+  Since NS-317 (migrations 0119–0120) a watch has an `origin`: `paul`, or `northstar` when
+  automatic discovery added it. The only write is `discoverBoard`, which also writes the
+  append-only `board_discovery` log: one row per candidate and board, ever (dedupe, the daily
+  cap, and never re-adding a board Paul removed). Its rows hold the ATS and board id only.
 - Search preferences and fit scores (NS-116) are `search_preference` (one row per version; the
   current one is the highest version) and `fit_score` (unique per job, preference version, resume
   import and job fingerprint), written only through `fit-write.ts` (`fit-schema.ts`), which only

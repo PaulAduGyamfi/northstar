@@ -85,10 +85,12 @@ describe("feedLine: the Apply Gateway (NS-120, NS-160)", () => {
       feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "captcha" })),
       feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "outcome_unknown" })),
       feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "form_changed" })),
+      feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "no_confirmation" })),
     ]).toEqual([
       "An application through a Lever form stopped at a CAPTCHA",
       "An application through a Lever form stopped at an earlier attempt that never finished",
       "An application through a Lever form stopped at a form Northstar can't fill in safely by itself",
+      "An application through a Lever form stopped at no thank-you page after sending",
     ]);
   });
 
@@ -146,7 +148,7 @@ describe("feedLine: employer accounts and consent (NS-124)", () => {
 
   it("says which consent policy Paul chose", () => {
     expect(feedLine(ev("consent.policy_set", { policy: "auto" }, { actor: "user" }))).toBe(
-      "You set notices to be accepted automatically (marketing always declined)",
+      "You chose to let Northstar accept job sites' terms and privacy notices. Marketing emails are always turned down",
     );
     expect(
       feedLine(ev("consent.policy_set", { policy: "ask_per_tenant" }, { actor: "user" })),
@@ -246,6 +248,9 @@ describe("feedLine: sourcing and scoring", () => {
     );
     expect(feedLine(ev("source.unwatched", { ats: "lever" }, { actor: "user" }))).toBe(
       "You stopped watching a Lever board",
+    );
+    expect(feedLine(ev("source.discovered", { ats: "ashby", tier: 3 }))).toBe(
+      "Northstar found an Ashby board in a job posting and started checking it every hour",
     );
   });
 
@@ -540,6 +545,7 @@ describe("feedLine: fallbacks and bad payloads", () => {
       "profile.imported",
       "profile.locked_fact_edited",
       "profile.setting_set",
+      "source.discovered",
       "source.polled",
       "source.quarantined",
       "source.retried",
@@ -631,7 +637,7 @@ describe("feedLine: lines speak to you (NS-311)", () => {
       "independent_work.set",
       {},
       "Paul updated his independent work",
-      "You updated your independent work",
+      "You updated your own projects",
     ],
     [
       "story.approved",
@@ -649,7 +655,7 @@ describe("feedLine: lines speak to you (NS-311)", () => {
       "thesis.approved",
       {},
       "Paul approved a positioning thesis",
-      "You approved your positioning statement",
+      "You approved your one-line pitch",
     ],
     [
       "answer.approved",
