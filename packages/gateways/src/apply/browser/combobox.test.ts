@@ -131,6 +131,14 @@ describe("the 2026-12-02 recording of Greenhouse's board (NS-316)", () => {
     expect(problemOf(page)).toBe("unnamed_fields");
   });
 
+  it("lets one dropdown cover one stand-in only, even with buttons between each", () => {
+    const { input } = comboBox("question_1002", ["Yes"], { required: true });
+    const button = () => el("button", { type: "button" });
+    const stand = () => el("input", { tabindex: "-1" });
+    const page = doc([[input, button(), stand(), button(), stand(), SUBMIT()]]);
+    expect(problemOf(page)).toBe("unnamed_fields");
+  });
+
   it("still refuses a stand-in after a submit button between it and the dropdown", () => {
     const { input } = comboBox("question_1002", ["Yes"], { required: true });
     const page = doc([[input, SUBMIT(), el("input", { tabindex: "-1" })]]);
