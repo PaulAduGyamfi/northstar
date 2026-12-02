@@ -1,4 +1,16 @@
 import { captureRequest, type Page, pageCapture, resultMessage } from "./capture.js";
+import {
+  cardsToSend,
+  foundWords,
+  type JobCard,
+  listErrorMessage,
+  listMessage,
+  listPageAllowed,
+  listRequest,
+  PROHIBITED_LIST_WORDS,
+  readJobCards,
+  SAVING_WORDS,
+} from "./cards.js";
 import { type FillResult, fillForm } from "./prefill.js";
 import { runPrefill } from "./prefill-run.js";
 import { checkSettings, DEFAULT_API_ORIGIN } from "./settings.js";
@@ -96,5 +108,71 @@ fillButton.addEventListener("click", () => {
     })
     .finally(() => {
       fillButton.disabled = false;
+    });
+});
+
+// "Save every job on this page" (NS-329). The first click reads the page in Paul's tab once, as
+// it is, and shows how many jobs it found; the second click saves those. The cards live only in
+// this popup's memory, and nothing runs on the page until he clicks.
+const listButton = document.getElementById("save-list") as HTMLButtonElement;
+const listStatus = document.getElementById("list-status") as HTMLParagraphElement;
+let found: JobCard[] = [];
+
+async function findJobs(): Promise<void> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  let cards: JobCard[] = [];
+  if (!listPageAllowed(tab?.url)) {
+    found = [];
+    listStatus.textContent = PROHIBITED_LIST_WORDS;
+    return;
+  }
+  if (tab?.id !== undefined) {
+    try {
+      // The tab's main frame only: a list inside an embedded frame isn't read.
+      const [injected] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id, frameIds: [0] },
+        func: readJobCards,
+        // No stand-in page: the reader uses the tab's own document and address.
+        args: [null, null],
+      });
+      cards = cardsToSend(injected?.result);
+    } catch {
+      // Chrome refuses its own pages and the Web Store; nothing is read there.
+    }
+  }
+  found = cards;
+  const words = foundWords(cards.length);
+  listButton.textContent = words.button;
+  listStatus.textContent = words.line;
+}
+
+async function saveJobs(): Promise<void> {
+  const checked = await readSettings();
+  if (!checked.ok) {
+    listStatus.textContent = `${checked.message} Open the extension's options.`;
+    return;
+  }
+  const cards = found;
+  found = [];
+  listButton.textContent = "Save every job on this page";
+  const { url, init } = listRequest(checked.settings, cards);
+  try {
+    const res = await fetch(url, init);
+    listStatus.textContent = listMessage(res.status, await res.json().catch(() => null));
+  } catch (error) {
+    listStatus.textContent = listErrorMessage(error);
+  }
+}
+
+listButton.addEventListener("click", () => {
+  const saving = found.length > 0;
+  listButton.disabled = true;
+  listStatus.textContent = saving ? SAVING_WORDS : "Looking for jobs…";
+  void (saving ? saveJobs() : findJobs())
+    .catch(() => {
+      listStatus.textContent = "Northstar couldn't read this page.";
+    })
+    .finally(() => {
+      listButton.disabled = false;
     });
 });

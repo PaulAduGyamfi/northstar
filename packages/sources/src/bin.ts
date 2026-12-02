@@ -62,6 +62,7 @@ import {
   scoreThenAlert,
 } from "./alerts.js";
 import { readGreenhouseForm } from "./ats/greenhouse-form.js";
+import { dbDiscover } from "./boards/discover-db.js";
 import { main } from "./cli.js";
 import { parseDuplicateThreshold, suggestDuplicates } from "./dupes.js";
 import { embedAfterScore, embedPass } from "./embed-pass.js";
@@ -121,6 +122,12 @@ try {
       candidates: () => readDedupeCandidates(db, candidateId),
       save: (input) => saveIngestedJob(db, { candidateId, ...input }),
     },
+    // Automatic company discovery (NS-317): boards a saved posting names join the watchlist.
+    discover: dbDiscover(
+      db,
+      () => candidateId,
+      () => new Date(),
+    ),
   };
   // Fresh-job alerts (NS-163): settings read once, refused by name when bad.
   const alertConfig = loadAlertConfig(
@@ -265,6 +272,7 @@ try {
             fetch,
             // Each ATS's kill switch and breaker, `source:<ats>` (RES-008, RES-002).
             guard: dbPollGuard(db, candidateId),
+            discover: deps.discover,
             store: {
               due: (now) => dueWatches(db, candidateId, now),
               candidates: deps.store.candidates,

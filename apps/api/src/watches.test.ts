@@ -28,6 +28,7 @@ const WATCH: Watch = {
   consecutiveFailures: 0,
   lastError: "FetchFailed: secret detail",
   jobsFound: 12,
+  origin: "paul",
 };
 
 let server: Server;

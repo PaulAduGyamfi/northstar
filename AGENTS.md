@@ -1087,6 +1087,25 @@ Exists now:
   are `prohibited` in `terms.ts` (which also reads a host's trailing dot away): their terms haven't been read and Work at a Startup needs a
   sign-in, so `jobs add`, watches and feed item links refuse them and Paul saves a posting himself
   (`jobs add --text`).
+  Since NS-317 (#561, slice 1) also automatic company discovery:
+  - `boardsIn` (`boards/discover.ts`, plain code, no request or model) reads a saved posting's URL,
+    apply link and description (untrusted) for Greenhouse, Lever (not its EU host), Ashby,
+    SmartRecruiters, Workable and Workday board or posting links. Each becomes its whole board
+    through `detectBoard` and `detectAts`; never the HN thread or a feed. At most 10 boards a
+    posting.
+  - `ingest.ts` hands them to an optional `discover` port after a posting is created or merged.
+    That covers `jobs add`, extension captures, board polls, HN and feeds. A failure never fails
+    the save; its class goes on the span (`northstar.discover.error`, `DiscoveryFailed` when a
+    board couldn't be stored). Links over 2,000 characters are never parsed.
+  - `dbDiscover` binds the port to `discoverBoard` (`packages/db`, `watch-write.ts`). Under the
+    candidate's row lock it adds a tier-3 watch with origin `northstar` (a `source.discovered`
+    event; feed "Northstar found a Lever board in a job posting and started checking it every
+    hour").
+  - At most `DISCOVERY_DAILY_CAP` (10) are added a UTC day. A board found once is never added
+    again, even after Paul removes it: the append-only `board_discovery` log (migrations
+    0119–0120).
+  - Wired in the `jobs` CLI, the API and the worker's board poll. Companies to watch doesn't mark
+    them yet (slice 2).
   Since NS-116 also fit scoring (`fit/`): versioned search preferences (`search_preference`) and
   a Fit Score per ready job (`fit_score`, `fit-write.ts` in `packages/db`) computed by plain code
   (no model): requirements matched to experience atoms by the technologies they name, preference
@@ -1575,6 +1594,20 @@ Exists now:
   `jobs score` or poll pass. Since NS-304 everything it shows is in everyday words (an "extension
   key", never a token, handoff or package; `src/plain-words.test.ts`), and `pnpm keys` calls its
   token the "Extension key" too.
+  Since NS-329 also "Save every job on this page", on Paul's click only: `readJobCards`
+  (`src/cards.ts`, injected into the tab's main frame once, no scrolling, paging, opened links or
+  timers; manifest unchanged) takes up to 50 visible job links (a job site's posting, or a path
+  with a job word and more) with the link's text and its card's text (≤ 1,000 characters), shows
+  "Save 23 jobs from this page", and a second click posts them to the API's
+  `POST /jobs/capture-list` (`auth: "extension"`, 1–50 cards, 512 KiB, `apps/api/src/capture-list.ts`;
+  one list at a time, a second gets `409 busy`). A list page on a prohibited site isn't read at
+  all (`listPageAllowed`), and the reader takes https links only and looks at no more than 2,000.
+  The server handles cards one at a time: a prohibited site (`termsFor`) or non-https link is left
+  out unread; a known ATS link goes only through `ingestUrl` (never saved from the card's text,
+  which is the list site's words); anything else through `ingestText` from the card's text only
+  (never fetched, one model call a card); a `HeldBack` stops the list, no new card starts after
+  4 minutes (the popup waits 10), and one scoring pass runs at the end. It answers counts only (saved, already saved,
+  left out, not jobs, failed, not tried, why it stopped), worded by `listMessage`.
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;
