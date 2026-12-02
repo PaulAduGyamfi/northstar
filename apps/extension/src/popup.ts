@@ -4,7 +4,9 @@ import {
   foundWords,
   type JobCard,
   listMessage,
+  listPageAllowed,
   listRequest,
+  PROHIBITED_LIST_WORDS,
   readJobCards,
 } from "./cards.js";
 import { type FillResult, fillForm } from "./prefill.js";
@@ -117,6 +119,11 @@ let found: JobCard[] = [];
 async function findJobs(): Promise<void> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   let cards: JobCard[] = [];
+  if (!listPageAllowed(tab?.url)) {
+    found = [];
+    listStatus.textContent = PROHIBITED_LIST_WORDS;
+    return;
+  }
   if (tab?.id !== undefined) {
     try {
       // The tab's main frame only: a list inside an embedded frame isn't read.

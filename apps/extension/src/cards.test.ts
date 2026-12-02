@@ -6,6 +6,7 @@ import {
   foundWords,
   LIST_TIMEOUT_MS,
   listMessage,
+  listPageAllowed,
   listRequest,
   readJobCards,
 } from "./cards.js";
@@ -129,8 +130,9 @@ describe("readJobCards", () => {
     expect(readJobCards(doc, BASE)).toEqual([]);
   });
 
-  it("never takes a link that isn't a web link", () => {
+  it("never takes a link that isn't an https link", () => {
     const doc = page(
+      jobCard("http://list.example.com/jobs/info/plain", "Plain", "Nobody"),
       jobCard("javascript:alert(1)", "Trap", "Nobody"),
       jobCard("mailto:jobs@example.com", "Mail", "Nobody"),
     );
@@ -154,6 +156,51 @@ describe("readJobCards", () => {
     const [card] = readJobCards(long, BASE);
     expect(card?.text.length).toBe(1_000);
     expect(card?.title.length).toBe(300);
+  });
+
+  it("reads no further than 2,000 links on a huge page", () => {
+    const filler = Array.from({ length: 2_000 }, (_, i) => ({
+      tag: "a",
+      href: `/about/${i}`,
+      text: "More",
+    }));
+    const doc = page(...filler, jobCard("/jobs/info/late", "Late", "Example Co"));
+    expect(readJobCards(doc, BASE)).toEqual([]);
+  });
+
+  it("climbs from a link with no card text only once, however often it appears", () => {
+    const empty: Node = { tag: "a", href: "/jobs/info/empty", text: "" };
+    const doc = page({ tag: "main", children: Array.from({ length: 100 }, () => empty) });
+    // Count how often the reader looks for job links inside the list's container.
+    const main = (doc.body as Built).kids[0] as Built;
+    const look = main.querySelectorAll.bind(main);
+    let reads = 0;
+    Object.assign(main, {
+      querySelectorAll: (sel: string) => {
+        reads++;
+        return look(sel);
+      },
+    });
+    expect(readJobCards(doc, BASE)).toEqual([]);
+    expect(reads).toBe(1);
+  });
+});
+
+describe("listPageAllowed", () => {
+  it("never reads a list on LinkedIn, Indeed or Glassdoor", () => {
+    expect(
+      [
+        "https://www.linkedin.com/jobs/search?q=engineer",
+        "https://uk.indeed.com/jobs?q=engineer",
+        "https://www.glassdoor.co.uk/Job/index.htm",
+        "https://www.linkedin.com./jobs",
+      ].map(listPageAllowed),
+    ).toEqual([false, false, false, false]);
+  });
+
+  it("reads a list on any other site", () => {
+    expect(listPageAllowed("https://list.example.com/jobs")).toBe(true);
+    expect(listPageAllowed(undefined)).toBe(true);
   });
 });
 
@@ -266,6 +313,12 @@ describe("listMessage", () => {
     );
     expect(listMessage(401, null)).toBe(
       "Northstar didn't accept the extension key. Check it in the extension's options.",
+    );
+  });
+
+  it("asks Paul to wait while another list is still saving", () => {
+    expect(listMessage(409, null)).toBe(
+      "Northstar is still saving another list. Wait a minute, then try again.",
     );
   });
 

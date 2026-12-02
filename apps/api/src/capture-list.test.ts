@@ -192,9 +192,10 @@ describe("POST /jobs/capture-list: what it saves", () => {
         card("https://www.glassdoor.com/job-listing/1"),
         card("javascript:alert(1)"),
         card("ftp://list.example.com/jobs/1"),
+        card("http://list.example.com/jobs/info/plain"),
       ],
     });
-    expect(JSON.parse(res.body)).toMatchObject({ saved: 0, leftOut: 4 });
+    expect(JSON.parse(res.body)).toMatchObject({ saved: 0, leftOut: 5 });
     expect(calls).toEqual([]);
     expect(scored).toBe(0);
   });
@@ -220,6 +221,32 @@ describe("POST /jobs/capture-list: what it saves", () => {
     const res = await post({ cards: [card(ATS_1)] });
     expect(JSON.parse(res.body)).toMatchObject({ saved: 1 });
     expect(calls).toEqual([`url ${ATS_1}`, `text ${ATS_1} Engineer`]);
+  });
+
+  it("doesn't send a card's text to the model again when the ATS page wasn't a job", async () => {
+    byUrl = async () => ({ status: "not_a_job", record: null });
+    const res = await post({ cards: [card(ATS_1)] });
+    expect(JSON.parse(res.body)).toMatchObject({ saved: 0, notJobs: 1 });
+    expect(calls).toEqual([`url ${ATS_1}`]);
+  });
+
+  it("answers a second list with 409 while the first is still saving, then takes the next", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    byText = async (url) => {
+      await gate;
+      return store(url, "text");
+    };
+    const first = post({ cards: [card(OWN_1)] });
+    // Let the first request reach its card before the second arrives.
+    while (calls.length === 0) await new Promise((r) => setImmediate(r));
+    const second = await post({ cards: [card(OWN_2)] });
+    expect(second.status).toBe(409);
+    release();
+    expect((await first).status).toBe(200);
+    expect((await post({ cards: [card(OWN_2)] })).status).toBe(200);
   });
 
   it("counts a merge as already saved and still scores", async () => {

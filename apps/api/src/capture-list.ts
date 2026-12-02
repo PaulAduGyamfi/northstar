@@ -1,5 +1,6 @@
 import { HeldBack } from "@northstar/llm";
 import { detectAts, type IngestResult, termsFor } from "@northstar/sources";
+import type { Span } from "@opentelemetry/api";
 import { z } from "zod";
 import type { CapturePorts } from "./capture.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
@@ -54,19 +55,24 @@ export type CaptureListPorts = CapturePorts & {
   now?: () => number;
 };
 
-// What reading an ATS link can end in that the card's text may still save (as in capture.ts).
-const TRY_TEXT = new Set<IngestResult["status"]>(["refused", "failed", "not_a_job"]);
+// What reading an ATS link can end in that the card's text may still save: the link was refused
+// or the ATS didn't answer, so no model read it. A `not_a_job` came from the model reading the
+// ATS page, so the card's few words aren't sent for a second read (one model call a card at most).
+const TRY_TEXT = new Set<IngestResult["status"]>(["refused", "failed"]);
 
-// A card's link is left out, unread, when it isn't a web link or its site's terms forbid
+// A card's link is left out, unread, when it isn't an https link or its site's terms forbid
 // automated reading (termsFor: LinkedIn, Indeed, Glassdoor, YC and Work at a Startup). A one-page
 // capture of such a site saves the text Paul is reading; a card's few words are no posting.
 function leftOut(url: string): boolean {
-  if (!/^https?:\/\//i.test(url)) return true;
+  if (!/^https:\/\//i.test(url)) return true;
   return termsFor(url).terms === "prohibited";
 }
 
 export function captureListEndpoint(ports: CaptureListPorts): AnyEndpoint {
   const now = ports.now ?? Date.now;
+  // One list at a time: a list can cost up to 50 model calls, so a second one (a double click, or
+  // anyone holding the extension key) waits for the first instead of spending in parallel.
+  let busy = false;
   return endpoint({
     method: "POST",
     path: "/jobs/capture-list",
@@ -75,78 +81,90 @@ export function captureListEndpoint(ports: CaptureListPorts): AnyEndpoint {
     input: CaptureList,
     output: CapturedList,
     handler: async ({ cards }, { span }) => {
-      const start = now();
-      const counts: CapturedList = {
-        saved: 0,
-        alreadySaved: 0,
-        leftOut: 0,
-        notJobs: 0,
-        failed: 0,
-        notTried: 0,
-        stoppedBy: null,
-      };
-      // The same link twice in one list is one job: handled once.
-      const seen = new Set<string>();
-      const unique = cards.filter((c) => !seen.has(c.url) && seen.add(c.url));
-      let stored = false;
-      for (const [i, card] of unique.entries()) {
-        if (now() - start >= LIST_TIME_BUDGET_MS) {
-          counts.stoppedBy = "time";
-          counts.notTried = unique.length - i;
-          break;
-        }
-        if (leftOut(card.url)) {
-          counts.leftOut++;
-          continue;
-        }
-        let result: IngestResult;
-        try {
-          result = await saveCard(ports, card);
-        } catch (error) {
-          if (error instanceof HeldBack) {
-            // A switch, breaker or the spend cap: every later card would be held back too.
-            span.setAttribute("capture_list.held_by", error.by);
-            counts.stoppedBy = "paused";
-            counts.notTried = unique.length - i;
-            break;
-          }
-          // One card's failure never stops the list. Its class only: a database error's text can
-          // quote a row, and a card's text is the page owner's.
-          span.setAttribute("capture_list.error", error instanceof Error ? error.name : "Error");
-          counts.failed++;
-          continue;
-        }
-        if (result.status === "created") counts.saved++;
-        else if (result.status === "merged" || result.status === "unchanged") counts.alreadySaved++;
-        else if (result.status === "not_a_job") counts.notJobs++;
-        else counts.failed++;
-        if (result.status === "created" || result.status === "merged") stored = true;
+      if (busy) return { ok: false, status: 409, error: "busy" };
+      busy = true;
+      try {
+        return await saveList(ports, now, cards, span);
+      } finally {
+        busy = false;
       }
-      // One Fit Score pass for the whole list (NS-186). It never fails the answer: the jobs are
-      // saved and the next pass scores them.
-      if (stored && ports.score) {
-        try {
-          await ports.score();
-        } catch (error) {
-          span.setAttribute(
-            "capture_list.score_error",
-            error instanceof Error ? error.name : "Error",
-          );
-        }
-      }
-      span.setAttributes({
-        "capture_list.items": cards.length,
-        "capture_list.saved": counts.saved,
-        "capture_list.already_saved": counts.alreadySaved,
-        "capture_list.left_out": counts.leftOut,
-        "capture_list.not_jobs": counts.notJobs,
-        "capture_list.failed": counts.failed,
-        "capture_list.not_tried": counts.notTried,
-        "capture_list.stopped_by": counts.stoppedBy ?? "none",
-      });
-      return { ok: true, body: counts };
     },
   });
+}
+
+async function saveList(
+  ports: CaptureListPorts,
+  now: () => number,
+  cards: { url: string; title?: string | undefined; text: string }[],
+  span: Span,
+): Promise<{ ok: true; body: CapturedList }> {
+  const start = now();
+  const counts: CapturedList = {
+    saved: 0,
+    alreadySaved: 0,
+    leftOut: 0,
+    notJobs: 0,
+    failed: 0,
+    notTried: 0,
+    stoppedBy: null,
+  };
+  // The same link twice in one list is one job: handled once.
+  const seen = new Set<string>();
+  const unique = cards.filter((c) => !seen.has(c.url) && seen.add(c.url));
+  let stored = false;
+  for (const [i, card] of unique.entries()) {
+    if (now() - start >= LIST_TIME_BUDGET_MS) {
+      counts.stoppedBy = "time";
+      counts.notTried = unique.length - i;
+      break;
+    }
+    if (leftOut(card.url)) {
+      counts.leftOut++;
+      continue;
+    }
+    let result: IngestResult;
+    try {
+      result = await saveCard(ports, card);
+    } catch (error) {
+      if (error instanceof HeldBack) {
+        // A switch, breaker or the spend cap: every later card would be held back too.
+        span.setAttribute("capture_list.held_by", error.by);
+        counts.stoppedBy = "paused";
+        counts.notTried = unique.length - i;
+        break;
+      }
+      // One card's failure never stops the list. Its class only: a database error's text can
+      // quote a row, and a card's text is the page owner's.
+      span.setAttribute("capture_list.error", error instanceof Error ? error.name : "Error");
+      counts.failed++;
+      continue;
+    }
+    if (result.status === "created") counts.saved++;
+    else if (result.status === "merged" || result.status === "unchanged") counts.alreadySaved++;
+    else if (result.status === "not_a_job") counts.notJobs++;
+    else counts.failed++;
+    if (result.status === "created" || result.status === "merged") stored = true;
+  }
+  // One Fit Score pass for the whole list (NS-186). It never fails the answer: the jobs are
+  // saved and the next pass scores them.
+  if (stored && ports.score) {
+    try {
+      await ports.score();
+    } catch (error) {
+      span.setAttribute("capture_list.score_error", error instanceof Error ? error.name : "Error");
+    }
+  }
+  span.setAttributes({
+    "capture_list.items": cards.length,
+    "capture_list.saved": counts.saved,
+    "capture_list.already_saved": counts.alreadySaved,
+    "capture_list.left_out": counts.leftOut,
+    "capture_list.not_jobs": counts.notJobs,
+    "capture_list.failed": counts.failed,
+    "capture_list.not_tried": counts.notTried,
+    "capture_list.stopped_by": counts.stoppedBy ?? "none",
+  });
+  return { ok: true, body: counts };
 }
 
 // One card: a known ATS's link first (its own public API), then the card's text.

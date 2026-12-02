@@ -24,8 +24,10 @@ He wants one click to save every job the list shows.
    (`job`, `career`, `position`, `posting`, `opening`, `vacancy`) followed by something more, so a
    menu's "Jobs" link is skipped. For each it takes the link, the link's own text as the title,
    and the text of its card: the largest enclosing element, at most 6 levels up, that holds no
-   other job link and at most 1,000 characters of text. Fragments are dropped, links are deduped,
-   and it stops at 50.
+   other job link and at most 1,000 characters of text. Only https links count, fragments are
+   dropped, links are deduped, it looks at no more than 2,000 links, and it stops at 50 jobs.
+   On LinkedIn, Indeed, Glassdoor, YC or Work at a Startup the list isn't read at all ("Northstar
+   doesn't read job lists on this site. Open a job and use Save to Northstar there.").
 3. Nothing found: "Northstar didn't find any jobs on this page. Try it on a page that lists jobs."
    Otherwise the button becomes "Save 23 jobs from this page", with "Northstar found 23 jobs on
    this page. Check it's the list you want, then save." A second click sends those cards, held in
@@ -35,13 +37,17 @@ He wants one click to save every job the list shows.
    failures and a stop each get their own sentence with what to do.
 
 **Server: `POST /jobs/capture-list`** (`auth: "extension"`, 512 KiB body, 1–50 items of
-`{ url ≤ 2048, title? ≤ 300, text 1–1,000 after trim }`). Items run one at a time, in order:
+`{ url ≤ 2048, title? ≤ 300, text 1–1,000 after trim }`). One list at a time: a second list
+while one is saving gets `409 busy` ("Northstar is still saving another list…"). Items run one at
+a time, in order:
 
 - the same URL twice in one list is handled once;
-- a link that isn't http(s), or is on a `prohibited` site (LinkedIn, Indeed, Glassdoor, YC, Work
+- a link that isn't https, or is on a `prohibited` site (LinkedIn, Indeed, Glassdoor, YC, Work
   at a Startup: `termsFor`), is left out and counted as `leftOut`; nothing is read or saved;
 - a known ATS link (`detectAts`) goes through `ingestUrl` (the ATS's own public API), exactly as
-  `/jobs/capture` does; if that ends refused, failed or not a job, the card text is tried;
+  `/jobs/capture` does; if that ends refused or failed (no model read it), the card text is
+  tried. A `not_a_job` there came from the model, so the card isn't read a second time: at most
+  one model call a card;
 - anything else is saved from the card's text only, through `ingestText` and the `job-extract`
   route behind its switch, breaker and the spend cap. The server never fetches that host;
 - `created` counts as saved; `merged` and `unchanged` as already saved (ingest's own dedupe: same

@@ -32,7 +32,9 @@ export type CardDocument = {
 export function readJobCards(doc?: CardDocument | null, pageUrl?: string | null): JobCard[] {
   const d = doc ?? (document as unknown as CardDocument);
   const base = pageUrl ?? location.href;
-  const max = { cards: 50, text: 1_000, title: 300, url: 2048, levels: 6 };
+  // `links`: a page with thousands of links is read no further than this, so a huge or hostile
+  // page can't hold Paul's tab.
+  const max = { cards: 50, text: 1_000, title: 300, url: 2048, levels: 6, links: 2_000 };
   // Job sites whose links name one posting (the hosts the server's detectAts reads).
   const atsHost =
     /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com|workable\.com|myworkdayjobs\.com)$/;
@@ -48,7 +50,8 @@ export function readJobCards(doc?: CardDocument | null, pageUrl?: string | null)
     } catch {
       return null;
     }
-    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    // https only: the server takes no plain-http link.
+    if (u.protocol !== "https:") return null;
     u.hash = "";
     const url = u.href;
     if (url.length > max.url) return null;
@@ -70,38 +73,41 @@ export function readJobCards(doc?: CardDocument | null, pageUrl?: string | null)
   const textOf = (el: CardElement) =>
     // biome-ignore lint/performance/useDomNodeTextContent: innerText is the text Paul sees; textContent would add hidden elements and script contents.
     clean(el.innerText);
-  // How many different job links an element holds.
-  const jobLinksIn = (el: CardElement): number => {
-    const urls = new Set<string>();
+  // Whether an element holds more than one different job link (it stops at the second).
+  const holdsTwoJobs = (el: CardElement): boolean => {
+    let first: string | null = null;
     const anchors = el.querySelectorAll("a[href]");
-    for (let i = 0; i < anchors.length; i++) {
+    for (let i = 0; i < anchors.length && i < max.links; i++) {
       const url = jobLink(anchors[i]?.href);
-      if (url) urls.add(url);
+      if (url && first === null) first = url;
+      else if (url && url !== first) return true;
     }
-    return urls.size;
+    return false;
   };
 
   const cards: JobCard[] = [];
   const seen = new Set<string>();
   const anchors = d.querySelectorAll("a[href]");
-  for (let i = 0; i < anchors.length && cards.length < max.cards; i++) {
+  for (let i = 0; i < anchors.length && i < max.links && cards.length < max.cards; i++) {
     const a = anchors[i];
     if (!a || !visible(a)) continue;
     const url = jobLink(a.href);
     if (!url || seen.has(url)) continue;
+    // Marked seen before its card is read, so a link with no card text is never climbed twice.
+    seen.add(url);
     // The card: the largest element around the link, a few levels up, that holds no other job
     // and isn't too long to be one card.
     let card: CardElement = a;
     let up = a.parentElement;
     for (let level = 0; up && up !== d.body && level < max.levels; level++) {
-      if (jobLinksIn(up) > 1 || textOf(up).length > max.text) break;
+      // The text check first: it stops at a list's container before its links are counted.
+      if (textOf(up).length > max.text || holdsTwoJobs(up)) break;
       card = up;
       up = up.parentElement;
     }
     const text = textOf(card).slice(0, max.text);
     if (text === "") continue;
     const own = textOf(a).split("\n")[0] ?? "";
-    seen.add(url);
     cards.push({ url, title: own.slice(0, max.title), text });
   }
   return cards;
@@ -116,7 +122,7 @@ export function cardsToSend(found: unknown): JobCard[] {
     if (cards.length >= MAX_CARDS) break;
     if (typeof c !== "object" || c === null) continue;
     const { url, title, text } = c as Record<string, unknown>;
-    if (typeof url !== "string" || !/^https?:\/\//.test(url) || url.length > MAX_URL) continue;
+    if (typeof url !== "string" || !/^https:\/\//.test(url) || url.length > MAX_URL) continue;
     if (typeof text !== "string" || text.trim() === "") continue;
     cards.push({
       url,
@@ -126,6 +132,33 @@ export function cardsToSend(found: unknown): JobCard[] {
   }
   return cards;
 }
+
+// Job sites whose terms forbid automated reading (termsFor's PROHIBITED in packages/sources): a
+// list on one of them isn't read at all, even when its cards link elsewhere (ADR-0003).
+const PROHIBITED_LIST_SITES = [
+  /(^|\.)linkedin\.com$/,
+  /(^|\.)lnkd\.in$/,
+  /(^|\.)indeed\.[a-z.]+$/,
+  /(^|\.)glassdoor\.[a-z.]+$/,
+  /^(?!news\.)([a-z0-9-]+\.)*ycombinator\.com$/,
+  /(^|\.)workatastartup\.com$/,
+];
+
+// Whether the tab's list may be read: an https page whose site allows it. An unknown address
+// (Chrome didn't say) is read; the server still leaves out each prohibited card.
+export function listPageAllowed(tabUrl: string | undefined): boolean {
+  if (tabUrl === undefined) return true;
+  let host: string;
+  try {
+    host = new URL(tabUrl).hostname.toLowerCase().replace(/\.+$/, "");
+  } catch {
+    return false;
+  }
+  return !PROHIBITED_LIST_SITES.some((re) => re.test(host));
+}
+
+export const PROHIBITED_LIST_WORDS =
+  "Northstar doesn't read job lists on this site. Open a job and use Save to Northstar there.";
 
 // How long the popup waits: the server stops starting cards after 4 minutes.
 export const LIST_TIMEOUT_MS = 5 * 60_000;
@@ -204,6 +237,9 @@ export function listMessage(httpStatus: number, body: unknown): string {
   }
   if (httpStatus === 429) {
     return "Too many wrong keys. Wait a minute, then check the key in the extension's options.";
+  }
+  if (httpStatus === 409) {
+    return "Northstar is still saving another list. Wait a minute, then try again.";
   }
   if (httpStatus === 400 || httpStatus === 403 || httpStatus === 413 || httpStatus === 415) {
     return "Northstar couldn't read this request. Reload the extension, then try again.";
