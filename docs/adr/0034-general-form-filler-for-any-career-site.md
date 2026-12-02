@@ -1,6 +1,7 @@
 # ADR-0034 — A general form filler: the model picks approved values, code checks every pick
 
-**Status:** Proposed · **Date:** 2026-12-02
+**Status:** Proposed · **Date:** 2026-12-02 · **Amends:** ADR-0003's "deterministic adapters" for
+applying, only for hosts that no `prohibited` source names
 
 ## Context
 Paul wants Northstar to apply on any career site, hands-free for strong matches (#560, parent
@@ -27,12 +28,14 @@ Several things force the design:
   domains. Here the host comes from a posting, which may have come from a feed, an HN comment, a
   capture or a model reading page text.
 
-This ADR narrows ADR-0003's "deterministic adapters" for applying. The narrowing holds only for
-hosts that no `prohibited` source names. LinkedIn, Indeed and Glassdoor are never filled.
+This ADR widens ADR-0003's "submit through ATS forms with deterministic adapters": an
+LLM-guided filler joins the deterministic adapters. It does so only for hosts that no `prohibited`
+source names. LinkedIn, Indeed and Glassdoor are never filled.
 
 ## Decision
 1. **A separate adapter kind.** The filler is `adapter: "generic"` in the package facts, in
-   `packages/gateways/src/apply/generic/`. It uses the same `submitApplication` path: the Gate
+   `packages/gateways/src/apply/generic/`. The package schema widens past `APPLY_ATS` (its `ats`
+   and `postingId`) to allow a generic package. That changes the hashed contract. It uses the same `submitApplication` path: the Gate
    check, re-hashing, the claim, pacing and proof. Only the driver step differs.
 2. **Reading a page.** A self-contained in-page reader, built like `collectPage`, lists every
    visible answerable control. A label holding an invisible formatting character (`\p{Cf}`),
@@ -63,7 +66,7 @@ hosts that no `prohibited` source names. LinkedIn, Indeed and Glassdoor are neve
      input, integer indexes, and no free strings. Label text can't come back in the answer.
    - The menu never holds a vault secret, a verification code or anything outside the
      candidate's own approved records (ADR-0010). `contact.email` resolves to the application's
-     tagged address (NS-248), as the Gate already requires.
+     tagged address (NS-248), as the producer does and the Gate accepts.
 4. **Code checks every pick** (`checkFieldMap`, plain code):
    - The key must be on the menu.
    - **Code matches the label itself.** For `setting:*` and `answer:*` keys, code runs
@@ -89,11 +92,19 @@ hosts that no `prohibited` source names. LinkedIn, Indeed and Glassdoor are neve
      After filling, the driver reads each value back. A mismatch is a `DriverError` before any
      click.
    - EEO and sensitive fields (APPLY-012) take only an explicit setting. Otherwise an optional one
-     stays blank and a required one stops.
+     stays blank and a required one stops. Today the question canon
+     (`packages/domain/src/question-canon.ts`) has no gender, race, veteran or disability
+     question, and no setting holds one. Only salary and sponsorship exist. So those fields always
+     fail closed. Open question: how code, never the model, recognizes a sensitive field. The
+     likely answer is new canon entries with their own settings.
    - A required field with `none`, or with a pick code refuses, makes the package `needs_human`
      with `unmapped_required`. Paul answers it, or it becomes a handoff.
 5. **The approval pins what is typed.** Before filing, the worker opens the page once to read it
-   (`prepareGenericForm`). It types, uploads and presses nothing. The stored package then holds:
+   (`prepareGenericForm`). It types, uploads and presses nothing. That visit opens an untrusted
+   page, so it runs where submissions run and behind the same settings:
+   - the `apply-browser` pool, only while `WORKER_APPLY_BROWSER=on`;
+   - a new `adapter:generic` kill switch;
+   - a per-host breaker. The stored package then holds:
    - the page's field list hash;
    - the checked map;
    - the resolved values.
@@ -148,6 +159,14 @@ hosts that no `prohibited` source names. LinkedIn, Indeed and Glassdoor are neve
      tenant is a different party.
    - Every other rule of ADR-0028 applies unchanged: main-frame navigation off the hosts is
      aborted, popups are closed, and nothing happens after `close()`.
+   - Every request the page makes goes through `page.route`: subresources, fetch and XHR, and
+     iframes, not only the main frame. One aimed at a loopback, private or link-local address, or
+     at `localhost`, is aborted. Arbitrary hosts run their own script in a Chromium on the same
+     machine as the API, Temporal, Postgres and Grafana.
+   - Chromium resolves DNS itself, so a check made in Node can be beaten by DNS rebinding.
+     Open question: whether to pin the browser's resolution, for example through a resolver rule
+     or a proxy that checks the address it connects to. Until that is decided, the rebinding risk
+     is recorded here as accepted.
    - A `method="get"` form is never submitted natively. From the click on, any main-frame
      navigation carrying a query string is aborted, since that would put Paul's answers in the URL.
    - Requisition dedupe and pacing need a key without an adapter:
