@@ -39,15 +39,45 @@ const SUBMIT = el("button", { type: "submit" });
 describe("formProblem", () => {
   it.each([
     [
-      { unnamedFields: 1, comboboxes: 0, submits: [{ hidden: false, captcha: false }] },
+      {
+        unnamedFields: 1,
+        comboboxes: 0,
+        ambiguousIds: 0,
+        getMethod: false,
+        submitOverrides: 0,
+        submits: [{ hidden: false, captcha: false }],
+      },
       "unnamed_fields",
     ],
-    [{ unnamedFields: 0, comboboxes: 1, submits: [{ hidden: false, captcha: false }] }, "combobox"],
-    [{ unnamedFields: 0, comboboxes: 0, submits: [] }, "no_submit"],
+    [
+      {
+        unnamedFields: 0,
+        comboboxes: 1,
+        ambiguousIds: 0,
+        getMethod: false,
+        submitOverrides: 0,
+        submits: [{ hidden: false, captcha: false }],
+      },
+      "combobox",
+    ],
     [
       {
         unnamedFields: 0,
         comboboxes: 0,
+        ambiguousIds: 0,
+        getMethod: false,
+        submitOverrides: 0,
+        submits: [],
+      },
+      "no_submit",
+    ],
+    [
+      {
+        unnamedFields: 0,
+        comboboxes: 0,
+        ambiguousIds: 0,
+        getMethod: false,
+        submitOverrides: 0,
         submits: [
           { hidden: false, captcha: false },
           { hidden: false, captcha: false },
@@ -56,25 +86,52 @@ describe("formProblem", () => {
       "several_submits",
     ],
     [
-      { unnamedFields: 0, comboboxes: 0, submits: [{ hidden: true, captcha: false }] },
+      {
+        unnamedFields: 0,
+        comboboxes: 0,
+        ambiguousIds: 0,
+        getMethod: false,
+        submitOverrides: 0,
+        submits: [{ hidden: true, captcha: false }],
+      },
       "hidden_submit",
     ],
     [
-      { unnamedFields: 0, comboboxes: 0, submits: [{ hidden: false, captcha: true }] },
+      {
+        unnamedFields: 0,
+        comboboxes: 0,
+        ambiguousIds: 0,
+        getMethod: false,
+        submitOverrides: 0,
+        submits: [{ hidden: false, captcha: true }],
+      },
       "captcha_submit",
     ],
-    [{ unnamedFields: 0, comboboxes: 0, submits: [{ hidden: false, captcha: false }] }, null],
+    [
+      {
+        unnamedFields: 0,
+        comboboxes: 0,
+        ambiguousIds: 0,
+        getMethod: false,
+        submitOverrides: 0,
+        submits: [{ hidden: false, captcha: false }],
+      },
+      null,
+    ],
   ] as const)("gives %j the problem %s", (f, problem) => {
     expect(formProblem({ ...f, submits: [...f.submits] })).toBe(problem);
   });
 });
 
 describe("the facts the in-page reader reports", () => {
-  it("counts the recorded Greenhouse form's name-less fields and comboboxes", () => {
+  // NS-316: the recorded controls' ids now find them, so only the required stand-in input is left
+  // name-less. The recording kept no tabindex or aria-hidden, so it isn't known to be react-select's
+  // stand-in, and the form as recorded is still refused.
+  it("still refuses the recorded Greenhouse form as kept, for its one unmarked name-less input", () => {
     const f = facts(recordedPage(RECORDED.greenhouse));
     expect([f?.unnamedFields, f?.comboboxes, f && formProblem(f)]).toEqual([
-      13,
-      5,
+      1,
+      0,
       "unnamed_fields",
     ]);
   });
@@ -83,8 +140,9 @@ describe("the facts the in-page reader reports", () => {
     expect(facts(recordedPage(RECORDED.lever))?.submits).toEqual([{ hidden: true, captcha: true }]);
   });
 
-  it("finds a combobox in a form whose fields all have names", () => {
-    const f = facts(form(el("input", { name: "country", role: "combobox" }), SUBMIT));
+  // NS-316: a named or id'd combobox input is filled now; one the driver can't type into isn't.
+  it("finds a combobox on an element that isn't an input, in a form whose fields all have names", () => {
+    const f = facts(form(el("button", { name: "country", role: "combobox" }), SUBMIT));
     expect(f && formProblem(f)).toBe("combobox");
   });
 
@@ -152,10 +210,10 @@ describe("open refuses a form it can't fill or submit safely", () => {
 });
 
 describe("refusals the driver must see in a named form", () => {
-  it("opens a named form with a combobox as no form, and types nothing", async () => {
+  it("opens a named form with a combobox it can't type into as no form, and types nothing", async () => {
     const url = URL_GH;
     const page = fakePage({
-      pages: { [url]: () => form(el("input", { name: "country", role: "combobox" }), SUBMIT) },
+      pages: { [url]: () => form(el("button", { name: "country", role: "combobox" }), SUBMIT) },
     });
     const driver = createPlaywrightDriver({ page, hosts: greenhouse.hosts });
     const opened = await driver.open(url);
@@ -257,10 +315,10 @@ describe("fillAndSubmit re-reads the form just before submit (NS-256)", () => {
   const clicked = (fake: ReturnType<typeof fakePage>) =>
     fake.actions.some((a) => a.action === "click");
 
-  it("refuses a form that gained a combobox after open, and presses nothing", async () => {
+  it("refuses a form that gained a combobox it can't fill after open, and presses nothing", async () => {
     const { controls, fake, driver } = changing();
     expect((await driver.open(URL_GH)).kind).toBe("form");
-    controls.push(el("input", { name: "country", role: "combobox" }));
+    controls.push(el("button", { name: "country", role: "combobox" }));
     await expect(
       driver.fillAndSubmit([{ field: "email", value: "ada@example.com" }], []),
     ).rejects.toThrow(new DriverError("the form changed before submit: combobox"));
