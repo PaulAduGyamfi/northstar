@@ -168,12 +168,16 @@ describe("ensureBoardPoll (NS-294)", () => {
 describe("ensureLoops (NS-294)", () => {
   const types = (t: ReturnType<typeof fakeTemporal>) =>
     t.starts.map((s) => (s as { workflowType: string }).workflowType);
-  const off = { push: null, jobPipeline: { on: false }, boardPoll: { on: false } } as const;
+  const off = { push: null, boardPoll: { on: false } } as const;
 
-  it("starts only the sweep and the relay while everything optional is off", async () => {
+  it("starts the sweep, the relay and the job pipeline's starter while everything optional is off", async () => {
     const t = fakeTemporal();
     await ensureLoops(t.port, off, [CANDIDATE]);
-    expect(types(t)).toEqual(["staleClaimSweepWorkflow", "packageSignalRelayWorkflow"]);
+    expect(types(t)).toEqual([
+      "staleClaimSweepWorkflow",
+      "packageSignalRelayWorkflow",
+      "jobPipelineStarterWorkflow",
+    ]);
   });
 
   it("starts the board poll only while WORKER_BOARD_POLL is on", async () => {
@@ -183,17 +187,8 @@ describe("ensureLoops (NS-294)", () => {
     expect(types(t)).toEqual([
       "staleClaimSweepWorkflow",
       "packageSignalRelayWorkflow",
-      "boardPollWorkflow",
-    ]);
-  });
-
-  it("starts the job pipeline's starter only while it is on", async () => {
-    const t = fakeTemporal();
-    await ensureLoops(t.port, { ...off, jobPipeline: { on: true, dailyCap: 5 } }, [CANDIDATE]);
-    expect(types(t)).toEqual([
-      "staleClaimSweepWorkflow",
-      "packageSignalRelayWorkflow",
       "jobPipelineStarterWorkflow",
+      "boardPollWorkflow",
     ]);
   });
 });

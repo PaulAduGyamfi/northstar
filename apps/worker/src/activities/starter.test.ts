@@ -28,7 +28,7 @@ function fakes(options: {
     submissions: [],
   };
   const ports: StarterPorts = {
-    setting: options.on === false ? { on: false } : { on: true, dailyCap: 7 },
+    setting: async () => (options.on === false ? { on: false } : { on: true, dailyCap: 7 }),
     queue: async (_c, cap) => {
       calls.queue.push(cap);
       return QUEUED;
@@ -52,7 +52,7 @@ function fakes(options: {
     today: () => "2026-11-28",
     recordLetter: async () => ok({ status: "recorded", deadLetterId: app(9) }),
   };
-  return { activities: createStarterActivities(ports), calls };
+  return { activities: createStarterActivities(ports), calls, ports };
 }
 
 describe("startPipelines (NS-280 slice 3)", () => {
@@ -62,6 +62,21 @@ describe("startPipelines (NS-280 slice 3)", () => {
       { on: false },
       { queue: [], pipelines: [], submissions: [] },
     ]);
+  });
+
+  it("retries the pass when the setting can't be read, and starts nothing", async () => {
+    const { calls } = fakes({});
+    const activities = createStarterActivities({
+      ...fakes({}).ports,
+      setting: async () => {
+        throw new TypeError("connect refused");
+      },
+    });
+    await expect(activities.startPipelines({ candidateId: CANDIDATE })).rejects.toMatchObject({
+      type: "StepError",
+      nonRetryable: false,
+    });
+    expect(calls).toEqual({ queue: [], pipelines: [], submissions: [] });
   });
 
   it("queues under the daily cap, starts each queued round's run for today and each open round's submission", async () => {

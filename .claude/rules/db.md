@@ -95,6 +95,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `ALERT_*` default, and the same values store nothing. Its CHECKs are NULL-safe (a CHECK that
   evaluates to NULL passes). `alerts.settings_changed` carries field names only, never a time zone
   (it says where Paul lives).
+  Paul's feature settings (NS-319, ADR-0035, migrations 0121–0122) are `feature_setting`,
+  append-only (a trigger), one
+  row per change of one key (a CHECK lists `FEATURE_KEYS` from `packages/domain`, held equal by a
+  test; a new key needs a migration), written only through `feature-setting-write.ts`
+  (`setFeatureSetting`, `readFeatureSettings`): the newest row per key is current, a null value
+  means the environment's starting setting, and the same value stores nothing. Non-secret values
+  only (`on`, `off`, a whole number, `0.NN`); `features.setting_changed` carries the key and value.
   The mail poll's cursor (NS-247 slice 2) is `mail_poll_cursor`, append-only, written only through
   `mail-poll-write.ts`: the newest row is current, `since` never moves backwards, and it holds no
   message id, address or subject.

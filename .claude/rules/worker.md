@@ -44,8 +44,13 @@ history, tailor and form only while `queued`, the form read behind `source:green
 rerun at `awaiting_approval` starts the stored round instead of filing again
 (`readPipelineState`). Paul being needed is `package.needs_human`; any other stop is a
 `pipeline.job` dead letter. Since slice 3 its starter (`src/workflows/starter.ts`,
-`src/activities/starter.ts`) runs only while `WORKER_JOB_PIPELINE=on` (default off; its pass does
-nothing while off): it queues ready jobs at `WORKER_QUEUE_DAILY_CAP` (never over 25), starts one
+`src/activities/starter.ts`) acts only while the job pipeline is on (default off; its pass does
+nothing while off). Since NS-319 (ADR-0035) the starter runs whenever the worker does, and each
+pass reads the setting in effect (`jobPipelineSetting`, `src/features.ts`: Paul's stored
+`feature_setting` from Settings → "What Northstar does for you", else `WORKER_JOB_PIPELINE` /
+`WORKER_QUEUE_DAILY_CAP`, the starting settings in `config.featureEnv`); a failed read retries the
+pass and never counts as on. A setting read once at start can't follow the app: a new one is read
+per pass the same way. On, it queues ready jobs at the daily cap (never over 25), starts one
 pipeline run per queued (or `package_ready`) application and UTC day, and starts each open round's submission run (pending, or approved within the hour: never restart an older approval's round, whose run may have ended). Off stops
 new runs only: runs already started finish, and `auto_apply` is the immediate stop. Never default
 it on.
