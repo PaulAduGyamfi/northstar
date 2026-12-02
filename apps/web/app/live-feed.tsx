@@ -15,10 +15,15 @@ const MAX_LINES = 50;
 
 export function LiveFeed({ initial }: { initial: FeedLine[] }) {
   const [lines, setLines] = useState(initial);
-  // "2 minutes ago" moves on with every tick, not only when something new arrives.
-  const [now, setNow] = useState(() => new Date());
+  // The browser's own clock, set once it runs: day headings and "2 minutes ago" are worked out
+  // there only, so the server (maybe in another time zone) and the browser never disagree. It
+  // moves on with every tick, not only when something new arrives.
+  const [now, setNow] = useState<Date | null>(null);
+  // How many new things the last poll brought, said once to screen readers.
+  const [arrived, setArrived] = useState(0);
 
   useEffect(() => {
+    setNow(new Date());
     let newest = initial[0]?.position ?? "0";
     let stopped = false;
     const tick = async () => {
@@ -38,6 +43,7 @@ export function LiveFeed({ initial }: { initial: FeedLine[] }) {
         if (!body.success || body.data.items.length === 0) return;
         newest = body.data.items.at(-1)?.position ?? newest;
         setLines((shown) => mergeFeed(shown, body.data.items, MAX_LINES));
+        setArrived(body.data.items.length);
       } catch {
         // The API is briefly unreachable: keep what's shown, try again next tick.
       }
@@ -54,18 +60,40 @@ export function LiveFeed({ initial }: { initial: FeedLine[] }) {
     position: l.position,
     occurredAt: l.occurredAt,
     type: l.type,
+    actor: l.actor,
     line: l.line,
     // The job's name as plain text beside the line, never inside it (NS-189).
     subject: feedSubject(l),
   }));
+  // Until the browser's clock is known: the lines alone, newest first, with no day or time words.
+  if (now === null) {
+    return (
+      <ul className="feed">
+        {items.map((item) => (
+          <li key={item.position}>
+            <p className="feed-title">{item.line}</p>
+            {item.subject ? <p className="muted feed-when">{item.subject}</p> : null}
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return (
-    <div aria-live="polite">
+    <div>
+      {/* Only what arrived is announced; the times that change every minute are not. */}
+      <p role="status" className="visually-hidden">
+        {arrived === 0
+          ? ""
+          : arrived === 1
+            ? "1 new thing happened"
+            : `${arrived} new things happened`}
+      </p>
       {feedDays(items, now).map((day) => (
         <section key={day.key} className="feed-day">
           <h3>{day.label}</h3>
           <ul className="feed">
             {day.cards.map((card) => (
-              <li key={card.key} className="feed-card">
+              <li key={card.key}>
                 {card.items.length === 1 && card.items[0] ? (
                   <FeedEntry item={card.items[0]} now={now} />
                 ) : (
@@ -99,10 +127,7 @@ function FeedEntry({ item, now }: { item: FeedItem; now: Date }) {
       <p className="feed-title">{item.line}</p>
       <p className="muted feed-when">
         {item.subject ? `${item.subject} · ` : null}
-        {/* Server and browser clocks differ by a moment: the words may too. */}
-        <time dateTime={item.occurredAt} suppressHydrationWarning>
-          {whenWords(item.occurredAt, now)}
-        </time>
+        <time dateTime={item.occurredAt}>{whenWords(item.occurredAt, now)}</time>
       </p>
       {/* The steps behind the line, on request (NS-154). */}
       {item.position ? <RunDetails position={item.position} /> : null}

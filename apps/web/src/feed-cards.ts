@@ -8,6 +8,8 @@ export type FeedItem = {
   position?: string;
   occurredAt: string;
   type: string;
+  // Who did it (user, system, a gateway, a policy…): only the same actor's events fold together.
+  actor?: string;
   line: string;
   // "Title at Company", or null.
   subject?: string | null;
@@ -27,12 +29,19 @@ const dayKey = (d: Date, zone?: string): string =>
     day: "2-digit",
   });
 
+// Yesterday's date key by the calendar, not "now less 24 hours", which a 23-hour daylight-saving
+// day would push two days back.
+function yesterdayKey(now: Date, zone?: string): string {
+  const [y, m, d] = dayKey(now, zone).split("-").map(Number);
+  return new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, (d ?? 1) - 1, 12)).toISOString().slice(0, 10);
+}
+
 // A day as people say it: Today, Yesterday, a weekday within the last week, else a date.
 export function dayLabel(iso: string, now: Date, zone?: string): string {
   const when = new Date(iso);
   const key = dayKey(when, zone);
   if (key === dayKey(now, zone)) return "Today";
-  if (key === dayKey(new Date(now.getTime() - DAY_MS), zone)) return "Yesterday";
+  if (key === yesterdayKey(now, zone)) return "Yesterday";
   if (now.getTime() - when.getTime() < 6 * DAY_MS) {
     return when.toLocaleDateString("en-US", { timeZone: zone, weekday: "long" });
   }
@@ -61,18 +70,35 @@ export function whenWords(iso: string, now: Date, zone?: string): string {
   return `at ${when.toLocaleTimeString("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" })}`;
 }
 
-// What several events of one kind add up to, in a short sentence. A kind not listed keeps its
-// newest line and says how many more there are.
-const SUMMARIES: Record<string, (n: number) => string> = {
-  "job.ingested": (n) => `Northstar saved ${n} new jobs`,
-  "job.scored": (n) => `Northstar checked how well ${n} jobs fit you`,
-  "job.fresh_alert": (n) => `${n} new jobs fit you well`,
-  "source.polled": (n) => `Northstar looked at company job pages ${n} times`,
-  "mail.linked": (n) => `Northstar matched ${n} emails to your applications`,
-  "mail.classified": (n) => `Northstar sorted ${n} emails`,
-  "resume.tailored": (n) => `Northstar fitted your resume to ${n} jobs`,
-  "approval.requested": (n) => `${n} things were sent to you for your OK`,
-  "approval.decided": (n) => `You made ${n} choices in To approve`,
+// What several events of one kind add up to, in a sentence that is true of every line of that kind
+// (NS-328 review). Only these kinds fold lines that differ; any other kind folds only lines that
+// read exactly the same, so a reveal, an auto-approval or a failed read never hides inside a sum.
+// Jobs are counted once each, by their name, since a job can be scored or tailored again.
+const jobCount = (items: FeedItem[]) => new Set(items.map((i, n) => i.subject ?? `#${n}`)).size;
+const jobs = (items: FeedItem[]) => {
+  const n = jobCount(items);
+  return n === 1 ? "1 job" : `${n} jobs`;
+};
+const SUMMARIES: Record<string, (items: FeedItem[]) => string> = {
+  "job.ingested": (items) => `Northstar saved ${items.length} new jobs`,
+  "job.scored": (items) => `Northstar checked how well ${jobs(items)} fit you`,
+  "job.fresh_alert": (items) =>
+    `${jobCount(items) === 1 ? "1 new job fits" : `${jobCount(items)} new jobs fit`} you well`,
+  "mail.linked": (items) => `Northstar matched ${items.length} emails to your applications`,
+  "mail.classified": (items) => `Northstar sorted ${items.length} emails`,
+  "resume.tailored": (items) => `Northstar fitted your resume to ${jobs(items)}`,
+};
+
+// Whether an item joins the card before it: the same kind by the same actor, and either a kind with
+// a true sum or the very same words.
+const foldsInto = (card: FeedCard, item: FeedItem) => {
+  const first = card.items[0];
+  return (
+    first !== undefined &&
+    first.type === item.type &&
+    first.actor === item.actor &&
+    (item.type in SUMMARIES || first.line === item.line)
+  );
 };
 
 export function cardTitle(items: FeedItem[]): string {
@@ -80,9 +106,9 @@ export function cardTitle(items: FeedItem[]): string {
   if (!first) return "";
   if (items.length === 1) return first.line;
   const summary = SUMMARIES[first.type];
-  if (summary) return summary(items.length);
-  const more = items.length - 1;
-  return `${first.line}, and ${more} more like it`;
+  if (summary) return summary(items);
+  // The same words every time (foldsInto), so "like it" is true.
+  return `${first.line}, and ${items.length - 1} more like it`;
 }
 
 // The items in the order shown (newest first for the feed, oldest first for a timeline), grouped
@@ -93,14 +119,23 @@ export function feedDays(items: FeedItem[], now: Date, zone?: string): FeedDay[]
     const label = dayLabel(item.occurredAt, now, zone);
     let day = days.at(-1);
     if (day?.label !== label) {
-      day = { key: `${label}-${i}`, label, cards: [] };
+      // Keyed by its date, so a new item elsewhere never remounts it (and closes what is open).
+      day = { key: dayKey(new Date(item.occurredAt), zone), label, cards: [] };
       days.push(day);
     }
     const card = day.cards.at(-1);
-    if (card && card.items[0]?.type === item.type) card.items.push(item);
+    if (card && foldsInto(card, item)) card.items.push(item);
     else
       day.cards.push({ key: item.position ?? `${item.occurredAt}-${i}`, title: "", items: [item] });
   });
-  for (const day of days) for (const card of day.cards) card.title = cardTitle(card.items);
+  for (const day of days) {
+    for (const card of day.cards) {
+      card.title = cardTitle(card.items);
+      // Keyed by its last item in the order given (the oldest in the feed), which stays the same
+      // while newer ones join it at the top.
+      const last = card.items.at(-1);
+      card.key = last?.position ?? card.key;
+    }
+  }
   return days;
 }

@@ -25,6 +25,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // own sentences. Since NS-293 a turned-down application has "Prepare it again".
 export default async function ApplicationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  // One clock for the whole timeline, so every "2 hours ago" agrees.
+  const now = new Date();
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
   // Only a uuid is ever put into the API path.
@@ -75,17 +77,17 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               // By day, oldest first, with repeats folded and times in words (NS-328 slice 2).
               feedDays(
                 found.body.items.map((i, n) => ({ ...i, position: `${n}` })),
-                new Date(),
+                now,
               ).map((day) => (
                 <section key={day.key} className="feed-day">
                   <h3>{day.label}</h3>
                   <ul className="feed">
                     {day.cards.map((card) => (
-                      <li key={card.key} className="feed-card">
+                      <li key={card.key}>
                         <p className="feed-title">{card.title}</p>
                         {card.items.length === 1 && card.items[0] ? (
                           <p className="muted feed-when">
-                            {whenWords(card.items[0].occurredAt, new Date())}
+                            {whenWords(card.items[0].occurredAt, now)}
                           </p>
                         ) : (
                           <details>
@@ -95,7 +97,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                                 <li key={item.position}>
                                   <p className="feed-title">{item.line}</p>
                                   <p className="muted feed-when">
-                                    {whenWords(item.occurredAt, new Date())}
+                                    {whenWords(item.occurredAt, now)}
                                   </p>
                                 </li>
                               ))}

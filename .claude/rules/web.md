@@ -71,7 +71,10 @@ are CSS variables in `apps/web/app/globals.css`.
   A link that stands alone as an action is made a full tap tall in slice 4.
   Since slice 2 a list of things that happened (the feed, a timeline) goes through `feedDays` and
   `whenWords` (`src/feed-cards.ts`): cards by day, repeats folded, times in words; never a column
-  of clock times. A kind that often repeats gets its own sum in `SUMMARIES`.
+  of clock times. Only the same kind by the same actor folds, and a kind folds lines that differ
+  only when it has a sum in `SUMMARIES` that is true of every such line (count jobs by name, not
+  events); never give approvals, reveals or failures a sum. Day headings and time words are worked
+  out in the browser only (`now` starts null), so they never differ from the server's render.
 - A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
   `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
   fails on a pointer written by hand or a section the guide has no heading for.
