@@ -110,7 +110,7 @@ describe("featureSaveWords", () => {
 
   it("says plainly that answer drafts cost money and need the Claude key outside this page", () => {
     expect([FEATURE_WORDS.answer_drafts.costs, FEATURE_WORDS.answer_drafts.needs]).toEqual([
-      "It uses paid AI, for about 10 drafts a day at most. Your daily AI spending limit still applies.",
+      "It uses paid AI, for about 10 drafts a day. Your daily AI spending limit still applies.",
       "It also needs your Claude key in your settings file, not on this page. Ask for help with it.",
     ]);
   });

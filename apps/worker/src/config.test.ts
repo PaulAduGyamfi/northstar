@@ -188,6 +188,12 @@ describe("loadWorkerConfig", () => {
     ).toEqual({ llm: { apiKey: "test-key" }, budget: { dailyUsd: null, monthlyUsd: 40 } });
   });
 
+  it("refuses a malformed spend cap at start whenever a key is set, even while drafting is off", () => {
+    expect(() =>
+      loadWorkerConfig({ ANTHROPIC_API_KEY: "test-key", LLM_DAILY_CAP_USD: "lots" }),
+    ).toThrow(/^LLM_DAILY_CAP_USD/);
+  });
+
   it("has no drafting key while the key is unset or still the placeholder", () => {
     expect([
       loadWorkerConfig({}).draftingLlm,

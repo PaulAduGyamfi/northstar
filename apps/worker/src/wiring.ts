@@ -222,9 +222,19 @@ export function pipelinePorts(
   deps: FetchDeps = fetchDeps,
   drafting: DraftingLlm | null = null,
   featureEnv: WorkerConfig["featureEnv"] = {},
+  // Test seams: the step and the question read, so a test sees what drafting touched.
+  seams: {
+    step?: AnswerDraftStepPorts;
+    draftable?: typeof draftableForApplication;
+    warn?: (line: string) => void;
+  } = {},
 ): PipelinePorts {
   // Without a Claude key nothing is drafted; banking still runs, so approved ones are used.
-  const step = drafting === null ? null : answerDraftPorts(db, drafting);
+  const step = seams.step ?? (drafting === null ? null : answerDraftPorts(db, drafting));
+  const draftable = seams.draftable ?? draftableForApplication;
+  const warn = seams.warn ?? ((line: string) => console.error(line));
+  // Said once per process: drafting is on but there is no Claude key to draft with.
+  let warnedNoKey = false;
   return {
     state: (candidateId, applicationId) => readPipelineState(db, candidateId, applicationId),
     tailor: async (candidateId, jobId) => {
@@ -270,13 +280,27 @@ export function pipelinePorts(
         return report;
       }),
     draftAnswers: async (candidateId, applicationId) => {
-      if (step === null) return;
-      // The setting in effect each time (NS-319 slice 3): off, a stopped package files no drafts.
-      // A failed read throws, so the run's letter says so; it never counts as on.
+      // The setting in effect each time (NS-319 slice 3): off, a stopped package files no drafts
+      // and no question is read. A failed read throws, so the run's letter says so; it never
+      // counts as on.
       if (!answerDraftsOn(await readFeatureSettings(db, candidateId), featureEnv)) return;
+      if (step === null) {
+        // On, but no Claude key: nothing can be drafted. One line in the worker's log (no value);
+        // `pnpm beta:check` and the settings page say what to set.
+        if (!warnedNoKey) {
+          warnedNoKey = true;
+          warn(
+            JSON.stringify({
+              level: "warn",
+              msg: "answer drafts are on but ANTHROPIC_API_KEY is not set",
+            }),
+          );
+        }
+        return;
+      }
       await spanned("pipeline.answers_draft", async (span) => {
         span.setAttribute("northstar.application_id", applicationId);
-        const questions = await draftableForApplication(db, { candidateId, applicationId });
+        const questions = await draftable(db, { candidateId, applicationId });
         span.setAttribute("northstar.answers.questions", questions.length);
         if (questions.length === 0) return;
         const result = await runAnswerDrafts(step, { candidateId, applicationId, questions });

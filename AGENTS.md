@@ -1593,8 +1593,8 @@ Exists now:
   which stay the starting settings; secrets stay in the environment. The catalog is
   `FEATURE_SPECS` in `packages/domain` (`feature-settings.ts`: key, environment name, kind,
   bounds, default; `effectiveFeature`, `featureEnvText`; `LIVE_FEATURES` lists those whose readers
-  follow the stored value, today `job_pipeline`, `queue_daily_cap` and, since slice 2,
-  `apply_browser`). Stored in append-only
+  follow the stored value, today `job_pipeline`, `queue_daily_cap`, since slice 2 `apply_browser`
+  and since slice 3 `answer_drafts`). Stored in append-only
   `feature_setting` (`packages/db`, `feature-setting-write.ts`: `setFeatureSetting`,
   `readFeatureSettings`; `features.setting_changed` by `user`, the key and value only). The API's
   `GET` and `POST /settings/features` (session only, `apps/api/src/feature-settings.ts`; a refusal
@@ -1612,8 +1612,10 @@ Exists now:
   Health's beat follows the pool. The Gate's checks and the `auto_apply` kill switch are
   unchanged. Since slice 3 answer drafts too: each package that stops reads `answer_drafts`
   (`answerDraftsOn`) before drafting, and the Claude key and caps are read whenever a real key is
-  set (`config.draftingLlm`); without a key nothing is drafted, the page says the key stays in the
-  settings file, and `pnpm beta:check` says when drafting is on but can't run. `funnel inbox`'s
+  set (`config.draftingLlm`; so a malformed `LLM_*_CAP_USD` now stops the worker at start whenever
+  a key is set, as it already stops the API); without a key nothing is drafted, the worker logs
+  one warning (no value), the page says the key stays in the settings file, and
+  `pnpm beta:check` says when drafting is on but can't run. Adding the key needs a restart. `funnel inbox`'s
   settings and the embeddings follow in later slices;
   kill switches are unchanged.
 - `docker-compose.yml` + `.env.example` (NS-104): the local stack. Named volumes only, ports on

@@ -67,9 +67,9 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
   },
   answer_drafts: {
     title: "Draft answers to new questions",
-    does: "Some forms ask things you have not answered yet. Northstar writes a draft from your own stories, and you check it under To approve.",
+    does: "Some forms ask things you have not answered yet. Northstar writes a draft from your own stories and resume, and you check it under To approve.",
     costs:
-      "It uses paid AI, for about 10 drafts a day at most. Your daily AI spending limit still applies.",
+      "It uses paid AI, for about 10 drafts a day. Your daily AI spending limit still applies.",
     never: "It never sends an answer you did not approve. It never makes up facts about you.",
     needs:
       "It also needs your Claude key in your settings file, not on this page. Ask for help with it.",

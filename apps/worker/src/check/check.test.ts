@@ -267,9 +267,9 @@ describe("the setup check's report (NS-295)", () => {
     const r = await report(
       ports({ database: async () => ({ ...READY_DB, features: { answer_drafts: "on" } }) }),
     );
-    expect(
-      r.text.includes("Drafting answers to new application questions: on (turned on in the app)."),
-    ).toBe(true);
+    expect(r.text).toContain(
+      "Drafting answers to new application questions: on (turned on in the app).",
+    );
   });
 
   it("says answer drafts can't run while on in the app but no Claude key is set", async () => {
