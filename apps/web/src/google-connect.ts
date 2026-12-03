@@ -95,6 +95,9 @@ export function disconnectWords(status: number, result: unknown): string {
 // What the page says when Connect can't start.
 export function connectWords(status: number): string {
   if (status === 401) return "Sign in again, then try once more.";
+  if (status === 409) {
+    return "Your old sign-in is gone here, but Google didn't confirm. Remove Northstar in your Google account, then connect again.";
+  }
   if (status === 503) return "This isn't set up yet, so nothing changed.";
   return "Couldn't start. Try again in a moment.";
 }

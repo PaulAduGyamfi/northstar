@@ -95,8 +95,21 @@ export async function finishGoogleConnect(
       return { kind: "no_refresh_token" };
     }
     const grantId = randomUUID();
-    const sealed = sealGoogleGrant(ports.masterKey, candidateId, grantId, new VaultSecret(refresh));
-    const { saved } = await ports.save(candidateId, grantId, sealed);
+    let saved: boolean;
+    try {
+      const sealed = sealGoogleGrant(
+        ports.masterKey,
+        candidateId,
+        grantId,
+        new VaultSecret(refresh),
+      );
+      ({ saved } = await ports.save(candidateId, grantId, sealed));
+    } catch (error) {
+      // Not stored (the database didn't answer, say): revoke it, so no live grant is left at
+      // Google that nothing holds, then let the caller say it failed.
+      await revokeAtGoogle(refresh);
+      throw error;
+    }
     if (!saved) {
       // Never leave a token live that nothing holds. On the same Google account this also ends the
       // stored grant (one grant per account and client), which the next read reports as broken.

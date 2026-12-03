@@ -179,6 +179,32 @@ describe("POST /settings/google/connect (NS-320)", () => {
   });
 });
 
+describe("only one consent waits (NS-320)", () => {
+  it("makes an earlier Connect's link stop working, so two can't both finish", async () => {
+    const first = await start();
+    const second = await start();
+    const a = await callback({ state: first, code: "a" });
+    const b = await callback({ state: second, code: "b" });
+    expect([a.headers.location, b.headers.location, finishes.map((f) => f.code)]).toEqual([
+      `${WEB}/settings/google?result=expired`,
+      `${WEB}/settings/google?result=connected`,
+      ["b"],
+    ]);
+  });
+
+  it("stops and says so when Google didn't confirm the old sign-in is gone", async () => {
+    stored = CONNECTED;
+    revoked = false;
+    const res = await post("/settings/google/connect");
+    expect([res.status, res.body, stored, ports.pending.keys()]).toEqual([
+      409,
+      '{"error":"revoke_failed"}',
+      { connected: false },
+      [],
+    ]);
+  });
+});
+
 describe("GET /auth/google/callback (NS-320)", () => {
   it("swaps the code with the state's own verifier, then sends Paul back to the page", async () => {
     const state = await start();

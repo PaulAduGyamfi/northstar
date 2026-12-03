@@ -76,4 +76,10 @@ describe("disconnectWords and connectWords (NS-320)", () => {
       "This isn't set up yet, so nothing changed.",
     ]);
   });
+
+  it("tells Paul to remove the old sign-in at Google before connecting again", () => {
+    expect(connectWords(409)).toBe(
+      "Your old sign-in is gone here, but Google didn't confirm. Remove Northstar in your Google account, then connect again.",
+    );
+  });
 });

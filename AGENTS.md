@@ -1632,16 +1632,18 @@ Exists now:
     (`loadGoogleReadsClient`, `apps/api/src/config.ts`). Unset, or without
     `VAULT_MASTER_KEY_FILE`, the page says it isn't set up.
   - `POST /settings/google/connect` (session only, `apps/api/src/google-connect.ts`) first revokes
-    and deletes any stored grant. It then keeps a random `state` (its SHA-256) and a PKCE verifier
-    in memory for 10 minutes, at most 5. It answers the consent link from `googleConsentUrl`
+    and deletes any stored grant, and stops with `409 revoke_failed` when Google didn't confirm.
+    It then keeps a random `state` (its SHA-256) and a PKCE verifier in memory for 10 minutes,
+    one at a time (a newer Connect ends the earlier link, so two can't revoke each other's grant).
+    It answers the consent link from `googleConsentUrl`
     (`packages/gateways`, `src/google/connect.ts`): exactly the two scopes, `access_type=offline`,
     `prompt=consent`, never `include_granted_scopes`.
   - Google returns the browser to the API's own `GET /auth/google/callback` on
     `127.0.0.1:<port>`. It has no session (the cookie is on the web app's name), so it is checked
     by the `state` alone, once. `finishGoogleConnect` swaps the code inside the gateway, through
     the global `fetch`. A grant of any other scope, or without a refresh token, is revoked and
-    nothing is stored. Otherwise the token is sealed for a new id and saved, and a save refused
-    meanwhile is revoked.
+    nothing is stored. Otherwise the token is sealed for a new id and saved; a save refused
+    meanwhile, or one that throws, is revoked.
   - The callback answers a 303 to `/settings/google?result=<code>`, a fixed code the page words.
     An endpoint's `redirect` (`endpoint.ts`) sends only a GET, and only to a plain path on the
     web origin (`WEB_PATH`, `server.ts`), with `referrer-policy: no-referrer`.

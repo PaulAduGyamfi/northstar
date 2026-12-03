@@ -11,7 +11,6 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 // through this file. Spans carry an outcome code only: never a code, state, verifier or token.
 
 export const CONNECT_TTL_MS = 10 * 60_000;
-const MAX_WAITING = 5;
 // The callback's own path; Google is told the full loopback address (ADR-0040 item 1).
 export const CALLBACK_PATH = "/auth/google/callback";
 const OUTCOME = "northstar.google.connect";
@@ -19,17 +18,15 @@ const OUTCOME = "northstar.google.connect";
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const base64url = (b: Buffer) => b.toString("base64url");
 
-// Consents waiting for Google's answer, in memory: a restart forgets them, which only means Paul
-// clicks Connect again. Only each state's SHA-256 is the key.
+// The consent waiting for Google's answer, in memory: a restart forgets it, which only means Paul
+// clicks Connect again. Only the state's SHA-256 is the key.
 export function createPendingConsents(now: () => number) {
   const live = new Map<string, { codeVerifier: string; expiresAt: number }>();
   return {
     issue(): { state: string; codeChallenge: string } {
-      for (const [key, p] of live) if (now() >= p.expiresAt) live.delete(key);
-      if (live.size >= MAX_WAITING) {
-        const oldest = live.keys().next().value;
-        if (oldest !== undefined) live.delete(oldest);
-      }
+      // One consent waits at a time: a newer Connect makes any earlier link stop working, so two
+      // tabs can't both finish and revoke each other's grant (one grant per account and app).
+      live.clear();
       const state = base64url(randomBytes(32));
       const codeVerifier = base64url(randomBytes(32));
       live.set(sha256(state), { codeVerifier, expiresAt: now() + CONNECT_TTL_MS });
@@ -149,6 +146,12 @@ export function googleConnectEndpoints(deps: GoogleConnectPorts): AnyEndpoint[] 
       if (old === null) {
         span.setAttribute(OUTCOME, "not_set_up");
         return { ok: false, status: 503, error: "not_set_up" };
+      }
+      // Google didn't confirm the old grant is gone: the copy is deleted, but say so before
+      // anything else, so Paul removes it in his Google account; the next Connect goes on.
+      if (old.deleted && !old.revoked) {
+        span.setAttribute(OUTCOME, "old_revoke_failed");
+        return { ok: false, status: 409, error: "revoke_failed" };
       }
       const { state, codeChallenge } = deps.pending.issue();
       span.setAttribute(OUTCOME, old.deleted ? "started_after_disconnect" : "started");

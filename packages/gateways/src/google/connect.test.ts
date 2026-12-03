@@ -209,4 +209,20 @@ describe("finishGoogleConnect (NS-320)", () => {
       a && b ? openGoogleGrant(KEY, CANDIDATE, { ...a.sealed, grantId: b.grantId }) : null;
     expect([a?.grantId === b?.grantId, swapped?.ok]).toEqual([false, false]);
   });
+
+  it("revokes the new grant when storing it throws, then fails", async () => {
+    const sent = google(tokenAnswer(GRANTED));
+    const p: ConnectPorts = {
+      ...ports().p,
+      save: async () => {
+        throw new Error("DatabaseDown");
+      },
+    };
+    const thrown = await finishGoogleConnect(p, CANDIDATE, AT).catch((e: Error) => e.message);
+    expect([thrown, sent[1]?.url, sent[1]?.body.get("token")]).toEqual([
+      "DatabaseDown",
+      "https://oauth2.googleapis.com/revoke",
+      "test-refresh",
+    ]);
+  });
 });
