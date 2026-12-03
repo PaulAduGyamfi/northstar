@@ -106,7 +106,14 @@ Exists now:
   `POST /inbox/status-proposals/decide` (session only, `apps/api/src/inbox.ts`), and the Inbox's
   "Did this email change anything?" group with "Yes, move it" and "No, leave it"
   (`proposalRows`, `src/inbox.ts`; `app/inbox/proposal-actions.tsx`).
-  ATS-signed mail still counts as verified and the step has no pause switch of its own: #636.
+  Since NS-335 (slice 1) the step has its own pause switch, `agent:mail-status` ("Moving
+  applications from your email", `MAIL_STATUS_SWITCH`): off, `runStatusMoves` reads and writes
+  nothing, asking again before each move or proposal so a pause holds mid-run; `funnel inbox`
+  says it is paused, and the worker's reads record it on the `mail.status_moves` span. The Status
+  page offers it from the start, beside
+  `auto_apply` and `push`. `matchMail` also says which domain vouched for a linked sender
+  (`verifiedBy`: `company`, `ats` or null; `senderVerified` is still either). Until slice 2 stores
+  it (a migration), ATS-signed mail still counts as verified for a move.
   Since NS-316 (slices 3–4, ADR-0034) also `adapterKindOf` (`apply-package.ts`: `known` only for
   `DETERMINISTIC_ADAPTER_ATS`, its own list pinned against the gateway's adapters; the Gate's and
   the producer's `adapter` fact) and the general filler's package shape (`generic-package.ts`):

@@ -61,6 +61,7 @@ describe("linking by a stored company domain", () => {
       applicationId: ACME,
       step: "sender",
       senderVerified: true,
+      verifiedBy: "company",
     });
   });
 
