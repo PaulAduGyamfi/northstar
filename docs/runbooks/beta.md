@@ -196,26 +196,19 @@ pnpm --filter @northstar/funnel funnel interviews
 
 ### Add the skills you're building
 
-**Grow** (under **More**) tracks time on the skills you're building. Make a folder called `data` inside the
-`northstar` folder if there isn't one (`mkdir -p data`; it's never shared), and write your skills
-in a file there, one per line: a short name in lowercase letters, numbers and dashes (no spaces),
-the name you'll see, the kind (`skill`, `course`, `cert` or `project`), `active`, and how much it
-matters from 1 to 5. For example, `data/growth.txt`:
+**Grow** (under **More**) tracks time on the skills you're building. Open **Grow**, then **Add
+your skills and projects** (or **Change your skills and projects** once you have some). Give each
+one a name, say what it is and how much it matters, and add a next step, a goal and steps along
+the way if you like. Press **Save**. Below the list, **How much time you have** sets the hours you
+can spend each week.
 
-```text
-cloud-cert | Cloud certification | cert | active | 4
-side-app | Budget app | project | active | 3
-```
+Each Monday, press **Plan my week** on Grow, so Grow has a plan to count against and last week has
+a review.
 
-Then add them, and plan the week. Plan each Monday, so Grow has a plan to count against and last
-week has a review:
-
-```bash
-pnpm --filter @northstar/profile profile growth tracks set data/growth.txt
-pnpm --filter @northstar/profile profile growth plan
-```
-
-To change your skills later, edit the file and run the first command again.
+If you prefer the terminal, the same lists still work from a file (`data/growth.txt`, one skill per
+line, as `profile growth tracks set` describes) with
+`pnpm --filter @northstar/profile profile growth tracks set data/growth.txt` and
+`pnpm --filter @northstar/profile profile growth plan`.
 
 ### Turn on notifications
 

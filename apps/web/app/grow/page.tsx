@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
@@ -7,6 +8,7 @@ import { GROW_EMPTY, GrowBody, reviewLines, trackCard, weekDay, weekLine } from 
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { CheckInForm } from "./check-in-form";
+import { PlanButton } from "./plan-button";
 import { ReviewButton } from "./review-button";
 
 // Asked for on every request: a check-in shows at once, and it depends on Paul's session.
@@ -30,9 +32,23 @@ export default async function GrowPage() {
         {grow.kind !== "ok" ? (
           <Unreadable what="Your skills" unreachable={grow.kind === "unreachable"} />
         ) : grow.body.tracks.length === 0 ? (
-          <p>{GROW_EMPTY}</p>
+          <>
+            <p>{GROW_EMPTY}</p>
+            <p>
+              <Link href="/grow/tracks">Add your skills and projects</Link>
+            </p>
+          </>
         ) : (
-          <p className="muted">{weekLine(grow.body.weekStart, grow.body.planStored)}</p>
+          <>
+            <p className="muted">{weekLine(grow.body.weekStart, grow.body.planStored)}</p>
+            {/* NS-324: plan the week and change the list here, not from the terminal. */}
+            {/* Always there once you have skills: its answer stays on screen after the page
+                refreshes, and a second press says the week is already planned. */}
+            <PlanButton />
+            <p>
+              <Link href="/grow/tracks">Change your skills and projects</Link>
+            </p>
+          </>
         )}
       </div>
       {grow.kind === "ok" && grow.body.tracks.length > 0 ? (
