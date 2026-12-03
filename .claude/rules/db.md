@@ -528,6 +528,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   answer's deleted phrases only, one row per approval `subject`), append-only (triggers), written only through `voice-write.ts`.
   Never store a sample, draft or approved text. Phrases are from Paul's writing: `voice.measured`
   and `voice.reviewed` carry versions and counts only.
+  Since NS-324 slice 3 the app measures and reviews through the same `saveVoiceProfile` and
+  `reviewVoiceProfile`; `readNewestVoice` also gives the newest version's measurements and its
+  newest review's kept phrases.
 - The pipeline reads (NS-168, `pipeline-read.ts`) are read-only: `listApplications` and
   `readApplicationTimeline`. A timeline is the application's own events plus events whose payload
   names it (`applicationId`); its lines come only from `feedLine`. So an event about an

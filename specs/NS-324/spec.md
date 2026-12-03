@@ -19,8 +19,8 @@ Move each into the app with **the same checks as the command**, and **no new mod
 2. Independent work, positioning thesis and employment facts (item 4), as three PRs:
    2a. **Independent work** (PR #615, merged): a form over `parseIndependentWork`.
    2b. **Employment facts** (PR #623, merged): a form over `parseOfficialRecord`.
-   2c. **Positioning thesis** (this PR): a form over `thesisProblems` that cites resume lines.
-3. Voice samples (item 3): paste 5–10, see the guide, keep or drop each phrase.
+   2c. **Positioning thesis** (PR #626, merged): a form over `thesisProblems` that cites resume lines.
+3. **Voice samples** (item 3, this PR): paste 5–10, see the guide, keep or drop each phrase.
 4. Story interview (item 1): the fixed STAR script, answers saved as you go, the drafted story
    with its quotes, Approve and Edit (the existing `story-draft` route through the API's gateway).
 
@@ -238,3 +238,56 @@ Logging time and the weekly review (already on Grow), calendar blocks, the other
   new model routes, so the page is for writing and checking only.
 - **Atom ids reach the browser as form values.** They are never shown; the API checks each one
   against the profile, and the save path against the current import.
+
+## Slice 3: voice samples
+
+### Behavior
+
+**API** (`apps/api/src/voice.ts`, session only, wired in `bin.ts`):
+
+- `GET /profile/voice`: the newest measured version (its number, measurements and phrases),
+  whether Paul has reviewed it and the phrases his newest review of it kept, or null.
+  `readNewestVoice` (`packages/db`) now also gives the measurements and the kept phrases; no
+  schema change.
+- `POST /profile/voice/samples` `{ samples }` (at most 11 strings of 60,000 characters, a 2 MiB
+  body): the command's own rules through `sampleProblem` (`packages/profile`, which
+  `measureVoice` now uses): 5–10 samples, each with words and at most 5,000 of them, else
+  `400 invalid:count`, `invalid:empty:<n>` or `invalid:too_long:<n>` (the sample's place only).
+  Then `measureVoice` and `saveVoiceProfile`, a new version. The click is Paul's `--save`.
+  Answers the version and the phrase count.
+- `POST /profile/voice/review` `{ version, keep, drop }` (phrases held to the tables' 50 × 80
+  characters): `reviewVoiceProfile`, which checks every phrase of the version is decided once.
+  A refusal (a newer version, or phrases that don't match) is `409 changed`.
+- Samples are read in memory only: never stored, logged, or put in an error or span. Phrases are
+  shown back to Paul only.
+
+**Web** (`/settings/voice`, "How you write", under "Your details" on `/settings`):
+
+- What the measure noticed, in plain sentences from the numbers (`guideLines`), and the phrases as
+  ticks: ticked means drafts may use it. They start at his last review's choice, else all kept.
+  Save sends every phrase once as keep or drop.
+- "Measure new writing": 5 boxes, up to 10 ("Add another box", "Take off the last box"); empty
+  boxes are left out. Each problem names the box Paul sees (`boxOf`). The boxes clear after a
+  measure.
+
+### Acceptance criteria
+
+- [ ] `POST /profile/voice/samples` refuses what `profile voice` refuses, by the sample's place
+      only, and stores nothing on a refusal; a measure stores counts and phrases, never a sample.
+- [ ] `POST /profile/voice/review` stores only a decision on every phrase of its version.
+- [ ] The web words pass `plain-words.test.ts` and the readability check; screenshots at 390 and
+      1280.
+
+### Decisions made without Paul (ADR-0016)
+
+- **Measuring stores a version at once.** The command shows the guide first and stores only with
+  `--save`; on the page the click to measure is the confirmation, and a version only reaches
+  drafting once Paul saves his choice of phrases (as before, an unreviewed version is never used).
+- **All phrases start ticked** before the first review, so Save is one click; he unticks any he
+  doesn't want.
+- **`readNewestVoice` gives more fields** (the measurements and the kept phrases). A read change,
+  no migration.
+- **Diff size:** about 1,100 lines with tests and docs, over the ~300 guideline. The API, page,
+  shared measuring rule and tests belong together.
+- **Measuring is linear in the phrases found** (the security review): ten copies of one long text
+  took about 9 s with the old pairwise filter and 128 ms now, with the same result.

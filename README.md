@@ -97,7 +97,8 @@ schedule, scores them and sends fresh-job alerts, so you don't need `jobs run` o
 use one or the other (off, `jobs run` still works). Northstar also finds boards by itself (NS-317):
 when a saved posting links a Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday board,
 it starts checking that board hourly (at most 10 new boards a day, never one it added that you removed); they
-show in Companies to watch, where you can remove them. With `DISCOVERY_SEED=on`,
+show in Companies to watch, where you can remove them, see how many there are, and stop or
+start finding new ones (NS-330). With `DISCOVERY_SEED=on`,
 `pnpm --filter @northstar/sources jobs discover` also finds boards through Common Crawl's public
 index (NS-330): it checks each new one once and adds up to 100 a day that have jobs matching your
 titles and places. Boards Northstar found are checked after yours, at most 5 a minute, and keep

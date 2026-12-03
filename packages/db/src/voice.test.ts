@@ -173,11 +173,32 @@ describe("readNewestVoice (NS-222)", () => {
     await reviewVoiceProfile(db, { candidateId, version: 2, keep: ["at the end"], drop: [] });
     const reviewed = await readNewestVoice(db, candidateId);
     const other = await readNewestVoice(db, await newCandidate());
+    const measures = { ...MEASURES, phrases: ["at the end"] };
     expect([none, unreviewed, reviewed, other]).toEqual([
       null,
-      { version: 2, phrases: ["at the end"], reviewed: false },
-      { version: 2, phrases: ["at the end"], reviewed: true },
+      { version: 2, phrases: ["at the end"], reviewed: false, measures, kept: null },
+      { version: 2, phrases: ["at the end"], reviewed: true, measures, kept: ["at the end"] },
       null,
+    ]);
+  });
+
+  it("gives the phrases the newest review of the newest version kept (NS-324)", async () => {
+    await saveVoiceProfile(db, { candidateId, measures: MEASURES });
+    await reviewVoiceProfile(db, {
+      candidateId,
+      version: 1,
+      keep: ["ship it"],
+      drop: ["in practice", "the hard part"],
+    });
+    await reviewVoiceProfile(db, {
+      candidateId,
+      version: 1,
+      keep: ["in practice", "the hard part"],
+      drop: ["ship it"],
+    });
+    expect((await readNewestVoice(db, candidateId))?.kept).toEqual([
+      "in practice",
+      "the hard part",
     ]);
   });
 });
