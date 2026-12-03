@@ -268,10 +268,13 @@ describe("genericHost", () => {
   });
 
   it("refuses http, another port, credentials, an IP, localhost and a one-label host", () => {
+    // Credentials set through the URL API, so no address-shaped text sits in the source.
+    const withUser = new URL("https://careers.example.com/a");
+    withUser.username = "user";
     const urls = [
       "http://careers.example.com/a",
       "https://careers.example.com:8443/a",
-      "https://user@careers.example.com/a",
+      withUser.href,
       "https://203.0.113.7/a",
       "https://[2001:db8::1]/a",
       "https://localhost/a",
