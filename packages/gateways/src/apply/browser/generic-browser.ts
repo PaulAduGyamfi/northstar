@@ -14,7 +14,7 @@ import {
   type DomDocument,
   formProblem,
 } from "./collect.js";
-import { DriverError, type DriverPage, onHosts } from "./driver.js";
+import { DriverError, type DriverPage, type DriverRoute, onHosts } from "./driver.js";
 import { checkGenericCollected, collectGenericPage } from "./generic-collect.js";
 
 // The general form filler's browser driver (NS-316 slice 7b, ADR-0034 items 5 and 7):
@@ -50,8 +50,27 @@ export type AddressChecks = {
   prohibited(host: string): boolean;
 };
 
+// A WebSocket the page opens, as Playwright's `WebSocketRoute` shows it: `page.route` never sees
+// one, so it has its own guard.
+export interface GuardWebSocket {
+  url(): string;
+  connectToServer(): unknown;
+  close(options?: { code?: number; reason?: string }): Promise<void>;
+}
+// The browser context the page lives in (Playwright's `BrowserContext`). The guard sits here, not
+// on the page, so a popup or any other page of the context is covered from its first request.
+export interface GuardContext {
+  route(url: string, handler: (route: DriverRoute) => Promise<void>): Promise<unknown>;
+  routeWebSocket(
+    url: string,
+    handler: (ws: GuardWebSocket) => Promise<void> | void,
+  ): Promise<unknown>;
+}
+
 export type GenericDriverOptions = {
   page: DriverPage;
+  // Required: the guard must cover every page of the context, WebSockets included.
+  context: GuardContext;
   // The apply URL's host: the only one the page may navigate to (item 7).
   host: string;
   checks: AddressChecks;
@@ -60,7 +79,8 @@ export type GenericDriverOptions = {
 };
 
 // A request the page may never make: to `localhost` or a name under it, or to an IP literal that
-// isn't public. Exported for its tests.
+// isn't public (http, https, ws or wss). A name that isn't an IP literal is checked apart, by what
+// it resolves to (`createGenericDriver`'s guard). Exported for its tests.
 export function blockedRequest(url: string, isPublicAddress: (a: string) => boolean): boolean {
   let parsed: URL;
   try {
@@ -68,7 +88,7 @@ export function blockedRequest(url: string, isPublicAddress: (a: string) => bool
   } catch {
     return true;
   }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+  if (!["https:", "http:", "wss:", "ws:"].includes(parsed.protocol)) return false;
   const host = parsed.hostname
     .toLowerCase()
     .replace(/^\[|\]$/g, "")
@@ -76,6 +96,10 @@ export function blockedRequest(url: string, isPublicAddress: (a: string) => bool
   if (host === "localhost" || host.endsWith(".localhost")) return true;
   return isIP(host) !== 0 && !isPublicAddress(host);
 }
+
+// A locator in an error message: the site's own name or id attribute, untrusted and unbounded, so
+// only its first 40 characters.
+const shown = (locator: string): string => locator.slice(0, 40);
 
 function hasQuery(url: string): boolean {
   try {
@@ -137,10 +161,10 @@ export function genericValueOf(
   };
 }
 
-// Runs in the page: in a radio or checkbox group, makes exactly the member at `index` checked,
-// clicking so the page's own handlers see it. Returns the group's size.
+// Runs in the page: in a radio or checkbox group of the `expected` size, makes exactly the member
+// at `index` checked, clicking so the page's own handlers see it. Returns the group's size.
 export function genericChoose(
-  arg: { formIndex: number; locator: string; index: number },
+  arg: { formIndex: number; locator: string; index: number; expected: number },
   doc?: DomDocument,
 ): number {
   const d = doc ?? (globalThis as unknown as { document: DomDocument }).document;
@@ -152,6 +176,9 @@ export function genericChoose(
     const el = form.elements[i];
     if (el && el.getAttribute("name") === arg.locator) members.push(el);
   }
+  // A group of another size than the approved page's (a disabled or added member) is touched not
+  // at all: the places would not line up.
+  if (members.length !== arg.expected) return members.length;
   for (let i = 0; i < members.length; i++) {
     const m = members[i];
     if (!m) continue;
@@ -176,26 +203,54 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     if (closed) throw new DriverError("the driver was closed");
   };
 
-  // Every request the page makes goes through here (item 7).
+  // What each host name resolves to, asked once per name for the session: a name that resolves
+  // to a private address (a wildcard DNS name, an attacker's record) is blocked like the address.
+  const resolved = new Map<string, Promise<boolean>>();
+  const nameIsPublic = (name: string): Promise<boolean> => {
+    let answer = resolved.get(name);
+    if (answer === undefined) {
+      answer = checks.resolvesPublic(name).catch(() => false);
+      resolved.set(name, answer);
+    }
+    return answer;
+  };
+  // Whether a request may go out: never to localhost or a non-public IP literal, and a name only
+  // when it resolves to public addresses. A URL it can't read never goes out.
+  const allowed = async (url: string): Promise<boolean> => {
+    if (blockedRequest(url, checks.isPublicAddress)) return false;
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return false;
+    }
+    if (!["https:", "http:", "wss:", "ws:"].includes(parsed.protocol)) return true;
+    const name = parsed.hostname.toLowerCase().replace(/\.$/, "");
+    return isIP(name.replace(/^\[|\]$/g, "")) !== 0 || (await nameIsPublic(name));
+  };
+
+  // Every request of every page in the context goes through here (item 7), WebSockets included.
+  // A server's redirect hops are not seen here: that gap is recorded in the spec and ADR-0034.
   async function guardRequests(): Promise<void> {
     if (routed) return;
     routed = true;
     page.on("popup", (popup) => {
       void popup.close().catch(() => {});
     });
-    await page.route("**/*", async (route) => {
+    await options.context.routeWebSocket("**/*", async (ws) => {
+      if (await allowed(ws.url())) ws.connectToServer();
+      else await ws.close({ code: 1008, reason: "blocked" });
+    });
+    await options.context.route("**/*", async (route) => {
       const request = route.request();
       const url = request.url();
-      if (blockedRequest(url, checks.isPublicAddress)) {
+      if (!(await allowed(url))) {
         await route.abort("blockedbyclient");
         return;
       }
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
         // The page itself stays on the apply host, which must still resolve to public addresses.
-        const ok =
-          onHosts([host], url) &&
-          !(blockQueryNavigation && hasQuery(url)) &&
-          (await checks.resolvesPublic(host).catch(() => false));
+        const ok = onHosts([host], url) && !(blockQueryNavigation && hasQuery(url));
         if (!ok) {
           await route.abort("blockedbyclient");
           return;
@@ -226,13 +281,20 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       return { kind: "other" };
     }
     const facts = collected.facts[generic.formIndex];
-    // Both readers walk the page's forms in the same order: a different count means the page
-    // changed between them, and nothing is judged on a mix.
-    if (facts === undefined || collected.forms.length !== collected.facts.length) {
+    // Both readers walk the page's forms in the same order, in two separate reads: a different
+    // count means a script changed the page between them, and nothing is judged on a mix.
+    if (facts === undefined || collected.forms.length !== generic.formCount) {
       throw new DriverError("the page changed while it was read");
     }
+    // The generic reader leaves comboboxes to collectPage, which accepts a named input one for the
+    // deterministic driver (NS-316 slice 2). This driver can't fill one, so any combobox in the
+    // form refuses it: never a field left out of what Paul approves.
+    const comboboxes = (collected.forms[generic.formIndex] ?? []).some(
+      (c) => c.type === "combobox",
+    );
     const problem =
       formProblem(facts) ??
+      (comboboxes ? "combobox" : null) ??
       (generic.page.fields.some((f) => f.locator.startsWith("@")) ? "unnamed_fields" : null);
     if (problem !== null) {
       trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, problem);
@@ -257,9 +319,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       guard();
       const n = await target.count();
       if (n === 1) return target;
-      if (n > 1) throw new DriverError(`${locator} matches ${n} elements, not one`);
+      if (n > 1) throw new DriverError(`${shown(locator)} matches ${n} elements, not one`);
     }
-    throw new DriverError(`${locator} matches no element`);
+    throw new DriverError(`${shown(locator)} matches no element`);
   }
 
   async function currentValue(index: number, locator: string): Promise<GenericValue> {
@@ -276,7 +338,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   async function fillOne(index: number, approved: GenericFormPage, fill: GenericFill) {
     const field = approved.fields.find((f) => f.locator === fill.locator);
     if (!field || field.kind !== fill.kind)
-      throw new DriverError(`the form has no ${fill.kind} ${fill.locator}`);
+      throw new DriverError(`the form has no ${fill.kind} ${shown(fill.locator)}`);
     if (fill.kind === "text" || fill.kind === "textarea") {
       const target = await targetOf(index, fill.locator);
       guard();
@@ -284,7 +346,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       return;
     }
     const option = fill.optionIndex === null ? undefined : field.options[fill.optionIndex];
-    if (option === undefined) throw new DriverError(`${fill.locator} has no such option`);
+    if (option === undefined) throw new DriverError(`${shown(fill.locator)} has no such option`);
     if (fill.kind === "select") {
       const target = await targetOf(index, fill.locator);
       guard();
@@ -297,11 +359,12 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         formIndex: index,
         locator: fill.locator,
         index: fill.optionIndex as number,
+        expected: field.options.length,
       });
-      if (size !== field.options.length) throw new DriverError(`${fill.locator} changed`);
+      if (size !== field.options.length) throw new DriverError(`${shown(fill.locator)} changed`);
       return;
     }
-    throw new DriverError(`${fill.locator} is a ${fill.kind} field and can't be filled`);
+    throw new DriverError(`${shown(fill.locator)} is a ${fill.kind} field and can't be filled`);
   }
 
   return {
@@ -346,11 +409,14 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         form = null;
         return before;
       }
+      // From the first value typed, a get form's native submit (a page script can fire one from a
+      // click or input handler) would put the answers in the URL: such a navigation is aborted.
+      blockQueryNavigation = opened.getMethod;
       for (const fill of fills) await fillOne(opened.index, opened.page, fill);
       for (const upload of uploads) {
         const field = opened.page.fields.find((f) => f.locator === upload.locator);
         if (field?.kind !== "file")
-          throw new DriverError(`the form has no file field ${upload.locator}`);
+          throw new DriverError(`the form has no file field ${shown(upload.locator)}`);
         const target = await targetOf(opened.index, upload.locator);
         guard();
         await target.setInputFiles([
@@ -372,7 +438,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       }
       for (const fill of fills) {
         if (!holds(fill, await currentValue(opened.index, fill.locator))) {
-          throw new DriverError(`${fill.locator} doesn't hold its approved value`);
+          throw new DriverError(`${shown(fill.locator)} doesn't hold its approved value`);
         }
       }
       const submit = page.locator(FORMS).nth(opened.index).locator(SUBMIT_SELECTOR);
@@ -380,7 +446,6 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       const buttons = await submit.count();
       if (buttons !== 1) throw new DriverError(`the form has ${buttons} submit buttons, not one`);
       guard();
-      blockQueryNavigation = opened.getMethod;
       await submit.click();
       form = null;
       await page.waitForLoadState("networkidle", { timeout }).catch(() => {});

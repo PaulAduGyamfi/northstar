@@ -1,9 +1,12 @@
 import { isIP } from "node:net";
 import { describe, expect, it } from "vitest";
+import type { DriverRoute } from "./driver.js";
 import {
   type AddressChecks,
   blockedRequest,
   createGenericDriver,
+  type GuardContext,
+  type GuardWebSocket,
   genericChoose,
   genericValueOf,
 } from "./generic-browser.js";
@@ -12,6 +15,26 @@ import { fakePage, fakeRoute } from "./test/page.js";
 
 // The general filler's browser driver (NS-316 slice 7b) on the fake page and stand-in DOM. No
 // browser, no network. Synthetic pages only.
+
+// A stand-in browser context: it records the request and WebSocket guards the driver installs.
+type FakeContext = GuardContext & {
+  handler: () => ((route: DriverRoute) => Promise<void>) | null;
+  wsHandler: () => ((ws: GuardWebSocket) => Promise<void> | void) | null;
+};
+function fakeContext(): FakeContext {
+  let handler: ((route: DriverRoute) => Promise<void>) | null = null;
+  let wsHandler: ((ws: GuardWebSocket) => Promise<void> | void) | null = null;
+  return {
+    route: async (_url, h) => {
+      handler = h;
+    },
+    routeWebSocket: async (_url, h) => {
+      wsHandler = h;
+    },
+    handler: () => handler,
+    wsHandler: () => wsHandler,
+  };
+}
 
 const HOST = "careers.example.com";
 const APPLY = `https://${HOST}/jobs/42/apply`;
@@ -60,7 +83,12 @@ const UPLOADS = [
 
 describe("open", () => {
   it("reads the form as the general filler's page", async () => {
-    const driver = createGenericDriver({ page: page(), host: HOST, checks: checks() });
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: page(),
+      host: HOST,
+      checks: checks(),
+    });
     const state = await driver.open(APPLY);
     expect(state.kind === "form" && state.page.fields.map((f) => [f.locator, f.kind])).toEqual([
       ["first", "text"],
@@ -78,7 +106,12 @@ describe("open", () => {
     ] as const;
     for (const [url, c] of tries) {
       const p = page();
-      const driver = createGenericDriver({ page: p, host: HOST, checks: c });
+      const driver = createGenericDriver({
+        context: fakeContext(),
+        page: p,
+        host: HOST,
+        checks: c,
+      });
       await expect(driver.open(url)).rejects.toThrow();
       expect(p.actions.some((a) => a.action === "goto")).toBe(false);
     }
@@ -86,6 +119,7 @@ describe("open", () => {
 
   it("reports a form that needs a place locator as another page, not a form", async () => {
     const driver = createGenericDriver({
+      context: fakeContext(),
       page: page(() => [el("input", { type: "text" }), el("button", { type: "submit" })]),
       host: HOST,
       checks: checks(),
@@ -95,6 +129,7 @@ describe("open", () => {
 
   it("reports a form with two submit buttons as another page", async () => {
     const driver = createGenericDriver({
+      context: fakeContext(),
       page: page(() => [...form(), el("button", { type: "submit" })]),
       host: HOST,
       checks: checks(),
@@ -103,11 +138,56 @@ describe("open", () => {
   });
 });
 
+describe("open refuses what it can't fill", () => {
+  it("reports a form with a named dropdown it can't fill as another page, never a form without it", async () => {
+    const combo = el("input", { name: "country", role: "combobox", required: "" });
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: page(() => [...form().slice(0, -1), combo, el("button", { type: "submit" })]),
+      host: HOST,
+      checks: checks(),
+    });
+    expect((await driver.open(APPLY)).kind).toBe("page");
+  });
+
+  it("reports a form whose two text fields share a name as another page, since only their place tells them apart", async () => {
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: page(() => [
+        el("input", { name: "x", type: "text" }),
+        el("input", { name: "x", type: "text" }),
+        el("button", { type: "submit" }),
+      ]),
+      host: HOST,
+      checks: checks(),
+    });
+    expect((await driver.open(APPLY)).kind).toBe("page");
+  });
+});
+
 describe("the page's requests", () => {
-  it("aborts a request to a private address or localhost from any frame, and a navigation off the host", async () => {
+  it("guards the whole browser context, not the page alone, so a popup's requests are covered too", async () => {
+    const context = fakeContext();
     const p = page();
-    await createGenericDriver({ page: p, host: HOST, checks: checks() }).open(APPLY);
-    const handler = p.routeHandler();
+    await createGenericDriver({ context, page: p, host: HOST, checks: checks() }).open(APPLY);
+    expect([context.handler() !== null, context.wsHandler() !== null, p.routeHandler()]).toEqual([
+      true,
+      true,
+      null,
+    ]);
+  });
+
+  it("aborts a request to a private address, localhost or a name that resolves privately, from any frame, and a navigation off the host", async () => {
+    const context = fakeContext();
+    // A name that points at a private address (a wildcard DNS name, an attacker's own record).
+    const privateName = "127.0.0.1.wildcard.example.net";
+    await createGenericDriver({
+      context,
+      page: page(),
+      host: HOST,
+      checks: checks({ resolvesPublic: async (name) => name !== privateName }),
+    }).open(APPLY);
+    const handler = context.handler();
     if (!handler) throw new Error("no route");
     const outcomes = [];
     for (const [url, nav, frame] of [
@@ -115,6 +195,9 @@ describe("the page's requests", () => {
       ["https://localhost:7233/", false, undefined],
       ["https://api.localhost/", false, undefined],
       ["http://[::1]/", false, undefined],
+      ["http://2130706433/", false, undefined],
+      ["http://0x7f.1/", false, undefined],
+      [`https://${privateName}/x`, false, { frame: "iframe" }],
       ["https://cdn.example.net/app.js", false, undefined],
       ["https://evil.example.net/", true, undefined],
       [`https://${HOST}/next`, true, undefined],
@@ -128,31 +211,78 @@ describe("the page's requests", () => {
       "aborted",
       "aborted",
       "aborted",
+      "aborted",
+      "aborted",
+      "aborted",
       "through",
       "aborted",
       "through",
     ]);
   });
 
-  it("aborts a main-frame navigation once its host stops resolving to public addresses", async () => {
+  it("closes a WebSocket to a private address and lets a public one connect", async () => {
+    const context = fakeContext();
+    await createGenericDriver({ context, page: page(), host: HOST, checks: checks() }).open(APPLY);
+    const outcomes = [];
+    for (const url of ["ws://127.0.0.1:8787/", "wss://[::1]/", "wss://live.example.net/s"]) {
+      const seen = { connected: false, closed: false };
+      await context.wsHandler()?.({
+        url: () => url,
+        connectToServer: () => {
+          seen.connected = true;
+        },
+        close: async () => {
+          seen.closed = true;
+        },
+      });
+      outcomes.push(seen.connected ? "connected" : seen.closed ? "closed" : "nothing");
+    }
+    expect(outcomes).toEqual(["closed", "closed", "connected"]);
+  });
+
+  it("aborts a main-frame navigation when its host doesn't resolve to public addresses", async () => {
     let publicNow = true;
-    const p = page();
+    const context = fakeContext();
     await createGenericDriver({
-      page: p,
+      context,
+      page: page(),
       host: HOST,
       checks: checks({ resolvesPublic: async () => publicNow }),
     }).open(APPLY);
     publicNow = false;
     const { route, result } = fakeRoute(`https://${HOST}/next`, true);
-    await p.routeHandler()?.(route);
+    await context.handler()?.(route);
     expect(result.aborted).toBe("blockedbyclient");
+  });
+
+  it("aborts a get form's native submit from the first value typed, so answers never go in the URL", async () => {
+    const context = fakeContext();
+    const p = fakePage({
+      pages: { [APPLY]: () => doc([form()], { formAttrs: { method: "get" } }) },
+    });
+    const driver = createGenericDriver({ context, page: p, host: HOST, checks: checks() });
+    await driver.open(APPLY);
+    const outcomes: string[] = [];
+    // A page script submits the form natively as the first value is typed.
+    p.before.set("fill", async () => {
+      const { route, result } = fakeRoute(`${APPLY}?first=Ada`, true);
+      await context.handler()?.(route);
+      outcomes.push(result.aborted === null ? "through" : "aborted");
+    });
+    await driver.fillAndSubmit(FILLS, UPLOADS).catch(() => {});
+    expect(outcomes).toEqual(["aborted"]);
   });
 });
 
 describe("fillAndSubmit", () => {
   it("fills each approved value, attaches the resume, reads them back and presses submit once", async () => {
     const p = page(form, () => doc([[]], { text: "Thanks for applying" }));
-    const driver = createGenericDriver({ page: p, host: HOST, checks: checks() });
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: HOST,
+      checks: checks(),
+    });
     await driver.open(APPLY);
     const after = await driver.fillAndSubmit(FILLS, UPLOADS);
     expect([
@@ -192,7 +322,12 @@ describe("fillAndSubmit", () => {
       }
       return [first as FakeElement, ...rest];
     });
-    const driver = createGenericDriver({ page: p, host: HOST, checks: checks() });
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: HOST,
+      checks: checks(),
+    });
     await driver.open(APPLY);
     await expect(driver.fillAndSubmit(FILLS, UPLOADS)).rejects.toThrow(/approved value/);
     expect(p.actions.some((a) => a.action === "click")).toBe(false);
@@ -208,7 +343,12 @@ describe("fillAndSubmit", () => {
           }),
       },
     });
-    const driver = createGenericDriver({ page: p, host: HOST, checks: checks() });
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: HOST,
+      checks: checks(),
+    });
     await driver.open(APPLY);
     extra = true;
     await p.goto(APPLY, { waitUntil: "load", timeout: 1 });
@@ -216,9 +356,41 @@ describe("fillAndSubmit", () => {
     expect(p.actions.some((a) => a.action === "fill" || a.action === "click")).toBe(false);
   });
 
+  it("presses nothing when the form changes while it is being filled", async () => {
+    let extra = false;
+    const p = fakePage({
+      pages: {
+        [APPLY]: () =>
+          doc([extra ? [...form(), el("input", { name: "new", type: "text" })] : form()], {
+            formAttrs: { method: "post" },
+          }),
+      },
+    });
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: HOST,
+      checks: checks(),
+    });
+    await driver.open(APPLY);
+    // A page script adds a field as the first value is typed.
+    p.before.set("fill", async () => {
+      if (extra) return;
+      extra = true;
+      await p.goto(APPLY, { waitUntil: "load", timeout: 1 });
+    });
+    await expect(driver.fillAndSubmit(FILLS, UPLOADS)).rejects.toThrow(/changed/);
+    expect(p.actions.some((a) => a.action === "click")).toBe(false);
+  });
+
   it("does nothing after close", async () => {
     const p = page();
-    const driver = createGenericDriver({ page: p, host: HOST, checks: checks() });
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: HOST,
+      checks: checks(),
+    });
     await driver.open(APPLY);
     await driver.close();
     await expect(driver.fillAndSubmit(FILLS, UPLOADS)).rejects.toThrow(/closed/);
@@ -250,7 +422,7 @@ describe("the in-page helpers", () => {
     const b = el("input", { type: "checkbox", name: "c" }, { label: "B" });
     const d = doc([[a, b]]);
     expect([
-      genericChoose({ formIndex: 0, locator: "c", index: 1 }, d),
+      genericChoose({ formIndex: 0, locator: "c", index: 1, expected: 2 }, d),
       a.checked,
       b.checked,
     ]).toEqual([2, false, true]);
@@ -263,7 +435,7 @@ describe("the in-page helpers", () => {
         a: unknown,
         d: unknown,
       ) => unknown;
-      const arg = { formIndex: 0, locator: "x", index: 0 };
+      const arg = { formIndex: 0, locator: "x", index: 0, expected: 1 };
       expect(isolated(arg, d)).toEqual(fn(arg, d));
     }
   });

@@ -222,8 +222,11 @@ For every gateway (the Apply Gateway now, the others when they land):
   Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
   - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply
     host's address before `goto` and on every main-frame navigation.
-  - **Requests:** every request to `localhost` or a non-public IP literal is aborted, whatever
-    its frame.
+  - **Requests:** the guard sits on the browser context (`GuardContext`, a required port), never
+    the page alone, and covers WebSockets. It aborts any request to `localhost`, to a non-public
+    IP literal, or to a name that resolves to one.
+  - **Known gaps:** it can't see a server's redirect hops, and DNS rebinding beats it. Never bind
+    the driver in the worker before Paul decides how to close them (ADR-0034 item 7).
   - **Form choice:** it judges the generic reader's own form index with `collectPage`'s
     `formProblem` and never calls `pickForm`.
   - **Before the click:** it reads every value back and reads the form again, and a mismatch
