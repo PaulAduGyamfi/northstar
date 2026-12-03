@@ -343,7 +343,7 @@ describe("Paul's confirm queue (slice 2)", () => {
       second,
       await statusNow(),
       move?.actor,
-      (move?.payload as { reasonCode?: string }).reasonCode,
+      (move?.payload as { reasonCode?: string } | undefined)?.reasonCode,
       await readOpenStatusProposals(db, candidateId),
     ]).toEqual([
       { ok: true, value: { decision: "confirm" } },
