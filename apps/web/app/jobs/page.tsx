@@ -4,6 +4,9 @@ import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
+  ADDED_HEADING,
+  ADDED_UNREADABLE,
+  addedRow,
   JOBS_INTRO,
   JobsBody,
   jobRow,
@@ -50,6 +53,8 @@ export default async function JobsPage({
   ]);
   if (jobs.kind === "signed_out") redirect("/sign-in");
   const list = jobs.kind === "ok" ? jobs.body.jobs : [];
+  // Jobs Paul added himself (NS-338): undefined from an older API, null when unreadable.
+  const added = jobs.kind === "ok" ? jobs.body.added : undefined;
   // Unreadable setup blocks nothing, so an unknown never asks for what Paul added (NS-312).
   const block = scoreBlock(setup.kind === "ok" ? setup.body : null);
   const help = scoreHelp(list, block);
@@ -94,6 +99,39 @@ export default async function JobsPage({
           <AddJobForm main={!(list.length === 0 && role === null)} />
         </div>
       ) : null}
+      {/* Every job Paul added, whatever its state, so one he added never vanishes (NS-338). */}
+      {added === undefined || (added !== null && added.length === 0) ? null : (
+        <section className="card" aria-labelledby="added-by-you">
+          <h2 id="added-by-you">{ADDED_HEADING}</h2>
+          {added === null ? (
+            <p className="muted">{ADDED_UNREADABLE}</p>
+          ) : (
+            <ul className="mail-list">
+              {added.map(addedRow).map((a) => (
+                // The anchor "See it in Jobs" opens; :target marks the row it lands on.
+                <li key={a.key} id={a.anchor} className="added-job">
+                  {a.link === null ? (
+                    <strong>{a.title}</strong>
+                  ) : (
+                    <a href={a.link} target="_blank" rel="noopener noreferrer">
+                      <strong>{a.title}</strong>
+                    </a>
+                  )}
+                  <span className="muted">{a.where}</span>
+                  <span className="status-label status-word">{a.state}</span>
+                  {a.application !== null ? (
+                    <span>
+                      {a.application.words} <a href={a.application.link}>{SEE_IN_PIPELINE}</a>
+                    </span>
+                  ) : a.queueId !== null ? (
+                    <QueueButton jobId={a.queueId} label={a.title} />
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {list.length === 0 ? null : (
         <section className="card" aria-label="Jobs">
           <ul className="mail-list">

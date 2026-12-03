@@ -1,6 +1,6 @@
 # NS-338: Show where a job you added went
 
-Status: slice 1 in progress
+Status: slice 1 in review (#677); slice 2 in progress
 Issue: #659 (agent-filed, Parent: #493)
 Requirements: SRC-001, UX-014, OBS-001
 Rules that apply: `.claude/rules/db.md`, `.claude/rules/web.md`, AGENTS.md product rules
@@ -56,7 +56,7 @@ Why it can vanish today (`GET /jobs`, `apps/api/src/jobs.ts`):
 - [x] A draft is listed with `state: draft`, and `POST /jobs/add` answers `draft: true`.
 - [x] Adding an already saved job records nothing twice and still lists it.
 - [x] A job Paul added that ranks past the top 100 still shows under `added`.
-- [ ] After a save the page links to the job's row (slice 2).
+- [x] After a save the page links to the job's row (slice 2).
 - [ ] Paul can fill a draft's title and company in the app (slice 3).
 
 ## Out of scope

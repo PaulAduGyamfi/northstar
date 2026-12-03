@@ -1251,3 +1251,10 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
 .sent-warning {
   color: var(--coral-text);
 }
+
+/* NS-338: the job "See it in Jobs" opened, marked with the focus ring's own color. */
+.added-job:target {
+  outline: 2px solid var(--action);
+  outline-offset: 4px;
+  border-radius: var(--radius-tile);
+}

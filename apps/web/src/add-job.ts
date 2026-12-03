@@ -14,6 +14,8 @@ export const AddedBody = z.object({
   applied: z.boolean(),
   prepares: z.boolean(),
   canPrepare: z.boolean(),
+  // Saved without its title or company (NS-338). Missing from an API served before it.
+  draft: z.boolean().optional(),
 });
 export type Added = z.infer<typeof AddedBody>;
 
@@ -48,8 +50,21 @@ function fitWords(fit: Added["fit"]): string {
   return `It is not a close match: ${fit.score} out of 100.`;
 }
 
+// Where a saved job is (NS-338): its row under "Added by you" in Jobs. Built from the id's safe
+// characters only, as the row's own anchor is.
+export const SEE_IT = "See it in Jobs";
+export const jobHref = (jobId: string): string =>
+  `/jobs#job-${jobId.replace(/[^A-Za-z0-9-]/g, "")}`;
+
 export type AddedView =
-  | { kind: "saved"; lines: string[]; offerPrepare: boolean; jobId: string | null }
+  | {
+      kind: "saved";
+      lines: string[];
+      offerPrepare: boolean;
+      jobId: string | null;
+      // Where to find it: its row in Jobs, or null when the server gave no id.
+      seeIt: string | null;
+    }
   | { kind: "needs_text"; line: string }
   | { kind: "problem"; line: string };
 
@@ -60,7 +75,10 @@ export function addedView(a: Added): AddedView {
     case "already_saved": {
       const lines = [
         a.status === "saved" ? `Added: ${jobName(a)}.` : `You already added ${jobName(a)}.`,
-        fitWords(a.fit),
+        // A draft has no score coming until its title and company are known.
+        a.draft === true
+          ? "Northstar couldn't read its title or company. It is under Added by you in Jobs."
+          : fitWords(a.fit),
       ];
       if (a.applied) lines.push("This job already has an application. See it in My applications.");
       if (a.prepares) {
@@ -69,7 +87,13 @@ export function addedView(a: Added): AddedView {
         );
       }
       // A strong match that can still get an application while preparing is off: offer the button.
-      return { kind: "saved", lines, offerPrepare: a.canPrepare, jobId: a.jobId };
+      return {
+        kind: "saved",
+        lines,
+        offerPrepare: a.canPrepare,
+        jobId: a.jobId,
+        seeIt: a.jobId === null ? null : jobHref(a.jobId),
+      };
     }
     case "needs_text":
       return { kind: "needs_text", line: askForText(a.askWhy) };

@@ -26,6 +26,7 @@ describe("addedView", () => {
       ],
       offerPrepare: false,
       jobId: "job-1",
+      seeIt: "/jobs#job-job-1",
     });
   });
 
@@ -49,7 +50,21 @@ describe("addedView", () => {
       ],
       offerPrepare: false,
       jobId: "job-1",
+      seeIt: "/jobs#job-job-1",
     });
+  });
+
+  it("links to the job's own row in Jobs, from the id's safe characters only (NS-338)", () => {
+    const v = addedView({ ...base, jobId: '4f1c"><script>-9' });
+    expect(v.kind === "saved" && v.seeIt).toBe("/jobs#job-4f1cscript-9");
+  });
+
+  it("says a draft is under Added by you in Jobs, not that a score is coming (NS-338)", () => {
+    const v = addedView({ ...base, draft: true, fit: null, prepares: false, title: null });
+    expect(v.kind === "saved" && v.lines).toEqual([
+      "Added: Globex.",
+      "Northstar couldn't read its title or company. It is under Added by you in Jobs.",
+    ]);
   });
 
   it("says the match comes later when the job has no score yet", () => {
