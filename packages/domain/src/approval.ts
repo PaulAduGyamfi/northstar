@@ -56,6 +56,9 @@ export const PackageFacts = z
         })
         .strict(),
     ),
+    // The run may create an account on the employer's site (ADR-0039 item 1), decided by the Gate
+    // from the stored tenant. Absent in facts stored before NS-322, which never created one.
+    newAccount: z.boolean().optional(),
   })
   .strict();
 export type PackageFacts = z.infer<typeof PackageFacts>;
@@ -98,7 +101,9 @@ export type PolicyCondition =
   | "adapter"
   | "form_seen_before"
   | "answers_reused"
-  | "free_text_length";
+  | "free_text_length"
+  // A new account on a third party's site, accepting its terms: Paul taps once per new employer.
+  | "new_account";
 
 export type PolicyOutcome =
   | { auto: true; rule: string }
@@ -150,5 +155,6 @@ function failedConditions(rule: PolicyRule, facts: PackageFacts): PolicyConditio
   if (facts.answers.some((a) => a.freeTextWords > rule.maxFreeTextWords)) {
     failed.push("free_text_length");
   }
+  if (facts.newAccount === true) failed.push("new_account");
   return failed;
 }

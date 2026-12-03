@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ContactDetails, PackageFile } from "./apply-package.js";
 import { canonicalJson } from "./canonical-json.js";
+import { PackageAccount } from "./package-account.js";
 import { CANONICAL_QUESTIONS, FACTUAL_FIELDS } from "./question-canon.js";
 import { err, ok, type Result } from "./result.js";
 
@@ -221,6 +222,9 @@ export const GenericApplicationPackage = z
       .refine((values) => new Set(values.map((v) => canonicalJson(v.key))).size === values.length, {
         message: "duplicate key",
       }),
+    // A site behind an account wall (ADR-0039 item 1, NS-322): the account the run signs in to or
+    // creates. Absent for every other site, so a package without one hashes as it always did.
+    account: PackageAccount.optional(),
   })
   .strict();
 export type GenericApplicationPackage = z.infer<typeof GenericApplicationPackage>;

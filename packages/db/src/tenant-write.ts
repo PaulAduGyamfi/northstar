@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  type AccountMode,
   type AccountStatus,
   type CandidateId,
   err,
@@ -7,6 +8,7 @@ import {
   nextAccountStatus,
   ok,
   PAUL_OWNED_REASON,
+  type PackageAccount,
   parseDomainEvent,
   type Result,
 } from "@northstar/domain";
@@ -278,6 +280,39 @@ export async function beginAccountCreation(
   if (moved.error.kind === "NotFound") return err({ kind: "NotFound" });
   // "started" is a valid reason and none → creating is allowed, so nothing else can happen.
   throw new Error(`beginAccountCreation: ${moved.error.kind}`);
+}
+
+// The account a package may use, checked by the Gate against the stored tenant (ADR-0039 item 1,
+// NS-322 slice 2b), inside the transaction that files the request. The Gate decides `create` or
+// `sign_in` from the tenant's status, never the producer: `active` signs in; `none`, or
+// `creating` / `verifying` left by a crashed run, creates. A tenant at `needs_human` or `locked`
+// (Paul's own account included) is refused: Northstar won't create there and can't sign in. Each
+// refusal names the package's field only, never a value.
+export async function deriveAccount(
+  tx: Tx,
+  candidateId: CandidateId,
+  account: PackageAccount,
+): Promise<Result<{ mode: AccountMode; newAccount: boolean }, { fields: string[] }>> {
+  const [tenant] = await tx
+    .select({ id: employerTenant.id, email: employerTenant.accountEmail })
+    .from(employerTenant)
+    .where(
+      and(
+        eq(employerTenant.candidateId, candidateId),
+        eq(employerTenant.tenantKey, account.tenantKey),
+      ),
+    )
+    .for("update");
+  // The producer registers the tenant before it builds the package (ADR-0039 item 1).
+  if (!tenant) return err({ fields: ["package.account.tenantKey"] });
+  if (tenant.email !== account.email) return err({ fields: ["package.account.email"] });
+  const status = await currentStatus(tx, tenant.id);
+  if (status === "needs_human" || status === "locked") {
+    return err({ fields: ["package.account"] });
+  }
+  const mode: AccountMode = status === "active" ? "sign_in" : "create";
+  if (account.mode !== mode) return err({ fields: ["package.account.mode"] });
+  return ok({ mode, newAccount: mode === "create" });
 }
 
 // Paul's "I already have an account here" mark (ADR-0039 item 3, ACC-006): registers the tenant

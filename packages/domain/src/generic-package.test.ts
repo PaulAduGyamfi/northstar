@@ -262,6 +262,39 @@ describe("genericPackageSha256", () => {
   });
 });
 
+describe("genericPackageSha256 and the account part (NS-322)", () => {
+  const account = {
+    tenantKey: "workday:globex",
+    mode: "create" as const,
+    email: "applicant+ns-abc123@example.com",
+    noticeSha256: null,
+  };
+
+  it("leaves a package without an account part hashing as it did", () => {
+    expect(genericPackageSha256({ ...pkg, account: undefined })).toBe(genericPackageSha256(pkg));
+  });
+
+  it("changes with the account part's presence, tenant, mode, email and notice", () => {
+    const shas = [
+      pkg,
+      { ...pkg, account },
+      { ...pkg, account: { ...account, tenantKey: "workday:initech" } },
+      { ...pkg, account: { ...account, mode: "sign_in" as const } },
+      { ...pkg, account: { ...account, email: "applicant+ns-xyz789@example.com" } },
+      { ...pkg, account: { ...account, noticeSha256: "a".repeat(64) } },
+    ].map(genericPackageSha256);
+    expect(new Set(shas).size).toBe(shas.length);
+  });
+
+  it("refuses an account part with a bad tenant key, mode or extra field", () => {
+    refused({ ...pkg, account: { ...account, tenantKey: "Workday Globex" } }, [
+      "account.tenantKey",
+    ]);
+    refused({ ...pkg, account: { ...account, mode: "reset" } }, ["account.mode"]);
+    refused({ ...pkg, account: { ...account, password: "x" } }, ["account"]);
+  });
+});
+
 describe("genericHost", () => {
   it("gives the lowercase host of a plain https URL on a dotted public name", () => {
     expect(genericHost("https://Careers.Example.com/jobs/1?x=2")).toBe("careers.example.com");
