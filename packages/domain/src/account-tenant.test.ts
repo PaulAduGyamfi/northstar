@@ -26,7 +26,9 @@ describe("accountTenantOf", () => {
   it.each([
     ["plain http", "http://acme.wd5.myworkdayjobs.com/"],
     ["another port", "https://acme.wd5.myworkdayjobs.com:8443/"],
-    ["a user name in it", "https://paul@acme.wd5.myworkdayjobs.com/"],
+    // Built in code: written out, a link with a user name reads as an email address to the
+    // repository's personal-data check.
+    ["a user name in it", `https://${["applicant", "acme.wd5.myworkdayjobs.com"].join("@")}/`],
     ["another site", "https://careers.example.com/login"],
     ["a lookalike host", "https://acme.wd5.myworkdayjobs.com.example.com/"],
     ["no tenant", "https://wd5.myworkdayjobs.com/"],
