@@ -13,8 +13,21 @@ other application waits in To approve, and a push today only opens the app, beca
 item 7 says a push never approves. So one application takes several taps: open the notification,
 sign in if needed, find the card, then approve.
 
+## Build (after Paul accepted ADR-0041 on 2026-12-03, #646)
+Paul's answers: a passkey only when signed out; the Queue's own Approve stays one tap; computer only.
+Signed out, the page asks Paul to sign in with his passkey (the existing sign-in ceremony), then it is
+the signed-in page; no request-bound ceremony and no new unauthenticated route (#646, d0d8728).
+- **Slice 1 (API):** `POST /approvals/approve` (session only, `apps/api/src/approvals.ts`, beside
+  `/approvals/decide`): exactly one lowercase UUID; refused with nothing decided unless the stored
+  request is a pending `application_package` (`ports.list`) with a stored package
+  (`missingPackages`); decided by the Gate as Paul's, with its own undo window; `409
+  already_decided` when a decision landed meanwhile. Span `northstar.approve.via: approve_page`.
+- **Slice 2 (page and notification):** `/approvals/approve?request=<id>`, the service worker's
+  "Approve" and "See it" actions on `application_package` pushes only, words through the
+  plain-words and readability tests, screenshots.
+
 ## Behavior
-This ticket is the decision only. It writes ADR-0041 (Proposed), which amends ADR-0032 items 4
+The first PR was the decision only. It writes ADR-0041 (Proposed), which amends ADR-0032 items 4
 and 7. No code changes until Paul accepts it. The build slices it lists are later tickets.
 
 ## Acceptance criteria
