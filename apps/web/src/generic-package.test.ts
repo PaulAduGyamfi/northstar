@@ -34,12 +34,12 @@ describe("genericLines", () => {
     ]);
   });
 
-  it("says when approving also makes or signs in to an account there", () => {
+  it("says when it would also make or sign in to an account there, which can't be approved yet", () => {
     expect(genericLines({ ...body, account: "create" })[2]).toBe(
-      "Approving also lets Northstar make an account for you on this site.",
+      "It would also make an account for you on this site. That can't be approved here yet.",
     );
     expect(genericLines({ ...body, account: "sign_in" })[2]).toBe(
-      "Approving also lets Northstar sign in to your account on this site.",
+      "It would also sign in to your account on this site. That can't be approved here yet.",
     );
   });
 
@@ -51,6 +51,12 @@ describe("genericLines", () => {
 });
 
 describe("siteLines", () => {
+  it("says a site that can't be shown can't be approved here", () => {
+    expect(siteLines({ host: null, account: null })).toEqual([
+      "Northstar can't show which job site this goes to, so it can't be approved here.",
+    ]);
+  });
+
   it("names a long host whole, so its owner at the end is never cut off", () => {
     const host = `careers.globex.com.${"a".repeat(220)}.example`;
     expect(siteLines({ host, account: null })[0]).toBe(`Job site: ${host}`);

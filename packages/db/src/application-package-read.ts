@@ -8,7 +8,7 @@ import {
   parsePackage,
   type Result,
 } from "@northstar/domain";
-import { and, eq, inArray, notExists } from "drizzle-orm";
+import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import { applicationPackage } from "./application-package-schema.js";
 import { applySubmission } from "./apply-schema.js";
 import { inSpan } from "./apply-write.js";
@@ -203,12 +203,18 @@ export async function missingPackages(
             .from(applicationPackage)
             .where(eq(applicationPackage.requestId, approvalRequest.id)),
         ),
-        // A general filler package has its own Queue view since NS-336.
+        // A general filler package has its own Queue view since NS-336, except one with an account
+        // step: ADR-0039 wants that worded before Paul approves it, and the view doesn't yet.
         notExists(
           db
             .select({ one: genericApplicationPackage.id })
             .from(genericApplicationPackage)
-            .where(eq(genericApplicationPackage.requestId, approvalRequest.id)),
+            .where(
+              and(
+                eq(genericApplicationPackage.requestId, approvalRequest.id),
+                sql`${genericApplicationPackage.package} -> 'account' is null`,
+              ),
+            ),
         ),
       ),
     );

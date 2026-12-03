@@ -196,7 +196,8 @@ are CSS variables in `apps/web/app/globals.css`.
   quotes and what fills it, a contact detail or the resume named ("your email address"), never its
   value, then what later pages may use. It has no Edit, and it is approved only on its own card
   (`approve_alone_site`). The card itself names the site and any account step without a click
-  (`siteLines`, from `GET /approvals`' `site`), the host whole, never cut.
+  (`siteLines`, from `GET /approvals`' `site`), the host whole, never cut, and wrapped on a phone
+  (`.who-for`). A site that can't be shown, or an account step, says it can't be approved here.
 - An "Answer" in the Queue (NS-281 slice 3b) shows its stored draft only when Paul asks ("Show
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,

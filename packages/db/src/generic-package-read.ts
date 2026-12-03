@@ -100,7 +100,7 @@ export async function genericPackageSites(
   db: Db,
   candidateId: CandidateId,
   requestIds: readonly string[],
-): Promise<{ requestId: string; host: string; account: "create" | "sign_in" | null }[]> {
+): Promise<{ requestId: string; host: string | null; account: "create" | "sign_in" | null }[]> {
   const ids = requestIds.filter((id) => UUID.test(id));
   if (ids.length === 0) return [];
   const rows = await db
@@ -112,14 +112,21 @@ export async function genericPackageSites(
         inArray(genericApplicationPackage.requestId, ids),
       ),
     );
+  // One package whose site can't be shown (it doesn't parse, or its host isn't plain letters,
+  // digits, dots and dashes) fails small: its host is null, so its card says it can't be approved
+  // here and the Queue refuses to approve it, while every other request still shows.
   return rows.map((row) => {
     const parsed = parseGenericPackage(row.package);
-    if (!parsed.ok) throw new Error("stored generic package does not parse");
-    const host = genericHost(parsed.value.applyUrl);
-    if (host === null) throw new Error("stored generic package has no usable host");
-    return { requestId: row.id, host, account: parsed.value.account?.mode ?? null };
+    const host = parsed.ok ? genericHost(parsed.value.applyUrl) : null;
+    const shown = host !== null && SHOWN_HOST.test(host) ? host : null;
+    const account = parsed.ok ? (parsed.value.account?.mode ?? null) : null;
+    return { requestId: row.id, host: shown, account };
   });
 }
+
+// A host the Queue shows whole: letters, digits, dots and dashes, at most 253 characters (a
+// non-ASCII name arrives as punycode). Anything else, such as an underscore, isn't shown.
+export const SHOWN_HOST = /^[a-z0-9.-]{1,253}$/;
 
 // Which of these requests have a stored general filler package (the batch guard's question).
 export async function genericPackageRequests(

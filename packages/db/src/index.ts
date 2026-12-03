@@ -296,6 +296,7 @@ export {
   genericPackageRequests,
   genericPackageSites,
   readGenericPackageView,
+  SHOWN_HOST,
 } from "./generic-package-read.js";
 export * as genericPackageSchema from "./generic-package-schema.js";
 // The stored read-only Google grant (NS-320, ADR-0040).

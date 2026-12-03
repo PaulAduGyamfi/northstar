@@ -59,13 +59,12 @@ export type ApprovalPorts = {
   // A waiting general filler package's view (NS-336): its fields' labels and what fills each,
   // never the contact values, files, apply URL or locators. Required, so it can't be left unwired.
   readGenericPackage: (requestId: string) => Promise<GenericPackageView | null>;
-  // Which of a batch's requests are general filler packages: each is approved only on its own
-  // card, where Paul has read which site gets his details (NS-336, ADR-0034 item 5).
-  genericPackages: (requestIds: string[]) => Promise<string[]>;
-  // The site and account step of each waiting general filler package, for its card (NS-336).
+  // The site and account step of each general filler package among these (NS-336, ADR-0034 item
+  // 5): its card shows them, it is approved only on its own card, and never while its site can't
+  // be shown (host null). Required, so a wiring that leaves it out doesn't compile.
   sites: (
     requestIds: string[],
-  ) => Promise<{ requestId: string; host: string; account: "create" | "sign_in" | null }[]>;
+  ) => Promise<{ requestId: string; host: string | null; account: "create" | "sign_in" | null }[]>;
   editPackage: (input: {
     requestId: string;
     fields: Record<string, string>;
@@ -185,7 +184,8 @@ const Queue = z.object({
       company: z.string().nullable(),
       // An application for any career site (NS-336, ADR-0034 item 5): the site that gets Paul's
       // details and any account step, shown on the card without a click; null for any other.
-      site: z.object({ host: Host, account: Account }).nullable(),
+      // A null host: the site can't be shown, so the card says it can't be approved here.
+      site: z.object({ host: Host.nullable(), account: Account }).nullable(),
     }),
   ),
 });
@@ -270,7 +270,7 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       }
       // An any-career-site application's card names its site without a click (ADR-0034 item 5).
       // Unlike names, a failed read fails the queue: such a card must never show without its site.
-      let sites: Map<string, { host: string; account: "create" | "sign_in" | null }>;
+      let sites: Map<string, { host: string | null; account: "create" | "sign_in" | null }>;
       try {
         const found = await ports.sites(
           pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
@@ -320,11 +320,12 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       const alone = new Set(
         approving && requestIds.length > 1 ? await ports.otherDomainReplies(requestIds) : [],
       );
-      // The same for an application for any career site: its card names the site that gets his
-      // details, so a batch never carries one through (NS-336).
-      const aloneSite = new Set(
-        approving && requestIds.length > 1 ? await ports.genericPackages(requestIds) : [],
-      );
+      // An application for any career site: its card names the site that gets his details, so a
+      // batch never carries one through, and one whose site can't be shown is never approved
+      // (NS-336, ADR-0034 item 5).
+      const sites = approving ? await ports.sites(requestIds) : [];
+      for (const site of sites) if (site.host === null) missingPackage.add(site.requestId);
+      const aloneSite = new Set(requestIds.length > 1 ? sites.map((x) => x.requestId) : []);
       const outcomeOf = (id: string) =>
         missing.has(id)
           ? ("missing_draft" as const)

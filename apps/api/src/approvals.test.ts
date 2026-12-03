@@ -94,7 +94,6 @@ beforeEach(async () => {
     readPackage: async () => null,
     // NS-336: no stored general filler packages unless a test sets them.
     readGenericPackage: async () => null,
-    genericPackages: async () => [],
     sites: async () => [],
     editPackage: async (input) => {
       calls.push(["editPackage", input]);
@@ -129,7 +128,6 @@ beforeEach(async () => {
         editReply: (input) => ports.editReply(input),
         readPackage: (id) => ports.readPackage(id),
         readGenericPackage: (id) => ports.readGenericPackage(id),
-        genericPackages: (ids) => ports.genericPackages(ids),
         sites: (ids) => ports.sites(ids),
         editPackage: (input) => ports.editPackage(input),
       }),
@@ -541,7 +539,8 @@ describe("any-career-site packages in the queue (NS-336)", () => {
   });
 
   it("approves an any-career-site application only on its own, never in a batch", async () => {
-    ports.genericPackages = async (ids) => ids.filter((id) => id === R2);
+    ports.sites = async (ids) =>
+      ids.includes(R2) ? [{ requestId: R2, host: "careers.example.com", account: null }] : [];
     const batch = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
     const outcomes = (
       JSON.parse(batch.body) as { outcomes: { requestId: string; outcome: string }[] }
@@ -561,6 +560,15 @@ describe("any-career-site packages in the queue (NS-336)", () => {
     ports.readGenericPackage = async () => ({ ...VIEW, host: long });
     const found = await get(`/approvals/generic-package?requestId=${R1}`);
     expect(JSON.parse(found.body).host).toBe(long);
+  });
+
+  it("never approves one whose site can't be shown, even on its own", async () => {
+    ports.sites = async () => [{ requestId: R1, host: null, account: null }];
+    const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect([JSON.parse(res.body).outcomes, calls]).toEqual([
+      [{ requestId: R1, outcome: "missing_package" }],
+      [],
+    ]);
   });
 
   it("refuses to show a generic package without a session", async () => {

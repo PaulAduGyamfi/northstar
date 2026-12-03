@@ -33,7 +33,12 @@ filler can never send.
   `genericPackageSites`), so the card shows them without a click; a failed read fails the queue
   rather than show such a card without its site. The host is sent whole, never through
   `postingText` (which cuts at 200 characters: the end of a host says who owns it), checked as
-  `[a-z0-9.-]{1,253}`.
+  `[a-z0-9.-]{1,253}`. A stored package whose site can't be shown (it doesn't parse, or its host
+  holds anything else) fails small: its `site.host` is null, the card says it can't be approved
+  here, and approving it, even alone, is `missing_package`; the rest of the queue still shows.
+- **Account steps wait:** a generic package with an `account` part stays in `missingPackages`
+  (only turned down) until the Queue words ADR-0039 item 1's account sentence; its card says it
+  would make or sign in to an account there and that this can't be approved here yet.
 - **API** (`GET /approvals/generic-package?requestId=`, session only, `apps/api/src/approvals.ts`):
   labels go through `postingText`, the employer's untrusted text. A contact field reads as which
   detail (`firstName`, `lastName`, `email`, `phone`), the resume as `resume`, and a value as

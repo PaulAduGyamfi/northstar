@@ -16,7 +16,7 @@ const Fill = z.discriminatedUnion("from", [
 export type GenericFillView = z.infer<typeof Fill>;
 
 export const GenericPackageBody = z.object({
-  host: z.string(),
+  host: z.string().regex(/^[a-z0-9.-]{1,253}$/),
   account: z.enum(["create", "sign_in"]).nullable(),
   fields: z.array(z.object({ label: z.string().nullable(), required: z.boolean(), fill: Fill })),
   laterPages: z.array(z.object({ fill: Fill, maxUses: z.number() })),
@@ -39,15 +39,27 @@ export function fillWords(fill: GenericFillView): string {
 
 // The site and any account step, which the card shows without a click (ADR-0034 item 5): the
 // site's own host on its own line, whole, and what approving means for it.
-export function siteLines(site: { host: string; account: "create" | "sign_in" | null }): string[] {
+export function siteLines(site: {
+  host: string | null;
+  account: "create" | "sign_in" | null;
+}): string[] {
+  // A site Northstar can't show is never approved here (the API refuses it).
+  if (site.host === null) {
+    return ["Northstar can't show which job site this goes to, so it can't be approved here."];
+  }
   const lines = [
     `Job site: ${site.host}`,
     "Northstar read this site's own form. Approving gives the details below to this site.",
   ];
+  // An account step can't be approved here yet (ADR-0039 wants it worded first): only turned down.
   if (site.account === "create") {
-    lines.push("Approving also lets Northstar make an account for you on this site.");
+    lines.push(
+      "It would also make an account for you on this site. That can't be approved here yet.",
+    );
   } else if (site.account === "sign_in") {
-    lines.push("Approving also lets Northstar sign in to your account on this site.");
+    lines.push(
+      "It would also sign in to your account on this site. That can't be approved here yet.",
+    );
   }
   return lines;
 }

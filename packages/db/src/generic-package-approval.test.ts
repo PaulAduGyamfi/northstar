@@ -683,6 +683,18 @@ describe("the account part (ADR-0039 item 1, NS-322 slice 2b)", () => {
     expect((await storedFacts(withAccount(account("create"))))?.newAccount).toBe(true);
   });
 
+  it("keeps a package with an account step out of approval until the Queue words it (ADR-0039)", async () => {
+    await register();
+    const filed = await request(withAccount(account("create")));
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await missingPackages(db, candidateId, [filed.value.requestId])).toEqual([
+      filed.value.requestId,
+    ]);
+    expect(await genericPackageSites(db, candidateId, [filed.value.requestId])).toEqual([
+      { requestId: filed.value.requestId, host: "careers.example.com", account: "create" },
+    ]);
+  });
+
   it("files a package that signs in to an active tenant, with no new account", async () => {
     await makeActive();
     expect((await storedFacts(withAccount(account("sign_in"))))?.newAccount).toBe(false);
@@ -959,6 +971,27 @@ describe("readGenericPackageView (NS-336)", () => {
     expect(await genericPackageSites(db, candidateId, [filed.value.requestId])).toEqual([
       { requestId: filed.value.requestId, host: "careers.example.com", account: null },
     ]);
+  });
+
+  it("gives a null host for a stored package whose site can't be shown, without failing the rest", async () => {
+    const odd = await request(genericPkg());
+    const fine = await request(genericPkg());
+    if (!odd.ok || !fine.ok) throw new Error("not filed");
+    // A stored package the Queue can't show (here, one edited by hand into an unreadable shape).
+    await db.execute(sql`alter table generic_application_package disable trigger user`);
+    await db
+      .update(genericApplicationPackage)
+      .set({ package: sql`jsonb_set(package, '{applyUrl}', '"https://apply_now.example.com/x"')` })
+      .where(eq(genericApplicationPackage.requestId, odd.value.requestId));
+    await db.execute(sql`alter table generic_application_package enable trigger user`);
+    const sites = await genericPackageSites(db, candidateId, [
+      odd.value.requestId,
+      fine.value.requestId,
+    ]);
+    expect(sites.find((x) => x.requestId === odd.value.requestId)?.host).toBeNull();
+    expect(sites.find((x) => x.requestId === fine.value.requestId)?.host).toBe(
+      "careers.example.com",
+    );
   });
 
   it("lets the Queue's resume preview read a generic package's resume", async () => {

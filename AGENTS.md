@@ -132,7 +132,8 @@ Exists now:
   values, never the contact values, files, full apply URL, locators or the account's email. A generic
   request is approved only on its own card, never in a batch (`approve_alone_site`), and the card
   names its site and any account step without a click (`GET /approvals`' `site`, through
-  `genericPackageSites`; the host whole, never cut). The API's `GET /approvals/generic-package` (session only,
+  `genericPackageSites`; the host whole, never cut). A package whose site can't be shown, or (until
+  ADR-0039's wording is built) one with an account step, can only be turned down. The API's `GET /approvals/generic-package` (session only,
   labels through `postingText`) serves it, and the Queue's "Show the answers" falls back to it
   (`genericLines`, `apps/web/src/generic-package.ts`; no Edit). `readPackageResume` reads a generic
   package's resume too, so Paul approves one himself like any other (every value `new`). Posting

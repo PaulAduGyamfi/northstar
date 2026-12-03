@@ -3,7 +3,6 @@ import {
   decideApprovals,
   editPackage,
   editReplyDraft,
-  genericPackageRequests,
   genericPackageSites,
   listPendingApprovals,
   missingAnswerDrafts,
@@ -66,8 +65,6 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     readPackage: async (requestId) => readPackageAnswers(db, await candidateId(), requestId),
     readGenericPackage: async (requestId) =>
       readGenericPackageView(db, await candidateId(), requestId),
-    genericPackages: async (requestIds) =>
-      genericPackageRequests(db, await candidateId(), requestIds),
     sites: async (requestIds) => genericPackageSites(db, await candidateId(), requestIds),
     // The server's candidate comes last here too.
     editPackage: async (input) => editPackage(db, { ...input, candidateId: await candidateId() }),

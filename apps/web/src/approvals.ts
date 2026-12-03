@@ -44,7 +44,14 @@ const Item = z.object({
   // An application for any career site (NS-336, ADR-0034 item 5): the site that gets Paul's
   // details and any account step, shown on the card without a click.
   site: z
-    .object({ host: z.string(), account: z.enum(["create", "sign_in"]).nullable() })
+    .object({
+      // The API's own check: a whole hostname, or null when the site can't be shown.
+      host: z
+        .string()
+        .regex(/^[a-z0-9.-]{1,253}$/)
+        .nullable(),
+      account: z.enum(["create", "sign_in"]).nullable(),
+    })
     .nullable()
     .optional(),
 });
