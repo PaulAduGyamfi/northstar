@@ -15,6 +15,7 @@ import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
 import { readDecisionPackage } from "./application-package-read.js";
 import { approvalRequest } from "./approval-schema.js";
 import { decideApprovals, requestApproval, setApprovalPolicies } from "./approval-write.js";
+import { setConsentPolicy } from "./consent-write.js";
 import { setContact } from "./contact-write.js";
 import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
@@ -617,7 +618,8 @@ describe("requestGenericPackageApproval", () => {
 describe("the account part (ADR-0039 item 1, NS-322 slice 2b)", () => {
   const TENANT = {
     tenantKey: "workday:globex",
-    tenantUrl: "https://globex.wd1.example.com/careers",
+    // The apply URL's own host: an account is only ever the job's own site's.
+    tenantUrl: "https://careers.example.com/login",
     accountEmail: "test+ns-abc123@example.com",
   };
   const account = (mode: "create" | "sign_in", over: Record<string, unknown> = {}) => ({
@@ -696,6 +698,64 @@ describe("the account part (ADR-0039 item 1, NS-322 slice 2b)", () => {
       await refusal(withAccount(account("create"))),
       (await db.select().from(approvalRequest)).length,
     ]).toEqual([{ kind: "InvalidRequest", fields: ["package.account"] }, 0]);
+  });
+
+  it("refuses another employer's tenant, on a host the apply URL isn't on", async () => {
+    await registerTenant(db, {
+      candidateId,
+      ...TENANT,
+      tenantUrl: "https://initech.wd5.example.com/login",
+    });
+    expect(await refusal(withAccount(account("create")))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.account.tenantKey"],
+    });
+  });
+
+  it("refuses Paul's own account even after he moved it on to active", async () => {
+    await markAccountPaulOwned(db, { candidateId, ...TENANT });
+    await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      from: "needs_human",
+      to: "active",
+      reason: "paul_finished",
+      actor: "user",
+    });
+    expect(await refusal(withAccount(account("sign_in")))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.account"],
+    });
+  });
+
+  it("refuses a pinned notice under the auto consent policy, which pins none", async () => {
+    await register();
+    expect(await refusal(withAccount(account("create", { noticeSha256: "a".repeat(64) })))).toEqual(
+      { kind: "InvalidRequest", fields: ["package.account.noticeSha256"] },
+    );
+  });
+
+  it("under ask_per_tenant creates no account yet, and still signs in", async () => {
+    await setConsentPolicy(db, { candidateId, policy: "ask_per_tenant" });
+    await register();
+    const create = await refusal(withAccount(account("create")));
+    await beginAccountCreation(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      actor: "agent:apply",
+    });
+    await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      from: "creating",
+      to: "active",
+      reason: "created",
+      actor: "agent:apply",
+    });
+    expect([create, (await storedFacts(withAccount(account("sign_in"))))?.newAccount]).toEqual([
+      { kind: "InvalidRequest", fields: ["package.account"] },
+      false,
+    ]);
   });
 
   it("leaves a package with no account part's facts as they were", async () => {

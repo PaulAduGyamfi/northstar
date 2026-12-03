@@ -76,8 +76,17 @@ Agent 3 agreed to the shape (through the orchestrator, 2026-12-03).
   that isn't the derived one (`package.account.mode`) are each an `InvalidRequest` naming the field
   only. `active` derives `sign_in`; `none`, `creating` and `verifying` derive `create`. The facts
   then carry `newAccount`.
+- Also refused (security review): a tenant on another host than the apply URL's
+  (`package.account.tenantKey`: Paul's approval names one site), and any tenant Paul ever marked
+  his own, whatever its status now (`package.account`).
+- Consent fails closed until the consent slice checks notices: under `auto` a pinned notice is
+  refused (`package.account.noticeSha256`); under `ask_per_tenant` a `create` package is refused
+  (`package.account`), while `sign_in` files.
 - No producer sets `account` yet: `preparePackage` registering the tenant and its tag first comes
   with the Workday flow.
+- For the run's slice (3): the gateway checks the tenant again when it acts (registry first,
+  ADR-0039 item 3): a status, mark or email that changed since filing stops it, and a `create`
+  run that loses `beginAccountCreation` signs in or waits, never creates.
 
 ## Acceptance criteria
 Slice 2b:

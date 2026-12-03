@@ -62,7 +62,7 @@ export async function requestGenericPackageApproval(
     // whether the run may create an account (never by policy: `new_account`).
     let filedFacts = facts;
     if (pkg.account !== undefined) {
-      const account = await deriveAccount(tx, input.candidateId, pkg.account);
+      const account = await deriveAccount(tx, input.candidateId, pkg.account, pkg.applyUrl);
       if (!account.ok) {
         return { ok: false, error: { kind: "InvalidRequest", fields: account.error.fields } };
       }
