@@ -103,7 +103,7 @@ Exists now:
   `submitApplication` sends a package whose `ats` is `generic` to `submitGeneric`, which checks
   the apply host (`genericHost`, `packages/domain`) and the form's action host, verifies the
   approval for `genericPackageSha256`, re-hashes the resume, asks `auto_apply`, `adapter:generic`
-  and the per-host breaker `ats:generic:<host>`, claims with `ats: "generic"` (the requisition is
+  and the per-host breaker `ats:generic:<hash>` (the first 16 hex of the host's SHA-256: a punycode host's `--` breaks the name rule, and the site's name stays out of the table), claims with `ats: "generic"` (the requisition is
   `generic:<jobId>:<host><path>`, read by the claim; migration 0127), then drives a
   `GenericFormDriver` (an optional port; unbound, it is `HeldBack` with nothing claimed). A form
   whose field list doesn't hash to the approved first page is `form_changed` before anything is

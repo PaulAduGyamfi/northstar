@@ -228,7 +228,7 @@ which mirrors the deterministic one:
 - The resume is the stored file its SHA-256 names, re-hashed (`FileChanged`); the uploaded name is
   `<first>-<last>-resume.pdf` from the package's contact, never the package's `resume.fileName`.
 - A closed posting is `PostingClosed`, nothing claimed.
-- The `auto_apply` and `adapter:generic` switches, then the breaker `ats:generic:<host>` (one per
+- The `auto_apply` and `adapter:generic` switches, then the breaker `ats:generic:<hash>` (the first 16 hex of the host's SHA-256: a punycode host's `--` breaks the name rule, and the site's name stays out of the table) (one per
   apply host); held back is `HeldBack`, nothing claimed.
 - The claim: `claimSubmission` with `ats: "generic"` and the apply URL's host and path
   (`genericRequisitionTarget`). Inside the claim's transaction the database reads the
@@ -249,6 +249,12 @@ which mirrors the deterministic one:
 
 Nothing calls it with a generic package yet: the worker's submission activity reads only
 `application_package` (`readDecisionPackage`), and the real in-page reader is a later slice.
+
+For the slice that wires a caller: Status words an open `ats:generic:<hash>` breaker as a job
+site's application pages (`partName` already names an unknown site plainly); the worker's
+`NOT_APPROVED_REASONS` gains `PolicyNotAllowed` (the gateway refuses a policy's approval of a
+generic package); and a generic handoff's "Pre-fill" reads nothing (`readHandoffPackage` answers
+`NoPackage`), so that card should not offer it.
 
 ### Later slices
 - Later pages (item 6): each later-page key used at most `maxUses` times and once a page; at most
@@ -311,7 +317,7 @@ Nothing calls it with a generic package yet: the worker's submission activity re
   `NotApprovedError` without an approval for exactly this package; it refuses an IP, ported or
   elsewhere-posting host before the Gate; it holds back with nothing claimed while no generic
   browser is bound or `adapter:generic` is off; a repeat replays the first ending; a step timeout
-  is reported to `ats:generic:<host>`. The claim stores `generic:<jobId>:<host><path>` and keeps
+  is reported to `ats:generic:<hash>`. The claim stores `generic:<jobId>:<host><path>` and keeps
   two jobs sharing an apply page apart (`apply.test.ts`). `genericHost` and
   `genericRequisitionTarget` (`generic-package.test.ts`), the generic handoff push's words and the
   service worker's copy (`push-payload.test.ts`, `push-sw-parity.test.ts`) and the "Job site

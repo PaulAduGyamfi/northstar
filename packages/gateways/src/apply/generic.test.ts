@@ -3,6 +3,7 @@ import {
   CandidateId,
   type GenericApplicationPackage,
   type GenericFormPage,
+  genericPackageSha256,
 } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import { genericDependency } from "./guard.js";
@@ -194,6 +195,19 @@ describe("submitApplication with a general filler package", () => {
       submitApplication(world.ports, { candidateId, decisionId: randomUUID(), package: p }),
     ).rejects.toThrow(NotApprovedError);
     expect(world.submissions).toEqual([]);
+  });
+
+  it("withdraws the approval when the package changed after it, as for a deterministic package", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const p = pkg();
+    const decisionId = world.approveGeneric(p);
+    const changed = { ...p, firstPage: { ...p.firstPage, fields: p.firstPage.fields.slice(0, 2) } };
+    await expect(
+      submitApplication(world.ports, { candidateId, decisionId, package: changed }),
+    ).rejects.toThrow(NotApprovedError);
+    expect(world.withdrawals.map((w) => w.newContentSha256)).toEqual([
+      genericPackageSha256(changed),
+    ]);
   });
 
   it("refuses a host it may never go to, or a form posting elsewhere, before asking the Gate", async () => {

@@ -107,7 +107,9 @@ export async function deriveGenericPackage(
     // The form posts to the apply URL's own host: a page whose form sends elsewhere would hand
     // Paul's answers to a host the approval never names (ADR-0034 item 7; a fixed per-platform
     // extra host comes with the slice that needs one).
-    pkg.firstPage.page.actionHost === genericHost(pkg.applyUrl)
+    // Against the URL's exact host (https, the default port, no credentials); a URL with none
+    // fails here too. An IP or one-label host is refused as applyUrl above, by genericHost.
+    pkg.firstPage.page.actionHost === exactHost(pkg.applyUrl)
       ? null
       : "package.firstPage.page.actionHost",
     sameContact(inputs.contact, pkg.contact, tag) ? null : "package.contact",
@@ -218,6 +220,17 @@ function sameHostAsSource(applyUrl: string, sources: PackageInputs["sources"]): 
   if (host === null) return false;
   const onHost = sources.filter((s) => genericHost(s.url) === host);
   return onHost.length > 0 && onHost.every((s) => s.ats === null);
+}
+
+// The URL's host when it is https on the default port with no credentials, else null.
+function exactHost(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    const plain = parsed.port === "" && parsed.username === "" && parsed.password === "";
+    return parsed.protocol === "https:" && plain ? parsed.hostname.toLowerCase() : null;
+  } catch {
+    return null;
+  }
 }
 
 // Stores the package behind its Gate request, inside the caller's transaction. It hashes the
