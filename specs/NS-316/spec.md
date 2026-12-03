@@ -4,7 +4,8 @@ Status: in progress (slice 1 in #563; slice 2 in #579 and #584; slice 3 in #597;
 Requirements: APPLY-001, APPLY-002, APPLY-003, APPLY-004, APPLY-006, APPLY-008, APPLY-012;
 issue #560, parent #493
 Rules that apply: ADR-0002 (Gate and gateways), ADR-0003 (no evasion, handoffs), ADR-0028 (the
-form driver), ADR-0034 (Proposed: the general form filler), `.claude/rules/` for gateways
+form driver), ADR-0034 (Proposed: the general form filler), ADR-0042 (Proposed: the checking
+proxy, amending ADR-0034 item 7), `.claude/rules/` for gateways
 
 ## Why
 Paul: Northstar must actually apply, on any career site, hands-free for strong matches. Today,
