@@ -25,6 +25,11 @@ employer before Paul tests.
   DOCX renders lay out the same lines, with the name in bold at a larger size.
 - The block is part of the render, so `tailorToPages` counts it toward the page budget (atom lines
   give way first) and the ATS re-parse check counts its words.
+- The title and keyword scores read the render without the contact block, so a word of his name
+  or email is never evidence for a job.
+- `saveTailoredResume` takes the SHA-256 of the contact block (`contactSha256`) into the content
+  it compares, never the contact itself: a changed name, email or phone stores a new version and
+  PDF, and a job tailored before this change gets one with the name on its next tailor.
 - It is Paul's own stored contact, not a claim: no atom cites it and the provenance check
   (`validateTailoredResume`) doesn't look at it.
 - Without a stored contact nothing changes (the package step already stops on `no_contact`).
@@ -45,6 +50,10 @@ missed word, as for every other line.
 
 ## Observability
 No new events. `resume.tailored` keeps ids, counts and flags only: never the contact.
+
+A name with a letter Helvetica can't encode (outside Windows-1252, such as "Ł" or a non-Latin
+script) shows that letter as `?` in the PDF, as on every other line; the DOCX keeps it. Left for
+Paul to decide (an embedded font is ADR-0020's call).
 
 ## Out of scope
 A photo, address or links on the resume. Tailoring stored before this change is not re-rendered.

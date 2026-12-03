@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type {
   SaveTailoredInput,
   TailorInput,
@@ -7,6 +8,7 @@ import type {
 import { applySkillToggles, diffResume, type ResumeDiff } from "./diff.js";
 import { preSendScoreFromPdf, tailorToPages } from "./fit.js";
 import { renderResumePdf } from "./pdf.js";
+import { contactLines } from "./render.js";
 import type { PreSendScore } from "./score.js";
 import type {
   MasterResume,
@@ -70,6 +72,7 @@ export async function tailorForJob(
   const work = deps.readWork === undefined ? null : await deps.readWork();
   const contact = deps.readContact === undefined ? null : await deps.readContact();
   const master: MasterResume = { ...input.value.master, independentWork: work, contact };
+  const contactBlock = contactLines(master);
   const job: TailorJob = {
     title: input.value.job.title,
     requirements: input.value.job.requirements,
@@ -97,6 +100,13 @@ export async function tailorForJob(
     summary: summarize(resume, validation, score, drop.length),
     // The PDF just scored: the one an application will send (NS-227).
     pdf: pdf.bytes,
+    // The contact block's hash (NS-333), so a changed name, email or phone stores a new PDF
+    // rather than keeping one with the old details. Absent without a contact.
+    ...(contactBlock.length === 0
+      ? {}
+      : {
+          contactSha256: createHash("sha256").update(contactBlock.join("\n")).digest("hex"),
+        }),
   });
   return {
     kind: "tailored",

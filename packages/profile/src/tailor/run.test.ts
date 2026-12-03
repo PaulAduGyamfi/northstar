@@ -102,6 +102,27 @@ describe("tailorForJob", () => {
     ]);
   });
 
+  it("hashes the contact block into the save, so a new email stores a new PDF (NS-333)", async () => {
+    const { deps, saved } = fake();
+    let email = "test@example.com";
+    deps.readContact = async () => ({ firstName: "Test", lastName: "Person", email, phone: null });
+    await tailorForJob(deps, JOB_ID, []);
+    email = "new@example.com";
+    await tailorForJob(deps, JOB_ID, []);
+    const second = await pdfToText(saved[1]?.pdf ?? new Uint8Array());
+    expect([
+      saved.map((s) => s.contactSha256?.length),
+      saved[0]?.contactSha256 === saved[1]?.contactSha256,
+      second.includes("new@example.com"),
+    ]).toEqual([[64, 64], false, true]);
+  });
+
+  it("passes no contact hash when Paul has no stored contact", async () => {
+    const { deps, saved } = fake();
+    await tailorForJob(deps, JOB_ID, []);
+    expect("contactSha256" in (saved[0] ?? {})).toBe(false);
+  });
+
   it("counts a skill dropped twice in different case once", async () => {
     const { deps, saved } = fake();
     await tailorForJob(deps, JOB_ID, ["Terraform", "terraform"]);

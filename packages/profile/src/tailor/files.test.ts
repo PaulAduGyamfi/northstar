@@ -98,6 +98,32 @@ describe("the contact block in the files (NS-333)", () => {
     expect(lines.slice(0, 3)).toEqual(["Test Person", "test@example.com", "EXPERIENCE"]);
   });
 
+  it("scores the title and keywords without the contact block's words", async () => {
+    const m = withContact();
+    const resume = tailorResume(m, job);
+    const titled = { ...job, title: "Person Test" };
+    const plain = { ...m, contact: null };
+    const [withIt, without] = await Promise.all([
+      preSendScoreFromPdf({
+        master: m,
+        job: titled,
+        resume,
+        pdf: (await renderResumePdf(resume, m)).bytes,
+      }),
+      preSendScoreFromPdf({
+        master: plain,
+        job: titled,
+        resume,
+        pdf: (await renderResumePdf(resume, plain)).bytes,
+      }),
+    ]);
+    expect([withIt.title, withIt.keywords, withIt.ats.pass]).toEqual([
+      without.title,
+      without.keywords,
+      true,
+    ]);
+  });
+
   it("still fits a long resume on one page with the contact block counted", async () => {
     const long = { ...longMaster(), contact: withContact().contact };
     const fitted = await tailorToPages(long, job);
