@@ -8,6 +8,10 @@ import {
   InboxBody,
   kindWords,
   originBadge,
+  type ProposalView,
+  proposalDecided,
+  proposalProblem,
+  proposalRows,
   queuedRows,
   statusWord,
   threadRows,
@@ -277,5 +281,73 @@ describe("kindWords (NS-301)", () => {
     expect(INBOX_EMPTY).toBe(
       'Emails about your applications show up here, grouped by job. That includes replies from companies and notes from recruiters. Northstar looks for them each time you check your inbox with it ("Check your inbox" in the setup guide shows how). Nothing has come in yet.',
     );
+  });
+});
+
+describe("emails that may change an application (NS-321 slice 2)", () => {
+  const PROPOSAL: ProposalView = {
+    gmailMessageId: "dd01",
+    gmailUrl: "https://mail.google.com/mail/u/0/#all/dd00",
+    applicationId: "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01",
+    jobTitle: "Backend Engineer",
+    company: "Example Corp",
+    kind: "rejection",
+    status: "submitted",
+    filedStatus: "submitted",
+    to: "rejected",
+    reason: "sender_not_verified",
+    proposedAt: "2026-11-25T12:00:00Z",
+  };
+
+  it("says what the email may mean and why Northstar asks, never 'rejected'", () => {
+    expect(proposalRows([PROPOSAL], NOW)).toEqual([
+      {
+        key: "dd01",
+        href: "https://mail.google.com/mail/u/0/#all/dd00",
+        status: "submitted",
+        title: "Backend Engineer at Example Corp",
+        movedOn: null,
+        kind: kindWords("rejection"),
+        means: "It may mean the application is closed.",
+        why: "Northstar couldn't check who sent it.",
+        received: "found 2 h ago",
+      },
+    ]);
+  });
+
+  it("says where the application stands now when it moved on since the email came", () => {
+    const [row] = proposalRows([{ ...PROPOSAL, status: "in_process" }], NOW);
+    expect([row?.status, row?.movedOn]).toEqual([
+      "in_process",
+      "It has moved on since this email came: it's now Interviewing.",
+    ]);
+  });
+
+  it("leaves out an unknown reason and a link that isn't Gmail's", () => {
+    const [row] = proposalRows(
+      [{ ...PROPOSAL, reason: "something_new", gmailUrl: "https://example.com/x" }],
+      NOW,
+    );
+    expect([row?.why, row?.href]).toEqual([null, null]);
+  });
+
+  it("words each choice and each refusal", () => {
+    expect([
+      proposalDecided("confirm"),
+      proposalDecided("dismiss"),
+      proposalProblem("already_decided"),
+      proposalProblem("no_longer_applies"),
+      proposalProblem("not_found"),
+      proposalProblem("unavailable"),
+      proposalProblem("odd"),
+    ]).toEqual([
+      "Moved. You can see it in My applications.",
+      "Left as it was. It leaves this list.",
+      "That was already decided, so nothing changed.",
+      "The application moved on since you looked, so nothing changed. Reload the page to see it.",
+      "That email isn't waiting anymore, so nothing changed.",
+      "Northstar couldn't save that right now. Try again.",
+      "That didn't go through. Try again.",
+    ]);
   });
 });

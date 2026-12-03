@@ -432,7 +432,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `mail:<gmail id>:status` (the move, by itself or confirmed), `:status_proposed` and
   `:status_dismissed` (spelled once, `KEY_SUFFIX`, for the code and the reader's SQL); never reuse
   the move's key for another event. Ids, the kind and statuses
-  only.
+  only. Paul's decision (slice 2) goes only through `decideMailStatusProposal`, which locks the
+  application's row and checks the move and dismissal keys under it before it writes either;
+  `readOpenStatusProposals` lists proposals whose move the state machine still allows from the
+  status now (`MAIL_MOVABLE_FROM`, in SQL before the limit), with the status each was filed at, so
+  an email's news is never dropped while it could still apply; a confirm moves only from the status
+  Paul saw (`seenStatus`), else `NoLongerApplies`.
   `readDeadLetterKeys` (NS-238 item 1) gives one kind's letters with their resolution, for a
   producer that passes over what it gave up on until Paul retries it.
   `readLinkCandidates` (NS-223) is their read-only candidates reader: applications not in a

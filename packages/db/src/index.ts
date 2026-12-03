@@ -497,11 +497,16 @@ export {
 } from "./mail-poll-write.js";
 // Emails that move an application's status (NS-321).
 export {
+  decideMailStatusProposal,
+  MAX_OPEN_PROPOSALS,
   type MailStatusCandidate,
   type MailStatusProposalReason,
   mailStatusKeys,
   moveByMail,
+  type OpenStatusProposal,
+  type ProposalDecisionError,
   readMailStatusCandidates,
+  readOpenStatusProposals,
   recordMailStatusProposal,
 } from "./mail-status-write.js";
 // Whether the database's updates are applied (NS-295, beta:check).

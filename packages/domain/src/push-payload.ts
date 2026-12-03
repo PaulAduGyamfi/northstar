@@ -178,3 +178,23 @@ export function pushPath(payload: PushPayload): string {
   if (payload.kind === "approval") return `/approvals?request=${payload.id}`;
   return payload.kind === "approvals_waiting" ? "/approvals" : "/";
 }
+
+// An application's notification has two buttons (NS-325, ADR-0041): "Approve" opens the approve
+// page for that one request, and "See it" opens its card in To approve, where its resume is. Every
+// other push has none, so a reply, answer or prep plan is never approved from a notification.
+export type PushAction = { action: "approve" | "see"; title: string };
+export function pushActions(payload: PushPayload): PushAction[] {
+  if (payload.kind !== "approval" || payload.request !== "application_package") return [];
+  return [
+    { action: "approve", title: "Approve" },
+    { action: "see", title: "See it" },
+  ];
+}
+
+// Where "Approve" opens: the approve page for the request the push named, built from the parsed
+// id only; null for every push without that button. The page never acts on load.
+export function pushApprovePath(payload: PushPayload): string | null {
+  return pushActions(payload).length > 0 && payload.kind === "approval"
+    ? `/approvals/approve?request=${payload.id}`
+    : null;
+}

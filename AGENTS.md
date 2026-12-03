@@ -96,7 +96,16 @@ Exists now:
   email's kind in the payload; feed "The application is closed (from the company's email)"); `propose` stores
   one `mail.status_proposed` event on the application ("An email may mean: …. Check it in the
   Inbox"). Each email is handled once by its keys (`mail:<id>:status`, `:status_proposed`,
-  `:status_dismissed`; no table, no migration). Confirm and Dismiss in the Inbox come in slice 2.
+  `:status_dismissed`; no table, no migration). Since slice 2 Paul decides them in the Inbox:
+  `readOpenStatusProposals` (`packages/db`, read-only: proposals with no move or dismissal whose
+  move still applies from the status now, with the status each was filed at, newest first, at most 50, with the job's title, company and
+  the email's thread) and `decideMailStatusProposal` (Confirm moves it by `user` through
+  `moveByMail`, reason code `mail_confirmed`, only from the status Paul saw on the page; Dismiss stores `mail.status_proposal_dismissed`; both
+  under the application's row lock, so one email gets one decision; `NotFound`, `AlreadyDecided`,
+  `NoLongerApplies`), served by the API's `GET /inbox/status-proposals` and
+  `POST /inbox/status-proposals/decide` (session only, `apps/api/src/inbox.ts`), and the Inbox's
+  "Did this email change anything?" group with "Yes, move it" and "No, leave it"
+  (`proposalRows`, `src/inbox.ts`; `app/inbox/proposal-actions.tsx`).
   ATS-signed mail still counts as verified and the step has no pause switch of its own: #636.
   Since NS-316 (slices 3–4, ADR-0034) also `adapterKindOf` (`apply-package.ts`: `known` only for
   `DETERMINISTIC_ADAPTER_ATS`, its own list pinned against the gateway's adapters; the Gate's and
@@ -1658,8 +1667,14 @@ Exists now:
   the existing passkey sign-in first (a passkey only when signed out); "See it" opens the card with
   its resume, and the Queue's own Approve stays one tap. Since slice 1 the API's
   `POST /approvals/approve` (session only, `apps/api/src/approvals.ts`) approves exactly one
-  pending `application_package` with a stored package, its kind and state read from storage; the
-  page and the notification's actions are slice 2.
+  pending `application_package` with a stored package, its kind and state read from storage. Since
+  slice 2 the service worker gives only an application package's push "Approve" and "See it"
+  (`pushActions`, `pushApprovePath` in `packages/domain`, mirrored in `sw.js` and held equal by the
+  parity test); only "Approve" opens `/approvals/approve?request=<id>` (`app/approvals/approve/`,
+  words in `src/approve-one.ts`), which shows the job, what approving does and "Show the resume",
+  then one button naming the job (`approveButtonLabel`) and the Queue's own undo countdown; signed
+  out it shows "Sign in with your passkey" first (`PasskeyFirst`, the existing sign-in), and a
+  request that no longer waits says so.
   Since NS-204 slice 2 (migration 0110, `approval_request:<id>:notify` claim keys) the worker's
   notifier pushes each request newly waiting in the Queue once, after the handoffs and before
   fresh jobs (`apps/worker/src/activities/notify-approvals.ts`). `readApprovalsToNotify`
