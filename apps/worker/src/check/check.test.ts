@@ -507,7 +507,7 @@ describe("the Gmail and Calendar line (NS-320 slice 4)", () => {
     const r = await report(withGoogle("broken"));
     expect([
       r.failed,
-      r.text.includes("Your Google sign-in stopped working"),
+      r.text.includes("Reconnect Gmail and Calendar: your Google sign-in stopped working"),
       r.text.includes("(http://northstar.localhost:3100/settings/google), and choose Reconnect."),
     ]).toEqual([false, true, true]);
   });
@@ -519,6 +519,25 @@ describe("the Gmail and Calendar line (NS-320 slice 4)", () => {
       r.text.includes("Connect Gmail and Calendar"),
       r.text.includes("choose Connect."),
     ]).toEqual([false, true, true]);
+  });
+
+  it("says only the calendar is read while the Claude key is missing", async () => {
+    const r = await report(
+      ports({
+        env: { ...READS_ENV, ANTHROPIC_API_KEY: "change-me" },
+        database: async () => ({
+          ...READY_DB,
+          profile: { ...READY_DB.profile, google: "connected" },
+        }),
+      }),
+    );
+    expect([
+      r.failed,
+      r.text.includes(
+        "only your calendar is read on its own: sorting email needs your Claude key.",
+      ),
+      r.text.includes("Northstar reads them on its own."),
+    ]).toEqual([false, true, false]);
   });
 
   it("says it wasn't checked while the database waits for its update", async () => {

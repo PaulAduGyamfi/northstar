@@ -128,7 +128,8 @@ Exists now:
   Since NS-297 also `readSetupFacts` (`setup-read.ts`, read-only): the first-run checklist's seven
   (since NS-320 slice 4 eight, with `googleWorking`) yes-or-no answers (a resume import, contact details, both `REQUIRED_FACTUAL_FIELDS`
   (`work_authorization`, `needs_sponsorship`), preferences naming a title, a watched board, a live
-  push subscription, and the `pipeline` pool's heartbeat within `WORKER_STALE_SECONDS`), never a
+  push subscription, the `pipeline` pool's heartbeat within `WORKER_STALE_SECONDS`, and a stored
+  Google grant that isn't broken), never a
   value, id or count. The API's `GET /setup` (session only, `apps/api/src/setup.ts`) serves them,
   and `setupChecklist` / `runningLine` (`apps/web/src/setup.ts`) word what's left, each with one
   next step (a page, or the command to type). Since NS-296 (slice 1) Today shows them: the running

@@ -97,7 +97,7 @@ export function checkItems(f: CheckFacts): CheckItem[] {
     ...databaseItems(f),
     temporalItem(f.temporal),
     ...profileItems(f.profile),
-    ...googleItems(f.profile, f.flags.googleReadsSetUp),
+    ...googleItems(f.profile, f.flags.googleReadsSetUp, f.flags.claudeKeyNamed),
     ...flagItems(f.flags),
     ...switchItems(f.switches),
   ];
@@ -322,7 +322,7 @@ function profileItems(p: ProfileFacts | null): CheckItem[] {
 const GOOGLE_PAGE =
   "Open Northstar, then Settings, Gmail and Calendar (http://northstar.localhost:3100/settings/google)";
 
-function googleItems(p: ProfileFacts | null, setUp: boolean): CheckItem[] {
+function googleItems(p: ProfileFacts | null, setUp: boolean, claudeKey: boolean): CheckItem[] {
   if (p === null) return [];
   if (!setUp) {
     return [
@@ -334,14 +334,26 @@ function googleItems(p: ProfileFacts | null, setUp: boolean): CheckItem[] {
   }
   switch (p.google) {
     case "connected":
-      return [
-        { kind: "ok", text: "Gmail and Calendar are connected: Northstar reads them on its own." },
-      ];
+      // The inbox also needs the Claude key to sort email (ensureLoops starts it only then).
+      return claudeKey
+        ? [
+            {
+              kind: "ok",
+              text: "Gmail and Calendar are connected: Northstar reads them on its own.",
+            },
+          ]
+        : [
+            {
+              kind: "todo",
+              text: "Gmail and Calendar are connected, but only your calendar is read on its own: sorting email needs your Claude key.",
+              fix: "Put your Claude key in ANTHROPIC_API_KEY in .env.app, then stop Northstar with Ctrl-C and run: pnpm start",
+            },
+          ];
     case "broken":
       return [
         {
           kind: "todo",
-          text: "Your Google sign-in stopped working, so Northstar can't read Gmail and Calendar.",
+          text: "Reconnect Gmail and Calendar: your Google sign-in stopped working, so Northstar can't read them.",
           fix: `${GOOGLE_PAGE}, and choose Reconnect.`,
         },
       ];

@@ -155,7 +155,7 @@ Each one is a line in `.env.app` (remove the `#` at the start and set it to `on`
    Then in Northstar open **Settings**, then **Gmail and Calendar**, and choose **Connect Gmail and
    Calendar**. Google asks once; Northstar can only read, never send or change anything. Sorting
    your email also needs your Claude key in `ANTHROPIC_API_KEY`. To stop it, choose **Disconnect**
-   on the same page, or pause **Your Google sign-in** on the Status page. If Google stops
+   on the same page, or pause **Reading your Gmail and Calendar on its own** on the Status page. If Google stops
    accepting the sign-in (for example after you change your Google password), Today and
    `pnpm beta:check` say "Reconnect Gmail and Calendar": open the same page and connect again.
 
