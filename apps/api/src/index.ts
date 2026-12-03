@@ -17,3 +17,10 @@ export {
   THROTTLE_LIMIT,
   THROTTLE_WINDOW_MS,
 } from "./sessions.js";
+// The endpoints the beta acceptance test mounts beside the worker (NS-332): the Queue, the resume
+// it sends, My applications and the feed, built the same way bin.ts builds them.
+export { dbApprovalPorts } from "./approval-ports.js";
+export { approvalEndpoints } from "./approvals.js";
+export { packageResumeEndpoints } from "./package-resume.js";
+export { pipelineEndpoints } from "./pipeline.js";
+export { systemEndpoints } from "./system.js";
