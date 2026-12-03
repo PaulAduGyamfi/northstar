@@ -53,8 +53,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const words = (text: string) => text.split(/\s+/).filter((w) => w.length > 0).length;
 
 // A banked template with its company slot filled, or null when it has another slot, or the
-// company is missing or not a plain short name (job data is untrusted: isSafeCompany).
-function fill(template: string, company: string): string | null {
+// company is missing or not a plain short name (job data is untrusted: isSafeCompany). Shared with
+// the generic package's filing (generic-package-approval.ts).
+export function fill(template: string, company: string): string | null {
   for (const [, slot] of template.matchAll(SLOT)) {
     if (slot !== "company" || company === "" || !isSafeCompany(company)) return null;
   }
@@ -240,7 +241,7 @@ export async function storePackage(
 
 // Paul's stored details exactly, except that the email may be his stored address tagged with
 // the application's own tag (the package caller puts it there; a plain address still counts).
-function sameContact(
+export function sameContact(
   stored: { firstName: string; lastName: string; email: string; phone: string | null } | null,
   given: { firstName: string; lastName: string; email: string; phone: string | null },
   tag: string | null,

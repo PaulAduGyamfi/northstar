@@ -26,6 +26,14 @@ export const CareerDnaBody = z.object({
       first: z.boolean(),
       // Fixed sentences from the report's own diff (changeLines); empty when nothing changed.
       changes: z.array(z.string()),
+      // The version before it (slice 13): its date and bands, for the chart's outline and the
+      // "Since <date>" line. Null before there are two versions.
+      previous: z
+        .object({
+          createdAt: z.string(),
+          dimensions: z.array(z.object({ key: z.string(), band: Dimension.shape.band })),
+        })
+        .nullable(),
     })
     .nullable(),
 });
@@ -71,15 +79,35 @@ export function changeSummary(report: NonNullable<CareerDnaView["report"]>): str
 // The header line: the day the report was last built (NS-302: no version number). The date is read
 // as a calendar day in UTC, the day the server stored, never moved by the reader's time zone.
 export function versionLine(report: NonNullable<CareerDnaView["report"]>): string {
-  const day = new Date(`${report.createdAt.slice(0, 10)}T00:00:00Z`);
-  if (Number.isNaN(day.getTime())) return "Updated recently";
-  const date = day.toLocaleDateString("en-US", {
+  const date = dayWords(report.createdAt);
+  return date === null ? "Updated recently" : `Updated ${date}`;
+}
+
+// A stored time as its calendar day in UTC ("Nov 28, 2026"), or null when it isn't a date.
+function dayWords(iso: string): string | null {
+  const day = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(day.getTime())) return null;
+  return day.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
     timeZone: "UTC",
   });
-  return `Updated ${date}`;
+}
+
+// What heads the "What changed" lines (slice 13): "Since Nov 28, 2026:", the day of the version
+// they compare with. Null for the first report, whose own line says so, or an unreadable date.
+export function sinceLine(report: NonNullable<CareerDnaView["report"]>): string | null {
+  if (report.first || report.previous === null) return null;
+  const date = dayWords(report.previous.createdAt);
+  return date === null ? null : `Since ${date}:`;
+}
+
+// How many directions the page lists (slice 13): the strongest few, so the card stays short. The
+// API already sends them best first.
+export const TOP_DIRECTIONS = 4;
+export function topDirections<T>(list: T[]): T[] {
+  return list.slice(0, TOP_DIRECTIONS);
 }
 
 // What the page says before any report is stored (NS-302): what it is, and the one way to start.

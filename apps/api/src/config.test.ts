@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadApiConfig, loadExtensionTokenHash } from "./config.js";
+import { loadApiConfig, loadExtensionTokenHash, loadGoogleReadsClient } from "./config.js";
 
 // A made-up hash (sha256 of "test-key"); never a real key.
 const HASH = "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef";
@@ -62,5 +62,50 @@ describe("loadExtensionTokenHash", () => {
     expect(() => loadExtensionTokenHash({ NORTHSTAR_EXTENSION_TOKEN_SHA256: "abc" })).toThrow(
       "NORTHSTAR_EXTENSION_TOKEN_SHA256 must be the SHA-256 of the extension token (64 lowercase hex), or change-me to leave the extension off",
     );
+  });
+});
+
+describe("loadGoogleReadsClient (NS-320)", () => {
+  const ID = "123-test.apps.googleusercontent.com";
+
+  it("is off while both are unset or placeholders", () => {
+    expect([
+      loadGoogleReadsClient({}),
+      loadGoogleReadsClient({
+        GOOGLE_READS_OAUTH_CLIENT_ID: "change-me",
+        GOOGLE_READS_OAUTH_CLIENT_SECRET: "change-me",
+      }),
+    ]).toEqual([null, null]);
+  });
+
+  it("reads the client when both are set", () => {
+    expect(
+      loadGoogleReadsClient({
+        GOOGLE_READS_OAUTH_CLIENT_ID: ID,
+        GOOGLE_READS_OAUTH_CLIENT_SECRET: "test-secret",
+      }),
+    ).toEqual({ clientId: ID, clientSecret: "test-secret" });
+  });
+
+  it("refuses one without the other, naming the settings and never a value", () => {
+    expect(() => loadGoogleReadsClient({ GOOGLE_READS_OAUTH_CLIENT_ID: ID })).toThrow(
+      "GOOGLE_READS_OAUTH_CLIENT_ID and GOOGLE_READS_OAUTH_CLIENT_SECRET must both be set, or both left as change-me",
+    );
+  });
+
+  it("refuses an id that isn't a Google client id, without quoting it", () => {
+    let message = "";
+    try {
+      loadGoogleReadsClient({
+        GOOGLE_READS_OAUTH_CLIENT_ID: "test-not-a-client",
+        GOOGLE_READS_OAUTH_CLIENT_SECRET: "test-secret",
+      });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect([
+      message.startsWith("GOOGLE_READS_OAUTH_CLIENT_ID must be"),
+      message.includes("test-"),
+    ]).toEqual([true, false]);
   });
 });

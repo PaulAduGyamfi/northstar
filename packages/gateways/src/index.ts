@@ -65,6 +65,14 @@ export {
   type WritePrepInput,
   writePrepPlan,
 } from "./calendar/gateway.js";
+// Connecting them once (NS-320 slice 2): the consent link, and the callback's code swapped for a
+// sealed, stored grant inside the gateway, so the API never holds the refresh token.
+export {
+  type ConnectOutcome,
+  type ConnectPorts,
+  finishGoogleConnect,
+  googleConsentUrl,
+} from "./google/connect.js";
 // The stored read-only Google grant (NS-320, ADR-0040): a short-lived access token for one run of
 // reads, and Disconnect. The refresh token never leaves src/google/; sealing and opening are not
 // exported.

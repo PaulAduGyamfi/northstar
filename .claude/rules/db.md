@@ -231,6 +231,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `readPackageResume` (`package-resume-read.ts`), the Queue's resume reader, which takes only the
   package's resume SHA-256 and gives that stored PDF, the job's tailored version naming it and the
   import's line count; never copy it into an event, span, log or error.
+  General form filler packages (NS-316 slice 5, ADR-0034, migrations 0125–0126) are `generic_application_package`, one
+  per `application_package` Gate request whose package is generic, append-only (a trigger), with
+  the same foreign key to the request's id, candidate, kind and hash and a CHECK that its `ats` is
+  `generic`, written only through `requestGenericPackageApproval` in the request's transaction. It
+  is a table of its own so the readers above never parse a generic package: they see a generic
+  request as having no stored package. It holds Paul's contact and answers like
+  `application_package`; never copy it into an event, span, log or error.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
   transaction; today only `saveTailoredResume`). CHECKs make the hash the bytes' own
@@ -307,6 +314,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `parseIndependentWork` refuses, listed by code point (Postgres regexes have no `\p{Cf}`); a test
   in `packages/profile` (`independent-work-db.test.ts`) checks they cover every one the parser's
   `INVISIBLE_IN_WORK` matches, so a change to that pattern needs a new migration.
+  Since NS-324 slice 2a the app's `POST /profile/work` stores only what `parseIndependentWork`
+  reads back from the list written in the file's format, through `setIndependentWork`.
 - Growth (NS-210, GRW-001…004) is `growth_track_set` and `growth_track` (a version per tracks
   file), `growth_touch`, `growth_settings` (newest wins) and `growth_plan` (one per Monday-start
   week), append-only (triggers), written only through `growth-write.ts`. Track keys, names and

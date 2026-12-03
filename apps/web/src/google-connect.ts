@@ -1,0 +1,107 @@
+import { z } from "zod";
+import { dayLabel } from "./feed-cards";
+
+// Settings → "Gmail and Calendar" (NS-320 slice 2, ADR-0040): the API's answer and every line the
+// page shows, in plain words. The API and packages/gateways decide everything; nothing here does.
+
+export const GoogleBody = z.object({
+  canConnect: z.boolean(),
+  status: z.enum(["not_connected", "connected", "broken"]),
+  connectedAt: z.string().nullable(),
+});
+export type GoogleState = z.infer<typeof GoogleBody>;
+
+// What the page says about where things stand, and its one main button.
+export function googleView(
+  s: GoogleState,
+  now: Date,
+): { lines: string[]; button: string | null; canDisconnect: boolean } {
+  if (s.status === "connected") {
+    const day = s.connectedAt === null ? null : dayLabel(s.connectedAt, now);
+    return {
+      lines: [
+        day === null ? "Gmail and Calendar are connected." : `Connected ${connectedOn(day)}.`,
+        "Northstar can only read them. It can't send, delete or change anything.",
+      ],
+      button: null,
+      canDisconnect: true,
+    };
+  }
+  if (s.status === "broken") {
+    return {
+      lines: [
+        "Google stopped letting Northstar read Gmail and Calendar.",
+        "Connect them again to keep your inbox up to date.",
+      ],
+      button: s.canConnect ? "Reconnect Gmail and Calendar" : null,
+      canDisconnect: true,
+    };
+  }
+  return {
+    lines: [
+      "Connect once, and Northstar can read job email and interview invites by itself.",
+      "It can only read. It can't send, delete or change anything.",
+    ],
+    button: s.canConnect ? "Connect Gmail and Calendar" : null,
+    canDisconnect: false,
+  };
+}
+
+// "Today" and "Yesterday" read on their own; any other day reads after "on".
+function connectedOn(day: string): string {
+  return day === "Today" || day === "Yesterday" ? day.toLowerCase() : `on ${day}`;
+}
+
+// While the reads client or the vault key isn't set up: what to do, for Paul's own machine.
+export const NOT_SET_UP_LINES = [
+  "This isn't set up yet.",
+  "Add a second Google sign-in app to your settings file, then restart Northstar.",
+];
+
+// What Google's answer means, from the result code the API sends back with the browser. An
+// unknown code shows nothing.
+const RESULTS: Record<string, { line: string; ok: boolean }> = {
+  connected: { line: "Connected. Northstar can now read Gmail and Calendar.", ok: true },
+  declined: { line: "You didn't allow it at Google, so nothing changed.", ok: false },
+  expired: { line: "That sign-in ran out. Press Connect to start again.", ok: false },
+  wrong_scopes: {
+    line: "Google gave more or less access than asked. Nothing was kept. Try again.",
+    ok: false,
+  },
+  try_again: { line: "Google didn't finish the sign-in. Nothing was kept. Try again.", ok: false },
+  unavailable: { line: "Google didn't answer. Nothing was kept. Try again soon.", ok: false },
+  not_set_up: { line: "This isn't set up yet, so nothing was kept.", ok: false },
+  check_setup: {
+    line: "Google turned down Northstar's sign-in app. Check its settings, then try again.",
+    ok: false,
+  },
+  failed: { line: "Northstar couldn't save it. Nothing was kept. Try again.", ok: false },
+};
+
+export function resultLine(code: string | undefined): { line: string; ok: boolean } | null {
+  return code !== undefined && Object.hasOwn(RESULTS, code) ? (RESULTS[code] ?? null) : null;
+}
+
+// What the page says after Disconnect, from the API's status and answer.
+export function disconnectWords(status: number, result: unknown): string {
+  if (status === 200 && result === "disconnected") {
+    return "Disconnected. Google was told, and Northstar's copy is gone.";
+  }
+  if (status === 200 && result === "revoke_failed") {
+    return "Northstar's copy is gone, but Google didn't confirm. Remove Northstar in your Google account.";
+  }
+  if (status === 200 && result === "not_connected") return "Nothing was connected.";
+  if (status === 401) return "Sign in again, then try once more.";
+  if (status === 503) return "This isn't set up yet, so nothing changed.";
+  return "Nothing changed. Try again in a moment.";
+}
+
+// What the page says when Connect can't start.
+export function connectWords(status: number): string {
+  if (status === 401) return "Sign in again, then try once more.";
+  if (status === 409) {
+    return "Your old sign-in is gone here, but Google didn't confirm. Remove Northstar in your Google account, then connect again.";
+  }
+  if (status === 503) return "This isn't set up yet, so nothing changed.";
+  return "Couldn't start. Try again in a moment.";
+}

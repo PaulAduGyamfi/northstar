@@ -307,7 +307,9 @@ async function declinedBefore(tx: Tx, candidateId: CandidateId, subject: string)
 // Has Paul rejected, undone a decision on, or withdrawn any earlier package for this application
 // (NS-293)? Each round has its own package id and so its own subject, which declinedBefore can't
 // see across. The earlier rounds are found through their stored packages (application_package,
-// written in the same transaction as each request); the round being filed has none yet.
+// written in the same transaction as each request); the round being filed has none yet. A generic
+// round (NS-316 slice 5) is stored in generic_application_package and counts the same, so a round
+// Paul turned down on one path keeps every later round of that application waiting for him.
 async function applicationDeclinedBefore(
   tx: Tx,
   candidateId: CandidateId,
@@ -315,7 +317,11 @@ async function applicationDeclinedBefore(
 ): Promise<boolean> {
   const result = (await tx.execute(sql`
     select 1 as yes
-    from application_package p
+    from (
+      select request_id, candidate_id, application_id from application_package
+      union all
+      select request_id, candidate_id, application_id from generic_application_package
+    ) p
     where p.candidate_id = ${candidateId} and p.application_id = ${applicationId}
       and (
         exists (

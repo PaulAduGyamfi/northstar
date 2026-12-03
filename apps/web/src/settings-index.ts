@@ -19,6 +19,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         line: "Your name, email and phone, for application forms.",
       },
       {
+        href: "/settings/work",
+        title: "Work since your last job",
+        line: "Projects and courses since then, for your resume and interviews.",
+      },
+      {
         href: "/settings/jobs",
         title: "What jobs you want",
         line: "Job titles, places, pay and what rules a job out.",
@@ -37,6 +42,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         href: "/settings/features",
         title: "What Northstar does for you",
         line: "Turn on getting applications ready for good jobs. No file to edit.",
+      },
+      {
+        href: "/settings/google",
+        title: "Gmail and Calendar",
+        line: "Connect once, so Northstar reads job email and invites by itself.",
       },
       {
         href: "/settings/companies",

@@ -91,7 +91,14 @@ Exists now:
   `GenericApplicationPackage` (`ats: "generic"`, the first page in full with its map, the
   later-page values with `maxUses`), structured value keys (`contact`, `setting`, `answer`,
   `file`; never free text), `mapProblems` (the one map-to-page rule) and the `fieldListSha256` /
-  `genericPackageSha256` hashes over `canonicalJson`. No caller yet.
+  `genericPackageSha256` hashes over `canonicalJson`.
+  Since slice 5 the Gate files one: `requestGenericPackageApproval` (`packages/db`,
+  `generic-package-approval.ts`) resolves every value again from storage (the checked contact, the
+  stored setting for its field and qualifier, the newest banked answer with only `{company}`
+  filled, the resume's own name), requires an apply URL on one of the job's own source hosts,
+  Paul's contact and the newest tailored PDF, derives `adapter: generic`, `formSeenBefore: false`
+  and every value `new` (so no policy approves it), and stores it in its own append-only
+  `generic_application_package` (the deterministic readers never see it). No caller yet.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
@@ -361,6 +368,14 @@ Exists now:
   gives each entry's name, dates, link and its lines verbatim as `• ` lines. A description over
   LinkedIn's 2,000 characters is flagged, never cut. `profile work linkedin` prints them for Paul
   to paste; nothing writes to LinkedIn (ADR-0003).
+  Since NS-324 (slice 2a) also in the app: the API's `GET` and `POST /profile/work` (session only,
+  `apps/api/src/independent-work.ts`) read the entries with the 20-second answer and save a list
+  the command's way: refused if a title or link holds `|` or any text a line break or control
+  character (`unwritableWork`), then written in the work file's format (`formatIndependentWork`,
+  `packages/profile`) and read back by `parseIndependentWork`; only what it accepts is stored
+  (`setIndependentWork`), and a refusal names the entry by its place only (`invalid_entry:<n>`).
+  The web app's "Work since your last job" (`/settings/work`, `src/work-settings.ts`), listed on
+  `/settings`.
 - Answer drafting (NS-135, ANS-004) in `packages/profile/src/answer/`:
   - `selectEvidence` picks Paul's stories and atoms by the question's words (plain code).
   - The `answer-draft` route drafts from them.
@@ -596,7 +611,12 @@ Exists now:
   `@northstar/profile` for `diffCareerDna`, `careerDnaChangeLines` and `CAREER_DNA_RUBRIC`) serves the newest stored
   version's label and each dimension's band, points and evidence count, field by field (never an
   atom or story id), and what changed since the version before it; the web app's `/career-dna`
-  (`src/career-dna.ts`) says it in words. No chart yet; since NS-292 it is in the nav's "More" menu.
+  (`src/career-dna.ts`) says it in words; since NS-292 it is in the nav's "More" menu.
+  Since slice 13 it is a living chart: `GET /career-dna` also answers the previous version's date
+  and bands (`previous`, no ids or points), and the page draws a plain-SVG radar of the bands
+  (`radar`, `src/career-dna-chart.ts`; not enough evidence at the centre) with the last report as
+  a dashed outline, each point linking to its row in the strengths table (`rowId`), "Since <date>"
+  over the changes (`sinceLine`) and the top 4 directions (`topDirections`). No share control.
   Since slice 9 also directions and evidence gaps there: the API's `GET /career-dna/directions`
   (session only, `apps/api/src/career-directions.ts`, wired in `bin.ts`) runs `careerDirections`
   over ready, open jobs (dated by posting, else first seen) and the current resume import, then
@@ -1642,8 +1662,32 @@ Exists now:
   - `revokeGoogleGrant` asks Google to revoke (a broken grant too, through its own
     `readSealedForRevoke` port), then deletes that grant's sealed copy either way.
 
-  ADR-0040 gives the grant its own Desktop OAuth client (slice 2), so it can never pick up write
+  ADR-0040 gives the grant its own Desktop OAuth client, so it can never pick up write
   scopes, and a reconnect revokes the old grant first.
+
+  Since slice 2 Paul connects and disconnects in the app, Settings → "Gmail and Calendar"
+  (`/settings/google`, `apps/web/src/google-connect.ts`):
+  - The client is `GOOGLE_READS_OAUTH_CLIENT_ID` / `_SECRET` in `.env.app`
+    (`loadGoogleReadsClient`, `apps/api/src/config.ts`). Unset, or without
+    `VAULT_MASTER_KEY_FILE`, the page says it isn't set up.
+  - `POST /settings/google/connect` (session only, `apps/api/src/google-connect.ts`) first revokes
+    and deletes any stored grant, and stops with `409 revoke_failed` when Google didn't confirm.
+    It then keeps a random `state` (its SHA-256) and a PKCE verifier in memory for 10 minutes,
+    one at a time (a newer Connect ends the earlier link, so two can't revoke each other's grant).
+    It answers the consent link from `googleConsentUrl`
+    (`packages/gateways`, `src/google/connect.ts`): exactly the two scopes, `access_type=offline`,
+    `prompt=consent`, never `include_granted_scopes`.
+  - Google returns the browser to the API's own `GET /auth/google/callback` on
+    `127.0.0.1:<port>`. It has no session (the cookie is on the web app's name), so it is checked
+    by the `state` alone, once. `finishGoogleConnect` swaps the code inside the gateway, through
+    the global `fetch`. A grant of any other scope, or without a refresh token, is revoked and
+    nothing is stored. Otherwise the token is sealed for a new id and saved; a save refused
+    meanwhile, or one that throws, is revoked.
+  - The callback answers a 303 to `/settings/google?result=<code>`, a fixed code the page words.
+    An endpoint's `redirect` (`endpoint.ts`) sends only a GET, and only to a plain path on the
+    web origin (`WEB_PATH`, `server.ts`), with `referrer-policy: no-referrer`.
+  - `POST /settings/google/disconnect` runs `revokeGoogleGrant` and says when Google didn't
+    confirm.
 
   A boundary test (`src/vault/boundary.test.ts`) keeps the opening in `src/google/`, the table in
   `packages/db`'s grant files, and any fetch-shaped port out of `src/google/`.
