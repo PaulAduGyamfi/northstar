@@ -28,7 +28,9 @@ NS-318 gives each application a step (`progress`) and Today's "Working on now" a
   no spinner: nothing is moving.
 - Where it shows: each item of Today's "Working on now" (it already asks again every 5 s), each
   card on My applications whose step is a working one, and the application's page beside its
-  journey, where the current step's dot pulses while working.
+  journey, where the current step pulses while working. Today's card already asks again every
+  5 seconds; the application's page asks for itself again every 5 seconds only while working
+  (`RefreshWhileWorking`, never while the tab is hidden), so its bar moves on without a reload.
 - Motion only inside the one `@media (prefers-reduced-motion: no-preference)` block: with reduced
   motion the same bar, percentage and words show, still.
 - Plain words and the readability test; tokens only; nothing scrolls sideways at 390 or 320 wide.

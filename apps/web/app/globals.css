@@ -1226,6 +1226,102 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   font-weight: 600;
 }
 
+/* Live progress you can see (NS-337): a bar whose fill is the step's place on the journey (one of
+   seven fixed widths, set by `data-at`), the same in words beside it, and a small ring and
+   "Working…" only while Northstar itself is moving the application. The motion is in the
+   no-preference block below; with reduced motion everything shows, still. */
+.progress {
+  margin: var(--space-2) 0 var(--space-3);
+  max-width: 100%;
+}
+.progress-track {
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--line);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  width: 0;
+  border-radius: var(--radius-pill);
+  background: var(--action);
+}
+.progress-fill[data-at="17"] {
+  width: 17%;
+}
+.progress-fill[data-at="33"] {
+  width: 33%;
+}
+.progress-fill[data-at="50"] {
+  width: 50%;
+}
+.progress-fill[data-at="67"] {
+  width: 67%;
+}
+.progress-fill[data-at="83"] {
+  width: 83%;
+}
+.progress-fill[data-at="100"] {
+  width: 100%;
+}
+.progress-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.progress-working-word {
+  color: var(--ink);
+  font-weight: 600;
+}
+.progress-spinner {
+  display: inline-block;
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--line);
+  border-top-color: var(--action);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .progress-fill {
+    transition: width 600ms ease-out;
+  }
+  .progress-working .progress-fill {
+    background-image: linear-gradient(90deg, transparent 0%, var(--sky) 50%, transparent 100%);
+    background-size: 200% 100%;
+    animation: progress-sheen 1.6s linear infinite;
+  }
+  .progress-spinner {
+    animation: progress-spin 0.9s linear infinite;
+  }
+  .journey-working .journey-now {
+    animation: progress-pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes progress-sheen {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+  @keyframes progress-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes progress-pulse {
+    50% {
+      border-left-color: var(--line);
+    }
+  }
+}
+
 /* "What was sent" on an application's page (NS-327): the job site's own words set apart, then
    each question over its answer. Text only. */
 .sent {

@@ -7,6 +7,7 @@ import { apiFetch } from "../src/client-fetch";
 import { type ApplicationView, cardTitle } from "../src/pipeline";
 import { NOTHING_WORKING, type WorkingItem, workingNow } from "../src/progress";
 import { workingNowPoller } from "../src/working-now-poll";
+import { ProgressBar } from "./progress-bar";
 
 // "Working on now" on Today (NS-318 slice 2b): the applications Northstar is moving right now,
 // asked for again every 5 seconds (GET /applications) through workingNowPoller's rules.
@@ -49,6 +50,8 @@ export function WorkingList({ shown }: { shown: WorkingItem[] | null }) {
         <li key={w.applicationId}>
           <Link href={`/pipeline/${w.applicationId}`}>{w.title}</Link>
           <span className="progress-now">{w.label}</span>
+          {/* How far along, moving while it works (NS-337); the 5-second poll moves it on. */}
+          <ProgressBar progress={w.progress} />
         </li>
       ))}
     </ul>

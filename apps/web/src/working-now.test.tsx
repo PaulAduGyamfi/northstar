@@ -69,6 +69,17 @@ describe("the Working on now card", () => {
       html.includes("Tailoring your resume"),
     ]).toEqual([true, true, true]);
   });
+
+  it("shows each one moving, with how far along it is (NS-337)", () => {
+    const html = renderToStaticMarkup(
+      <WorkingList shown={firstItems([APP] as Parameters<typeof firstItems>[0])} />,
+    );
+    expect([
+      html.includes('aria-valuenow="33"'),
+      html.includes("progress-spinner"),
+      html.includes("Working…"),
+    ]).toEqual([true, true, true]);
+  });
 });
 
 describe("workingNowPoller", () => {
