@@ -69,6 +69,23 @@ function path(data) {
   return isWaiting(data) ? "/approvals" : "/";
 }
 
+// An application's notification has "Approve" and "See it" (NS-325, ADR-0041; pushActions in
+// push-payload.ts). Only for a valid approval push of an application package, so a reply, answer
+// or prep plan never gets the button.
+function actions(data) {
+  if (!isApproval(data) || data.request !== "application_package") return [];
+  return [
+    { action: "approve", title: "Approve" },
+    { action: "see", title: "See it" },
+  ];
+}
+
+// Where "Approve" opens: the approve page for that one request, from the checked id only
+// (pushApprovePath). The page never acts on load: Paul presses a button naming the job there.
+function approvePath(data) {
+  return actions(data).length > 0 ? `/approvals/approve?request=${data.id}` : null;
+}
+
 // A fresh-job push's bounds (MAX_FRESH_AGE_MINUTES and the 0-100 fit score in push-payload.ts).
 const MAX_FRESH_AGE_MINUTES = 24 * 60;
 
@@ -149,18 +166,24 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(w.title, {
       body: w.body,
       tag: w.tag,
-      data: { path: path(data) },
+      actions: actions(data),
+      data: { path: path(data), approvePath: approvePath(data) },
     }),
   );
 });
 
-// Tapping opens this app's own page for the push on its own origin (Today, the Queue, or the
-// Queue with the request marked), never a URL from the push. Only the paths `path` builds are taken.
-const OPENABLE =
-  /^\/(?:approvals(?:\?request=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?)?$/;
+// Tapping opens this app's own page for the push on its own origin (Today, the Queue, the Queue
+// with the request marked, or an application's approve page), never a URL from the push. Only the
+// paths `path` and `approvePath` build are taken; the approve page always names its request.
+const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const OPENABLE = new RegExp(
+  `^/(?:approvals(?:\\?request=${UUID_RE})?|approvals/approve\\?request=${UUID_RE})?$`,
+);
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const wanted = event.notification.data?.path;
+  // Only the "Approve" button reaches the approve page; a plain tap or "See it" opens the card.
+  const data = event.notification.data;
+  const wanted = event.action === "approve" && data?.approvePath ? data.approvePath : data?.path;
   const target = typeof wanted === "string" && OPENABLE.test(wanted) ? wanted : "/";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {

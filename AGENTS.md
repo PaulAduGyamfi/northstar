@@ -1658,8 +1658,14 @@ Exists now:
   the existing passkey sign-in first (a passkey only when signed out); "See it" opens the card with
   its resume, and the Queue's own Approve stays one tap. Since slice 1 the API's
   `POST /approvals/approve` (session only, `apps/api/src/approvals.ts`) approves exactly one
-  pending `application_package` with a stored package, its kind and state read from storage; the
-  page and the notification's actions are slice 2.
+  pending `application_package` with a stored package, its kind and state read from storage. Since
+  slice 2 the service worker gives only an application package's push "Approve" and "See it"
+  (`pushActions`, `pushApprovePath` in `packages/domain`, mirrored in `sw.js` and held equal by the
+  parity test); only "Approve" opens `/approvals/approve?request=<id>` (`app/approvals/approve/`,
+  words in `src/approve-one.ts`), which shows the job, what approving does and "Show the resume",
+  then one button naming the job (`approveButtonLabel`) and the Queue's own undo countdown; signed
+  out it shows "Sign in with your passkey" first (`PasskeyFirst`, the existing sign-in), and a
+  request that no longer waits says so.
   Since NS-204 slice 2 (migration 0110, `approval_request:<id>:notify` claim keys) the worker's
   notifier pushes each request newly waiting in the Queue once, after the handoffs and before
   fresh jobs (`apps/worker/src/activities/notify-approvals.ts`). `readApprovalsToNotify`
