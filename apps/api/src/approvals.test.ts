@@ -625,3 +625,62 @@ describe("an answer draft in the queue (NS-281 slice 3b)", () => {
     expect([asked, JSON.parse(res.body).outcomes[0].outcome]).toEqual([false, "rejected"]);
   });
 });
+
+// Approving one application from its notification's page (NS-325, ADR-0041).
+describe("POST /approvals/approve", () => {
+  const decides = () => calls.filter((c) => Array.isArray(c) && c[0] === "decide");
+
+  it("approves exactly the one pending application package and says when it takes effect", async () => {
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, JSON.parse(res.body), decides()]).toEqual([
+      200,
+      { decisionId: D1, effectiveAt: LATER.toISOString() },
+      [["decide", { requestIds: [R1], decision: "approve" }]],
+    ]);
+  });
+
+  it("refuses a request that isn't a pending application package, deciding nothing", async () => {
+    const res = await post("/approvals/approve", { requestId: R2 });
+    expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
+      404,
+      "not_pending",
+      0,
+    ]);
+  });
+
+  it("reads the kind from storage: a pending reply can't be approved here", async () => {
+    ports.list = async (kind) =>
+      kind === "application_package"
+        ? []
+        : [{ requestId: R1, kind: "email_reply", subject: "s", requestedAt: T, edited: false }];
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, decides().length]).toEqual([404, 0]);
+  });
+
+  it("refuses a package with nothing stored to show, deciding nothing", async () => {
+    ports.missingPackages = async () => [R1];
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
+      409,
+      "missing_package",
+      0,
+    ]);
+  });
+
+  it("says already decided when a decision landed meanwhile", async () => {
+    ports.list = async () => [
+      { requestId: R2, kind: "application_package", subject: "s", requestedAt: T, edited: false },
+    ];
+    const res = await post("/approvals/approve", { requestId: R2 });
+    expect([res.status, JSON.parse(res.body).error]).toEqual([409, "already_decided"]);
+  });
+
+  it("needs a session, one lowercase id, and never takes a list", async () => {
+    const statuses = [
+      (await post("/approvals/approve", { requestId: R1 }, false)).status,
+      (await post("/approvals/approve", { requestId: R1.toUpperCase() })).status,
+      (await post("/approvals/approve", { requestId: [R1, R2] })).status,
+    ];
+    expect([statuses, decides().length]).toEqual([[401, 400, 400], 0]);
+  });
+});
