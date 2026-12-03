@@ -1,0 +1,111 @@
+import type { ApplicationStatus, MailKind } from "@northstar/domain";
+import { MAIL_KINDS_WITH_STATUS, mailStatusChange } from "@northstar/domain";
+import { trace } from "@opentelemetry/api";
+import { errorName } from "./inbox.js";
+
+// Emails that move an application's status (NS-321, INB-004, INB-011), after `funnel inbox`
+// sorts mail. The model only said what kind of email it is; `mailStatusChange` (plain code)
+// decides. A move happens by itself only for an email matchMail linked from a verified sender;
+// anything else that would move a status waits for Paul as a proposal. Ids and codes only.
+
+// Emails received longer ago than this never move anything: old news isn't a new status.
+export const STATUS_WINDOW_DAYS = 14;
+// Moves and proposals a run writes at most, and emails it reads at most (most are no-ops).
+export const MAX_STATUS_ACTIONS = 25;
+export const MAX_STATUS_EXAMINE = 200;
+
+export type StatusCandidate = {
+  gmailMessageId: string;
+  applicationId: string;
+  kind: MailKind;
+  source: "match" | "other";
+  senderVerified: boolean;
+  status: ApplicationStatus;
+};
+
+type Outcome = { ok: true } | { ok: false };
+
+export type StatusDeps = {
+  now: () => Date;
+  // readMailStatusCandidates: sorted emails about an application, not handled yet, oldest first.
+  candidates: (
+    since: Date,
+    kinds: readonly MailKind[],
+    limit: number,
+  ) => Promise<readonly StatusCandidate[]>;
+  // moveByMail by `system`: the move and its event in one transaction, keyed per email.
+  move: (c: StatusCandidate, to: ApplicationStatus) => Promise<Outcome>;
+  // recordMailStatusProposal: one `mail.status_proposed` event, keyed per email.
+  propose: (
+    c: StatusCandidate,
+    to: ApplicationStatus,
+    reason: "link_not_deterministic" | "sender_not_verified",
+  ) => Promise<Outcome>;
+};
+
+export type StatusReport = {
+  moved: number;
+  proposed: number;
+  // A move or proposal refused (the status changed meanwhile): left for a later run.
+  refused: number;
+  // Why the step stopped early (the database failing); null when it got through.
+  stoppedBy: string | null;
+  moreWaiting: boolean;
+};
+
+export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
+  const r: StatusReport = {
+    moved: 0,
+    proposed: 0,
+    refused: 0,
+    stoppedBy: null,
+    moreWaiting: false,
+  };
+  return trace.getTracer("@northstar/funnel").startActiveSpan("mail.status_moves", async (span) => {
+    try {
+      const since = new Date(deps.now().getTime() - STATUS_WINDOW_DAYS * 86_400_000);
+      const rows = await deps.candidates(since, MAIL_KINDS_WITH_STATUS, MAX_STATUS_EXAMINE);
+      // Each application's status as this run leaves it: a second email about the same one
+      // decides from the first one's move, not the status read before it.
+      const status = new Map<string, ApplicationStatus>();
+      for (const c of rows) {
+        if (r.moved + r.proposed >= MAX_STATUS_ACTIONS) {
+          r.moreWaiting = true;
+          break;
+        }
+        const current = status.get(c.applicationId) ?? c.status;
+        const change = mailStatusChange({
+          kind: c.kind,
+          current,
+          link: { source: c.source, senderVerified: c.senderVerified },
+        });
+        if (change.action === "none") continue;
+        const at = { ...c, status: current };
+        if (change.action === "apply") {
+          const done = await deps.move(at, change.to);
+          if (done.ok) {
+            r.moved++;
+            status.set(c.applicationId, change.to);
+          } else r.refused++;
+        } else {
+          const done = await deps.propose(at, change.to, change.reason);
+          if (done.ok) r.proposed++;
+          else r.refused++;
+        }
+      }
+      if (rows.length >= MAX_STATUS_EXAMINE) r.moreWaiting = true;
+    } catch (e) {
+      // The database failing stops the step; keys make the next run safe to repeat.
+      r.stoppedBy = errorName(e);
+    } finally {
+      span.setAttributes({
+        "northstar.mail_status.moved": r.moved,
+        "northstar.mail_status.proposed": r.proposed,
+        "northstar.mail_status.refused": r.refused,
+        ...(r.stoppedBy ? { "northstar.mail_status.stopped_by": r.stoppedBy } : {}),
+      });
+      span.end();
+    }
+    return r;
+  });
+}

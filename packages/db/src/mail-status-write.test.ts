@@ -1,0 +1,213 @@
+import { CandidateId, MAIL_KINDS_WITH_STATUS } from "@northstar/domain";
+import { and, eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Db } from "./db.js";
+import { recordMailClassification } from "./mail-classification-write.js";
+import { decideQueuedThread } from "./mail-link-decision-write.js";
+import { recordMailLink } from "./mail-link-write.js";
+import {
+  mailStatusKeys,
+  moveByMail,
+  readMailStatusCandidates,
+  recordMailStatusProposal,
+} from "./mail-status-write.js";
+import { application, domainEvent } from "./schema.js";
+import { createTestDb, seedApplication } from "./test/pglite.js";
+
+// Emails that move a status (NS-321), on PGlite. Invented Gmail ids only.
+
+const M1 = "18c3f0a2b4d6e901";
+const M2 = "18c3f0a2b4d6e902";
+const M3 = "18c3f0a2b4d6e903";
+const SINCE = new Date(Date.UTC(2026, 10, 1));
+
+let db: Db;
+let close: () => Promise<void>;
+let candidateId: CandidateId;
+let applicationId: string;
+
+async function linked(id: string, day: number, senderVerified: boolean) {
+  await recordMailLink(db, {
+    candidateId,
+    message: { id, threadId: id, receivedAt: new Date(Date.UTC(2026, 10, day, 12)) },
+    decision: { kind: "linked", applicationId, step: "tag", senderVerified },
+  });
+}
+
+async function queued(id: string, day: number) {
+  await recordMailLink(db, {
+    candidateId,
+    message: { id, threadId: id, receivedAt: new Date(Date.UTC(2026, 10, day, 12)) },
+    decision: { kind: "queued", reason: "no_match" },
+  });
+}
+
+const classify = (id: string, kind: string) =>
+  recordMailClassification(db, {
+    candidateId,
+    gmailMessageId: id,
+    result: { outcome: "classified", kind, stageSignal: "none", decidedBy: "rules" },
+  });
+
+const read = () =>
+  readMailStatusCandidates(db, candidateId, {
+    since: SINCE,
+    kinds: MAIL_KINDS_WITH_STATUS,
+    limit: 25,
+  });
+
+beforeEach(async () => {
+  ({ db, close } = await createTestDb());
+  const seeded = await seedApplication(db, "submitted");
+  candidateId = CandidateId.parse(seeded.candidateId);
+  applicationId = seeded.applicationId;
+});
+afterEach(() => close());
+
+describe("readMailStatusCandidates", () => {
+  it("gives sorted emails about an application, oldest first, with how each was linked", async () => {
+    await linked(M2, 3, true);
+    await linked(M1, 2, false);
+    await queued(M3, 4);
+    await classify(M1, "confirmation");
+    await classify(M2, "rejection");
+    await classify(M3, "interview_request");
+    await decideQueuedThread(db, {
+      candidateId,
+      gmailThreadId: M3,
+      decision: { kind: "link", applicationId },
+    });
+    expect(
+      (await read()).map((c) => [c.gmailMessageId, c.kind, c.source, c.senderVerified, c.status]),
+    ).toEqual([
+      [M1, "confirmation", "match", false, "submitted"],
+      [M2, "rejection", "match", true, "submitted"],
+      [M3, "interview_request", "other", false, "submitted"],
+    ]);
+  });
+
+  it("leaves out kinds with no status, old mail, dismissed mail and mail already handled", async () => {
+    await linked(M1, 2, true);
+    await recordMailLink(db, {
+      candidateId,
+      message: { id: M2, threadId: M2, receivedAt: new Date(Date.UTC(2026, 9, 20)) },
+      decision: { kind: "linked", applicationId, step: "tag", senderVerified: true },
+    });
+    await queued(M3, 4);
+    await classify(M1, "recruiter_inbound");
+    await classify(M2, "rejection");
+    await classify(M3, "rejection");
+    await decideQueuedThread(db, { candidateId, gmailThreadId: M3, decision: { kind: "dismiss" } });
+    expect(await read()).toEqual([]);
+  });
+
+  it("leaves out an email whose proposal is already stored", async () => {
+    await linked(M1, 2, false);
+    await classify(M1, "rejection");
+    await recordMailStatusProposal(db, {
+      candidateId,
+      applicationId,
+      gmailMessageId: M1,
+      kind: "rejection",
+      from: "submitted",
+      to: "rejected",
+      reason: "sender_not_verified",
+    });
+    expect(await read()).toEqual([]);
+  });
+});
+
+describe("recordMailStatusProposal", () => {
+  it("stores one proposal per email, with ids, the kind and statuses only", async () => {
+    const input = {
+      candidateId,
+      applicationId,
+      gmailMessageId: M1,
+      kind: "rejection" as const,
+      from: "submitted" as const,
+      to: "rejected" as const,
+      reason: "sender_not_verified" as const,
+    };
+    expect(await recordMailStatusProposal(db, input)).toEqual({
+      ok: true,
+      value: { recorded: true },
+    });
+    expect(await recordMailStatusProposal(db, input)).toEqual({
+      ok: true,
+      value: { recorded: false },
+    });
+    const rows = await db
+      .select()
+      .from(domainEvent)
+      .where(eq(domainEvent.idempotencyKey, mailStatusKeys(M1).proposal));
+    expect(rows.map((r) => [r.type, r.actor, r.payload])).toEqual([
+      [
+        "mail.status_proposed",
+        "system",
+        {
+          applicationId,
+          gmailMessageId: M1,
+          kind: "rejection",
+          from: "submitted",
+          to: "rejected",
+          reasonCode: "sender_not_verified",
+        },
+      ],
+    ]);
+  });
+
+  it("refuses an application that isn't the candidate's", async () => {
+    expect(
+      await recordMailStatusProposal(db, {
+        candidateId,
+        applicationId: "00000000-0000-4000-8000-000000000000",
+        gmailMessageId: M1,
+        kind: "rejection",
+        from: "submitted",
+        to: "rejected",
+        reason: "sender_not_verified",
+      }),
+    ).toEqual({ ok: false, error: { kind: "Invalid" } });
+  });
+});
+
+describe("moveByMail", () => {
+  it("moves the application once per email, with the email's kind and reason code", async () => {
+    const input = {
+      candidateId,
+      applicationId,
+      gmailMessageId: M1,
+      kind: "rejection" as const,
+      from: "submitted" as const,
+      to: "rejected" as const,
+      by: "system" as const,
+    };
+    const first = await moveByMail(db, input);
+    const second = await moveByMail(db, input);
+    expect([first.ok && first.value.replayed, second.ok && second.value.replayed]).toEqual([
+      false,
+      true,
+    ]);
+    const [app] = await db
+      .select({ status: application.status })
+      .from(application)
+      .where(eq(application.id, applicationId));
+    expect(app?.status).toBe("rejected");
+    const events = await db
+      .select()
+      .from(domainEvent)
+      .where(
+        and(
+          eq(domainEvent.candidateId, candidateId),
+          eq(domainEvent.idempotencyKey, mailStatusKeys(M1).move),
+        ),
+      );
+    expect(events.map((e) => [e.type, e.actor, e.payload])).toEqual([
+      [
+        "application.rejected",
+        "system",
+        { from: "submitted", to: "rejected", reasonCode: "mail_verified", mailKind: "rejection" },
+      ],
+    ]);
+  });
+});

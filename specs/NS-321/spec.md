@@ -24,9 +24,12 @@ and to ask him when it can't.
 - `apply` (a `matchMail` link from a verified sender): the status moves through
   `transitionApplication`, by `system`, keyed per email (`mail:<gmail id>:status`), so a rerun
   moves nothing twice. The move's event names the email's kind, never its text.
-- `propose`: one `mail.status_proposed` event per email (keyed the same way), with the target
-  status and why it waits. Nothing moves. Paul sees it in the Inbox's confirm queue with Confirm
-  (moves it, by `user`, same key) and Dismiss (`mail.status_proposal_dismissed`, keyed per email).
+- `propose`: one `mail.status_proposed` event per email (`mail:<gmail id>:status_proposed`), with
+  the target status and why it waits. Nothing moves. Paul sees it in the Inbox's confirm queue with
+  Confirm (moves it, by `user`, under the move's own key `mail:<gmail id>:status`, so an email
+  never moves a status twice) and Dismiss (`mail.status_proposal_dismissed`,
+  `mail:<gmail id>:status_dismissed`). Three keys, since `transitionApplication` replays whatever
+  event holds its key.
   A proposal whose move is no longer legal (the status moved on meanwhile) leaves the queue.
 - `none` (no target, already there, not a legal move): nothing is written.
 - Every move is an `application.*` event, so it shows in the feed and on the application's live
@@ -37,18 +40,18 @@ and to ask him when it can't.
 ## Slices
 1. **The step, by itself.** `packages/db` reader of candidates (ids, kinds, link step, sender
    verified, current status, whether a move or proposal exists for the email; at most 25 a run,
-   sorted in the last 14 days), the funnel step `runStatusMoves` after classification in
+   received in the last 14 days, oldest first, at most 200 read and 25 written a run), the funnel step `runStatusMoves` after classification in
    `runInboxWith`, verified moves applied, proposals recorded as events. Feed lines for both.
 2. **Paul's confirm queue.** The API's list of open proposals and Confirm / Dismiss (session
    only), and the Inbox's "Did this email change anything?" group in plain words.
 
 ## Acceptance criteria
-- [ ] Slice 1: a verified rejection linked by `matchMail` moves the application to Closed by
+- [x] Slice 1: a verified rejection linked by `matchMail` moves the application to Closed by
       itself; a verified interview request moves it to Interviewing (tests on PGlite).
-- [ ] Slice 1: an unverified sender, or a link Paul made, files one proposal and moves nothing.
-- [ ] Slice 1: running the step twice moves and proposes nothing new (keyed per email).
-- [ ] Slice 1: a kind with no status, the same status or an illegal move writes nothing.
-- [ ] Slice 1: no subject, sender, address or body reaches an event, span or log.
+- [x] Slice 1: an unverified sender, or a link Paul made, files one proposal and moves nothing.
+- [x] Slice 1: running the step twice moves and proposes nothing new (keyed per email).
+- [x] Slice 1: a kind with no status, the same status or an illegal move writes nothing.
+- [x] Slice 1: no subject, sender, address or body reaches an event, span or log.
 - [ ] Slice 2: Paul confirms or dismisses a proposal in the Inbox; a confirm moves it once, by him.
 
 ## Failure modes

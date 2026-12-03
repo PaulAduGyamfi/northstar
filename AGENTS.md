@@ -84,7 +84,16 @@ Exists now:
   gives a target status (confirmation → `confirmed`; assessment, interview request, scheduling →
   `in_process`; offer; rejection), taken only as a `nextStatus` move. It applies by itself only on
   a `matchMail` link with `senderVerified`; otherwise it is a proposal for Paul's confirm queue.
-  No caller yet (#224).
+  Since NS-321 (slice 1) its caller is the inbox run (`runStatusMoves`, `packages/funnel`,
+  `status.ts`, right after sorting, in `funnel inbox` and the worker's 15-minute reads): sorted
+  emails received in the last 14 days that belong to an application, oldest first
+  (`readMailStatusCandidates`, `packages/db`, `mail-status-write.ts`; a link Paul made is `other`
+  and never verified), at most 25 moves and proposals a run. `apply` moves through
+  `transitionApplication` by `system` (`moveByMail`, reason code `mail_verified`, the email's kind
+  in the payload; feed "The application is closed (from the company's email)"); `propose` stores
+  one `mail.status_proposed` event on the application ("An email may mean: …. Check it in the
+  Inbox"). Each email is handled once by its keys (`mail:<id>:status`, `:status_proposed`,
+  `:status_dismissed`; no table, no migration). Confirm and Dismiss in the Inbox come in slice 2.
   Since NS-316 (slices 3–4, ADR-0034) also `adapterKindOf` (`apply-package.ts`: `known` only for
   `DETERMINISTIC_ADAPTER_ATS`, its own list pinned against the gateway's adapters; the Gate's and
   the producer's `adapter` fact) and the general filler's package shape (`generic-package.ts`):

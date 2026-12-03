@@ -1,0 +1,201 @@
+import type { Db } from "@northstar/db";
+import {
+  schema as dbSchema,
+  readFeed,
+  recordMailClassification,
+  recordMailLink,
+} from "@northstar/db";
+import { createTestDb, seedApplication } from "@northstar/db/testing";
+import { type ApplicationStatus, CandidateId } from "@northstar/domain";
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { MAX_STATUS_ACTIONS, runStatusMoves, type StatusCandidate } from "./status.js";
+import { dbStatusDeps } from "./status-db.js";
+
+// Emails that move a status (NS-321): the step on fakes, then end to end on PGlite with the
+// stored ports. Invented Gmail ids only.
+
+const NOW = new Date(Date.UTC(2026, 11, 3, 12));
+
+function row(over: Partial<StatusCandidate> = {}): StatusCandidate {
+  return {
+    gmailMessageId: "18c3f0a2b4d6ea01",
+    applicationId: "11111111-1111-4111-8111-111111111111",
+    kind: "rejection",
+    source: "match",
+    senderVerified: true,
+    status: "submitted",
+    ...over,
+  };
+}
+
+function fakes(rows: StatusCandidate[]) {
+  const moves: [string, ApplicationStatus, ApplicationStatus][] = [];
+  const proposals: [string, ApplicationStatus, string][] = [];
+  const deps = {
+    now: () => NOW,
+    candidates: async () => rows,
+    move: async (c: StatusCandidate, to: ApplicationStatus) => {
+      moves.push([c.gmailMessageId, c.status, to]);
+      return { ok: true as const };
+    },
+    propose: async (c: StatusCandidate, to: ApplicationStatus, reason: string) => {
+      proposals.push([c.gmailMessageId, to, reason]);
+      return { ok: true as const };
+    },
+  };
+  return { deps, moves, proposals };
+}
+
+describe("runStatusMoves on fakes", () => {
+  it("moves on a verified match and proposes on an unverified one or one Paul linked", async () => {
+    const f = fakes([
+      row({ gmailMessageId: "a1" }),
+      row({ gmailMessageId: "a2", applicationId: "b", senderVerified: false }),
+      row({ gmailMessageId: "a3", applicationId: "c", source: "other", senderVerified: false }),
+    ]);
+    const r = await runStatusMoves(f.deps);
+    expect([f.moves, f.proposals, r.moved, r.proposed]).toEqual([
+      [["a1", "submitted", "rejected"]],
+      [
+        ["a2", "rejected", "sender_not_verified"],
+        ["a3", "rejected", "link_not_deterministic"],
+      ],
+      1,
+      1 + 1,
+    ]);
+  });
+
+  it("writes nothing for a kind with no status, the same status or an illegal move", async () => {
+    const f = fakes([
+      row({ kind: "recruiter_inbound" }),
+      row({ kind: "rejection", status: "rejected" }),
+      row({ kind: "confirmation", status: "in_process" }),
+    ]);
+    const r = await runStatusMoves(f.deps);
+    expect([f.moves, f.proposals, r.moved, r.proposed]).toEqual([[], [], 0, 0]);
+  });
+
+  it("decides a second email about one application from the first one's move", async () => {
+    const f = fakes([
+      row({ gmailMessageId: "a1", kind: "confirmation" }),
+      row({ gmailMessageId: "a2", kind: "interview_request" }),
+    ]);
+    await runStatusMoves(f.deps);
+    expect(f.moves).toEqual([
+      ["a1", "submitted", "confirmed"],
+      ["a2", "confirmed", "in_process"],
+    ]);
+  });
+
+  it("counts a refused move and goes on with the rest", async () => {
+    const f = fakes([
+      row({ gmailMessageId: "a1" }),
+      row({ gmailMessageId: "a2", applicationId: "b" }),
+    ]);
+    let first = true;
+    const r = await runStatusMoves({
+      ...f.deps,
+      move: async (c, to) => {
+        if (first) {
+          first = false;
+          return { ok: false };
+        }
+        return f.deps.move(c, to);
+      },
+    });
+    expect([r.moved, r.refused, f.moves.map((m) => m[0])]).toEqual([1, 1, ["a2"]]);
+  });
+
+  it("writes at most its limit a run and says more are waiting", async () => {
+    const rows = Array.from({ length: MAX_STATUS_ACTIONS + 3 }, (_, i) =>
+      row({ gmailMessageId: `a${i}`, applicationId: `app${i}` }),
+    );
+    const f = fakes(rows);
+    const r = await runStatusMoves(f.deps);
+    expect([r.moved, r.moreWaiting]).toEqual([MAX_STATUS_ACTIONS, true]);
+  });
+
+  it("stops with the error's name when the database fails", async () => {
+    const f = fakes([]);
+    const r = await runStatusMoves({
+      ...f.deps,
+      candidates: async () => {
+        throw new TypeError("boom with private detail");
+      },
+    });
+    expect(r.stoppedBy).toBe("TypeError");
+  });
+});
+
+describe("runStatusMoves on PGlite", () => {
+  let db: Db;
+  let close: () => Promise<void>;
+  let candidateId: CandidateId;
+  let applicationId: string;
+
+  beforeEach(async () => {
+    ({ db, close } = await createTestDb());
+    const seeded = await seedApplication(db, "submitted");
+    candidateId = CandidateId.parse(seeded.candidateId);
+    applicationId = seeded.applicationId;
+  });
+  afterEach(() => close());
+
+  async function email(id: string, kind: string, senderVerified: boolean) {
+    await recordMailLink(db, {
+      candidateId,
+      message: { id, threadId: id, receivedAt: new Date(Date.UTC(2026, 11, 1, 9)) },
+      decision: { kind: "linked", applicationId, step: "sender", senderVerified },
+    });
+    await recordMailClassification(db, {
+      candidateId,
+      gmailMessageId: id,
+      result: { outcome: "classified", kind, stageSignal: "none", decidedBy: "rules" },
+    });
+  }
+
+  const status = async () =>
+    (
+      await db
+        .select({ status: dbSchema.application.status })
+        .from(dbSchema.application)
+        .where(eq(dbSchema.application.id, applicationId))
+    )[0]?.status;
+
+  it("a verified rejection closes the application by itself, once", async () => {
+    await email("18c3f0a2b4d6eb01", "rejection", true);
+    const first = await runStatusMoves(dbStatusDeps(db, candidateId, () => NOW));
+    const second = await runStatusMoves(dbStatusDeps(db, candidateId, () => NOW));
+    expect([first.moved, second.moved, second.proposed, await status()]).toEqual([
+      1,
+      0,
+      0,
+      "rejected",
+    ]);
+  });
+
+  it("a verified interview request moves the application to interviewing", async () => {
+    await email("18c3f0a2b4d6eb02", "interview_request", true);
+    await runStatusMoves(dbStatusDeps(db, candidateId, () => NOW));
+    expect(await status()).toBe("in_process");
+  });
+
+  it("an unverified sender files one proposal, moves nothing and shows in the feed", async () => {
+    await email("18c3f0a2b4d6eb03", "rejection", false);
+    const first = await runStatusMoves(dbStatusDeps(db, candidateId, () => NOW));
+    const second = await runStatusMoves(dbStatusDeps(db, candidateId, () => NOW));
+    const feed = await readFeed(db, candidateId, { limit: 5 });
+    expect([
+      first.proposed,
+      second.proposed,
+      await status(),
+      feed.find((i) => i.type === "mail.status_proposed")?.line,
+    ]).toEqual([
+      1,
+      0,
+      "submitted",
+      "An email may mean: the application is closed. Check it in the Inbox",
+    ]);
+  });
+});

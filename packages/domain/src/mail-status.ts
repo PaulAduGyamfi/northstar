@@ -55,6 +55,12 @@ const TARGET: Readonly<Record<MailKind, ApplicationStatus | null>> = {
 // inbox's MAIL_KINDS.
 export const MAIL_STATUS_KINDS = Object.keys(TARGET) as MailKind[];
 
+// The kinds that point to a status (NS-321): the only ones worth reading back after sorting.
+export const MAIL_KINDS_WITH_STATUS = MAIL_STATUS_KINDS.filter((k) => TARGET[k] !== null);
+
+export const isMailKind = (v: unknown): v is MailKind =>
+  typeof v === "string" && Object.hasOwn(TARGET, v);
+
 export function mailStatusChange(input: {
   kind: MailKind;
   current: ApplicationStatus;
