@@ -135,6 +135,13 @@ describe("GET /career-dna", () => {
           ],
           first: false,
           changes: ["Engineering moved up from Medium to High."],
+          previous: {
+            createdAt: "2026-11-22T10:00:00.000Z",
+            dimensions: [
+              { key: "engineering", band: "medium" },
+              { key: "retired_dimension", band: "not_enough" },
+            ],
+          },
         },
       },
     ]);
@@ -151,6 +158,11 @@ describe("GET /career-dna", () => {
     history = [stored(1, "medium", 7)];
     const body = JSON.parse((await get()).body);
     expect([body.report.first, body.report.changes, described[0]?.[0]]).toEqual([true, [], null]);
+  });
+
+  it("answers no previous version for a lone report, so the chart draws no outline", async () => {
+    history = [stored(1, "medium", 7)];
+    expect(JSON.parse((await get()).body).report.previous).toBe(null);
   });
 
   // The server re-parses every answer through the output schema, which drops unknown keys, so this

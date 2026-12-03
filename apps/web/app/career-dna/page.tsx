@@ -19,22 +19,27 @@ import {
   dimensionRow,
   emptyReport,
   showDirections,
+  sinceLine,
+  topDirections,
   versionLine,
 } from "../../src/career-dna";
+import { rowId } from "../../src/career-dna-chart";
 import { webConfig } from "../../src/config";
 import { jobsForRole } from "../../src/jobs";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { DnaChart } from "./dna-chart";
 
 // Asked for on every request: a rebuilt report shows at once, and it depends on Paul's session.
 export const dynamic = "force-dynamic";
 
 // The Career DNA page (NS-130 slice 8, DNA-001/008), read-only: the newest stored report in words
 // (each dimension's band and how many items back it) and what changed since the last version.
-// Signed out redirects to sign-in; nothing renders without his session. No chart yet (radar or
-// bars is Paul's call), and no nav link: the nav's five tabs are fixed. Since slice 9 also the
+// Signed out redirects to sign-in; nothing renders without his session. Since slice 9 also the
 // directions Paul's work points to and the proof to build (DNA-004/006), read separately so a
-// failure there never hides the report.
+// failure there never hides the report. Since slice 13 the report is a chart in its own card, with
+// the last report as an outline, and the strengths are a table each chart point links to. There
+// is nothing to post or save it elsewhere (Paul, 2026-12-02).
 export default async function CareerDnaPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
@@ -69,12 +74,12 @@ export default async function CareerDnaPage() {
         ) : (
           <>
             <p className="muted">{CAREER_DNA_INTRO}</p>
-            {report.label === null ? null : (
-              <p>
-                <strong>{report.label}</strong>
-              </p>
-            )}
+            {report.label === null ? null : <p className="dna-archetype">{report.label}</p>}
             <p className="muted">{versionLine(report)}</p>
+            <DnaChart
+              dimensions={report.dimensions}
+              previous={report.previous?.dimensions ?? null}
+            />
           </>
         )}
       </div>
@@ -82,16 +87,31 @@ export default async function CareerDnaPage() {
         <>
           <section className="card" aria-labelledby="dimensions">
             <h2 id="dimensions">Your strengths</h2>
-            <ul>
-              {report.dimensions.map(dimensionRow).map((d) => (
-                <li key={d.key}>
-                  {d.name}: <span className="status-label">{d.band}</span> · {d.evidence}
-                </li>
-              ))}
-            </ul>
+            <table className="stack-table">
+              <thead>
+                <tr>
+                  <th scope="col">Strength</th>
+                  <th scope="col">Level</th>
+                  <th scope="col">Backed by</th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.dimensions.map(dimensionRow).map((d) => (
+                  // The id each chart point links to.
+                  <tr key={d.key} id={rowId(d.key)}>
+                    <td data-label="Strength">{d.name}</td>
+                    <td data-label="Level">
+                      <span className="status-label">{d.band}</span>
+                    </td>
+                    <td data-label="Backed by">{d.evidence}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </section>
           <section className="card" aria-labelledby="changes">
             <h2 id="changes">What changed</h2>
+            {sinceLine(report) === null ? null : <p className="muted">{sinceLine(report)}</p>}
             <ul>
               {changeSummary(report).map((line) => (
                 <li key={line}>{line}</li>
@@ -112,17 +132,19 @@ export default async function CareerDnaPage() {
               <p className="muted">{NO_DIRECTIONS}</p>
             ) : (
               <ul>
-                {where.list.map(directionRow).map((d) => (
-                  <li key={d.key}>
-                    <a href={jobsForRole(d.role)}>
-                      <strong>{d.role}</strong>
-                    </a>
-                    : {d.coverage}. {d.evidence}. {d.fresh}.
-                    {d.gaps.length === 0 ? null : (
-                      <> Asked for, not yet proven: {d.gaps.join(", ")}.</>
-                    )}
-                  </li>
-                ))}
+                {topDirections(where.list)
+                  .map(directionRow)
+                  .map((d) => (
+                    <li key={d.key}>
+                      <a href={jobsForRole(d.role)}>
+                        <strong>{d.role}</strong>
+                      </a>
+                      : {d.coverage}. {d.evidence}. {d.fresh}.
+                      {d.gaps.length === 0 ? null : (
+                        <> Asked for, not yet proven: {d.gaps.join(", ")}.</>
+                      )}
+                    </li>
+                  ))}
               </ul>
             )}
           </section>
