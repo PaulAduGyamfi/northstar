@@ -34,7 +34,7 @@ describe("accountRows", () => {
         key: "workday:globex",
         ats: "workday",
         status: "Needs you",
-        created: "2026-11-25",
+        created: "Nov 25, 2026",
         changed: "not changed since",
       },
     ]);
@@ -55,7 +55,7 @@ describe("accountRows", () => {
         ],
       }).items,
     );
-    expect([rows[0]?.status, rows[0]?.changed]).toEqual(["Ready", "changed 2026-11-22"]);
+    expect([rows[0]?.status, rows[0]?.changed]).toEqual(["Ready", "changed Nov 22, 2026"]);
   });
 
   it("never says tenant, consent, ATS or employer account in what the page shows", () => {
@@ -103,7 +103,7 @@ describe("noticeRows", () => {
         tenant: "workday:globex",
         kind: "Privacy notice",
         link: "https://globex.example.com/privacy",
-        accepted: "2026-11-25",
+        accepted: "Nov 25, 2026",
       },
     ]);
   });

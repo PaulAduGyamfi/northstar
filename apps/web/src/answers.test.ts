@@ -46,6 +46,10 @@ describe("valueWords (NS-298)", () => {
       valueWords("text", "Berlin"),
     ]).toEqual(["Yes", "In the office", "1 year", "7 years", "Berlin"]);
   });
+
+  it("shows a stored date as its day in words, never 2027-01-04", () => {
+    expect(valueWords("date", "2027-01-04")).toBe("Jan 4, 2027");
+  });
 });
 
 describe("AnswersBody (NS-298)", () => {

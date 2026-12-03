@@ -52,7 +52,7 @@ describe("threadRows", () => {
         key: "aa01",
         href: "https://mail.google.com/mail/u/0/#all/aa01",
         messages: "2 messages",
-        received: "last one 2 h ago",
+        received: "last one 2 hours ago",
         linked: "Linked by the address Northstar gave this application",
         unverified: "Northstar couldn't confirm who sent it",
         kind: "Not sorted yet",
