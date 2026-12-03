@@ -12,6 +12,7 @@ import {
   currentResumeHash,
   dbSpendMeter,
   decideInterview,
+  decideMailStatusProposal,
   decideQueuedThread,
   deleteGoogleGrant,
   isSubsystemOn,
@@ -60,6 +61,7 @@ import {
   readLinkTargets,
   readNewestVoice,
   readOpenInterviewFor,
+  readOpenStatusProposals,
   readPackageAnswers,
   readPackageResume,
   readPasskey,
@@ -503,6 +505,10 @@ try {
     targets: async () => readLinkTargets(db, await candidateId()),
     decide: async (input) => decideQueuedThread(db, { candidateId: await candidateId(), ...input }),
     regrade: async (input) => regradeThread(db, { candidateId: await candidateId(), ...input }),
+    // Emails that may change a status, and Paul's Confirm or Dismiss (NS-321 slice 2).
+    proposals: async () => readOpenStatusProposals(db, await candidateId()),
+    decideProposal: async (input) =>
+      decideMailStatusProposal(db, { candidateId: await candidateId(), ...input }),
   });
   // Dead letters (NS-215, RES-007): stuck work, and Paul's retry, skip or hand-off.
   const deadLetters = deadLetterEndpoints({
