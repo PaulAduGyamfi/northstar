@@ -1,7 +1,7 @@
 import type { PackageAnswer, SentApplication } from "@northstar/db";
 import { htmlText } from "@northstar/sources";
 import { z } from "zod";
-import { postingText } from "./career-directions.js";
+import { postingText, unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 // What Northstar actually sent for one application (NS-327, APPLY-008, DSH-006): when and on which
@@ -31,7 +31,8 @@ const SentView = z.object({
 });
 
 // The employer's confirmation page as plain text: scripts and markup dropped, hidden characters
-// removed and cut short by postingText, so only words reach the page, never HTML.
+// removed and cut short by postingText, so only words reach the page, never HTML. The page may
+// repeat Paul's own name or email ("we sent a confirmation to …"): it goes back only to him.
 export function confirmationText(html: string): string | null {
   const text = postingText(htmlText(html));
   return text.length > 0 ? text : null;
@@ -48,8 +49,9 @@ export function sentAnswers(
     if (!Object.hasOwn(typed, a.fieldName)) return [];
     const value = typed[a.fieldName];
     const text = Array.isArray(value) ? value.join(", ") : (value ?? "");
-    // The label is the employer's words; the value is Paul's own answer, shown as it went.
-    return [{ label: postingText(a.label), value: text }];
+    // The label is the employer's words. The value is Paul's own answer, shown whole as it went,
+    // but a picked option is the employer's label too, so hidden characters go either way.
+    return [{ label: postingText(a.label), value: unhiddenText(text) }];
   });
 }
 

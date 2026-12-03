@@ -47,3 +47,6 @@ Read-only: the `api.request` span. No event.
 
 ## Out of scope
 The confirmation screenshot (it holds the whole page as an image; a later slice if Paul wants it).
+An application the general form filler sent (NS-316, `ats: generic`): its package is stored in
+`generic_application_package`, which this reader doesn't parse, so it would show no answers. None
+can be sent yet (no generic driver); the slice that sends one reads it.

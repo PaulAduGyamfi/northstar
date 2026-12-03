@@ -27,7 +27,7 @@ const SENT: SentApplication = {
     first_name: "Test",
     email: "test@example.com",
     question_1: "Yes, happy to relocate",
-    question_2: ["Remote", "Hybrid"],
+    question_2: ["Remote\u202e", "Hybrid"],
   },
   sameResume: true,
 };
@@ -41,10 +41,12 @@ let server: Server;
 let cookie: string;
 let sent: SentApplication | null;
 let failing: "read" | "answers" | null;
+let answers: PackageAnswer[] | null;
 
 beforeEach(async () => {
   sent = SENT;
   failing = null;
+  answers = ANSWERS;
   const ports: SentPorts = {
     read: async (id) => {
       if (failing === "read") throw new Error("database down: secret detail");
@@ -52,7 +54,7 @@ beforeEach(async () => {
     },
     answers: async (requestId) => {
       if (failing === "answers") throw new Error("database down: secret detail");
-      return requestId === R1 ? ANSWERS : null;
+      return requestId === R1 ? answers : null;
     },
   };
   const sessions = createSessions(() => 0);
@@ -101,6 +103,17 @@ describe("GET /applications/sent", () => {
       body.includes("secretScript"),
       body.includes("first_name"),
     ]).toEqual([false, false, false, false]);
+  });
+
+  it("cuts the confirmation's words at 200 characters", async () => {
+    sent = { ...SENT, confirmationHtml: `<p>${"word ".repeat(100)}</p>` };
+    const confirmation = JSON.parse((await get(`?id=${A1}`)).body).confirmation as string;
+    expect([confirmation.length, confirmation.startsWith("word word")]).toEqual([200, true]);
+  });
+
+  it("answers no answers when no package is stored behind the request", async () => {
+    answers = null;
+    expect(JSON.parse((await get(`?id=${A1}`)).body).answers).toEqual([]);
   });
 
   it("says a rule approved it when one did", async () => {
