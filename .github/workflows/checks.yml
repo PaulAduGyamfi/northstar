@@ -73,7 +73,8 @@ jobs:
   # Lint, typecheck, test and build every package, the eval replay and the compose check.
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Paul raised this from 15 on 2026-12-02: the database tests alone take about 9 minutes.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
