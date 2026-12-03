@@ -91,6 +91,14 @@ export function trackForm(t: StoredTrack): TrackForm {
   };
 }
 
+// A folded card's heading (NS-328 slice 4i): its name and where it stands, so the list reads at a
+// glance; "New skill or project" until it has a name.
+export function trackSummary(t: TrackForm, i: number): string {
+  const name = t.name.trim() === "" ? `New skill or project (card ${i + 1})` : t.name.trim();
+  const status = STATUS_CHOICES.find((c) => c.value === t.status)?.label;
+  return status ? `${name}: ${status}` : name;
+}
+
 // A new, empty card.
 export function blankTrack(): TrackForm {
   return {

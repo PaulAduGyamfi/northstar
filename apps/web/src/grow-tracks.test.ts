@@ -8,6 +8,7 @@ import {
   settingsSaveWords,
   trackForm,
   trackProblem,
+  trackSummary,
   tracksBody,
   tracksSaveWords,
 } from "./grow-tracks";
@@ -28,6 +29,18 @@ const STORED: StoredTrack = {
   doneWhen: null,
   milestones: [{ title: "Exam booked", doneOn: null }],
 };
+
+describe("trackSummary (NS-328 slice 4i)", () => {
+  it("heads a folded card with its name and where it stands, or as new before it has a name", () => {
+    expect([
+      trackSummary(trackForm(STORED), 0),
+      trackSummary({ ...blankTrack(), status: "paused" }, 2),
+    ]).toEqual([
+      "Cloud certification: Working on it now",
+      "New skill or project (card 3): On hold",
+    ]);
+  });
+});
 
 describe("trackForm and tracksBody", () => {
   it("sends a stored track back exactly as it came", () => {

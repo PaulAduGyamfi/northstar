@@ -230,7 +230,8 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-324 "Your skills and projects" (`/grow/tracks`, `src/grow-tracks.ts`) edits the
   tracks and the planner's settings, and Grow has "Plan my week". The page checks each card in
   plain words (`trackProblem`) and never shows a track's key; the API checks the list again with
-  the command's own parser and names a refused card by its place only.
+  the command's own parser and names a refused card by its place only. Since NS-328 slice 4i each
+  card is folded behind its name and status (`trackSummary`); Save opens the card it refuses.
   Since slice 2a "Work since your last job" (`/settings/work`, `src/work-settings.ts`) edits
   Paul's independent work the same way (`entryProblem`; the API names a refused card by place) and
   shows the 20-second answer the API builds; it never shows the parser's words.

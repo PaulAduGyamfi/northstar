@@ -71,6 +71,10 @@ and everyday English throughout.
    2026"); the fit score "out of 100"; no "settings file"; a form drawn once per item has no main
    button, and Save is the main one where it is the page's action (`page-actions.test.ts`); and each
    thing an application needs links to the page that fixes it (`needsLinks`).
+4i. **Skills folded (Paul's answer on #656, 2026-12-03):** "Your skills and projects" folds each
+   card behind its name and status (`trackSummary`), so on a phone it is one screen, not about
+   8,400px. A new card, or one Save finds a problem in, opens by itself; its labels say "5 matters
+   most" and "Remind me after this many days without working on it".
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.
 
