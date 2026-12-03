@@ -213,6 +213,10 @@ are CSS variables in `apps/web/app/globals.css`.
   Since slice 2c "Your one-line summary" (`/settings/thesis`, `src/thesis-settings.ts`) shows the
   resume's lines as ticks (their ids only as form values, never on screen) and words each problem
   kind the API names (`thesisSaveWords`), never the word that failed.
+  Since slice 3 "How you write" (`/settings/voice`, `src/voice-settings.ts`) holds Paul's pasted
+  writing in the form only while it is sent (never storage), clears it after a measure, shows the
+  guide as sentences from the numbers (`guideLines`) and the phrases as ticks, and names a refused
+  piece by the box Paul sees (`boxOf`).
 - "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
   in words (`letterLine`), never its subject, and after Try again, Stop trying or I'll do it myself (NS-328) says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.

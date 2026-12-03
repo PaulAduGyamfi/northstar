@@ -696,6 +696,14 @@ Exists now:
   gives `draftAnswer` its guide and avoid list, `recordEdit` stores an edit's deleted phrases, and
   `avoidedFromDeleted` learns from them. Since NS-222 also `profile voice` and `profile voice
   review` (`voice-cli.ts`; `readNewestVoice` in `packages/db`). No caller records edits yet.
+  Since NS-324 (slice 3) also in the app: the API's `GET /profile/voice`, `POST
+  /profile/voice/samples` and `POST /profile/voice/review` (session only, `apps/api/src/voice.ts`).
+  Samples pass `sampleProblem` (the command's rules; `measureVoice` uses it) and are measured by
+  `measureVoice` and stored as a new version by `saveVoiceProfile`; the samples are never stored,
+  and a refusal names a sample by its place only (`invalid:empty:<n>`). A review goes through
+  `reviewVoiceProfile` (`409 changed` when it doesn't decide every phrase of the newest version).
+  `readNewestVoice` also gives the measurements and the newest review's kept phrases. The web
+  app's "How you write" (`/settings/voice`, `src/voice-settings.ts`), listed on `/settings`.
 - `packages/inbox/` (NS-113): read-only Gmail (ADR-0014: `gmail.readonly`, desktop OAuth with
   PKCE, token in memory for one run, never stored), the job-mail pre-filter (headers only; ATS
   senders, job phrases, same-thread follow-ups), confirmation rules, and the `mail-classify` route

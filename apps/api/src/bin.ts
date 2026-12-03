@@ -51,6 +51,7 @@ import {
   readIndependentWork,
   readJobApplications,
   readLinkTargets,
+  readNewestVoice,
   readPackageResume,
   readPasskey,
   readPreferences,
@@ -81,6 +82,7 @@ import {
   resolveDeadLetter,
   resolveHandoff,
   retryWatch,
+  reviewVoiceProfile,
   saveApprovedThesis,
   saveCareerDnaReport,
   saveFitScore,
@@ -88,6 +90,7 @@ import {
   saveIngestedJob,
   savePasskey,
   savePreferences,
+  saveVoiceProfile,
   saveWeekPlan,
   saveWeekReview,
   setAlertSettings,
@@ -182,6 +185,7 @@ import { spendEndpoints } from "./spend.js";
 import { systemEndpoints } from "./system.js";
 import { thesisEndpoints } from "./thesis.js";
 import { vaultRevealEndpoints } from "./vault-reveal.js";
+import { voiceEndpoints } from "./voice.js";
 import { watchEndpoints } from "./watches.js";
 
 // Entry point for `pnpm --filter @northstar/api start`. The only place in this app that reads
@@ -512,6 +516,14 @@ try {
       setGrowthSettings(db, { candidateId: await candidateId(), settings }),
     savePlan: async (input) => saveWeekPlan(db, { candidateId: await candidateId(), ...input }),
   });
+  // How Paul writes, in the app (NS-324 slice 3): the command's own measuring and write path, as
+  // `profile voice --save` and `profile voice review`.
+  const voice = voiceEndpoints({
+    newest: async () => readNewestVoice(db, await candidateId()),
+    save: async (measures) => saveVoiceProfile(db, { candidateId: await candidateId(), measures }),
+    review: async (input) => reviewVoiceProfile(db, { candidateId: await candidateId(), ...input }),
+  });
+
   // The one-line thesis in the app (NS-324 slice 2c): the command's own check and write path, as
   // `profile thesis set` and `profile thesis show`.
   const thesis = thesisEndpoints({
@@ -727,6 +739,7 @@ try {
       ...independentWork,
       ...employmentFacts,
       ...thesis,
+      ...voice,
       ...careerDna,
       ...careerDirections,
       ...jobsPage,
