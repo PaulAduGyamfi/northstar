@@ -1,5 +1,5 @@
 import { Document, Packer, Paragraph, TextRun } from "docx";
-import { HEADERS, renderResumeText } from "./render.js";
+import { contactLines, HEADERS, renderResumeText } from "./render.js";
 import type { MasterResume, TailoredResume } from "./types.js";
 
 // The ATS-safe DOCX resume (TLR-005, NS-145, ADR-0020): the lines of renderResumeText as plain
@@ -17,18 +17,20 @@ export async function renderResumeDocx(
   resume: TailoredResume,
   master: MasterResume,
 ): Promise<Buffer> {
+  // Paul's name (NS-333): the first line, bold and larger, when the master has his contact.
+  const hasName = contactLines(master).length > 0;
   const paragraphs = renderResumeText(resume, master)
     .trimEnd()
     .split("\n")
     .map(
-      (line) =>
+      (line, index) =>
         new Paragraph({
           children: [
             new TextRun({
               text: line.replace(FORBIDDEN, "?"),
-              bold: HEADER_SET.has(line),
+              bold: HEADER_SET.has(line) || (hasName && index === 0),
               font: "Arial",
-              size: 20,
+              size: hasName && index === 0 ? 28 : 20,
             }),
           ],
         }),

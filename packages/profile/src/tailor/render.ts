@@ -27,9 +27,22 @@ function dates(role: MasterRole): string {
 
 const withDates = (head: string, when: string) => (when === "" ? head : `${head} · ${when}`);
 
+// The contact block (NS-333): Paul's full name, then his email and phone, or nothing without a
+// stored contact. The PDF and DOCX bold the first line, so they ask for it here.
+export function contactLines(master: MasterResume): string[] {
+  const c = master.contact;
+  if (c === undefined || c === null) return [];
+  const name = normalize(`${c.firstName} ${c.lastName}`);
+  const reach = [c.email, c.phone].filter((x): x is string => x !== null && x.trim() !== "");
+  return [name, reach.map((x) => normalize(x)).join(" · ")];
+}
+
 export function renderResumeText(resume: TailoredResume, master: MasterResume): string {
   const roles = new Map(master.roles.map((r) => [r.id, r]));
   const blocks: string[][] = [];
+  // Who the resume is: first, as an ATS parser expects, and not under any header.
+  const contact = contactLines(master);
+  if (contact.length > 0) blocks.push(contact);
   // The same normalised text the validator checked, so the two can't disagree (a line break
   // the validator would read as a space is never written as one).
   const bullets = (lines: { text: string }[]) => lines.map((l) => `- ${normalize(l.text)}`);

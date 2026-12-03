@@ -1,5 +1,6 @@
 import type { SaveTailoredInput } from "@northstar/db";
 import { describe, expect, it, vi } from "vitest";
+import { pdfToText } from "../text.js";
 import { renderResumePdf } from "./pdf.js";
 import { type TailorRunDeps, tailorForJob } from "./run.js";
 import { sampleJob, sampleMaster } from "./test/master.js";
@@ -78,6 +79,26 @@ describe("tailorForJob", () => {
     expect([saved[0]?.pdf === last?.bytes, saved[0]?.pdf.byteLength ?? 0]).toEqual([
       true,
       last?.bytes.byteLength,
+    ]);
+  });
+
+  it("saves a PDF that starts with Paul's stored name and email (NS-333)", async () => {
+    const { deps, saved } = fake();
+    deps.readContact = async () => ({
+      firstName: "Test",
+      lastName: "Person",
+      email: "test@example.com",
+      phone: null,
+    });
+    const run = await tailorForJob(deps, JOB_ID, []);
+    const text = await pdfToText(saved[0]?.pdf ?? new Uint8Array());
+    const lines = text
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l !== "");
+    expect([run.kind === "tailored" && run.score.ats.pass, lines.slice(0, 2)]).toEqual([
+      true,
+      ["Test Person", "test@example.com"],
     ]);
   });
 

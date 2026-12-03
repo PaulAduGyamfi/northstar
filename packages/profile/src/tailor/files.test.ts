@@ -74,6 +74,38 @@ describe("renderResumePdf", () => {
   });
 });
 
+describe("the contact block in the files (NS-333)", () => {
+  const withContact = (): MasterResume => ({
+    ...sampleMaster(),
+    contact: { firstName: "Test", lastName: "Person", email: "test@example.com", phone: null },
+  });
+
+  it("puts Paul's name and email first in the PDF an ATS reads back", async () => {
+    const m = withContact();
+    const text = await pdfToText((await renderResumePdf(tailorResume(m, job), m)).bytes);
+    const lines = text
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l !== "");
+    expect(lines.slice(0, 3)).toEqual(["Test Person", "test@example.com", "EXPERIENCE"]);
+  });
+
+  it("puts Paul's name and email first in the DOCX", async () => {
+    const m = withContact();
+    const buffer = await renderResumeDocx(tailorResume(m, job), m);
+    const text = (await mammoth.extractRawText({ buffer })).value;
+    const lines = text.split("\n").filter((l) => l.trim() !== "");
+    expect(lines.slice(0, 3)).toEqual(["Test Person", "test@example.com", "EXPERIENCE"]);
+  });
+
+  it("still fits a long resume on one page with the contact block counted", async () => {
+    const long = { ...longMaster(), contact: withContact().contact };
+    const fitted = await tailorToPages(long, job);
+    const text = await pdfToText(fitted.pdf.bytes);
+    expect([fitted.pdf.pages, text.trimStart().startsWith("Test Person")]).toEqual([1, true]);
+  });
+});
+
 describe("renderResumeDocx", () => {
   it("replaces a control character XML forbids instead of writing a broken file", async () => {
     const resume = tailorResume(master, job);

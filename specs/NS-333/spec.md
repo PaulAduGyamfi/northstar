@@ -1,6 +1,6 @@
 # NS-333: Put Paul's name and contact line at the top of the tailored resume
 
-Status: in progress
+Status: built
 Requirements: TLR-001, TLR-004, TLR-005, APPLY-001
 Rules that apply: ADR-0004 (no fabrication), ADR-0016 (autonomous lane), ADR-0020 (PDF and DOCX),
 CPG-004 (locked facts)
