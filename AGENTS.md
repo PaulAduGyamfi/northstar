@@ -126,9 +126,10 @@ Exists now:
   search path, the count only, `EXECUTE` for `northstar_app` alone), against the committed journal;
   a database without the function is waiting for updates (`updatesWaiting`).
   Since NS-297 also `readSetupFacts` (`setup-read.ts`, read-only): the first-run checklist's seven
-  yes-or-no answers (a resume import, contact details, both `REQUIRED_FACTUAL_FIELDS`
+  (since NS-320 slice 4 eight, with `googleWorking`) yes-or-no answers (a resume import, contact details, both `REQUIRED_FACTUAL_FIELDS`
   (`work_authorization`, `needs_sponsorship`), preferences naming a title, a watched board, a live
-  push subscription, and the `pipeline` pool's heartbeat within `WORKER_STALE_SECONDS`), never a
+  push subscription, the `pipeline` pool's heartbeat within `WORKER_STALE_SECONDS`, and a stored
+  Google grant that isn't broken), never a
   value, id or count. The API's `GET /setup` (session only, `apps/api/src/setup.ts`) serves them,
   and `setupChecklist` / `runningLine` (`apps/web/src/setup.ts`) word what's left, each with one
   next step (a page, or the command to type). Since NS-296 (slice 1) Today shows them: the running
@@ -1762,6 +1763,14 @@ Exists now:
     (sorting mail needs the model).
   - `@northstar/worker` now depends on `@northstar/funnel` and `@northstar/inbox`.
   - `google_reads` is off the not-built lists, so Status shows its switch.
+
+  Since slice 4 Paul sees when it needs him: `readSetupFacts` gives `googleWorking` (false only
+  when a stored grant is broken), `GET /setup` passes it on, and Today's checklist puts "Reconnect
+  Gmail and Calendar" first (`apps/web/src/setup.ts`, a link to `/settings/google`).
+  `pnpm beta:check` says whether the reads are set up (the client and `VAULT_MASTER_KEY_FILE`, names
+  only) and whether Gmail and Calendar are connected, not connected or broken
+  (`readGoogleGrantStatus`), each with the page that fixes it; never a value. The runbook's
+  "Turning things on" step 5 says how to connect.
 
   A boundary test (`src/vault/boundary.test.ts`) keeps the opening in `src/google/`, the table in
   `packages/db`'s grant files, and any fetch-shaped port out of `src/google/`.

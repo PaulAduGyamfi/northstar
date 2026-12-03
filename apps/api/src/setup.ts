@@ -8,7 +8,7 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 export type SetupPorts = { read: () => Promise<SetupFacts> };
 
-// Exactly these seven booleans, in this order; `strict` refuses anything the read adds later.
+// Exactly these eight booleans, in this order; `strict` refuses anything the read adds later.
 const Setup = z
   .object({
     resume: z.boolean(),
@@ -18,6 +18,7 @@ const Setup = z
     watchedBoard: z.boolean(),
     notifications: z.boolean(),
     running: z.boolean(),
+    googleWorking: z.boolean(),
   })
   .strict();
 
@@ -47,6 +48,7 @@ export function setupEndpoints(ports: SetupPorts): AnyEndpoint[] {
           watchedBoard: facts.watchedBoard,
           notifications: facts.notifications,
           running: facts.running,
+          googleWorking: facts.googleWorking,
         },
       };
     },

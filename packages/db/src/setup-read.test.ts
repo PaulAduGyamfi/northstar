@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setContact } from "./contact-write.js";
 import type { Db } from "./db.js";
 import { PREFERENCE_DEFAULTS, savePreferences } from "./fit-write.js";
+import { markGoogleGrantBroken, saveGoogleGrant } from "./google-grant-write.js";
 import { writeProfileImport } from "./profile-write.js";
 import { subscribePush } from "./push-write.js";
 import { candidate } from "./schema.js";
@@ -28,6 +30,7 @@ const NONE = {
   watchedBoard: false,
   notifications: false,
   running: false,
+  googleWorking: true,
 };
 
 async function newCandidate(): Promise<CandidateId> {
@@ -104,6 +107,7 @@ describe("readSetupFacts (NS-297)", () => {
       watchedBoard: true,
       notifications: true,
       running: true,
+      googleWorking: true,
     });
   });
 
@@ -154,6 +158,30 @@ describe("readSetupFacts (NS-297)", () => {
       startedAt: new Date(),
     });
     expect((await readSetupFacts(db, candidateId)).running).toBe(false);
+  });
+
+  it("says Google needs reconnecting only once a connected sign-in broke (NS-320 slice 4)", async () => {
+    const bytes = (n: number) => new Uint8Array(n).fill(1);
+    const grantId = randomUUID();
+    const now = new Date("2026-12-03T12:00:00Z");
+    await saveGoogleGrant(db, {
+      candidateId,
+      grantId,
+      now,
+      sealed: {
+        masterKeyId: "a".repeat(64),
+        wrappedKeyIv: bytes(12),
+        wrappedKey: bytes(32),
+        wrappedKeyTag: bytes(16),
+        iv: bytes(12),
+        ciphertext: bytes(40),
+        tag: bytes(16),
+      },
+    });
+    const connected = (await readSetupFacts(db, candidateId)).googleWorking;
+    await markGoogleGrantBroken(db, { candidateId, grantId, now });
+    const broken = (await readSetupFacts(db, candidateId)).googleWorking;
+    expect([connected, broken]).toEqual([true, false]);
   });
 
   it("counts nothing that belongs to another candidate", async () => {

@@ -101,13 +101,14 @@ show in Companies to watch, where you can remove them. With `DISCOVERY_SEED=on`,
 `pnpm --filter @northstar/sources jobs discover` also finds boards through Common Crawl's public
 index (NS-330): it checks each new one once and adds up to 100 a day that have jobs matching your
 titles and places. Boards Northstar found are checked after yours, at most 5 a minute, and keep
-only the jobs that match you. No mail is polled
-automatically. Its browser pool
+only the jobs that match you. Once you connect Gmail and Calendar in Settings (NS-320, a
+read-only Google sign-in stored locked, its own OAuth client), the worker reads your inbox every 15
+minutes and your calendar hourly; until then no mail is polled automatically. Its browser pool
 is off unless you turn it on (Settings → "What Northstar does for you" → "Send applications you
 approved", no restart; it also needs `WORKER_CHROMIUM_PATH`); while it is off, a submission waits in
 Temporal's queue (it isn't dropped) and still needs your approval when the pool comes on. Interviews on your calendar are found when you run `pnpm --filter @northstar/funnel funnel
 interviews` (Google consent each run, no stored token) and wait for you on the Interviews page;
-detection doesn't run on its own yet. New job mail is linked to your applications and sorted when
+once Gmail and Calendar are connected, the worker runs the same detection every hour. New job mail is linked to your applications and sorted when
 you run `pnpm --filter @northstar/funnel funnel inbox` (Gmail consent each run, no stored token);
 it shows on the Inbox page. Recruiter emails are graded A–F (nudged by what your regrades taught
 it, at most two points) in the same run once you turn grading on (Settings → "What Northstar does

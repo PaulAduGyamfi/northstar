@@ -24,6 +24,18 @@ const TERMINAL = "Type this in a terminal, in the Northstar folder:";
 // In the order a new person does them: who you are, what you want, where to look, how to hear
 // back, then start it.
 const ITEMS: readonly SetupItem[] = [
+  // First when it happens (NS-320 slice 4): Paul set it up once and it stopped, so new email and
+  // interviews wait for him. Never shown before he connects; connecting stays optional.
+  {
+    key: "googleWorking",
+    title: "Reconnect Gmail and Calendar",
+    why: "Google stopped letting Northstar read them, so new email and interviews wait for you.",
+    step: {
+      kind: "page",
+      href: "/settings/google",
+      label: "Reconnect them in Settings, Gmail and Calendar",
+    },
+  },
   {
     key: "resume",
     title: "Add your resume",
@@ -89,7 +101,7 @@ const ITEMS: readonly SetupItem[] = [
   },
 ];
 
-// The answer of `GET /setup`: seven yes-or-no facts. Declared after ITEMS on purpose: the plain-words
+// The answer of `GET /setup`: eight yes-or-no facts. Declared after ITEMS on purpose: the plain-words
 // test's tag scanner reads a generic's ">" as a closing tag, and it must not reach the commands.
 export const SetupBody = z.object({
   resume: z.boolean(),
@@ -99,6 +111,7 @@ export const SetupBody = z.object({
   watchedBoard: z.boolean(),
   notifications: z.boolean(),
   running: z.boolean(),
+  googleWorking: z.boolean(),
 });
 export type SetupView = z.infer<typeof SetupBody>;
 
