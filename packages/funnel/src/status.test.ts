@@ -24,6 +24,7 @@ function row(over: Partial<StatusCandidate> = {}): StatusCandidate {
     kind: "rejection",
     source: "match",
     senderVerified: true,
+    classifiedBy: "rules",
     status: "submitted",
     ...over,
   };
@@ -63,6 +64,16 @@ describe("runStatusMoves on fakes", () => {
       ],
       1,
       1 + 1,
+    ]);
+  });
+
+  it("asks Paul before closing an application on the model's reading of an email", async () => {
+    const f = fakes([row({ classifiedBy: "model" })]);
+    const r = await runStatusMoves(f.deps);
+    expect([f.moves, f.proposals, r.proposed]).toEqual([
+      [],
+      [["18c3f0a2b4d6ea01", "rejected", "model_classified"]],
+      1,
     ]);
   });
 

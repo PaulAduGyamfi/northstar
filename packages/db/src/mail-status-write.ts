@@ -7,7 +7,7 @@ import {
   type MailKind,
   type Result,
 } from "@northstar/domain";
-import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, or, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { mailClassification } from "./mail-classification-schema.js";
 import { mailLinkDecision } from "./mail-link-decision-schema.js";
@@ -45,21 +45,36 @@ export type MailStatusCandidate = {
   // the queue (NS-262), which proves nothing about the sender.
   source: "match" | "other";
   senderVerified: boolean;
+  // Who sorted it: the rules, or the model reading the untrusted body.
+  classifiedBy: "rules" | "model";
   status: ApplicationStatus;
   receivedAt: Date;
 };
 
-// Sorted emails received since `since` whose kind is one of `kinds`, that belong to one of the
-// candidate's applications (matchMail's link, else Paul's), not dismissed by him and not handled
-// yet (no move, proposal or dismissal under their keys). Oldest first, so several emails about one
+// Sorted emails received since `since` that can still move their application (`movable`), that
+// belong to one of the candidate's applications (matchMail's link, else Paul's), not dismissed by
+// him and not handled yet (no move, proposal or dismissal under their keys). Oldest first, so several emails about one
 // application are taken in the order they came. At most `limit`.
 export async function readMailStatusCandidates(
   db: Pick<Db, "select">,
   candidateId: CandidateId,
-  input: { since: Date; kinds: readonly MailKind[]; limit: number },
+  input: {
+    since: Date;
+    // Per kind, the statuses its email can still move an application from (MAIL_MOVABLE_FROM).
+    movable: ReadonlyArray<{ kind: MailKind; from: readonly ApplicationStatus[] }>;
+    limit: number;
+  },
 ): Promise<MailStatusCandidate[]> {
   return inSpan("db.mail_status.candidates", {}, async (span) => {
-    if (input.kinds.length === 0) return [];
+    const movable = input.movable.filter((m) => m.from.length > 0);
+    if (movable.length === 0) return [];
+    // An email can still move its application: its kind, and a status it can move from. Emails
+    // that can't (a late confirmation, a second rejection) are never read again.
+    const canMove = or(
+      ...movable.map((m) =>
+        and(eq(mailClassification.kind, m.kind), inArray(application.status, [...m.from])),
+      ),
+    );
     const appId = sql<string>`coalesce(${mailLink.applicationId}, ${mailLinkDecision.applicationId})`;
     const rows = await db
       .select({
@@ -70,6 +85,7 @@ export async function readMailStatusCandidates(
         applicationId: application.id,
         status: application.status,
         kind: mailClassification.kind,
+        decidedBy: mailClassification.decidedBy,
         receivedAt: mailLink.receivedAt,
       })
       .from(mailLink)
@@ -96,7 +112,7 @@ export async function readMailStatusCandidates(
           eq(mailLink.candidateId, candidateId),
           gte(mailLink.receivedAt, input.since),
           eq(mailClassification.outcome, "classified"),
-          inArray(mailClassification.kind, [...input.kinds]),
+          canMove,
           sql`${mailLinkDecision.decision} is distinct from 'dismissed'`,
           // Not handled yet: none of its three keys is stored.
           sql`not exists (select 1 from ${domainEvent} where ${domainEvent.candidateId} = ${mailLink.candidateId} and ${domainEvent.idempotencyKey} in ('mail:' || ${mailLink.gmailMessageId} || ':status', 'mail:' || ${mailLink.gmailMessageId} || ':status_proposed', 'mail:' || ${mailLink.gmailMessageId} || ':status_dismissed'))`,
@@ -117,6 +133,7 @@ export async function readMailStatusCandidates(
         source: matched ? "match" : "other",
         // A link Paul made is never sender-verified (NS-262).
         senderVerified: matched && r.senderVerified,
+        classifiedBy: r.decidedBy === "rules" ? "rules" : "model",
         status: r.status,
         receivedAt: r.receivedAt,
       });
@@ -125,7 +142,25 @@ export async function readMailStatusCandidates(
   });
 }
 
-export type MailStatusProposalReason = "link_not_deterministic" | "sender_not_verified";
+export type MailStatusProposalReason =
+  | "link_not_deterministic"
+  | "sender_not_verified"
+  | "model_classified";
+
+const PROPOSAL_REASONS: ReadonlySet<string> = new Set([
+  "link_not_deterministic",
+  "sender_not_verified",
+  "model_classified",
+]);
+const UNIQUE_VIOLATION = "23505";
+
+// The SQLSTATE of a driver error (node-postgres puts it on the error, drizzle on its cause).
+function sqlStateOf(error: unknown): string | undefined {
+  const own = (error as { code?: unknown }).code;
+  const cause = (error as { cause?: { code?: unknown } }).cause?.code;
+  const code = typeof own === "string" ? own : cause;
+  return typeof code === "string" ? code : undefined;
+}
 
 // One `mail.status_proposed` event on the application: the email may move it to `to`, but
 // Northstar couldn't prove it, so it waits for Paul (slice 2's Inbox group). A replay stores
@@ -149,7 +184,7 @@ export async function recordMailStatusProposal(
     isMailKind(input.kind) &&
     isApplicationStatus(input.from) &&
     isApplicationStatus(input.to) &&
-    (input.reason === "link_not_deterministic" || input.reason === "sender_not_verified");
+    PROPOSAL_REASONS.has(input.reason);
   if (!valid) return { ok: false, error: { kind: "Invalid" } };
   const key = mailStatusKeys(input.gmailMessageId).proposal;
   return inSpan(
@@ -180,23 +215,34 @@ export async function recordMailStatusProposal(
             ),
           );
         if (seen) return { ok: true, value: { recorded: false } } as const;
-        await appendEvent(tx, span, {
-          candidateId: input.candidateId,
-          aggregate: `application:${input.applicationId}`,
-          type: "mail.status_proposed",
-          actor: "system",
-          reason: "An email may change an application: check it in the Inbox",
-          payload: {
-            applicationId: input.applicationId,
-            gmailMessageId: input.gmailMessageId,
-            kind: input.kind,
-            from: input.from,
-            to: input.to,
-            reasonCode: input.reason,
-          },
-          idempotencyKey: key,
-          at: input.now ?? new Date(),
-        });
+        // Another run (the command and the worker at once) may store it first; the savepoint
+        // keeps this transaction usable when the insert then loses on the key.
+        try {
+          await tx.transaction(async (inner) => {
+            await appendEvent(inner, span, {
+              candidateId: input.candidateId,
+              aggregate: `application:${input.applicationId}`,
+              type: "mail.status_proposed",
+              actor: "system",
+              reason: "An email may change an application: check it in the Inbox",
+              payload: {
+                applicationId: input.applicationId,
+                gmailMessageId: input.gmailMessageId,
+                kind: input.kind,
+                from: input.from,
+                to: input.to,
+                reasonCode: input.reason,
+              },
+              idempotencyKey: key,
+              at: input.now ?? new Date(),
+            });
+          });
+        } catch (error) {
+          if (sqlStateOf(error) === UNIQUE_VIOLATION) {
+            return { ok: true, value: { recorded: false } } as const;
+          }
+          throw error;
+        }
         return { ok: true, value: { recorded: true } } as const;
       }),
   );

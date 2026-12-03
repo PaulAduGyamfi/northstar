@@ -1,4 +1,4 @@
-import { CandidateId, MAIL_KINDS_WITH_STATUS } from "@northstar/domain";
+import { CandidateId, MAIL_MOVABLE_FROM } from "@northstar/domain";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
@@ -52,7 +52,7 @@ const classify = (id: string, kind: string) =>
 const read = () =>
   readMailStatusCandidates(db, candidateId, {
     since: SINCE,
-    kinds: MAIL_KINDS_WITH_STATUS,
+    movable: MAIL_MOVABLE_FROM,
     limit: 25,
   });
 
@@ -78,11 +78,18 @@ describe("readMailStatusCandidates", () => {
       decision: { kind: "link", applicationId },
     });
     expect(
-      (await read()).map((c) => [c.gmailMessageId, c.kind, c.source, c.senderVerified, c.status]),
+      (await read()).map((c) => [
+        c.gmailMessageId,
+        c.kind,
+        c.source,
+        c.senderVerified,
+        c.classifiedBy,
+        c.status,
+      ]),
     ).toEqual([
-      [M1, "confirmation", "match", false, "submitted"],
-      [M2, "rejection", "match", true, "submitted"],
-      [M3, "interview_request", "other", false, "submitted"],
+      [M1, "confirmation", "match", false, "rules", "submitted"],
+      [M2, "rejection", "match", true, "rules", "submitted"],
+      [M3, "interview_request", "other", false, "rules", "submitted"],
     ]);
   });
 
@@ -98,6 +105,21 @@ describe("readMailStatusCandidates", () => {
     await classify(M2, "rejection");
     await classify(M3, "rejection");
     await decideQueuedThread(db, { candidateId, gmailThreadId: M3, decision: { kind: "dismiss" } });
+    expect(await read()).toEqual([]);
+  });
+
+  it("leaves out an email that can no longer move its application", async () => {
+    await linked(M1, 2, true);
+    await classify(M1, "rejection");
+    await moveByMail(db, {
+      candidateId,
+      applicationId,
+      gmailMessageId: M2,
+      kind: "rejection",
+      from: "submitted",
+      to: "rejected",
+      by: "system",
+    });
     expect(await read()).toEqual([]);
   });
 

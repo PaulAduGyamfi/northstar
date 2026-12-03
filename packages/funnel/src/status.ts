@@ -1,5 +1,5 @@
 import type { ApplicationStatus, MailKind } from "@northstar/domain";
-import { MAIL_KINDS_WITH_STATUS, mailStatusChange } from "@northstar/domain";
+import { MAIL_MOVABLE_FROM, mailStatusDecision } from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
 import { errorName } from "./inbox.js";
 
@@ -20,6 +20,7 @@ export type StatusCandidate = {
   kind: MailKind;
   source: "match" | "other";
   senderVerified: boolean;
+  classifiedBy: "rules" | "model";
   status: ApplicationStatus;
 };
 
@@ -30,7 +31,7 @@ export type StatusDeps = {
   // readMailStatusCandidates: sorted emails about an application, not handled yet, oldest first.
   candidates: (
     since: Date,
-    kinds: readonly MailKind[],
+    movable: ReadonlyArray<{ kind: MailKind; from: readonly ApplicationStatus[] }>,
     limit: number,
   ) => Promise<readonly StatusCandidate[]>;
   // moveByMail by `system`: the move and its event in one transaction, keyed per email.
@@ -39,7 +40,7 @@ export type StatusDeps = {
   propose: (
     c: StatusCandidate,
     to: ApplicationStatus,
-    reason: "link_not_deterministic" | "sender_not_verified",
+    reason: "link_not_deterministic" | "sender_not_verified" | "model_classified",
   ) => Promise<Outcome>;
 };
 
@@ -64,7 +65,7 @@ export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
   return trace.getTracer("@northstar/funnel").startActiveSpan("mail.status_moves", async (span) => {
     try {
       const since = new Date(deps.now().getTime() - STATUS_WINDOW_DAYS * 86_400_000);
-      const rows = await deps.candidates(since, MAIL_KINDS_WITH_STATUS, MAX_STATUS_EXAMINE);
+      const rows = await deps.candidates(since, MAIL_MOVABLE_FROM, MAX_STATUS_EXAMINE);
       // Each application's status as this run leaves it: a second email about the same one
       // decides from the first one's move, not the status read before it.
       const status = new Map<string, ApplicationStatus>();
@@ -74,10 +75,11 @@ export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
           break;
         }
         const current = status.get(c.applicationId) ?? c.status;
-        const change = mailStatusChange({
+        const change = mailStatusDecision({
           kind: c.kind,
           current,
           link: { source: c.source, senderVerified: c.senderVerified },
+          classifiedBy: c.classifiedBy,
         });
         if (change.action === "none") continue;
         const at = { ...c, status: current };

@@ -8,8 +8,8 @@ import type { StatusDeps } from "./status.js";
 export function dbStatusDeps(db: Db, candidateId: CandidateId, now = () => new Date()): StatusDeps {
   return {
     now,
-    candidates: (since, kinds, limit) =>
-      readMailStatusCandidates(db, candidateId, { since, kinds, limit }),
+    candidates: (since, movable, limit) =>
+      readMailStatusCandidates(db, candidateId, { since, movable, limit }),
     move: (c, to) =>
       moveByMail(db, {
         candidateId,
