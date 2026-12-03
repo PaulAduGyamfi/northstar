@@ -201,6 +201,10 @@ are CSS variables in `apps/web/app/globals.css`.
   `directionRow`, `gapLine`) come from `GET /career-dna/directions`, read apart from the report so
   either can fail alone. Role and requirement text comes from job postings: shown as text only,
   already cleaned by the API's `postingText`.
+  Since slice 13 a radar chart (`app/career-dna/dna-chart.tsx`, geometry in
+  `src/career-dna-chart.ts`) draws the bands, never points, with the last report as a dashed
+  outline; plain SVG in tokens only, each point a link to its `stack-table` row (`rowId`), which is
+  the text version. No share, download or "Coming soon" on the page (Paul, 2026-12-02).
 - Jobs (NS-130 slice 10, `/jobs`, `src/jobs.ts`) is read-only: each job through `jobRow`, its
   posting link only through `safeHref` (new tab, `noopener noreferrer`), and its fit reason in
   words through `reasonWords` (UX-014; an unknown code is left out, never shown raw). The order and

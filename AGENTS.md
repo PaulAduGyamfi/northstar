@@ -585,7 +585,12 @@ Exists now:
   `@northstar/profile` for `diffCareerDna`, `careerDnaChangeLines` and `CAREER_DNA_RUBRIC`) serves the newest stored
   version's label and each dimension's band, points and evidence count, field by field (never an
   atom or story id), and what changed since the version before it; the web app's `/career-dna`
-  (`src/career-dna.ts`) says it in words. No chart yet; since NS-292 it is in the nav's "More" menu.
+  (`src/career-dna.ts`) says it in words; since NS-292 it is in the nav's "More" menu.
+  Since slice 13 it is a living chart: `GET /career-dna` also answers the previous version's date
+  and bands (`previous`, no ids or points), and the page draws a plain-SVG radar of the bands
+  (`radar`, `src/career-dna-chart.ts`; not enough evidence at the centre) with the last report as
+  a dashed outline, each point linking to its row in the strengths table (`rowId`), "Since <date>"
+  over the changes (`sinceLine`) and the top 4 directions (`topDirections`). No share control.
   Since slice 9 also directions and evidence gaps there: the API's `GET /career-dna/directions`
   (session only, `apps/api/src/career-directions.ts`, wired in `bin.ts`) runs `careerDirections`
   over ready, open jobs (dated by posting, else first seen) and the current resume import, then
