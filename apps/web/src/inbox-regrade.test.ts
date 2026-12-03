@@ -14,7 +14,7 @@ describe("regradedMessage and regradeProblem", () => {
     ]).toEqual([
       "Saved your grade: Poor fit (D). Nothing is sent.",
       "Your grade was already Poor fit (D).",
-      "That conversation has no graded email to regrade.",
+      "That conversation has no graded email to grade.",
       "Northstar couldn't save that right now. Try again.",
       "That didn't go through. Try again.",
     ]);

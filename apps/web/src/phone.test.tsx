@@ -70,8 +70,12 @@ describe("form controls on a phone", () => {
 });
 
 describe("the Queue's keys on a phone", () => {
-  it("hides the key hint under 640px, where there is no keyboard to press them on", () => {
-    expect(mediaBlock("max-width: 640px", ".queue-keys").includes("display: none")).toBe(true);
+  it("hides the key hint on a small screen that can't hover, but not on a zoomed-in computer", () => {
+    expect([
+      mediaBlock("max-width: 640px) and (hover: none", ".queue-keys").includes("display: none"),
+      // No width-only block names it: its rules would end before the next block starts.
+      /@media \(max-width: 640px\) \{[^@]*\.queue-keys/.test(CSS),
+    ]).toEqual([true, false]);
   });
 });
 

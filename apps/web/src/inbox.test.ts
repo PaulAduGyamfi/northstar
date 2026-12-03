@@ -188,7 +188,7 @@ describe("gradeWords", () => {
         reasons: ["title:exact"],
         confidence: "normal",
       }),
-    ).toBe("Good fit (B) (changed from C by your own grades): the title matches");
+    ).toBe("Good fit (B), changed from C by your own grades: the title matches");
   });
 
   it("has words for every reason a grade can give", () => {

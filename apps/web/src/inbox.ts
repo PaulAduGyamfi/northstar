@@ -98,8 +98,8 @@ export const GRADE_REASON_WORDS: Record<string, string> = {
   "title:none": "the title doesn't match",
   "title:unknown": "no title given",
   "title:level_mismatch": "a different level",
-  "pay:ok": "pay meets your lowest",
-  "pay:below": "pay under your lowest",
+  "pay:ok": "pay meets the least you'd take",
+  "pay:below": "pay under the least you'd take",
   "pay:unknown": "no pay given",
   "place:ok": "the place fits",
   "place:mismatch": "the place doesn't fit",
@@ -127,7 +127,7 @@ export function gradeWords(g: GradeView): string {
     .join(", ");
   const low = g.confidence === "low" ? " (not much detail)" : "";
   // Weights learned from his regrades moved it: say from what, so the letter has its why (UX-014).
-  const adjusted = g.systemGrade ? ` (changed from ${g.systemGrade} by your own grades)` : "";
+  const adjusted = g.systemGrade ? `, changed from ${g.systemGrade} by your own grades` : "";
   return `${letterWords(g.grade)}${adjusted}${why ? `: ${why}` : ""}${low}`;
 }
 
@@ -292,7 +292,7 @@ export function regradedMessage(grade: RegradeLetter, recorded: boolean): string
 }
 
 export function regradeProblem(code: unknown): string {
-  if (code === "not_graded") return "That conversation has no graded email to regrade.";
+  if (code === "not_graded") return "That conversation has no graded email to grade.";
   if (code === "unavailable") return "Northstar couldn't save that right now. Try again.";
   return "That didn't go through. Try again.";
 }
