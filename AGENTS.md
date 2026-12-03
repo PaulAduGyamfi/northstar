@@ -142,7 +142,21 @@ Exists now:
     letters), a hidden or unnamed radio, a multi-select, or a method or action it can't trust. It
     also refuses an answer over its size budget.
   - The 7b driver judges the same form with `collectPage`'s facts and never picks its own.
-  - No driver uses it yet.
+
+  Since slice 7b the browser driver exists (`src/apply/browser/generic-browser.ts`,
+  `createGenericDriver`), bound to the apply host alone.
+  - **Before loading:** the host must pass `genericHost`, not be prohibited, and resolve to public
+    addresses only. These checks are required ports.
+  - **Requests:** the guard sits on the whole browser context (a required port), WebSockets
+    included. It aborts any request to `localhost`, to a non-public IP literal, or to a name that
+    resolves to one, and any main-frame navigation off the apply host.
+  - **Guard gaps:** it never sees a server's redirect hops, and DNS rebinding beats it.
+  - **Filling:** it fills by name or id, and a choice by its approved place. Right before the click
+    it reads the form again and reads every value back.
+  - **Refused forms:** a form with a combobox, or one needing a place locator, reads as another
+    page.
+  - Nothing binds it yet. 7c waits for Paul's decision on the redirect and rebinding gap
+    (ADR-0034 item 7).
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
