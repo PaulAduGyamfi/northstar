@@ -58,6 +58,7 @@ function tenantAts(p: Payload): string {
 
 const words = (s: string) => s.replaceAll("_", " ");
 const capitalize = (s: string) => (s === "" ? s : s[0]?.toUpperCase() + s.slice(1));
+const lowerFirst = (s: string) => (s === "" ? s : s[0]?.toLowerCase() + s.slice(1));
 const who = (actor: string) => (actor === "user" ? "You" : "Northstar");
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -188,6 +189,15 @@ const TEMPLATES: Record<string, Template> = {
       p.senderVerified === false && step !== "sender" ? " (sender not verified)" : "";
     return `Linked an email to its application${how}${unverified}`;
   },
+  // An email that may change a status but couldn't prove it (NS-321): waits for Paul.
+  "mail.status_proposed": (p) => {
+    const to = name(p, "to");
+    const moved = to !== undefined && Object.hasOwn(MOVE_WORDS, to) ? MOVE_WORDS[to] : undefined;
+    return moved
+      ? `An email may mean: ${lowerFirst(moved)}. Check it in the Inbox`
+      : "An email may change an application: check it in the Inbox";
+  },
+  "mail.status_proposal_dismissed": () => "You said an email didn't change the application",
   "mail.link_queued": (p) => {
     const reason = name(p, "reason");
     if (reason === "unknown_tag")
@@ -320,6 +330,10 @@ const TEMPLATES: Record<string, Template> = {
     if (to === "queued" && p.reasonCode === "prepare_again") {
       return "You asked Northstar to prepare an application again";
     }
+    // An email moved it (NS-321): by itself from a verified sender, or after Paul confirmed.
+    const moved = to !== undefined && Object.hasOwn(MOVE_WORDS, to) ? MOVE_WORDS[to] : undefined;
+    if (moved && p.reasonCode === "mail_verified") return `${moved} (from the company's email)`;
+    if (moved && p.reasonCode === "mail_confirmed") return `${moved} (you confirmed an email)`;
     // Sent back after a turn-down, with no reason code of Paul's (NS-310).
     if (to === "queued" && from === "awaiting_approval") return "Sent back to be prepared again";
     // Paul finished a handoff himself ("I submitted it", NS-121: `submittedVia: "handoff"`).

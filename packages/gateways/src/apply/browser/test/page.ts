@@ -47,6 +47,18 @@ export function fakePage(script: {
     });
   };
 
+  // The stand-in elements a `[name="…"]` or `[id="…"]` selector finds (NS-316: the general
+  // filler finds a control by name, else by id).
+  const matching = (selector: string) => {
+    const by = /\[(name|id)="([^"]*)"\]$/.exec(selector);
+    if (!by || !dom) return null;
+    const found = [];
+    for (const form of Array.from(dom.forms)) {
+      for (const e of Array.from(form.elements))
+        if (e.getAttribute(by[1] ?? "") === by[2]) found.push(e);
+    }
+    return found;
+  };
   const locator = (selector: string): DriverLocator => ({
     nth: (i) => locator(`${selector} >> nth=${i}`),
     locator: (inner) => locator(`${selector} >> ${inner}`),
@@ -54,20 +66,23 @@ export function fakePage(script: {
       await step("count", selector);
       // The page's forms, or the form's submit buttons.
       if (selector === "xpath=//form") return dom?.forms.length ?? 0;
-      // A field found by id (NS-316): how many of the form's elements have that id.
-      const byId = /\[id="([^"]*)"\]$/.exec(selector);
-      if (byId && dom) {
-        let n = 0;
-        for (const form of Array.from(dom.forms)) {
-          for (const e of Array.from(form.elements)) if (e.getAttribute("id") === byId[1]) n++;
-        }
-        return n;
-      }
+      // A field found by name or id: how many of the forms' elements have it.
+      const found = matching(selector);
+      if (found) return found.length;
       return script.submitButtons ?? 1;
     },
-    fill: async (value) => step("fill", selector, value),
+    // Typing and picking change the stand-in element too, so a read-back sees them.
+    fill: async (value) => {
+      await step("fill", selector, value);
+      for (const e of matching(selector) ?? []) (e as { value?: string }).value = value;
+    },
     selectOption: async (values) => {
       await step("selectOption", selector, values);
+      for (const e of matching(selector) ?? []) {
+        for (const o of Array.from(e.options ?? [])) {
+          (o as { selected?: boolean }).selected = values.some((v) => v.label === o.text);
+        }
+      }
       return [];
     },
     setInputFiles: async (files) =>

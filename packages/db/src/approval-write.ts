@@ -158,6 +158,24 @@ function traceIdOf(span: Span): string | null {
   return isSpanContextValid(context) ? context.traceId : null;
 }
 
+// Today's live policy approvals for the candidate (NS-326): decided by a policy, not undone, on
+// today's UTC date by the Gate's clock. Locks the candidate's row first, so concurrent filings
+// count one after another. NO KEY UPDATE, not UPDATE: the filing's own request and event rows
+// already hold a key-share lock on the candidate (their foreign keys), which UPDATE would wait on
+// across two filings and deadlock; NO KEY UPDATE still waits on another filing's same lock.
+// Exported for its own test only (not from the package's index).
+export async function policyApprovalsToday(tx: Tx, candidateId: CandidateId): Promise<number> {
+  await tx.execute(sql`select 1 from candidate where id = ${candidateId} for no key update`);
+  const result = (await tx.execute(sql`
+    select count(*)::int as n from ${approvalDecision} d
+    where d.candidate_id = ${candidateId}
+      and d.decided_by = 'policy'
+      and (d.decided_at at time zone 'UTC')::date = (northstar_gate_now() at time zone 'UTC')::date
+      and not exists (select 1 from ${approvalUndo} u where u.decision_id = d.id)
+  `)) as unknown as { rows: { n: number }[] };
+  return result.rows[0]?.n ?? 0;
+}
+
 // The Gate's clock (northstar_gate_now(), migration 0016). Both drivers return { rows }.
 async function gateNow(tx: Tx): Promise<Date> {
   const result = (await tx.execute(sql`select northstar_gate_now() as now`)) as unknown as {
@@ -540,7 +558,14 @@ async function requestOnce(
 
     // Plain code decides whether Paul may be skipped; no set means everything waits.
     const set = await currentPolicySet(tx, candidateId, span);
-    let outcome = evaluatePolicies(req.kind, req.facts, set?.rules ?? []);
+    // Only a rule with a daily limit needs today's count (NS-326); counted under the candidate's
+    // row lock, so two filings at once can't both take the last place. Only a package can be
+    // approved by a rule, so other kinds never take the lock.
+    const limited =
+      req.kind === "application_package" &&
+      (set?.rules ?? []).some((r) => r.maxPerDay !== undefined);
+    const approvedToday = limited ? await policyApprovalsToday(tx, candidateId) : 0;
+    let outcome = evaluatePolicies(req.kind, req.facts, set?.rules ?? [], approvedToday);
     if (
       outcome.auto &&
       ((await declinedBefore(tx, candidateId, req.subject)) ||

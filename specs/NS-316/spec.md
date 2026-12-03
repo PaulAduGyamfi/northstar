@@ -277,6 +277,122 @@ Still for the slice that wires a caller:
 - The Queue's generic view, approved only alone.
 - Status words for the `ats:generic:<hash>` breaker.
 
+### Slice 7: the real generic driver (ADR-0034 items 2, 5 and 7)
+Three PRs, each its own reviewable step. Nothing calls the driver until 7c, and 7c binds it only
+in the `apply-browser` pool, behind the same settings as every submission.
+
+**7a: reading a page.** `collectGenericPage` (`src/apply/browser/generic-collect.ts`), a
+self-contained in-page function like `collectPage`, written against the stand-in DOM, reads the
+page's largest form. Per visible answerable control:
+- its kind (text, email, tel, textarea, select, radio group, checkbox group, file);
+- whether it is required;
+- its label, in this order: its `<label>`, `aria-label`, `aria-labelledby`, then `placeholder`;
+- its options (a select's option labels, a group's labels) and its `maxlength`;
+- its locator: the name, else the id, else a position path inside the form.
+
+It also reads the form's `action` host and method, and the page's challenge signals.
+`checkGenericCollected` (plain code, Node) holds the answer to an exact shape and limits. It
+refuses duplicate locators (`duplicate_locator`). It turns the form into a `GenericFormPage`
+(`packages/domain`), and that page must parse. A label `isDisguisedLabel` flags, or one with
+`\p{Cf}`, is read as no label (`null`). Labels are cut to 200 characters. A relative action is
+resolved against the page URL, and an action that isn't https refuses the form
+(`insecure_action`). An option the filler can't show refuses the whole form
+(`unreadable_option`), since options are picked by place. A radio or checkbox with no name, a
+multi-select, or an input of a kind it doesn't type into refuses it too (`unreachable_field`).
+Comboboxes, submit buttons and challenge signals stay `collectPage`'s, read from the same form, so
+`formProblem` and `challengeOf` decide them for both drivers (the driver, 7b, asks both).
+
+After review, 7a also:
+- reads a label longer than 200 characters as none, never a cut one;
+- refuses a form with an option that is too long, alike another, or has lookalike letters;
+- refuses a form whose radios or checkboxes are hidden, or that mixes a radio and a checkbox
+  under one name;
+- refuses a non-get, non-post method (`bad_method`) and an IP or one-word action host;
+- caps the whole answer (`too_large`);
+- leaves out disabled options, disabled or read-only fields, and an optional hidden text field.
+
+A name is a locator only when it is one element's alone, and an id only when it is one element's
+alone and nobody's name. Otherwise the control is found by its place (`@<index>`). No name or id
+starting with `@` is used.
+
+Rules 7b must keep:
+- It reads the same form index as `checkGenericCollected` chose, and judges that form with
+  `collectPage`'s `facts[index]` (`formProblem`) and `signals` (`challengeOf`). It never calls
+  `pickForm`.
+- `unnamed_fields` and `ambiguous_ids` don't apply to it, since place locators cover them.
+- It resolves a locator the reader's way: `@` means place, else exactly one element by name, else
+  exactly one by id. Anything else is a `DriverError`.
+- A select's option index counts only non-placeholder, enabled options in order. A group's index
+  counts its members in order.
+
+Known limits:
+- Email, phone, link, number and date inputs are all kind `text` (the domain has no `email` or
+  `tel` kind), so ADR-0034 item 4's contact-kind rule can only check for `text` until the domain
+  adds them.
+- Labels come from `textContent`. A page can hide words in a label or show words through CSS that
+  `textContent` doesn't hold, so the label Paul approves may differ from what the page shows.
+
+**7b: the driver.** `createGenericDriver` (`src/apply/browser/generic-driver.ts`) implements
+`GenericFormDriver` over the same `DriverPage` port:
+- `open` checks the apply URL's host with `genericHost`, then that it isn't `prohibited`
+  (`termsFor`, a port), then that it resolves to public addresses only (a `lookup` port, by
+  `safeFetch`'s rule). Each check runs before `goto` and again on every main-frame navigation.
+- Every request the page makes goes through `page.route`. One to an IP literal that isn't
+  public, or to `localhost` or `*.localhost`, is aborted, whatever its frame. Main-frame
+  navigation off the apply host is aborted.
+- `fillAndSubmit` reads the page again and refuses unless it hashes to the page it opened. It
+  fills each approved locator: a choice by its option index, the resume by its file field. It
+  reads each value back, and a mismatch is a `DriverError`. It reads again right before the click
+  (NS-256), then presses the form's one submit. A `method="get"` form's native submit is aborted.
+- After the click it reports the page as it is (a challenge, a form or another page). No
+  confirmation is recognized yet.
+- DNS rebinding stays the accepted risk of ADR-0034 item 7.
+
+After review, 7b also:
+- **Guards the whole browser context** (a required `GuardContext` port), not the page alone, so
+  popups are covered from their first request. WebSockets get their own guard
+  (`routeWebSocket`).
+- **Checks every request's host name** by what it resolves to, once per name for the session.
+  So a public name that points at a private address (a wildcard DNS name) is blocked too, from
+  any frame.
+- **Blocks a GET form's native submit** from the first value typed.
+- **Refuses any combobox** in the form, since it can't fill one.
+- **Re-reads the page**, comparing the form count of both reads.
+- **Checks a group's size** before clicking.
+- **Caps locators** in error messages to 40 characters.
+
+**Known gaps, Paul's decision before 7c binds the driver:**
+- `page.route` and `context.route` never see a server's redirect hops. A page can load a public
+  URL that answers with a 302 or 307 to `http://127.0.0.1:<port>/`, and that request goes out
+  unchecked.
+- Chromium resolves names itself, so DNS rebinding beats a check made in Node (ADR-0034 item 7's
+  accepted risk).
+
+Only a proxy that checks the address it actually connects to, or a Chromium host-resolver rule,
+closes both. That is ADR-0034 item 7's open question, so 7c waits for Paul.
+
+The guard asks what a name resolves to once per name per session (at most 500 names, then it
+blocks), and `open` asks for the apply host itself. 7c must also:
+- keep the context's `serviceWorkers: "block"`, as `launch.ts` does, since `context.route`
+  doesn't see a service worker's fetches;
+- bind `AddressChecks` to `packages/sources`' real `isPublicAddress` and `safeFetch` resolution,
+  with a test over mapped IPv6, `[::1]`, `0.0.0.0` and `169.254.169.254`.
+
+As built, 7b is `createGenericDriver` (`src/apply/browser/generic-browser.ts`):
+- **Address checks** are required ports (`AddressChecks`: `isPublicAddress`, `resolvesPublic`,
+  `prohibited`). `packages/gateways` doesn't depend on `packages/sources`, so the worker binds them
+  to its rules in 7c.
+- **Place locators:** a form whose fields need one is reported as another page (`unnamed_fields`).
+  Filling by place is a later slice, so the reader's `@<index>` path stays unused for now.
+- **Reading values:** two self-contained in-page helpers read what a control holds
+  (`genericValueOf`) and pick a group member by place (`genericChoose`). After filling, the form
+  is read again and every value read back, right before the click.
+- **After submit** the page is reported as it is: a challenge, or another page.
+
+**7c: the worker binds it.** `openGenericDriver` in the `apply-browser` pool, launched only on
+first open, as `deferredFormDriver` does. Nothing files a generic package yet, so it is still
+unreachable from the Queue.
+
 ### Later slices
 - Later pages (item 6): each later-page key used at most `maxUses` times and once a page; at most
   `MAX_GENERIC_PAGES` pages. A confirmation recognizer from recorded pages.

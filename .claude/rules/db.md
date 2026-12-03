@@ -124,7 +124,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`posting_closed`, an `application_package` request only; migrations 0080–0081). Reject reasons and draft text never go into events or spans. Every Gate
   time comes from `northstar_gate_now()`, and Gate functions take no time from their caller; never
   override it outside the PGlite test setup (`src/test/global-setup.ts`). Gate transactions stay
-  READ COMMITTED.
+  READ COMMITTED. A rule's `maxPerDay` (NS-326) is counted in the filing transaction under the
+  candidate's row lock (today's policy decisions with no undo, by `northstar_gate_now()`), so two
+  filings at once can't both pass the limit; `previewPolicy` is the rule check's read-only replay.
 - The answer bank (GH-59) is `bank_answer`, `bank_answer_citation` and `bank_answer_use`:
   append-only (a trigger refuses UPDATE, DELETE and TRUNCATE), written only through
   `answer-write.ts`. An answer is stored only with a live Gate approval by Paul (kind `answer`,
@@ -421,6 +423,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   lists graded recruiter mail since a date with no `reply_draft` ever filed (`NOT EXISTS`: an
   edit leaves several), not dismissed and not F by Paul's newest regrade, else the stored grade;
   ids and the letter only.
+  Emails that move a status (NS-321) have no table: `mail-status-write.ts` reads sorted emails
+  that belong to an application (`readMailStatusCandidates`, oldest first, not dismissed, none of
+  their keys stored, only those whose kind can still move the application's status:
+  `MAIL_MOVABLE_FROM`), stores a proposal as one `mail.status_proposed` event
+  (`recordMailStatusProposal`) and moves through `transitionApplication` (`moveByMail`, reason
+  code `mail_verified` by `system` or `mail_confirmed` by `user`). One email, three keys:
+  `mail:<gmail id>:status` (the move, by itself or confirmed), `:status_proposed` and
+  `:status_dismissed` (spelled once, `KEY_SUFFIX`, for the code and the reader's SQL); never reuse
+  the move's key for another event. Ids, the kind and statuses
+  only.
   `readDeadLetterKeys` (NS-238 item 1) gives one kind's letters with their resolution, for a
   producer that passes over what it gave up on until Paul retries it.
   `readLinkCandidates` (NS-223) is their read-only candidates reader: applications not in a

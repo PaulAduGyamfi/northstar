@@ -1,4 +1,4 @@
-import { type ApplicationStatus, nextStatus } from "./application-status.js";
+import { APPLICATION_STATUSES, type ApplicationStatus, nextStatus } from "./application-status.js";
 
 // What a linked job email does to its application's status (NS-164, INB-004 P2, INB-011). Plain
 // code: the model only says what kind of message it is; this decides whether that moves the
@@ -31,7 +31,7 @@ export type MailStatusChange =
   | {
       action: "propose";
       to: ApplicationStatus;
-      reason: "link_not_deterministic" | "sender_not_verified";
+      reason: "link_not_deterministic" | "sender_not_verified" | "model_classified";
     }
   // no_status: the kind says nothing about the status. same: it already has it. not_a_move: the
   // state machine doesn't allow it (backwards, after a terminal status, or before submission).
@@ -55,6 +55,26 @@ const TARGET: Readonly<Record<MailKind, ApplicationStatus | null>> = {
 // inbox's MAIL_KINDS.
 export const MAIL_STATUS_KINDS = Object.keys(TARGET) as MailKind[];
 
+// The kinds that point to a status (NS-321): the only ones worth reading back after sorting.
+export const MAIL_KINDS_WITH_STATUS = MAIL_STATUS_KINDS.filter((k) => TARGET[k] !== null);
+
+// Per kind with a status, the statuses an email of that kind can still move an application from
+// (NS-321). The inbox run reads only those, so an email that can't move anything any more (a late
+// confirmation, a second rejection) never comes back run after run.
+export const MAIL_MOVABLE_FROM: ReadonlyArray<{
+  kind: MailKind;
+  from: readonly ApplicationStatus[];
+}> = MAIL_KINDS_WITH_STATUS.map((kind) => {
+  const to = TARGET[kind] as ApplicationStatus;
+  return {
+    kind,
+    from: APPLICATION_STATUSES.filter((s) => s !== to && nextStatus(s, to).ok),
+  };
+});
+
+export const isMailKind = (v: unknown): v is MailKind =>
+  typeof v === "string" && Object.hasOwn(TARGET, v);
+
 export function mailStatusChange(input: {
   kind: MailKind;
   current: ApplicationStatus;
@@ -73,4 +93,24 @@ export function mailStatusChange(input: {
   // INB-011: a tag or a thread says which application, not who wrote the mail.
   if (!input.link.senderVerified) return { action: "propose", to, reason: "sender_not_verified" };
   return { action: "apply", to };
+}
+
+// Moves that end or nearly end an application: nothing leads out of `rejected`, and only
+// `withdrawn` out of `offer`. A model's reading of an untrusted body is not enough for those.
+const NEEDS_RULES: ReadonlySet<ApplicationStatus> = new Set(["rejected", "offer"]);
+
+// What the inbox run does with one sorted email (NS-321): `mailStatusChange`, except that a move
+// to `rejected` or `offer` happens by itself only when the rules sorted the email. When the model
+// sorted it, the sender proves who wrote it but not what it means, so Paul confirms it.
+export function mailStatusDecision(input: {
+  kind: MailKind;
+  current: ApplicationStatus;
+  link: MailLink;
+  classifiedBy: "rules" | "model";
+}): MailStatusChange {
+  const change = mailStatusChange(input);
+  if (change.action === "apply" && NEEDS_RULES.has(change.to) && input.classifiedBy !== "rules") {
+    return { action: "propose", to: change.to, reason: "model_classified" };
+  }
+  return change;
 }
