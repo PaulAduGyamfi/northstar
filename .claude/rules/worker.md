@@ -99,6 +99,9 @@ only (a setting's value is tested where it is read and never kept or printed; `.
 names only), and every problem's line names the one command that fixes it, in plain words. Its safety switches follow the Status page (NS-313):
 `showsSwitch` from `packages/domain` (`unbuilt-switches.ts`) leaves out a switch for a feature
 Northstar doesn't have unless it is still paused; change that list there, never here.
+Since NS-344 it warns, without failing, when `WORKER_CHROMIUM_PATH` names Playwright's headless
+shell (`isHeadlessShell`, `facts.ts`): it reads the path's text only, never runs the file, and
+never prints the path.
 Since NS-320 slice 4 it also says whether Gmail and Calendar are connected (`readGoogleGrantStatus`,
 read apart so a database waiting for its update says "unknown"), never failing on it: reading
 them is optional.
