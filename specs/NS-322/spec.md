@@ -98,22 +98,28 @@ Agent 3 agreed to the shape (through the orchestrator, 2026-12-03).
 
 ### Slice 2c: the account claim, the `account_create` switch and the database's guards (migration 0128)
 The orchestrator gave this ticket the migration lane after #629.
-- `tenant_account_status.claim_id` (nullable, a foreign key to `apply_submission`; a CHECK keeps
-  it to `none` → `creating`). `beginAccountCreation` and `moveAccount` take an optional `claimId`;
+- `tenant_account_status.claim_id` (nullable; a composite foreign key to `apply_submission`'s new
+  `(id, candidate_id)` unique key keeps it the candidate's own claim; a CHECK keeps it to `none` →
+  `creating`). `beginAccountCreation` and `moveAccount` take an optional `claimId`;
   one on any other move is `InvalidClaim`. The run's slice uses it: a retry with the same claim
   goes on creating, any other run gets `account_incomplete` (ADR-0039 item 3).
 - The `account_create` kill switch (`SUBSYSTEM_PATTERN`), named "Creating accounts on job sites"
   (`part-names.ts` and its web copy). It is on the not-built lists until the Workday flow uses it,
   so Status shows it only while paused.
 - A `BEFORE INSERT` trigger on `tenant_account_status` (`tenant_account_status_guard`, raising
-  `check_violation`) holds 2a's rules for every insert, not only `moveAccount`: the `paul_owned`
-  reason only on Paul's own `none` → `needs_human`; that move only with it; never to `none` on a
-  tenant that ever carried it (security review of 2a).
+  `check_violation`) holds the account rules for every insert, not only `moveAccount` (security
+  reviews of 2a and 2c): it locks the tenant's row, refuses a move whose `from_status` isn't the
+  current status (so a raw insert can't start a second account, ACC-006, or one beside Paul's), and
+  allows only `nextAccountStatus`'s moves (copied), only Paul out of `needs_human`, the `paul_owned`
+  reason only on Paul's own `none` → `needs_human` and that move only with it, and never `none` on
+  a tenant that ever carried it.
 
 ## Acceptance criteria
 Slice 2c:
-- [x] Raw inserts that break Paul's mark are refused by the database (`tenant.test.ts`).
-- [x] A claim id is kept to `none` → `creating` and to a real claim (`tenant.test.ts`).
+- [x] Raw inserts that break Paul's mark, start from a stale status or make a move the rules don't
+      allow are refused by the database (`tenant.test.ts`).
+- [x] A real claim is stored on the start; a claim id is refused elsewhere and must be a real,
+      own claim (`tenant.test.ts`).
 - [x] `account_create` can be paused (`tenant.test.ts`); the name and not-built parity tests pass.
 
 Slice 2b:

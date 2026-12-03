@@ -1,5 +1,5 @@
 {
-  "id": "9c381cba-a61b-421b-b8a7-926bcc0331aa",
+  "id": "586978b7-4665-450a-9342-0a7385713ec2",
   "prevId": "f8c427f2-d908-4d85-971a-a70581e10f58",
   "version": "7",
   "dialect": "postgresql",
@@ -4808,6 +4808,14 @@
             "candidate_id",
             "application_id"
           ]
+        },
+        "apply_submission_id_candidate_unique": {
+          "name": "apply_submission_id_candidate_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "candidate_id"
+          ]
         }
       },
       "policies": {},
@@ -6030,15 +6038,17 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "tenant_account_status_claim_id_apply_submission_id_fk": {
-          "name": "tenant_account_status_claim_id_apply_submission_id_fk",
+        "tenant_account_status_claim_same_candidate_fk": {
+          "name": "tenant_account_status_claim_same_candidate_fk",
           "tableFrom": "tenant_account_status",
           "tableTo": "apply_submission",
           "columnsFrom": [
-            "claim_id"
+            "claim_id",
+            "candidate_id"
           ],
           "columnsTo": [
-            "id"
+            "id",
+            "candidate_id"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"

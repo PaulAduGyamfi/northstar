@@ -1,6 +1,15 @@
 import { ACCOUNT_STATUSES } from "@northstar/domain";
 import { sql } from "drizzle-orm";
-import { bigint, check, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  check,
+  foreignKey,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { applySubmission } from "./apply-schema.js";
 import { candidate } from "./schema.js";
 import { TENANT_KEY_PATTERN } from "./vault-schema.js";
@@ -67,7 +76,7 @@ export const tenantAccountStatus = pgTable(
     // The submission claim whose run started creating the account (ADR-0039 item 3, NS-322): set
     // only on `none` → `creating`, so a crashed run's retry with the same claim goes on creating
     // and any other run is stopped. Null on every other move, and on starts from before NS-322.
-    claimId: uuid("claim_id").references(() => applySubmission.id),
+    claimId: uuid("claim_id"),
     changedAt: timestamp("changed_at", { withTimezone: true }).notNull(),
   },
   (t) => [
@@ -79,6 +88,12 @@ export const tenantAccountStatus = pgTable(
       sql`${t.reason} ~ ${sql.raw(`'${ACCOUNT_REASON_PATTERN}'`)}`,
     ),
     check("tenant_account_status_actor_valid", sql`${t.actor} in ('user', 'agent:apply')`),
+    // The claim is the candidate's own (Q-02): a single-column reference would accept another's.
+    foreignKey({
+      name: "tenant_account_status_claim_same_candidate_fk",
+      columns: [t.claimId, t.candidateId],
+      foreignColumns: [applySubmission.id, applySubmission.candidateId],
+    }),
     check(
       "tenant_account_status_claim_only_on_start",
       sql`${t.claimId} is null or (${t.fromStatus} = 'none' and ${t.toStatus} = 'creating')`,

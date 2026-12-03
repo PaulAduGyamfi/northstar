@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { claimSubmission } from "./apply-write.js";
+import { decideApprovals, requestApproval } from "./approval-write.js";
 import { consentPolicy, consentRecord } from "./consent-schema.js";
 import {
   listConsentRecords,
@@ -44,10 +46,13 @@ const NOTICE = {
 let db: Db;
 let close: () => Promise<void>;
 let candidateId: CandidateId;
+let applicationId: string;
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
-  candidateId = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+  const seeded = await seedApplication(db, "awaiting_approval");
+  candidateId = CandidateId.parse(seeded.candidateId);
+  applicationId = seeded.applicationId;
   await setGateClock(db, NOW);
 });
 
@@ -427,6 +432,36 @@ describe('Paul\'s "I already have an account here" mark (ADR-0039 item 3, NS-322
 });
 
 describe("the database's own guards on account moves (NS-322)", () => {
+  // One real submission claim: an approved request for the seeded application, then the claim.
+  const realClaim = async (): Promise<string> => {
+    const requested = await requestApproval(db, {
+      candidateId,
+      kind: "application_package",
+      subject: `application_package:${randomUUID()}`,
+      contentSha256: "c".repeat(64),
+      facts: null,
+      actor: "agent:apply",
+      idempotencyKey: randomUUID(),
+    });
+    if (!requested.ok) throw new Error(requested.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [requested.value.requestId],
+      decision: "approve",
+    });
+    const outcome = decided.ok ? decided.value[0]?.result : undefined;
+    if (!outcome?.ok) throw new Error("not approved");
+    const claimed = await claimSubmission(db, {
+      candidateId,
+      applicationId,
+      decisionId: outcome.value.decisionId,
+      ats: "greenhouse",
+      postingId: randomUUID(),
+    });
+    if (!claimed.ok || !claimed.value.claimed) throw new Error("not claimed");
+    return claimed.value.submission.submissionId;
+  };
+
   // Raw inserts that skip moveAccount, as any other code path would.
   const rawMove = async (over: Record<string, unknown>) => {
     const [tenant] = await db.select({ id: employerTenant.id }).from(employerTenant);
@@ -481,39 +516,62 @@ describe("the database's own guards on account moves (NS-322)", () => {
     ).toBe(CHECK_VIOLATION);
   });
 
-  it("keeps a claim id to the move that starts an account, and to a real claim", async () => {
-    await register();
-    const at = { candidateId, tenantKey: TENANT.tenantKey };
-    const misplaced = await moveAccount(db, {
-      ...at,
-      from: "none",
-      to: "creating",
-      reason: "started",
-      actor: "agent:apply",
+  it("refuses a raw start of an account beside Paul's own, from a status that isn't current", async () => {
+    await markAccountPaulOwned(db, {
+      candidateId,
+      ...TENANT,
+      accountEmail: "applicant@example.com",
     });
+    expect([await rawMove({}), (await db.select().from(tenantAccountStatus)).length]).toEqual([
+      CHECK_VIOLATION,
+      1,
+    ]);
+  });
+
+  it("refuses a second raw start, since the first one moved the tenant on", async () => {
+    await register();
+    expect([await rawMove({}), await rawMove({})]).toEqual([null, CHECK_VIOLATION]);
+  });
+
+  it("refuses a move the account rules don't allow, and an agent taking one out of needs_human", async () => {
+    await register();
+    const illegal = await rawMove({ toStatus: "active", reason: "created" });
+    await rawMove({});
+    await rawMove({ fromStatus: "creating", toStatus: "needs_human", reason: "challenge" });
+    const agentOut = await rawMove({
+      fromStatus: "needs_human",
+      toStatus: "active",
+      reason: "finished",
+    });
+    expect([illegal, agentOut]).toEqual([CHECK_VIOLATION, CHECK_VIOLATION]);
+  });
+
+  it("keeps a claim id to a real claim of the candidate's own, refused before the start", async () => {
+    await register();
+    expect(await rawMove({ claimId: randomUUID() })).toBe(FOREIGN_KEY_VIOLATION);
+  });
+
+  it("stores the run's claim on the start, and refuses one on any other move", async () => {
+    await register();
+    const claimId = await realClaim();
+    const at = { candidateId, tenantKey: TENANT.tenantKey };
+    const started = await beginAccountCreation(db, { ...at, actor: "agent:apply", claimId });
+    const [row] = await db
+      .select({ claimId: tenantAccountStatus.claimId })
+      .from(tenantAccountStatus);
     expect([
-      misplaced.ok,
+      started.ok,
+      row?.claimId,
       await moveAccount(db, {
         ...at,
         from: "creating",
         to: "active",
         reason: "created",
         actor: "agent:apply",
-        claimId: randomUUID(),
+        claimId,
       }),
-      await rawMove({
-        fromStatus: "creating",
-        toStatus: "active",
-        reason: "created",
-        claimId: randomUUID(),
-      }),
-      await rawMove({ claimId: randomUUID() }),
-    ]).toEqual([
-      true,
-      { ok: false, error: { kind: "InvalidClaim" } },
-      CHECK_VIOLATION,
-      FOREIGN_KEY_VIOLATION,
-    ]);
+      await rawMove({ fromStatus: "creating", toStatus: "active", reason: "created", claimId }),
+    ]).toEqual([true, claimId, { ok: false, error: { kind: "InvalidClaim" } }, CHECK_VIOLATION]);
   });
 });
 

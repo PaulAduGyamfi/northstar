@@ -1647,12 +1647,13 @@ Exists now:
     `create` under `ask_per_tenant`. The facts gain `newAccount`, which fails every policy
     (`new_account`). No producer sets it yet.
   - Since NS-322 slice 2c (migration 0128) `tenant_account_status.claim_id` records the
-    submission claim on `none` → `creating` (a CHECK keeps it to that move;
-    `beginAccountCreation`'s optional `claimId`), the `account_create` kill switch exists ("Creating
-    accounts on job sites", on the not-built lists until the Workday flow uses it), and a
-    `BEFORE INSERT` trigger (`tenant_account_status_guard`) refuses a `paul_owned` row other than
-    Paul's own mark, `none` → `needs_human` with any other reason or actor, and any move to `none`
-    on a tenant that ever carried `paul_owned`.
+    submission claim on `none` → `creating` (the candidate's own claim by a composite foreign key; a
+    CHECK keeps it to that move; `beginAccountCreation`'s optional `claimId`), the `account_create`
+    kill switch exists ("Creating accounts on job sites", on the not-built lists until the Workday
+    flow uses it), and a `BEFORE INSERT` trigger (`tenant_account_status_guard`) locks the tenant's
+    row and refuses a move from a status that isn't current, a move `nextAccountStatus` doesn't
+    allow, an agent taking an account out of `needs_human`, a `paul_owned` row other than Paul's own
+    mark, and any move to `none` on a tenant that ever carried `paul_owned`.
   - The consent policy (`auto` by default, or `ask_per_tenant`; `decideConsent` always declines
     marketing) and `consent_record`, every accepted notice with its text and SHA-256.
   - The API's `GET /accounts` lists tenants and statuses, never the email or URL.
