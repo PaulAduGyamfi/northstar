@@ -1,0 +1,148 @@
+import { CandidateId } from "@northstar/domain";
+import { GoogleReadToken, type ReadAccess } from "@northstar/gateways";
+import { ApplicationFailure } from "@temporalio/common";
+import { describe, expect, it } from "vitest";
+import {
+  createGoogleReadsActivities,
+  type GoogleReadsPorts,
+  googleReadsLetter,
+} from "./google-reads.js";
+
+// The worker's Gmail and Calendar reads with the stored grant (NS-320 slice 3), on fakes: no
+// Google, no database. Every token here is invented.
+
+const CANDIDATE = "00000000-0000-4000-8000-0000000000c1";
+const ACCESS = "test-access-token";
+
+function ports(over: Partial<GoogleReadsPorts> = {}) {
+  const runs: { what: string; token: string }[] = [];
+  const letters: unknown[] = [];
+  const p: GoogleReadsPorts = {
+    ready: () => true,
+    access: async () => ({ kind: "ok", token: new GoogleReadToken(ACCESS) }),
+    run: async (what, _c, token) => {
+      runs.push({ what, token: token.value() });
+    },
+    beat: () => {},
+    recordLetter: async (letter) => {
+      letters.push(letter);
+      return { ok: true, value: { recorded: true } } as never;
+    },
+    ...over,
+  };
+  return { p, runs, letters };
+}
+
+describe("readGoogle (NS-320 slice 3)", () => {
+  it("swaps the grant and runs the inbox with that token", async () => {
+    const { p, runs } = ports();
+    const r = await createGoogleReadsActivities(p).readGoogle({
+      candidateId: CANDIDATE,
+      what: "inbox",
+    });
+    expect([r, runs]).toEqual([{ ran: true }, [{ what: "inbox", token: ACCESS }]]);
+  });
+
+  it("asks nothing while reads aren't set up", async () => {
+    let asked = false;
+    const { p, runs } = ports({
+      ready: () => false,
+      access: async () => {
+        asked = true;
+        return { kind: "not_connected" };
+      },
+    });
+    const r = await createGoogleReadsActivities(p).readGoogle({
+      candidateId: CANDIDATE,
+      what: "interviews",
+    });
+    expect([r, asked, runs]).toEqual([{ ran: false, why: "not_set_up" }, false, []]);
+  });
+
+  it("runs nothing while paused, not connected, broken or held back, and says why", async () => {
+    const whys: unknown[] = [];
+    for (const kind of ["paused", "not_connected", "broken", "unreadable", "held_back"] as const) {
+      const { p, runs } = ports({ access: async () => ({ kind }) as ReadAccess });
+      whys.push([
+        await createGoogleReadsActivities(p).readGoogle({ candidateId: CANDIDATE, what: "inbox" }),
+        runs.length,
+      ]);
+    }
+    expect(whys).toEqual([
+      [{ ran: false, why: "paused" }, 0],
+      [{ ran: false, why: "not_connected" }, 0],
+      [{ ran: false, why: "broken" }, 0],
+      [{ ran: false, why: "unreadable" }, 0],
+      [{ ran: false, why: "held_back" }, 0],
+    ]);
+  });
+
+  it("fails a pass by the error's class only, so no token or text reaches Temporal", async () => {
+    class GmailError extends Error {}
+    const { p } = ports({
+      run: async () => {
+        throw new GmailError(`leaked ${ACCESS}`);
+      },
+    });
+    const error = await createGoogleReadsActivities(p)
+      .readGoogle({ candidateId: CANDIDATE, what: "inbox" })
+      .catch((e: unknown) => e);
+    expect([
+      error instanceof ApplicationFailure,
+      (error as ApplicationFailure).message,
+      (error as ApplicationFailure).type,
+      (error as ApplicationFailure).nonRetryable,
+    ]).toEqual([true, "GmailError", "GoogleReadFailed", false]);
+  });
+
+  it("refuses a kind other than inbox or interviews", async () => {
+    const error = await createGoogleReadsActivities(ports().p)
+      .readGoogle({ candidateId: CANDIDATE, what: "drafts" })
+      .catch((e: unknown) => e);
+    expect((error as ApplicationFailure).type).toBe("InvalidInput");
+  });
+
+  it("runs one pass at a time for a candidate and kind", async () => {
+    const releases: (() => void)[] = [];
+    const { p } = ports({
+      run: () =>
+        new Promise<void>((resolve) => {
+          releases.push(resolve);
+        }),
+    });
+    const activities = createGoogleReadsActivities(p);
+    const first = activities.readGoogle({ candidateId: CANDIDATE, what: "inbox" });
+    await new Promise((r) => setTimeout(r, 0));
+    const second = await activities.readGoogle({ candidateId: CANDIDATE, what: "inbox" });
+    const other = activities.readGoogle({ candidateId: CANDIDATE, what: "interviews" });
+    await new Promise((r) => setTimeout(r, 0));
+    for (const release of releases) release();
+    expect([second, await first, await other]).toEqual([
+      { ran: false, why: "busy" },
+      { ran: true },
+      { ran: true },
+    ]);
+  });
+});
+
+describe("recordGoogleReadsFailure (NS-320 slice 3)", () => {
+  it("records one google.read_pass letter for the kind that failed", async () => {
+    const { p, letters } = ports();
+    await createGoogleReadsActivities(p).recordGoogleReadsFailure({
+      candidateId: CANDIDATE,
+      what: "interviews",
+      key: "google_reads:interviews:run-1",
+    });
+    expect([letters, googleReadsLetter(CandidateId.parse(CANDIDATE), "inbox", "k")]).toEqual([
+      [{ candidateId: CANDIDATE, what: "interviews", key: "google_reads:interviews:run-1" }],
+      {
+        candidateId: CANDIDATE,
+        kind: "google.read_pass",
+        subject: `candidate:${CANDIDATE}`,
+        reasonCode: "inbox_pass_failed",
+        attempts: 3,
+        idempotencyKey: "k",
+      },
+    ]);
+  });
+});

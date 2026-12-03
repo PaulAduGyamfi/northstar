@@ -10,6 +10,7 @@ import type { WorkerConfig } from "./config.js";
 import { PIPELINE_QUEUE } from "./queues.js";
 import type { BoardPollInput } from "./workflows/board-poll.js";
 import { inputProblem } from "./workflows/ending.js";
+import type { GoogleReadsInput } from "./workflows/google-reads.js";
 import type { NotifyInput } from "./workflows/notify.js";
 import { type PipelineInput, pipelineInputProblem } from "./workflows/pipeline-plan.js";
 import type { RelayInput } from "./workflows/relay.js";
@@ -63,6 +64,9 @@ export const RELAY_WORKFLOW_ID = "package-signal-relay";
 export const STARTER_WORKFLOW_ID = "job-pipeline-starter";
 // The one board poll (NS-294).
 export const BOARD_POLL_WORKFLOW_ID = "board-poll";
+// The Gmail and Calendar reads with the stored grant (NS-320 slice 3): one workflow per kind.
+export const googleReadsWorkflowId = (what: GoogleReadsInput["what"]): string =>
+  `google-reads-${what}`;
 // The one handoff notifier (NS-193 slice 3).
 export const NOTIFY_WORKFLOW_ID = "handoff-push-notifier";
 
@@ -247,6 +251,21 @@ export async function ensureBoardPoll(port: TemporalPort, input: BoardPollInput)
   });
 }
 
+// Starts one kind of Gmail or Calendar reads (NS-320 slice 3), or keeps the one already running.
+export async function ensureGoogleReads(
+  port: TemporalPort,
+  input: GoogleReadsInput,
+): Promise<void> {
+  for (const id of input.candidateIds) {
+    if (!UUID.test(id)) throw new Error("candidateIds: every id must be a uuid");
+  }
+  await port.start("googleReadsWorkflow", {
+    workflowId: googleReadsWorkflowId(input.what),
+    args: [input],
+    reuse: "existing",
+  });
+}
+
 // The long-running workflows a worker start ensures (NS-294 gathered them from main.ts): the
 // stale-claim sweep, the package decision relay and (NS-319) the job pipeline's starter always,
 // the handoff notifier only while push is set up, and the board poll only while Paul has turned it
@@ -254,7 +273,8 @@ export async function ensureBoardPoll(port: TemporalPort, input: BoardPollInput)
 // Each is started once and kept when already running.
 export async function ensureLoops(
   port: TemporalPort,
-  config: Pick<WorkerConfig, "push" | "boardPoll">,
+  config: Pick<WorkerConfig, "push" | "boardPoll"> &
+    Partial<Pick<WorkerConfig, "googleReads" | "draftingLlm">>,
   candidateIds: string[],
 ): Promise<void> {
   await ensureStaleSweep(port, { candidateIds });
@@ -264,6 +284,13 @@ export async function ensureLoops(
   await ensureJobPipelineStarter(port, { candidateIds });
   // Off, `jobs run` in a terminal still polls the boards.
   if (config.boardPoll.on) await ensureBoardPoll(port, { candidateIds });
+  // Gmail and Calendar reads with the stored grant (NS-320 slice 3): only while their client and
+  // the vault key are set; the inbox also needs a Claude key to sort mail. Each pass does nothing
+  // until Paul connects them in Settings.
+  if (config.googleReads) {
+    await ensureGoogleReads(port, { candidateIds, what: "interviews" });
+    if (config.draftingLlm) await ensureGoogleReads(port, { candidateIds, what: "inbox" });
+  }
 }
 
 // Whether a package round's submission workflow still waits for its decision.

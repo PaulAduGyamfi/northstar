@@ -192,6 +192,37 @@ describe("ensureLoops (NS-294)", () => {
     ]);
   });
 });
+describe("ensureLoops' Google reads (NS-320 slice 3)", () => {
+  const types = (t: ReturnType<typeof fakeTemporal>) =>
+    t.starts.map((s) => (s as { workflowType: string }).workflowType);
+  const off = { push: null, boardPoll: { on: false } } as const;
+  const reads = {
+    client: { clientId: "1-test.apps.googleusercontent.com", clientSecret: "test-secret" },
+    vaultKeyFile: "/keys/test.key",
+  };
+  const llm = { llm: { apiKey: "test-key" }, budget: { daily: null, monthly: null } } as never;
+
+  it("starts no Google reads while the reads client or vault key isn't set", async () => {
+    const t = fakeTemporal();
+    await ensureLoops(t.port, { ...off, googleReads: null, draftingLlm: llm }, [CANDIDATE]);
+    expect(types(t).includes("googleReadsWorkflow")).toBe(false);
+  });
+
+  it("starts interview detection, and the inbox only with a Claude key to sort mail", async () => {
+    const without = fakeTemporal();
+    await ensureLoops(without.port, { ...off, googleReads: reads, draftingLlm: null }, [CANDIDATE]);
+    const withKey = fakeTemporal();
+    await ensureLoops(withKey.port, { ...off, googleReads: reads, draftingLlm: llm }, [CANDIDATE]);
+    const ids = (t: ReturnType<typeof fakeTemporal>) =>
+      t.starts
+        .filter((s) => (s as { workflowType: string }).workflowType === "googleReadsWorkflow")
+        .map((s) => (s as { workflowId: string }).workflowId);
+    expect([ids(without), ids(withKey)]).toEqual([
+      ["google-reads-interviews"],
+      ["google-reads-interviews", "google-reads-inbox"],
+    ]);
+  });
+});
 
 describe("startSubmission", () => {
   it("starts the package round's workflow with ids and the hash only", async () => {

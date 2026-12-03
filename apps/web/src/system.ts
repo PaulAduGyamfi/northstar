@@ -89,8 +89,6 @@ export const NOT_BUILT = new Set([
   "outreach_send",
   "inbox_auto_label",
   "gmail_labels",
-  // NS-320: reading Gmail and Calendar on its own arrives with its worker loops (slice 3).
-  "google_reads",
 ]);
 export const isBuilt = (subsystem: string): boolean => !NOT_BUILT.has(subsystem);
 

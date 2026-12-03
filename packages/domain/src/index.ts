@@ -15,6 +15,7 @@ export * from "./feature-settings.js";
 export * from "./feed.js";
 export * from "./follow-up.js";
 export * from "./generic-package.js";
+export * from "./google-reads-client.js";
 export * from "./growth.js";
 export * from "./growth-progress.js";
 export * from "./health.js";

@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import { readFile } from "node:fs/promises";
 import {
   acquireCall,
   bankApprovedAnswer,
@@ -9,6 +10,7 @@ import {
   fileAnswerDraft,
   isSubsystemOn,
   listWatches,
+  markGoogleGrantBroken,
   readAlertCandidates,
   readAlertSettings,
   readAnswerDraftKeys,
@@ -25,6 +27,7 @@ import {
   readScorableJobs,
   readScoreKeys,
   readScoringProfile,
+  readSealedGoogleGrant,
   readStoredFile,
   readStories,
   readTailorInput,
@@ -40,17 +43,21 @@ import {
   saveTailoredResume,
 } from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
+import { loadInboxSteps, runInboxWith, runInterviewsWith } from "@northstar/funnel";
 import {
   type ApplyPorts,
   type ApplyStep,
   dbPorts,
   dbSweepPorts,
   deferredFormDriver,
+  googleReadAccess,
   launchFormDriver,
+  loadVaultKey,
   type SubmitInput,
   submitApplication,
   sweepStaleClaims,
 } from "@northstar/gateways";
+import { CalendarAccess, GmailAccess } from "@northstar/inbox";
 import {
   type CallGuard,
   createAnthropicClient,
@@ -99,6 +106,11 @@ import {
   createBoardPollActivities,
 } from "./activities/board-poll.js";
 import { createEndingActivities } from "./activities/ending.js";
+import {
+  createGoogleReadsActivities,
+  type GoogleReadsPorts,
+  googleReadsLetter,
+} from "./activities/google-reads.js";
 import { createNotifyActivities } from "./activities/notify.js";
 import { createPipelineActivities, type PipelinePorts } from "./activities/pipeline.js";
 import { createRelayActivities, dbReadSignals } from "./activities/relay.js";
@@ -121,7 +133,8 @@ export type PoolActivities = {
     ReturnType<typeof createNotifyActivities> &
     ReturnType<typeof createPipelineActivities> &
     ReturnType<typeof createStarterActivities> &
-    ReturnType<typeof createBoardPollActivities>;
+    ReturnType<typeof createBoardPollActivities> &
+    ReturnType<typeof createGoogleReadsActivities>;
   // Null while no Chromium is named (WORKER_CHROMIUM_PATH): nothing can be submitted. Bound
   // whenever one is, and run only while sending is on (browser-pool.ts, NS-319 slice 2).
   applyBrowser: ReturnType<typeof createApplyActivities> | null;
@@ -134,7 +147,7 @@ export type PoolActivities = {
 export function workerActivities(
   db: Db,
   config: Pick<WorkerConfig, "chromiumPath" | "applyLimits" | "push"> &
-    Partial<Pick<WorkerConfig, "draftingLlm" | "boardPoll" | "featureEnv">>,
+    Partial<Pick<WorkerConfig, "draftingLlm" | "boardPoll" | "featureEnv" | "googleReads">>,
   launch: typeof launchFormDriver = launchFormDriver,
   beat: (step: BeatStep) => void = (step) => Context.current().heartbeat(step),
   temporal: () => TemporalPort = () => temporalPort(Context.current().client),
@@ -155,6 +168,19 @@ export function workerActivities(
     ...createStarterActivities(starterPorts(db, config.featureEnv ?? {}, temporal)),
     // The board poll (NS-294): registered always, and does nothing while WORKER_BOARD_POLL is off.
     ...createBoardPollActivities(boardPollPorts(db, config.boardPoll ?? { on: false })),
+    // Gmail and Calendar reads with the stored grant (NS-320 slice 3): registered always; a pass
+    // does nothing until the reads client and vault key are set and Paul connects.
+    ...createGoogleReadsActivities(
+      googleReadsPorts(
+        db,
+        {
+          googleReads: config.googleReads ?? null,
+          draftingLlm: config.draftingLlm ?? null,
+          featureEnv: config.featureEnv ?? {},
+        },
+        () => Context.current().heartbeat(),
+      ),
+    ),
   };
   const chromium = config.chromiumPath;
   if (chromium === null) return { pipeline, applyBrowser: null };
@@ -441,6 +467,95 @@ export function starterPorts(
     startSubmission: (input) => startSubmission(temporal(), input),
     today,
     recordLetter: ({ candidateId, key }) => recordDeadLetter(db, starterLetter(candidateId, key)),
+  };
+}
+
+// The Gmail and Calendar reads' ports (NS-320 slice 3, ADR-0040): the stored grant swapped for an
+// access token behind the `google_reads` switch and the `google` breaker, the master key read from
+// its file for each pass only, then `funnel inbox`'s steps or interview detection with that token
+// (the same code the commands run, with the stored switches, breakers and spend cap).
+export function googleReadsPorts(
+  db: Db,
+  config: Pick<WorkerConfig, "googleReads" | "draftingLlm" | "featureEnv">,
+  beat: () => void,
+): GoogleReadsPorts {
+  const reads = config.googleReads;
+  const guardFor = (candidateId: CandidateId): CallGuard => ({
+    isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
+    acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
+    report: async (dependency, outcome, probeToken) => {
+      await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
+    },
+  });
+  // One Claude gateway per candidate for the worker's life, as for answer drafts.
+  const llm = config.draftingLlm;
+  const client = llm === null ? null : createAnthropicClient(llm.llm);
+  const gateways = new Map<CandidateId, LlmGateway>();
+  const gatewayFor = (candidateId: CandidateId): LlmGateway => {
+    const known = gateways.get(candidateId);
+    if (known) return known;
+    if (client === null || llm === null) throw new Error("NoClaudeKey");
+    const gateway = createLlmGateway({
+      client,
+      now: () => performance.now(),
+      guard: guardFor(candidateId),
+      budget: { caps: llm.budget, meter: dbSpendMeter(db, () => candidateId) },
+    });
+    gateways.set(candidateId, gateway);
+    return gateway;
+  };
+  // The inbox steps' starting settings, as `funnel inbox` reads them from its file.
+  const env = config.featureEnv ?? {};
+  const stepsFile = {
+    RECRUITER_EXTRACT: env.recruiter_extract,
+    RECRUITER_REPLIES: env.recruiter_replies,
+    FOLLOW_UP_NUDGES: env.follow_up_nudges,
+  };
+  return {
+    ready: (what) => reads !== null && (what === "interviews" || client !== null),
+    access: async (candidateId) => {
+      if (reads === null) throw new Error("GoogleReadsNotSetUp");
+      const masterKey = await loadVaultKey({ VAULT_MASTER_KEY_FILE: reads.vaultKeyFile }, (path) =>
+        readFile(path, "utf8"),
+      );
+      const guard = guardFor(candidateId);
+      return googleReadAccess(
+        {
+          masterKey,
+          client: reads.client,
+          isOn: guard.isOn,
+          breaker: { acquire: guard.acquire, report: guard.report },
+          readSealed: (c) => readSealedGoogleGrant(db, c),
+          markBroken: (c, grantId) =>
+            markGoogleGrantBroken(db, { candidateId: c, grantId, now: new Date() }),
+        },
+        candidateId,
+      );
+    },
+    run: async (what, candidateId, token) => {
+      const guard = guardFor(candidateId);
+      if (what === "interviews") {
+        await runInterviewsWith({
+          db,
+          candidateId,
+          guard,
+          access: new CalendarAccess(token.value()),
+        });
+        return;
+      }
+      const steps = await loadInboxSteps(stepsFile, () => readFeatureSettings(db, candidateId));
+      await runInboxWith({
+        db,
+        candidateId,
+        guard,
+        gateway: () => gatewayFor(candidateId),
+        access: new GmailAccess(token.value()),
+        steps,
+      });
+    },
+    beat,
+    recordLetter: ({ candidateId, what, key }) =>
+      recordDeadLetter(db, googleReadsLetter(candidateId, what, key)),
   };
 }
 

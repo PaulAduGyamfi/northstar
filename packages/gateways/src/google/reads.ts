@@ -38,10 +38,27 @@ export class GoogleReadToken {
 
 export type GoogleClient = { clientId: string; clientSecret: string };
 
+// The `google` breaker around Google's token endpoint (NS-320 slice 3, ADR-0007), shaped like the
+// stored breakers' own acquire and report: no answer, 429 and 5xx count against it.
+export const GOOGLE_TOKEN_DEPENDENCY = "google";
+export type BreakerDecision =
+  | { allowed: true; probe: false }
+  | { allowed: true; probe: true; probeToken: string }
+  | { allowed: false };
+export type TokenBreaker = {
+  acquire: (dependency: string) => Promise<BreakerDecision>;
+  report: (
+    dependency: string,
+    outcome: { ok: true } | { ok: false; error: string },
+    probeToken: string | null,
+  ) => Promise<void>;
+};
+
 export type GoogleReadPorts = {
   masterKey: MasterKey;
   client: GoogleClient;
   isOn: (subsystem: string) => Promise<boolean>;
+  breaker: TokenBreaker;
   readSealed: (candidateId: CandidateId) => Promise<SealedGoogleGrant | null>;
   markBroken: (candidateId: CandidateId, grantId: string) => Promise<unknown>;
 };
@@ -57,7 +74,9 @@ export type ReadAccess =
   // The sealed copy doesn't open (another master key, or changed).
   | { kind: "unreadable" }
   // Google didn't answer usefully; a later run tries again.
-  | { kind: "unavailable" };
+  | { kind: "unavailable" }
+  // The `google` breaker is open: nothing was asked; a later run tries again.
+  | { kind: "held_back" };
 
 // Exactly the two read scopes, in any order; anything else is a grant we don't use.
 export function isReadOnlyGrant(scope: unknown): boolean {
@@ -79,6 +98,9 @@ export async function googleReadAccess(
     if (sealed === null) return { kind: "not_connected" };
     const opened = openGoogleGrant(ports.masterKey, candidateId, sealed);
     if (!opened.ok) return { kind: "unreadable" };
+    const decision = await ports.breaker.acquire(GOOGLE_TOKEN_DEPENDENCY);
+    if (!decision.allowed) return { kind: "held_back" };
+    const probeToken = decision.probe ? decision.probeToken : null;
     const res = await post(
       TOKEN_URL,
       new URLSearchParams({
@@ -87,6 +109,14 @@ export async function googleReadAccess(
         client_secret: ports.client.clientSecret,
         refresh_token: opened.value.reveal(),
       }),
+    );
+    // Only Google's own failures count against the breaker: no answer, 429 or 5xx. A refusal is
+    // Google answering.
+    const failed = res === null || res.status === 429 || res.status >= 500;
+    await ports.breaker.report(
+      GOOGLE_TOKEN_DEPENDENCY,
+      failed ? { ok: false, error: res === null ? "NoAnswer" : `Http${res.status}` } : { ok: true },
+      probeToken,
     );
     if (res === null) return { kind: "unavailable" };
     const body = await json(res);

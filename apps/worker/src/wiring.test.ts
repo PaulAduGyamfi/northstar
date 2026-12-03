@@ -22,7 +22,7 @@ const launch = async () => {
 };
 
 describe("workerActivities", () => {
-  it("gives the pipeline pool the ending, sweep, relay, notifier, job pipeline, starter and board poll activities, and no browser pool while it is off", () => {
+  it("gives the pipeline pool the ending, sweep, relay, notifier, job pipeline, starter, board poll and Google reads activities, and no browser pool while it is off", () => {
     const pools = workerActivities(db, loadWorkerConfig({}), launch);
     expect([Object.keys(pools.pipeline).sort(), pools.applyBrowser]).toEqual([
       [
@@ -32,8 +32,11 @@ describe("workerActivities", () => {
         // NS-294: the board poll, registered always (it does nothing while off).
         "pollBoards",
         "preparePackage",
+        // NS-320 slice 3: Gmail and Calendar reads, registered always (they do nothing until set up).
+        "readGoogle",
         "readJobForm",
         "recordBoardPollFailure",
+        "recordGoogleReadsFailure",
         "recordNotifyFailure",
         "recordPipelineEnding",
         "recordRelayFailure",

@@ -1669,6 +1669,27 @@ Exists now:
   - `POST /settings/google/disconnect` runs `revokeGoogleGrant` and says when Google didn't
     confirm.
 
+  Since slice 3 the worker reads with it on its own:
+  - `googleReadsWorkflow` (`apps/worker/src/workflows/google-reads.ts`, on `pipeline`, as for the
+    board poll) has one run per kind: `google-reads-inbox` every 15 minutes and
+    `google-reads-interviews` hourly. Each continues as new after 100 passes.
+  - Each pass runs `readGoogle` (`src/activities/google-reads.ts`, ports in `googleReadsPorts`,
+    `wiring.ts`). It reads the master key from its file for that pass and swaps the grant through
+    `googleReadAccess`, behind the `google_reads` switch and the new `google` breaker on Google's
+    token endpoint (no answer, 429 and 5xx count).
+  - It then runs `funnel inbox`'s steps or interview detection with that token. They are now
+    `runInboxWith` and `runInterviewsWith` in `packages/funnel`: the same code the commands run,
+    with Paul's inbox step settings read each pass.
+  - Paused, not connected, broken, held back or not set up, a pass asks nothing.
+  - A failure leaves only its error's class. A pass failing its 3 attempts is a
+    `google.read_pass` dead letter.
+  - `loadWorkerConfig` reads `googleReads`: the reads client (`loadGoogleReadsClient`, now in
+    `packages/domain`, shared with the API) and `VAULT_MASTER_KEY_FILE`.
+  - `ensureLoops` starts interviews while both are set, and the inbox only with a Claude key too
+    (sorting mail needs the model).
+  - `@northstar/worker` now depends on `@northstar/funnel` and `@northstar/inbox`.
+  - `google_reads` is off the not-built lists, so Status shows its switch.
+
   A boundary test (`src/vault/boundary.test.ts`) keeps the opening in `src/google/`, the table in
   `packages/db`'s grant files, and any fetch-shaped port out of `src/google/`.
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off

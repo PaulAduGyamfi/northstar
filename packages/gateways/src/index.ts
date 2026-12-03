@@ -77,7 +77,9 @@ export {
 // reads, and Disconnect. The refresh token never leaves src/google/; sealing and opening are not
 // exported.
 export {
+  type BreakerDecision,
   GOOGLE_READS_SUBSYSTEM,
+  GOOGLE_TOKEN_DEPENDENCY,
   type GoogleClient,
   type GoogleReadPorts,
   GoogleReadToken,
@@ -85,6 +87,7 @@ export {
   type ReadAccess,
   type RevokePorts,
   revokeGoogleGrant,
+  type TokenBreaker,
 } from "./google/reads.js";
 // The Mail Gateway's draft writer (NS-237 slice 4, ADR-0025): an approved reply becomes a Gmail
 // draft, never sent. Only the entry point, its token type and its errors are exported; the Gmail
