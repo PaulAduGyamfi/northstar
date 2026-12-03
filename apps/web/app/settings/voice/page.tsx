@@ -48,7 +48,7 @@ export default async function VoiceSettingsPage() {
       {voice.kind === "ok" ? (
         <div className="card">
           <h2>{newest === null ? "Add your writing" : "Measure new writing"}</h2>
-          <SamplesForm />
+          <SamplesForm main={newest === null} />
         </div>
       ) : null}
     </AppShell>

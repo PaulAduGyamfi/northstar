@@ -73,9 +73,20 @@ function repeatedPhrases(samples: readonly string[]): string[] {
     for (const p of samplePhrases(s)) counts.set(p, (counts.get(p) ?? 0) + 1);
   }
   const kept = [...counts].filter(([, c]) => c >= PHRASE_SAMPLES);
-  const longest = kept.filter(
-    ([p, c]) => !kept.some(([q, d]) => q !== p && d >= c && ` ${q} `.includes(` ${p} `)),
-  );
+  // For each shorter phrase inside a kept one, the most samples any kept phrase holding it is in.
+  // A phrase has at most 6 shorter ones (of 2 or 3 words), so this is linear in the kept phrases,
+  // where comparing every pair grew with their square (10 copies of one long text took seconds).
+  const inLonger = new Map<string, number>();
+  for (const [q, d] of kept) {
+    const ws = q.split(" ");
+    for (let n = 2; n < ws.length; n++) {
+      for (let i = 0; i + n <= ws.length; i++) {
+        const sub = ws.slice(i, i + n).join(" ");
+        inLonger.set(sub, Math.max(inLonger.get(sub) ?? 0, d));
+      }
+    }
+  }
+  const longest = kept.filter(([p, c]) => (inLonger.get(p) ?? 0) < c);
   return longest
     .sort(([p, c], [q, d]) => d - c || q.length - p.length || (p < q ? -1 : 1))
     .slice(0, MAX_PHRASES)
@@ -92,9 +103,11 @@ export function sampleProblem(samples: readonly string[]): SampleProblem | null 
   if (samples.length < MIN_SAMPLES || samples.length > MAX_SAMPLES) {
     return { code: "count", got: samples.length };
   }
-  const empty = samples.findIndex((s) => words(s).length === 0);
+  // One word pass per sample; the first problem in sample order wins, an empty one before a long one.
+  const counts = samples.map((s) => words(s).length);
+  const empty = counts.indexOf(0);
   if (empty >= 0) return { code: "empty", sample: empty + 1 };
-  const long = samples.findIndex((s) => words(s).length > MAX_SAMPLE_WORDS);
+  const long = counts.findIndex((n) => n > MAX_SAMPLE_WORDS);
   if (long >= 0) return { code: "too_long", sample: long + 1 };
   return null;
 }

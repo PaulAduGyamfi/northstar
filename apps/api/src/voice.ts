@@ -47,7 +47,7 @@ const Measures = z.object({
   iPer100: z.number(),
   wePer100: z.number(),
   exclamationShare: z.number(),
-  phrases: z.array(z.string()),
+  phrases: Phrases,
 });
 
 const View = z.object({
@@ -58,7 +58,7 @@ const View = z.object({
       reviewed: z.boolean(),
       measures: Measures,
       // The phrases Paul's newest review of this version kept, or null before he reviewed it.
-      kept: z.array(z.string()).nullable(),
+      kept: Phrases.nullable(),
     })
     .nullable(),
 });

@@ -77,6 +77,14 @@ describe("guideLines", () => {
   });
 });
 
+describe("guideLines' counts", () => {
+  it("says one time, not one times", () => {
+    expect(guideLines({ ...MEASURES, iPer100: 1.2, wePer100: 0.6 })[2]).toBe(
+      'In every 100 words you say "I" about 1 time and "we" about 1 time.',
+    );
+  });
+});
+
 describe("initialChoices and decision", () => {
   it("keeps every phrase before the first review", () => {
     expect(initialChoices(view(null))).toEqual({

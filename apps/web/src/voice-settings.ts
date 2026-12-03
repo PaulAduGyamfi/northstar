@@ -65,6 +65,12 @@ export function boxOf(samples: readonly string[], sent: number): number {
   return sent;
 }
 
+// "1 time", "4 times": a rate per 100 words, rounded to a whole number.
+const times = (rate: number): string => {
+  const n = Math.round(rate);
+  return `${n} ${n === 1 ? "time" : "times"}`;
+};
+
 // The guide in plain sentences, from the measurements. Numbers only, never Paul's text.
 export function guideLines(m: VoiceMeasures): string[] {
   const c = m.contractionsPer100;
@@ -72,7 +78,7 @@ export function guideLines(m: VoiceMeasures): string[] {
   return [
     `Your sentences are about ${m.sentenceWords} words long.`,
     `You ${often} use short forms like "don't" and "I'm".`,
-    `In every 100 words you say "I" about ${Math.round(m.iPer100)} times and "we" about ${Math.round(m.wePer100)} times.`,
+    `In every 100 words you say "I" about ${times(m.iPer100)} and "we" about ${times(m.wePer100)}.`,
     m.exclamationShare >= 0.2
       ? 'You sometimes end a sentence with "!".'
       : 'You rarely end a sentence with "!".',

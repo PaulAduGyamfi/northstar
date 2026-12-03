@@ -16,8 +16,9 @@ import {
 
 // Paul pastes 5 to 10 things he wrote (NS-324 slice 3), as `profile voice --save <files>` reads
 // them. They are held in this form only while they are sent; the API measures them and keeps the
-// counts and phrases, never the text.
-export function SamplesForm() {
+// counts and phrases, never the text. `main`: its button is the page's one main button, which it
+// is only before the first measure (after that, saving the phrases is).
+export function SamplesForm({ main }: { main: boolean }) {
   const router = useRouter();
   const [samples, setSamples] = useState<string[]>(() => Array(MIN_SAMPLES).fill(""));
   const [busy, setBusy] = useState(false);
@@ -93,7 +94,7 @@ export function SamplesForm() {
             Take off the last box
           </button>
         ) : null}
-        <button type="submit" className="primary" disabled={busy}>
+        <button type="submit" className={main ? "primary" : undefined} disabled={busy}>
           {busy ? "Measuring…" : "Measure my writing"}
         </button>
       </div>
