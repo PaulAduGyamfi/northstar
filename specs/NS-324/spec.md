@@ -307,7 +307,8 @@ one step per request, with the command's own pieces:
   follow-ups waiting for an answer, a checked draft waiting for Approve, and his approved stories'
   titles and tags. `atom: null` when no line is left.
 - `POST /profile/interview/start` `{ atomId }`: `startInterview` (a rerun returns the open one).
-- `POST /profile/interview/answer` `{ interviewId, position, answer }` (at most 4,000 characters):
+- `POST /profile/interview/answer` `{ interviewId, position, answer }` (at most 4,000 characters, a
+  32 KiB body):
   `recordAnswer` with **the server's question**: the script's own (`SCRIPT`), or for a position
   after it the follow-up the model asked, held on the server; never text from the browser. A
   required script answer and a follow-up answer may not be empty (`400 empty`); a follow-up the
@@ -324,7 +325,9 @@ one step per request, with the command's own pieces:
     model's questions, held on the server for the answer endpoint;
   - `draft`: the checked story (title, four parts with their quotes, tags) and a random draft id.
     The draft is held on the server.
-  A held-back call is `503 paused`; a second draft while one runs is `409 busy`.
+  A held-back call is `503 paused`; a second draft while one runs is `409 busy` (only the request
+  that set the flag clears it); after 10 rounds for one interview it is `409 too_many_rounds`, so
+  redrafting stays bounded even with no spend cap set.
 - `POST /profile/interview/approve` `{ interviewId, draftId }`: `saveApprovedStory` with **the
   draft this server held**, only when the id matches (`409 expired` otherwise; never a story sent
   by the browser), then the Career DNA rebuild the command runs (a refused or failed rebuild is

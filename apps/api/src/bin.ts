@@ -140,7 +140,6 @@ import {
   refreshCareerDna,
   resumeBytesToText,
   SCRIPT,
-  STORY_DRAFT_VERSION,
   storyDraftRoute,
 } from "@northstar/profile";
 import {
@@ -557,7 +556,8 @@ try {
       draftStoryOnce({ gateway: lazyGateway, route: storyDraftRoute() }, evidence),
     draftOutcome: async (input) =>
       recordDraftOutcome(db, { candidateId: await candidateId(), ...input }),
-    promptVersion: STORY_DRAFT_VERSION,
+    // The route's own version, as `profile interview` stores it.
+    promptVersion: storyDraftRoute().prompt.version,
     approve: async ({ interviewId, draft, promptVersion, model, traceId }) =>
       saveApprovedStory(db, {
         candidateId: await candidateId(),

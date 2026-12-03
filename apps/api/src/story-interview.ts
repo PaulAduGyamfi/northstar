@@ -69,6 +69,12 @@ const MAX_ANSWER = 4000;
 const HOLD_MS = 60 * 60 * 1000;
 // At most this many interviews held at once (one Paul, a few tabs).
 const MAX_HELD = 20;
+// At most this many draft rounds per interview while it is held (the command's loop has none, but
+// there Paul types each round); a restart or an hour starts the count again.
+export const MAX_ROUNDS = 10;
+// An answer of 4,000 characters can take more than the default 16 KiB once encoded (letters
+// outside ASCII, escaped quotes).
+const ANSWER_MAX_BODY = 32 * 1024;
 
 type Held = {
   expiresAt: number;
@@ -164,9 +170,10 @@ export function storyInterviewEndpoints(ports: StoryInterviewPorts): AnyEndpoint
     const existing = live(interviewId);
     if (existing !== undefined) return existing;
     // Make room: the oldest first (a Map keeps insertion order).
-    for (const key of held.keys()) {
+    for (const [key, entry] of held) {
       if (held.size < MAX_HELD) break;
-      held.delete(key);
+      // A draft still running keeps its entry, so its busy flag holds.
+      if (entry.drafting !== true) held.delete(key);
     }
     const h: Held = { expiresAt: ports.now() + HOLD_MS, rounds: 0 };
     held.set(interviewId, h);
@@ -294,6 +301,7 @@ export function storyInterviewEndpoints(ports: StoryInterviewPorts): AnyEndpoint
     method: "POST",
     path: "/profile/interview/answer",
     auth: "session",
+    maxBodyBytes: ANSWER_MAX_BODY,
     input: z.object({
       interviewId: InterviewId,
       position: z.number().int().nonnegative().max(20),
@@ -355,8 +363,14 @@ export function storyInterviewEndpoints(ports: StoryInterviewPorts): AnyEndpoint
         if (!ports.script.every((_, p) => positions.has(p))) {
           return { ok: false, status: 409 as const, error: "not_finished" };
         }
-        h = hold(interviewId);
-        if (h.drafting === true) return { ok: false, status: 409 as const, error: "busy" };
+        const entry = hold(interviewId);
+        if (entry.drafting === true) return { ok: false, status: 409 as const, error: "busy" };
+        // Each click is Paul's, but nothing else bounds redrafting when no spend cap is set.
+        if (entry.rounds >= MAX_ROUNDS) {
+          return { ok: false, status: 409 as const, error: "too_many_rounds" };
+        }
+        // Only the request that set the flag clears it (a refused one never touches it).
+        h = entry;
         h.drafting = true;
         h.rounds += 1;
         const evidence: StoryDraftInput = {

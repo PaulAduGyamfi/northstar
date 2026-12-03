@@ -326,6 +326,58 @@ describe("POST /profile/interview/draft", () => {
     expect(outcomes).toEqual([]);
   });
 
+  it("calls the model once when three drafts are asked for at the same time", async () => {
+    const interviewId = await answered();
+    let release: () => void = () => {};
+    waitDraft = new Promise((done) => {
+      release = done;
+    });
+    rounds.push(
+      { kind: "drafted", draft: STORY, record: RECORD },
+      { kind: "drafted", draft: STORY, record: RECORD },
+    );
+    const first = post("/profile/interview/draft", { interviewId });
+    await new Promise((done) => setTimeout(done, 20));
+    // The second is refused; it must not clear the first's flag, so the third is refused too.
+    const second = await json(post("/profile/interview/draft", { interviewId }));
+    const third = await json(post("/profile/interview/draft", { interviewId }));
+    release();
+    expect([second, third, (await first).status, rounds.length]).toEqual([
+      [409, { error: "busy" }],
+      [409, { error: "busy" }],
+      200,
+      1,
+    ]);
+  });
+
+  it("stops after ten rounds for one interview", async () => {
+    const interviewId = await answered();
+    for (let k = 0; k < 11; k++) {
+      rounds.push({ kind: "rejected", reason: "Refused", failures: [], record: RECORD });
+    }
+    const statuses: number[] = [];
+    for (let k = 0; k < 11; k++) {
+      statuses.push((await post("/profile/interview/draft", { interviewId })).status);
+    }
+    expect([statuses.slice(0, 10).every((x) => x === 200), statuses[10], outcomes.length]).toEqual([
+      true,
+      409,
+      10,
+    ]);
+  });
+
+  it("takes an answer of 4,000 characters outside ASCII", async () => {
+    const { interviewId } = JSON.parse(
+      (await post("/profile/interview/start", { atomId: ATOM.id })).body,
+    );
+    const res = await post("/profile/interview/answer", {
+      interviewId,
+      position: 0,
+      answer: "é".repeat(4000),
+    });
+    expect(res.status).toBe(200);
+  });
+
   it("refuses a second draft while one is running", async () => {
     const interviewId = await answered();
     let release: () => void = () => {};
