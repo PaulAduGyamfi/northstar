@@ -2,7 +2,13 @@ import { SpanStatusCode, trace } from "@opentelemetry/api";
 import type { MessageHeaders } from "../gmail.js";
 import { type VerificationWindow, windowMatches } from "../verify/catcher.js";
 import { hasVerificationSubject } from "../verify/detect.js";
-import { type LinkCandidate, type MatchResult, matchMail, type TagRow } from "./match.js";
+import {
+  type LinkCandidate,
+  type MatchResult,
+  matchMail,
+  type TagRow,
+  type VerifiedBy,
+} from "./match.js";
 
 // The mail-link step for one new message (#224, INB-009/011/012). Plain code, headers only. A
 // message is skipped unless Gmail delivered it to Paul's own mailbox. Next, the Verification
@@ -40,6 +46,8 @@ export type LinkDecision =
       applicationId: string;
       step: "tag" | "thread" | "sender";
       senderVerified: boolean;
+      // Which domain vouched (NS-335): `company`, `ats` or null; stored from slice 2.
+      verifiedBy: VerifiedBy;
     }
   | { kind: "queued"; reason: "unknown_tag" | "ambiguous" | "no_match" };
 
@@ -195,6 +203,7 @@ async function decideAndRecord(deps: LinkStepDeps, mail: MessageHeaders): Promis
         applicationId: match.applicationId,
         step: match.step,
         senderVerified: match.senderVerified,
+        verifiedBy: match.verifiedBy,
       },
     });
     return { kind: "linked", applicationId: match.applicationId, step: match.step, recorded };

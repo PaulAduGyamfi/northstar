@@ -48,11 +48,11 @@ found two gaps:
      reason.
 
 ## Acceptance criteria
-- [ ] Slice 1: `matchMail` says `company` for a DMARC pass on the company's own domain, `ats` for
+- [x] Slice 1: `matchMail` says `company` for a DMARC pass on the company's own domain, `ats` for
       a pass only on a shared ATS domain, and null for none (tests in `packages/inbox`).
-- [ ] Slice 1: with `agent:mail-status` off, `runStatusMoves` reads and writes nothing and says it
+- [x] Slice 1: with `agent:mail-status` off, `runStatusMoves` reads and writes nothing and says it
       was paused (fakes and PGlite).
-- [ ] Slice 1: the Status page lists "Moving applications from your email" before it was ever
+- [x] Slice 1: the Status page lists "Moving applications from your email" before it was ever
       flipped.
 - [ ] Slice 2: an email verified only by a shared ATS domain files a proposal and moves nothing
       (PGlite).

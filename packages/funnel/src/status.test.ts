@@ -4,12 +4,18 @@ import {
   readFeed,
   recordMailClassification,
   recordMailLink,
+  setKillSwitch,
 } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { type ApplicationStatus, CandidateId } from "@northstar/domain";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MAX_STATUS_ACTIONS, runStatusMoves, type StatusCandidate } from "./status.js";
+import {
+  MAIL_STATUS_SWITCH,
+  MAX_STATUS_ACTIONS,
+  runStatusMoves,
+  type StatusCandidate,
+} from "./status.js";
 import { dbStatusDeps } from "./status-db.js";
 
 // Emails that move a status (NS-321): the step on fakes, then end to end on PGlite with the
@@ -33,9 +39,14 @@ function row(over: Partial<StatusCandidate> = {}): StatusCandidate {
 function fakes(rows: StatusCandidate[]) {
   const moves: [string, ApplicationStatus, ApplicationStatus][] = [];
   const proposals: [string, ApplicationStatus, string][] = [];
+  let reads = 0;
   const deps = {
     now: () => NOW,
-    candidates: async () => rows,
+    isOn: async () => true,
+    candidates: async () => {
+      reads++;
+      return rows;
+    },
     move: async (c: StatusCandidate, to: ApplicationStatus) => {
       moves.push([c.gmailMessageId, c.status, to]);
       return { ok: true as const };
@@ -45,10 +56,33 @@ function fakes(rows: StatusCandidate[]) {
       return { ok: true as const };
     },
   };
-  return { deps, moves, proposals };
+  return { deps, moves, proposals, reads: () => reads };
 }
 
 describe("runStatusMoves on fakes", () => {
+  it("reads and writes nothing while Paul paused it, and says so", async () => {
+    const f = fakes([row()]);
+    const r = await runStatusMoves({ ...f.deps, isOn: async () => false });
+    expect([r.paused, f.reads(), f.moves, f.proposals, r.stoppedBy]).toEqual([
+      true,
+      0,
+      [],
+      [],
+      null,
+    ]);
+  });
+
+  it("stops without reading when the switch can't be read, never counting it as on", async () => {
+    const f = fakes([row()]);
+    const r = await runStatusMoves({
+      ...f.deps,
+      isOn: async () => {
+        throw new TypeError("no database");
+      },
+    });
+    expect([r.paused, r.stoppedBy, f.reads(), f.moves]).toEqual([false, "TypeError", 0, []]);
+  });
+
   it("moves on a verified match and proposes on an unverified one or one Paul linked", async () => {
     const f = fakes([
       row({ gmailMessageId: "a1" }),
@@ -182,6 +216,30 @@ describe("runStatusMoves on PGlite", () => {
       1,
       0,
       0,
+      "rejected",
+    ]);
+  });
+
+  it("moves nothing while Paul paused it, then moves once he resumes it", async () => {
+    await email("18c3f0a2b4d6eb09", "rejection", true);
+    const flip = (enabled: boolean) =>
+      setKillSwitch(db, {
+        candidateId,
+        subsystem: MAIL_STATUS_SWITCH,
+        enabled,
+        actor: "user",
+        reason: "Paul flipped it",
+      });
+    expect((await flip(false)).ok).toBe(true);
+    const paused = await runStatusMoves(dbStatusDeps(db, candidateId, () => NOW));
+    const before = await status();
+    await flip(true);
+    const resumed = await runStatusMoves(dbStatusDeps(db, candidateId, () => NOW));
+    expect([paused.paused, paused.moved, before, resumed.moved, await status()]).toEqual([
+      true,
+      0,
+      "submitted",
+      1,
       "rejected",
     ]);
   });

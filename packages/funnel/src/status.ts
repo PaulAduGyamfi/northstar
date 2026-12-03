@@ -8,6 +8,10 @@ import { errorName } from "./inbox.js";
 // decides. A move happens by itself only for an email matchMail linked from a verified sender;
 // anything else that would move a status waits for Paul as a proposal. Ids and codes only.
 
+// Paul's pause switch for this step (NS-335, RES-008): off, it reads and writes nothing. The
+// kill-switch pattern already takes `agent:<name>`; the Status page always offers it.
+export const MAIL_STATUS_SWITCH = "agent:mail-status";
+
 // Emails received longer ago than this never move anything: old news isn't a new status.
 export const STATUS_WINDOW_DAYS = 14;
 // Moves and proposals a run writes at most, and emails it reads at most (most are no-ops).
@@ -28,6 +32,8 @@ type Outcome = { ok: true } | { ok: false };
 
 export type StatusDeps = {
   now: () => Date;
+  // isSubsystemOn(MAIL_STATUS_SWITCH): asked before anything is read.
+  isOn: () => Promise<boolean>;
   // readMailStatusCandidates: sorted emails about an application, not handled yet, oldest first.
   candidates: (
     since: Date,
@@ -45,6 +51,8 @@ export type StatusDeps = {
 };
 
 export type StatusReport = {
+  // Paul paused the step (`agent:mail-status` off): nothing was read or written.
+  paused: boolean;
   moved: number;
   proposed: number;
   // A move or proposal refused (the status changed meanwhile): left for a later run.
@@ -56,6 +64,7 @@ export type StatusReport = {
 
 export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
   const r: StatusReport = {
+    paused: false,
     moved: 0,
     proposed: 0,
     refused: 0,
@@ -64,6 +73,11 @@ export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
   };
   return trace.getTracer("@northstar/funnel").startActiveSpan("mail.status_moves", async (span) => {
     try {
+      // A switch that can't be read throws below and stops the step: never counts as on.
+      if (!(await deps.isOn())) {
+        r.paused = true;
+        return r;
+      }
       const since = new Date(deps.now().getTime() - STATUS_WINDOW_DAYS * 86_400_000);
       const rows = await deps.candidates(since, MAIL_MOVABLE_FROM, MAX_STATUS_EXAMINE);
       // Each application's status as this run leaves it: a second email about the same one
@@ -101,6 +115,7 @@ export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
       r.stoppedBy = errorName(e);
     } finally {
       span.setAttributes({
+        "northstar.mail_status.paused": r.paused,
         "northstar.mail_status.moved": r.moved,
         "northstar.mail_status.proposed": r.proposed,
         "northstar.mail_status.refused": r.refused,

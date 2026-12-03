@@ -48,7 +48,7 @@ export const SITES: Record<string, string> = {
 };
 
 // What each model route does for Paul (its `agent:<route>` switch), by the route's name: one per
-// folder in packages/prompts/prompts, plus the embedding route.
+// folder in packages/prompts/prompts, plus the embedding route and the email status step.
 export const ROUTES: Record<string, string> = {
   "answer-draft": "Drafting answers to application questions",
   "job-extract": "Reading job postings",
@@ -63,6 +63,8 @@ export const ROUTES: Record<string, string> = {
   "story-draft": "Drafting your stories",
   "verification-extract": "Reading email codes",
   "job-embed": "Spotting duplicate jobs",
+  // Not a model route: the step that moves an application from its email (NS-335).
+  "mail-status": "Moving applications from your email",
 };
 
 // Own keys only, so "constructor" or "toString" never reach Object's prototype.

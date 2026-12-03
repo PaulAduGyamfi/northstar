@@ -50,6 +50,7 @@ describe("matchMail step 1: the tag Gmail delivered to", () => {
       applicationId: "app-acme",
       step: "tag",
       senderVerified: true,
+      verifiedBy: "company",
     });
   });
 
@@ -62,6 +63,7 @@ describe("matchMail step 1: the tag Gmail delivered to", () => {
       applicationId: "app-acme",
       step: "tag",
       senderVerified: false,
+      verifiedBy: null,
     });
   });
 
@@ -150,6 +152,7 @@ describe("matchMail step 3: the authenticated sender", () => {
       applicationId: "app-acme",
       step: "sender",
       senderVerified: true,
+      verifiedBy: "company",
     });
   });
 
@@ -224,6 +227,44 @@ describe("matchMail and sender verification (INB-011: DMARC or aligned DKIM only
       authenticationResults: DKIM_GREENHOUSE,
     });
     expect(matchMail(signed, TAGS, [ACME])).toMatchObject({ kind: "linked", senderVerified: true });
+  });
+
+  it("says only the job site vouched when an ATS sender domain passed, not the company's", () => {
+    const signed = tagged({
+      senderDomain: "greenhouse.io",
+      authenticationResults: DKIM_GREENHOUSE,
+    });
+    expect(matchMail(signed, TAGS, [ACME])).toMatchObject({
+      senderVerified: true,
+      verifiedBy: "ats",
+    });
+  });
+
+  it("says the company vouched when its own domain passed DMARC", () => {
+    expect(matchMail(tagged({ authenticationResults: DMARC_ACME }), TAGS, [ACME])).toMatchObject({
+      senderVerified: true,
+      verifiedBy: "company",
+    });
+  });
+
+  it("says no one vouched for a sender with no aligned pass", () => {
+    expect(
+      matchMail(tagged({ authenticationResults: DKIM_GREENHOUSE }), TAGS, [ACME]),
+    ).toMatchObject({ senderVerified: false, verifiedBy: null });
+  });
+
+  it("counts a company domain listed as an ATS domain as the job site's, never the company's", () => {
+    // A caller that put greenhouse.io among a company's domains still gets `ats`: ownDomains drops
+    // shared domains, so mail signed by every company's ATS can't pass as one company's own.
+    const sloppy = app("app-acme", {
+      companyDomains: ["greenhouse.io"],
+      atsDomains: ["greenhouse.io"],
+    });
+    const signed = tagged({
+      senderDomain: "greenhouse.io",
+      authenticationResults: DKIM_GREENHOUSE,
+    });
+    expect(matchMail(signed, TAGS, [sloppy])).toMatchObject({ verifiedBy: "ats" });
   });
 
   it("doesn't match at step 3 on a DKIM pass that isn't aligned with From", () => {

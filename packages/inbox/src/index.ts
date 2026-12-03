@@ -72,6 +72,7 @@ export {
   matchMail,
   type QueueReason,
   type TagRow,
+  type VerifiedBy,
 } from "./link/match.js";
 // The mail poller that feeds the step (NS-247).
 export {
