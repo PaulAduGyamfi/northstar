@@ -9,6 +9,7 @@ import type {
 } from "@northstar/db";
 import {
   APPLICATION_STATUSES,
+  MAIL_PROPOSAL_REASONS,
   MAIL_STATUS_KINDS,
   RECRUITER_GRADE_REASONS,
   STARTED_BY,
@@ -161,7 +162,7 @@ const Proposal = z.object({
   // Where it stood when the proposal was filed; differs from `status` when it moved on since.
   filedStatus: z.enum(APPLICATION_STATUSES),
   to: z.enum(APPLICATION_STATUSES),
-  reason: z.enum(["link_not_deterministic", "sender_not_verified", "model_classified"]),
+  reason: z.enum(MAIL_PROPOSAL_REASONS),
   proposedAt: z.string(),
 });
 

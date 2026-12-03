@@ -19,20 +19,32 @@ export type MailKind =
 
 // How the message was tied to the application. source "match": matchMail picked exactly one
 // application by a tag, an already-linked thread or the company's own domain (its "linked"). Any
-// other link (one Paul confirmed from the queue, one a model proposed) is "other". senderVerified:
-// matchMail's senderVerified (a DMARC or aligned DKIM pass for the application's company or ATS
-// domains), never isAuthenticatedSender, which is true for any domain Gmail authenticated.
-export type MailLink = { source: "match" | "other"; senderVerified: boolean };
+// other link (one Paul confirmed from the queue, one a model proposed) is "other". verifiedBy:
+// matchMail's `verifiedBy` (NS-335), which domain a DMARC or aligned DKIM pass vouched for the
+// sender: the company's own, only a shared ATS sender domain (which signs mail for every company on
+// that ATS), or none. Never isAuthenticatedSender, which is true for any domain Gmail authenticated.
+// A link stored before NS-335 has no record of who vouched: its reader gives null.
+export type MailVerifiedBy = "company" | "ats" | null;
+export type MailLink = { source: "match" | "other"; verifiedBy: MailVerifiedBy };
+
+// Why an email that would move a status waits for Paul instead (NS-321, NS-335).
+export type MailProposalReason =
+  | "link_not_deterministic"
+  | "sender_not_verified"
+  | "sender_is_job_site"
+  | "model_classified";
+export const MAIL_PROPOSAL_REASONS: readonly MailProposalReason[] = [
+  "link_not_deterministic",
+  "sender_not_verified",
+  "sender_is_job_site",
+  "model_classified",
+];
 
 export type MailStatusChange =
   // Both INB-011 conditions hold: the status moves by itself.
   | { action: "apply"; to: ApplicationStatus }
   // The move is legal but unproven: it waits in the confirm queue for Paul.
-  | {
-      action: "propose";
-      to: ApplicationStatus;
-      reason: "link_not_deterministic" | "sender_not_verified" | "model_classified";
-    }
+  | { action: "propose"; to: ApplicationStatus; reason: MailProposalReason }
   // no_status: the kind says nothing about the status. same: it already has it. not_a_move: the
   // state machine doesn't allow it (backwards, after a terminal status, or before submission).
   | { action: "none"; reason: "no_status" | "same" | "not_a_move" };
@@ -91,7 +103,13 @@ export function mailStatusChange(input: {
     return { action: "propose", to, reason: "link_not_deterministic" };
   }
   // INB-011: a tag or a thread says which application, not who wrote the mail.
-  if (!input.link.senderVerified) return { action: "propose", to, reason: "sender_not_verified" };
+  if (input.link.verifiedBy === null)
+    return { action: "propose", to, reason: "sender_not_verified" };
+  // NS-335: a shared ATS domain signs mail for every company on that ATS, so it proves the mail
+  // came through the job site, not that this company wrote it. Only the company's own domain moves
+  // a status by itself.
+  if (input.link.verifiedBy === "ats")
+    return { action: "propose", to, reason: "sender_is_job_site" };
   return { action: "apply", to };
 }
 

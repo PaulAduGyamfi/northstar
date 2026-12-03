@@ -112,8 +112,13 @@ Exists now:
   says it is paused, and the worker's reads record it on the `mail.status_moves` span. The Status
   page offers it from the start, beside
   `auto_apply` and `push`. `matchMail` also says which domain vouched for a linked sender
-  (`verifiedBy`: `company`, `ats` or null; `senderVerified` is still either). Until slice 2 stores
-  it (a migration), ATS-signed mail still counts as verified for a move.
+  (`verifiedBy`: `company`, `ats` or null; `senderVerified` is still either). Since slice 2
+  (migration 0131) `recordMailLink` stores it (`mail_link.verified_by`, a CHECK keeps it to the two
+  codes and to verified senders), `readMailStatusCandidates` gives it, and `mailStatusChange` moves
+  a status by itself only for `company`: a pass only by a shared ATS domain is a proposal
+  (`sender_is_job_site`, "It came through the job site's mail…"), and a link stored before 0131
+  has none, so it is a proposal too. `MAIL_PROPOSAL_REASONS` (`packages/domain`) lists the reasons
+  once for the db, API and funnel.
   Since NS-316 (slices 3–4, ADR-0034) also `adapterKindOf` (`apply-package.ts`: `known` only for
   `DETERMINISTIC_ADAPTER_ATS`, its own list pinned against the gateway's adapters; the Gate's and
   the producer's `adapter` fact) and the general filler's package shape (`generic-package.ts`):

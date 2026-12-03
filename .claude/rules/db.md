@@ -437,7 +437,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `readOpenStatusProposals` lists proposals whose move the state machine still allows from the
   status now (`MAIL_MOVABLE_FROM`, in SQL before the limit), with the status each was filed at, so
   an email's news is never dropped while it could still apply; a confirm moves only from the status
-  Paul saw (`seenStatus`), else `NoLongerApplies`.
+  Paul saw (`seenStatus`), else `NoLongerApplies`. Since NS-335 (migration 0131) `mail_link`
+  also stores `verified_by` (`company` or `ats`; null for none and for every link stored before
+  it; a CHECK allows a code only on a verified sender), written by `recordMailLink` and read by
+  `readMailStatusCandidates`: only `company` lets an email move a status by itself. It never goes
+  in an event.
   `readDeadLetterKeys` (NS-238 item 1) gives one kind's letters with their resolution, for a
   producer that passes over what it gave up on until Paul retries it.
   `readLinkCandidates` (NS-223) is their read-only candidates reader: applications not in a
