@@ -83,6 +83,10 @@ const post = (body: unknown, withCookie = true): Promise<Sent> =>
 const OFF_VIEW = [
   { key: "job_pipeline", kind: "switch", on: false, setByYou: false },
   { key: "queue_daily_cap", kind: "count", value: 3, min: 1, max: 25, setByYou: false },
+  // NS-319 slice 2: sending applications, changed in the app too.
+  { key: "apply_browser", kind: "switch", on: false, setByYou: false },
+  // Slice 3: answer drafts.
+  { key: "answer_drafts", kind: "switch", on: false, setByYou: false },
 ];
 
 describe("who may call them", () => {
@@ -116,7 +120,12 @@ describe("changing a setting", () => {
       200,
       {
         saved: true,
-        features: [{ key: "job_pipeline", kind: "switch", on: true, setByYou: true }, OFF_VIEW[1]],
+        features: [
+          { key: "job_pipeline", kind: "switch", on: true, setByYou: true },
+          OFF_VIEW[1],
+          OFF_VIEW[2],
+          OFF_VIEW[3],
+        ],
       },
     ]);
     expect(saves).toEqual([["job_pipeline", true]]);
@@ -133,8 +142,17 @@ describe("changing a setting", () => {
     expect([res.status, JSON.parse(res.body)]).toEqual([400, { error: "invalid:queue_daily_cap" }]);
   });
 
-  it("refuses a setting that isn't changed in the app yet, and stores nothing", async () => {
+  it("turns sending applications on from the app (NS-319 slice 2)", async () => {
     const res = await post({ key: "apply_browser", value: true });
+    expect([res.status, JSON.parse(res.body).features[2], saves]).toEqual([
+      200,
+      { key: "apply_browser", kind: "switch", on: true, setByYou: true },
+      [["apply_browser", true]],
+    ]);
+  });
+
+  it("refuses a setting that isn't changed in the app yet, and stores nothing", async () => {
+    const res = await post({ key: "recruiter_replies", value: true });
     expect(res.status).toBe(400);
     expect(saves).toEqual([]);
   });

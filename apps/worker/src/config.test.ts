@@ -61,10 +61,21 @@ describe("loadWorkerConfig", () => {
     "refuses the browser pool on without an absolute Chromium path (%o)",
     (extra) => {
       expect(() => loadWorkerConfig({ WORKER_APPLY_BROWSER: "on", ...extra })).toThrow(
-        "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, when the browser pool is on",
+        "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, which sending applications needs",
       );
     },
   );
+
+  it("refuses a relative WORKER_CHROMIUM_PATH even while sending is off, since the app may turn it on", () => {
+    expect(() => loadWorkerConfig({ WORKER_CHROMIUM_PATH: "chrome" })).toThrow(
+      "WORKER_CHROMIUM_PATH: the installed Chromium's absolute path, which sending applications needs",
+    );
+  });
+
+  it("keeps the named Chromium while sending is off in the settings file (NS-319 slice 2)", () => {
+    const c = loadWorkerConfig({ WORKER_CHROMIUM_PATH: "/opt/chromium/chrome" });
+    expect([c.applyBrowser, c.chromiumPath]).toEqual([{ on: false }, "/opt/chromium/chrome"]);
+  });
 
   it("refuses any other value for the browser pool, without echoing it", () => {
     expect(() => loadWorkerConfig({ WORKER_APPLY_BROWSER: "yes-please" })).toThrow(
@@ -169,6 +180,25 @@ describe("loadWorkerConfig", () => {
       llm: { apiKey: "test-key" },
       budget: { dailyUsd: 5, monthlyUsd: null },
     });
+  });
+
+  it("reads the Claude key and caps while drafting is off, so the app can turn it on (NS-319 slice 3)", () => {
+    expect(
+      loadWorkerConfig({ ANTHROPIC_API_KEY: "test-key", LLM_MONTHLY_CAP_USD: "40" }).draftingLlm,
+    ).toEqual({ llm: { apiKey: "test-key" }, budget: { dailyUsd: null, monthlyUsd: 40 } });
+  });
+
+  it("refuses a malformed spend cap at start whenever a key is set, even while drafting is off", () => {
+    expect(() =>
+      loadWorkerConfig({ ANTHROPIC_API_KEY: "test-key", LLM_DAILY_CAP_USD: "lots" }),
+    ).toThrow(/^LLM_DAILY_CAP_USD/);
+  });
+
+  it("has no drafting key while the key is unset or still the placeholder", () => {
+    expect([
+      loadWorkerConfig({}).draftingLlm,
+      loadWorkerConfig({ ANTHROPIC_API_KEY: "change-me" }).draftingLlm,
+    ]).toEqual([null, null]);
   });
 
   it("refuses answer drafts on without a key, and any other value, naming the setting only", () => {

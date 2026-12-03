@@ -45,6 +45,9 @@ export default async function FeatureSettingsPage() {
                   <p className="feature-text">{f.words.does}</p>
                   <p className="feature-text">{f.words.costs}</p>
                   <p className="feature-text">{f.words.never}</p>
+                  {f.words.needs === undefined ? null : (
+                    <p className="feature-text">{f.words.needs}</p>
+                  )}
                   {/* Keyed by the setting only, so the refresh after a save keeps its message. */}
                   <FeatureForm key={f.key} feature={f} title={f.words.title} />
                 </li>

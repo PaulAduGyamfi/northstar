@@ -1,0 +1,261 @@
+import { describe, expect, it } from "vitest";
+import {
+  fieldListSha256,
+  type GenericApplicationPackage,
+  type GenericField,
+  type GenericFormPage,
+  GenericFormPage as GenericFormPageSchema,
+  genericPackageSha256,
+  type MappedField,
+  mapProblems,
+  parseGenericPackage,
+} from "./generic-package.js";
+
+const page: GenericFormPage = {
+  actionHost: "careers.example.com",
+  method: "post",
+  fields: [
+    {
+      locator: "first_name",
+      kind: "text",
+      required: true,
+      label: "First name",
+      options: [],
+      maxLength: 100,
+    },
+    {
+      locator: "authorized",
+      kind: "select",
+      required: true,
+      label: "Are you authorized to work in the United States?",
+      options: ["Yes", "No"],
+      maxLength: null,
+    },
+    {
+      locator: "why",
+      kind: "textarea",
+      required: false,
+      label: "Why this role?",
+      options: [],
+      maxLength: 500,
+    },
+    { locator: "cv", kind: "file", required: true, label: "Resume", options: [], maxLength: null },
+  ],
+};
+const [firstName, authorized] = page.fields as [GenericField, GenericField];
+
+const map: MappedField[] = [
+  {
+    locator: "first_name",
+    key: { source: "contact", field: "firstName" },
+    optionIndex: null,
+    value: "Ada",
+  },
+  {
+    locator: "authorized",
+    key: { source: "setting", field: "work_authorization", qualifier: "United States" },
+    optionIndex: 0,
+    value: "Yes",
+  },
+  {
+    locator: "why",
+    key: { source: "answer", code: "why-this-role" },
+    optionIndex: null,
+    value: "I build tools people\nrely on.",
+  },
+  {
+    locator: "cv",
+    key: { source: "file", file: "resume" },
+    optionIndex: null,
+    value: "resume.pdf",
+  },
+];
+const [mappedName, mappedAuth, mappedWhy] = map as [MappedField, MappedField, MappedField];
+
+const pkg: GenericApplicationPackage = {
+  packageId: "11111111-1111-4111-8111-111111111111",
+  applicationId: "22222222-2222-4222-8222-222222222222",
+  ats: "generic",
+  applyUrl: "https://careers.example.com/jobs/42/apply",
+  contact: { firstName: "Ada", lastName: "Example", email: "ada@example.com", phone: null },
+  resume: { fileName: "resume.pdf", sha256: "a".repeat(64) },
+  firstPage: { page, fields: map },
+  laterPageValues: [
+    { key: { source: "contact", field: "email" }, value: "ada@example.com", maxUses: 1 },
+  ],
+};
+
+const refused = (input: unknown, fields: string[]) =>
+  expect(parseGenericPackage(input)).toEqual({
+    ok: false,
+    error: { kind: "InvalidGenericPackage", fields },
+  });
+
+describe("parseGenericPackage", () => {
+  it("accepts a package whose map fits its first page", () => {
+    expect(parseGenericPackage(pkg)).toEqual({ ok: true, value: pkg });
+  });
+
+  it("refuses any ATS but generic, so a deterministic adapter's name can't ride along", () => {
+    refused({ ...pkg, ats: "greenhouse" }, ["ats"]);
+  });
+
+  it("refuses an apply URL that isn't https", () => {
+    refused({ ...pkg, applyUrl: "http://careers.example.com/apply" }, ["applyUrl"]);
+  });
+
+  it("refuses a value key that isn't one of the menu's kinds, naming the field not the value", () => {
+    const fields = [{ ...mappedName, key: { source: "page", text: "free text" } }];
+    refused({ ...pkg, firstPage: { page, fields } }, ["firstPage.fields.0.key.source"]);
+  });
+
+  it("refuses an answer key that isn't a canonical question", () => {
+    const fields = [{ ...mappedWhy, key: { source: "answer", code: "why_this_role" } }];
+    refused({ ...pkg, firstPage: { page, fields } }, ["firstPage.fields.0.key.code"]);
+  });
+
+  it("refuses a setting qualifier with surrounding spaces, which no stored qualifier has", () => {
+    const key = { source: "setting", field: "work_authorization", qualifier: "United States " };
+    refused({ ...pkg, firstPage: { page, fields: [{ ...mappedAuth, key }] } }, [
+      "firstPage.fields.0.key.qualifier",
+    ]);
+  });
+
+  it("refuses a mapped field that isn't on the page", () => {
+    const fields = [{ ...mappedName, locator: "last_name" }];
+    refused({ ...pkg, firstPage: { page, fields } }, ["firstPage.fields"]);
+  });
+
+  it("refuses a choice whose shown value isn't the option its index picks", () => {
+    const fields = [{ ...mappedAuth, optionIndex: 1 }];
+    refused({ ...pkg, firstPage: { page, fields } }, ["firstPage.fields"]);
+  });
+
+  it("refuses a value longer than its field allows, never cutting it", () => {
+    const fields = [{ ...mappedWhy, value: "x".repeat(501) }];
+    refused({ ...pkg, firstPage: { page, fields } }, ["firstPage.fields"]);
+  });
+
+  it("refuses the resume on a text field, and any other key on a file field", () => {
+    const resumeOnText = [{ ...mappedName, key: { source: "file", file: "resume" } }];
+    refused({ ...pkg, firstPage: { page, fields: resumeOnText } }, ["firstPage.fields"]);
+    const nameOnFile = [{ ...mappedName, locator: "cv" }];
+    refused({ ...pkg, firstPage: { page, fields: nameOnFile } }, ["firstPage.fields"]);
+  });
+
+  it("refuses a label or option holding a hidden character", () => {
+    const hiddenLabel = { ...page, fields: [{ ...firstName, label: "First​name" }] };
+    refused({ ...pkg, firstPage: { page: hiddenLabel, fields: [mappedName] } }, [
+      "firstPage.page.fields.0.label",
+    ]);
+    const hiddenOption = { ...page, fields: [{ ...authorized, options: ["Yes‮", "No"] }] };
+    refused({ ...pkg, firstPage: { page: hiddenOption, fields: [] } }, [
+      "firstPage.page.fields.0.options.0",
+    ]);
+  });
+
+  it("refuses a value holding an invisible formatting character, but keeps line breaks", () => {
+    const fields = [{ ...mappedWhy, value: "I build⁠ tools" }];
+    refused({ ...pkg, firstPage: { page, fields } }, ["firstPage.fields.0.value"]);
+  });
+
+  it("refuses the same later-page key twice", () => {
+    const value = { key: { source: "file", file: "resume" }, value: "resume.pdf", maxUses: 1 };
+    refused({ ...pkg, laterPageValues: [value, value] }, ["laterPageValues"]);
+  });
+
+  it("refuses a later-page value allowed more times than a run has pages", () => {
+    const key = { source: "contact", field: "email" };
+    refused({ ...pkg, laterPageValues: [{ key, value: "ada@example.com", maxUses: 11 }] }, [
+      "laterPageValues.0.maxUses",
+    ]);
+  });
+
+  it("refuses a key it doesn't know at the top level", () => {
+    refused({ ...pkg, fields: {} }, [""]);
+  });
+});
+
+describe("GenericFormPage", () => {
+  it("refuses two fields with the same locator", () => {
+    const parsed = GenericFormPageSchema.safeParse({ ...page, fields: [firstName, firstName] });
+    expect(parsed.success).toBe(false);
+  });
+
+  it("refuses an action host that isn't a lowercase host name", () => {
+    const parsed = GenericFormPageSchema.safeParse({ ...page, actionHost: "Careers.Example.com" });
+    expect(parsed.success).toBe(false);
+  });
+});
+
+describe("mapProblems", () => {
+  it("names each problem by its code and the field's locator", () => {
+    expect(
+      mapProblems(page, [
+        { ...mappedAuth, optionIndex: 5 },
+        { ...mappedName, optionIndex: 0 },
+        { ...mappedName, locator: "nowhere" },
+      ]),
+    ).toEqual([
+      "option_mismatch:authorized",
+      "option_on_free_text:first_name",
+      "not_on_page:nowhere",
+    ]);
+  });
+
+  it("finds nothing wrong with a map that fits", () => {
+    expect(mapProblems(page, map)).toEqual([]);
+  });
+});
+
+describe("fieldListSha256", () => {
+  it("is the same for the same page", () => {
+    expect(fieldListSha256(structuredClone(page))).toBe(fieldListSha256(page));
+  });
+
+  it("changes with each part it covers: host, method, locator, kind, label, options, required, max length and order", () => {
+    const base = fieldListSha256(page);
+    const rest = page.fields.slice(2);
+    const changed = [
+      { ...page, actionHost: "elsewhere.example.com" },
+      { ...page, method: "get" as const },
+      { ...page, fields: [{ ...firstName, locator: "given_name" }, authorized, ...rest] },
+      { ...page, fields: [{ ...firstName, kind: "textarea" as const }, authorized, ...rest] },
+      { ...page, fields: [{ ...firstName, label: "Given name" }, authorized, ...rest] },
+      { ...page, fields: [firstName, { ...authorized, options: ["No", "Yes"] }, ...rest] },
+      { ...page, fields: [{ ...firstName, required: false }, authorized, ...rest] },
+      { ...page, fields: [{ ...firstName, maxLength: 50 }, authorized, ...rest] },
+      { ...page, fields: [authorized, firstName, ...rest] },
+    ].map(fieldListSha256);
+    expect(changed.every((sha) => sha !== base)).toBe(true);
+    expect(new Set(changed).size).toBe(changed.length);
+  });
+
+  it("throws on a page that doesn't parse, so a bad page never gets a hash", () => {
+    expect(() => fieldListSha256({ ...page, fields: [firstName, firstName] })).toThrow();
+  });
+});
+
+describe("genericPackageSha256", () => {
+  it("changes with the apply URL, a label on the page, a mapped key, a value and a later-page value", () => {
+    const base = genericPackageSha256(pkg);
+    const relabelled = {
+      ...page,
+      fields: [{ ...firstName, label: "Given name" }, ...page.fields.slice(1)],
+    };
+    const lastName = { source: "contact" as const, field: "lastName" as const };
+    const phone = { source: "contact" as const, field: "phone" as const };
+    const changed = [
+      { ...pkg, applyUrl: "https://careers.example.com/jobs/43/apply" },
+      { ...pkg, firstPage: { page: relabelled, fields: map } },
+      { ...pkg, firstPage: { page, fields: [{ ...mappedName, key: lastName }] } },
+      { ...pkg, firstPage: { page, fields: [{ ...mappedName, value: "Ad" }] } },
+      {
+        ...pkg,
+        laterPageValues: [...pkg.laterPageValues, { key: phone, value: "555-0100", maxUses: 1 }],
+      },
+    ].map(genericPackageSha256);
+    expect(changed.every((sha) => sha !== base)).toBe(true);
+    expect(new Set(changed).size).toBe(changed.length);
+  });
+});

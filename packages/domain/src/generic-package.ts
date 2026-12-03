@@ -1,0 +1,258 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { ContactDetails, PackageFile } from "./apply-package.js";
+import { canonicalJson } from "./canonical-json.js";
+import { CANONICAL_QUESTIONS, FACTUAL_FIELDS } from "./question-canon.js";
+import { err, ok, type Result } from "./result.js";
+
+// The general form filler's package (ADR-0034, NS-316 slice 4): what Paul approves before Northstar
+// fills a form on a site with no deterministic adapter. Plain data only; nothing files, reads or
+// submits one yet. The Gate's filing path and the driver come in later slices.
+//
+// Paul approves exactly what is typed and where (ADR-0034 item 5): the first page itself (its field
+// list, hashed by `fieldListSha256`), the map from each field to a value key, and the resolved
+// value. Values for later pages come only from an explicit list (item 6). Labels, options and
+// locators are the employer's untrusted text: hashed and shown, never acted on.
+
+// A field's kind, as the page reader reports it (item 2).
+export const GENERIC_FIELD_KINDS = [
+  "text",
+  "textarea",
+  "select",
+  "radio_group",
+  "checkbox_group",
+  "combobox",
+  "file",
+] as const;
+export const GenericFieldKind = z.enum(GENERIC_FIELD_KINDS);
+// Kinds whose value is one of the field's own options, picked by index (item 4).
+const CHOICE_KINDS: ReadonlySet<string> = new Set([
+  "select",
+  "radio_group",
+  "checkbox_group",
+  "combobox",
+]);
+
+// At most this many fields per page, options per field, and characters per label or option
+// (item 2). 200 × 100 × 200 keeps a page's hashed text under 4M characters.
+export const MAX_GENERIC_FIELDS = 200;
+export const MAX_GENERIC_OPTIONS = 100;
+export const MAX_LABEL_CHARS = 200;
+// At most this many pages a run fills (item 6); also the most fields one later-page value may fill.
+export const MAX_GENERIC_PAGES = 10;
+// At most this many values Paul allows for later pages: a form's usual questions, with room.
+export const MAX_LATER_PAGE_VALUES = 50;
+
+// Characters a label, option or value may never hold: controls, invisible formatting characters
+// (`\p{Cf}`: U+200B, U+202E…), and blank-looking ones (Hangul fillers, the braille blank). The
+// combining grapheme joiner and variation selectors are matched apart, as company-snapshot.ts does.
+// The reader reads such a label as no label.
+const BLANKS = /[\p{Cf}\u115F\u1160\u3164\uFFA0\u2800]/u;
+const JOINERS = /\u034F|[\uFE00-\uFE0F]|[\u{E0100}-\u{E01EF}]/u;
+const hasHidden = (text: string): boolean =>
+  /\p{Cc}/u.test(text) || BLANKS.test(text) || JOINERS.test(text);
+// A value may also hold line breaks and tabs (a textarea answer), nothing else hidden.
+const hasHiddenInValue = (text: string): boolean => hasHidden(text.replace(/[\n\t]/g, ""));
+const shownText = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .refine((text) => !hasHidden(text), { message: "hidden character" });
+// A locator is the field's name, else its id, else a position path: printable ASCII only, so it is
+// one unambiguous selector input; anything else, the reader gives a position path instead.
+const Locator = z.string().regex(/^[\x21-\x7E]{1,300}$/);
+
+// One answerable field as the page reader lists it. A label with hidden characters is read as none
+// (null), so it can only map to nothing (item 2).
+export const GenericField = z
+  .object({
+    locator: Locator,
+    kind: GenericFieldKind,
+    required: z.boolean(),
+    label: shownText(MAX_LABEL_CHARS).nullable(),
+    options: z.array(shownText(MAX_LABEL_CHARS)).max(MAX_GENERIC_OPTIONS),
+    maxLength: z.number().int().positive().max(1_000_000).nullable(),
+  })
+  .strict();
+export type GenericField = z.infer<typeof GenericField>;
+
+// One page of a form: where it posts and its fields in page order.
+export const GenericFormPage = z
+  .object({
+    // The form's `action` host, lowercased; the page's own host when it has no action.
+    actionHost: z
+      .string()
+      .max(253)
+      .regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/),
+    method: z.enum(["get", "post"]),
+    fields: z.array(GenericField).max(MAX_GENERIC_FIELDS),
+  })
+  .strict()
+  .refine((page) => new Set(page.fields.map((f) => f.locator)).size === page.fields.length, {
+    message: "duplicate locator",
+    path: ["fields"],
+  });
+export type GenericFormPage = z.infer<typeof GenericFormPage>;
+
+const CANON_CODES = CANONICAL_QUESTIONS.map((q) => q.id) as [string, ...string[]];
+
+// Where a value comes from: never a value, never free text (item 3). A structured key, so nothing
+// about it is encoded in a string a later slice would have to parse.
+export const ValueKey = z.discriminatedUnion("source", [
+  z
+    .object({
+      source: z.literal("contact"),
+      field: z.enum(["firstName", "lastName", "email", "phone"]),
+    })
+    .strict(),
+  z
+    .object({
+      source: z.literal("setting"),
+      field: z.enum(FACTUAL_FIELDS),
+      // The stored qualifier exactly as `parseQualifier` keeps it (a country, a skill, a company),
+      // or null for an unkeyed field.
+      qualifier: z
+        .string()
+        .min(1)
+        .max(100)
+        .refine((q) => q === q.trim() && !/\p{Cc}/u.test(q), { message: "not a stored qualifier" })
+        .nullable(),
+    })
+    .strict(),
+  z.object({ source: z.literal("answer"), code: z.enum(CANON_CODES) }).strict(),
+  z.object({ source: z.literal("file"), file: z.literal("resume") }).strict(),
+]);
+export type ValueKey = z.infer<typeof ValueKey>;
+
+const Value = z
+  .string()
+  .max(10_000)
+  .refine((text) => !hasHiddenInValue(text), { message: "hidden character" });
+
+// One mapped field of the first page: which key fills it, the option picked for a choice, and the
+// resolved value Paul sees and approves.
+export const MappedField = z
+  .object({
+    locator: Locator,
+    key: ValueKey,
+    // A choice field's picked option, by index into the field's own options; null for free text.
+    optionIndex: z.number().int().min(0).nullable(),
+    value: Value,
+  })
+  .strict();
+export type MappedField = z.infer<typeof MappedField>;
+
+// A value Paul allowed for later pages (item 6): the key, its resolved value, and how many fields
+// in the whole application it may fill (1 unless the list says otherwise; at most one per page).
+export const LaterPageValue = z
+  .object({
+    key: ValueKey,
+    value: Value,
+    maxUses: z.number().int().min(1).max(MAX_GENERIC_PAGES),
+  })
+  .strict();
+export type LaterPageValue = z.infer<typeof LaterPageValue>;
+
+// What is wrong with a map against its page (item 4), as codes naming the field's locator. Empty
+// when every mapped field is on the page and fits it. The one place this rule lives: the Gate, the
+// Queue and the driver all call it.
+export function mapProblems(page: GenericFormPage, fields: readonly MappedField[]): string[] {
+  const byLocator = new Map(page.fields.map((f) => [f.locator, f]));
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const mapped of fields) {
+    const field = byLocator.get(mapped.locator);
+    if (seen.has(mapped.locator)) problems.push(`duplicate:${mapped.locator}`);
+    seen.add(mapped.locator);
+    if (field === undefined) {
+      problems.push(`not_on_page:${mapped.locator}`);
+      continue;
+    }
+    const isFile = field.kind === "file";
+    if (isFile !== (mapped.key.source === "file")) problems.push(`file_mismatch:${field.locator}`);
+    if (CHOICE_KINDS.has(field.kind)) {
+      // A choice takes only an option equal to the value, picked by its index (item 4).
+      if (mapped.optionIndex === null || field.options[mapped.optionIndex] !== mapped.value) {
+        problems.push(`option_mismatch:${field.locator}`);
+      }
+    } else if (mapped.optionIndex !== null) {
+      problems.push(`option_on_free_text:${field.locator}`);
+    }
+    // A value longer than the field allows stops; it is never cut (ANS-003).
+    if (field.maxLength !== null && mapped.value.length > field.maxLength) {
+      problems.push(`too_long:${field.locator}`);
+    }
+  }
+  return problems;
+}
+
+export const GenericApplicationPackage = z
+  .object({
+    packageId: z.uuid(),
+    applicationId: z.uuid(),
+    // Never a deterministic adapter's ATS: the Gate reads this as `generic` (ADR-0034 item 9).
+    ats: z.literal("generic"),
+    applyUrl: z.url({ protocol: /^https$/ }),
+    contact: ContactDetails,
+    // The tailored PDF, by its SHA-256: the only file a generic form is ever given (item 4).
+    resume: PackageFile,
+    // The first page as read before approval, in full, and its map: so the hash covers every label
+    // and option Paul sees, and the map is checked against the page itself.
+    firstPage: z
+      .object({
+        page: GenericFormPage,
+        fields: z.array(MappedField).max(MAX_GENERIC_FIELDS),
+      })
+      .strict()
+      .superRefine((first, ctx) => {
+        for (const problem of mapProblems(first.page, first.fields)) {
+          ctx.addIssue({
+            code: "custom",
+            message: problem.split(":")[0] ?? "map",
+            path: ["fields"],
+          });
+        }
+      }),
+    // The only values later pages may use; each key once.
+    laterPageValues: z
+      .array(LaterPageValue)
+      .max(MAX_LATER_PAGE_VALUES)
+      .refine((values) => new Set(values.map((v) => canonicalJson(v.key))).size === values.length, {
+        message: "duplicate key",
+      }),
+  })
+  .strict();
+export type GenericApplicationPackage = z.infer<typeof GenericApplicationPackage>;
+
+export type InvalidGenericPackage = { kind: "InvalidGenericPackage"; fields: string[] };
+
+// Checks a generic package; the error names the bad fields, never their values.
+export function parseGenericPackage(
+  input: unknown,
+): Result<GenericApplicationPackage, InvalidGenericPackage> {
+  const parsed = GenericApplicationPackage.safeParse(input);
+  if (parsed.success) return ok(parsed.data);
+  const fields = [...new Set(parsed.error.issues.map((issue) => issue.path.join(".")))];
+  return err({ kind: "InvalidGenericPackage", fields });
+}
+
+// SHA-256 (hex) of a page's field list (item 5): per field in page order its locator, kind,
+// required flag, label, options and max length, plus the form's action host and method. The page
+// is parsed first, so only those keys are hashed; an invalid page throws. A page whose list hashes
+// differently at submit time is a changed form.
+export function fieldListSha256(page: GenericFormPage): string {
+  return createHash("sha256")
+    .update(canonicalJson(GenericFormPage.parse(page)))
+    .digest("hex");
+}
+
+// SHA-256 (hex) of the generic package's canonical JSON: what Paul approves and what the gateway
+// will present to verifyApproval. It covers the apply URL, the first page with every label and
+// option, the map with its resolved values and the later-page values. The package is parsed first,
+// so an invalid one throws.
+export function genericPackageSha256(pkg: GenericApplicationPackage): string {
+  return createHash("sha256")
+    .update(canonicalJson(GenericApplicationPackage.parse(pkg)))
+    .digest("hex");
+}

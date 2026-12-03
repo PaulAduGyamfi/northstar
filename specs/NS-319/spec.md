@@ -32,9 +32,30 @@ Slice 1 (this PR):
   `job_pipeline` and `queue_daily_cap` (the environment values as defaults), so turning it on in
   the app needs no restart. Off, the pass does nothing, as before.
 
-Later slices: the apply-browser pool following the stored value (start and stop the pool while
-the worker runs), answer drafts, the `funnel inbox` settings (recruiter grading, replies,
-follow-ups) and the `jobs` embeddings and threshold.
+Slice 2 (sending applications, Paul's ask through the orchestrator):
+- `apply_browser` joins `LIVE_FEATURES`; the page shows "Send applications you approved" with what
+  it does, costs and never does, and one plain line that it also needs a web browser set up in the
+  settings file (`WORKER_CHROMIUM_PATH` stays there: it names a program to run).
+- The worker: `browserPool` (`src/browser-pool.ts`) reads the effective `apply_browser` every 30 s
+  (`applyBrowserOn`, `src/features.ts`), creates the apply-browser pool's Worker while it is on and
+  shuts it down while it is off; a failed read never starts it, three in a row stop a running one; the pool's own failure still
+  ends the worker. No Chromium named means the pool never starts. Health's beat follows it.
+- Unchanged: the Gate's checks, `auto_apply`, the submit activity and its gateway.
+- `pnpm beta:check` reports sending from the app's setting and says when it can't run without
+  Chromium.
+
+Slice 3 (answer drafts):
+- `answer_drafts` joins `LIVE_FEATURES`; the page shows "Draft answers to new questions" with what
+  it does, that it uses paid AI (about 10 a day, the spend cap applies) and never sends or makes up
+  anything, and one plain line that the Claude key stays in the settings file.
+- The worker reads the effective `answer_drafts` (`answerDraftsOn`) each time a package stops,
+  before reading any question; a failed read fails the step (the run's letter), never counts as on.
+- The Claude key and caps are read whenever a real key is set (`config.draftingLlm`), so the step
+  can be built while the file says off; no key means nothing is drafted.
+- `pnpm beta:check` reports drafting from the app and says when it can't run without a key.
+
+Later slices: the `funnel inbox` settings (recruiter grading, replies, follow-ups) and the `jobs`
+embeddings and threshold.
 
 ## Acceptance criteria
 - [ ] A catalog test: every key has an environment name, a kind and a default; the db CHECK's key
@@ -47,6 +68,31 @@ follow-ups) and the `jobs` embeddings and threshold.
       stored off with the environment on does nothing; the stored cap wins.
 - [ ] `ensureLoops` starts the starter whatever the environment says.
 - [ ] The page's words pass the plain-words test; screenshots at 390 and 1280.
+
+Slice 2:
+- [x] Turning sending on in the app starts the browser pool within one check, and off shuts it
+      down, with no restart (`browser-pool.test.ts`).
+- [x] A failed read never starts the pool; three in a row stop a running one; a good read in
+      between resets the count.
+- [x] A running pool's own failure ends the worker; a pool that ended on its own is started
+      again on the next check while sending is on.
+- [x] No Chromium named: the pool never starts, and `pnpm beta:check` says so.
+- [x] Ctrl-C still ends the worker: when one pool ends, `runPools` stops the others
+      (`run-pools.test.ts`).
+- [x] Health's beat follows whether the pool runs (`heartbeat.test.ts`).
+- [x] A relative `WORKER_CHROMIUM_PATH` is refused at start even while sending is off.
+- [x] The page says what sending does, costs and never does, and that the browser is set up in
+      the settings file; the plain-words and readability tests pass.
+- [x] The Gate's checks, `auto_apply` and the submit activity are unchanged.
+
+Slice 3:
+- [x] Drafting follows the stored setting over the file's, read each time (`features.test.ts`).
+- [x] No key: nothing is drafted and nothing is read; a failed setting read fails the step
+      (`wiring.test.ts`).
+- [x] The key and caps are read while the file says off; unset or the placeholder is no key
+      (`config.test.ts`).
+- [x] `pnpm beta:check` reports it from the app and names the missing key (`check.test.ts`).
+- [x] The page's words and save messages pass the plain-words and readability tests.
 
 ## Failure modes
 - The settings read fails in a starter pass: the attempt fails and retries (3 attempts, then the

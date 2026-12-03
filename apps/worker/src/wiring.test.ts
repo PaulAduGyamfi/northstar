@@ -1,9 +1,12 @@
-import type { Db } from "@northstar/db";
+import { type Db, setFeatureSetting } from "@northstar/db";
+import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import type { FormDriver } from "@northstar/gateways";
-import { describe, expect, it, vi } from "vitest";
+import type { draftableForApplication } from "@northstar/pipeline";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AnswerDraftStepPorts } from "./activities/answers.js";
 import { loadWorkerConfig } from "./config.js";
-import { browserPorts, workerActivities } from "./wiring.js";
+import { browserPorts, pipelinePorts, workerActivities } from "./wiring.js";
 
 // Temporal's activity context, faked: the default heartbeat binding must call it with the step.
 const heartbeats = vi.hoisted(() => [] as unknown[]);
@@ -57,6 +60,129 @@ describe("workerActivities", () => {
       launch,
     );
     expect(Object.keys(pools.applyBrowser ?? {})).toEqual(["submitApplication"]);
+  });
+});
+
+describe("the answer-draft step's setting (NS-319 slice 3)", () => {
+  const temporal = () => {
+    throw new Error("no Temporal in this test");
+  };
+  const drafting = {
+    llm: { apiKey: "test-key" },
+    budget: { dailyUsd: null, monthlyUsd: null },
+  };
+  // Never called: the step's own model calls are the answer-draft loop's tests (answers-e2e).
+  const step = {} as AnswerDraftStepPorts;
+  let testDb: Db;
+  let close: () => Promise<void>;
+  let candidate: CandidateId;
+  let application: string;
+  beforeEach(async () => {
+    ({ db: testDb, close } = await createTestDb());
+    const seeded = await seedApplication(testDb, "queued");
+    candidate = CandidateId.parse(seeded.candidateId);
+    application = seeded.applicationId;
+  });
+  afterEach(() => close());
+
+  const store = async (value: boolean) => {
+    const saved = await setFeatureSetting(testDb, {
+      candidateId: candidate,
+      key: "answer_drafts",
+      value,
+    });
+    if (!saved.ok) throw new Error(saved.error.kind);
+  };
+  // The question read, counted; it finds nothing, so no model call follows.
+  const spy = () => {
+    const asked: string[] = [];
+    const draftable = (async (_db: Db, input: { applicationId: string }) => {
+      asked.push(input.applicationId);
+      return [];
+    }) as unknown as typeof draftableForApplication;
+    return { asked, draftable };
+  };
+
+  it("reads no question while Paul turned drafting off in the app, though the file says on", async () => {
+    await store(false);
+    const { asked, draftable } = spy();
+    const ports = pipelinePorts(
+      testDb,
+      temporal,
+      undefined,
+      drafting,
+      { answer_drafts: "on" },
+      {
+        step,
+        draftable,
+      },
+    );
+    await ports.draftAnswers(candidate, application);
+    expect(asked).toEqual([]);
+  });
+
+  it("reads the questions when Paul turned drafting on in the app, though the file says off", async () => {
+    await store(true);
+    const { asked, draftable } = spy();
+    const ports = pipelinePorts(
+      testDb,
+      temporal,
+      undefined,
+      drafting,
+      { answer_drafts: "off" },
+      {
+        step,
+        draftable,
+      },
+    );
+    await ports.draftAnswers(candidate, application);
+    expect(asked).toEqual([application]);
+  });
+
+  it("warns once, with no value, and reads no question while drafting is on with no Claude key", async () => {
+    await store(true);
+    const { asked, draftable } = spy();
+    const lines: string[] = [];
+    const ports = pipelinePorts(
+      testDb,
+      temporal,
+      undefined,
+      null,
+      {},
+      {
+        draftable,
+        warn: (line) => lines.push(line),
+      },
+    );
+    await ports.draftAnswers(candidate, application);
+    await ports.draftAnswers(candidate, application);
+    expect([asked, lines]).toEqual([
+      [],
+      [
+        JSON.stringify({
+          level: "warn",
+          msg: "answer drafts are on but ANTHROPIC_API_KEY is not set",
+        }),
+      ],
+    ]);
+  });
+
+  it("fails the step before reading any question when the setting can't be read", async () => {
+    // The stand-in database has no query methods, so the setting's read throws.
+    const { asked, draftable } = spy();
+    const ports = pipelinePorts(
+      db,
+      temporal,
+      undefined,
+      drafting,
+      { answer_drafts: "on" },
+      {
+        step,
+        draftable,
+      },
+    );
+    await expect(ports.draftAnswers(candidate, "a1")).rejects.toBeInstanceOf(TypeError);
+    expect(asked).toEqual([]);
   });
 });
 

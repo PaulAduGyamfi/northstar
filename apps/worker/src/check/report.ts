@@ -45,7 +45,11 @@ export type CheckFacts = {
     // Whether Paul set the job pipeline in the app (NS-319), which wins over the settings file.
     jobPipelineInApp: boolean;
     applyBrowser: boolean;
+    applyBrowserInApp: boolean;
+    chromiumNamed: boolean;
     answerDrafts: boolean;
+    answerDraftsInApp: boolean;
+    claudeKeyNamed: boolean;
   };
   switches: { subsystem: string; on: boolean }[];
 };
@@ -325,19 +329,41 @@ function flagItems(flags: CheckFacts["flags"]): CheckItem[] {
           }).`
         : 'Preparing applications for your approval: off. To turn it on, open Settings in Northstar, then "What Northstar does for you".',
     },
-    line(
-      flags.applyBrowser,
-      "Filling in and sending approved applications",
-      "WORKER_APPLY_BROWSER",
-      // It can't run without the browser's location (config.ts refuses it).
-      " and WORKER_CHROMIUM_PATH to where Chromium is installed",
-    ),
-    line(
-      flags.answerDrafts,
-      "Drafting answers to new application questions",
-      "WORKER_ANSWER_DRAFTS",
-    ),
+    // Turned on in the app since NS-319 slice 2; where Chromium is installed stays in the file.
+    { kind: "info", text: sendingLine(flags) },
+    // Turned on in the app since slice 3; the Claude key stays in the file.
+    { kind: "info", text: draftsLine(flags) },
   ];
+}
+
+function draftsLine(flags: CheckFacts["flags"]): string {
+  const what = "Drafting answers to new application questions";
+  const key = "ANTHROPIC_API_KEY in .env.app must hold your Claude key";
+  if (flags.answerDrafts) {
+    if (!flags.claudeKeyNamed) return `${what}: turned on, but it can't run until ${key}.`;
+    const where = flags.answerDraftsInApp
+      ? "turned on in the app"
+      : "WORKER_ANSWER_DRAFTS=on in .env.app";
+    return `${what}: on (${where}).`;
+  }
+  const open = 'To turn it on, open Settings in Northstar, then "What Northstar does for you"';
+  return flags.claudeKeyNamed ? `${what}: off. ${open}.` : `${what}: off. ${open}; also, ${key}.`;
+}
+
+function sendingLine(flags: CheckFacts["flags"]): string {
+  const what = "Filling in and sending approved applications";
+  const chromium = "WORKER_CHROMIUM_PATH in .env.app must say where Chromium is installed";
+  if (flags.applyBrowser) {
+    if (!flags.chromiumNamed) return `${what}: turned on, but it can't run until ${chromium}.`;
+    const where = flags.applyBrowserInApp
+      ? "turned on in the app"
+      : "WORKER_APPLY_BROWSER=on in .env.app";
+    return `${what}: on (${where}).`;
+  }
+  const open = 'To turn it on, open Settings in Northstar, then "What Northstar does for you"';
+  return flags.chromiumNamed
+    ? `${what}: off. ${open}.`
+    : `${what}: off. ${open}; also, ${chromium}.`;
 }
 
 function switchItems(switches: CheckFacts["switches"]): CheckItem[] {

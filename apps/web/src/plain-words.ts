@@ -26,6 +26,7 @@ export const PARTS: Record<string, string> = {
   gmail_labels: "Gmail labels",
   calendar: "Your Google Calendar",
   calendar_writes: "Adding prep time to your calendar",
+  google_reads: "Reading your Gmail and Calendar on its own",
   anthropic: "AI help (Claude)",
   openai: "Spotting duplicate jobs",
   "worker:pipeline": "Background work",

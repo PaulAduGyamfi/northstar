@@ -7,7 +7,12 @@ import { z } from "zod";
 
 // The settings this page can change: a copy of LIVE_FEATURES in packages/domain (the web app holds
 // no server package). A key the server sends that isn't here is left off the page.
-export const FEATURE_KEYS = ["job_pipeline", "queue_daily_cap"] as const;
+export const FEATURE_KEYS = [
+  "job_pipeline",
+  "queue_daily_cap",
+  "apply_browser",
+  "answer_drafts",
+] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 const Feature = z.discriminatedUnion("kind", [
@@ -33,6 +38,8 @@ export type FeatureWords = {
   costs: string;
   // What it never does.
   never: string;
+  // What it needs that the page can't set, said plainly (sending's browser, NS-319 slice 2).
+  needs?: string;
 };
 
 export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
@@ -48,6 +55,24 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
     does: "Northstar gets no more than this many new applications ready each day.",
     costs: "It costs nothing.",
     never: "It never goes over 25 in a day.",
+  },
+  apply_browser: {
+    title: "Send applications you approved",
+    does: "Northstar opens each application you approved in a web browser on this computer. It fills in the form and sends it.",
+    costs: "It costs nothing. It does not use paid AI.",
+    never:
+      "It never sends one you did not approve. To stop sending at once, pause Sending applications on the Status page.",
+    needs:
+      "It also needs a web browser set up for Northstar. That step is in your settings file, not on this page. Ask for help with it.",
+  },
+  answer_drafts: {
+    title: "Draft answers to new questions",
+    does: "Some forms ask things you have not answered yet. Northstar writes a draft from your own stories and resume, and you check it under To approve.",
+    costs:
+      "It uses paid AI, for about 10 drafts a day. Your daily AI spending limit still applies.",
+    never: "It never sends an answer you did not approve. It never makes up facts about you.",
+    needs:
+      "It also needs your Claude key in your settings file, not on this page. Ask for help with it.",
   },
 };
 
@@ -94,6 +119,18 @@ export function featureSaveWords(
     }
     if (after?.key === "job_pipeline" && after.on === false) {
       return "Saved. Northstar will not get new applications ready. Ones already started will still finish.";
+    }
+    if (after?.key === "answer_drafts" && after.on === true) {
+      return "Saved. The next time a form asks something new, Northstar will draft an answer for you to check.";
+    }
+    if (after?.key === "answer_drafts" && after.on === false) {
+      return "Saved. Northstar will not draft new answers. Drafts already waiting stay under To approve.";
+    }
+    if (after?.key === "apply_browser" && after.on === true) {
+      return "Saved. While Northstar is running, it starts sending within a minute. It sends only what you approved.";
+    }
+    if (after?.key === "apply_browser" && after.on === false) {
+      return "Saved. Northstar stops sending within a minute. One being sent now will finish first.";
     }
     return "Saved.";
   }

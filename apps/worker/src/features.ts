@@ -22,3 +22,25 @@ export function jobPipelineSetting(
   // The catalog bounds the cap to 1–25 (APPLY-007); anything else reads as the default 5.
   return { on: true, dailyCap: typeof cap === "number" ? cap : 5 };
 }
+
+// Answer drafting in effect now (NS-319 slice 3): Paul's stored `answer_drafts` wins, else
+// WORKER_ANSWER_DRAFTS, else off. Read each time a package stops, so no restart is needed.
+export function answerDraftsOn(
+  stored: StoredFeatures,
+  envText: WorkerConfig["featureEnv"],
+): boolean {
+  return (
+    effectiveFeature("answer_drafts", stored.answer_drafts, envText.answer_drafts).value === true
+  );
+}
+
+// Sending applications (the apply-browser pool) in effect now (NS-319 slice 2): Paul's stored
+// `apply_browser` wins, else WORKER_APPLY_BROWSER, else off. Only an explicit on counts as on.
+export function applyBrowserOn(
+  stored: StoredFeatures,
+  envText: WorkerConfig["featureEnv"],
+): boolean {
+  return (
+    effectiveFeature("apply_browser", stored.apply_browser, envText.apply_browser).value === true
+  );
+}

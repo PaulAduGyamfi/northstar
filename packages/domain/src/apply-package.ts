@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { canonicalJson } from "./canonical-json.js";
 import { err, ok, type Result } from "./result.js";
 
 // An application package as the Apply Gateway sends it (APPLY-001, NS-120). Paul approves its
@@ -87,18 +88,6 @@ export function parsePackage(input: unknown): Result<ApplicationPackage, Invalid
 // The approval subject for a package: one package is one send (ADR-0017 item 6).
 export const packageSubject = (pkg: ApplicationPackage): string =>
   `application_package:${pkg.packageId}`;
-
-// JSON with object keys sorted at every level, so the same package always hashes the same.
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
 
 // SHA-256 (hex) of the package's canonical JSON: what the producer asks Paul to approve and what
 // the gateway presents to verifyApproval.

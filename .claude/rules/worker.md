@@ -55,7 +55,10 @@ pipeline run per queued (or `package_ready`) application and UTC day, and starts
 new runs only: runs already started finish, and `auto_apply` is the immediate stop. Never default
 it on.
 Since NS-281 slice 3c-2 the `preparePackage` activity banks Paul's approved answer drafts before it
-builds a package, and while `WORKER_ANSWER_DRAFTS=on` (default off; never default it on) drafts
+builds a package, and while answer drafts are on (since NS-319 slice 3 Paul's stored
+`answer_drafts`, read by `answerDraftsOn` each time a package stops, else `WORKER_ANSWER_DRAFTS=on`;
+default off; never default it on; a failed read fails the step, never counts as on; nothing without
+a Claude key, `config.draftingLlm`) drafts
 answers for the questions a stopped package left, in its own `draftAnswers` activity (one attempt,
 20 minutes, behind `patched("ns-281-answer-drafts")`; a failure is the run's letter, never a failed
 run, though a timed-out attempt may still file its draft, which a later run counts as drafted; `src/activities/answers.ts`, `answerDraftPorts` in `wiring.ts`): about
@@ -113,6 +116,11 @@ Rules:
 - A Temporal reset gives the run a new run id, so an ending already recorded files a second dead
   letter (`endingKey`): a visible duplicate, not handled.
 - The worker connects only to a Temporal on this machine (`TEMPORAL_ADDRESS` is loopback only; no
-  TLS), and the `apply-browser` pool starts only with `WORKER_APPLY_BROWSER=on` (default off).
-  Never default it on or start it some other way: off is how Paul keeps anything from being
-  submitted. A pool gets only its own activities (`workerActivities`).
+  TLS), and the `apply-browser` pool runs only while sending applications is on: Paul's stored
+  `apply_browser` from Settings → "What Northstar does for you", else `WORKER_APPLY_BROWSER=on`
+  (default off), read every 30 s by `browserPool` (`src/browser-pool.ts`, NS-319 slice 2), which
+  creates the pool's Worker while it is on and shuts it down while it is off. A failed read never
+  starts it, and three failed reads in a row stop a running one (fail closed). Never default it on or start the pool some other way: off is how Paul keeps
+  anything from being submitted. It also needs `WORKER_CHROMIUM_PATH`; without it the pool never
+  starts. The Gate's checks and the `auto_apply` switch stay the immediate stop. A pool gets only
+  its own activities (`workerActivities`).

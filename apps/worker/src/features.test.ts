@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jobPipelineSetting } from "./features.js";
+import { answerDraftsOn, applyBrowserOn, jobPipelineSetting } from "./features.js";
 
 // The job pipeline's setting in effect for one pass (NS-319, ADR-0035).
 
@@ -38,5 +38,39 @@ describe("jobPipelineSetting", () => {
       on: true,
       dailyCap: 5,
     });
+  });
+});
+
+// Sending applications in effect (NS-319 slice 2): the browser pool follows it every 30 s.
+describe("applyBrowserOn", () => {
+  it("is off with nothing stored and nothing in the environment", () => {
+    expect(applyBrowserOn({}, {})).toBe(false);
+  });
+
+  it("turns on from Paul's stored setting while the environment says off", () => {
+    expect(applyBrowserOn({ apply_browser: "on" }, { apply_browser: "off" })).toBe(true);
+  });
+
+  it("stays off when Paul turned it off while the environment says on", () => {
+    expect(applyBrowserOn({ apply_browser: "off" }, { apply_browser: "on" })).toBe(false);
+  });
+
+  it("follows the environment once Paul puts it back to the starting setting", () => {
+    expect(applyBrowserOn({ apply_browser: null }, { apply_browser: "on" })).toBe(true);
+  });
+});
+
+// Answer drafting in effect (NS-319 slice 3): read each time a package stops.
+describe("answerDraftsOn", () => {
+  it("is off with nothing stored and nothing in the environment", () => {
+    expect(answerDraftsOn({}, {})).toBe(false);
+  });
+
+  it("turns on from Paul's stored setting while the environment says off", () => {
+    expect(answerDraftsOn({ answer_drafts: "on" }, { answer_drafts: "off" })).toBe(true);
+  });
+
+  it("stays off when Paul turned it off while the environment says on", () => {
+    expect(answerDraftsOn({ answer_drafts: "off" }, { answer_drafts: "on" })).toBe(false);
   });
 });

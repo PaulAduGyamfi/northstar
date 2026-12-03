@@ -16,14 +16,19 @@ export type HeartbeatDeps = {
 };
 
 // Starts beating for each pool; `stop` ends it. Beats never overlap: a beat still in flight
-// when the next is due is skipped.
-export function startHeartbeats(beats: readonly Beat[], deps: HeartbeatDeps): { stop: () => void } {
+// when the next is due is skipped. `beats` may be a function, read at each beat, for a pool that
+// starts and stops while the process runs (the browser pool since NS-319 slice 2).
+export function startHeartbeats(
+  beats: readonly Beat[] | (() => readonly Beat[]),
+  deps: HeartbeatDeps,
+): { stop: () => void } {
   let inFlight = false;
   const beatAll = () => {
     if (inFlight) return;
     inFlight = true;
+    const now = typeof beats === "function" ? beats() : beats;
     void Promise.all(
-      beats.map((b) =>
+      now.map((b) =>
         deps.record(b).catch((error: unknown) => {
           // The class name only, kept to a plain identifier: a library that ever put free text
           // in `name` still can't reach the log.

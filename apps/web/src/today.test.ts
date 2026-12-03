@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { problemLine, todayCounts, todayMain } from "./today";
+import {
+  greetingFor,
+  problemLine,
+  scheduleDay,
+  todayCounts,
+  todayMain,
+  todayTiles,
+  upNextLine,
+} from "./today";
 
 // Today's counts (NS-207, DSH-003), from the same lists the Queue and the handoff card show.
 
@@ -64,5 +72,77 @@ describe("problemLine (NS-328)", () => {
       null,
       null,
     ]);
+  });
+});
+
+describe("Today as a dashboard (NS-328 slice 4d)", () => {
+  const funnel = (applied: number, responded: number) => ({
+    kind: "ok" as const,
+    body: {
+      funnel: [
+        { stage: "discovered", count: 9 },
+        { stage: "applied", count: applied },
+        { stage: "responded", count: responded },
+      ],
+    },
+  });
+
+  it("greets by the hour: morning from 5, afternoon from noon, evening from 6 PM", () => {
+    expect([4, 5, 11, 12, 17, 18, 23].map(greetingFor)).toEqual([
+      "Good evening",
+      "Good morning",
+      "Good morning",
+      "Good afternoon",
+      "Good afternoon",
+      "Good evening",
+      "Good evening",
+    ]);
+  });
+
+  it("says why the Up next button is the next step, naming the oldest waiting job", () => {
+    expect(upNextLine(todayMain(0, 0, 2), "Engineer at Acme")).toBe(
+      "Engineer at Acme is waiting for your OK. Nothing is sent until you approve.",
+    );
+    expect(upNextLine(todayMain(0, 0, 0), null)).toBe("Nothing needs you right now.");
+    expect(upNextLine(todayMain(1, 0, 0), null)).toBe(
+      "Northstar needs a few details before it can apply for you.",
+    );
+  });
+
+  it("counts the tiles from the Queue, the handoffs and the metrics report", () => {
+    expect(todayTiles(list(3), list(1), funnel(7, 2)).map((t) => [t.value, t.href])).toEqual([
+      ["3", "/approvals"],
+      ["1", "#needs-your-hands"],
+      ["7", "/pipeline"],
+    ]);
+  });
+
+  it("says a tile can't be read rather than showing 0", () => {
+    const tiles = todayTiles(
+      { kind: "unreachable" },
+      { kind: "unreachable" },
+      {
+        kind: "error",
+        status: 503,
+      },
+    );
+    expect(tiles.map((t) => t.value)).toEqual(Array(3).fill("can't be read right now"));
+  });
+
+  it("gives no reply tile until something records replies", () => {
+    expect(todayTiles(list(0), list(0), funnel(1, 1)).map((t) => t.label)).toEqual([
+      "Waiting for your OK",
+      "Needs your hands",
+      "Applications sent",
+    ]);
+  });
+
+  it("names a day in the coming week as Today, Tomorrow or its weekday", () => {
+    const now = new Date("2026-12-02T15:00:00Z");
+    expect(
+      ["2026-12-02T18:00:00Z", "2026-12-03T18:00:00Z", "2026-12-05T18:00:00Z"].map((d) =>
+        scheduleDay(d, now, "UTC"),
+      ),
+    ).toEqual(["Today", "Tomorrow", "Saturday"]);
   });
 });
