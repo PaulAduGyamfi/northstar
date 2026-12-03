@@ -125,9 +125,12 @@ export {
 } from "./independent-work.js";
 export {
   type Choice,
+  type DraftRound,
+  draftStoryOnce,
   type InterviewDeps,
   type InterviewOutcome,
   type InterviewStore,
+  REQUIRED,
   runInterview,
   SCRIPT,
   type Terminal,

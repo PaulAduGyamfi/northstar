@@ -19,6 +19,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 - Approved stories (NS-111) are locked by a trigger: no update or delete, and no change to their
   `story_atom` links. Write the story bank only through `story-write.ts`. `story_answer` holds
   Paul's own words: never copy them into events, spans, logs or fixtures.
+  Since NS-324 slice 4a the app's interview writes through the same functions, and
+  `readInterview` / `readOpenInterviewFor` read an interview's status and an atom's open interview
+  without writing (`startInterview` opens one).
 - The official employment record (NS-112, DX-011) is `employment_fact`, written only through
   `facts-write.ts`. A new record supersedes the old rows; nothing is deleted. Its events carry
   counts only, never employers, titles or dates.
@@ -121,7 +124,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`posting_closed`, an `application_package` request only; migrations 0080–0081). Reject reasons and draft text never go into events or spans. Every Gate
   time comes from `northstar_gate_now()`, and Gate functions take no time from their caller; never
   override it outside the PGlite test setup (`src/test/global-setup.ts`). Gate transactions stay
-  READ COMMITTED.
+  READ COMMITTED. A rule's `maxPerDay` (NS-326) is counted in the filing transaction under the
+  candidate's row lock (today's policy decisions with no undo, by `northstar_gate_now()`), so two
+  filings at once can't both pass the limit; `previewPolicy` is the rule check's read-only replay.
 - The answer bank (GH-59) is `bank_answer`, `bank_answer_citation` and `bank_answer_use`:
   append-only (a trigger refuses UPDATE, DELETE and TRUNCATE), written only through
   `answer-write.ts`. An answer is stored only with a live Gate approval by Paul (kind `answer`,
@@ -239,7 +244,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `generic`, written only through `requestGenericPackageApproval` in the request's transaction. It
   is a table of its own so the readers above never parse a generic package: they see a generic
   request as having no stored package. It holds Paul's contact and answers like
-  `application_package`; never copy it into an event, span, log or error.
+  `application_package`; never copy it into an event, span, log or error. Readers that ask for
+  an application's newest round look in both tables: `readPipelineWork` skips an application
+  whose newest is generic, and `requeueTurnedDown` / `canPrepareAgain` read across both. Posting
+  closure (`withdrawClosedApplications`) also closes a generic row's request. `missingPackages`
+  lists the package requests with no `application_package` row, so the Queue never approves one
+  Paul can't see.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
   transaction; today only `saveTailoredResume`). CHECKs make the hash the bytes' own
@@ -413,6 +423,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   lists graded recruiter mail since a date with no `reply_draft` ever filed (`NOT EXISTS`: an
   edit leaves several), not dismissed and not F by Paul's newest regrade, else the stored grade;
   ids and the letter only.
+  Emails that move a status (NS-321) have no table: `mail-status-write.ts` reads sorted emails
+  that belong to an application (`readMailStatusCandidates`, oldest first, not dismissed, none of
+  their keys stored, only those whose kind can still move the application's status:
+  `MAIL_MOVABLE_FROM`), stores a proposal as one `mail.status_proposed` event
+  (`recordMailStatusProposal`) and moves through `transitionApplication` (`moveByMail`, reason
+  code `mail_verified` by `system` or `mail_confirmed` by `user`). One email, three keys:
+  `mail:<gmail id>:status` (the move, by itself or confirmed), `:status_proposed` and
+  `:status_dismissed` (spelled once, `KEY_SUFFIX`, for the code and the reader's SQL); never reuse
+  the move's key for another event. Ids, the kind and statuses
+  only.
   `readDeadLetterKeys` (NS-238 item 1) gives one kind's letters with their resolution, for a
   producer that passes over what it gave up on until Paul retries it.
   `readLinkCandidates` (NS-223) is their read-only candidates reader: applications not in a

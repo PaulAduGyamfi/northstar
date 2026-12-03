@@ -84,7 +84,20 @@ Exists now:
   gives a target status (confirmation → `confirmed`; assessment, interview request, scheduling →
   `in_process`; offer; rejection), taken only as a `nextStatus` move. It applies by itself only on
   a `matchMail` link with `senderVerified`; otherwise it is a proposal for Paul's confirm queue.
-  No caller yet (#224).
+  Since NS-321 (slice 1) its caller is the inbox run (`runStatusMoves`, `packages/funnel`,
+  `status.ts`, right after sorting, in `funnel inbox` and the worker's 15-minute reads): sorted
+  emails received in the last 14 days that belong to an application, oldest first
+  (`readMailStatusCandidates`, `packages/db`, `mail-status-write.ts`; a link Paul made is `other`
+  and never verified), only those that can still move their application (`MAIL_MOVABLE_FROM`),
+  at most 25 moves and proposals a run. It decides with `mailStatusDecision`: `mailStatusChange`,
+  except that a move to `rejected` or `offer` happens by itself only when the rules sorted the
+  email (the model's reading of an untrusted body is a proposal, `model_classified`). `apply` moves
+  through `transitionApplication` by `system` (`moveByMail`, reason code `mail_verified`, the
+  email's kind in the payload; feed "The application is closed (from the company's email)"); `propose` stores
+  one `mail.status_proposed` event on the application ("An email may mean: …. Check it in the
+  Inbox"). Each email is handled once by its keys (`mail:<id>:status`, `:status_proposed`,
+  `:status_dismissed`; no table, no migration). Confirm and Dismiss in the Inbox come in slice 2.
+  ATS-signed mail still counts as verified and the step has no pause switch of its own: #636.
   Since NS-316 (slices 3–4, ADR-0034) also `adapterKindOf` (`apply-package.ts`: `known` only for
   `DETERMINISTIC_ADAPTER_ATS`, its own list pinned against the gateway's adapters; the Gate's and
   the producer's `adapter` fact) and the general filler's package shape (`generic-package.ts`):
@@ -110,6 +123,40 @@ Exists now:
   typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). No confirmation is
   recognized yet: after submit every ending is a handoff (`no_confirmation` unless a challenge). No
   real generic driver and no caller yet.
+  Since its safety slice the readers can't miss a generic package. The Queue never approves an
+  `application_package` request with no stored deterministic package (`missing_package`,
+  `missingPackages`), so a generic one can only be turned down until its own view exists. Posting
+  closure also closes a generic request. The starter skips an application whose newest stored
+  package is generic, and "Prepare it again" reads the newest package across both tables. The
+  worker names `PolicyNotAllowed`, and "Needs your hands" offers no Pre-fill on a generic handoff.
+  Since slice 7a the page reader exists (`src/apply/browser/generic-collect.ts`):
+  - `collectGenericPage`, self-contained in the page like `collectPage`, lists each form's visible
+    answerable controls. For each it gives the locator (name, else id, else `@<index>`), kind,
+    label (`<label>`, `aria-label`, `aria-labelledby`, then `placeholder`), options and
+    `maxlength`, plus the form's action and method.
+  - `checkGenericCollected` checks the answer's shape in Node and turns the largest form into a
+    `GenericFormPage`. A label with a hidden character or lookalike letters is `null`.
+  - A name or id is a locator only when it finds exactly that control; otherwise the control is
+    found by its place.
+  - It refuses the form on an option it can't show as it is (too long, alike another, lookalike
+    letters), a hidden or unnamed radio, a multi-select, or a method or action it can't trust. It
+    also refuses an answer over its size budget.
+  - The 7b driver judges the same form with `collectPage`'s facts and never picks its own.
+
+  Since slice 7b the browser driver exists (`src/apply/browser/generic-browser.ts`,
+  `createGenericDriver`), bound to the apply host alone.
+  - **Before loading:** the host must pass `genericHost`, not be prohibited, and resolve to public
+    addresses only. These checks are required ports.
+  - **Requests:** the guard sits on the whole browser context (a required port), WebSockets
+    included. It aborts any request to `localhost`, to a non-public IP literal, or to a name that
+    resolves to one, and any main-frame navigation off the apply host.
+  - **Guard gaps:** it never sees a server's redirect hops, and DNS rebinding beats it.
+  - **Filling:** it fills by name or id, and a choice by its approved place. Right before the click
+    it reads the form again and reads every value back.
+  - **Refused forms:** a form with a combobox, or one needing a place locator, reads as another
+    page.
+  - Nothing binds it yet. 7c waits for Paul's decision on the redirect and rebinding gap
+    (ADR-0034 item 7).
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
@@ -229,6 +276,17 @@ Exists now:
   digit numbers. Stories
   are stored only when Paul approves them, then locked by a trigger (`packages/db`,
   `story-schema.ts`).
+  Since NS-324 (slice 4a) also in the API: `GET /profile/interview` and `POST
+  /profile/interview/start|answer|draft|approve|skip` (session only, `apps/api/src/story-interview.ts`),
+  one step of `profile interview` per request. A stored question is always the server's (the
+  script, or the model's follow-up held on the server), never the browser's. A draft is one round of
+  `draftStoryOnce` (`interview.ts`, now shared with `runInterview`: the `story-draft` route through the
+  API's gateway, behind `agent:story-draft`, the `anthropic` breaker and the spend cap, then
+  `validateStoryDraft`), recorded by `recordDraftOutcome`; a refused draft names its failed parts
+  only. Only the checked draft the server holds (in memory, an hour) can be approved
+  (`saveApprovedStory`), then Career DNA is rebuilt as the command does. `readInterview` and
+  `readOpenInterviewFor` (`packages/db`, read-only). Since slice 4b the web app's "Your stories"
+  (`/settings/stories`, `src/stories.ts`), listed on `/settings`.
   Since NS-112 also the employment-facts check (DX-011): Paul's official HR record
   (`employment_fact`, set from a file in `data/`) and `checkEmploymentFacts`, plain code that
   compares the resume (later LinkedIn, the site and application forms) against it.
@@ -1314,6 +1372,18 @@ Exists now:
   u undo, j/k or the arrows between rows; nothing while typing, held, with a modifier, busy, in the
   reason form, inside "Decide several at once" or on a card Paul hasn't opened), and a
   notification's request waits behind "Show it" like any other. No inline edit or push approve yet.
+  Since NS-326 (#572, APPLY-004) Paul sets his auto-approve rule in the app: a rule may carry
+  `maxPerDay` (1–25, optional; `PolicyRule`, no migration), and `requestApprovalWithFacts` counts
+  today's live policy approvals (not undone, by the Gate's clock, under the candidate's row lock)
+  and passes the count to `evaluatePolicies`, which fails the rule with `daily_limit` once it is
+  reached. `previewPolicy` (`packages/db`, `policy-preview-read.ts`, read-only) replays a rule
+  over the last 30 days' stored package facts (at most 1,000) and counts what it would have sent.
+  The API's `GET`/`POST /settings/send-for-me` and `POST /settings/send-for-me/preview` (session
+  only, `apps/api/src/send-for-me.ts`) store one rule named `Strong matches` as a whole set
+  through `setApprovalPolicies` (off is an empty set; a refusal names fields only), and the web
+  app's "Send applications for me" (`/settings/send-for-me`, `src/send-for-me.ts`) words it. The
+  APPLY-003 floor (a known job site, a form sent before), `declined_before` and the undo window are
+  unchanged; factual answers still count as new (gaps 2 and 3 of `specs/NS-316/auto-policy.md`).
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per
   dependency in `packages/db` (`dependency_breaker`, `breaker-write.ts`: `acquireCall`,
@@ -1404,6 +1474,11 @@ Exists now:
   `apps/api/src/sent.ts`) answers it field by field: the confirmation page's visible words only
   (`htmlText`, then `postingText`), the package's answers with what was typed (never the contact
   details, files, apply URL, HTML or screenshot) and the request id for the resume preview.
+  Since slice 2 an application's page shows it as "What was sent" (`app/pipeline/[id]/what-was-sent.tsx`,
+  words in `src/sent.ts`): when and where, whose OK, the job site's last page and the answers as
+  text, a warning when another resume went out, and "Show the resume" (the Queue's preview); a sent
+  status with no copy says Northstar has none (never who sent it: a handoff Northstar filled may
+  have gone out from Northstar too).
   Since slice 2b-2 the web app words it (`apps/web/src/progress.ts`): a My applications card
   or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
   its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,
@@ -1575,6 +1650,12 @@ Exists now:
   The Queue selects and marks that request (`initialSelection`, `focusLine` in
   `apps/web/src/approvals.ts`); a push never approves, and the notification has no approve
   button. A push never acts on anything.
+  Since NS-325 ADR-0041 (Proposed, amends ADR-0032 items 4 and 7) records how an application's
+  notification would approve in one tap: an "Approve" action, only for `application_package`, opens
+  `/approvals/approve?request=<id>` (any link can open it, so it never prompts on load), which
+  approves that one request only after Paul presses a button naming the job and makes a passkey
+  assertion bound to it (a new `approve` ceremony), inside his session, with the 2-minute undo
+  window; "See it" opens the card with its resume. Nothing is built yet: two slices, each a ticket.
   Since NS-204 slice 2 (migration 0110, `approval_request:<id>:notify` claim keys) the worker's
   notifier pushes each request newly waiting in the Queue once, after the handoffs and before
   fresh jobs (`apps/worker/src/activities/notify-approvals.ts`). `readApprovalsToNotify`

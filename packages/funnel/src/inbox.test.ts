@@ -22,6 +22,7 @@ import {
 } from "./inbox.js";
 import type { NudgeReport } from "./nudge.js";
 import type { ReplyReport } from "./reply.js";
+import type { StatusReport } from "./status.js";
 
 // `funnel inbox` (NS-238 item 1) with every port faked: no Gmail, model or database. Invented
 // Gmail ids only.
@@ -80,6 +81,14 @@ const REPLIES_OFF: ReplyReport = {
   moreToReply: false,
 };
 
+const STATUS_NONE: StatusReport = {
+  moved: 0,
+  proposed: 0,
+  refused: 0,
+  stoppedBy: null,
+  moreWaiting: false,
+};
+
 function fake(over: Partial<InboxRunDeps> = {}) {
   const pollLetters: { key: string; attempts: number }[] = [];
   const classifyLetters: { id: string; reason: ClassifyLetterReason }[] = [];
@@ -116,6 +125,7 @@ function fake(over: Partial<InboxRunDeps> = {}) {
       return { ok: true };
     },
     ungradedRecruiterMail: async () => 0,
+    statusMoves: async () => STATUS_NONE,
     grading: async () => ({
       enabled: false,
       graded: 0,
@@ -455,6 +465,11 @@ const REPORT: InboxRunReport = {
   classifyStoppedBy: null,
   moreWaiting: false,
   recruiterWaiting: 0,
+  statusMoved: 0,
+  statusProposed: 0,
+  statusRefused: 0,
+  statusStoppedBy: null,
+  moreStatusWaiting: false,
   gradingOn: false,
   graded: 0,
   gradeLetters: 0,
@@ -502,6 +517,40 @@ describe("runInbox: grading", () => {
       }).deps,
     );
     expect([order, r.gradingOn, r.graded, r.gradeLetters]).toEqual([["sort", "grade"], true, 2, 1]);
+  });
+});
+
+describe("runInbox: status moves", () => {
+  it("moves statuses right after sorting, before grading, and carries the counts", async () => {
+    const order: string[] = [];
+    const r = await runInbox(
+      fake({
+        unclassified: async () => {
+          order.push("sort");
+          return [];
+        },
+        statusMoves: async () => {
+          order.push("status");
+          return { ...STATUS_NONE, moved: 2, proposed: 1, refused: 1 };
+        },
+        grading: async () => {
+          order.push("grade");
+          return {
+            enabled: false,
+            graded: 0,
+            gradeLetters: 0,
+            gradeStoppedBy: null,
+            moreToGrade: false,
+          };
+        },
+      }).deps,
+    );
+    expect([order, r.statusMoved, r.statusProposed, r.statusRefused]).toEqual([
+      ["sort", "status", "grade"],
+      2,
+      1,
+      1,
+    ]);
   });
 });
 
@@ -668,6 +717,32 @@ describe("inboxCommand", () => {
         "Recruiter emails still to grade: 3; run it again later.",
         "See the grades on /inbox.",
       ],
+    ]);
+  });
+
+  it("says how many applications an email moved and how many wait for Paul", async () => {
+    const { code, printed } = await command(async () => ({
+      ...REPORT,
+      statusMoved: 1,
+      statusProposed: 2,
+    }));
+    expect([code, printed.filter((l) => /moved|\/inbox/.test(l))]).toEqual([
+      0,
+      [
+        "Applications moved by a verified email: 1. Waiting for you to check: 2.",
+        "Link or review them on /inbox.",
+      ],
+    ]);
+  });
+
+  it("exits 1 when moving applications by email stopped early", async () => {
+    const { code, printed } = await command(async () => ({
+      ...REPORT,
+      statusStoppedBy: "DatabaseError",
+    }));
+    expect([code, printed.filter((l) => l.startsWith("Moving"))]).toEqual([
+      1,
+      ["Moving applications by email stopped early: DatabaseError."],
     ]);
   });
 

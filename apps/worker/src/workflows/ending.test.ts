@@ -58,6 +58,12 @@ describe("endingReason", () => {
     );
   });
 
+  it("names the general filler's refusal of a policy's approval, not as unknown (NS-316)", () => {
+    expect(endingReason({ kind: "not_approved", reason: "PolicyNotAllowed" })).toBe(
+      "not_approved_policy_not_allowed",
+    );
+  });
+
   it("names a run whose activity failed every attempt", () => {
     expect(endingReason({ kind: "activity_failed" })).toBe("activity_failed");
   });

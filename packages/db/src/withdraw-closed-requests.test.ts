@@ -1,4 +1,4 @@
-import { ApplicationId, CandidateId } from "@northstar/domain";
+import { ApplicationId, CandidateId, type GenericApplicationPackage } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -9,6 +9,7 @@ import {
   withdrawApproval,
 } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { recordPostingCheck, withdrawClosedApplications } from "./liveness-write.js";
 import { application, domainEvent, job, jobSource } from "./schema.js";
 import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
@@ -172,6 +173,46 @@ describe("withdrawClosedApplications closes the Gate request too (NS-239)", () =
       (await listPendingApprovals(db, candidateId)).map((p) => p.requestId),
       requestId === otherRequest,
     ]).toEqual([{ withdrawn: 0, failed: 0 }, [otherRequest], false]);
+  });
+});
+
+describe("a general filler package (NS-316)", () => {
+  it("closes its open request too, found by its stored row with no package round", async () => {
+    // The application is waiting with a generic request: no package_ready move names it.
+    await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "queued",
+      to: "package_ready",
+      actor: "system",
+      reason: "Package round",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: `application:${applicationId}:generic_round`,
+    });
+    const filed = await requestApproval(db, {
+      candidateId,
+      kind: "application_package",
+      subject: `application_package:${PKG}`,
+      contentSha256: SHA,
+      facts: null,
+      actor: "system",
+      idempotencyKey: `package:${PKG}`,
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    // The row requestGenericPackageApproval stores; its content doesn't matter to the closure.
+    await db.insert(genericApplicationPackage).values({
+      candidateId,
+      requestId: filed.value.requestId,
+      applicationId,
+      contentSha256: SHA,
+      package: { ats: "generic" } as unknown as GenericApplicationPackage,
+    });
+    await closeJob();
+    expect([
+      await withdrawClosedApplications(db, candidateId),
+      await listPendingApprovals(db, candidateId),
+    ]).toEqual([{ withdrawn: 1, failed: 0 }, []]);
   });
 });
 

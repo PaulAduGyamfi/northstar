@@ -198,6 +198,15 @@ describe("reply drafts (NS-237)", () => {
     );
   });
 
+  it("says when an approve was refused because the application can't be shown here", () => {
+    expect(
+      summarizeOutcomes([
+        { requestId: "a", outcome: "missing_package" },
+        { requestId: "b", outcome: "missing_package" },
+      ]),
+    ).toBe("2 applications can't be shown here yet, so they weren't approved.");
+  });
+
   it("says when a reply to another domain must be approved on its own", () => {
     expect(summarizeOutcomes([{ requestId: "a", outcome: "approve_alone" }])).toBe(
       "1 reply goes to another domain than the sender's: show it and approve it on its own.",

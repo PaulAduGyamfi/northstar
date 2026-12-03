@@ -11,6 +11,7 @@ import { FunnelConfigError } from "./config.js";
 import type { GradingReport } from "./grade.js";
 import type { NudgeReport } from "./nudge.js";
 import type { ReplyReport } from "./reply.js";
+import type { StatusReport } from "./status.js";
 
 // `funnel inbox` (NS-238 item 1; INB-002/003/009/012): the mail loop, run once when Paul asks
 // (#400: no stored Google token, no schedule). It links new mail from the stored cursor, then
@@ -97,6 +98,8 @@ export type InboxRunDeps = {
   recordSkipped: (gmailMessageId: string) => Promise<{ ok: boolean }>;
   ungradedRecruiterMail: () => Promise<number>;
   // The grading step (`runGrading`, grade.ts), after sorting; off unless RECRUITER_EXTRACT is on.
+  // Emails that move an application's status (`runStatusMoves`, status.ts, NS-321), after sorting.
+  statusMoves: () => Promise<StatusReport>;
   grading: () => Promise<GradingReport>;
   // Reply drafts by grade (`runReplies`, reply.ts), after grading; off unless RECRUITER_REPLIES is on.
   replies: () => Promise<ReplyReport>;
@@ -130,6 +133,12 @@ export type InboxRunReport = {
   // Unclassified messages are left for a later run.
   moreWaiting: boolean;
   recruiterWaiting: number;
+  // Status moves (NS-321): moved by a verified email, proposed to Paul, refused, and why it stopped.
+  statusMoved: number;
+  statusProposed: number;
+  statusRefused: number;
+  statusStoppedBy: string | null;
+  moreStatusWaiting: boolean;
   // Grading (slice 2): whether it ran, how many were graded or given up on, and why it stopped.
   gradingOn: boolean;
   graded: number;
@@ -187,6 +196,11 @@ export async function runInbox(deps: InboxRunDeps): Promise<InboxRunReport> {
     classifyStoppedBy: null,
     moreWaiting: false,
     recruiterWaiting: 0,
+    statusMoved: 0,
+    statusProposed: 0,
+    statusRefused: 0,
+    statusStoppedBy: null,
+    moreStatusWaiting: false,
     gradingOn: false,
     graded: 0,
     gradeLetters: 0,
@@ -207,6 +221,13 @@ export async function runInbox(deps: InboxRunDeps): Promise<InboxRunReport> {
   };
   await linkNewMail(deps, r);
   await classifyRecorded(deps, r);
+  // Right after sorting, so a rejection or an interview invite moves the pipeline this run.
+  const st = await deps.statusMoves();
+  r.statusMoved = st.moved;
+  r.statusProposed = st.proposed;
+  r.statusRefused = st.refused;
+  r.statusStoppedBy = st.stoppedBy;
+  r.moreStatusWaiting = st.moreWaiting;
   const g = await deps.grading();
   r.gradingOn = g.enabled;
   r.graded = g.graded;
@@ -431,6 +452,15 @@ export async function inboxCommand(deps: InboxDeps): Promise<number> {
     deps.print(`Couldn't sort: ${r.classifyLetters}. Each is in Stuck work on /health.`);
   }
   if (r.moreWaiting) deps.print("More mail is waiting to be sorted; run it again later.");
+  if (r.statusMoved + r.statusProposed > 0) {
+    deps.print(
+      `Applications moved by a verified email: ${r.statusMoved}. Waiting for you to check: ${r.statusProposed}.`,
+    );
+  }
+  if (r.statusRefused > 0) {
+    deps.print(`Status changes left for a later run: ${r.statusRefused}.`);
+  }
+  if (r.moreStatusWaiting) deps.print("More emails may change a status; run it again later.");
   if (r.gradingOn) {
     deps.print(`Graded recruiter emails: ${r.graded}.`);
     if (r.gradeLetters > 0) {
@@ -451,6 +481,10 @@ export async function inboxCommand(deps: InboxDeps): Promise<number> {
   }
   if (r.classifyStoppedBy !== null) {
     deps.print(`Sorting stopped early: ${stopWords(r.classifyStoppedBy)}.`);
+    code = 1;
+  }
+  if (r.statusStoppedBy !== null) {
+    deps.print(`Moving applications by email stopped early: ${stopWords(r.statusStoppedBy)}.`);
     code = 1;
   }
   if (r.gradeStoppedBy !== null) {
@@ -489,7 +523,8 @@ export async function inboxCommand(deps: InboxDeps): Promise<number> {
     deps.print(`Preparing follow-ups stopped early: ${stopWords(r.nudgeStoppedBy)}.`);
     code = 1;
   }
-  if (r.queued > 0 || r.review > 0) deps.print("Link or review them on /inbox.");
+  if (r.queued > 0 || r.review > 0 || r.statusProposed > 0)
+    deps.print("Link or review them on /inbox.");
   if (r.graded > 0) deps.print("See the grades on /inbox.");
   // Nothing is sent: each reply waits in the Queue until Paul approves it.
   if (r.repliesFiled > 0 || r.nudgesFiled > 0)

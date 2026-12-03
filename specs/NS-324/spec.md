@@ -20,9 +20,10 @@ Move each into the app with **the same checks as the command**, and **no new mod
    2a. **Independent work** (PR #615, merged): a form over `parseIndependentWork`.
    2b. **Employment facts** (PR #623, merged): a form over `parseOfficialRecord`.
    2c. **Positioning thesis** (PR #626, merged): a form over `thesisProblems` that cites resume lines.
-3. **Voice samples** (item 3, this PR): paste 5–10, see the guide, keep or drop each phrase.
+3. **Voice samples** (item 3, PR #631, merged): paste 5–10, see the guide, keep or drop each phrase.
 4. Story interview (item 1): the fixed STAR script, answers saved as you go, the drafted story
-   with its quotes, Approve and Edit (the existing `story-draft` route through the API's gateway).
+   with its quotes, Approve and Edit (the existing `story-draft` route through the API's gateway),
+   as two PRs: 4a. **The API** (PR #635), 4b. **the page** (this PR).
 
 ## Slice 1: growth tracks
 
@@ -291,3 +292,103 @@ Logging time and the weekly review (already on Grow), calendar blocks, the other
   shared measuring rule and tests belong together.
 - **Measuring is linear in the phrases found** (the security review): ten copies of one long text
   took about 9 s with the old pairwise filter and 128 ms now, with the same result.
+
+## Slice 4a: story interview, the API
+
+### Behavior
+
+**API** (`apps/api/src/story-interview.ts`, session only, wired in `bin.ts`): `profile interview`
+one step per request, with the command's own pieces:
+
+- `GET /profile/interview[?atom=<id>]`: the next resume line to tell a story about (the one asked
+  for, else the one with an open interview, else the first with no story and not skipped:
+  `nextAtomForInterview`), its role, the open interview's id (read-only `readOpenInterviewFor`:
+  looking opens nothing), the script with Paul's answers so far, any follow-ups he answered, the
+  follow-ups waiting for an answer, a checked draft waiting for Approve, and his approved stories'
+  titles and tags. `atom: null` when no line is left.
+- `POST /profile/interview/start` `{ atomId }`: `startInterview` (a rerun returns the open one).
+- `POST /profile/interview/answer` `{ interviewId, position, answer }` (at most 4,000 characters, a
+  32 KiB body):
+  `recordAnswer` with **the server's question**: the script's own (`SCRIPT`), or for a position
+  after it the follow-up the model asked, held on the server; never text from the browser. A
+  required script answer may not be empty (`400 empty`); an optional one and a follow-up may, as
+  the command allows; a follow-up the
+  server no longer holds is `409 expired` (Paul drafts again; his answers are stored). The first
+  answer at a position stays.
+- `POST /profile/interview/draft` `{ interviewId }`: once every script question is answered
+  (`409 not_finished`), one round through **`draftStoryOnce`**: the `story-draft` route through the
+  API's gateway (the `agent:story-draft` switch, the `anthropic` breaker, the spend cap) and then
+  `validateStoryDraft`, the command's own provenance check, now one shared function both use.
+  Each round is recorded by `recordDraftOutcome`, as the command does. It answers:
+  - `rejected` with a reason (`provenance`, `refused`, `cut_off`, `malformed`) and, for
+    provenance, the parts that failed by name only (the problem text can quote invented words);
+  - `follow_ups` (once per interview, only before any is answered, as the command asks them): the
+    model's questions, held on the server for the answer endpoint;
+  - `draft`: the checked story (title, four parts with their quotes, tags) and a random draft id.
+    The draft is held on the server.
+  A held-back call is `503 paused`; a second draft while one runs is `409 busy` (only the request
+  that set the flag clears it); after 10 rounds for one interview it is `409 too_many_rounds`, so
+  redrafting stays bounded even with no spend cap set.
+- `POST /profile/interview/approve` `{ interviewId, draftId }`: `saveApprovedStory` with **the
+  draft this server held**, only when the id matches (`409 expired` otherwise; never a story sent
+  by the browser), then the Career DNA rebuild the command runs (a refused or failed rebuild is
+  `careerDnaLater: true`; the story stands).
+- `POST /profile/interview/skip` `{ interviewId }`: `abandonInterview`.
+- An interview not Paul's is `404 not_found`; one already approved or skipped is `409 closed`.
+- Held drafts and follow-ups live in this server's memory for an hour from when each was made, at
+  most 20 interviews (one still drafting is never pushed out); a
+  restart forgets them and Paul drafts again. Answers and stories never go into an error or span:
+  a failure is `503 unavailable` with the error's class on the span.
+
+**Shared code:** `draftStoryOnce` (`packages/profile`, `interview.ts`): one call and its check,
+used by `runInterview` and the API, so the check can't drift between them. `readInterview` and
+`readOpenInterviewFor` (`packages/db`, `story-write.ts`, read-only).
+
+### Acceptance criteria
+
+- [ ] Only a draft that passed `validateStoryDraft`, held by the server, can be approved
+      (tests over a real http server with fake ports).
+- [ ] Stored questions come from the server: the script, or the model's held follow-up.
+- [ ] `profile interview` behaves as before (its tests unchanged and passing).
+
+### Decisions made without Paul (ADR-0016)
+
+- **Two PRs for slice 4:** the API first (this one), then the page.
+- **Drafts and follow-ups held in the API's memory,** not stored: no schema change, and a restart
+  only means drafting again. The command keeps them in memory too.
+- **No new on/off setting.** The command has none: drafting is held by the `agent:story-draft`
+  switch, the `anthropic` breaker and the spend cap, and the app uses exactly those.
+- **"Edit" waits for the page slice** and stays inside the check: an edited story would need the
+  provenance check again, so 4b offers "Draft again" instead of free editing.
+
+## Slice 4b: story interview, the page
+
+### Behavior
+
+**Web** (`/settings/stories`, "Your stories", under "Your details" on `/settings`;
+`src/stories.ts`, `app/settings/stories/*`), over slice 4a's endpoints only:
+
+- The next resume line with its role, then the five script questions in the page's own words
+  (`SCRIPT_WORDS`; the command's wording talks about the terminal, and the server stores its own
+  with each answer). A saved answer shows as text: the first answer at a position counts.
+- "Save and draft my story" opens the interview if needed, sends only the unsaved answers in order
+  (`unsaved`: a required empty one is named first), then asks for a draft, with a 3-minute limit
+  (`STORY_TIMEOUT_MS`; the proxy allows 4).
+- Follow-ups show as their own form (one may be left empty), then draft again.
+- A draft shows its title, the four parts each with the quotes from Paul's answers, and its tags in
+  words (`tagWords`; an unknown tag is left out), with "Keep this story" (the page's one main
+  button), "Draft again" and "Skip this line". A thrown-away draft says why and names its parts in
+  words (`rejectedLines`); every refusal is worded by `stepProblem`, never a code.
+- "Stories you kept": titles and tags.
+- The page never sends story text: Keep sends the interview and draft ids.
+- Each step is a plain function over a `post` port (`saveAnswers`, `sendFollowUps`, `requestDraft`,
+  `keepStory`, `skipLine` in `src/stories.ts`), tested with a fake. The interview is keyed on the
+  resume line only, inside `StoryArea`, which stays mounted: a new interview id never throws away
+  what Paul typed, and the words after Keep or Skip stay on screen while the next line shows.
+  Answers saved on the page show as text at once; a failed answer is never reloaded over. When the
+  server forgot the follow-ups, the page goes back to "Draft my story".
+
+### Acceptance criteria
+
+- [ ] The words pass `plain-words.test.ts` and the readability check; screenshots of the questions
+      and a draft at 390 and 1280.
