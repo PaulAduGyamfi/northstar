@@ -5,7 +5,7 @@ Issue: #571 (agent-filed, `Parent: #493`)
 Requirements: APR-003 (a push notification can approve directly), APR-001, APR-004, S1 (at most
 one click per submitted application, `docs/00-vision.md`)
 Rules that apply: ADR-0002, ADR-0017 (undo window), ADR-0018 (sessions), ADR-0022 (passkeys),
-ADR-0024 (a passkey for one action), ADR-0032 (web push, amended here), `.claude/rules/web.md`
+ADR-0024 (a passkey for one action), ADR-0032 (web push, amended by ADR-0041), ADR-0041 (this ticket's record), `.claude/rules/web.md`
 
 ## Why
 S1 says applying takes at most one click. Paul turns on auto-submit for strong matches. Every
