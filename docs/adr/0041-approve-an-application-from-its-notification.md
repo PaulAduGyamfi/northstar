@@ -51,18 +51,29 @@ only, the endpoint allowlist, at most one push per item and the `push` switch.
    - Tapping "Approve" opens one page of Northstar's own, `/approvals/approve?request=<id>`, built
      from the checked id the same way `pushPath` builds its paths. It is added to the service
      worker's `OPENABLE` list.
-   - The page shows the job's title and company (`whoFor`), what approving does
-     (`APPROVE_MEANS`) and a "Show the resume" link. It then asks for a passkey at once.
+   - The page is an ordinary URL, so any link can open it, not only a notification. It never
+     asks for a passkey on load. It shows the job's title and company (`whoFor`), what approving
+     does (`APPROVE_MEANS`) and a "Show the resume" link. Then it shows one button, "Approve
+     <title> at <company>". The passkey prompt starts only when Paul presses it. A browser's
+     passkey sheet looks the same for every ceremony, so the press, after the job is on screen, is
+     what shows he meant this request. It also meets Safari's rule that a passkey prompt follows a
+     tap.
    - The challenge comes from a new passkey ceremony, `approve`, issued by
-     `POST /approvals/approve/options { requestId }` and bound to that request id. It works the
+     `POST /approvals/approve/options { requestId }` and bound to that request id. The options
+     route issues one only while the stored request is pending and its stored kind is
+     `application_package`; the kind and state are always read from storage, never from the
+     client. It works the
      way the reveal challenge is bound to one tenant: single use, 60 seconds, user verification
      required.
+   - Both routes take exactly one id, checked as a lowercase UUID, so one request can't be two
+     challenge subjects. Never the batch shape of `/approvals/decide`.
    - `POST /approvals/approve { requestId, assertion }` checks the assertion for that request
      only. It then calls the Gate's own `decideApprovals` for that one id, `approve`, by `user`.
      It refuses with no decision when:
      - the request isn't pending;
      - its kind isn't `application_package`;
-     - it was edited, withdrawn or replaced.
+     - it was withdrawn (by Paul, the system or a gateway), including when an edit replaced it
+       with a new request (NS-203).
    - Both routes need a session too (ADR-0018). If the session ended, the page says so and offers
      the passkey sign-in first. Sign-in and the approve assertion are two separate ceremonies.
    - A failed assertion counts toward the sign-in throttle, as the reveal's does.
@@ -74,7 +85,8 @@ only, the endpoint allowlist, at most one push per item and the `push` switch.
 5. **Nothing else changes for the Gate.**
    - The approval is Paul's (`decidedBy: user`), the same as a tap in the Queue, so the record
      shows how it was made only in its span (`api.request` with `northstar.approve.via:
-     notification`). No new decision kind or column.
+     approve_page`). The page can be opened by any link, so the span names the route, never
+     "notification". No new decision kind or column.
    - `verifyApproval` and the Apply Gateway are untouched.
    - The `auto_apply` switch still stops every submission.
 6. **ADR-0032 item 7 becomes:** a push never acts by itself. An "Approve" action opens
@@ -84,9 +96,17 @@ only, the endpoint allowlist, at most one push per item and the `push` switch.
    approval push but `application_package`.
 
 ## Threat model
-- **A phone left unlocked, or a notification shown on the lock screen**: the action can't
-  approve without a passkey assertion, and a passkey needs user verification (a fingerprint, face
-  or the device PIN). Someone holding the phone without that gets a page that asks for it.
+- **A notification shown on the lock screen**: the action can't approve without a passkey
+  assertion, and a passkey needs user verification (a fingerprint, face or the device PIN).
+- **A phone left unlocked with a live session**: anyone holding it can already open To approve
+  and press Approve with no passkey (ADR-0018's 12-hour session). The passkey makes this path no
+  weaker than the Queue, not stronger. On most phones user verification falls back to the device
+  PIN, so anyone who knows the PIN can pass it, as for sign-in. Whether the Queue's Approve for
+  `application_package` should need the same assertion is an open question below.
+- **A link to the page** (a lured page load, a chat message, another site): the page prompts
+  only after Paul presses the button naming the job, and approves only the id in its URL while
+  it is a pending application package. A request id is a random UUID, but the design doesn't
+  rely on keeping it secret.
 - **A forged or replayed push**: a push names only an id. The page approves only that id, and
   only while it is pending and an application package. A replayed push for a decided request
   approves nothing.
@@ -98,7 +118,9 @@ only, the endpoint allowlist, at most one push per item and the `push` switch.
 - **Approving without looking**: the page names the job and has "Show the resume" before the
   passkey prompt. "See it" opens the full card. The undo window still holds.
 - **Cross-site requests**: the new routes take a session (SameSite=Strict, `Origin` checked) and
-  a fresh assertion bound to the request, so no other site can make the API approve.
+  a fresh assertion bound to the request, so no other site can call them directly. Once the page
+  itself runs, its own calls are same-origin, so those checks don't protect it: the button press
+  and the passkey do.
 
 ## Alternatives considered
 - **Approve straight from the service worker** (`fetch` the decide route on the action, with the
@@ -112,15 +134,19 @@ only, the endpoint allowlist, at most one push per item and the `push` switch.
 - **No action, a better landing page only**: keeps ADR-0032 as it is but misses S1 and APR-003.
 
 ## Consequences
-- An application takes the notification's "Approve", then the device's passkey check. Where the
-  browser asks for a tap before a passkey prompt (Safari), it takes one more: the page's button.
+- An application takes the notification's "Approve", the page's button naming the job, then the
+  device's passkey check. That is two taps, not one: the second tap is what shows Paul meant this
+  request (Threat model), so S1's one click is not fully met. Fewer taps would need the page to
+  prompt on load, which the threat model refuses.
 - Some browsers show no notification actions. Chrome on Android and desktop does. Safari on iOS
   and macOS doesn't, as far as we know; slice 2 checks it. There a tap opens the Queue as today,
   so nothing is lost.
 - A new passkey ceremony, `approve`, joins `register`, `sign-in` and `reveal` in
   `apps/api/src/passkeys.ts`, with its own challenge store.
-- `sw.js` gains actions and one path. The parity test with `pushWords` covers the words, and a
-  test pins that only `application_package` gets the action.
+- `sw.js` gains actions and one path. `OPENABLE` stays anchored and takes only
+  `/approvals/approve?request=<uuid>` besides today's paths. `notificationclick` picks it only when
+  `event.action` is `approve` and the push's checked kind is `application_package`; a plain tap
+  never reaches it. Tests pin both, and the parity test with `pushWords` covers the words.
 - Build slices, each its own ticket:
   1. The API's two routes and the `approve` ceremony, with tests for the bound challenge,
      single use, kind and state refusals, and the session.
@@ -131,5 +157,7 @@ only, the endpoint allowlist, at most one push per item and the `push` switch.
 - Does Paul want a passkey every time, or a fresh session (say, signed in on that device in the
   last 10 minutes) to be enough? This record picks the passkey. Changing it is one rule in
   slice 1.
+- Should the Queue's own Approve for `application_package` also need a passkey assertion, so an
+  unlocked phone with a live session can't approve either? Today it doesn't.
 - Should answers (`answer`) join application packages later? They can be banked and reused, so
   they are left out until Paul opts in.
