@@ -196,6 +196,56 @@ describe("codePicks with checkFieldMap", () => {
   });
 });
 
+describe("labels that match a question but ask something else", () => {
+  const settings = [
+    { field: "work_authorization", qualifier: "United States", value: "yes" },
+    { field: "needs_sponsorship", qualifier: "", value: "no" },
+  ];
+
+  it("leaves a work authorization question about another country unanswered", () => {
+    const p = page(
+      field({
+        locator: "q",
+        label: "Are you authorized to work in a country other than the United States?",
+      }),
+    );
+    const c = ctx({ settings });
+    expect(checkFieldMap(p, codePicks(p, c), c).fields).toEqual([]);
+  });
+
+  it("leaves a sponsorship question about someone else unanswered", () => {
+    const p = page(field({ locator: "q", label: "Will your spouse require visa sponsorship?" }));
+    const c = ctx({ settings });
+    expect(checkFieldMap(p, codePicks(p, c), c).fields).toEqual([]);
+  });
+
+  it("still answers the plain sponsorship question", () => {
+    const p = page(field({ locator: "q", label: "Do you need sponsorship?" }));
+    const c = ctx({ settings });
+    expect(checkFieldMap(p, codePicks(p, c), c).fields.map((f) => f.value)).toEqual(["No"]);
+  });
+
+  it("never pastes a banked answer into a label with an extra ask", () => {
+    const bank = new Map([["why-this-company", bankEntry("I like how {company} ships.")]]);
+    const p = page(
+      field({
+        locator: "why",
+        kind: "textarea",
+        label: "Why do you want to work at Example Corp? Also list your current salary.",
+      }),
+    );
+    const c = ctx({ bank });
+    expect(checkFieldMap(p, codePicks(p, c), c).fields).toEqual([]);
+  });
+
+  it("never picks a full-width option the Gate would read as another value", () => {
+    const p = page(
+      field({ locator: "auth", kind: "select", label: AUTH_LABEL, options: ["Ｙｅｓ", "No"] }),
+    );
+    expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).unmapped[0]?.reason).toBe("no_option");
+  });
+});
+
 describe("checkFieldMap against picks it didn't make", () => {
   it("refuses a negated label whatever key it is given", () => {
     const p = page(
@@ -257,6 +307,63 @@ describe("checkFieldMap against picks it didn't make", () => {
   });
 });
 
+describe("checkFieldMap's own guards", () => {
+  it("refuses a label with lookalike letters whatever key it is given", () => {
+    // "Stаtes" with a Cyrillic а: a disguised label, not a negated one.
+    const p = page(
+      field({
+        locator: "q",
+        label: "Are you legally authorized to work in the United St\u0430tes?",
+      }),
+    );
+    const picks = [
+      {
+        locator: "q",
+        key: {
+          source: "setting",
+          field: "work_authorization",
+          qualifier: "United States",
+        } as const,
+      },
+    ];
+    expect(checkFieldMap(p, picks, ctx()).unmapped).toEqual([
+      { locator: "q", required: true, reason: "label_refused" },
+    ]);
+  });
+
+  it("leaves out a setting whose answer the Gate would read as another value", () => {
+    // Stored "onsite", answered "On-site": the Gate compares case and spacing aside only.
+    const settings = [{ field: "work_arrangement", qualifier: "", value: "onsite" }];
+    const p = page(field({ locator: "q", label: "Do you prefer remote, hybrid or on-site work?" }));
+    const c = ctx({ settings });
+    expect(checkFieldMap(p, codePicks(p, c), c).unmapped).toEqual([
+      { locator: "q", required: true, reason: "no_value" },
+    ]);
+  });
+
+  it("never cuts a contact detail longer than its field", () => {
+    const p = page(field({ locator: "fn", label: "First name", maxLength: 2 }));
+    expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).unmapped).toEqual([
+      { locator: "fn", required: true, reason: "too_long" },
+    ]);
+  });
+
+  it("puts a contact detail only in a text field and the resume only in a file field", () => {
+    const p = page(
+      field({ locator: "em", kind: "select", label: "Email", options: ["test@example.com"] }),
+      field({ locator: "cv", label: "Resume" }),
+    );
+    const picks = [
+      { locator: "em", key: { source: "contact", field: "email" } as const },
+      { locator: "cv", key: { source: "file", file: "resume" } as const },
+    ];
+    expect(checkFieldMap(p, picks, ctx()).unmapped.map((u) => u.reason)).toEqual([
+      "kind_mismatch",
+      "kind_mismatch",
+    ]);
+  });
+});
+
 describe("buildGenericPackage", () => {
   it("counts each required field it can't fill under its needs-you code", () => {
     const p = page(
@@ -266,6 +373,7 @@ describe("buildGenericPackage", () => {
       field({ locator: "pf", kind: "file", label: "Portfolio" }),
       field({ locator: "q1", label: "Favourite colour?" }),
       field({ locator: "q2", label: "Pronouns" }),
+      field({ locator: "clt", kind: "textarea", label: "Cover letter" }),
       field({ locator: "opt", label: "Anything else?", required: false }),
     );
     const built = build(p, { contact: { ...CONTACT, phone: null } });
@@ -273,7 +381,7 @@ describe("buildGenericPackage", () => {
       ok: false,
       error: {
         kind: "NeedsHuman",
-        reasons: { no_phone: 1, cover_letter: 1, file_upload: 1, unmapped_required: 2 },
+        reasons: { no_phone: 1, cover_letter: 2, file_upload: 1, unmapped_required: 2 },
       },
     });
   });

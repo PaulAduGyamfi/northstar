@@ -1,4 +1,5 @@
 import {
+  CANONICAL_QUESTIONS,
   type ContactDetails,
   err,
   FACTUAL_FIELDS,
@@ -9,6 +10,7 @@ import {
   genericPackageSha256,
   type InvalidGenericPackage,
   isDisguisedLabel,
+  isKnownWording,
   isNegatedQuestion,
   type MappedField,
   ok,
@@ -52,7 +54,8 @@ export type MapContext = {
   company: string | null;
 };
 
-// Why a field has no value. Codes only: a field's locator and label stay out of every report.
+// Why a field has no value. The locator is the employer's own text, kept for the caller to match
+// fields up: never put it, or a label, in a span, event, log or error (only the codes and counts).
 export type UnmappedReason =
   | "no_pick"
   | "no_label"
@@ -96,8 +99,8 @@ function plain(label: string): string {
 // Contact fields by their whole label, never by a word inside it: "Referrer's email" or "Hiring
 // manager's phone" is not Paul's. A label not listed here is no contact field.
 const CONTACT_LABELS: Record<"firstName" | "lastName" | "email" | "phone", readonly string[]> = {
-  firstName: ["first name", "given name", "forename", "first"],
-  lastName: ["last name", "surname", "family name", "last"],
+  firstName: ["first name", "given name", "forename"],
+  lastName: ["last name", "surname", "family name"],
   email: [
     "email",
     "e-mail",
@@ -157,11 +160,35 @@ function optionFor(field: GenericField, value: string): number | null {
   const hits: number[] = [];
   field.options.forEach((option, i) => {
     if (optionText(option) !== want) return;
+    // And equal as the Gate compares a setting with a value (no NFKC there): a full-width "Ｙｅｓ"
+    // would pass here and be refused at filing, so a page could break the run instead of reaching
+    // Paul.
+    if (gateNorm(option) !== gateNorm(value)) return;
     if (isDisguisedLabel(option)) return;
     if (isNegatedQuestion(option) && optionText(option) !== "no") return;
     hits.push(i);
   });
   return hits.length === 1 ? (hits[0] ?? null) : null;
+}
+
+// Whether every word of the label is the canonical question's own wording (its text or examples),
+// a filler word, the company's whole name or, for a setting, its whole qualifier (NS-277's rule).
+// "Are you authorized to work in a country other than the United States?" or "Will your spouse
+// require visa sponsorship?" matches a factual question but asks something else: never answered.
+function knownWording(
+  label: string,
+  canonicalId: string,
+  company: string,
+  qualifier = "",
+): boolean {
+  const canonical = CANONICAL_QUESTIONS.find((q) => q.id === canonicalId);
+  if (canonical === undefined) return false;
+  const escaped = qualifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rest =
+    qualifier === ""
+      ? label
+      : label.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "giu"), " ");
+  return isKnownWording(rest, canonical, company);
 }
 
 const isFactualField = (field: string): field is FactualField =>
@@ -195,6 +222,9 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
       if (found.setting.field !== key.field || qualifier !== key.qualifier) {
         return { ok: false, reason: "not_matched" };
       }
+      if (!knownWording(label, found.canonical.id, "", found.setting.qualifier)) {
+        return { ok: false, reason: "not_matched" };
+      }
       // The Gate re-resolves the stored value and compares it case and spacing aside: an answer
       // rendered in other words ("onsite" as "On-site") would be refused there, so it isn't offered.
       if (gateNorm(found.answer) !== gateNorm(found.setting.value)) {
@@ -210,7 +240,10 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
       if (
         match.status !== "matched" ||
         match.canonical.id !== key.code ||
-        narrativeKindOf(match.canonical.id) === null
+        narrativeKindOf(match.canonical.id) === null ||
+        // Every word of the label known (the Gate's high-confidence rule): "Why Example Corp? Also
+        // list your salary" matches, but the extra ask is never answered with the banked text.
+        !knownWording(label, match.canonical.id, ctx.company ?? "")
       ) {
         return { ok: false, reason: "not_matched" };
       }
@@ -305,24 +338,28 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
   }
   const match = matchQuestion(label);
   if (match.status === "matched" && narrativeKindOf(match.canonical.id) !== null) {
-    return { source: "answer", code: match.canonical.id } as ValueKey;
+    const code = CANONICAL_QUESTIONS.find((q) => q.id === match.canonical.id)?.id;
+    if (code !== undefined) return { source: "answer", code };
   }
   return null;
 }
 
 // The needs-you codes for a checked map's required fields with no value, with counts.
 export function needsCodes(page: GenericFormPage, checked: CheckedMap, ctx: MapContext) {
-  const labels = new Map(page.fields.map((f) => [f.locator, f]));
+  const fieldsByLocator = new Map(page.fields.map((f) => [f.locator, f]));
   const reasons: Partial<Record<GenericNeedsCode, number>> = {};
   const add = (code: GenericNeedsCode) => {
     reasons[code] = (reasons[code] ?? 0) + 1;
   };
   for (const miss of checked.unmapped) {
     if (!miss.required) continue;
-    const field = labels.get(miss.locator);
+    const field = fieldsByLocator.get(miss.locator);
     const label = field?.label ?? "";
-    if (field?.kind === "file") {
-      add(COVER_LETTER.test(plain(label)) ? "cover_letter" : "file_upload");
+    // A cover letter, as a file or a text box: none is drafted yet, so Paul writes it.
+    if (COVER_LETTER.test(plain(label))) {
+      add("cover_letter");
+    } else if (field?.kind === "file") {
+      add("file_upload");
     } else if (contactFieldOf(label) === "phone" && ctx.contact.phone === null) {
       add("no_phone");
     } else {

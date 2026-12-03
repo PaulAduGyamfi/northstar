@@ -466,9 +466,21 @@ As built, 8a:
 - The resume goes only to a file field whose label says resume, résumé, CV or curriculum vitae and
   not "cover letter".
 - A setting stands only when `answerFactual` on the label used exactly that setting (field and
-  qualifier), and its rendered answer equals the stored value as the Gate compares them.
+  qualifier), every word of the label is the canonical wording's, a filler word or the setting's
+  whole qualifier (`isKnownWording`), and its rendered answer equals the stored value as the Gate
+  compares them.
+- A contact label may lose one leading "your", "legal" or "preferred"; "Your legal first name"
+  matches nothing and fails closed.
+- A required cover letter, as a file or a text box, is `cover_letter`.
 - A banked answer stands only in a text field whose label `matchQuestion` matches to that narrative
-  question (never a model's pick), through `adaptAnswer` (the `{company}` slot, never cut).
+  question (never a model's pick) with every word known, through `adaptAnswer` (the `{company}`
+  slot, never cut).
+- A choice option must equal the value both after NFKC and as the Gate compares (no NFKC there),
+  so a full-width "Ｙｅｓ" is never picked.
+- Optional fields Paul's records answer are filled too (contact, settings); Paul sees each value
+  before approving. Whether to leave optional fields blank on unknown sites is his call.
+- The approval view (#651) must show each field's label next to its value: it is Paul's check that
+  a label asks what code read it as.
 - The value of a choice is the picked option's own text, so the driver picks it by place and Paul
   sees what the page shows.
 - No later-page values yet: a form with a second page stops there as a handoff.

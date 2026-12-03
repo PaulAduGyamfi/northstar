@@ -220,6 +220,11 @@ Exists now:
     - a site's 302 or 307 hop to loopback;
     - a page's WebRTC.
 
+    Where a headless shell is installed, it also shows the launch is refused.
+
+  Nothing files a generic package yet, and the Queue still can't approve one (`missing_package`),
+  so nothing reaches this browser.
+
   Since slice 8a the package's map exists as plain code in `packages/pipeline` (`generic.ts`, no
   model or I/O; no caller yet, 8b wires it).
   - `codePicks` reads each label by code alone:
@@ -230,21 +235,20 @@ Exists now:
   - `checkFieldMap` (ADR-0034 item 4) checks any picks, code's or later the `form-map` route's,
     and resolves each value from the stored context only:
     - a negated or disguised label takes nothing;
-    - a pick stands only where code's own reading of the label is that key;
-    - a choice takes the one option equal to the value (NFKC, spacing and case aside; never
-      containment; a disguised or negated option other than "No" never);
+    - a pick stands only where code's own reading of the label is that key, and a setting or
+      banked answer only where every word of the label is the canonical question's own wording,
+      a filler word, the company's or the setting's whole name (`isKnownWording`, NS-277), so
+      "Will your spouse require visa sponsorship?" gets nothing;
+    - a choice takes the one option equal to the value (NFKC, spacing and case aside, and as the
+      Gate compares them; never containment; a disguised or negated option other than "No"
+      never);
     - a setting whose rendered answer the Gate wouldn't accept ("onsite" as "On-site") is left
       out;
     - a value over `maxLength` stops, never cut.
   - `buildGenericPackage` builds the first page's package with no later-page values. Each required
     field with no value counts under a `package.needs_human` code (`GENERIC_NEEDS_CODES`):
-    `file_upload`, `cover_letter`, `no_phone` or `unmapped_required`. An optional one stays blank.
-    A test files a built package through `requestGenericPackageApproval`: every value `new`.
-
-    Where a headless shell is installed, it also shows the launch is refused.
-
-  Nothing files a generic package yet, and the Queue still can't approve one (`missing_package`),
-  so nothing reaches this browser.
+    `file_upload`, `cover_letter` (a file or a text box), `no_phone` or `unmapped_required`. An
+    optional one stays blank. A test files a built package through `requestGenericPackageApproval`: every value `new`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
