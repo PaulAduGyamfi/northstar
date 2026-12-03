@@ -47,6 +47,7 @@ export default async function TypedAnswersPage({ params }: { params: Promise<{ i
           <>
             <p>{TYPED_WORDS.intro}</p>
             <p className="muted">{TYPED_WORDS.after}</p>
+            <p className="muted">{TYPED_WORDS.company}</p>
             <ul className="typed-answers">
               {found.body.questions.map((q) => (
                 <li key={q.fieldName}>

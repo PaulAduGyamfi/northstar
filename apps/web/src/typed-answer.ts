@@ -26,7 +26,9 @@ export const TYPED_WORDS = {
   intro:
     "The job's form asks these questions, and you have no saved answer for them yet. Type each in your own words.",
   after:
-    "Each answer goes to To approve first. Once you approve it, Northstar uses it the next time it gets this application ready.",
+    "Each answer goes to To approve first. Once you approve it, Northstar uses it for this question on this and later applications.",
+  company:
+    "Write {company} where a company's name goes. Northstar puts in the right name for each job.",
   none: "This application isn't waiting on any question you can answer here.",
   waiting: "Your answer is waiting for your OK in To approve.",
   save: "Save",
@@ -55,6 +57,9 @@ export function savedWords(status: number, error: string | null): string {
   if (status === 404) return "This application isn't waiting on that question any more.";
   if (status === 400 && error === "invalid:too_long")
     return "That answer is too long for the form.";
+  if (status === 400 && error === "invalid:names_company") {
+    return "Write {company} instead of the company's name, so the answer fits other jobs too.";
+  }
   if (status === 400) return "That answer can't be saved. Check it, then try again.";
   if (status === 401) return "You are signed out. Sign in again, then save.";
   return "That did not save. Try again in a minute.";

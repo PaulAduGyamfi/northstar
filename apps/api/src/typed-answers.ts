@@ -27,6 +27,8 @@ export type TypedAnswerPorts = {
   // The known questions an answer for this application already waits on (not rejected or
   // withdrawn), by canonical id.
   waiting: (applicationId: string) => Promise<Set<string>>;
+  // The application's company name as stored, or null.
+  company: (applicationId: string) => Promise<string | null>;
   file: (input: {
     applicationId: string;
     fieldName: string;
@@ -51,6 +53,20 @@ const unavailable = { ok: false, status: 503, error: "unavailable" } as const;
 
 // Only the questions with a known kind: the bank stores no other.
 const answerable = (qs: WaitingQuestion[]) => qs.filter((q) => q.kind !== null);
+
+// Whether the answer names the company itself (any case, as a whole word or phrase). An approved
+// answer is banked for its question and reused on later applications to other companies (the
+// bank keeps the newest per question), so the name must be written as {company}, which each
+// application fills with its own company (adaptAnswer). Review of NS-341: a named company would
+// otherwise reach another company's form.
+export function namesCompany(text: string, company: string | null): boolean {
+  const name = company?.trim().toLowerCase() ?? "";
+  if (name.length === 0) return false;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, "u").test(
+    text.toLowerCase(),
+  );
+}
 
 // The longest answer the form takes: its own limit, never over the bank's.
 export const answerLimit = (maxLength: number | null) =>
@@ -105,6 +121,9 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
         if (trimmed.length === 0) return { ok: false, status: 400, error: "invalid:empty" };
         if (trimmed.length > answerLimit(question.maxLength)) {
           return { ok: false, status: 400, error: "invalid:too_long" };
+        }
+        if (namesCompany(trimmed, await ports.company(applicationId))) {
+          return { ok: false, status: 400, error: "invalid:names_company" };
         }
         if ((await ports.waiting(applicationId)).has(question.canonicalId)) {
           return { ok: false, status: 409, error: "already_waiting" };

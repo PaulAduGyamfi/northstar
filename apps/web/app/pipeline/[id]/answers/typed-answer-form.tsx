@@ -63,11 +63,15 @@ export function TypedAnswerForm({
         void save();
       }}
     >
-      <label htmlFor={boxId}>{question.question}</label>
       {saved ? (
-        <p>{TYPED_WORDS.waiting}</p>
+        <>
+          {/* No box once saved, so the question isn't a label for one. */}
+          <p>{question.question}</p>
+          <p>{TYPED_WORDS.waiting}</p>
+        </>
       ) : (
         <>
+          <label htmlFor={boxId}>{question.question}</label>
           <textarea
             id={boxId}
             value={text}

@@ -457,8 +457,10 @@ Exists now:
   question's wording through the API's `GET /applications/questions` and saves one through
   `POST /applications/answer` (session only, `apps/api/src/typed-answers.ts`; `@northstar/api`
   now depends on `@northstar/pipeline`). The server reads the question again by field name,
-  refuses one not waiting, one with an open answer already (`already_waiting`) and an answer over
-  the form's limit, then files it with `fileTypedAnswer` (`packages/db`): the same `answer_draft`
+  refuses one not waiting, one with an open answer already (`already_waiting`, checked again under
+  the application's row lock), an answer over the form's limit and one naming the application's
+  company (`names_company`: a banked answer is reused on later applications, so the name is
+  written `{company}`), then files it with `fileTypedAnswer` (`packages/db`): the same `answer_draft`
   row and Gate `answer` request under a fresh bank id, citing nothing, the request filed as `user`
   through `requestTypedAnswer` (`approval-write.ts`, exported from that file only: answers only,
   no facts). It waits in To approve, which says "You wrote this answer yourself." (`writtenByYou`

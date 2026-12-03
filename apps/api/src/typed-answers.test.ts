@@ -5,6 +5,7 @@ import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
 import { portOf, type Sent, send } from "./test/http.js";
 import {
+  namesCompany,
   type TypedAnswerPorts,
   typedAnswerEndpoints,
   type WaitingQuestion,
@@ -44,6 +45,7 @@ beforeEach(async () => {
   const ports: TypedAnswerPorts = {
     questions: async (id) => (id === APP ? questions : []),
     waiting: async () => waiting,
+    company: async () => "Example Corp",
     file: async (input) => {
       filed.push(input);
       return { ok: true };
@@ -138,10 +140,38 @@ describe("typed answers (NS-341)", () => {
     ]);
   });
 
+  it("refuses an answer that names the company, which would reach other companies' forms", async () => {
+    const named = await save({
+      applicationId: APP,
+      fieldName: "question_7",
+      text: "I want to join example corp.",
+    });
+    const slot = await save({
+      applicationId: APP,
+      fieldName: "question_7",
+      text: "I want to join {company}.",
+    });
+    expect([named.status, JSON.parse(named.body), slot.status, filed.length]).toEqual([
+      400,
+      { error: "invalid:names_company" },
+      200,
+      1,
+    ]);
+  });
+
+  it("finds the company's name only as a whole word", () => {
+    expect([
+      namesCompany("Acme's tools", "Acme"),
+      namesCompany("I like Acmeville", "Acme"),
+      namesCompany("anything", null),
+    ]).toEqual([true, false, false]);
+  });
+
   it("refuses a save that lost the race to another for the same question", async () => {
     const ports: TypedAnswerPorts = {
       questions: async () => [WHY],
       waiting: async () => new Set(),
+      company: async () => null,
       file: async () => ({ ok: false, code: "AlreadyWaiting" }),
     };
     await new Promise<void>((done) => server.close(() => done()));

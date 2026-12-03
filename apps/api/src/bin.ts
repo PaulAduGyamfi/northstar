@@ -33,6 +33,7 @@ import {
   queueJobForUser,
   readAlertSettings,
   readAnswerDraftKeys,
+  readPackageInputs,
   readApplicationHistories,
   readApplicationProgress,
   readApplicationTimeline,
@@ -457,6 +458,8 @@ try {
         keys.filter((k) => k.applicationId === applicationId && k.open).map((k) => k.canonicalId),
       );
     },
+    company: async (applicationId) =>
+      (await readPackageInputs(db, await candidateId(), applicationId))?.companyName ?? null,
     file: async (input) => {
       const filed = await fileTypedAnswer(db, { ...input, candidateId: await candidateId() });
       return filed.ok ? { ok: true } : { ok: false, code: filed.error.kind };

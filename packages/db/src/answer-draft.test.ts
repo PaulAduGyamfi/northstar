@@ -223,6 +223,22 @@ describe("fileTypedAnswer (NS-341)", () => {
     expect([second.ok ? null : second.error, third.ok]).toEqual([{ kind: "AlreadyWaiting" }, true]);
   });
 
+  it("banks nothing when Paul rejects his own answer", async () => {
+    const filed = await fileTypedAnswer(db, typed());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "reject",
+      reason: "not quite",
+    });
+    await later();
+    expect([
+      await readApprovedAnswerDrafts(db, candidateId),
+      await readBankAnswer(db, candidateId, "why-this-company"),
+    ]).toEqual([[], null]);
+  });
+
   it("refuses an empty answer by field, storing nothing", async () => {
     const filed = await fileTypedAnswer(db, { ...typed(), text: "   " });
     expect([filed.ok ? null : filed.error, (await db.select().from(answerDraft)).length]).toEqual([
