@@ -58,6 +58,7 @@ export {
   type DecisionPackageError,
   type HandoffPackage,
   type HandoffPackageError,
+  missingPackages,
   readDecisionPackage,
   readHandoffPackage,
 } from "./application-package-read.js";

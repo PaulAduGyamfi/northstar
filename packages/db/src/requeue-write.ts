@@ -20,7 +20,8 @@ export type RequeueRefusal =
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // The application's status and, when it waits at the Gate with a turned-down package, that
-// package's request id: its newest stored package (an edit stores a new one, NS-203 slice 4)
+// package's request id: its newest stored package (an edit stores a new one, NS-203 slice 4; a
+// general filler package counts too, NS-316, so an older round behind it is never the one read)
 // whose request has a live rejection that took effect by the Gate's clock and no withdrawal.
 // The same read the starter uses for open rounds (readPipelineWork), turned the other way.
 async function turnedDown(
@@ -31,7 +32,11 @@ async function turnedDown(
   // The same cast as pipeline-state-read.ts: both drivers hand back `{ rows }`.
   const result = (await db.execute(sql`
     select a.status,
-      (select p.request_id from application_package p
+      (select p.request_id from (
+         select request_id, candidate_id, application_id, created_at, id from application_package
+         union all
+         select request_id, candidate_id, application_id, created_at, id
+         from generic_application_package) p
        where p.candidate_id = a.candidate_id and p.application_id = a.id
        order by p.created_at desc, p.id desc limit 1) as request_id
     from application a
@@ -124,7 +129,11 @@ async function replayOf(db: Db, candidateId: CandidateId, applicationId: string)
       and e.aggregate = ${`application:${applicationId}`}
       and e.idempotency_key = (
         select ${`application:${applicationId}:requeue:`} || p.request_id::text
-        from application_package p
+        from (
+          select request_id, candidate_id, application_id, created_at, id from application_package
+          union all
+          select request_id, candidate_id, application_id, created_at, id
+          from generic_application_package) p
         where p.candidate_id = ${candidateId} and p.application_id = ${applicationId}
         order by p.created_at desc, p.id desc limit 1)
   `)) as unknown as { rows: { yes: number }[] };

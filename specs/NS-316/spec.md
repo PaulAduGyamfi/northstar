@@ -254,7 +254,28 @@ For the slice that wires a caller: Status words an open `ats:generic:<hash>` bre
 site's application pages (`partName` already names an unknown site plainly); the worker's
 `NOT_APPROVED_REASONS` gains `PolicyNotAllowed` (the gateway refuses a policy's approval of a
 generic package); and a generic handoff's "Pre-fill" reads nothing (`readHandoffPackage` answers
-`NoPackage`), so that card should not offer it.
+`NoPackage`), so that card should not offer it. (The last two are done in the safety slice below.)
+
+### Safety slice: the readers that must not miss a generic package
+Done before anything files one, from the lists above. No migration.
+- The Queue: `POST /approvals/decide` never approves an `application_package` request with no
+  stored deterministic package (`missing_package`, through `missingPackages`, `packages/db`). A
+  generic request has none, so it can only be turned down until its own view exists. The page
+  says "N applications can't be shown here yet, so they weren't approved."
+- Posting closure: `withdrawClosedApplications` also closes the open request of each
+  `generic_application_package` row whose application it withdrew. The row names its
+  application, so no `package_ready` key is needed.
+- The starter's open rounds (`readPipelineWork`) take the newest stored package across both
+  tables, and skip the application when it is generic. An older deterministic round behind it is
+  never started. `requeueTurnedDown` and `canPrepareAgain` read the newest across both tables too.
+- The worker's `NOT_APPROVED_REASONS` has `PolicyNotAllowed`.
+- "Needs your hands" offers no Pre-fill on a job site the general filler opened (`prefill: false`).
+
+Still for the slice that wires a caller:
+- `readPipelineState` finds a round's package only in `application_package`. A generic producer
+  must give its rounds' hash there too, or a crashed generic round reads as unfiled.
+- The Queue's generic view, approved only alone.
+- Status words for the `ats:generic:<hash>` breaker.
 
 ### Later slices
 - Later pages (item 6): each later-page key used at most `maxUses` times and once a page; at most

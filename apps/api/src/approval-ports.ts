@@ -5,6 +5,7 @@ import {
   editReplyDraft,
   listPendingApprovals,
   missingAnswerDrafts,
+  missingPackages,
   missingReplyDrafts,
   otherDomainReplies,
   readAnswerDraft,
@@ -56,6 +57,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
           };
     },
     missingAnswers: async (requestIds) => missingAnswerDrafts(db, await candidateId(), requestIds),
+    missingPackages: async (requestIds) => missingPackages(db, await candidateId(), requestIds),
     // The server's candidate comes last here too.
     editReply: async (input) => editReplyDraft(db, { ...input, candidateId: await candidateId() }),
     readPackage: async (requestId) => readPackageAnswers(db, await candidateId(), requestId),

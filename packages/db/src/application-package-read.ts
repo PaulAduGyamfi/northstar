@@ -8,11 +8,11 @@ import {
   parsePackage,
   type Result,
 } from "@northstar/domain";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, notExists } from "drizzle-orm";
 import { applicationPackage } from "./application-package-schema.js";
 import { applySubmission } from "./apply-schema.js";
 import { inSpan } from "./apply-write.js";
-import { approvalDecision } from "./approval-schema.js";
+import { approvalDecision, approvalRequest } from "./approval-schema.js";
 import { verifyApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
@@ -177,4 +177,33 @@ async function readForDecision(
   // The package must be for the application the workflow runs for.
   if (parsed.value.applicationId !== named.applicationId) return err({ kind: "Mismatch" });
   return ok(parsed.value);
+}
+
+// The `application_package` requests among these ids that have no deterministic package stored
+// behind them (NS-316, the safety slice): the Queue never approves one, since there is nothing Paul can
+// read for it. That covers a general filler package (stored in generic_application_package) until
+// the Queue has its own view of one, and any request filed with no package at all. Ids only.
+export async function missingPackages(
+  db: Db,
+  candidateId: CandidateId,
+  requestIds: readonly string[],
+): Promise<string[]> {
+  if (requestIds.length === 0) return [];
+  const rows = await db
+    .select({ id: approvalRequest.id })
+    .from(approvalRequest)
+    .where(
+      and(
+        eq(approvalRequest.candidateId, candidateId),
+        eq(approvalRequest.kind, "application_package"),
+        inArray(approvalRequest.id, [...requestIds]),
+        notExists(
+          db
+            .select({ one: applicationPackage.id })
+            .from(applicationPackage)
+            .where(eq(applicationPackage.requestId, approvalRequest.id)),
+        ),
+      ),
+    );
+  return rows.map((r) => r.id);
 }

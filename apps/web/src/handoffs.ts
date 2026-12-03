@@ -15,7 +15,15 @@ const Item = z.object({
 export type HandoffItem = z.infer<typeof Item>;
 export const HandoffsBody = z.object({ items: z.array(Item) });
 
-export type HandoffCard = { handoffId: string; title: string; href: string | null };
+// `prefill`: whether the card offers a pre-fill code. A job site the general filler opened has
+// none (NS-316): the extension fills only the job sites it knows, and its package isn't one the
+// pre-fill reader serves.
+export type HandoffCard = {
+  handoffId: string;
+  title: string;
+  href: string | null;
+  prefill: boolean;
+};
 
 // The challenge codes (NEEDS_HUMAN_REASONS) in plain words.
 const REASONS: Record<string, string> = {
@@ -48,7 +56,12 @@ export function handoffCards(items: HandoffItem[]): HandoffCard[] {
           ? `${h.ats[0]?.toUpperCase()}${h.ats.slice(1)}`
           : "Application";
     const why = REASONS[h.reason] ?? "a check only you can pass";
-    return { handoffId: h.handoffId, title: `${form} form: ${why}`, href: safeHref(h.applyUrl) };
+    return {
+      handoffId: h.handoffId,
+      title: `${form} form: ${why}`,
+      href: safeHref(h.applyUrl),
+      prefill: h.ats !== "generic",
+    };
   });
 }
 

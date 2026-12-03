@@ -110,6 +110,12 @@ Exists now:
   typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). No confirmation is
   recognized yet: after submit every ending is a handoff (`no_confirmation` unless a challenge). No
   real generic driver and no caller yet.
+  Since its safety slice the readers can't miss a generic package. The Queue never approves an
+  `application_package` request with no stored deterministic package (`missing_package`,
+  `missingPackages`), so a generic one can only be turned down until its own view exists. Posting
+  closure also closes a generic request. The starter skips an application whose newest stored
+  package is generic, and "Prepare it again" reads the newest package across both tables. The
+  worker names `PolicyNotAllowed`, and "Needs your hands" offers no Pre-fill on a generic handoff.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
