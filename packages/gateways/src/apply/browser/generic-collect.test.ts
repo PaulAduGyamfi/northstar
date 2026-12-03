@@ -167,11 +167,128 @@ describe("collectGenericPage and checkGenericCollected", () => {
     ).toEqual({ ok: false, problem: "unreadable_option" });
   });
 
-  it("refuses two fields with the same locator", () => {
-    expect(read([[el("input", { name: "x" }), el("textarea", { name: "x" })]])).toEqual({
+  it("finds controls by place when a name or id isn't one element's alone", () => {
+    const result = read([
+      [
+        el("input", { name: "x" }),
+        el("textarea", { name: "x" }),
+        el("input", { id: "y" }),
+        el("input", { id: "y" }),
+        // An id another element uses as its name.
+        el("input", { id: "z" }),
+        el("input", { type: "hidden", name: "z" }),
+      ],
+    ]);
+    expect(result.ok && result.page.fields.map((f) => f.locator)).toEqual([
+      "@0",
+      "@1",
+      "@2",
+      "@3",
+      "@4",
+    ]);
+  });
+
+  it("refuses an answer naming two fields with the same locator", () => {
+    const control = {
+      locator: "a",
+      kind: "text",
+      required: false,
+      label: "",
+      options: [],
+      maxLength: null,
+    };
+    const form = { action: null, method: null, unreachable: 0, controls: [control, control] };
+    expect(checkGenericCollected({ forms: [form] }, URL_)).toEqual({
       ok: false,
       problem: "duplicate_locator",
     });
+  });
+
+  it("refuses a form whose radios are hidden, or that mixes a radio and a checkbox under one name", () => {
+    expect([
+      read([[el("input", { type: "radio", name: "s", class: "sr-only" }, { label: "Yes" })]]),
+      read([
+        [
+          el("input", { type: "radio", name: "s" }, { label: "Yes" }),
+          el("input", { type: "checkbox", name: "s" }, { label: "No" }),
+        ],
+      ]),
+    ]).toEqual([
+      { ok: false, problem: "unreachable_field" },
+      { ok: false, problem: "unreachable_field" },
+    ]);
+  });
+
+  it("leaves out an optional hidden text field, and a disabled or read-only one", () => {
+    const result = read([
+      [
+        el("input", { name: "a" }),
+        el("input", { name: "trap", class: "hidden" }),
+        el("input", { name: "off", disabled: "" }),
+        el("input", { name: "fixed", readonly: "" }),
+      ],
+    ]);
+    expect(result.ok && result.page.fields.map((f) => f.locator)).toEqual(["a"]);
+  });
+
+  it("takes a group's label from its radiogroup and a member's own aria-label as its option", () => {
+    const group = Object.assign(el("div", { role: "radiogroup", "aria-label": "Start date" }), {
+      parentElement: null,
+    }) as FakeElement;
+    const member = (label: string) =>
+      Object.assign(el("input", { type: "radio", name: "start", "aria-label": label }), {
+        parentElement: group as DomElement,
+      });
+    const result = read([[member("Now"), member("Later")]]);
+    expect(result.ok && result.page.fields.map((f) => [f.label, f.options])).toEqual([
+      ["Start date", ["Now", "Later"]],
+    ]);
+  });
+
+  it("leaves a disabled option out of a select's choices, and reads a lone checkbox's label as its question", () => {
+    const select = el(
+      "select",
+      { name: "s" },
+      {
+        options: [
+          ["a", "A"],
+          ["b", "B"],
+        ],
+      },
+    );
+    select.options = [
+      { text: "A", value: "a", disabled: true },
+      { text: "B", value: "b" },
+    ] as { text: string; value: string }[];
+    const result = read([
+      [select, el("input", { type: "checkbox", name: "agree" }, { label: "I agree" })],
+    ]);
+    expect(result.ok && result.page.fields.map((f) => [f.label, f.options])).toEqual([
+      [null, ["B"]],
+      ["I agree", ["I agree"]],
+    ]);
+  });
+
+  it("refuses an action on an address or a one-word host, and keeps no length limit above the package's", () => {
+    expect([
+      read([[el("input", { name: "a" })]], { formAttrs: { action: "https://203.0.113.9/x" } }),
+      read([[el("input", { name: "a" })]], { formAttrs: { action: "javascript:void(0)" } }),
+      (() => {
+        const r = read([[el("input", { name: "a", maxlength: "5000000" })]]);
+        return r.ok && r.page.fields[0]?.maxLength;
+      })(),
+    ]).toEqual([
+      { ok: false, problem: "insecure_action" },
+      { ok: false, problem: "insecure_action" },
+      null,
+    ]);
+  });
+
+  it("takes the first of two equally large forms", () => {
+    const a = [el("input", { name: "a" })];
+    const b = [el("input", { name: "b" })];
+    const r = read([a, b]);
+    expect(r.ok && r.formIndex).toBe(0);
   });
 
   it("refuses a form with a field it can't name or fill: a radio with no name, or a multi-select", () => {
@@ -221,6 +338,82 @@ describe("collectGenericPage and checkGenericCollected", () => {
       read([search, apply]).ok && (read([search, apply]) as { formIndex: number }).formIndex,
       read([hiddenOnly]),
     ]).toEqual([1, { ok: false, problem: "no_form" }]);
+  });
+
+  it("reads a label longer than the limit as no label, never a cut one that could drop its last words", () => {
+    const long = `Do you require sponsorship ${"to work here ".repeat(20)}not`;
+    const result = read([[el("input", { name: "a" }, { label: long })]]);
+    expect(result.ok && result.page.fields[0]?.label).toBe(null);
+  });
+
+  it("refuses a form whose options can't each be told apart: too long, alike, or with lookalike letters", () => {
+    const select = (options: [string, string][]) => [[el("select", { name: "s" }, { options })]];
+    expect([
+      read(
+        select([
+          ["1", `Yes ${"x".repeat(200)}`],
+          ["2", "No"],
+        ]),
+      ),
+      read(
+        select([
+          ["1", "Yes"],
+          ["2", "yes "],
+        ]),
+      ),
+      read(
+        select([
+          ["1", "Yes"],
+          ["2", "Yеs"],
+        ]),
+      ),
+    ]).toEqual([
+      { ok: false, problem: "unreadable_option" },
+      { ok: false, problem: "unreadable_option" },
+      { ok: false, problem: "unreadable_option" },
+    ]);
+  });
+
+  it("never uses a name or id starting with @ as a locator, so none can pass for another control's place", () => {
+    const result = read([
+      [el("input", { name: "first" }), el("input", { name: "@0" }), el("input", { id: "@1" })],
+    ]);
+    expect(result.ok && result.page.fields.map((f) => f.locator)).toEqual(["first", "@1", "@2"]);
+  });
+
+  it("groups a radio named like an object's own key as any other name", () => {
+    const result = read([[el("input", { type: "radio", name: "__proto__" }, { label: "Yes" })]]);
+    expect(result.ok && result.page.fields.map((f) => [f.locator, f.options])).toEqual([
+      ["__proto__", ["Yes"]],
+    ]);
+  });
+
+  it("refuses a form method that is neither get nor post", () => {
+    expect(read([[el("input", { name: "a" })]], { formAttrs: { method: "dialog" } })).toEqual({
+      ok: false,
+      problem: "bad_method",
+    });
+  });
+
+  it("refuses an answer over the total budget, however its forms split it", () => {
+    const control = {
+      locator: "a",
+      kind: "text",
+      required: false,
+      label: "x".repeat(1000),
+      options: [],
+      maxLength: null,
+    };
+    const form = {
+      action: null,
+      method: null,
+      unreachable: 0,
+      controls: Array.from({ length: 500 }, () => control),
+    };
+    expect(checkGenericCollected({ forms: [form, form, form] }, URL_)).toEqual({
+      ok: false,
+      problem: "too_large",
+    });
   });
 
   it("runs from its own source alone, as Playwright sends it into the page", () => {

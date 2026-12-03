@@ -123,8 +123,12 @@ Exists now:
     `maxlength`, plus the form's action and method.
   - `checkGenericCollected` checks the answer's shape in Node and turns the largest form into a
     `GenericFormPage`. A label with a hidden character or lookalike letters is `null`.
-  - It refuses the form on a duplicate locator, an option it can't show, an unnamed radio, a
-    multi-select or a non-https action.
+  - A name or id is a locator only when it finds exactly that control; otherwise the control is
+    found by its place.
+  - It refuses the form on an option it can't show as it is (too long, alike another, lookalike
+    letters), a hidden or unnamed radio, a multi-select, or a method or action it can't trust. It
+    also refuses an answer over its size budget.
+  - The 7b driver judges the same form with `collectPage`'s facts and never picks its own.
   - No driver uses it yet.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and

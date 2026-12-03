@@ -302,6 +302,36 @@ multi-select, or an input of a kind it doesn't type into refuses it too (`unreac
 Comboboxes, submit buttons and challenge signals stay `collectPage`'s, read from the same form, so
 `formProblem` and `challengeOf` decide them for both drivers (the driver, 7b, asks both).
 
+After review, 7a also:
+- reads a label longer than 200 characters as none, never a cut one;
+- refuses a form with an option that is too long, alike another, or has lookalike letters;
+- refuses a form whose radios or checkboxes are hidden, or that mixes a radio and a checkbox
+  under one name;
+- refuses a non-get, non-post method (`bad_method`) and an IP or one-word action host;
+- caps the whole answer (`too_large`);
+- leaves out disabled options, disabled or read-only fields, and an optional hidden text field.
+
+A name is a locator only when it is one element's alone, and an id only when it is one element's
+alone and nobody's name. Otherwise the control is found by its place (`@<index>`). No name or id
+starting with `@` is used.
+
+Rules 7b must keep:
+- It reads the same form index as `checkGenericCollected` chose, and judges that form with
+  `collectPage`'s `facts[index]` (`formProblem`) and `signals` (`challengeOf`). It never calls
+  `pickForm`.
+- `unnamed_fields` and `ambiguous_ids` don't apply to it, since place locators cover them.
+- It resolves a locator the reader's way: `@` means place, else exactly one element by name, else
+  exactly one by id. Anything else is a `DriverError`.
+- A select's option index counts only non-placeholder, enabled options in order. A group's index
+  counts its members in order.
+
+Known limits:
+- Email, phone, link, number and date inputs are all kind `text` (the domain has no `email` or
+  `tel` kind), so ADR-0034 item 4's contact-kind rule can only check for `text` until the domain
+  adds them.
+- Labels come from `textContent`. A page can hide words in a label or show words through CSS that
+  `textContent` doesn't hold, so the label Paul approves may differ from what the page shows.
+
 **7b: the driver.** `createGenericDriver` (`src/apply/browser/generic-driver.ts`) implements
 `GenericFormDriver` over the same `DriverPage` port:
 - `open` checks the apply URL's host with `genericHost`, then that it isn't `prohibited`

@@ -18,8 +18,11 @@ import type { DomDocument, DomElement } from "./collect.js";
 
 declare const document: DomDocument;
 
-// One control as the page shows it. `locator` is its name, else its id, else its place in the
-// form (`@<index>` into the form's elements), so the driver can find it again.
+// One control as the page shows it. `locator` is its name when that name is this element's alone,
+// else its id when that id is one element's alone and nobody's name, else its place in the form
+// (`@<index>` into the form's elements). No name or id starting with "@" is ever used, so the
+// driver (7b) resolves a locator the same way: "@" means place, else exactly one element by name,
+// else exactly one by id. A group's locator is its name, shared by its members alone.
 export type GenericRawControl = {
   locator: string;
   kind: string;
@@ -57,39 +60,43 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
       style.includes("visibility:hidden")
     );
   };
-  // A locator must be one plain selector input: printable ASCII, at most 300 characters.
-  const usable = (s: string | null): s is string => s !== null && /^[\x21-\x7E]{1,300}$/.test(s);
+  // A locator must be one plain selector input: printable ASCII, at most 300 characters. A name or
+  // id starting with "@" is never used, so it can't pass for another control's place.
+  const usable = (s: string | null): s is string =>
+    s !== null && /^[\x21-\x7E]{1,300}$/.test(s) && !s.startsWith("@");
+  // Every id named in an aria-labelledby, joined: the label it points at.
+  const labelledBy = (el: DomElement): string => {
+    const by = clean(el.getAttribute("aria-labelledby"));
+    if (!by || !d.getElementById) return "";
+    const parts: string[] = [];
+    for (const id of by.split(" ")) {
+      const target = d.getElementById(id);
+      if (target) parts.push(clean(target.textContent));
+    }
+    return clean(parts.join(" "));
+  };
   // A control's own label, in ADR-0034's order: its <label>, aria-label, aria-labelledby, then
   // its placeholder.
   const labelOf = (el: DomElement): string => {
     const own = el.labels && el.labels.length > 0 ? clean(el.labels[0]?.textContent) : "";
-    if (own) return own;
-    const aria = clean(el.getAttribute("aria-label"));
-    if (aria) return aria;
-    const by = clean(el.getAttribute("aria-labelledby"));
-    if (by && d.getElementById) {
-      const parts: string[] = [];
-      for (const id of by.split(" ")) {
-        const target = d.getElementById(id);
-        if (target) parts.push(clean(target.textContent));
-      }
-      const joined = clean(parts.join(" "));
-      if (joined) return joined;
-    }
-    return clean(el.getAttribute("placeholder"));
+    return (
+      own ||
+      clean(el.getAttribute("aria-label")) ||
+      labelledBy(el) ||
+      clean(el.getAttribute("placeholder"))
+    );
   };
-  // A radio or checkbox group's label: aria-label or aria-labelledby on its first member, else the
-  // legend of the fieldset around it.
+  // A radio or checkbox group's label: the nearest ancestor marked as the group
+  // (role="radiogroup" or "group": its aria-label or aria-labelledby), else the legend of the
+  // fieldset around it. A member's own aria-label names that member's option, never the group.
   const groupLabelOf = (el: DomElement): string => {
-    const aria = clean(el.getAttribute("aria-label"));
-    if (aria) return aria;
-    const by = clean(el.getAttribute("aria-labelledby"));
-    if (by && d.getElementById) {
-      const target = d.getElementById(by.split(" ")[0] ?? "");
-      if (target) return clean(target.textContent);
-    }
     let up = el.parentElement ?? null;
     for (let depth = 0; up && depth < 10; depth++) {
+      const role = up.getAttribute("role");
+      if (role === "radiogroup" || role === "group") {
+        const named = clean(up.getAttribute("aria-label")) || labelledBy(up);
+        if (named) return named;
+      }
       if (up.tagName.toLowerCase() === "fieldset") {
         const legend = up.getElementsByTagName?.("legend")[0];
         return legend ? clean(legend.textContent) : "";
@@ -104,9 +111,28 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
     const form = d.forms[f];
     if (!form) continue;
     const controls: GenericRawControl[] = [];
-    // Radio and checkbox groups by name, in the order their first member appears.
-    const groups: Record<string, GenericRawControl> = {};
+    // Radio and checkbox groups by name, in the order their first member appears. A Map, so a
+    // name such as "__proto__" is just a name.
+    const groups = new Map<string, GenericRawControl>();
     let unreachable = 0;
+    // How many elements of the form carry each name and each id, and the kinds of control each
+    // name is on: a locator is used only when it finds exactly the control it was read from.
+    const nameCount = new Map<string, number>();
+    const idCount = new Map<string, number>();
+    const nameKinds = new Map<string, string>();
+    for (let i = 0; i < form.elements.length; i++) {
+      const el = form.elements[i];
+      if (!el) continue;
+      const n = el.getAttribute("name");
+      const id = el.getAttribute("id");
+      const kindHere = `${el.tagName.toLowerCase()}:${clean(el.getAttribute("type")).toLowerCase()}`;
+      if (n !== null) {
+        nameCount.set(n, (nameCount.get(n) ?? 0) + 1);
+        const seen = nameKinds.get(n);
+        nameKinds.set(n, seen === undefined || seen === kindHere ? kindHere : "mixed");
+      }
+      if (id !== null) idCount.set(id, (idCount.get(id) ?? 0) + 1);
+    }
     for (let i = 0; i < form.elements.length; i++) {
       const el = form.elements[i];
       if (!el) continue;
@@ -118,25 +144,36 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
       if (tag === "input" && ["hidden", "submit", "button", "reset", "image"].includes(type)) {
         continue;
       }
-      if (isHidden(el)) continue;
+      // A disabled control is never sent, and a read-only one keeps the page's own value.
+      if (el.hasAttribute("disabled") || el.hasAttribute("readonly")) continue;
       const required = el.hasAttribute("required") || el.getAttribute("aria-required") === "true";
+      const group = tag === "input" && (type === "radio" || type === "checkbox");
+      // A hidden control the form needs (required, or a styled radio or checkbox whose native
+      // input is hidden) can't be filled here: the form is refused rather than read without it.
+      // An optional hidden text field (a trap for bots) is left out.
+      if (isHidden(el)) {
+        if (required || group) unreachable++;
+        continue;
+      }
       const name = el.getAttribute("name");
-      if (tag === "input" && (type === "radio" || type === "checkbox")) {
-        // A group is tied together only by its name.
-        if (!usable(name)) {
+      if (group) {
+        // A group is tied together only by its name, and every element with that name must be
+        // the same kind of control.
+        if (!usable(name) || nameKinds.get(name) === "mixed") {
           unreachable++;
           continue;
         }
         const option =
           (el.labels && el.labels.length > 0 ? clean(el.labels[0]?.textContent) : "") ||
+          clean(el.getAttribute("aria-label")) ||
           clean(el.getAttribute("value"));
-        const existing = groups[name];
+        const existing = groups.get(name);
         if (existing) {
           existing.options.push(option);
           existing.required = existing.required || required;
           continue;
         }
-        const group: GenericRawControl = {
+        const control: GenericRawControl = {
           locator: name,
           kind: type === "radio" ? "radio_group" : "checkbox_group",
           required,
@@ -144,8 +181,8 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
           options: [option],
           maxLength: null,
         };
-        groups[name] = group;
-        controls.push(group);
+        groups.set(name, control);
+        controls.push(control);
         continue;
       }
       let kind: string;
@@ -157,14 +194,22 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
         unreachable++;
         continue;
       }
+      // By name when that name is this element's alone; else by id when that id is one element's
+      // alone and no element is named it; else by its place in the form.
       const id = el.getAttribute("id");
-      const locator = usable(name) ? name : usable(id) ? id : `@${i}`;
+      const locator =
+        usable(name) && nameCount.get(name) === 1
+          ? name
+          : usable(id) && idCount.get(id) === 1 && !nameCount.has(id)
+            ? id
+            : `@${i}`;
+      // A select's choices: every option but the "Please select" placeholder (an empty value) and
+      // disabled ones, in order. The driver picks by place in exactly this list.
       const options: string[] = [];
       if (kind === "select" && el.options) {
         for (let o = 0; o < el.options.length; o++) {
-          const opt = el.options[o];
-          // An empty value is the "Please select" placeholder, not a choice.
-          if (opt && opt.value !== "") options.push(clean(opt.text));
+          const opt = el.options[o] as { text: string; value: string; disabled?: boolean };
+          if (opt && opt.value !== "" && opt.disabled !== true) options.push(clean(opt.text));
         }
       }
       const max = clean(el.getAttribute("maxlength"));
@@ -174,8 +219,20 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
         required,
         label: labelOf(el),
         options,
-        maxLength: /^[1-9][0-9]{0,6}$/.test(max) ? Number(max) : null,
+        // At most 1,000,000, the package's own bound; a larger limit is no limit worth keeping.
+        maxLength: /^[1-9][0-9]{0,5}$/.test(max) || max === "1000000" ? Number(max) : null,
       });
+    }
+    // A lone checkbox ("I agree…") has no group label of its own: its option's label is the
+    // question.
+    for (const control of controls) {
+      if (
+        control.kind === "checkbox_group" &&
+        control.label === "" &&
+        control.options.length === 1
+      ) {
+        control.label = control.options[0] ?? "";
+      }
     }
     forms.push({
       action: form.getAttribute?.("action") ?? null,
@@ -196,6 +253,10 @@ export const GENERIC_READ_PROBLEMS = [
   "too_many_options",
   "unreadable_option",
   "insecure_action",
+  "bad_method",
+  "too_large",
+  // The domain's own schema refused what this check let through.
+  "unreadable_form",
 ] as const;
 export type GenericReadProblem = (typeof GENERIC_READ_PROBLEMS)[number];
 
@@ -211,6 +272,9 @@ export class GenericCollectedError extends Error {
 // Limits on what the page may send back: the most forms and controls a page may report, and the
 // longest string (the in-page function cuts to it).
 export const GENERIC_COLLECT_LIMITS = { forms: 50, controls: 500, options: 500, chars: 1000 };
+// The most the whole answer may hold across its forms: a page can't make Node keep more than this
+// (the driver, slice 7b, also caps the answer's bytes before it is parsed).
+export const GENERIC_COLLECT_BUDGET = { controls: 1000, options: 5000, chars: 2_000_000 };
 const KINDS = ["text", "textarea", "select", "radio_group", "checkbox_group", "file"];
 
 // The shape, checked field by field: anything else is the page lying about itself, and throws.
@@ -260,23 +324,65 @@ function checkShape(value: unknown): GenericCollected {
   return { forms };
 }
 
-// A label the filler may show and match: cut to the label limit, and none at all when it holds
-// a hidden character or lookalike letters (ADR-0034 item 2: such a label can only map to nothing).
+// Whether the whole answer stays within the budget, counted across every form.
+function withinBudget({ forms }: GenericCollected): boolean {
+  let controls = 0;
+  let options = 0;
+  let chars = 0;
+  for (const form of forms) {
+    chars += (form.action?.length ?? 0) + (form.method?.length ?? 0);
+    for (const c of form.controls) {
+      controls++;
+      options += c.options.length;
+      chars += c.locator.length + c.label.length;
+      for (const o of c.options) chars += o.length;
+    }
+  }
+  const b = GENERIC_COLLECT_BUDGET;
+  return controls <= b.controls && options <= b.options && chars <= b.chars;
+}
+
+// A label the filler may show and match, or none (ADR-0034 item 2: such a label can only map to
+// nothing): none when it is longer than the label limit, since a cut could drop the words that
+// change its meaning ("… not"), and none when it holds a hidden character or lookalike letters.
 function shownLabel(text: string): string | null {
-  const cut = text.slice(0, MAX_LABEL_CHARS).trim();
-  if (cut === "") return null;
-  if (/[\p{Cc}\p{Cf}]/u.test(cut) || isDisguisedLabel(cut)) return null;
-  return cut;
+  const label = text.trim();
+  if (label === "" || label.length > MAX_LABEL_CHARS) return null;
+  if (/[\p{Cc}\p{Cf}]/u.test(label) || isDisguisedLabel(label)) return null;
+  return label;
+}
+
+// Whether a field's options can all be shown as they are: none longer than the label limit (never
+// cut), none hidden, disguised or blank, and no two alike, so Paul can tell each choice apart.
+function showableOptions(options: readonly string[]): boolean {
+  const seen = new Set<string>();
+  for (const raw of options) {
+    const option = raw.trim();
+    if (option === "" || option.length > MAX_LABEL_CHARS) return false;
+    if (/[\p{Cc}\p{Cf}]/u.test(option) || isDisguisedLabel(option)) return false;
+    const key = option.normalize("NFKC").toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+  }
+  return true;
 }
 
 // The largest form on the page as the general filler's first page, or why it can't be one.
 // `pageUrl` is where the page ended up after redirects: a relative action resolves against it.
 export function checkGenericCollected(value: unknown, pageUrl: string): GenericRead {
-  const { forms } = checkShape(value);
+  const collected = checkShape(value);
+  if (!withinBudget(collected)) return { ok: false, problem: "too_large" };
+  const { forms } = collected;
+  // The largest form by every answerable control it has, unreachable ones included, so an
+  // application form with a field the filler can't fill is refused rather than passed over for a
+  // smaller one. On a tie the first wins. The driver (7b) then judges this same form index with
+  // collectPage's facts and never picks a form of its own.
+  const size = (form: GenericRawForm): number => form.controls.length + form.unreachable;
   let best = -1;
   for (const [index, form] of forms.entries()) {
-    const size = form.controls.length;
-    if (size > 0 && (best === -1 || size > (forms[best]?.controls.length ?? 0))) best = index;
+    if (size(form) > 0 && (best === -1 || size(form) > size(forms[best] as GenericRawForm))) {
+      best = index;
+    }
   }
   const form = forms[best];
   if (!form) return { ok: false, problem: "no_form" };
@@ -292,6 +398,16 @@ export function checkGenericCollected(value: unknown, pageUrl: string): GenericR
     const action = new URL(form.action ?? "", pageUrl);
     if (action.protocol !== "https:") return { ok: false, problem: "insecure_action" };
     actionHost = action.hostname.toLowerCase();
+    // A dotted host name only: no single label or trailing dot, and no IP address (an IPv6 one
+    // keeps its brackets, so the pattern refuses it; an IPv4 one ends in an all-digit label).
+    if (
+      !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/.test(
+        actionHost,
+      ) ||
+      /\.[0-9]+$/.test(actionHost)
+    ) {
+      return { ok: false, problem: "insecure_action" };
+    }
   } catch {
     return { ok: false, problem: "insecure_action" };
   }
@@ -300,12 +416,10 @@ export function checkGenericCollected(value: unknown, pageUrl: string): GenericR
     if (control.options.length > MAX_GENERIC_OPTIONS) {
       return { ok: false, problem: "too_many_options" };
     }
-    // An option is picked by its index, so a dropped or blanked one would shift the rest: a form
-    // with an option the filler can't show is refused whole.
-    const options = control.options.map((o) => o.slice(0, MAX_LABEL_CHARS).trim());
-    if (options.some((o) => o === "" || /[\p{Cc}\p{Cf}]/u.test(o))) {
-      return { ok: false, problem: "unreadable_option" };
-    }
+    // An option is picked by its index, so a dropped, cut or blanked one would shift or blur the
+    // rest: a form with an option the filler can't show as it is is refused whole.
+    if (!showableOptions(control.options)) return { ok: false, problem: "unreadable_option" };
+    const options = control.options.map((o) => o.trim());
     fields.push({
       locator: control.locator,
       kind: control.kind as GenericFormPage["fields"][number]["kind"],
@@ -315,10 +429,12 @@ export function checkGenericCollected(value: unknown, pageUrl: string): GenericR
       maxLength: control.maxLength,
     });
   }
-  const method = (form.method ?? "").trim().toLowerCase() === "post" ? "post" : "get";
+  // No method attribute means GET in HTML; any value but get or post (dialog, a typo) is refused.
+  const rawMethod = (form.method ?? "get").trim().toLowerCase() || "get";
+  if (rawMethod !== "get" && rawMethod !== "post") return { ok: false, problem: "bad_method" };
+  const method: "get" | "post" = rawMethod;
   const parsed = GenericFormPage.safeParse({ actionHost, method, fields });
-  // The domain's own schema has the last word: anything it refuses (a locator or label shape this
-  // check let through) is an option or label the filler can't hold.
-  if (!parsed.success) return { ok: false, problem: "unreadable_option" };
+  // The domain's own schema has the last word on anything this check let through.
+  if (!parsed.success) return { ok: false, problem: "unreadable_form" };
   return { ok: true, formIndex: best, page: parsed.data };
 }
