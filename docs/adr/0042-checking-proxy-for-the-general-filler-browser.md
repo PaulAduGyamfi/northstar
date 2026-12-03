@@ -27,11 +27,14 @@ resolver rule or a proxy that checks the address it connects to". Paul chose the
    dependency. It listens on `127.0.0.1` on a port the OS picks, one proxy per browser session,
    and it is closed with the driver.
 2. **Only `CONNECT` to port 443.** For every tunnel the browser asks for, the proxy:
-   - resolves the host once (`dns.lookup`, all answers);
+   - resolves the host once, every A and AAAA answer, through c-ares (`dns.Resolver` with its
+     own timeout and tries), not `dns.lookup`: getaddrinfo runs on libuv's shared threadpool,
+     where names that never answer could stall the worker's other work;
    - refuses the tunnel unless every answer is public, by the `isPublicAddress` rule
      `safeFetch` uses (a port bound to `packages/sources`, as the driver's `AddressChecks` are);
    - refuses `localhost`, `*.localhost` and a host that is a non-public IP literal;
-   - then connects to the address it checked, never the name again.
+   - then connects to the addresses it checked, in order, within the connect limit, never the
+     name again.
 
    TLS stays end to end: the proxy never sees inside the tunnel. A redirect hop to another host
    is a new tunnel, so it is checked. A name can't change under a tunnel that is already open,
@@ -42,8 +45,12 @@ resolver rule or a proxy that checks the address it connects to". Paul chose the
    (`checkGenericCollected` refuses any other action).
 4. **Chromium uses it for everything.** It is launched with the proxy (Playwright's `proxy`
    option) and `--proxy-bypass-list=<-loopback>`. That flag removes Chromium's implicit bypass for
-   loopback, so even `127.0.0.1` goes through the proxy and is refused there. Service workers
-   stay blocked, as in `launch.ts`.
+   loopback, so even `127.0.0.1` goes through the proxy and is refused there. Playwright's
+   Chromium launcher adds that entry itself when a proxy is set, so 7c must not pass a second
+   bypass list that could replace it. Service workers stay blocked, as in `launch.ts`. WebRTC
+   ignores the HTTP proxy, so the browser is also launched with
+   `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`, which keeps a page's ICE
+   candidates from probing loopback or the private network.
 5. **Limits:**
    - at most 64 open tunnels a session;
    - a 10-second limit to connect and to resolve;
@@ -56,9 +63,10 @@ resolver rule or a proxy that checks the address it connects to". Paul chose the
    refused, and the refusal codes (`PROXY_REFUSALS`: `not_connect`, `bad_target`, `port`,
    `not_public`, `lookup_failed`, `limit`, `connect_failed`). It never holds a host, address or
    URL.
-8. **The worker binds it in 7c** with the driver, and tests prove it refuses a loopback target, a
-   private target, a name that resolves to one, a 302 hop to one (through the browser), and a
-   port other than 443.
+8. **The worker binds it in 7c** with the driver. The proxy's own tests (this record's slice)
+   prove it refuses a loopback target, a private target, a name that resolves to one, and a port
+   other than 443. 7c adds tests through the real browser: a 302 hop to loopback and a direct
+   `http://127.0.0.1:<port>` request are both refused at the proxy.
 
 ## Alternatives considered
 - **A Chromium host-resolver rule** (`--host-resolver-rules`): it pins names to addresses, but it
@@ -73,8 +81,9 @@ resolver rule or a proxy that checks the address it connects to". Paul chose the
   Rejected.
 
 ## Consequences
-- + Redirect hops and DNS rebinding can no longer reach the machine's own services or the private
-  network, whatever the page does.
+- + Redirect hops and DNS rebinding over HTTP, HTTPS and WebSockets can no longer reach the
+  machine's own services or the private network. WebRTC is closed by its launch flag (item 4),
+  not by the proxy.
 - + The check sits where the connection is made, not where Playwright happens to see it.
 - − Pages that load plain `http:` or `ws:` resources through the proxy lose them. Job forms are
   https.

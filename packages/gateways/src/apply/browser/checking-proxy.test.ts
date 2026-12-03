@@ -18,6 +18,7 @@ const names: Record<string, string[]> = {
   "inside.example.com": ["127.0.0.1"],
   "empty.example.com": [],
   "other.example.com": ["203.0.113.12"],
+  "dual.example.com": ["2001:db8::1", "203.0.113.13"],
 };
 const lookup = async (host: string): Promise<string[]> => {
   const found = names[host];
@@ -74,6 +75,16 @@ afterEach(async () => {
   if (server) await new Promise<void>((r) => server.close(() => r()));
 });
 
+// A local port with nothing listening on it, so a connection to it is refused at once.
+async function deadPort(): Promise<number> {
+  const closed = createServer();
+  await new Promise<void>((r) => closed.listen(0, "127.0.0.1", () => r()));
+  const a = closed.address();
+  const port = typeof a === "object" && a !== null ? a.port : 0;
+  await new Promise<void>((r) => closed.close(() => r()));
+  return port;
+}
+
 // Sends `request` to the proxy and gives back the first chunk it answers, plus the socket.
 async function ask(p: CheckingProxy, request: string): Promise<{ first: string; socket: Socket }> {
   const port = Number(new URL(p.url).port);
@@ -103,6 +114,7 @@ describe("connectTarget", () => {
       "jobs.example.com:70000",
       "a/b:443",
       "u@jobs.example.com:443",
+      "[abc]:443",
       "",
       undefined,
     ]) {
@@ -241,15 +253,11 @@ describe("startCheckingProxy", () => {
 
   it("answers 502 when the checked address doesn't accept the connection", async () => {
     await startEcho();
-    const closed = createServer();
-    await new Promise<void>((r) => closed.listen(0, "127.0.0.1", () => r()));
-    const a = closed.address();
-    const deadPort = typeof a === "object" && a !== null ? a.port : 0;
-    await new Promise<void>((r) => closed.close(() => r()));
+    const dead = await deadPort();
     proxy = await startCheckingProxy({
       isPublicAddress,
       lookup,
-      connect: () => netConnect({ host: "127.0.0.1", port: deadPort }),
+      connect: () => netConnect({ host: "127.0.0.1", port: dead }),
     });
     const { first, socket } = await ask(proxy, connectLine("jobs.example.com:443"));
     expect(first).toMatch(/^HTTP\/1\.1 502 /);
@@ -400,5 +408,42 @@ describe("startCheckingProxy", () => {
       "northstar.proxy.opened": 1,
       "northstar.proxy.refused.port": 1,
     });
+  });
+  it("answers 502 and keeps serving when the address rule throws", async () => {
+    await startEcho();
+    proxy = await startCheckingProxy({
+      isPublicAddress: (a) => {
+        if (a === "203.0.113.11") throw new Error("mis-bound rule");
+        return isPublicAddress(a);
+      },
+      lookup,
+      connect: () => netConnect({ host: "127.0.0.1", port: echoPort }),
+      limits: { tunnels: 1 },
+    });
+    const bad = await ask(proxy, connectLine("mixed.example.com:443"));
+    expect(bad.first).toMatch(/^HTTP\/1\.1 502 /);
+    bad.socket.destroy();
+    const next = await ask(proxy, connectLine("jobs.example.com:443"));
+    expect(next.first).toMatch(/^HTTP\/1\.1 200 /);
+    next.socket.destroy();
+  });
+
+  it("tries the next checked address when the first one refuses the connection", async () => {
+    await startEcho();
+    const dead = await deadPort();
+    const tried: string[] = [];
+    proxy = await startCheckingProxy({
+      isPublicAddress,
+      lookup,
+      connect: (address) => {
+        tried.push(address);
+        const port = address === "2001:db8::1" ? dead : echoPort;
+        return netConnect({ host: "127.0.0.1", port });
+      },
+    });
+    const { first, socket } = await ask(proxy, connectLine("dual.example.com:443"));
+    expect(first).toMatch(/^HTTP\/1\.1 200 /);
+    socket.destroy();
+    expect(tried).toEqual(["2001:db8::1", "203.0.113.13"]);
   });
 });

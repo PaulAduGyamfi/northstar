@@ -1,4 +1,4 @@
-import { lookup as dnsLookup } from "node:dns/promises";
+import { Resolver } from "node:dns/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import { isIP, connect as netConnect, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
@@ -61,8 +61,20 @@ export type CheckingProxy = {
   close(): Promise<void>;
 };
 
-const systemLookup = async (host: string): Promise<string[]> =>
-  (await dnsLookup(host, { all: true, verbatim: true })).map((a) => a.address);
+// c-ares, not `dns.lookup`: getaddrinfo runs on libuv's shared threadpool, where names that never
+// answer would hold every thread the worker's file, crypto and database work needs. It has its own
+// timeout and tries, and it never reads /etc/hosts, so a hosts-file name can't stand in for one.
+function systemLookup(): (host: string) => Promise<string[]> {
+  const resolver = new Resolver({ timeout: 3_000, tries: 2 });
+  return async (host) => {
+    const [v4, v6] = await Promise.allSettled([resolver.resolve4(host), resolver.resolve6(host)]);
+    if (v4.status === "rejected" && v6.status === "rejected") throw new Error("no answer");
+    return [
+      ...(v4.status === "fulfilled" ? v4.value : []),
+      ...(v6.status === "fulfilled" ? v6.value : []),
+    ];
+  };
+}
 
 // `host:port` from a CONNECT line, a bracketed IPv6 literal included. Null for anything else.
 export function connectTarget(target: string | undefined): { host: string; port: number } | null {
@@ -70,10 +82,13 @@ export function connectTarget(target: string | undefined): { host: string; port:
   if (!m?.[1] || !m[2]) return null;
   const port = Number(m[2]);
   if (port < 1 || port > 65_535) return null;
+  const bracketed = m[1].startsWith("[");
   const host = m[1]
     .toLowerCase()
     .replace(/^\[|\]$/g, "")
     .replace(/\.$/, "");
+  // Brackets hold an IPv6 literal and nothing else.
+  if (bracketed && isIP(host) !== 6) return null;
   return host === "" ? null : { host, port };
 }
 
@@ -95,7 +110,7 @@ function within<T>(ms: number, work: Promise<T>): Promise<T> {
 
 export async function startCheckingProxy(options: CheckingProxyOptions): Promise<CheckingProxy> {
   const limits = { ...DEFAULT_PROXY_LIMITS, ...options.limits };
-  const lookup = options.lookup ?? systemLookup;
+  const lookup = options.lookup ?? systemLookup();
   const connect = options.connect ?? ((address, port) => netConnect({ host: address, port }));
   const sockets = new Set<Duplex>();
   const hosts = new Set<string>();
@@ -129,53 +144,33 @@ export async function startCheckingProxy(options: CheckingProxyOptions): Promise
       : "not_public";
   }
 
-  const server = createServer((_req, res) => {
-    // A plain proxy request (http:, ws:) or anything that isn't a CONNECT: never forwarded.
-    refused.not_connect = (refused.not_connect ?? 0) + 1;
-    res.writeHead(403, { connection: "close", "content-length": "0" });
-    res.end();
-  });
-  server.on("clientError", (_error, socket) => socket.destroy());
-  server.on("connection", (socket) => {
-    sockets.add(socket);
-    socket.on("close", () => sockets.delete(socket));
-  });
-
-  server.on("connect", (req: IncomingMessage, client: Duplex, head: Buffer) => {
-    // Node's http server takes its own error listener off a CONNECT socket, so one goes on first:
-    // a client that resets after a refusal must never become an uncaught error in the worker.
-    client.on("error", () => client.destroy());
-    void (async () => {
-      const target = connectTarget(req.url);
-      if (target === null) return refuse(client, "bad_target");
-      if (target.port !== 443) return refuse(client, "port");
-      // The slot is taken before the lookup, so tunnels asked for at once can't pass the limit.
-      if (open >= limits.tunnels) return refuse(client, "limit");
-      open++;
-      let released = false;
-      const release = (): void => {
-        if (!released) {
-          released = true;
-          open--;
-        }
-      };
-      const addresses = await addressesOf(target.host);
-      if (typeof addresses === "string") {
+  // Dials the checked addresses in order, each a fresh try, all within one connect limit; never
+  // the name. Once one connects, the tunnel carries bytes both ways until either side closes or it
+  // idles past the limit.
+  function tunnel(client: Duplex, head: Buffer, addresses: string[], release: () => void): void {
+    const deadline = Date.now() + limits.connectMs;
+    let connected = false;
+    const dial = (i: number): void => {
+      const address = addresses[i];
+      const left = deadline - Date.now();
+      if (address === undefined || left <= 0 || client.destroyed) {
         release();
-        return refuse(client, addresses);
+        if (!client.destroyed) refuse(client, "connect_failed", 502);
+        return;
       }
-      if (client.destroyed) return release();
       let upstream: Socket;
       try {
-        // The checked address, never the name: the name can't resolve again under this tunnel.
-        upstream = connect(addresses[0] as string, 443);
+        upstream = connect(address, 443);
       } catch {
+        // A later dial runs from a close event, so a throw here must end the tunnel itself.
         release();
-        return refuse(client, "connect_failed", 502);
+        if (!client.destroyed) refuse(client, "connect_failed", 502);
+        return;
       }
       sockets.add(upstream);
-      let connected = false;
-      const timer = setTimeout(() => upstream.destroy(), limits.connectMs);
+      const timer = setTimeout(() => upstream.destroy(), left);
+      // The browser gave up: stop dialing now, not at the connect limit.
+      client.once("close", () => upstream.destroy());
       upstream.once("connect", () => {
         clearTimeout(timer);
         connected = true;
@@ -187,16 +182,70 @@ export async function startCheckingProxy(options: CheckingProxyOptions): Promise
         client.pipe(upstream);
       });
       upstream.on("error", () => upstream.destroy());
-      upstream.on("close", () => {
+      upstream.once("close", () => {
         clearTimeout(timer);
         sockets.delete(upstream);
-        release();
-        // Never connected (refused, failed or too slow): the browser gets a 502, not a hang.
-        if (!connected && !client.destroyed) refuse(client, "connect_failed", 502);
-        else client.destroy();
+        if (connected) {
+          release();
+          client.destroy();
+        } else {
+          dial(i + 1);
+        }
       });
-      client.on("close", () => upstream.destroy());
-    })();
+    };
+    dial(0);
+  }
+
+  const server = createServer((_req, res) => {
+    // A plain proxy request (http:, ws:) or anything that isn't a CONNECT: never forwarded.
+    refused.not_connect = (refused.not_connect ?? 0) + 1;
+    res.writeHead(403, { connection: "close", "content-length": "0" });
+    res.end();
+  });
+  server.on("clientError", (_error, socket) => socket.destroy());
+  // A CONNECT line must arrive within the resolve limit, and connections stay bounded even from a
+  // local process that isn't the browser.
+  server.headersTimeout = limits.lookupMs;
+  server.requestTimeout = limits.lookupMs;
+  server.maxConnections = limits.tunnels * 2;
+  server.on("connection", (socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+  });
+
+  server.on("connect", (req: IncomingMessage, client: Duplex, head: Buffer) => {
+    // Node's http server takes its own error listener off a CONNECT socket, so one goes on first:
+    // a client that resets after a refusal must never become an uncaught error in the worker.
+    client.on("error", () => client.destroy());
+    let released = true;
+    const release = (): void => {
+      if (!released) {
+        released = true;
+        open--;
+      }
+    };
+    void (async () => {
+      const target = connectTarget(req.url);
+      if (target === null) return refuse(client, "bad_target");
+      if (target.port !== 443) return refuse(client, "port");
+      // The slot is taken before the lookup, so tunnels asked for at once can't pass the limit.
+      if (open >= limits.tunnels) return refuse(client, "limit");
+      open++;
+      released = false;
+      const addresses = await addressesOf(target.host);
+      if (typeof addresses === "string") {
+        release();
+        return refuse(client, addresses);
+      }
+      if (client.destroyed) return release();
+      tunnel(client, head, addresses, release);
+    })().catch(() => {
+      // A port that throws (a mis-bound address rule, a connect that throws) is a 502 for this
+      // tunnel, never an unhandled rejection in the worker.
+      release();
+      if (!client.destroyed && !client.writableEnded) refuse(client, "connect_failed", 502);
+      else client.destroy();
+    });
   });
 
   await new Promise<void>((resolve, reject) => {
