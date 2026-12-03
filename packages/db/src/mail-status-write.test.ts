@@ -399,6 +399,26 @@ describe("Paul's confirm queue (slice 2)", () => {
     ]).toEqual([[], { ok: false, error: { kind: "NoLongerApplies" } }]);
   });
 
+  it("a proposal filed before the application moved on leaves the queue, and a confirm is refused, even when the move is still allowed", async () => {
+    await linked(M1, 2, false);
+    await propose(M1);
+    // A verified interview invite moves it on; a rejection is still a legal move from there.
+    await moveByMail(db, {
+      candidateId,
+      applicationId,
+      gmailMessageId: M2,
+      kind: "interview_request",
+      from: "submitted",
+      to: "in_process",
+      by: "system",
+    });
+    expect([
+      await readOpenStatusProposals(db, candidateId),
+      await decideMailStatusProposal(db, { candidateId, gmailMessageId: M1, decision: "confirm" }),
+      await statusNow(),
+    ]).toEqual([[], { ok: false, error: { kind: "NoLongerApplies" } }, "in_process"]);
+  });
+
   it("refuses an email with no proposal", async () => {
     expect(
       await decideMailStatusProposal(db, { candidateId, gmailMessageId: M3, decision: "dismiss" }),

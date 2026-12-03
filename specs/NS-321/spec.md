@@ -51,7 +51,8 @@ and to ask him when it can't.
 2. **Paul's confirm queue.** The API's list of open proposals and Confirm / Dismiss (session
    only), and the Inbox's "Did this email change anything?" group in plain words. Both choices
    lock the application's row and check the other keys first, so one email gets one decision; a
-   proposal whose move no longer applies leaves the list, and confirming it is refused.
+   proposal whose application moved on since it was filed leaves the list, and confirming it is
+   refused, so an older email's news never moves an application that went further.
 
 ## Acceptance criteria
 - [x] Slice 1: a verified rejection linked by `matchMail` and sorted by the rules moves the
