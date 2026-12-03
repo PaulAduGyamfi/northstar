@@ -31,7 +31,14 @@ describe("readDatabaseFacts (NS-295)", () => {
     const facts = await readDatabaseFacts(db);
     expect([facts.reach, facts.reach === "ok" && facts.profile, await counts()]).toEqual([
       "ok",
-      { resume: false, contact: false, settings: 0, preferences: false, watches: 0 },
+      {
+        resume: false,
+        contact: false,
+        settings: 0,
+        preferences: false,
+        watches: 0,
+        google: "not_connected",
+      },
       before,
     ]);
   });
@@ -55,7 +62,8 @@ describe("readDatabaseFacts (NS-295)", () => {
     expect([
       facts.reach === "ok" && facts.switched,
       facts.reach === "ok" && facts.migrations.applied === facts.migrations.expected,
+      facts.reach === "ok" && facts.profile.google,
       await counts(),
-    ]).toEqual([[{ subsystem: "auto_apply", on: false }], true, before]);
+    ]).toEqual([[{ subsystem: "auto_apply", on: false }], true, "not_connected", before]);
   });
 });

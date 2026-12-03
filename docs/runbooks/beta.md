@@ -146,6 +146,19 @@ Each one is a line in `.env.app` (remove the `#` at the start and set it to `on`
    this step. (`WORKER_APPLY_BROWSER=on` still works as the starting setting.) Resume **Sending applications** last, when you're ready. Applications you approved
    while it was paused waited for a while; any that gave up show under **Needs your attention**.
 
+5. Reading Gmail and Calendar on their own: Northstar checks your inbox every 15 minutes and your
+   calendar every hour, so you don't have to run the two steps under "Steps you run yourself". It
+   needs its own Google sign-in for reading, set up once: `GOOGLE_READS_OAUTH_CLIENT_ID` and
+   `GOOGLE_READS_OAUTH_CLIENT_SECRET` (a second Google sign-in that can only read), and
+   `VAULT_MASTER_KEY_FILE` (the file with the key that locks saved sign-ins) in `.env.app`. Ask for
+   help with that the first time, then stop Northstar with Ctrl-C and run `pnpm start` again.
+   Then in Northstar open **Settings**, then **Gmail and Calendar**, and choose **Connect Gmail and
+   Calendar**. Google asks once; Northstar can only read, never send or change anything. Sorting
+   your email also needs your Claude key in `ANTHROPIC_API_KEY`. To stop it, choose **Disconnect**
+   on the same page, or pause **Your Google sign-in** on the Status page. If Google stops
+   accepting the sign-in (for example after you change your Google password), Today and
+   `pnpm beta:check` say "Reconnect Gmail and Calendar": open the same page and connect again.
+
 **To stop sending at once**, pause **Sending applications** on the Status page: nothing is sent
 from the next step on, with no restart. The Status page can also pause new jobs from each kind of
 job board you watch. To stop anything you turned on in **Settings** → **What Northstar does for
@@ -155,6 +168,8 @@ already under way finishes, but nothing is sent while Sending applications is pa
 
 ## Steps you run yourself
 
+Once you connect Gmail and Calendar (step 5 above), Northstar checks your inbox and your calendar
+on its own, and you only need the other steps here. Running a check by hand as well does no harm.
 These aren't automatic yet: run each one when you want it, in a second Ubuntu terminal
 (`cd ~/projects/northstar`), while `pnpm start` keeps running in the first. The inbox and calendar
 steps sign in to your Google account each time (a browser window opens and asks), so they need

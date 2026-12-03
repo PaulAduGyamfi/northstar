@@ -29,7 +29,14 @@ const GOOD_ENV = {
 const READY_DB: DatabaseFacts = {
   reach: "ok",
   migrations: { applied: 119, expected: 119 },
-  profile: { resume: true, contact: true, settings: 3, preferences: true, watches: 2 },
+  profile: {
+    resume: true,
+    contact: true,
+    settings: 3,
+    preferences: true,
+    watches: 2,
+    google: "connected",
+  },
   switched: [],
   watchedSources: ["greenhouse"],
   features: {},
@@ -195,7 +202,14 @@ describe("the setup check's report (NS-295)", () => {
       ports({
         database: async () => ({
           ...READY_DB,
-          profile: { resume: false, contact: false, settings: 0, preferences: false, watches: 0 },
+          profile: {
+            resume: false,
+            contact: false,
+            settings: 0,
+            preferences: false,
+            watches: 0,
+            google: "not_connected",
+          },
         }),
       }),
     );
@@ -463,5 +477,63 @@ describe("pnpm start's two stages of the check (NS-295 slice 2)", () => {
     expect(renderProblems(checkItems(await facts({ env })), true).text.includes(SECRET)).toBe(
       false,
     );
+  });
+});
+
+describe("the Gmail and Calendar line (NS-320 slice 4)", () => {
+  // The reads client and the vault key's file, as a finished setup would have them.
+  const READS_ENV = {
+    ...GOOD_ENV,
+    GOOGLE_READS_OAUTH_CLIENT_ID: "1-test.apps.googleusercontent.com",
+    GOOGLE_READS_OAUTH_CLIENT_SECRET: SECRET,
+    VAULT_MASTER_KEY_FILE: "/keys/test.key",
+  };
+  const withGoogle = (google: "connected" | "not_connected" | "broken" | "unknown") =>
+    ports({
+      env: READS_ENV,
+      database: async () => ({ ...READY_DB, profile: { ...READY_DB.profile, google } }),
+    });
+
+  it("says Gmail and Calendar are connected, without failing or printing a value", async () => {
+    const r = await report(withGoogle("connected"));
+    expect([
+      r.failed,
+      r.text.includes("Gmail and Calendar are connected: Northstar reads them on its own."),
+      r.text.includes(SECRET),
+    ]).toEqual([false, true, false]);
+  });
+
+  it("asks Paul to reconnect when Google refused the stored sign-in, as a step to do", async () => {
+    const r = await report(withGoogle("broken"));
+    expect([
+      r.failed,
+      r.text.includes("Your Google sign-in stopped working"),
+      r.text.includes("(http://northstar.localhost:3100/settings/google), and choose Reconnect."),
+    ]).toEqual([false, true, true]);
+  });
+
+  it("asks Paul to connect when the reads are set up but nothing is connected", async () => {
+    const r = await report(withGoogle("not_connected"));
+    expect([
+      r.failed,
+      r.text.includes("Connect Gmail and Calendar"),
+      r.text.includes("choose Connect."),
+    ]).toEqual([false, true, true]);
+  });
+
+  it("says it wasn't checked while the database waits for its update", async () => {
+    const r = await report(withGoogle("unknown"));
+    expect(r.text.includes("Whether Gmail and Calendar are connected wasn't checked")).toBe(true);
+  });
+
+  it("names the settings to add when the reads aren't set up, never asking to connect", async () => {
+    const r = await report(ports());
+    expect([
+      r.text.includes("Reading Gmail and Calendar on its own: not set up."),
+      r.text.includes(
+        "GOOGLE_READS_OAUTH_CLIENT_ID, GOOGLE_READS_OAUTH_CLIENT_SECRET and VAULT_MASTER_KEY_FILE",
+      ),
+      r.text.includes("Connect Gmail and Calendar"),
+    ]).toEqual([true, true, false]);
   });
 });

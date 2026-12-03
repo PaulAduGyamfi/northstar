@@ -27,6 +27,9 @@ export type ProfileFacts = {
   settings: number;
   preferences: boolean;
   watches: number;
+  // Paul's stored Google sign-in for reading Gmail and Calendar (NS-320); "unknown" when the
+  // database has no grant table yet (updates waiting).
+  google: "connected" | "not_connected" | "broken" | "unknown";
 };
 
 export type CheckFacts = {
@@ -50,6 +53,9 @@ export type CheckFacts = {
     answerDrafts: boolean;
     answerDraftsInApp: boolean;
     claudeKeyNamed: boolean;
+    // Whether the reads client and the vault key's file are set, so the worker reads Gmail and
+    // Calendar on its own once Paul connects (NS-320; names only, never a value).
+    googleReadsSetUp: boolean;
   };
   switches: { subsystem: string; on: boolean }[];
 };
@@ -91,6 +97,7 @@ export function checkItems(f: CheckFacts): CheckItem[] {
     ...databaseItems(f),
     temporalItem(f.temporal),
     ...profileItems(f.profile),
+    ...googleItems(f.profile, f.flags.googleReadsSetUp),
     ...flagItems(f.flags),
     ...switchItems(f.switches),
   ];
@@ -309,6 +316,51 @@ function profileItems(p: ProfileFacts | null): CheckItem[] {
     "Open Northstar, then Settings, Companies to watch (http://northstar.localhost:3100/settings/companies).",
   );
   return items;
+}
+
+// Reading Gmail and Calendar on their own (NS-320 slice 4): optional, so never "needed".
+const GOOGLE_PAGE =
+  "Open Northstar, then Settings, Gmail and Calendar (http://northstar.localhost:3100/settings/google)";
+
+function googleItems(p: ProfileFacts | null, setUp: boolean): CheckItem[] {
+  if (p === null) return [];
+  if (!setUp) {
+    return [
+      {
+        kind: "info",
+        text: "Reading Gmail and Calendar on its own: not set up. To set it up, add GOOGLE_READS_OAUTH_CLIENT_ID, GOOGLE_READS_OAUTH_CLIENT_SECRET and VAULT_MASTER_KEY_FILE to .env.app (see .env.example).",
+      },
+    ];
+  }
+  switch (p.google) {
+    case "connected":
+      return [
+        { kind: "ok", text: "Gmail and Calendar are connected: Northstar reads them on its own." },
+      ];
+    case "broken":
+      return [
+        {
+          kind: "todo",
+          text: "Your Google sign-in stopped working, so Northstar can't read Gmail and Calendar.",
+          fix: `${GOOGLE_PAGE}, and choose Reconnect.`,
+        },
+      ];
+    case "not_connected":
+      return [
+        {
+          kind: "todo",
+          text: "Connect Gmail and Calendar, so Northstar reads new job email and interviews on its own.",
+          fix: `${GOOGLE_PAGE}, and choose Connect.`,
+        },
+      ];
+    case "unknown":
+      return [
+        {
+          kind: "info",
+          text: "Whether Gmail and Calendar are connected wasn't checked: the database has updates waiting.",
+        },
+      ];
+  }
 }
 
 function flagItems(flags: CheckFacts["flags"]): CheckItem[] {

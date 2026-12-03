@@ -6,6 +6,7 @@ import {
   loadDbConfig,
   readContact,
   readFeatureSettings,
+  readGoogleGrantStatus,
   readKillSwitches,
   readMigrationState,
   readPreferences,
@@ -111,7 +112,14 @@ export async function readDatabaseFacts(db: Db): Promise<DatabaseFacts> {
     return {
       reach: "ok",
       migrations,
-      profile: { resume: false, contact: false, settings: 0, preferences: false, watches: 0 },
+      profile: {
+        resume: false,
+        contact: false,
+        settings: 0,
+        preferences: false,
+        watches: 0,
+        google: "not_connected",
+      },
       switched: [],
       watchedSources: [],
       features: {},
@@ -129,6 +137,10 @@ export async function readDatabaseFacts(db: Db): Promise<DatabaseFacts> {
   // Read apart: a database still waiting for NS-319's update has no feature_setting yet, and the
   // check's own line about updates already says so.
   const features = await readFeatureSettings(db, candidateId).catch(() => ({}));
+  // The same for NS-320's grant table: read apart, "unknown" until its update is applied.
+  const google = await readGoogleGrantStatus(db, candidateId)
+    .then((g) => (!g.connected ? "not_connected" : g.broken ? "broken" : "connected"))
+    .catch(() => "unknown" as const);
   return {
     reach: "ok",
     migrations,
@@ -139,6 +151,7 @@ export async function readDatabaseFacts(db: Db): Promise<DatabaseFacts> {
       // Preferences count once they name at least one job title to look for.
       preferences: (preferences?.titles.length ?? 0) > 0,
       watches: watches.length,
+      google,
     },
     switched: switches.map((s) => ({ subsystem: s.subsystem, on: s.enabled })),
     watchedSources: watches.map((w) => w.ats),
