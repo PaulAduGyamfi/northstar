@@ -5,6 +5,7 @@ import {
   type GenericFormPage,
 } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
+import { genericDependency } from "./guard.js";
 import { NotApprovedError, submitApplication } from "./submit.js";
 import { fakeWorld } from "./test/fakes.js";
 import { RESUME, sha } from "./test/fixtures.js";
@@ -111,7 +112,7 @@ describe("submitApplication with a general filler package", () => {
       package: p,
     });
     expect(world.submissions.map((s) => s.ats)).toEqual(["generic"]);
-    expect(world.checks).toEqual(["auto_apply", "adapter:generic", `ats:generic:${HOST}`]);
+    expect(world.checks).toEqual(["auto_apply", "adapter:generic", genericDependency(HOST)]);
   });
 
   it("hands off as form_changed before typing anything when the form isn't the approved one", async () => {
@@ -274,11 +275,48 @@ describe("submitApplication with a general filler package", () => {
     }
     expect(slow.reports).toEqual([
       {
-        dependency: `ats:generic:${HOST}`,
+        dependency: genericDependency(HOST),
         outcome: { ok: false, error: "Timeout" },
         probeToken: null,
       },
     ]);
     expect(crashed.reports).toEqual([]);
+  });
+});
+
+describe("the generic path's own guards", () => {
+  it("names each apply host's breaker by a hash that fits the breaker name rule, punycode hosts too", () => {
+    const rule = /^[a-z0-9]+([_.:-][a-z0-9]+)*$/;
+    const names = ["xn--bcher-kva.example", "my--co.example.com", HOST].map(genericDependency);
+    expect(names.every((n) => rule.test(n))).toBe(true);
+    expect(new Set(names).size).toBe(3);
+  });
+
+  it("refuses an approval a policy made, at the moment of acting", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks, decidedBy: "policy" });
+    const p = pkg();
+    await expect(
+      submitApplication(world.ports, {
+        candidateId,
+        decisionId: world.approveGeneric(p),
+        package: p,
+      }),
+    ).rejects.toThrow(NotApprovedError);
+    expect(world.submissions).toEqual([]);
+  });
+
+  it("hands off as form_changed when the form loaded over http or another port", async () => {
+    const reasons = [];
+    for (const url of [`http://${HOST}/jobs/42/apply`, `https://${HOST}:8443/jobs/42/apply`]) {
+      const world = fakeWorld({ genericOpen: async () => ({ kind: "form", url, page: PAGE }) });
+      const p = pkg();
+      const r = await submitApplication(world.ports, {
+        candidateId,
+        decisionId: world.approveGeneric(p),
+        package: p,
+      });
+      reasons.push(r.ok && r.value.outcome === "needs_human" ? r.value.reason : "other");
+    }
+    expect(reasons).toEqual(["form_changed", "form_changed"]);
   });
 });

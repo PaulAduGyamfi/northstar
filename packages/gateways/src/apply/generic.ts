@@ -75,6 +75,9 @@ export async function submitGeneric(
     }
     throw new NotApprovedError(verified.error.kind);
   }
+  // Only Paul approves a generic package (item 9). The Gate never lets a policy do it; checked
+  // again here, at the moment of acting, so a mistake there can't send one unseen.
+  if (verified.value.decidedBy === "policy") throw new NotApprovedError("PolicyNotAllowed");
 
   // 2. The resume Paul approved, by hash. Its name on the form is made here from his name, never
   // the package's string (the security review's note on slice 5).
@@ -133,8 +136,8 @@ export async function submitGeneric(
       inputsSummary: "",
       links: [],
       idempotencyKey: applyMoveKey(applicationId, id, to),
-      // A generic package never auto-approves (item 9), so this is always Paul's approval.
-      submittedVia: verified.value.decidedBy === "policy" ? "auto" : "approved",
+      // Always Paul's approval: a policy's is refused above.
+      submittedVia: "approved",
     });
   const handOff = async (reason: NeedsHumanReason, from: ApplicationStatus | null) => {
     const recorded = await ports.recordNeedsHuman(input.candidateId, id, reason, pkg.applyUrl);
@@ -209,7 +212,9 @@ async function driveGeneric(
     step("open");
     const page = await within(OPEN_TIMEOUT_MS, driver.open(pkg.applyUrl));
     if (page.kind === "challenge") return handoff(page.challenge);
-    if (page.kind !== "form" || hostOf(page.url) !== host) return handoff("form_changed");
+    // The page the form is on must pass the same host rule as the apply URL (https, the default
+    // port, no credentials) and be on that host.
+    if (page.kind !== "form" || genericHost(page.url) !== host) return handoff("form_changed");
     if (!sameFieldList(page.page, pkg.firstPage.page)) return handoff("form_changed");
     const fills: GenericFill[] = [];
     const uploads: GenericUpload[] = [];
@@ -254,13 +259,5 @@ function sameFieldList(read: GenericFormPage, approved: GenericFormPage): boolea
     return fieldListSha256(read) === fieldListSha256(approved);
   } catch {
     return false;
-  }
-}
-
-function hostOf(url: string): string | null {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return null;
   }
 }

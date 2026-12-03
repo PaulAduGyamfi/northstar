@@ -15,6 +15,7 @@ import {
   type ContactDetails,
   generateMailTag,
   isTaggableAddress,
+  resumeFileName,
   taggedAddress,
 } from "@northstar/domain";
 import {
@@ -72,7 +73,7 @@ export function packageIdFor(applicationId: string, round: number, contentSha256
 
 // What the resume is called on the form: in packages/domain since NS-316 slice 6, so the Apply
 // Gateway names a generic upload the same way; re-exported under its old name.
-export { resumeFileName } from "@northstar/domain";
+export { resumeFileName };
 
 // Statuses the caller works from: queued, or package_ready left by a run that crashed after filing.
 const READY_TO_PREPARE: readonly string[] = ["queued", "package_ready"];

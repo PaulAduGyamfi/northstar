@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { type CandidateId, err, ok, type Result, type SubmissionAts } from "@northstar/domain";
 import type { Span } from "@opentelemetry/api";
 import type { ApplyPorts } from "./ports.js";
@@ -11,9 +12,11 @@ export const AUTO_APPLY_SWITCH = "auto_apply";
 export const adapterSwitch = (ats: SubmissionAts) => `adapter:${ats}`;
 export const atsDependency = (ats: SubmissionAts) => `ats:${ats}`;
 // The general filler's breaker is per apply host (NS-316 slice 6, ADR-0034 item 5): one site that
-// fails never pauses the others. The host is genericHost's: lowercase letters, digits, dots and
-// hyphens, so it fits the breaker's name rule.
-export const genericDependency = (host: string) => `ats:generic:${host}`;
+// fails never pauses the others. Named by the first 16 hex of the host's SHA-256, not the host:
+// a host may hold "--" (every punycode name does), which the breaker's name rule refuses, and a
+// hash also keeps the site's name out of the breaker table and Status.
+export const genericDependency = (host: string) =>
+  `ats:generic:${createHash("sha256").update(host).digest("hex").slice(0, 16)}`;
 
 type GuardPorts = Pick<ApplyPorts, "isSubsystemOn" | "acquireCall">;
 
