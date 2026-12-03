@@ -1,7 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { GOOGLE_READ_SCOPES, type SealedSecret } from "@northstar/db";
 import { CandidateId } from "@northstar/domain";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { trace } from "@opentelemetry/api";
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from "@opentelemetry/sdk-trace-base";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { openGoogleGrant } from "../vault/google-grant.js";
 import { masterKeyFrom } from "../vault/key.js";
 import { type ConnectPorts, finishGoogleConnect, googleConsentUrl } from "./connect.js";
@@ -18,6 +24,13 @@ const AT = {
   codeVerifier: "test-verifier",
   redirectUri: "http://127.0.0.1:8787/auth/google/callback",
 };
+
+const exporter = new InMemorySpanExporter();
+beforeAll(() => {
+  trace.setGlobalTracerProvider(
+    new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+  );
+});
 
 type Sent = { url: string; body: URLSearchParams };
 
@@ -224,5 +237,29 @@ describe("finishGoogleConnect (NS-320)", () => {
       "https://oauth2.googleapis.com/revoke",
       "test-refresh",
     ]);
+  });
+
+  it("tells a refused sign-in app apart from Google being down", async () => {
+    const results = [];
+    for (const answer of [
+      { status: 401, body: { error: "invalid_client" } },
+      { status: 400, body: { error: "redirect_uri_mismatch" } },
+    ]) {
+      google(tokenAnswer(answer));
+      results.push(await finishGoogleConnect(ports().p, CANDIDATE, AT));
+    }
+    expect(results).toEqual([{ kind: "client_refused" }, { kind: "client_refused" }]);
+  });
+
+  it("puts no code, verifier or token on its span", async () => {
+    exporter.reset();
+    google(tokenAnswer(GRANTED));
+    await finishGoogleConnect(ports().p, CANDIDATE, AT);
+    const spans = exporter.getFinishedSpans();
+    const attrs = JSON.stringify(spans.map((s) => s.attributes));
+    expect([
+      spans.map((s) => s.name),
+      ["test-code", "test-verifier", "test-refresh", "test-access"].some((v) => attrs.includes(v)),
+    ]).toEqual([["google.connect"], false]);
   });
 });

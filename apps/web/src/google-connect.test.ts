@@ -26,7 +26,7 @@ describe("googleView (NS-320)", () => {
     );
     expect([v.lines[0], v.button, v.canDisconnect]).toEqual([
       "Google stopped letting Northstar read Gmail and Calendar.",
-      "Connect again",
+      "Reconnect Gmail and Calendar",
       true,
     ]);
   });
@@ -48,9 +48,10 @@ describe("resultLine (NS-320)", () => {
         "try_again",
         "unavailable",
         "not_set_up",
+        "check_setup",
         "failed",
       ].map((r) => resultLine(r)?.ok),
-    ).toEqual([true, false, false, false, false, false, false, false]);
+    ).toEqual([true, false, false, false, false, false, false, false, false]);
   });
 
   it("shows nothing for an unknown or missing code, never the code itself", () => {

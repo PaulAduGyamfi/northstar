@@ -49,8 +49,10 @@ export type ConnectPorts = {
 export type ConnectOutcome =
   // Stored: reads can use it.
   | { kind: "connected" }
-  // Google refused the code (used, expired, or for another redirect).
+  // Google refused the code (used or expired).
   | { kind: "refused" }
+  // Google refused Northstar's sign-in app itself (a wrong secret or redirect): a setup mistake.
+  | { kind: "client_refused" }
   // The grant wasn't exactly the two read scopes: revoked at Google, nothing stored.
   | { kind: "wrong_scopes" }
   // No refresh token came back: revoked at Google, nothing stored.
@@ -81,6 +83,8 @@ export async function finishGoogleConnect(
     if (res === null) return { kind: "unavailable" };
     const body = await json(res);
     if (res.status === 400 && body.error === "invalid_grant") return { kind: "refused" };
+    // Any other 400 or 401 (invalid_client, redirect_uri_mismatch…) won't pass on a retry.
+    if (res.status === 400 || res.status === 401) return { kind: "client_refused" };
     if (res.status !== 200) return { kind: "unavailable" };
     const refresh = typeof body.refresh_token === "string" ? body.refresh_token : "";
     const access = typeof body.access_token === "string" ? body.access_token : "";

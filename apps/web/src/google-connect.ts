@@ -33,7 +33,7 @@ export function googleView(
         "Google stopped letting Northstar read Gmail and Calendar.",
         "Connect them again to keep your inbox up to date.",
       ],
-      button: s.canConnect ? "Connect again" : null,
+      button: s.canConnect ? "Reconnect Gmail and Calendar" : null,
       canDisconnect: true,
     };
   }
@@ -71,6 +71,10 @@ const RESULTS: Record<string, { line: string; ok: boolean }> = {
   try_again: { line: "Google didn't finish the sign-in. Nothing was kept. Try again.", ok: false },
   unavailable: { line: "Google didn't answer. Nothing was kept. Try again soon.", ok: false },
   not_set_up: { line: "This isn't set up yet, so nothing was kept.", ok: false },
+  check_setup: {
+    line: "Google turned down Northstar's sign-in app. Check its settings, then try again.",
+    ok: false,
+  },
   failed: { line: "Northstar couldn't save it. Nothing was kept. Try again.", ok: false },
 };
 

@@ -1,6 +1,12 @@
 import { createServer, type Server } from "node:http";
 import type { GoogleGrantStatus } from "@northstar/db";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { trace } from "@opentelemetry/api";
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from "@opentelemetry/sdk-trace-base";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { ApiConfig } from "./config.js";
 import {
@@ -18,6 +24,13 @@ import { portOf, type Sent, send } from "./test/http.js";
 // database faked. Every code and state here is invented.
 const HASH = "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef"; // sha256("test-key")
 const WEB = "http://northstar.localhost:3100";
+
+const exporter = new InMemorySpanExporter();
+beforeAll(() => {
+  trace.setGlobalTracerProvider(
+    new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+  );
+});
 
 let server: Server;
 let cookie: string;
@@ -363,5 +376,37 @@ describe("an endpoint's redirect (NS-320)", () => {
       [500, null],
       [500, null],
     ]);
+  });
+});
+
+describe("what spans carry (NS-320)", () => {
+  it("never puts the code, state or verifier on a span", async () => {
+    exporter.reset();
+    const state = await start();
+    await callback({ state, code: "test-code-secret" });
+    const verifier = finishes[0]?.codeVerifier ?? "missing";
+    const attrs = JSON.stringify(exporter.getFinishedSpans().map((s) => s.attributes));
+    expect([
+      exporter.getFinishedSpans().length > 0,
+      attrs.includes(state),
+      attrs.includes("test-code-secret"),
+      attrs.includes(verifier),
+    ]).toEqual([true, false, false, false]);
+  });
+});
+
+describe("a callback of an odd shape (NS-320)", () => {
+  it("still sends Paul back, even with an overlong state or code", async () => {
+    const res = await callback({ state: "s".repeat(5000), code: "c".repeat(5000) });
+    expect([res.status, res.headers.location]).toEqual([
+      303,
+      `${WEB}/settings/google?result=expired`,
+    ]);
+  });
+
+  it("words Google turning down the sign-in app as a setup problem", async () => {
+    finishKind = "client_refused";
+    const res = await callback({ state: await start(), code: "c" });
+    expect(res.headers.location).toBe(`${WEB}/settings/google?result=check_setup`);
   });
 });

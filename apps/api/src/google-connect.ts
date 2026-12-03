@@ -54,6 +54,7 @@ export type PendingConsents = ReturnType<typeof createPendingConsents>;
 export type FinishKind =
   | "connected"
   | "refused"
+  | "client_refused"
   | "wrong_scopes"
   | "no_refresh_token"
   | "already_connected"
@@ -82,6 +83,7 @@ export const CALLBACK_RESULTS = [
   "try_again",
   "unavailable",
   "not_set_up",
+  "check_setup",
   "failed",
 ] as const;
 export type CallbackResult = (typeof CALLBACK_RESULTS)[number];
@@ -89,6 +91,7 @@ export type CallbackResult = (typeof CALLBACK_RESULTS)[number];
 const FROM_FINISH: Record<FinishKind, CallbackResult> = {
   connected: "connected",
   refused: "expired",
+  client_refused: "check_setup",
   wrong_scopes: "wrong_scopes",
   no_refresh_token: "try_again",
   already_connected: "try_again",
@@ -102,11 +105,13 @@ const Status = z.object({
   connectedAt: z.string().nullable(),
 });
 
-// Google's callback carries more keys (scope, authuser, prompt…); only these three are read.
+// Google's callback carries more keys (scope, authuser, prompt…); only these three are read. No
+// length caps: a refused shape would answer JSON on 127.0.0.1 instead of sending Paul back, and
+// the state is only hashed, the code only sent to Google.
 const Callback = z.object({
-  state: z.string().max(200).optional(),
-  code: z.string().max(2000).optional(),
-  error: z.string().max(100).optional(),
+  state: z.string().optional(),
+  code: z.string().optional(),
+  error: z.string().optional(),
 });
 
 export function googleConnectEndpoints(deps: GoogleConnectPorts): AnyEndpoint[] {
