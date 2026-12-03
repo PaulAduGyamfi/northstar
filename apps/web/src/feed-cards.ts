@@ -1,4 +1,4 @@
-import { foldTitle, jobCardTitle, ROUTINE_TYPES, SETTINGS_TYPES } from "./feed-progress";
+import { foldTitle, jobCardTitle, SETTINGS_TYPES, STANDS_ALONE } from "./feed-progress";
 
 // The activity feed and an application's timeline as a few friendly cards (NS-328 slice 2, issue
 // 574): grouped by day, with repeats of the same kind of event folded into one card ("Northstar
@@ -20,12 +20,12 @@ export type FeedItem = {
 };
 
 // `group` marks a card that gathers the day's lines by what they are about rather than as
-// neighbors (NS-318 slice 2a): one job's lines, Paul's settings, or Northstar's routine checks.
+// neighbors (NS-318 slice 2a): one job's lines, or Paul's settings.
 export type FeedCard = {
   key: string;
   title: string;
   items: FeedItem[];
-  group?: "job" | "settings" | "routine";
+  group?: "job" | "settings";
 };
 export type FeedDay = { key: string; label: string; cards: FeedCard[] };
 
@@ -130,21 +130,20 @@ export function cardTitle(items: FeedItem[]): string {
   return `${first.line}, and ${items.length - 1} more like it`;
 }
 
-// Which day-wide card an item joins in the activity feed (NS-318 slice 2a): its job's, the
-// settings card or the routine card; null for a line that stands on its own or folds with its
-// neighbors as before.
+// Which day-wide card an item joins in the activity feed (NS-318 slice 2a): its job's or the
+// settings card; null for a line that stands on its own (`STANDS_ALONE` first, whatever its job)
+// or folds with its neighbors as before.
 function groupOf(item: FeedItem): { group: NonNullable<FeedCard["group"]>; key: string } | null {
+  if (STANDS_ALONE.has(item.type)) return null;
   if (item.jobKey) return { group: "job", key: `job:${item.jobKey}` };
   if (SETTINGS_TYPES.has(item.type)) return { group: "settings", key: "settings" };
-  if (ROUTINE_TYPES.has(item.type)) return { group: "routine", key: "routine" };
   return null;
 }
 
 // The items in the order shown (newest first for the feed, oldest first for a timeline), grouped
 // by day, with neighbors of the same kind on the same day folded into one card. With `byJob`
 // (Today's feed, NS-318 slice 2a) a day's lines about one job also gather into one card, where the
-// first of them is, headed by where that application stands; so do Paul's settings and Northstar's
-// routine checks.
+// first of them is, headed by where that application stands; so do Paul's settings.
 export function feedDays(
   items: FeedItem[],
   now: Date,
@@ -180,8 +179,8 @@ export function feedDays(
         card.title = jobCardTitle(card.items);
         continue;
       }
-      if (card.group === "settings" || card.group === "routine") {
-        card.title = foldTitle(card.group, card.items);
+      if (card.group === "settings") {
+        card.title = foldTitle(card.items);
         continue;
       }
       card.title = cardTitle(card.items);

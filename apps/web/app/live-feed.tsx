@@ -96,7 +96,7 @@ export function LiveFeed({ initial }: { initial: FeedLine[] }) {
             {day.cards.map((card) => (
               <li key={card.key}>
                 {card.group !== undefined ? (
-                  // One job's day, Paul's settings or the routine checks: what it adds up to,
+                  // One job's day or Paul's settings: what it adds up to,
                   // with each step behind a tap (NS-318 slice 2a).
                   <>
                     <p className="feed-title">{card.title}</p>
@@ -142,12 +142,8 @@ export function LiveFeed({ initial }: { initial: FeedLine[] }) {
   );
 }
 
-// The tap that opens a gathered card: a job's steps, Paul's changes or Northstar's checks.
-const NOUNS = {
-  job: ["step", "steps"],
-  settings: ["change", "changes"],
-  routine: ["check", "checks"],
-};
+// The tap that opens a gathered card: a job's steps or Paul's changes.
+const NOUNS = { job: ["step", "steps"], settings: ["change", "changes"] };
 export function showAllLabel(group: keyof typeof NOUNS, n: number): string {
   const [one, many] = NOUNS[group];
   return n === 1 ? `Show the ${one}` : `Show all ${n} ${many}`;

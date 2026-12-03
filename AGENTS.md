@@ -1315,7 +1315,8 @@ Exists now:
   job's id, `GET /feed` sends it as `jobKey` (a SHA-256 prefix, never the id), and the web feed
   gathers a day's lines about one job into one card headed by where it stands ("Northstar applied
   to Backend Engineer at Globex", `jobCardTitle`, `src/feed-progress.ts`), its steps behind a tap,
-  with Paul's settings and routine checks folded into one card a day.
+  with Paul's settings folded into one card a day; approval decisions, undelivered pushes, safety
+  switches and stuck items always stand alone (`STANDS_ALONE`).
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its
   offset and its LLM call record copied field by field, plus totals; the API's `GET /feed/run`

@@ -46,9 +46,10 @@ right now (S2).
     about one job into one card. The card is headed by where the application stands, in one plain
     sentence (`jobCardTitle` from the newest line that says: "Northstar applied to Backend
     Engineer at Globex"), with its steps behind "Show all 14 steps".
-  - Paul's settings and Northstar's routine checks each fold into one card a day ("You changed 4
-    settings", "Northstar checked your job boards 2 times"). A paused part (a safety switch), a stuck
-    item and any line with no job stay on their own.
+  - Paul's settings fold into one card a day ("You changed 4 settings"). A decision, undo or
+    withdrawal of an approval, the auto-approval rules, a push that never arrived, a paused part (a
+    safety switch), a stuck item and any line with no job stay on their own. Board reads are never
+    summed, since a failed one must stay visible.
   - The application's own timeline is unchanged.
 - **2b:** the Pipeline card and detail, and Today's "Working on now".
 

@@ -15,9 +15,11 @@ export type Stage =
   | "needs_you"
   | "interviewing"
   | "offer"
-  | "closed";
+  | "closed"
+  | "posting_closed";
 
-// An application's status move (`application.<status>`) as a stage.
+// An application's status move (`application.<status>`) as a stage. `confirmed` says nothing: it
+// follows a submission by Northstar or by Paul himself, and only that earlier line knows which.
 const STATUS_STAGES: Record<string, Stage> = {
   discovered: "found",
   scored: "found",
@@ -27,7 +29,6 @@ const STATUS_STAGES: Record<string, Stage> = {
   submitting: "sending",
   needs_human: "needs_you",
   submitted: "applied",
-  confirmed: "applied",
   in_process: "interviewing",
   offer: "offer",
   rejected: "closed",
@@ -42,6 +43,8 @@ const EVENT_STAGES: Record<string, Stage> = {
   "job.merged": "found",
   "job.scored": "found",
   "job.fresh_alert": "strong_fit",
+  "job.closed": "posting_closed",
+  "job.reopened": "found",
   "resume.tailored": "preparing",
   "job.form_read": "preparing",
   "package.needs_human": "needs_you",
@@ -49,7 +52,6 @@ const EVENT_STAGES: Record<string, Stage> = {
   "apply_submission.claimed": "sending",
   "apply_submission.submitted": "applied",
   "apply_submission.needs_human": "needs_you",
-  "handoff.opened": "needs_you",
 };
 
 // One item's stage, or null when it says nothing about one.
@@ -88,6 +90,8 @@ const STAGE_WORDS: Record<Stage, (job: string) => string> = {
   interviewing: (job) => `You're interviewing for ${job}`,
   offer: (job) => `You have an offer for ${job}`,
   closed: (job) => `Your application to ${job} is closed`,
+  // A job's posting closed, whether or not there was an application (NS-173's two closed checks).
+  posting_closed: (job) => `The posting for ${job} has closed`,
 };
 
 // A job card's title: where it stands, else (no stage among its lines) its newest line with the
@@ -109,23 +113,26 @@ export const SETTINGS_TYPES = new Set([
   "profile.contact_set",
   "alerts.settings_changed",
   "consent.policy_set",
-  "approval.policies_set",
   "source.watched",
   "source.unwatched",
   "source.retried",
 ]);
 
-// Northstar's own routine work with no job to name: one card a day, the lines behind a tap.
-export const ROUTINE_TYPES = new Set(["source.polled", "preferences.rescored"]);
+// Lines that always stand on their own, even about a job (review, NS-318 slice 2a): a decision on
+// something that goes out under Paul's name (an approval, an undo, a withdrawal, an auto-approval
+// rule), a push that never reached him, a paused part and a stuck item. Never inside a card's sum.
+export const STANDS_ALONE = new Set([
+  "approval.decided",
+  "approval.undone",
+  "approval.withdrawn",
+  "approval.policies_set",
+  "push.not_delivered",
+  "kill_switch.set",
+  "dead_letter.recorded",
+]);
 
-// What a day's settings or routine card says: a sum that is true of every line in it.
-export function foldTitle(group: "settings" | "routine", items: FeedItem[]): string {
+// What a day's settings card says: a sum that is true of every line in it.
+export function foldTitle(items: FeedItem[]): string {
   const n = items.length;
-  if (group === "settings") return n === 1 ? "You changed a setting" : `You changed ${n} settings`;
-  if (items.every((i) => i.type === "source.polled")) {
-    return n === 1
-      ? "Northstar checked your job boards"
-      : `Northstar checked your job boards ${n} times`;
-  }
-  return n === 1 ? "Northstar did a routine check" : `Northstar did ${n} routine checks`;
+  return n === 1 ? "You changed a setting" : `You changed ${n} settings`;
 }
