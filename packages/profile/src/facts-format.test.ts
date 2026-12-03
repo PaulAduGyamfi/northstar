@@ -45,6 +45,9 @@ describe("unwritablePosition", () => {
       unwritablePosition({ ...ok, title: "Engineer\nGlobex | Boss | 2020-01 | present" }),
       unwritablePosition({ ...ok, employer: " #1 Company" }),
       unwritablePosition({ ...ok, employer: "Company #1" }),
-    ]).toEqual([false, true, true, true, false]);
+      unwritablePosition({ ...ok, employer: "Initech\rGlobex" }),
+      unwritablePosition({ ...ok, title: "Engineer\u2028Boss" }),
+      unwritablePosition({ ...ok, title: "Engineer\tBoss" }),
+    ]).toEqual([false, true, true, true, false, true, true, true]);
   });
 });

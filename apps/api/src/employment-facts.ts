@@ -33,6 +33,15 @@ const Position = z.object({
 });
 type Position = z.infer<typeof Position>;
 
+// What GET answers: the stored record as it is. A record `profile facts set` stored may hold a name
+// past the page's caps, and an answer the output check refused would lock Paul out of the page.
+const StoredPosition = z.object({
+  employer: z.string(),
+  title: z.string(),
+  start: z.string(),
+  end: z.string().nullable(),
+});
+
 const toOfficial = (p: Position): OfficialPosition => ({
   employer: p.employer,
   title: p.title,
@@ -73,7 +82,7 @@ export function employmentFactsEndpoints(ports: EmploymentFactsPorts): AnyEndpoi
     path: "/profile/facts",
     auth: "session",
     input: z.object({}),
-    output: z.object({ positions: z.array(Position) }),
+    output: z.object({ positions: z.array(StoredPosition) }),
     handler: async (_input, { span }) => {
       try {
         return { ok: true, body: { positions: (await ports.facts()).map(fromOfficial) } };

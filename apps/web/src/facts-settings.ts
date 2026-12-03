@@ -64,7 +64,7 @@ export function positionProblem(p: PositionForm): string | null {
   if (employer.startsWith("#")) return "Start the company name with a letter or number.";
   if (p.title.trim() === "") return "Say what your job title was.";
   if (texts.some((s) => s.trim().length > MAX_TEXT))
-    return `Keep each name under ${MAX_TEXT} letters.`;
+    return `Use at most ${MAX_TEXT} letters for each name.`;
   if (!DATE.test(p.start)) return "Pick the month you started.";
   if (p.current) return null;
   if (!DATE.test(p.end)) return "Pick the month you left, or tick that you still work there.";

@@ -106,6 +106,12 @@ describe("GET /profile/facts", () => {
     expect([res.status, JSON.parse(res.body)]).toEqual([200, { positions: [NOW_JOB, OLD_JOB] }]);
   });
 
+  it("serves a stored record with a name longer than the page allows, so it stays editable", async () => {
+    stored = [{ ...(STORED[1] as OfficialPosition), employer: "G".repeat(300) }];
+    const res = await get("/profile/facts");
+    expect([res.status, JSON.parse(res.body).positions[0].employer.length]).toEqual([200, 300]);
+  });
+
   it("answers 503 unavailable when the database can't be read, never its text", async () => {
     failReads = true;
     const res = await get("/profile/facts");
@@ -146,6 +152,8 @@ describe("POST /profile/facts", () => {
       { ...OLD_JOB, employer: "Globex | Boss" },
       { ...OLD_JOB, title: "Engineer\nUmbrella | CEO | 2010-01 | present" },
       { ...OLD_JOB, employer: "# Globex" },
+      { ...OLD_JOB, employer: "Globex\rUmbrella" },
+      { ...OLD_JOB, title: "Engineer\u2028Boss" },
     ];
     const answers = [];
     for (const bad of cases) {
