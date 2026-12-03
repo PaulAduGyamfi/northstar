@@ -1,0 +1,266 @@
+import { createHash } from "node:crypto";
+import {
+  ApplicationId,
+  type ApplicationStatus,
+  type CallOutcome,
+  err,
+  fieldListSha256,
+  type GenericApplicationPackage,
+  type GenericFormPage,
+  genericHost,
+  genericPackageSha256,
+  genericRequisitionTarget,
+  type NeedsHumanReason,
+  ok,
+  parseGenericPackage,
+  type Result,
+  resumeFileName,
+} from "@northstar/domain";
+import type { Span } from "@opentelemetry/api";
+import type { GenericFill, GenericFormDriver, GenericUpload } from "./generic-driver.js";
+import { admit, genericDependency } from "./guard.js";
+import type { ApplyPorts, ApplyStep } from "./ports.js";
+import { ApplyInvariantError, applyMoveKey, closeStaleClaim } from "./stale.js";
+import {
+  closeQuietly,
+  NotApprovedError,
+  OK,
+  OPEN_TIMEOUT_MS,
+  StepTimeout,
+  SUBMIT_TIMEOUT_MS,
+  stepReporter,
+  withdrawChanged,
+  within,
+} from "./steps.js";
+import type { SubmitInput, SubmitOutcome, SubmitRefusal } from "./submit.js";
+
+// The Apply Gateway's path for a general filler package (NS-316 slice 6, ADR-0034 items 5, 7 and
+// 9). The same order as the deterministic path: the host, the Gate at the moment it acts, the
+// resume by its hash, the posting, the switches and the apply host's breaker, one claim, then one
+// browser session. It recognizes no confirmation page yet: after submit anything but a challenge
+// is `no_confirmation`, so Paul checks it and finishes by hand (the spec's slice 6).
+
+const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+
+export async function submitGeneric(
+  ports: ApplyPorts,
+  input: SubmitInput,
+  span: Span,
+): Promise<Result<SubmitOutcome, SubmitRefusal>> {
+  const parsed = parseGenericPackage(input.package);
+  if (!parsed.ok) return err({ kind: "InvalidPackage", fields: parsed.error.fields });
+  const pkg = parsed.value;
+  span.setAttribute("northstar.apply.ats", "generic");
+  // The exact apply host (item 7), and a form that posts to it: Paul approved values for that
+  // site and no other.
+  const host = genericHost(pkg.applyUrl);
+  const target = genericRequisitionTarget(pkg.applyUrl);
+  if (host === null || target === null || pkg.firstPage.page.actionHost !== host) {
+    return err({ kind: "HostNotAllowed" });
+  }
+
+  // 1. The Gate, now: the id must approve exactly this package, past its undo window.
+  const contentSha256 = genericPackageSha256(pkg);
+  const verified = await ports.verifyApproval({
+    candidateId: input.candidateId,
+    decisionId: input.decisionId,
+    kind: "application_package",
+    subject: `application_package:${pkg.packageId}`,
+    contentSha256,
+  });
+  if (!verified.ok) {
+    if (verified.error.kind === "ContentChanged") {
+      const retryAt = await withdrawChanged(ports, input, contentSha256, span);
+      throw new NotApprovedError("ContentChanged", retryAt);
+    }
+    throw new NotApprovedError(verified.error.kind);
+  }
+
+  // 2. The resume Paul approved, by hash. Its name on the form is made here from his name, never
+  // the package's string (the security review's note on slice 5).
+  const resume = await ports.readFile(pkg.resume.sha256);
+  if (resume === null || sha256(resume) !== pkg.resume.sha256) {
+    return err({ kind: "FileChanged", file: "resume" });
+  }
+
+  // 3. The posting, now (NS-218).
+  if (await ports.isPostingClosed(input.candidateId, pkg.applicationId)) {
+    return err({ kind: "PostingClosed" });
+  }
+
+  // 4. No generic browser bound (the real driver is a later slice): held back, nothing claimed, so
+  // the worker waits rather than claiming a submission it can't drive.
+  if (ports.openGenericDriver === undefined) {
+    span.setAttribute("northstar.apply.held_by", "kill_switch");
+    return err({ kind: "HeldBack", by: "kill_switch", what: "adapter:generic", retryAt: null });
+  }
+  const openDriver = ports.openGenericDriver;
+
+  // 5. The switches (auto_apply, adapter:generic) and this apply host's breaker.
+  const dependency = genericDependency(host);
+  const admitted = await admit(ports, input.candidateId, "generic", span, dependency);
+  if (!admitted.ok) return admitted;
+  const probeToken = admitted.value;
+  const report = async (outcome: CallOutcome) => {
+    try {
+      await ports.recordCallOutcome(input.candidateId, dependency, outcome, probeToken);
+    } catch {
+      span.setAttribute("northstar.apply.breaker_report_failed", true);
+    }
+  };
+
+  // 6. Claim it once: the requisition is the job plus the apply URL's host and path.
+  const claim = await ports.claimSubmission({
+    candidateId: input.candidateId,
+    applicationId: pkg.applicationId,
+    decisionId: verified.value.decisionId,
+    ats: "generic",
+    postingId: target,
+  });
+  if (!claim.ok) return claim;
+  const applicationId = ApplicationId.parse(pkg.applicationId);
+  const { submission } = claim.value;
+  const id = submission.submissionId;
+
+  const move = (from: ApplicationStatus, to: ApplicationStatus) =>
+    ports.transitionApplication({
+      candidateId: input.candidateId,
+      applicationId,
+      from,
+      to,
+      actor: "agent:apply",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: applyMoveKey(applicationId, id, to),
+      // A generic package never auto-approves (item 9), so this is always Paul's approval.
+      submittedVia: verified.value.decidedBy === "policy" ? "auto" : "approved",
+    });
+  const handOff = async (reason: NeedsHumanReason, from: ApplicationStatus | null) => {
+    const recorded = await ports.recordNeedsHuman(input.candidateId, id, reason, pkg.applyUrl);
+    if (!recorded.ok) throw new ApplyInvariantError(`needs_human: ${recorded.error.kind}`);
+    if (from !== null) {
+      const moved = await move(from, "needs_human");
+      if (!moved.ok)
+        throw new ApplyInvariantError(`move ${from} to needs_human: ${moved.error.kind}`);
+    }
+    return ok({ outcome: "needs_human" as const, submissionId: id, reason, replayed: false });
+  };
+
+  if (!claim.value.claimed) {
+    if (submission.status === "submitted" && claim.value.proof !== null) {
+      return ok({
+        outcome: "submitted",
+        submissionId: id,
+        proofId: claim.value.proof.proofId,
+        replayed: true,
+      });
+    }
+    if (submission.status === "needs_human" && submission.reason !== null) {
+      return ok({
+        outcome: "needs_human",
+        submissionId: id,
+        reason: submission.reason,
+        replayed: true,
+      });
+    }
+    if (!claim.value.stale) return err({ kind: "InProgress" });
+    if (!(await closeStaleClaim(ports, input.candidateId, submission))) {
+      return err({ kind: "InProgress" });
+    }
+    return ok({
+      outcome: "needs_human",
+      submissionId: id,
+      reason: "outcome_unknown",
+      replayed: false,
+    });
+  }
+
+  // 7. Only an application awaiting approval may go out.
+  const started = await move("awaiting_approval", "submitting");
+  if (!started.ok) return handOff("status_conflict", null);
+
+  // 8. The browser: one session on the apply host alone, closed whatever happens.
+  const driven = await driveGeneric(
+    openDriver(host),
+    host,
+    pkg,
+    resume,
+    stepReporter(ports.onStep),
+  );
+  if (driven.ats !== "unknown") await report(driven.ats);
+  return handOff(driven.reason, "submitting");
+}
+
+type DrivenGeneric = { reason: NeedsHumanReason; ats: CallOutcome | "unknown" };
+
+// Opens the apply URL, checks the form is the one Paul approved (its field list's hash, item 5),
+// fills exactly the approved map and presses submit once. Every ending is a handoff in this slice:
+// a challenge is its own, anything else after submit is `no_confirmation`.
+async function driveGeneric(
+  driver: GenericFormDriver,
+  host: string,
+  pkg: GenericApplicationPackage,
+  resume: Uint8Array,
+  step: (s: ApplyStep) => void,
+): Promise<DrivenGeneric> {
+  const handoff = (reason: NeedsHumanReason): DrivenGeneric => ({ reason, ats: OK });
+  try {
+    step("open");
+    const page = await within(OPEN_TIMEOUT_MS, driver.open(pkg.applyUrl));
+    if (page.kind === "challenge") return handoff(page.challenge);
+    if (page.kind !== "form" || hostOf(page.url) !== host) return handoff("form_changed");
+    if (!sameFieldList(page.page, pkg.firstPage.page)) return handoff("form_changed");
+    const fills: GenericFill[] = [];
+    const uploads: GenericUpload[] = [];
+    const kinds = new Map(pkg.firstPage.page.fields.map((f) => [f.locator, f.kind]));
+    for (const mapped of pkg.firstPage.fields) {
+      const kind = kinds.get(mapped.locator);
+      if (kind === undefined) return handoff("form_changed");
+      if (mapped.key.source === "file") {
+        uploads.push({
+          locator: mapped.locator,
+          fileName: resumeFileName(pkg.contact),
+          bytes: resume,
+        });
+      } else {
+        fills.push({
+          locator: mapped.locator,
+          kind,
+          value: mapped.value,
+          optionIndex: mapped.optionIndex,
+        });
+      }
+    }
+    step("submit");
+    const after = await within(SUBMIT_TIMEOUT_MS, driver.fillAndSubmit(fills, uploads));
+    if (after.kind === "challenge") return handoff(after.challenge);
+    // No confirmation recognizer yet: Paul checks what the page says.
+    return handoff("no_confirmation");
+  } catch (error) {
+    const timedOut =
+      error instanceof StepTimeout || (error instanceof Error && error.name === "TimeoutError");
+    return { reason: "driver_error", ats: timedOut ? { ok: false, error: "Timeout" } : "unknown" };
+  } finally {
+    step("close");
+    await closeQuietly(driver);
+  }
+}
+
+// The page the driver read hashes like the approved first page; a page that doesn't parse is a
+// changed form, never an error.
+function sameFieldList(read: GenericFormPage, approved: GenericFormPage): boolean {
+  try {
+    return fieldListSha256(read) === fieldListSha256(approved);
+  } catch {
+    return false;
+  }
+}
+
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}

@@ -203,6 +203,15 @@ For every gateway (the Apply Gateway now, the others when they land):
   returns `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121).
 - Human pacing: one submission at a time per ATS domain, with daily caps.
+- A general filler package (NS-316 slice 6, ADR-0034) goes only through `submitGeneric`
+  (`src/apply/generic.ts`), in the deterministic path's order: the apply host by `genericHost`
+  and the form's action host, `verifyApproval` for `genericPackageSha256`, the resume by its hash
+  (uploaded as `resumeFileName`, never the package's name), `isPostingClosed`, the `auto_apply`
+  and `adapter:generic` switches and the per-host breaker `ats:generic:<host>`, then one claim.
+  Its browser is a `GenericFormDriver` bound to the apply host alone; the read form must hash to
+  the approved first page (`fieldListSha256`) before anything is typed. Until a confirmation
+  recognizer exists every ending after submit is a handoff: never record a generic submission as
+  submitted on a guess.
 - Job sources declare their terms status (`official-api`, `public-feed`, `user-session-capture`,
   `prohibited`). `prohibited` can't be enabled.
 - Tests run against recorded fixtures of ATS pages and APIs, never the live site.

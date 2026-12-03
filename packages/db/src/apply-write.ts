@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
-  type ApplyAts,
   type CandidateId,
   err,
   type NeedsHumanReason,
   ok,
   parseDomainEvent,
   type Result,
+  type SubmissionAts,
 } from "@northstar/domain";
 import { isSpanContextValid, type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -34,7 +34,7 @@ export type SubmissionView = {
   submissionId: string;
   applicationId: string;
   decisionId: string;
-  ats: ApplyAts;
+  ats: SubmissionAts;
   status: SubmissionStatus;
   reason: NeedsHumanReason | null;
   startedAt: Date;
@@ -57,7 +57,9 @@ export type ClaimInput = {
   candidateId: CandidateId;
   applicationId: string;
   decisionId: string;
-  ats: ApplyAts;
+  ats: SubmissionAts;
+  // The posting id read from the apply URL; for `generic`, the URL's host and path
+  // (genericRequisitionTarget, packages/domain), to which the claim adds the application's job.
   postingId: string;
 };
 
@@ -80,7 +82,24 @@ export type NotInProgress = { kind: "NotInProgress" };
 
 export const submitIdempotencyKey = (applicationId: string): string =>
   `application:${applicationId}:submit`;
-export const requisitionKey = (ats: ApplyAts, postingId: string): string => `${ats}:${postingId}`;
+export const requisitionKey = (ats: SubmissionAts, postingId: string): string =>
+  `${ats}:${postingId}`;
+
+// A generic submission has no ATS posting id (NS-316 slice 6, ADR-0034 item 7): its requisition is
+// the application's job plus the apply URL's host and path, read here from the candidate's own
+// application, so two jobs sharing one `/apply` page stay apart and one job's form goes once.
+async function requisitionOf(tx: Tx, input: ClaimInput): Promise<string> {
+  if (input.ats !== "generic") return requisitionKey(input.ats, input.postingId);
+  const [app] = await tx
+    .select({ jobId: application.jobId })
+    .from(application)
+    .where(
+      and(eq(application.id, input.applicationId), eq(application.candidateId, input.candidateId)),
+    );
+  // The ledger row's composite foreign key refuses it too; never claim for another's application.
+  if (!app) throw new Error("claim: application not found");
+  return requisitionKey("generic", `${app.jobId}:${input.postingId}`);
+}
 
 const sha256 = (bytes: string | Uint8Array): string =>
   createHash("sha256").update(bytes).digest("hex");
@@ -152,7 +171,7 @@ const toView = (r: typeof applySubmission.$inferSelect): SubmissionView => ({
   submissionId: r.id,
   applicationId: r.applicationId,
   decisionId: r.decisionId,
-  ats: r.ats as ApplyAts,
+  ats: r.ats as SubmissionAts,
   status: r.status as SubmissionStatus,
   reason: r.reason as NeedsHumanReason | null,
   startedAt: r.startedAt,
@@ -219,7 +238,7 @@ export async function claimSubmission(
             now.getTime() - existing.startedAt.getTime() >= CLAIM_STALE_AFTER_MS,
         });
       }
-      const requisition = requisitionKey(input.ats, input.postingId);
+      const requisition = await requisitionOf(tx, input);
       const [sameRequisition] = await tx
         .select({ id: applySubmission.id })
         .from(applySubmission)

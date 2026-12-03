@@ -1,4 +1,4 @@
-import { type ApplyAts, type CandidateId, err, ok, type Result } from "@northstar/domain";
+import { type CandidateId, err, ok, type Result, type SubmissionAts } from "@northstar/domain";
 import type { Span } from "@opentelemetry/api";
 import type { ApplyPorts } from "./ports.js";
 import type { HeldBack } from "./submit.js";
@@ -8,8 +8,12 @@ import type { HeldBack } from "./submit.js";
 // switches, one `ats:<ats>` breaker per ATS.
 
 export const AUTO_APPLY_SWITCH = "auto_apply";
-export const adapterSwitch = (ats: ApplyAts) => `adapter:${ats}`;
-export const atsDependency = (ats: ApplyAts) => `ats:${ats}`;
+export const adapterSwitch = (ats: SubmissionAts) => `adapter:${ats}`;
+export const atsDependency = (ats: SubmissionAts) => `ats:${ats}`;
+// The general filler's breaker is per apply host (NS-316 slice 6, ADR-0034 item 5): one site that
+// fails never pauses the others. The host is genericHost's: lowercase letters, digits, dots and
+// hyphens, so it fits the breaker's name rule.
+export const genericDependency = (host: string) => `ats:generic:${host}`;
 
 type GuardPorts = Pick<ApplyPorts, "isSubsystemOn" | "acquireCall">;
 
@@ -19,10 +23,11 @@ type GuardPorts = Pick<ApplyPorts, "isSubsystemOn" | "acquireCall">;
 export async function admit(
   ports: GuardPorts,
   candidateId: CandidateId,
-  ats: ApplyAts,
+  ats: SubmissionAts,
   span: Span,
+  // The breaker to ask: the ATS's own, or a generic apply host's (genericDependency).
+  dependency: string = atsDependency(ats),
 ): Promise<Result<string | null, HeldBack>> {
-  const dependency = atsDependency(ats);
   const held = (by: HeldBack["by"], what: string, retryAt: Date | null = null) => {
     span.setAttribute("northstar.apply.held_by", by);
     return err({ kind: "HeldBack" as const, by, what, retryAt });
