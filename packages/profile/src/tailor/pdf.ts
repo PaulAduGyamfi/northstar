@@ -1,5 +1,5 @@
 import { PDFDocument, type PDFFont, StandardFonts } from "pdf-lib";
-import { contactLines, HEADERS, renderResumeText } from "./render.js";
+import { contactLines, HEADERS, renderResumeText, resumeTitle } from "./render.js";
 import type { MasterResume, TailoredResume } from "./types.js";
 
 // The ATS-safe PDF resume (TLR-005, NS-145, ADR-0020). It lays out the lines of
@@ -71,6 +71,8 @@ export async function renderResumePdf(
   master: MasterResume,
 ): Promise<RenderedPdf> {
   const doc = await PDFDocument.create();
+  // Whose resume it is (NS-334), shown by a viewer in place of the file's name or a blob id.
+  doc.setTitle(resumeTitle(master), { showInWindowTitleBar: true });
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const width = PAGE.width - 2 * MARGIN;
