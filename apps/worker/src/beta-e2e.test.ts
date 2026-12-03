@@ -85,7 +85,9 @@ const BOARD_URL =
 const FORM_URL = "https://boards-api.greenhouse.io/v1/boards/globex/jobs/4012345?questions=true";
 
 // The board: one fresh posting asking for what the synthetic resume shows.
-const BOARD = {
+// Built when the board is read, so the posting is ten minutes old at the poll however long setup
+// took (the feed's "Posted 10 min ago" line is asserted exactly).
+const board = () => ({
   jobs: [
     {
       id: 4012345,
@@ -98,7 +100,7 @@ const BOARD = {
       updated_at: new Date(Date.now() - 10 * 60_000).toISOString(),
     },
   ],
-};
+});
 
 // Greenhouse's application questions for the posting: the contact fields, the resume and one
 // factual question.
@@ -216,7 +218,7 @@ function fakeWeb() {
     fetch: (async (input: string | URL | Request) => {
       const url = String(input);
       requests.push(url);
-      const json = url === BOARD_URL ? BOARD : url === FORM_URL ? FORM : null;
+      const json = url === BOARD_URL ? board() : url === FORM_URL ? FORM : null;
       return json === null
         ? new Response("not found", { status: 404 })
         : new Response(JSON.stringify(json), { headers: { "content-type": "application/json" } });
@@ -392,7 +394,12 @@ beforeEach(async () => {
   });
 });
 
-afterEach(() => close());
+// Servers and the browser pool a test started, stopped even when a step fails.
+const cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) await cleanup();
+  await close();
+});
 
 describe("the beta loop end to end (NS-332)", () => {
   it.runIf(CHROMIUM !== null || IN_CI)(
@@ -442,6 +449,7 @@ describe("the beta loop end to end (NS-332)", () => {
 
       // 5. To approve: Paul signs in, and the Queue lists the package with its resume.
       const api = await startApi(db, candidateId);
+      cleanups.push(() => new Promise<void>((resolve) => api.server.close(() => resolve())));
       const call = async (method: "GET" | "POST", path: string, body?: unknown) => {
         const res = await fetch(`http://127.0.0.1:${api.port}${path}`, {
           method,
@@ -518,6 +526,10 @@ describe("the beta loop end to end (NS-332)", () => {
         onError: (errorClass) => poolStates.push(`error:${errorClass}`),
       });
       const poolDone = pool.run();
+      cleanups.push(async () => {
+        pool.shutdown();
+        await poolDone;
+      });
       await vi.waitFor(() => expect(poolStates).toEqual(["off"]));
       await setFeatureSetting(db, { candidateId, key: "apply_browser", value: true });
       checkAgain();
@@ -536,9 +548,6 @@ describe("the beta loop end to end (NS-332)", () => {
       // 8. Shown: My applications and Today's feed, through the API.
       const applications = await call("GET", "/applications");
       const feed = await call("GET", "/feed?limit=50");
-      await new Promise<void>((resolve) => api.server.close(() => resolve()));
-      pool.shutdown();
-      await poolDone;
       const lines = (feed.body.items as { line: string; jobTitle: string | null }[]).map(
         (i) => i.line,
       );
@@ -559,14 +568,14 @@ describe("the beta loop end to end (NS-332)", () => {
         sent: [
           ats.received.length,
           sent.includes('name="first_name"\r\n\r\nTest'),
-          sent.includes('name="email"\r\n\r\ntest'),
+          /name="email"\r\n\r\ntest\+ns-[a-z2-7]{6}@example\.com\r\n/.test(sent),
           sent.includes('name="question_1"\r\n\r\n0'),
           sent.includes('filename="Test-Person-resume.pdf"'),
         ],
         offHost: browserRequests.filter(
           (r) => !GREENHOUSE_HOSTS.includes(r.split(" ")[1]?.split("/")[0] ?? ""),
         ),
-        apiRequests: web.requests.every((r) => r.startsWith("https://boards-api.greenhouse.io/")),
+        apiRequests: web.requests,
         applications: [
           applications.status,
           (applications.body.items as { applicationId: string; status: string }[]).map((a) => [
@@ -592,7 +601,7 @@ describe("the beta loop end to end (NS-332)", () => {
         proofs: 1,
         sent: [1, true, true, true, true],
         offHost: [],
-        apiRequests: true,
+        apiRequests: [BOARD_URL, FORM_URL],
         applications: [200, [[applicationId, "submitted"]]],
       });
       // Today's feed tells the story, newest first.

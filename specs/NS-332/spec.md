@@ -1,6 +1,6 @@
 # NS-332: End-to-end beta acceptance test, from a found job to a submitted application
 
-Status: draft
+Status: built
 Requirements: SRC-012, MAT-003, APPLY-001, APPLY-006, APPLY-007, APR-001, APR-003, UX-020
 Rules that apply: ADR-0002 (Approval Gate), ADR-0003 (no evasion), ADR-0016 (autonomous lane),
 ADR-0023 (pipeline), ADR-0028 (browser driver), ADR-0035 (feature settings)
@@ -29,15 +29,22 @@ A new test in `apps/worker` drives one synthetic job through:
    serves its PDF.
 6. **Approved:** `POST /approvals/decide` as Paul; the Gate's clock moved past the undo window.
 7. **Submitted:** `relayPackageDecisions` signals the waiting submission run (a fake Temporal
-   that records the run and reports it waiting), and the run's `submitApplication` activity drives
-   the real Apply Gateway with `launchFormDriver` and the pre-installed Chromium against a
+   that records the run and reports it waiting). Sending is turned on through the stored
+   `apply_browser` setting (NS-319 slice 2): the real `browserPool` reads "off", then "running"
+   (its Worker is a stand-in), and only then the run's `submitApplication` activity, as
+   `workerActivities` binds it, drives the real Apply Gateway with `launchFormDriver` and the pre-installed Chromium against a
    Greenhouse-shaped form served from a fixture on 127.0.0.1. Proof is stored and the application
    is `submitted`.
 8. **Shown:** the API's `GET /applications` and `GET /feed` (what My applications and Today read)
    show the submitted application and its feed lines.
 
-Only the ATS and Temporal are stubs. The browser part needs a Chromium binary
-(`/opt/pw-browsers/chromium`, or the path in `NORTHSTAR_E2E_CHROMIUM`). Screenshots of To approve
+Only the ATS and Temporal are stubs. The ATS's JSON APIs come through a fake `FetchDeps`; its web
+pages through a Playwright context route, passed as `launchFormDriver`'s existing `BrowserLauncher`,
+that forwards only Greenhouse's two hosts to the 127.0.0.1 stub and aborts every other request, so
+the page keeps Greenhouse's URL and the gateway's and driver's host checks run unchanged. Temporal
+is a fake port: the workflow-to-activity dispatch is covered by `temporal.test.ts`, not here.
+The browser is `NORTHSTAR_E2E_CHROMIUM`, else `/opt/pw-browsers/chromium`, else playwright-core's
+own build (what CI installs); in CI a missing browser fails the test instead of skipping it. Screenshots of To approve
 (with the resume preview), My applications and Today at 390px and 1280px are taken against the
 same data and attached to the PR.
 
@@ -61,6 +68,12 @@ None added. The test reads the feed events the real paths emit.
 Turning on applying from the app (#603) and the Today redesign (#604): merged in when they land.
 No migration.
 
-## Open questions
-- How the submission's apply URL can reach the 127.0.0.1 stub while the Greenhouse adapter only
-  allows Greenhouse hosts. To be settled while building, and recorded in the PR.
+## Decisions (ADR-0016, recorded in the PR)
+- `@northstar/worker` gets two dev dependencies: `@northstar/api` (workspace) so the test mounts
+  the real endpoints, and `playwright-core` at the 1.63.0 `packages/gateways` pins, so the test
+  can wrap the real `chromium` launcher with the stub route. Test-only: no `src/` code imports it.
+- `apps/api/src/index.ts` exports the five endpoint factories the test mounts.
+- The stub is reached through the browser route above (the open question this spec started with).
+
+## Found by the test
+- The tailored resume has no name or contact line at the top: #609 (agent-filed).
