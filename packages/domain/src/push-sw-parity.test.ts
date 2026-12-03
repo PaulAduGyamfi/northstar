@@ -9,6 +9,9 @@ import {
   MAX_WAITING_MORE,
   PUSH_CHALLENGES,
   PUSH_REQUEST_KINDS,
+  PushPayload,
+  pushActions,
+  pushApprovePath,
   pushPath,
   pushWords,
 } from "./push-payload.js";
@@ -20,15 +23,39 @@ import {
 const SW = join(dirname(fileURLToPath(import.meta.url)), "../../../apps/web/public/sw.js");
 
 type Words = { title: string; body: string; tag: string };
-function serviceWorker(): { words: (data: unknown) => Words; path: (data: unknown) => string } {
+type Listener = (event: unknown) => void;
+function serviceWorker(opened: string[] = []): {
+  words: (data: unknown) => Words;
+  path: (data: unknown) => string;
+  actions: (data: unknown) => unknown[];
+  approvePath: (data: unknown) => string | null;
+  listeners: Record<string, Listener>;
+} {
+  const listeners: Record<string, Listener> = {};
   const context = createContext({
-    self: { addEventListener: () => undefined },
+    self: {
+      addEventListener: (name: string, fn: Listener) => {
+        listeners[name] = fn;
+      },
+      location: { origin: "http://northstar.localhost:3100" },
+      // No window is open, so a tap opens a new one at the path it chose.
+      clients: {
+        matchAll: async () => [],
+        openWindow: async (path: string) => {
+          opened.push(path);
+          return null;
+        },
+      },
+    },
     URL,
   });
   runInContext(readFileSync(SW, "utf8"), context);
   return {
     words: context.words as (data: unknown) => Words,
     path: context.path as (data: unknown) => string,
+    actions: context.actions as (data: unknown) => unknown[],
+    approvePath: context.approvePath as (data: unknown) => string | null,
+    listeners,
   };
 }
 const serviceWorkerWords = () => serviceWorker().words;
@@ -153,5 +180,83 @@ describe("the service worker and the overflow push (NS-204 slice 2)", () => {
     ]) {
       expect([sw.words(data), sw.path(data)]).toEqual([GENERIC, "/"]);
     }
+  });
+});
+
+// An application's notification has "Approve" and "See it" (NS-325, ADR-0041).
+describe("the service worker's notification buttons", () => {
+  const kinds = PUSH_REQUEST_KINDS;
+
+  it("match pushActions and pushApprovePath for every request kind", () => {
+    const sw = serviceWorker();
+    for (const request of kinds) {
+      const p = PushPayload.parse({ v: 1, kind: "approval", id: ID, request });
+      expect([sw.actions(p), sw.approvePath(p)]).toEqual([pushActions(p), pushApprovePath(p)]);
+    }
+  });
+
+  it("give only an application's notification the buttons", () => {
+    const sw = serviceWorker();
+    const withButtons = kinds.filter(
+      (request) => sw.actions({ v: 1, kind: "approval", id: ID, request }).length > 0,
+    );
+    expect([withButtons, sw.actions({ v: 1, kind: "approvals_waiting", more: 3 })]).toEqual([
+      ["application_package"],
+      [],
+    ]);
+  });
+
+  async function tap(data: unknown, action: string): Promise<string[]> {
+    const opened: string[] = [];
+    const sw = serviceWorker(opened);
+    let done: Promise<unknown> = Promise.resolve();
+    sw.listeners.notificationclick?.({
+      action,
+      notification: { close: () => undefined, data },
+      waitUntil: (p: Promise<unknown>) => {
+        done = p;
+      },
+    });
+    await done;
+    return opened;
+  }
+
+  it("open only Northstar's own paths, the approve page only with its request's id", async () => {
+    const allowed = [
+      "/",
+      "/approvals",
+      `/approvals?request=${ID}`,
+      `/approvals/approve?request=${ID}`,
+    ];
+    const refused = [
+      "/approvals/approve",
+      "/approvals/approve?request=x",
+      `/approvals/approve?request=${ID.toUpperCase()}`,
+      "//example.com",
+      "/approvalsX",
+      `/approvals/approve?request=${ID}&next=/`,
+    ];
+    const opens = async (path: string) => (await tap({ path, approvePath: path }, "approve"))[0];
+    expect([await Promise.all(allowed.map(opens)), await Promise.all(refused.map(opens))]).toEqual([
+      allowed,
+      refused.map(() => "/"),
+    ]);
+  });
+
+  it("open the approve page only from the Approve button, never from a plain tap or See it", async () => {
+    const sw = serviceWorker();
+    const p = PushPayload.parse({ v: 1, kind: "approval", id: ID, request: "application_package" });
+    const data = { path: sw.path(p), approvePath: sw.approvePath(p) };
+    expect([await tap(data, "approve"), await tap(data, ""), await tap(data, "see")]).toEqual([
+      [`/approvals/approve?request=${ID}`],
+      [`/approvals?request=${ID}`],
+      [`/approvals?request=${ID}`],
+    ]);
+  });
+
+  it("open the card when an Approve tap carries no approve page", async () => {
+    expect(await tap({ path: `/approvals?request=${ID}`, approvePath: null }, "approve")).toEqual([
+      `/approvals?request=${ID}`,
+    ]);
   });
 });
