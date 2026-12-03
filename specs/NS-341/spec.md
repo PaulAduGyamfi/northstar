@@ -3,7 +3,7 @@
 Status: built
 Requirements: ANS-005, ANS-006, APR-001, UX-013 (no dead end)
 Rules that apply: ADR-0002, ADR-0017 (answers never auto-approvable), ADR-0016,
-`.claude/rules/db.md`, `.claude/rules/web.md`, `.claude/rules/api.md`
+`.claude/rules/db.md`, `.claude/rules/web.md`
 Issue: #663 (parent #574; Paul's answer to question 1 on #656)
 
 ## Why
