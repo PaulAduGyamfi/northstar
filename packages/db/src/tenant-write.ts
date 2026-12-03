@@ -283,19 +283,30 @@ export async function beginAccountCreation(
 // Paul's "I already have an account here" mark (ADR-0039 item 3, ACC-006): registers the tenant
 // under his own address, which his account uses, and moves it `none` → `needs_human` with reason
 // `paul_owned`, as Paul. Northstar never creates an account there, and applying stays a handoff.
-// Marking it again answers the same; a tenant Northstar already started is refused with its
-// status, since an account of Northstar's may exist there.
+// Marking it again answers `alreadyMarked` with its current status; a tenant Northstar already
+// started is refused with its status, since an account of Northstar's may exist there. A tenant
+// registered earlier under another address (a tenant tag) is refused too: the registry can't be
+// changed, and his account is under the address he gives here.
 export async function markAccountPaulOwned(
   db: Db,
   input: { candidateId: CandidateId; tenantKey: string; tenantUrl: string; accountEmail: string },
 ): Promise<
   Result<
-    { status: "needs_human"; alreadyMarked: boolean },
-    { kind: "InvalidTenant" } | { kind: "AlreadyStarted"; status: AccountStatus }
+    { status: AccountStatus; alreadyMarked: boolean },
+    | { kind: "InvalidTenant" }
+    | { kind: "AlreadyStarted"; status: AccountStatus }
+    | { kind: "RegisteredWithOtherAddress" }
   >
 > {
   const registered = await registerTenant(db, { ...input, actor: "user" });
   if (!registered.ok) return registered;
+  if (!registered.value.created) {
+    const [row] = await db
+      .select({ email: employerTenant.accountEmail })
+      .from(employerTenant)
+      .where(eq(employerTenant.id, registered.value.tenantId));
+    if (row?.email !== input.accountEmail) return err({ kind: "RegisteredWithOtherAddress" });
+  }
   const moved = await moveAccount(db, {
     candidateId: input.candidateId,
     tenantKey: input.tenantKey,
@@ -318,9 +329,7 @@ export async function markAccountPaulOwned(
       status: await currentStatus(tx, tenant.id),
     };
   });
-  if (now.marked && now.status === "needs_human") {
-    return ok({ status: "needs_human", alreadyMarked: true });
-  }
+  if (now.marked) return ok({ status: now.status, alreadyMarked: true });
   return err({ kind: "AlreadyStarted", status: now.status });
 }
 

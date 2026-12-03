@@ -2,7 +2,7 @@
 
 Status: slice 1 (the ADR) merged; slice 2a (Paul's own-account mark) in progress
 Requirements: ACC-001…008, VER-001…007, CRD-002…005, APPLY-002, APPLY-006
-Rules that apply: ADR-0039 (this slice, Proposed), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
+Rules that apply: ADR-0039 (Accepted, Paul, 2026-12-02), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
 ADR-0017, ADR-0024, ADR-0028, ADR-0034, `.claude/rules/gateways.md`
 
 ## Why
@@ -50,7 +50,10 @@ and Settings → Job site accounts; agent 3 owns `apply/browser/` and the generi
   never starts an account beside his (ACC-006).
 - `markAccountPaulOwned` registers the tenant as Paul's (`tenant.registered` by `user`) under his
   own address and makes the move. Marking it again answers `alreadyMarked`; a tenant Northstar
-  already started is refused with its status (`AlreadyStarted`). No caller yet: Settings → Job site
+  already started is refused with its status (`AlreadyStarted`), and so is a tenant registered
+  earlier under another address (`RegisteredWithOtherAddress`: the registry can't change). A
+  repeat mark answers `alreadyMarked` with the current status. The `paul_owned` reason is refused
+  on every other move, by anyone (`NotPaulsMove`). No caller yet: Settings → Job site
   accounts (slice 5) and the Workday tenant key from a link come later.
 - No migration: `paul_owned` already fits the reason pattern and `user` the actor CHECK. The rule
   lives in the one write path, as `NotPaulsMove` already does.

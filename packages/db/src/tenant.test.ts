@@ -299,7 +299,7 @@ describe('Paul\'s "I already have an account here" mark (ADR-0039 item 3, NS-322
   });
 
   it("refuses a tenant Northstar already started, naming its status, and moves nothing", async () => {
-    await register();
+    await registerTenant(db, { candidateId, ...MINE });
     await beginAccountCreation(db, {
       candidateId,
       tenantKey: TENANT.tenantKey,
@@ -309,6 +309,27 @@ describe('Paul\'s "I already have an account here" mark (ADR-0039 item 3, NS-322
       { ok: false, error: { kind: "AlreadyStarted", status: "creating" } },
       1,
     ]);
+  });
+
+  it("refuses a tenant registered earlier under another address, and moves nothing", async () => {
+    await register();
+    expect([await mark(), (await db.select().from(tenantAccountStatus)).length]).toEqual([
+      { ok: false, error: { kind: "RegisteredWithOtherAddress" } },
+      0,
+    ]);
+  });
+
+  it("answers already marked with the current status after Paul moved his tenant on", async () => {
+    await mark();
+    await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      from: "needs_human",
+      to: "active",
+      reason: "paul_finished",
+      actor: "user",
+    });
+    expect(await mark()).toEqual({ ok: true, value: { status: "active", alreadyMarked: true } });
   });
 
   it("refuses an invalid tenant and stores nothing", async () => {

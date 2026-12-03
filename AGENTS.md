@@ -1608,7 +1608,9 @@ Exists now:
   - Since NS-322 (slice 2a, ADR-0039) Paul's "I already have an account here" mark:
     `markAccountPaulOwned` registers the tenant under his own address (by `user`) and moves it
     `none` → `needs_human` with reason `paul_owned` (`PAUL_OWNED_REASON`, `packages/domain`).
-    `moveAccount` allows that move only by `user` with that reason, and refuses every later move
+    A tenant registered earlier under another address is refused (`RegisteredWithOtherAddress`).
+    `moveAccount` allows that move only by `user` with that reason, refuses the reason on any
+    other move, and refuses every later move
     to `none` for a tenant that ever carried it (`PaulOwned`), so no account starts beside his.
     No caller yet.
   - The consent policy (`auto` by default, or `ask_per_tenant`; `decideConsent` always declines
