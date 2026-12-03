@@ -220,6 +220,27 @@ Exists now:
     - a site's 302 or 307 hop to loopback;
     - a page's WebRTC.
 
+  Since slice 8a the package's map exists as plain code in `packages/pipeline` (`generic.ts`, no
+  model or I/O; no caller yet, 8b wires it).
+  - `codePicks` reads each label by code alone:
+    - a contact field only by its whole label ("Email address", never "Referrer's email");
+    - the resume only into a file field labelled as the resume or CV;
+    - a factual question that `answerFactual` answers from Paul's settings;
+    - a narrative question `matchQuestion` matches, with a banked answer.
+  - `checkFieldMap` (ADR-0034 item 4) checks any picks, code's or later the `form-map` route's,
+    and resolves each value from the stored context only:
+    - a negated or disguised label takes nothing;
+    - a pick stands only where code's own reading of the label is that key;
+    - a choice takes the one option equal to the value (NFKC, spacing and case aside; never
+      containment; a disguised or negated option other than "No" never);
+    - a setting whose rendered answer the Gate wouldn't accept ("onsite" as "On-site") is left
+      out;
+    - a value over `maxLength` stops, never cut.
+  - `buildGenericPackage` builds the first page's package with no later-page values. Each required
+    field with no value counts under a `package.needs_human` code (`GENERIC_NEEDS_CODES`):
+    `file_upload`, `cover_letter`, `no_phone` or `unmapped_required`. An optional one stays blank.
+    A test files a built package through `requestGenericPackageApproval`: every value `new`.
+
     Where a headless shell is installed, it also shows the launch is refused.
 
   Nothing files a generic package yet, and the Queue still can't approve one (`missing_package`),
