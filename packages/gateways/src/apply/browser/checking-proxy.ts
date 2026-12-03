@@ -61,6 +61,8 @@ export type CheckingProxy = {
   close(): Promise<void>;
 };
 
+const MAX_DIALS = 4;
+
 // c-ares, not `dns.lookup`: getaddrinfo runs on libuv's shared threadpool, where names that never
 // answer would hold every thread the worker's file, crypto and database work needs. It has its own
 // timeout and tries, and it never reads /etc/hosts, so a hosts-file name can't stand in for one.
@@ -238,7 +240,8 @@ export async function startCheckingProxy(options: CheckingProxyOptions): Promise
         return refuse(client, addresses);
       }
       if (client.destroyed) return release();
-      tunnel(client, head, addresses, release);
+      // At most 4 addresses are tried, so a nameserver with many answers can't fan one tunnel out.
+      tunnel(client, head, addresses.slice(0, MAX_DIALS), release);
     })().catch(() => {
       // A port that throws (a mis-bound address rule, a connect that throws) is a 502 for this
       // tunnel, never an unhandled rejection in the worker.
