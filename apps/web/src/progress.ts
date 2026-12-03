@@ -29,7 +29,7 @@ const STEP_WORDS: Record<string, string> = {
 };
 
 // Steps that say more than an application's status word (review, NS-318 slice 2b-2): only these
-// show beside it on a card or row. The others ("Waiting for your OK" under Awaiting you, "Sent"
+// show beside it on a card or row. The others ("Waiting for your OK" under the same status, "Sent"
 // under Submitted) would say the same state twice in other words (UX-020).
 const ADDS_TO_STATUS = new Set(["not_started", "tailoring", "filling", "needs_you"]);
 
@@ -80,6 +80,32 @@ export function needsWords(needs: Record<string, number> | null): string[] {
   if (questions > 0)
     phrases.push(questions === 1 ? "answer 1 question" : `answer ${questions} questions`);
   return phrases;
+}
+
+// Where Paul fixes each need himself, so a stop is never a dead end (NS-328 slice 4e). Only needs
+// a page of Northstar's own fixes: a question with no saved answer, or a form to fill in on the job
+// site, has no page here yet, so it gets no link rather than a guess.
+const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
+  {
+    codes: ["no_contact", "no_phone"],
+    href: "/settings/contact",
+    label: "Add your contact details",
+  },
+  { codes: ["no_resume_file"], href: "/settings/resume", label: "Add your resume" },
+  {
+    codes: ["no_setting", "no_qualifier", "form_mismatch"],
+    href: "/settings/answers",
+    label: "Answer common form questions",
+  },
+];
+
+export function needsLinks(
+  needs: Record<string, number> | null,
+): { href: string; label: string }[] {
+  if (needs === null) return [];
+  return NEED_LINKS.filter((l) => l.codes.some((c) => Object.hasOwn(needs, c))).map(
+    ({ href, label }) => ({ href, label }),
+  );
 }
 
 const joined = (phrases: string[]) =>

@@ -243,6 +243,12 @@ const EDIT_ERRORS: Record<EditError["kind"], { status: 400 | 404 | 409; error: s
   InvalidRequest: { status: 400, error: "invalid_body" },
 };
 
+// One request id in its one written form (lowercase), so the same request is never two strings.
+// Only the case matters here: the id must still match a stored request.
+const LowerUuid = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+
 export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
   const list = endpoint({
     method: "GET",
@@ -542,6 +548,69 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
     },
   });
 
+  // Approve one application from its notification's page (NS-325, ADR-0041 as Paul accepted it):
+  // inside his session, exactly one id, and only while that request is a pending application
+  // package with a stored package to show. Kind and state come from storage, never the page. The
+  // page never calls this on load: Paul presses a button naming the job. The undo window is the
+  // Gate's own, as for the Queue.
+  const approveOne = endpoint({
+    method: "POST",
+    path: "/approvals/approve",
+    auth: "session",
+    input: z.object({ requestId: LowerUuid }),
+    output: z.object({ decisionId: z.string(), effectiveAt: z.string() }),
+    handler: async ({ requestId }, { span }) => {
+      // Any link can open the page, so the span names the route, never "notification".
+      span.setAttribute("northstar.approve.via", "approve_page");
+      let pending: PendingApproval[];
+      let missing: string[];
+      let sites: { requestId: string }[];
+      try {
+        pending = await ports.list("application_package");
+        missing = await ports.missingPackages([requestId]);
+        sites = await ports.sites([requestId]);
+      } catch {
+        // Storage couldn't be read: say so, never "not pending", and decide nothing.
+        span.setAttribute("northstar.approve.outcome", "unavailable");
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      // The kind is checked again here, not only trusted to the port's filter.
+      if (!pending.some((p) => p.requestId === requestId && p.kind === "application_package")) {
+        span.setAttribute("northstar.approve.outcome", "not_pending");
+        return { ok: false, status: 404, error: "not_pending" };
+      }
+      if (missing.length > 0) {
+        span.setAttribute("northstar.approve.outcome", "missing_package");
+        return { ok: false, status: 409, error: "missing_package" };
+      }
+      // An application for any career site (NS-336) is approved only on its Queue card, which names
+      // the site that gets Paul's details (ADR-0034 item 5); this page doesn't.
+      if (sites.length > 0) {
+        span.setAttribute("northstar.approve.outcome", "approve_in_queue");
+        return { ok: false, status: 409, error: "approve_in_queue" };
+      }
+      const r = await ports.decide({ requestIds: [requestId], decision: "approve" });
+      const one = r.ok ? r.value[0] : undefined;
+      if (one === undefined || !one.result.ok) {
+        // Decided or withdrawn meanwhile: it has left the queue.
+        const decided =
+          one !== undefined && !one.result.ok && one.result.error.kind === "AlreadyDecided";
+        span.setAttribute("northstar.approve.outcome", decided ? "already_decided" : "not_pending");
+        return decided
+          ? { ok: false, status: 409, error: "already_decided" }
+          : { ok: false, status: 404, error: "not_pending" };
+      }
+      span.setAttribute("northstar.approve.outcome", "approved");
+      return {
+        ok: true,
+        body: {
+          decisionId: one.result.value.decisionId,
+          effectiveAt: one.result.value.effectiveAt.toISOString(),
+        },
+      };
+    },
+  });
+
   return [
     list,
     decide,
@@ -552,5 +621,6 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
     packageAnswers,
     genericPackage,
     editPackage,
+    approveOne,
   ];
 }

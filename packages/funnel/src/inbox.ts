@@ -133,7 +133,9 @@ export type InboxRunReport = {
   // Unclassified messages are left for a later run.
   moreWaiting: boolean;
   recruiterWaiting: number;
-  // Status moves (NS-321): moved by a verified email, proposed to Paul, refused, and why it stopped.
+  // Status moves (NS-321): paused by Paul (NS-335), moved by a verified email, proposed to Paul,
+  // refused, and why it stopped.
+  statusPaused: boolean;
   statusMoved: number;
   statusProposed: number;
   statusRefused: number;
@@ -196,6 +198,7 @@ export async function runInbox(deps: InboxRunDeps): Promise<InboxRunReport> {
     classifyStoppedBy: null,
     moreWaiting: false,
     recruiterWaiting: 0,
+    statusPaused: false,
     statusMoved: 0,
     statusProposed: 0,
     statusRefused: 0,
@@ -223,6 +226,7 @@ export async function runInbox(deps: InboxRunDeps): Promise<InboxRunReport> {
   await classifyRecorded(deps, r);
   // Right after sorting, so a rejection or an interview invite moves the pipeline this run.
   const st = await deps.statusMoves();
+  r.statusPaused = st.paused;
   r.statusMoved = st.moved;
   r.statusProposed = st.proposed;
   r.statusRefused = st.refused;
@@ -452,6 +456,9 @@ export async function inboxCommand(deps: InboxDeps): Promise<number> {
     deps.print(`Couldn't sort: ${r.classifyLetters}. Each is in Stuck work on /health.`);
   }
   if (r.moreWaiting) deps.print("More mail is waiting to be sorted; run it again later.");
+  if (r.statusPaused) {
+    deps.print("Moving applications by email is paused. Resume it on /health.");
+  }
   if (r.statusMoved + r.statusProposed > 0) {
     deps.print(
       `Applications moved by a verified email: ${r.statusMoved}. Waiting for you to check: ${r.statusProposed}.`,

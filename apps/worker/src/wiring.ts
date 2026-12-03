@@ -1,4 +1,4 @@
-import { lookup } from "node:dns/promises";
+import { lookup, Resolver } from "node:dns/promises";
 import { readFile } from "node:fs/promises";
 import {
   acquireCall,
@@ -22,6 +22,7 @@ import {
   readFeatureSettings,
   readIndependentWork,
   readJobAtsSources,
+  readMissedRounds,
   readPipelineState,
   readPipelineWork,
   readPreferences,
@@ -37,23 +38,27 @@ import {
   recordCallOutcome,
   recordDeadLetter,
   recordFreshAlert,
+  recordRoundStart,
   saveFitScore,
   saveIngestedJob,
   saveJobForm,
   savePollResult,
   saveTailoredResume,
 } from "@northstar/db";
-import type { CandidateId } from "@northstar/domain";
+import { CandidateId } from "@northstar/domain";
 import { loadInboxSteps, runInboxWith, runInterviewsWith } from "@northstar/funnel";
 import {
+  type AddressChecks,
   type ApplyPorts,
   type ApplyStep,
   dbPorts,
   dbSweepPorts,
   deferredFormDriver,
+  deferredGenericDriver,
   GOOGLE_READS_SUBSYSTEM,
   googleReadAccess,
   launchFormDriver,
+  launchGenericDriver,
   loadVaultKey,
   type SubmitInput,
   submitApplication,
@@ -83,14 +88,17 @@ import {
 } from "@northstar/profile";
 import {
   alertPass,
+  DNS_TIMEOUT_MS,
   dbDiscover,
   dbPollGuard,
   detectAts,
   type FetchDeps,
   freshSince,
+  isPublicAddress,
   pollDue,
   readGreenhouseFormResult,
   scorePending,
+  termsFor,
 } from "@northstar/sources";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { Context } from "@temporalio/activity";
@@ -116,9 +124,20 @@ import {
 import { createNotifyActivities } from "./activities/notify.js";
 import { createPipelineActivities, type PipelinePorts } from "./activities/pipeline.js";
 import { createRelayActivities, dbReadSignals } from "./activities/relay.js";
-import { createStarterActivities, type StarterPorts, starterLetter } from "./activities/starter.js";
+import {
+  createStarterActivities,
+  missedRoundLetter,
+  type StarterPorts,
+  starterLetter,
+} from "./activities/starter.js";
 import { createSweepActivities } from "./activities/sweep.js";
-import { startJobPipeline, startSubmission, type TemporalPort, temporalPort } from "./client.js";
+import {
+  startJobPipeline,
+  startSubmission,
+  submissionWorkflowId,
+  type TemporalPort,
+  temporalPort,
+} from "./client.js";
 import type { DraftingLlm, WorkerConfig } from "./config.js";
 import { answerDraftsOn, jobPipelineSetting } from "./features.js";
 import { dbNotifyPorts } from "./notify-ports.js";
@@ -153,6 +172,7 @@ export function workerActivities(
   launch: typeof launchFormDriver = launchFormDriver,
   beat: (step: BeatStep) => void = (step) => Context.current().heartbeat(step),
   temporal: () => TemporalPort = () => temporalPort(Context.current().client),
+  launchGeneric: typeof launchGenericDriver = launchGenericDriver,
 ): PoolActivities {
   const pipeline = {
     ...createEndingActivities(db),
@@ -198,6 +218,8 @@ export function workerActivities(
           ...browserPorts(input.candidateId, chromium, {
             readFile: (c, sha256) => readStoredFile(db, c, sha256),
             launch,
+            launchGeneric,
+            checks: genericAddressChecks(caresResolve),
           }),
           onStep,
         },
@@ -220,19 +242,71 @@ export function workerActivities(
 
 // One submission's file and browser ports. A file read is scoped to the submission's own
 // candidate, and the browser starts only on the form's first open (deferredFormDriver), bound to
-// the adapter's hosts the gateway passes in, from the installed Chromium.
+// the adapter's hosts the gateway passes in, from the installed Chromium. The general filler's
+// browser (NS-316 slice 7c) starts the same way, bound to the apply host alone, behind its own
+// checking proxy (ADR-0042), with `packages/sources`' address and terms rules.
 export function browserPorts(
   candidateId: CandidateId,
   chromiumPath: string,
   deps: {
     readFile: (candidateId: CandidateId, sha256: string) => Promise<Uint8Array | null>;
     launch: typeof launchFormDriver;
+    launchGeneric: typeof launchGenericDriver;
+    checks: AddressChecks;
   },
-): Pick<ApplyPorts, "readFile" | "openDriver"> {
+): Pick<ApplyPorts, "readFile" | "openDriver"> & Required<Pick<ApplyPorts, "openGenericDriver">> {
   return {
     readFile: (sha256) => deps.readFile(candidateId, sha256),
     openDriver: (hosts) =>
       deferredFormDriver(() => deps.launch({ hosts, executablePath: chromiumPath })),
+    openGenericDriver: (host) =>
+      deferredGenericDriver(() =>
+        deps.launchGeneric({ host, executablePath: chromiumPath, checks: deps.checks }),
+      ),
+  };
+}
+
+// The general filler's host lookup: c-ares, as its checking proxy's (ADR-0042), never
+// `dns.lookup`, which runs on libuv's shared threadpool, where slow names a hostile page asks for
+// would hold the threads the worker's file, crypto and database work needs. Every A and AAAA
+// answer; a name with neither throws.
+const genericResolver = new Resolver({ timeout: 3_000, tries: 2 });
+async function caresResolve(host: string): Promise<string[]> {
+  const [v4, v6] = await Promise.allSettled([
+    genericResolver.resolve4(host),
+    genericResolver.resolve6(host),
+  ]);
+  if (v4.status === "rejected" && v6.status === "rejected") throw new Error("no answer");
+  return [
+    ...(v4.status === "fulfilled" ? v4.value : []),
+    ...(v6.status === "fulfilled" ? v6.value : []),
+  ];
+}
+
+// The general filler's address checks, bound to `packages/sources`' own rules (ADR-0034 item 7):
+// `isPublicAddress` for literals and for the proxy, `safeFetch`'s rule for a name (every answer
+// public, within its lookup limit; a lookup that fails or answers nothing is not public), and
+// `termsFor` for sites whose terms forbid this.
+export function genericAddressChecks(resolve: (host: string) => Promise<string[]>): AddressChecks {
+  return {
+    isPublicAddress,
+    resolvesPublic: async (host) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const addresses = await Promise.race([
+          resolve(host),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("lookup timed out")), DNS_TIMEOUT_MS);
+          }),
+        ]);
+        return addresses.length > 0 && addresses.every(isPublicAddress);
+      } catch {
+        return false;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    prohibited: (host) => termsFor(`https://${host}/`).terms === "prohibited",
   };
 }
 
@@ -337,7 +411,20 @@ export function pipelinePorts(
         span.setAttributes(draftSpanAttributes(result));
       });
     },
-    start: (input) => startSubmission(temporal(), input),
+    // Started now or before, the round has a run: recorded like the starter's starts (NS-286), so
+    // a round the pipeline started is never taken for one that never started. A record that
+    // throws fails the step, whose retry finds AlreadyStarted and records it then.
+    start: async (input) => {
+      const started = await startSubmission(temporal(), input);
+      if (started.ok || started.error.kind === "AlreadyStarted") {
+        // startSubmission checked the input (inputProblem), so its candidate id is a uuid.
+        await recordRoundStart(db, CandidateId.parse(input.candidateId), {
+          applicationId: input.applicationId,
+          packageSha256: input.packageSha256,
+        });
+      }
+      return started;
+    },
     recordLetter: (letter) =>
       recordDeadLetter(db, {
         candidateId: letter.candidateId,
@@ -471,6 +558,13 @@ export function starterPorts(
     startSubmission: (input) => startSubmission(temporal(), input),
     today,
     recordLetter: ({ candidateId, key }) => recordDeadLetter(db, starterLetter(candidateId, key)),
+    // NS-286: the record of started rounds, and a letter per approved round never started.
+    recordStart: (candidateId, round) => recordRoundStart(db, candidateId, round),
+    missedRounds: (candidateId) => readMissedRounds(db, candidateId),
+    runKnown: (round) =>
+      temporal().known(submissionWorkflowId(round.applicationId, round.packageSha256)),
+    recordMissed: (candidateId, round) =>
+      recordDeadLetter(db, missedRoundLetter(candidateId, round)),
   };
 }
 

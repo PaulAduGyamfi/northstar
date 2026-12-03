@@ -505,11 +505,16 @@ export {
 } from "./mail-poll-write.js";
 // Emails that move an application's status (NS-321).
 export {
+  decideMailStatusProposal,
+  MAX_OPEN_PROPOSALS,
   type MailStatusCandidate,
   type MailStatusProposalReason,
   mailStatusKeys,
   moveByMail,
+  type OpenStatusProposal,
+  type ProposalDecisionError,
   readMailStatusCandidates,
+  readOpenStatusProposals,
   recordMailStatusProposal,
 } from "./mail-status-write.js";
 // Whether the database's updates are applied (NS-295, beta:check).
@@ -800,6 +805,14 @@ export {
   saveApprovedStory,
   startInterview,
 } from "./story-write.js";
+export * as submissionRunStartSchema from "./submission-run-start-schema.js";
+// Rounds whose submission run the starter started, and approved ones it never reached (NS-286).
+export {
+  MISSED_ROUND_DAYS,
+  type Round,
+  readMissedRounds,
+  recordRoundStart,
+} from "./submission-run-start-write.js";
 export * as tailorSchema from "./tailor-schema.js";
 // Tailored resumes (NS-146, TLR-001/003/005).
 export {

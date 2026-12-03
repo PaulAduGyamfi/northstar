@@ -74,7 +74,7 @@ export function FeatureForm({
       {feature.kind === "switch" ? (
         <button
           type="button"
-          className="primary"
+          className="secondary"
           aria-pressed={feature.on}
           aria-label={`${switchButtonWords(feature.on)}: ${title}`}
           disabled={busy}

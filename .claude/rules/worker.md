@@ -51,7 +51,7 @@ pass reads the setting in effect (`jobPipelineSetting`, `src/features.ts`: Paul'
 `WORKER_QUEUE_DAILY_CAP`, the starting settings in `config.featureEnv`); a failed read retries the
 pass and never counts as on. A setting read once at start can't follow the app: a new one is read
 per pass the same way. On, it queues ready jobs at the daily cap (never over 25), starts one
-pipeline run per queued (or `package_ready`) application and UTC day, and starts each open round's submission run (pending, or approved within the hour: never restart an older approval's round, whose run may have ended). Off stops
+pipeline run per queued (or `package_ready`) application and UTC day, and starts each open round's submission run (pending, or approved within the hour: never restart an older approval's round, whose run may have ended). The hour (`OPEN_ROUND_APPROVED_HOURS`) must stay shorter than how long the Temporal namespace keeps closed runs (the dev server keeps them about a day): inside the window a repeated start is refused only because Temporal still knows the closed run. Never lengthen the window past that retention, and never shorten the retention below it. Since NS-286 each round the starter or the job pipeline started (or found already started) is recorded once (`submission_run_start`), and an approved round that left the window with no record is one `pipeline.round` dead letter (`round_never_started`), checked on every pass whether the pipeline is on or off; nothing starts it later. Before the letter the starter asks Temporal whether the round's run is known (`TemporalPort.known`, a describe only): a run held back by a pause or its pacing still sits at `awaiting_approval`, so a known run is recorded and never lettered (the letter sends Paul to apply by hand, which must never race a live run). Off stops
 new runs only: runs already started finish, and `auto_apply` is the immediate stop. Never default
 it on.
 Since NS-281 slice 3c-2 the `preparePackage` activity banks Paul's approved answer drafts before it
@@ -78,6 +78,12 @@ is off, nothing is connected, the grant is broken or the `google` breaker is ope
 stops a pass under way (`pausableReads`: each Gmail and Calendar read asks the switch first). A
 grant the worker can't open is one `grant_unreadable` letter a run, never a silent skip. It runs
 `runInboxWith` and `runInterviewsWith`, the commands' own code: never fork their steps here.
+Since NS-322 slice 5b the grant also serves the account steps' verification wait
+(`src/verification-port.ts`, `createVerificationPort`, ADR-0040 item 6's third use): read-only,
+for one window, the token held in memory per window (at most 8) and dropped at its end, on a
+resend or a failed wait, never in Temporal's history, a span or an error. It builds its own Gmail
+reader through `pausableReads`: never take a reader from a caller. It opens no window when reads can't happen. No caller
+yet.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
 only while `WORKER_BOARD_POLL=on` (default off; its pass does nothing while off; never default it
 on): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
@@ -111,7 +117,10 @@ fakes; the browser reaches the 127.0.0.1 stub through a route that aborts every 
 fails rather than skips in CI without Chromium. Never loosen its assertions to get green: a change
 that breaks it breaks the loop Paul tests. `playwright-core` is a test-only dev dependency here:
 `src/` code other than tests never imports it, and the pool's browser comes only from
-`launchFormDriver`.
+`launchFormDriver` or, for the general filler (NS-316 slice 7c), `launchGenericDriver` behind its
+checking proxy with `genericAddressChecks`. `src/generic-browser-e2e.test.ts` shows in a real
+Chromium that neither a direct loopback request nor a redirect hop reaches a local server; its
+proxy resolves and dials nothing, so it never touches the network.
 Other domains' workflows arrive with their tickets.
 
 Rules:

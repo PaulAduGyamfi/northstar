@@ -49,7 +49,12 @@ are CSS variables in `apps/web/app/globals.css`.
   `src/nav.test.tsx` fails otherwise. On a phone the health dot is hidden; Status is in "More".
 - Phone width (NS-292 slice 5): no page scrolls sideways at 390 or 320 wide. A table is a
   `stack-table` with a `data-label` on every cell (its rows become cards under 640px); a filter
-  form is `.filters` (fields wrap). `src/phone.test.tsx` checks both.
+  form is `.filters` (fields wrap). `src/phone.test.tsx` checks both. A dropdown, file picker or
+  field never grows past its column (`max-width: 100%`), and a flex row's parts take
+  `min-width: 0` so they can shrink (NS-328 slice 4e). A form drawn once per item (a feature, an
+  alert setting) never uses `.primary` (`page-actions.test.ts`). Times and dates show in words
+  ("3 hours", "Nov 23, 2026", `calendarDay` in `src/day-words.ts`), never "h" or a raw date.
+  An application that needs Paul links each need to the page that fixes it (`needsLinks`).
 - Plain words (NS-292 slice 4, #493): every visible string makes sense to someone who has never
   seen a terminal. No engineering word (package, gate, kill switch, breaker, dead letter, worker,
   atom, tenant, ATS, API, pnpm and the rest of `BANNED` in `src/plain-words.test.ts`, which fails
@@ -167,6 +172,9 @@ are CSS variables in `apps/web/app/globals.css`.
   passkey check through `revealPassword` (`src/reveal.ts`, the API's `/vault/reveal` routes), held
   only in that row's component state, and cleared after `MASK_AFTER_MS` (30 s), on Hide or when he
   leaves the page (`startMaskTimer`). Never put it in storage, a cookie, the URL or a log.
+  Since NS-322 slice 5 "Accounts you already have" (`app/settings/accounts/mark-mine-form.tsx`)
+  sends a pasted link only to `POST /accounts/mine` (never opened by the browser) and words the
+  answer with `markWords`; Paul's own account reads `YOUR_OWN_WORDS` and has no Reveal password.
 - An "Email reply" in the Queue (NS-237) shows its stored draft only when Paul asks ("Show the
   reply", the API's `GET /approvals/reply`), as plain text through `replyLines`: the recipient
   first, with the other-domain warning under it. An approve of a reply with no draft comes back
@@ -198,6 +206,13 @@ are CSS variables in `apps/web/app/globals.css`.
   (`approve_alone_site`). The card itself names the site and any account step without a click
   (`siteLines`, from `GET /approvals`' `site`), the host whole, never cut, and wrapped on a phone
   (`.who-for`). A site that can't be shown, or an account step, says it can't be approved here.
+- The approve page (NS-325, ADR-0041 as Paul accepted it; `app/approvals/approve/`, words in
+  `src/approve-one.ts`) never acts on load: any link can open it. It shows the job, what approving
+  does and "Show the resume", then one `.primary` naming the job, which approves only through
+  `POST /approvals/approve`. Signed out it asks for the existing passkey sign-in, which approves
+  nothing. Only an `application_package` push gets "Approve" and "See it" (`pushActions`).
+  An any-career-site application (NS-336) is never approved there: the page doesn't name its site,
+  so the API answers `409 approve_in_queue` and the page sends Paul to To approve.
 - An "Answer" in the Queue (NS-281 slice 3b) shows its stored draft only when Paul asks ("Show
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,
@@ -299,6 +314,13 @@ are CSS variables in `apps/web/app/globals.css`.
   `POST /inbox/decide`. The choice of application comes from `GET /inbox/link-targets`; when it
   can't be read there is no Link choice, never a guessed one. The answer is worded by
   `decidedMessage` and `decideProblem` (`src/inbox.ts`), and a linked thread reads "Linked by you".
+- The Inbox's "Did this email change anything?" group (NS-321 slice 2) lists the API's
+  `GET /inbox/status-proposals`, read apart so it fails alone, through `proposalRows`: the job,
+  the email's kind, what it may mean (never "rejected": a closed application is neutral) and why
+  Northstar asks (an unknown reason says nothing), and where it stands now when it moved on since
+  the email came (`movedOn`). "Yes, move it" sends the status the row shows, and both choices go
+  only through `POST /inbox/status-proposals/decide` (`app/inbox/proposal-actions.tsx`), worded by
+  `proposalDecided` and `proposalProblem`; the row stays with its words until the next visit.
 - Paul's regrade of a recruiter email (NS-238 item 3) goes only through `POST /inbox/regrade`. The
   Regrade picker shows only on a graded thread and starts at his own letter, else the system's; it
   records his letter and nothing else (`regradedMessage`, `regradeProblem` in `src/inbox.ts`).
@@ -310,7 +332,9 @@ are CSS variables in `apps/web/app/globals.css`.
   from the push. It caches nothing and handles no fetches. Since NS-204 an approval push (a
   request id and kind code) opens `/approvals?request=<id>`, built from the checked id only (the
   worker's `path`, `pushPath` in `packages/domain`): the Queue puts that request on its card
-  behind "Show it" (`focusRequestId`, `focusLine`; nothing ticked) and never decides it. A push never approves: Paul approves in the
-  Queue, signed in, through `POST /approvals/decide`, and the notification has no approve button.
-  Since NS-204 slice 2 the overflow push (`approvals_waiting`, a count only) opens `/approvals`;
-  `notificationclick` takes only `/`, `/approvals` and `/approvals?request=<uuid>`.
+  behind "Show it" (`focusRequestId`, `focusLine`; nothing ticked) and never decides it. A push never approves by itself: Paul approves in
+  the Queue, signed in, through `POST /approvals/decide`, or, since NS-325, from an application
+  push's "Approve" button, which only opens the approve page (see that bullet). Every other push
+  has no buttons. Since NS-204 slice 2 the overflow push (`approvals_waiting`, a count only) opens
+  `/approvals`; `notificationclick` takes only `/`, `/approvals`, `/approvals?request=<uuid>` and,
+  from "Approve" only, `/approvals/approve?request=<uuid>`.

@@ -7,10 +7,12 @@ import { recordMailClassification } from "./mail-classification-write.js";
 import { decideQueuedThread } from "./mail-link-decision-write.js";
 import { recordMailLink } from "./mail-link-write.js";
 import {
+  decideMailStatusProposal,
   isUniqueViolation,
   mailStatusKeys,
   moveByMail,
   readMailStatusCandidates,
+  readOpenStatusProposals,
   recordMailStatusProposal,
 } from "./mail-status-write.js";
 import { appendEvent } from "./resilience-event.js";
@@ -29,11 +31,17 @@ let close: () => Promise<void>;
 let candidateId: CandidateId;
 let applicationId: string;
 
-async function linked(id: string, day: number, senderVerified: boolean) {
+// A verified sender is the company's own domain unless `by` says otherwise (NS-335).
+async function linked(
+  id: string,
+  day: number,
+  senderVerified: boolean,
+  by: "company" | "ats" | null = senderVerified ? "company" : null,
+) {
   await recordMailLink(db, {
     candidateId,
     message: { id, threadId: id, receivedAt: new Date(Date.UTC(2026, 10, day, 12)) },
-    decision: { kind: "linked", applicationId, step: "tag", senderVerified },
+    decision: { kind: "linked", applicationId, step: "tag", senderVerified, verifiedBy: by },
   });
 }
 
@@ -100,15 +108,35 @@ describe("readMailStatusCandidates", () => {
         c.gmailMessageId,
         c.kind,
         c.source,
-        c.senderVerified,
+        c.verifiedBy,
         c.classifiedBy,
         c.status,
       ]),
     ).toEqual([
-      [M1, "confirmation", "match", false, "rules", "submitted"],
-      [M2, "rejection", "match", true, "rules", "submitted"],
-      [M3, "interview_request", "other", false, "rules", "submitted"],
+      [M1, "confirmation", "match", null, "rules", "submitted"],
+      [M2, "rejection", "match", "company", "rules", "submitted"],
+      [M3, "interview_request", "other", null, "rules", "submitted"],
     ]);
+  });
+
+  it("says which domain vouched, and none for a link stored without it (NS-335)", async () => {
+    await linked(M1, 2, true, "ats");
+    // A link stored before NS-335: verified, but with no record of who vouched.
+    await recordMailLink(db, {
+      candidateId,
+      message: { id: M2, threadId: M2, receivedAt: new Date(Date.UTC(2026, 10, 3, 12)) },
+      decision: { kind: "linked", applicationId, step: "tag", senderVerified: true },
+    });
+    await classify(M1, "rejection");
+    await classify(M2, "rejection");
+    expect((await read()).map((c) => [c.gmailMessageId, c.verifiedBy])).toEqual([
+      [M1, "ats"],
+      [M2, null],
+    ]);
+  });
+
+  it("refuses to store who vouched for a sender that isn't verified", async () => {
+    await expect(linked(M1, 2, false, "company")).rejects.toThrow();
   });
 
   it("leaves out kinds with no status, old mail, dismissed mail and mail already handled", async () => {
@@ -278,5 +306,196 @@ describe("isUniqueViolation", () => {
       isUniqueViolation(caught),
       isUniqueViolation(new Error("x")),
     ]).toEqual([true, true, false]);
+  });
+});
+
+describe("Paul's confirm queue (slice 2)", () => {
+  const propose = (id: string) =>
+    recordMailStatusProposal(db, {
+      candidateId,
+      applicationId,
+      gmailMessageId: id,
+      kind: "rejection",
+      from: "submitted",
+      to: "rejected",
+      reason: "sender_not_verified",
+    });
+
+  const statusNow = async () =>
+    (
+      await db
+        .select({ status: application.status })
+        .from(application)
+        .where(eq(application.id, applicationId))
+    )[0]?.status;
+
+  it("lists an undecided proposal with its thread, the status now and where it would move", async () => {
+    await linked(M1, 2, false);
+    await propose(M1);
+    expect(
+      (await readOpenStatusProposals(db, candidateId)).map((p) => [
+        p.gmailMessageId,
+        p.gmailThreadId,
+        p.applicationId,
+        p.kind,
+        p.status,
+        p.to,
+        p.reason,
+      ]),
+    ).toEqual([
+      [M1, M1, applicationId, "rejection", "submitted", "rejected", "sender_not_verified"],
+    ]);
+  });
+
+  it("lists a proposal only the job site's mail domain vouched for, with that reason (NS-335)", async () => {
+    await linked(M1, 2, true, "ats");
+    await recordMailStatusProposal(db, {
+      candidateId,
+      applicationId,
+      gmailMessageId: M1,
+      kind: "rejection",
+      from: "submitted",
+      to: "rejected",
+      reason: "sender_is_job_site",
+    });
+    expect(
+      (await readOpenStatusProposals(db, candidateId)).map((p) => [p.gmailMessageId, p.reason]),
+    ).toEqual([[M1, "sender_is_job_site"]]);
+  });
+
+  it("a confirm moves the application once, by Paul, and the proposal leaves the queue", async () => {
+    await linked(M1, 2, false);
+    await propose(M1);
+    const first = await decideMailStatusProposal(db, {
+      candidateId,
+      gmailMessageId: M1,
+      decision: "confirm",
+      seenStatus: "submitted",
+    });
+    const second = await decideMailStatusProposal(db, {
+      candidateId,
+      gmailMessageId: M1,
+      decision: "confirm",
+      seenStatus: "submitted",
+    });
+    const [move] = await db
+      .select()
+      .from(domainEvent)
+      .where(eq(domainEvent.idempotencyKey, mailStatusKeys(M1).move));
+    expect([
+      first,
+      second,
+      await statusNow(),
+      move?.actor,
+      (move?.payload as { reasonCode?: string } | undefined)?.reasonCode,
+      await readOpenStatusProposals(db, candidateId),
+    ]).toEqual([
+      { ok: true, value: { decision: "confirm" } },
+      { ok: false, error: { kind: "AlreadyDecided" } },
+      "rejected",
+      "user",
+      "mail_confirmed",
+      [],
+    ]);
+  });
+
+  it("a dismiss moves nothing, leaves the queue, and a later confirm is refused", async () => {
+    await linked(M1, 2, false);
+    await propose(M1);
+    const dismissed = await decideMailStatusProposal(db, {
+      candidateId,
+      gmailMessageId: M1,
+      decision: "dismiss",
+    });
+    const confirmed = await decideMailStatusProposal(db, {
+      candidateId,
+      gmailMessageId: M1,
+      decision: "confirm",
+      seenStatus: "submitted",
+    });
+    expect([
+      dismissed,
+      confirmed,
+      await statusNow(),
+      await readOpenStatusProposals(db, candidateId),
+    ]).toEqual([
+      { ok: true, value: { decision: "dismiss" } },
+      { ok: false, error: { kind: "AlreadyDecided" } },
+      "submitted",
+      [],
+    ]);
+  });
+
+  it("a proposal whose application moved on leaves the queue, and confirming it is refused", async () => {
+    await linked(M1, 2, false);
+    await propose(M1);
+    await moveByMail(db, {
+      candidateId,
+      applicationId,
+      gmailMessageId: M2,
+      kind: "rejection",
+      from: "submitted",
+      to: "rejected",
+      by: "system",
+    });
+    expect([
+      await readOpenStatusProposals(db, candidateId),
+      await decideMailStatusProposal(db, {
+        candidateId,
+        gmailMessageId: M1,
+        decision: "confirm",
+        seenStatus: "submitted",
+      }),
+    ]).toEqual([[], { ok: false, error: { kind: "NoLongerApplies" } }]);
+  });
+
+  it("a proposal whose application moved on stays listed with where it stands now, and a confirm made against the old status is refused", async () => {
+    await linked(M1, 2, false);
+    await propose(M1);
+    // A verified interview invite moves it on; a rejection is still a legal move from there.
+    await moveByMail(db, {
+      candidateId,
+      applicationId,
+      gmailMessageId: M2,
+      kind: "interview_request",
+      from: "submitted",
+      to: "in_process",
+      by: "system",
+    });
+    const listed = (await readOpenStatusProposals(db, candidateId)).map((p) => [
+      p.gmailMessageId,
+      p.filedStatus,
+      p.status,
+      p.to,
+    ]);
+    expect([
+      listed,
+      await decideMailStatusProposal(db, {
+        candidateId,
+        gmailMessageId: M1,
+        decision: "confirm",
+        seenStatus: "submitted",
+      }),
+      await statusNow(),
+    ]).toEqual([
+      [[M1, "submitted", "in_process", "rejected"]],
+      { ok: false, error: { kind: "NoLongerApplies" } },
+      "in_process",
+    ]);
+  });
+
+  it("a confirm with no status seen moves nothing", async () => {
+    await linked(M1, 2, false);
+    await propose(M1);
+    expect([
+      await decideMailStatusProposal(db, { candidateId, gmailMessageId: M1, decision: "confirm" }),
+      await statusNow(),
+    ]).toEqual([{ ok: false, error: { kind: "NoLongerApplies" } }, "submitted"]);
+  });
+
+  it("refuses an email with no proposal", async () => {
+    expect(
+      await decideMailStatusProposal(db, { candidateId, gmailMessageId: M3, decision: "dismiss" }),
+    ).toEqual({ ok: false, error: { kind: "NotFound" } });
   });
 });

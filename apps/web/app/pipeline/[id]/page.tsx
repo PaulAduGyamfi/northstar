@@ -12,7 +12,7 @@ import {
   STATUS_WORDS,
   TimelineBody,
 } from "../../../src/pipeline";
-import { journeySteps, progressLine } from "../../../src/progress";
+import { journeySteps, needsLinks, progressLine } from "../../../src/progress";
 import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
@@ -65,6 +65,20 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {progressLine(found.body.application.progress) ? (
               <p>{progressLine(found.body.application.progress)}</p>
             ) : null}
+            {/* Each thing it needs links to the page that fixes it (NS-328 slice 4e). */}
+            {(() => {
+              const progress = found.body.application.progress;
+              const links = progress?.step === "needs_you" ? needsLinks(progress.needs) : [];
+              return links.length > 0 ? (
+                <ul className="need-links">
+                  {links.map((l) => (
+                    <li key={l.href}>
+                      <Link href={l.href}>{l.label}</Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : null;
+            })()}
             {(() => {
               // A turned-down application isn't waiting for an OK: its sentence above says so,
               // and a journey marking "Waiting for your OK" would contradict it.

@@ -4,7 +4,8 @@ Status: in progress (slice 1 in #563; slice 2 in #579 and #584; slice 3 in #597;
 Requirements: APPLY-001, APPLY-002, APPLY-003, APPLY-004, APPLY-006, APPLY-008, APPLY-012;
 issue #560, parent #493
 Rules that apply: ADR-0002 (Gate and gateways), ADR-0003 (no evasion, handoffs), ADR-0028 (the
-form driver), ADR-0034 (Proposed: the general form filler), `.claude/rules/` for gateways
+form driver), ADR-0034 (Proposed: the general form filler), ADR-0042 (Proposed: the checking
+proxy, amending ADR-0034 item 7), `.claude/rules/` for gateways
 
 ## Why
 Paul: Northstar must actually apply, on any career site, hands-free for strong matches. Today,
@@ -347,6 +348,100 @@ Known limits:
 - After the click it reports the page as it is (a challenge, a form or another page). No
   confirmation is recognized yet.
 - DNS rebinding stays the accepted risk of ADR-0034 item 7.
+
+After review, 7b also:
+- **Guards the whole browser context** (a required `GuardContext` port), not the page alone, so
+  popups are covered from their first request. WebSockets get their own guard
+  (`routeWebSocket`).
+- **Checks every request's host name** by what it resolves to, once per name for the session.
+  So a public name that points at a private address (a wildcard DNS name) is blocked too, from
+  any frame.
+- **Blocks a GET form's native submit** from the first value typed.
+- **Refuses any combobox** in the form, since it can't fill one.
+- **Re-reads the page**, comparing the form count of both reads.
+- **Checks a group's size** before clicking.
+- **Caps locators** in error messages to 40 characters.
+
+**Known gaps, Paul's decision before 7c binds the driver:**
+- `page.route` and `context.route` never see a server's redirect hops. A page can load a public
+  URL that answers with a 302 or 307 to `http://127.0.0.1:<port>/`, and that request goes out
+  unchecked.
+- Chromium resolves names itself, so DNS rebinding beats a check made in Node (ADR-0034 item 7's
+  accepted risk).
+
+Only a proxy that checks the address it actually connects to, or a Chromium host-resolver rule,
+closes both. Paul chose the proxy on 2026-12-03 (ADR-0042, amending ADR-0034 item 7).
+
+**The checking proxy (built before 7c):** `startCheckingProxy`
+(`src/apply/browser/checking-proxy.ts`, Node built-ins only), on `127.0.0.1` with a port the OS
+picks, one per session.
+- It takes only `CONNECT host:443`.
+- It resolves the name once through c-ares (A and AAAA) and requires every answer to be public,
+  by an `isPublicAddress` port.
+- It refuses `localhost`, `*.localhost` and private literals.
+- It dials the checked addresses in order, never the name again.
+- It gives 403 to everything else and 502 to a connect that fails.
+- Limits: 64 tunnels, 500 names, 10 s to resolve and to connect, 60 s idle.
+- Its `apply.proxy` span holds counts and codes only.
+- Its tests run on local sockets with a fake lookup.
+
+7c launches Chromium through it with `<-loopback>` in the bypass list and
+`--webrtc-ip-handling-policy=disable_non_proxied_udp`, since WebRTC ignores the proxy. A 302
+hop to loopback and a direct loopback request are tested through the browser there, and the real
+`isPublicAddress` is bound with a test.
+
+**As built, 7c:**
+- `launchGenericBrowser` starts the proxy first, then Chromium through it. It names `<-loopback>`
+  itself (`GENERIC_PROXY_BYPASS`), since Playwright's own entry can be switched off by an
+  environment variable. It also passes the WebRTC switch (`GENERIC_BROWSER_ARGS`), turns downloads
+  off and blocks service workers. A failed start leaves neither the browser nor the proxy running.
+- **Measured in review:** the `--force-` spelling ADR-0042 first named sent STUN packets to
+  loopback in both binaries. `--webrtc-ip-handling-policy` stops them in full Chromium but not in
+  Playwright's headless shell. So each session runs `webRtcHeld` before any site is opened: the
+  page gathers ICE candidates against a STUN server on a local UDP port. One packet closes the
+  session with `UnsafeBrowser` (a `driver_error` handoff, since `deferredGenericDriver` keeps only
+  the class name). `WORKER_CHROMIUM_PATH` must name full Chromium for the general filler.
+- Launch options take only a test's `lookup` and `connect` for the proxy (`proxyPorts`), never a
+  replacement proxy. Only the package-internal `launchSession` takes one, for ordering tests.
+- Closing waits at most 10 s for the browser, then closes the proxy whatever happened.
+- `launchGenericDriver` puts the 7b driver on that session; the driver's `isPublicAddress` is the
+  proxy's rule too.
+- `deferredGenericDriver` starts both only on the first open.
+- The worker's `browserPorts` binds `openGenericDriver` with `genericAddressChecks`:
+  `isPublicAddress`, `safeFetch`'s rule for names within `DNS_TIMEOUT_MS`, and `termsFor`'s
+  prohibited sites. A test covers mapped IPv6, `::1`, `0.0.0.0`, `169.254.169.254` and a public
+  address.
+- `generic-browser-e2e.test.ts` (worker) runs a real Chromium behind a proxy that resolves and
+  dials nothing. Local listeners count every connection or UDP packet at the socket, and each case
+  must meet its own refusal code at the proxy:
+  - a direct request (http and https to `127.0.0.1`, `localhost`, `[::1]` where the machine has
+    it, and `169.254.169.254`);
+  - a route-answered 302 or 307 hop to loopback;
+  - a page's WebRTC against a local STUN server;
+  - and, where a headless shell is installed, the launch refused with `UnsafeBrowser`.
+
+  With the bypass list changed to send loopback around the proxy, the request and hop tests fail;
+  with the old flag, the WebRTC one did.
+- Still unreachable: nothing files a generic package, and the Queue refuses to approve one
+  (`missing_package`) until agent 5's view lands.
+
+The guard asks what a name resolves to once per name per session (at most 500 names, then it
+blocks), and `open` asks for the apply host itself. 7c must also:
+- keep the context's `serviceWorkers: "block"`, as `launch.ts` does, since `context.route`
+  doesn't see a service worker's fetches;
+- bind `AddressChecks` to `packages/sources`' real `isPublicAddress` and `safeFetch` resolution,
+  with a test over mapped IPv6, `[::1]`, `0.0.0.0` and `169.254.169.254`.
+
+As built, 7b is `createGenericDriver` (`src/apply/browser/generic-browser.ts`):
+- **Address checks** are required ports (`AddressChecks`: `isPublicAddress`, `resolvesPublic`,
+  `prohibited`). `packages/gateways` doesn't depend on `packages/sources`, so the worker binds them
+  to its rules in 7c.
+- **Place locators:** a form whose fields need one is reported as another page (`unnamed_fields`).
+  Filling by place is a later slice, so the reader's `@<index>` path stays unused for now.
+- **Reading values:** two self-contained in-page helpers read what a control holds
+  (`genericValueOf`) and pick a group member by place (`genericChoose`). After filling, the form
+  is read again and every value read back, right before the click.
+- **After submit** the page is reported as it is: a challenge, or another page.
 
 **7c: the worker binds it.** `openGenericDriver` in the `apply-browser` pool, launched only on
 first open, as `deferredFormDriver` does. Nothing files a generic package yet, so it is still

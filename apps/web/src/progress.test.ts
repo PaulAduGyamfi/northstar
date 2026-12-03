@@ -4,6 +4,7 @@ import {
   cardStep,
   journeySteps,
   NOTHING_WORKING,
+  needsLinks,
   needsWords,
   progressLine,
   stepLabel,
@@ -42,6 +43,30 @@ describe("needsWords", () => {
 
   it("leaves out a code it has no words for", () => {
     expect(needsWords({ inputs_changed: 1, brand_new: 4 })).toEqual([]);
+  });
+});
+
+describe("needsLinks", () => {
+  it("links each need to the page that fixes it, once each, in a fixed order", () => {
+    expect(
+      needsLinks({
+        form_mismatch: 1,
+        no_phone: 1,
+        no_contact: 1,
+        no_resume_file: 1,
+        no_qualifier: 2,
+      }),
+    ).toEqual([
+      { href: "/settings/contact", label: "Add your contact details" },
+      { href: "/settings/resume", label: "Add your resume" },
+      { href: "/settings/answers", label: "Answer common form questions" },
+    ]);
+  });
+
+  it("gives no link for a need no page fixes, or for no stop", () => {
+    expect([needsLinks({ no_bank_answer: 2, no_form: 1, brand_new: 1 }), needsLinks(null)]).toEqual(
+      [[], []],
+    );
   });
 });
 

@@ -62,6 +62,9 @@ function fakeTemporal() {
     async waiting(workflowId) {
       return running.has(workflowId);
     },
+    async known(workflowId) {
+      return ran.has(workflowId) || running.has(workflowId);
+    },
   };
   return { port, starts, signals, end: (id: string) => running.delete(id) };
 }
@@ -532,6 +535,22 @@ describe("temporalPort", () => {
       },
     });
     await expect(c.port.waiting(ID)).rejects.toBe(boom);
+  });
+
+  it("knows a running or closed run by describing it only, and not a missing one (NS-286)", async () => {
+    const running = fakeClient({ waiting: true });
+    const closed = fakeClient({ status: "COMPLETED" });
+    const missing = fakeClient({
+      describe: () => {
+        throw new WorkflowNotFoundError("gone", ID, undefined);
+      },
+    });
+    expect([
+      await running.port.known(ID),
+      await closed.port.known(ID),
+      await missing.port.known(ID),
+      running.calls,
+    ]).toEqual([true, true, false, [{ id: ID, describe: true }]]);
   });
 });
 

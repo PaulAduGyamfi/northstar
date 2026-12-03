@@ -1,4 +1,9 @@
-import type { ApplicationStatus, MailKind } from "@northstar/domain";
+import type {
+  ApplicationStatus,
+  MailKind,
+  MailProposalReason,
+  MailVerifiedBy,
+} from "@northstar/domain";
 import { MAIL_MOVABLE_FROM, mailStatusDecision } from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
 import { errorName } from "./inbox.js";
@@ -7,6 +12,10 @@ import { errorName } from "./inbox.js";
 // sorts mail. The model only said what kind of email it is; `mailStatusChange` (plain code)
 // decides. A move happens by itself only for an email matchMail linked from a verified sender;
 // anything else that would move a status waits for Paul as a proposal. Ids and codes only.
+
+// Paul's pause switch for this step (NS-335, RES-008): off, it reads and writes nothing. The
+// kill-switch pattern already takes `agent:<name>`; the Status page always offers it.
+export const MAIL_STATUS_SWITCH = "agent:mail-status";
 
 // Emails received longer ago than this never move anything: old news isn't a new status.
 export const STATUS_WINDOW_DAYS = 14;
@@ -19,7 +28,8 @@ export type StatusCandidate = {
   applicationId: string;
   kind: MailKind;
   source: "match" | "other";
-  senderVerified: boolean;
+  // Which domain vouched for the sender (NS-335); only `company` moves a status by itself.
+  verifiedBy: MailVerifiedBy;
   classifiedBy: "rules" | "model";
   status: ApplicationStatus;
 };
@@ -28,6 +38,8 @@ type Outcome = { ok: true } | { ok: false };
 
 export type StatusDeps = {
   now: () => Date;
+  // isSubsystemOn(MAIL_STATUS_SWITCH): asked before anything is read.
+  isOn: () => Promise<boolean>;
   // readMailStatusCandidates: sorted emails about an application, not handled yet, oldest first.
   candidates: (
     since: Date,
@@ -40,11 +52,13 @@ export type StatusDeps = {
   propose: (
     c: StatusCandidate,
     to: ApplicationStatus,
-    reason: "link_not_deterministic" | "sender_not_verified" | "model_classified",
+    reason: MailProposalReason,
   ) => Promise<Outcome>;
 };
 
 export type StatusReport = {
+  // Paul paused the step (`agent:mail-status` off): nothing was read or written.
+  paused: boolean;
   moved: number;
   proposed: number;
   // A move or proposal refused (the status changed meanwhile): left for a later run.
@@ -56,6 +70,7 @@ export type StatusReport = {
 
 export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
   const r: StatusReport = {
+    paused: false,
     moved: 0,
     proposed: 0,
     refused: 0,
@@ -64,6 +79,11 @@ export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
   };
   return trace.getTracer("@northstar/funnel").startActiveSpan("mail.status_moves", async (span) => {
     try {
+      // A switch that can't be read throws below and stops the step: never counts as on.
+      if (!(await deps.isOn())) {
+        r.paused = true;
+        return r;
+      }
       const since = new Date(deps.now().getTime() - STATUS_WINDOW_DAYS * 86_400_000);
       const rows = await deps.candidates(since, MAIL_MOVABLE_FROM, MAX_STATUS_EXAMINE);
       // Each application's status as this run leaves it: a second email about the same one
@@ -78,10 +98,15 @@ export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
         const change = mailStatusDecision({
           kind: c.kind,
           current,
-          link: { source: c.source, senderVerified: c.senderVerified },
+          link: { source: c.source, verifiedBy: c.verifiedBy },
           classifiedBy: c.classifiedBy,
         });
         if (change.action === "none") continue;
+        // Asked again before each write, so Paul's pause holds at once, even mid-run.
+        if (!(await deps.isOn())) {
+          r.paused = true;
+          break;
+        }
         const at = { ...c, status: current };
         if (change.action === "apply") {
           const done = await deps.move(at, change.to);
@@ -101,6 +126,7 @@ export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
       r.stoppedBy = errorName(e);
     } finally {
       span.setAttributes({
+        "northstar.mail_status.paused": r.paused,
         "northstar.mail_status.moved": r.moved,
         "northstar.mail_status.proposed": r.proposed,
         "northstar.mail_status.refused": r.refused,

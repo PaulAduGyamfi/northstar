@@ -439,7 +439,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `mail:<gmail id>:status` (the move, by itself or confirmed), `:status_proposed` and
   `:status_dismissed` (spelled once, `KEY_SUFFIX`, for the code and the reader's SQL); never reuse
   the move's key for another event. Ids, the kind and statuses
-  only.
+  only. Paul's decision (slice 2) goes only through `decideMailStatusProposal`, which locks the
+  application's row and checks the move and dismissal keys under it before it writes either;
+  `readOpenStatusProposals` lists proposals whose move the state machine still allows from the
+  status now (`MAIL_MOVABLE_FROM`, in SQL before the limit), with the status each was filed at, so
+  an email's news is never dropped while it could still apply; a confirm moves only from the status
+  Paul saw (`seenStatus`), else `NoLongerApplies`. Since NS-335 (migration 0131) `mail_link`
+  also stores `verified_by` (`company` or `ats`; null for none and for every link stored before
+  it; a CHECK allows a code only on a verified sender), written by `recordMailLink` and read by
+  `readMailStatusCandidates`: only `company` lets an email move a status by itself. It never goes
+  in an event.
   `readDeadLetterKeys` (NS-238 item 1) gives one kind's letters with their resolution, for a
   producer that passes over what it gave up on until Paul retries it.
   `readLinkCandidates` (NS-223) is their read-only candidates reader: applications not in a
@@ -540,7 +549,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   changed) and `tenant_account_status` (append-only; the newest row is the account's status, none
   means `none`), written only through `tenant-write.ts`. Start an account only with
   `beginAccountCreation`, which takes the tenant's row lock so one caller wins (ACC-006). Only
-  `markAccountPaulOwned` writes reason `paul_owned` (NS-322), and a tenant that ever carried it
+  `markAccountPaulOwned` writes reason `paul_owned` (NS-322; its one caller is the API's
+  `POST /accounts/mine`, held by `paul-owned-boundary.test.ts`), and a tenant that ever carried it
   never returns to `none`; never write that reason or a move to `none` another way (since
   migration 0128 a `BEFORE INSERT` trigger refuses both, and keeps `claim_id` to `none` →
   `creating`). Consent
@@ -595,6 +605,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   or a live approval that took effect within `OPEN_ROUND_APPROVED_HOURS`, by the Gate's clock: an
   older approval's round may have a run that already ended, which must never be started again),
   ids and hashes only, at most 50 of each.
+  The starter's record of started rounds (NS-286, migrations 0129–0130) is `submission_run_start`,
+  one row per candidate, application and package SHA-256, append-only (a trigger), the application
+  the candidate's own (a composite foreign key), written only through
+  `submission-run-start-write.ts` (`recordRoundStart`; a repeat stores nothing). Ids, a hash and a
+  time only, no event. `readMissedRounds` (read-only) gives the approved rounds that left that
+  window with no record: the open rounds' rule with a live approval that took effect over
+  `OPEN_ROUND_APPROVED_HOURS` and under `MISSED_ROUND_DAYS` (7) ago, at most 50; each is one
+  `pipeline.round` dead letter, never a fresh start.
   `readApplicationProgress` (`progress-read.ts`, NS-318 slice 2b) is live progress's read-only
   reader: per candidate's own application, whether its job has a tailored resume stored since the
   application began and the

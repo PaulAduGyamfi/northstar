@@ -12,6 +12,7 @@ import {
   currentResumeHash,
   dbSpendMeter,
   decideInterview,
+  decideMailStatusProposal,
   decideQueuedThread,
   deleteGoogleGrant,
   isSubsystemOn,
@@ -25,6 +26,7 @@ import {
   listTenants,
   listWatches,
   loadDbConfig,
+  markAccountPaulOwned,
   nextAtomForInterview,
   previewPolicy,
   queueJobForUser,
@@ -60,6 +62,7 @@ import {
   readLinkTargets,
   readNewestVoice,
   readOpenInterviewFor,
+  readOpenStatusProposals,
   readPackageAnswers,
   readPackageResume,
   readPasskey,
@@ -375,9 +378,28 @@ try {
       (await recordHandoffPrefill(db, { candidateId: await candidateId(), ...input })).ok,
     grants: createPrefillGrants(Date.now),
   });
-  // Employer accounts (NS-124), read-only from the tenant registry.
+  // Employer accounts (NS-124), read from the tenant registry; since NS-322 slice 5 also Paul's
+  // "I already have an account here", stored under his own contact address as `user`.
   const accounts = accountsEndpoints({
     listTenants: async () => listTenants(db, await candidateId()),
+    markPaulOwned: async (tenant) => {
+      const id = await candidateId();
+      const contact = await readContact(db, id);
+      if (!contact) return { kind: "no_contact" };
+      const r = await markAccountPaulOwned(db, {
+        candidateId: id,
+        ...tenant,
+        accountEmail: contact.email,
+      });
+      if (r.ok) return { kind: r.value.alreadyMarked ? "already_marked" : "marked" };
+      switch (r.error.kind) {
+        case "AlreadyStarted":
+          return { kind: "already_started" };
+        // accountTenantOf gives only a valid key and https root, so this is a bug: let it throw.
+        case "InvalidTenant":
+          throw new Error("markAccountPaulOwned: InvalidTenant");
+      }
+    },
   });
   // The consent policy and accepted notices (NS-198): a policy change is Paul's (actor `user`).
   const consent = consentEndpoints({
@@ -503,6 +525,10 @@ try {
     targets: async () => readLinkTargets(db, await candidateId()),
     decide: async (input) => decideQueuedThread(db, { candidateId: await candidateId(), ...input }),
     regrade: async (input) => regradeThread(db, { candidateId: await candidateId(), ...input }),
+    // Emails that may change a status, and Paul's Confirm or Dismiss (NS-321 slice 2).
+    proposals: async () => readOpenStatusProposals(db, await candidateId()),
+    decideProposal: async (input) =>
+      decideMailStatusProposal(db, { candidateId: await candidateId(), ...input }),
   });
   // Dead letters (NS-215, RES-007): stuck work, and Paul's retry, skip or hand-off.
   const deadLetters = deadLetterEndpoints({

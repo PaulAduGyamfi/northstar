@@ -96,8 +96,29 @@ Exists now:
   email's kind in the payload; feed "The application is closed (from the company's email)"); `propose` stores
   one `mail.status_proposed` event on the application ("An email may mean: …. Check it in the
   Inbox"). Each email is handled once by its keys (`mail:<id>:status`, `:status_proposed`,
-  `:status_dismissed`; no table, no migration). Confirm and Dismiss in the Inbox come in slice 2.
-  ATS-signed mail still counts as verified and the step has no pause switch of its own: #636.
+  `:status_dismissed`; no table, no migration). Since slice 2 Paul decides them in the Inbox:
+  `readOpenStatusProposals` (`packages/db`, read-only: proposals with no move or dismissal whose
+  move still applies from the status now, with the status each was filed at, newest first, at most 50, with the job's title, company and
+  the email's thread) and `decideMailStatusProposal` (Confirm moves it by `user` through
+  `moveByMail`, reason code `mail_confirmed`, only from the status Paul saw on the page; Dismiss stores `mail.status_proposal_dismissed`; both
+  under the application's row lock, so one email gets one decision; `NotFound`, `AlreadyDecided`,
+  `NoLongerApplies`), served by the API's `GET /inbox/status-proposals` and
+  `POST /inbox/status-proposals/decide` (session only, `apps/api/src/inbox.ts`), and the Inbox's
+  "Did this email change anything?" group with "Yes, move it" and "No, leave it"
+  (`proposalRows`, `src/inbox.ts`; `app/inbox/proposal-actions.tsx`).
+  Since NS-335 (slice 1) the step has its own pause switch, `agent:mail-status` ("Moving
+  applications from your email", `MAIL_STATUS_SWITCH`): off, `runStatusMoves` reads and writes
+  nothing, asking again before each move or proposal so a pause holds mid-run; `funnel inbox`
+  says it is paused, and the worker's reads record it on the `mail.status_moves` span. The Status
+  page offers it from the start, beside
+  `auto_apply` and `push`. `matchMail` also says which domain vouched for a linked sender
+  (`verifiedBy`: `company`, `ats` or null; `senderVerified` is still either). Since slice 2
+  (migration 0131) `recordMailLink` stores it (`mail_link.verified_by`, a CHECK keeps it to the two
+  codes and to verified senders), `readMailStatusCandidates` gives it, and `mailStatusChange` moves
+  a status by itself only for `company`: a pass only by a shared ATS domain is a proposal
+  (`sender_is_job_site`, "It came through the job site's mail…"), and a link stored before 0131
+  has none, so it is a proposal too. `MAIL_PROPOSAL_REASONS` (`packages/domain`) lists the reasons
+  once for the db, API and funnel.
   Since NS-316 (slices 3–4, ADR-0034) also `adapterKindOf` (`apply-package.ts`: `known` only for
   `DETERMINISTIC_ADAPTER_ATS`, its own list pinned against the gateway's adapters; the Gate's and
   the producer's `adapter` fact) and the general filler's package shape (`generic-package.ts`):
@@ -153,7 +174,72 @@ Exists now:
     letters), a hidden or unnamed radio, a multi-select, or a method or action it can't trust. It
     also refuses an answer over its size budget.
   - The 7b driver judges the same form with `collectPage`'s facts and never picks its own.
-  - No driver uses it yet.
+
+  Since slice 7b the browser driver exists (`src/apply/browser/generic-browser.ts`,
+  `createGenericDriver`), bound to the apply host alone.
+  - **Before loading:** the host must pass `genericHost`, not be prohibited, and resolve to public
+    addresses only. These checks are required ports.
+  - **Requests:** the guard sits on the whole browser context (a required port), WebSockets
+    included. It aborts any request to `localhost`, to a non-public IP literal, or to a name that
+    resolves to one, and any main-frame navigation off the apply host.
+  - **Guard gaps:** it never sees a server's redirect hops, and DNS rebinding beats it. The
+    checking proxy closes both (ADR-0042, below).
+  - **Filling:** it fills by name or id, and a choice by its approved place. Right before the click
+    it reads the form again and reads every value back.
+  - **Refused forms:** a form with a combobox, or one needing a place locator, reads as another
+    page.
+  - Since slice 7c the worker binds it (below).
+
+  Since its proxy slice (ADR-0042, Proposed, amending ADR-0034 item 7) the checking proxy exists
+  (`src/apply/browser/checking-proxy.ts`, `startCheckingProxy`, Node built-ins only). It listens
+  on `127.0.0.1` on a port the OS picks, one per browser session.
+  - It takes only `CONNECT host:443`. It resolves the host once through c-ares (never
+    `dns.lookup`, which shares libuv's threadpool), requires every answer public (an
+    `isPublicAddress` port), refuses `localhost`, `*.localhost` and private IP literals, and
+    dials the checked addresses in order, never the name again. It never terminates TLS.
+  - Anything else gets a 403: plain `http:` or `ws:` proxy requests, another port, a malformed
+    target.
+  - A connect that fails, or a port that throws, gets a 502; neither can crash the worker.
+  - Limits: 64 open tunnels, 500 names, 10 s to resolve and to connect, 60 s idle.
+  - Its `apply.proxy` span holds counts and refusal codes only.
+  - Its tests use local sockets and a fake lookup.
+
+  Since slice 7c the worker binds the general filler. `launchGenericBrowser`
+  (`src/apply/browser/launch.ts`) does it in this order:
+  - It starts the session's proxy first; no proxy, no browser.
+  - It launches Chromium through it with `<-loopback>` named in the bypass list itself
+    (`GENERIC_PROXY_BYPASS`, not left to Playwright's default, which an environment variable can
+    turn off) and WebRTC held to proxied connections (`GENERIC_BROWSER_ARGS`:
+    `--webrtc-ip-handling-policy=disable_non_proxied_udp`). Downloads are off and service workers
+    blocked.
+  - Before any site is opened, `webRtcHeld` makes the page gather ICE candidates against a STUN
+    server on a local UDP port. One packet closes the session with `UnsafeBrowser`. Full Chromium
+    honours the switch; Playwright's headless shell doesn't, so it is never used for this.
+  - Its options take only a test's proxy `lookup` and `connect` (`proxyPorts`), never another
+    proxy.
+  - Closing it closes the browser (waiting at most 10 s), then the proxy, and a failed start
+    leaves neither running.
+
+  `launchGenericDriver` puts `createGenericDriver` on that session; its `AddressChecks.isPublicAddress`
+  is also the proxy's rule. `deferredGenericDriver` (`browser/deferred.ts`) starts both only on
+  the first open, like `deferredFormDriver`.
+  - The worker's `browserPorts` (`apps/worker/src/wiring.ts`) binds `openGenericDriver` whenever
+    `WORKER_CHROMIUM_PATH` is set.
+  - Its address checks are `genericAddressChecks`: `packages/sources`' `isPublicAddress`,
+    `safeFetch`'s rule for a name (every answer public, within `DNS_TIMEOUT_MS`, looked up
+    through c-ares, never `dns.lookup`) and `termsFor`.
+  - `WORKER_CHROMIUM_PATH` must name full Chromium: a headless shell fails the WebRTC check.
+  - `apps/worker/src/generic-browser-e2e.test.ts` runs a real Chromium (as the beta test finds
+    it) behind a proxy that resolves and dials nothing, counting at the socket. It shows that
+    none of these reach a local listener, each refused at the proxy for its own reason:
+    - a direct request to loopback, `[::1]` or `169.254.169.254`;
+    - a site's 302 or 307 hop to loopback;
+    - a page's WebRTC.
+
+    Where a headless shell is installed, it also shows the launch is refused.
+
+  Nothing files a generic package yet, and the Queue still can't approve one (`missing_package`),
+  so nothing reaches this browser.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
@@ -775,7 +861,11 @@ Exists now:
   window's sender domains since it opened every 5 s (read-only, in-memory token; no Gmail push,
   decided on #89), offers only new messages to the catcher (10 a tick) and stops on `verified`,
   `needs_human` or the window's end (`timed_out`, then `catcher.timeout`). A failed tick, or an
-  open `gmail` breaker, just waits for the next. No caller yet (the gateway session, NS-151).
+  open `gmail` breaker, just waits for the next. Since NS-322 slice 5b its one binding is the
+  account steps' verification wait (`createVerificationPort`, below), with a token swapped from the
+  stored grant.
+  Since NS-322 (slice 5b) it awaits every offer, so it works over the stored catcher too (its
+  `catcher` is a `PollCatcher`: an offer may answer at once or through a promise).
   Since NS-151 also `createStoredCatcher` (`src/verify/stored-catcher.ts`): the same rules, async
   over a `WindowStore`, so the mail reader and the gateway share windows and survive a restart.
   The store settles every race: a message is claimed before it is read, and a result is handed out
@@ -1357,7 +1447,8 @@ Exists now:
   Gateway is its gateway caller, through `requestOfDecision` (read-only: a decision id to its
   request, scoped by candidate).
   Since NS-139 the queue is in the app: the API's `GET /approvals`, `POST /approvals/decide`
-  (one or up to 100 at once, reject with a reason) and `POST /approvals/undo`, session only and
+  (one or up to 100 at once, reject with a reason) and `POST /approvals/undo` (since NS-325 also
+  `POST /approvals/approve`, one application package), session only and
   the only callers of `decideApprovals`/`undoDecision` (`approvals.ts`, `approval-ports.ts`), and
   the web app's Queue (the **To approve** tab, `/approvals`) with an undo countdown to `effectiveAt`;
   since NS-296 (slice 2) one request at a time on a card, the rest as compact rows, and since slice 2b
@@ -1647,12 +1738,21 @@ Exists now:
   The Queue selects and marks that request (`initialSelection`, `focusLine` in
   `apps/web/src/approvals.ts`); a push never approves, and the notification has no approve
   button. A push never acts on anything.
-  Since NS-325 ADR-0041 (Proposed, amends ADR-0032 items 4 and 7) records how an application's
-  notification would approve in one tap: an "Approve" action, only for `application_package`, opens
-  `/approvals/approve?request=<id>` (any link can open it, so it never prompts on load), which
-  approves that one request only after Paul presses a button naming the job and makes a passkey
-  assertion bound to it (a new `approve` ceremony), inside his session, with the 2-minute undo
-  window; "See it" opens the card with its resume. Nothing is built yet: two slices, each a ticket.
+  Since NS-325 ADR-0041 (amends ADR-0032 items 4 and 7; Paul accepted it on 2026-12-03) an
+  application's notification gets an "Approve" action, only for `application_package`, opening
+  `/approvals/approve?request=<id>`. Any link can open it, so it never acts on load: Paul presses a
+  button naming the job, inside his session, with the 2-minute undo window. Signed out, it asks for
+  the existing passkey sign-in first (a passkey only when signed out); "See it" opens the card with
+  its resume, and the Queue's own Approve stays one tap. Since slice 1 the API's
+  `POST /approvals/approve` (session only, `apps/api/src/approvals.ts`) approves exactly one
+  pending `application_package` with a stored package, its kind and state read from storage. Since
+  slice 2 the service worker gives only an application package's push "Approve" and "See it"
+  (`pushActions`, `pushApprovePath` in `packages/domain`, mirrored in `sw.js` and held equal by the
+  parity test); only "Approve" opens `/approvals/approve?request=<id>` (`app/approvals/approve/`,
+  words in `src/approve-one.ts`), which shows the job, what approving does and "Show the resume",
+  then one button naming the job (`approveButtonLabel`) and the Queue's own undo countdown; signed
+  out it shows "Sign in with your passkey" first (`PasskeyFirst`, the existing sign-in), and a
+  request that no longer waits says so.
   Since NS-204 slice 2 (migration 0110, `approval_request:<id>:notify` claim keys) the worker's
   notifier pushes each request newly waiting in the Queue once, after the handoffs and before
   fresh jobs (`apps/worker/src/activities/notify-approvals.ts`). `readApprovalsToNotify`
@@ -1738,11 +1838,11 @@ Exists now:
   - Since NS-322 (slice 2a, ADR-0039) Paul's "I already have an account here" mark:
     `markAccountPaulOwned` registers the tenant under his own address (by `user`) and moves it
     `none` → `needs_human` with reason `paul_owned` (`PAUL_OWNED_REASON`, `packages/domain`).
-    A tenant registered earlier under another address is refused (`RegisteredWithOtherAddress`).
     `moveAccount` allows that move only by `user` with that reason, refuses the reason on any
     other move, and refuses every later move
     to `none` for a tenant that ever carried it (`PaulOwned`), so no account starts beside his.
-    No caller yet.
+    Since slice 5 its one caller is Settings → Job site accounts (below); a boundary test
+    (`paul-owned-boundary.test.ts`) fails on any other file naming it or the reason.
   - Since NS-322 slice 2b a generic package may carry an `account` part (`PackageAccount`,
     `packages/domain`: tenant key, `create` or `sign_in`, the account email, a notice hash),
     covered by its hash. `requestGenericPackageApproval` checks it with `deriveAccount` inside the
@@ -1772,6 +1872,15 @@ Exists now:
     "tenant", "consent" or "ATS" on screen; a test holds it); `/settings` groups its pages under
     "Your details" and "How Northstar works" (`src/settings-index.ts`), and Settings → Search reads
     "Fresh-job alerts" (clock times as "10 PM", "You chose this" or "Northstar's starting setting").
+    Since NS-322 slice 5 "Accounts you already have" there: Paul pastes a link to a Workday site
+    where he has his own account, and the API's `POST /accounts/mine` (session only) reads its
+    tenant with `accountTenantOf` (`packages/domain`: `workday:<tenant>` from
+    `<tenant>.wd<N>.myworkdayjobs.com`, any data centre or site; the root URL only; never fetched)
+    and calls `markAccountPaulOwned` under his stored contact address (a tenant registered earlier
+    under another address is marked all the same; its stored address never changes). Answers:
+    `marked`, `already_marked`, `400 not_an_account_site`, `409 no_contact` or `already_started`,
+    `503 unavailable`. `GET /accounts` gives each tenant `paulOwned` (`listTenants`), and the page reads
+    it "Your own account. Northstar won't make one here." with no Reveal password.
 
   No account creation, sign-in or Workday adapter yet: they need the browser driver (NS-142).
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
@@ -1897,6 +2006,24 @@ Exists now:
 
   A boundary test (`src/vault/boundary.test.ts`) keeps the opening in `src/google/`, the table in
   `packages/db`'s grant files, and any fetch-shaped port out of `src/google/`.
+
+  Since NS-322 (slice 5b, ADR-0040 item 6's proposed third use, relayed from Paul on 2026-12-03 for
+  him to confirm) the grant also serves
+  verification-email reads during account steps. The Apply Gateway's port is `VerificationPort`
+  (`packages/gateways`, `src/apply/accounts/verification.ts`): `open` before the step that makes the
+  site send the email, `wait` after it, for `sign_up`, `sign_in` and `password_reset` only. The
+  worker's `createVerificationPort` (`apps/worker/src/verification-port.ts`) binds it:
+  - `open` swaps the grant first (`googleReadAccess`, behind `google_reads` and the `google`
+    breaker); when reads are paused, not connected, broken or held back it opens no window and
+    says why.
+  - `wait` runs `pollWindow` over the stored catcher with a Gmail reader the port builds itself
+    for that token (each read through `pausableReads` and the `gmail` breaker), and answers `verified` (the catcher's secret),
+    `needs_human` (with `no_email` after the one resend), `resend`, `closed` or `unavailable` (also when reads were paused or held back during the wait:
+    never a resend nobody could read).
+  - The token is held in memory per window and dropped when the window ends, asks for a resend or
+    a wait fails, or its end passes with no wait; at most `MAX_HELD_TOKENS` (8) are held;
+    a `verification.wait` span carries the window id, outcome and reason only.
+  No caller yet: the Workday account steps bind it.
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
   settings and their numbers are stored in the database and win over the settings file's values,
   which stay the starting settings; secrets stay in the environment. The catalog is
@@ -2276,7 +2403,16 @@ Exists now:
   application at `awaiting_approval` whose newest stored package's request isn't withdrawn and
   either waits for a decision or was approved within the last hour, `OPEN_ROUND_APPROVED_HOURS`, so
   an edited package's round starts too, but a round whose run already ended is never restarted
-  once Temporal forgets it). Off, the pass does nothing, so a starter left running queues
+  once Temporal forgets it). The hour must stay shorter than the Temporal namespace's retention of
+  closed runs (the dev server keeps them about a day), since a repeated start inside it is refused
+  only while Temporal still knows the closed run. Since NS-286 (#475) each round the starter or
+  the job pipeline started, or found already started, is recorded once (append-only `submission_run_start`,
+  `packages/db`), and on every pass, on or off, an approved round that left the window with no
+  record (`readMissedRounds`: still `awaiting_approval`, its newest stored package, not withdrawn,
+  a live approval that took effect over an hour and under 7 days ago) becomes one `pipeline.round`
+  dead letter (`round_never_started`, keyed per round), so it is never a silent drop; nothing
+  starts it later. A round whose run Temporal still knows (`TemporalPort.known`: a run held back
+  by a pause or its pacing stays at `awaiting_approval`) is recorded instead, never lettered. Off, the pass does nothing else, so a starter left running queues
   and starts nothing; `main.ts` ensures it (`ensureJobPipelineStarter`) only while on. One start
   failing doesn't stop the others; a pass that fails its 3 attempts is a `pipeline.start` dead
   letter (one per run). `src/pipeline-e2e.test.ts` drives a synthetic ready job through the starter

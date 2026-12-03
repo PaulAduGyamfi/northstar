@@ -121,7 +121,7 @@ describe("waitedFor", () => {
       waitedFor("2026-11-25T11:45:00.000Z", T),
       waitedFor("2026-11-25T09:00:00.000Z", T),
       waitedFor("2026-11-23T12:00:00.000Z", T),
-    ]).toEqual(["just now", "15 min", "3 h", "2 days"]);
+    ]).toEqual(["just now", "15 minutes", "3 hours", "2 days"]);
   });
 });
 

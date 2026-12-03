@@ -21,8 +21,8 @@ describe("postedWords", () => {
   it("says how long ago a job was posted in hours, then days", () => {
     expect([0, 3, 23, 24, 50].map(postedWords)).toEqual([
       "Posted in the last hour",
-      "Posted 3 h ago",
-      "Posted 23 h ago",
+      "Posted 3 hours ago",
+      "Posted 23 hours ago",
       "Posted yesterday",
       "Posted 2 days ago",
     ]);
@@ -37,10 +37,10 @@ describe("fitWords", () => {
       fitWords({ score: 30, band: "skip", reason: "below_threshold:mustHave", stretch: false }),
       fitWords(null),
     ]).toEqual([
-      "Fit 88 · strong match",
-      "Fit 64 · worth a look · a stretch",
-      "Fit 30 · weak match (weakest on must-have skills)",
-      "Scoring soon",
+      "Fit 88 out of 100 · strong match",
+      "Fit 64 out of 100 · worth a look · a stretch",
+      "Fit 30 out of 100 · weak match (weakest on must-have skills)",
+      "Checking how well it fits you",
     ]);
   });
 
@@ -124,8 +124,8 @@ describe("jobRow", () => {
       key: "2",
       title: "Backend Engineer",
       where: "Initech · New York, NY · Hybrid",
-      posted: "Posted 5 h ago",
-      fit: "Fit 80 · strong match",
+      posted: "Posted 5 hours ago",
+      fit: "Fit 80 out of 100 · strong match",
       why: [],
       link: "https://boards.greenhouse.io/initech/jobs/1",
       queueId: null,

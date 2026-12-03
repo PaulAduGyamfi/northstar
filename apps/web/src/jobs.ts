@@ -54,7 +54,7 @@ export type JobsView = z.infer<typeof JobsBody>;
 // How long ago it was posted, in the feed's own style ("Posted 12 min ago" is too fine here).
 export function postedWords(hours: number): string {
   if (hours < 1) return "Posted in the last hour";
-  if (hours < 24) return `Posted ${hours} h ago`;
+  if (hours < 24) return hours === 1 ? "Posted 1 hour ago" : `Posted ${hours} hours ago`;
   const days = Math.floor(hours / 24);
   return days === 1 ? "Posted yesterday" : `Posted ${days} days ago`;
 }
@@ -79,9 +79,9 @@ const UNSCORED: Record<"resume" | "preferences", string> = {
   preferences: "No match score: say what jobs you want",
 };
 export function fitWords(fit: JobView["fit"], block: ScoreBlock = null): string {
-  if (fit === null) return block === null ? "Scoring soon" : UNSCORED[block];
+  if (fit === null) return block === null ? "Checking how well it fits you" : UNSCORED[block];
   const why = reasonWords(fit.reason);
-  return `Fit ${fit.score} · ${BAND_WORDS[fit.band]}${why ? ` (${why})` : ""}${fit.stretch ? " · a stretch" : ""}`;
+  return `Fit ${fit.score} out of 100 · ${BAND_WORDS[fit.band]}${why ? ` (${why})` : ""}${fit.stretch ? " · a stretch" : ""}`;
 }
 
 // The score's part names, as the scorer's `below_threshold:<part>` reasons name them.

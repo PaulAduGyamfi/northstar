@@ -41,7 +41,7 @@ describe("letterLine for a submission", () => {
     expect(
       letterLine({ ...ITEM, kind: "apply.submission", reasonCode: "activity_failed", attempts: 5 }),
     ).toEqual({
-      what: "Submitting an application",
+      what: "Sending an application",
       why: "It stopped after 5 tries: every attempt to run it failed.",
     });
   });

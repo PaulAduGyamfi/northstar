@@ -1,4 +1,10 @@
 import type { Fill, FormDriver, PageState, Upload } from "../driver.js";
+import type {
+  GenericFill,
+  GenericFormDriver,
+  GenericPageState,
+  GenericUpload,
+} from "../generic-driver.js";
 import { DriverError } from "./driver.js";
 
 // A FormDriver the Apply Gateway can take at once, which starts the browser only on its first
@@ -44,6 +50,48 @@ export function deferredFormDriver(launch: LaunchDriver): FormDriver {
     async close(): Promise<void> {
       closed = true;
       // Nothing started: nothing to close. A launch that failed left nothing running.
+      if (driver === null) return;
+      const d = await driver.catch(() => null);
+      await d?.close();
+    },
+  };
+}
+
+// The same, for the general filler (NS-316 slice 7c): the browser and its checking proxy start
+// only on the first open, inside the gateway's time limit and handoff, and a close before or
+// during the launch leaves nothing running.
+export type LaunchGenericDriver = () => Promise<GenericFormDriver>;
+
+export function deferredGenericDriver(launch: LaunchGenericDriver): GenericFormDriver {
+  let driver: Promise<GenericFormDriver> | null = null;
+  let closed = false;
+
+  const started = async (): Promise<GenericFormDriver> => {
+    if (closed) throw new DriverError("the driver is closed");
+    // As above: a browser or proxy that won't start is this machine's trouble, never the site's,
+    // and only the error's class name is kept.
+    driver ??= launch().catch((error: unknown) => {
+      const name = error instanceof Error ? error.name : "unknown";
+      throw new DriverError(`the browser didn't start (${name})`);
+    });
+    const d = await driver;
+    if (closed) throw new DriverError("the driver closed while the browser was starting");
+    return d;
+  };
+
+  return {
+    async open(url: string): Promise<GenericPageState> {
+      return (await started()).open(url);
+    },
+    async fillAndSubmit(
+      fills: readonly GenericFill[],
+      uploads: readonly GenericUpload[],
+    ): Promise<GenericPageState> {
+      if (driver === null) throw new DriverError("no page is open");
+      return (await started()).fillAndSubmit(fills, uploads);
+    },
+    async close(): Promise<void> {
+      closed = true;
       if (driver === null) return;
       const d = await driver.catch(() => null);
       await d?.close();

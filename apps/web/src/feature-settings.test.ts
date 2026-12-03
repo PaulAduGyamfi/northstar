@@ -121,7 +121,7 @@ describe("featureSaveWords", () => {
   it("says plainly that answer drafts cost money and need the Claude key outside this page", () => {
     expect([FEATURE_WORDS.answer_drafts.costs, FEATURE_WORDS.answer_drafts.needs]).toEqual([
       "It uses paid AI, for about 10 drafts a day. Your daily AI spending limit applies if you set one.",
-      "It also needs your Claude key in your settings file, not on this page. Ask for help with it.",
+      "It also needs access to Claude, the AI helper. This page can't set that up. Ask for help with it.",
     ]);
   });
 
@@ -176,7 +176,7 @@ describe("featureSaveWords", () => {
 
   it("says plainly that sending needs a browser set up outside this page", () => {
     expect(FEATURE_WORDS.apply_browser.needs).toBe(
-      "It also needs a web browser set up for Northstar. That step is in your settings file, not on this page. Ask for help with it.",
+      "It also needs a web browser set up for Northstar. This page can't do that step. Ask for help with it.",
     );
   });
 

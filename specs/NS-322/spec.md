@@ -1,6 +1,6 @@
 # NS-322: Create and sign in to accounts on Workday-style career sites
 
-Status: slice 1 (the ADR) merged; slice 2a (Paul's own-account mark) in progress
+Status: slices 1, 2a, 2b and 2c merged; slice 5a (Settings: accounts Paul already has) in progress
 Requirements: ACC-001…008, VER-001…007, CRD-002…005, APPLY-002, APPLY-006
 Rules that apply: ADR-0039 (Accepted, Paul, 2026-12-02), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
 ADR-0017, ADR-0024, ADR-0028, ADR-0034, `.claude/rules/gateways.md`
@@ -114,7 +114,72 @@ The orchestrator gave this ticket the migration lane after #629.
   reason only on Paul's own `none` → `needs_human` and that move only with it, and never `none` on
   a tenant that ever carried it.
 
+### Slice 5b: the verification wait over the stored grant (no migration, no caller)
+The orchestrator relayed Paul's acceptance of ADR-0040 on 2026-12-03 (in chat) with a third use:
+verification-email reads during account creation, read-only, for that window only, behind
+`google_reads` and the `google` breaker. Item 6 says so; the status stays Proposed until Paul
+confirms it on this slice's PR, since a relayed message isn't his own record.
+- `VerificationPort` (`packages/gateways`, `src/apply/accounts/verification.ts`): `open(candidate,
+  request)` before the step that sends the email, `wait(candidate, windowId)` after it; purposes
+  `sign_up`, `sign_in`, `password_reset`. Results in the gateway's own words (it doesn't depend on
+  `packages/inbox`).
+- `createVerificationPort` (`apps/worker/src/verification-port.ts`) binds it to the stored catcher
+  (`dbWindowStore`), `pollWindow` and a Gmail reader made from `googleReadAccess`. `open` swaps the
+  grant before opening a window, so nothing is opened when reads can't happen. The token is held
+  per window in memory (at most 8; dropped at the window's end even with no wait, on a resend and
+on a failed wait), and the next `wait` swaps again. The port builds its Gmail reader itself,
+through `pausableReads` and the `gmail` breaker; reads paused or held back during a wait answer
+`unavailable`, never a resend. A timed-out window goes
+  to `catcher.timeout`: one `resend`, then `needs_human` (`no_email`).
+- `pollWindow` now awaits each offer (`PollCatcher`): the stored catcher answers through a
+  promise, which the loop read as no result, so a code would have been missed until the window
+  ended.
+- Password reset's own steps wait for the Workday recording.
+
+### Slice 5a: "Accounts you already have" on Settings → Job site accounts (no migration)
+- `accountTenantOf` (`packages/domain`, `account-tenant.ts`, plain code): a pasted https link on
+  `<tenant>.wd<N>.myworkdayjobs.com` (default port, no user name) gives `workday:<tenant>` and the
+  site's root URL, the same key for any data centre or site (ADR-0039 item 3). Anything else is
+  null: Workday is the one account-wall platform Northstar knows. The link is never fetched or kept.
+- `POST /accounts/mine` (session only, `apps/api/src/accounts.ts`, `{ link }`, at most 2,000
+  characters) calls `markAccountPaulOwned` under Paul's stored contact address (bound in
+  `bin.ts`). It answers `marked` or `already_marked`; `400 not_an_account_site`; `409 no_contact`
+  or `already_started`; `503 unavailable`. Codes only, never the link.
+- A tenant registered earlier under another address (its tag, or Paul's address before he changed
+  it) is now marked all the same, where slice 2a refused it (`RegisteredWithOtherAddress`, removed):
+  the refusal left it at `none`, free for Northstar to start an account beside his (both reviews
+  of 5a). The stored address never changes and is never used for a marked tenant.
+- `listTenants` gives each tenant `paulOwned` (ever marked), passed on by `GET /accounts`. The
+  page reads such a tenant "Your own account. Northstar won't make one here." in place of "Needs
+  you", with no Reveal password (Northstar holds none for it).
+- The page's "Accounts you already have" card (`mark-mine-form.tsx`): one link field and the
+  button "I already have an account here", answers worded by `markWords`.
+- A boundary test (`packages/db/src/paul-owned-boundary.test.ts`) fails on any file naming
+  `markAccountPaulOwned`, `PAUL_OWNED_REASON` or `paul_owned` outside the write path, its tests and
+  `apps/api/src/bin.ts`, where the one call sits in the accounts endpoint's port (security review
+  of 2a).
+- The account handoff's "Show the password" and "I'm done" (slice 5's rest) come with the run's
+  account steps, which make that handoff.
+
 ## Acceptance criteria
+Slice 5b:
+- [x] With reads paused, `open` opens no window and reads nothing (`verification-port.test.ts`).
+- [x] A code mail ends the wait `verified` with the token swapped at `open`, once.
+- [x] No mail asks for one resend; the next wait swaps a fresh token and finds the code; nothing
+      after the resend hands off with `no_email`; a broken grant then answers `unavailable`.
+- [x] Reads paused during a wait answer `unavailable`, with no read and no resend.
+- [x] A window opened and never waited on, and a failed wait, keep no token; at most 8 are held.
+- [x] `pollWindow` finds the code through an async catcher (fails without the `await`).
+
+Slice 5a:
+- [x] A Workday link on any data centre or site gives one key; any other link, port, scheme or a
+      user name gives none (`account-tenant.test.ts`).
+- [x] The endpoint needs a session, marks only the parsed tenant and words each refusal as a code
+      (`apps/api/src/accounts.test.ts`).
+- [x] A marked tenant lists as Paul's own (`tenant.test.ts`) and reads so on the page, without
+      Reveal password (`apps/web/src/accounts.test.ts`, screenshots at 390 and 1280).
+- [x] Only the API's session wiring names the mark (`paul-owned-boundary.test.ts`).
+
 Slice 2c:
 - [x] Raw inserts that break Paul's mark, start from a stale status or make a move the rules don't
       allow are refused by the database (`tenant.test.ts`).

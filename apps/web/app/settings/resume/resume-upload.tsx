@@ -76,7 +76,7 @@ export function ResumeUpload() {
         Your resume (PDF, Word or text, up to 5 MB){" "}
         <input ref={input} type="file" accept={RESUME_ACCEPT} disabled={busy} required />
       </label>{" "}
-      <button type="submit" disabled={busy}>
+      <button type="submit" className="primary" disabled={busy}>
         Add
       </button>
       {/* One message area that stays mounted, so a screen reader hears each change. */}

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   createStarterActivities,
   MAX_PIPELINE_STARTS_PER_PASS,
+  missedRoundLetter,
   type StarterPorts,
   starterLetter,
 } from "./starter.js";
@@ -21,7 +22,12 @@ function fakes(options: {
   work?: PipelineWork;
   failStart?: string;
   existing?: string[];
+  existingSubmissions?: string[];
+  missed?: { applicationId: string; packageSha256: string }[];
+  known?: string[];
 }) {
+  const starts: unknown[] = [];
+  const missedLetters: unknown[] = [];
   const calls: { queue: number[]; pipelines: unknown[]; submissions: unknown[] } = {
     queue: [],
     pipelines: [],
@@ -47,12 +53,29 @@ function fakes(options: {
     },
     startSubmission: async (input) => {
       calls.submissions.push(input);
-      return ok({ workflowId: "s" });
+      return options.existingSubmissions?.includes(input.applicationId)
+        ? err({ kind: "AlreadyStarted" })
+        : ok({ workflowId: "s" });
     },
     today: () => "2026-11-28",
     recordLetter: async () => ok({ status: "recorded", deadLetterId: app(9) }),
+    recordStart: async (_c, round) => {
+      starts.push(round);
+    },
+    missedRounds: async () => options.missed ?? [],
+    runKnown: async (round) => options.known?.includes(round.applicationId) ?? false,
+    recordMissed: async (_c, round) => {
+      missedLetters.push(round);
+      return ok({ status: "recorded", deadLetterId: app(9) });
+    },
   };
-  return { activities: createStarterActivities(ports), calls, ports };
+  return {
+    activities: createStarterActivities(ports),
+    calls,
+    ports,
+    starts,
+    missedLetters,
+  };
 }
 
 describe("startPipelines (NS-280 slice 3)", () => {
@@ -137,6 +160,69 @@ describe("startPipelines (NS-280 slice 3)", () => {
       calls.pipelines.length,
       calls.submissions.length,
     ]).toEqual([["StarterStepsFailed", "TypeError", false], 1, 1]);
+  });
+});
+
+describe("rounds the starter started or missed (NS-286)", () => {
+  const round = (n: number) => ({ applicationId: app(n), packageSha256: SHA });
+
+  it("records a start for a round it started and for one already started", async () => {
+    const { activities, starts } = fakes({
+      work: { toPrepare: [], openRounds: [round(2), round(3)] },
+      existingSubmissions: [app(3)],
+    });
+    await activities.startPipelines({ candidateId: CANDIDATE });
+    expect(starts).toEqual([round(2), round(3)]);
+  });
+
+  it("letters each missed round, while preparing applications is on", async () => {
+    const { activities, missedLetters } = fakes({ missed: [round(4), round(5)] });
+    const pass = await activities.startPipelines({ candidateId: CANDIDATE });
+    expect([pass.on, missedLetters]).toEqual([true, [round(4), round(5)]]);
+  });
+
+  it("letters each missed round while it is off too, and starts nothing", async () => {
+    const { activities, calls, missedLetters } = fakes({ on: false, missed: [round(4)] });
+    expect([
+      await activities.startPipelines({ candidateId: CANDIDATE }),
+      calls,
+      missedLetters,
+    ]).toEqual([{ on: false }, { queue: [], pipelines: [], submissions: [] }, [round(4)]]);
+  });
+
+  it("records a missed round whose run Temporal knows, held back or started elsewhere, and letters only the other", async () => {
+    const { activities, starts, missedLetters } = fakes({
+      on: false,
+      missed: [round(4), round(5)],
+      known: [app(4)],
+    });
+    await activities.startPipelines({ candidateId: CANDIDATE });
+    expect([starts, missedLetters]).toEqual([[round(4)], [round(5)]]);
+  });
+
+  it("retries the pass when the missed rounds can't be read while off", async () => {
+    const activities = createStarterActivities({
+      ...fakes({ on: false }).ports,
+      missedRounds: async () => {
+        throw new TypeError("connect refused");
+      },
+    });
+    await expect(activities.startPipelines({ candidateId: CANDIDATE })).rejects.toMatchObject({
+      type: "StarterStepsFailed",
+      message: "TypeError",
+      nonRetryable: false,
+    });
+  });
+
+  it("is a pipeline.round letter on the application, keyed by the round", () => {
+    expect(missedRoundLetter(CandidateId.parse(CANDIDATE), round(4))).toEqual({
+      candidateId: CANDIDATE,
+      kind: "pipeline.round",
+      subject: `application:${app(4)}`,
+      reasonCode: "round_never_started",
+      attempts: 1,
+      idempotencyKey: `pipeline.round:${app(4)}:${SHA}`,
+    });
   });
 });
 

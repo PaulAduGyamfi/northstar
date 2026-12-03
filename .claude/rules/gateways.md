@@ -144,6 +144,10 @@ and never hand its `gmail.modify` token to code that reads mail.
   have an account here" (`paul_owned`, NS-322) never goes back to `none`: never create there,
   and never route around `PaulOwned`. Decide every notice with
   `decideConsent` and keep each accepted one with `recordConsent` (ACC-008).
+  A step that makes a site send a verification email waits for it only through the
+  `VerificationPort` (NS-322 slice 5b, ADR-0040 item 6): `open` before the step, `wait` after,
+  `resend` pressed at most once (VER-006). Never read mail any other way in an account step, and
+  `reveal()` a code or link only where the browser types or opens it.
 
 - Every page fetch goes through `safeFetch` (https only, public addresses on every redirect,
   2 MB, 15 s). Never call `fetch` on a pasted link directly. Whole-board listings (NS-115,
@@ -219,6 +223,33 @@ For every gateway (the Apply Gateway now, the others when they land):
   label with a hidden character or lookalike letters is read as none. An option it can't show
   refuses the whole form, never dropped, since options are picked by place. Comboboxes, submits
   and challenges stay `collectPage`'s to judge.
+  Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
+  - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply
+    host's address before `goto`, and every request's host name once per name per session (at
+    most 500 names).
+  - **Requests:** the guard sits on the browser context (`GuardContext`, a required port), never
+    the page alone, and covers WebSockets. It aborts any request to `localhost`, to a non-public
+    IP literal, or to a name that resolves to one.
+  - **Known gaps:** it can't see a server's redirect hops, and DNS rebinding beats it. The
+    checking proxy closes them (ADR-0042), so the driver is only ever launched through
+    `launchGenericDriver` / `launchGenericBrowser` (slice 7c): the proxy first, then Chromium
+    with `GENERIC_PROXY_BYPASS` (`<-loopback>`) and `GENERIC_BROWSER_ARGS` (WebRTC on proxied
+    connections only), service workers blocked, then `webRtcHeld` before any site is opened. Never
+    start its browser another way, drop any of these, skip the WebRTC check, let a failed proxy
+    start fall back to a browser without one, or take a replacement proxy from a caller (only
+    `proxyPorts` for tests). The worker binds
+    `genericAddressChecks` (`packages/sources`' real rules); never a looser stand-in.
+  - **The proxy** (`browser/checking-proxy.ts`) takes only `CONNECT` to port 443, resolves once,
+    through c-ares (never `dns.lookup`), requires every answer public and dials only checked
+    addresses. A throwing port is a 502, never an uncaught error. It never terminates TLS,
+    and it never forwards plain http or ws. Never widen it to another port or scheme, and never
+    put a host, address or URL in its span.
+  - **Form choice:** it judges the generic reader's own form index with `collectPage`'s
+    `formProblem` and never calls `pickForm`.
+  - **Before the click:** it reads every value back and reads the form again, and a mismatch
+    presses nothing.
+
+  Never relax any of these to fill a form.
 - Job sources declare their terms status (`official-api`, `public-feed`, `user-session-capture`,
   `prohibited`). `prohibited` can't be enabled.
 - Tests run against recorded fixtures of ATS pages and APIs, never the live site.

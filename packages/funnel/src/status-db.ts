@@ -1,13 +1,20 @@
 import type { Db } from "@northstar/db";
-import { moveByMail, readMailStatusCandidates, recordMailStatusProposal } from "@northstar/db";
+import {
+  isSubsystemOn,
+  moveByMail,
+  readMailStatusCandidates,
+  recordMailStatusProposal,
+} from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
-import type { StatusDeps } from "./status.js";
+import { MAIL_STATUS_SWITCH, type StatusDeps } from "./status.js";
 
-// The status step's ports on the database (NS-321): the stored candidates, a move by `system`
-// through `transitionApplication`, and a stored proposal. Shared by `funnel inbox` and its tests.
+// The status step's ports on the database (NS-321): Paul's pause switch (NS-335), the stored
+// candidates, a move by `system` through `transitionApplication`, and a stored proposal. Shared by
+// `funnel inbox`, the worker's reads and their tests.
 export function dbStatusDeps(db: Db, candidateId: CandidateId, now = () => new Date()): StatusDeps {
   return {
     now,
+    isOn: () => isSubsystemOn(db, candidateId, MAIL_STATUS_SWITCH),
     candidates: (since, movable, limit) =>
       readMailStatusCandidates(db, candidateId, { since, movable, limit }),
     move: (c, to) =>

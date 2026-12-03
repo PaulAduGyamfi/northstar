@@ -28,3 +28,19 @@ describe("one main action per page", () => {
     expect((text.match(/className="primary"/g) ?? []).length).toBeLessThanOrEqual(1);
   });
 });
+
+// A form drawn once per item (a feature, an alert setting) would put a main button on every
+// item, so the page would have several (NS-328 slice 4e). These never use the main style.
+const REPEATED = [
+  "settings/features/feature-form.tsx",
+  "settings/search/alert-setting-form.tsx",
+  // The planner's settings sit under the tracks form, whose Save is the page's main button.
+  "grow/tracks/settings-form.tsx",
+];
+
+describe("forms drawn once per item", () => {
+  it.each(REPEATED)("%s has no main button, so its page keeps at most one", (file) => {
+    const text = readFileSync(join(APP, file), "utf8");
+    expect((text.match(/"primary"/g) ?? []).length).toBe(0);
+  });
+});

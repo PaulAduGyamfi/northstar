@@ -4,12 +4,18 @@ import {
   readFeed,
   recordMailClassification,
   recordMailLink,
+  setKillSwitch,
 } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { type ApplicationStatus, CandidateId } from "@northstar/domain";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MAX_STATUS_ACTIONS, runStatusMoves, type StatusCandidate } from "./status.js";
+import {
+  MAIL_STATUS_SWITCH,
+  MAX_STATUS_ACTIONS,
+  runStatusMoves,
+  type StatusCandidate,
+} from "./status.js";
 import { dbStatusDeps } from "./status-db.js";
 
 // Emails that move a status (NS-321): the step on fakes, then end to end on PGlite with the
@@ -23,7 +29,7 @@ function row(over: Partial<StatusCandidate> = {}): StatusCandidate {
     applicationId: "11111111-1111-4111-8111-111111111111",
     kind: "rejection",
     source: "match",
-    senderVerified: true,
+    verifiedBy: "company",
     classifiedBy: "rules",
     status: "submitted",
     ...over,
@@ -33,9 +39,14 @@ function row(over: Partial<StatusCandidate> = {}): StatusCandidate {
 function fakes(rows: StatusCandidate[]) {
   const moves: [string, ApplicationStatus, ApplicationStatus][] = [];
   const proposals: [string, ApplicationStatus, string][] = [];
+  let reads = 0;
   const deps = {
     now: () => NOW,
-    candidates: async () => rows,
+    isOn: async () => true,
+    candidates: async () => {
+      reads++;
+      return rows;
+    },
     move: async (c: StatusCandidate, to: ApplicationStatus) => {
       moves.push([c.gmailMessageId, c.status, to]);
       return { ok: true as const };
@@ -45,15 +56,50 @@ function fakes(rows: StatusCandidate[]) {
       return { ok: true as const };
     },
   };
-  return { deps, moves, proposals };
+  return { deps, moves, proposals, reads: () => reads };
 }
 
 describe("runStatusMoves on fakes", () => {
+  it("reads and writes nothing while Paul paused it, and says so", async () => {
+    const f = fakes([row()]);
+    const r = await runStatusMoves({ ...f.deps, isOn: async () => false });
+    expect([r.paused, f.reads(), f.moves, f.proposals, r.stoppedBy]).toEqual([
+      true,
+      0,
+      [],
+      [],
+      null,
+    ]);
+  });
+
+  it("stops writing as soon as Paul pauses it during a run", async () => {
+    const f = fakes([
+      row({ gmailMessageId: "a1", applicationId: "a" }),
+      row({ gmailMessageId: "a2", applicationId: "b" }),
+      row({ gmailMessageId: "a3", applicationId: "c" }),
+    ]);
+    // On at the start and for the first write, then paused.
+    const answers = [true, true, false];
+    const r = await runStatusMoves({ ...f.deps, isOn: async () => answers.shift() ?? false });
+    expect([r.paused, r.moved, f.moves.map((m) => m[0])]).toEqual([true, 1, ["a1"]]);
+  });
+
+  it("stops without reading when the switch can't be read, never counting it as on", async () => {
+    const f = fakes([row()]);
+    const r = await runStatusMoves({
+      ...f.deps,
+      isOn: async () => {
+        throw new TypeError("no database");
+      },
+    });
+    expect([r.paused, r.stoppedBy, f.reads(), f.moves]).toEqual([false, "TypeError", 0, []]);
+  });
+
   it("moves on a verified match and proposes on an unverified one or one Paul linked", async () => {
     const f = fakes([
       row({ gmailMessageId: "a1" }),
-      row({ gmailMessageId: "a2", applicationId: "b", senderVerified: false }),
-      row({ gmailMessageId: "a3", applicationId: "c", source: "other", senderVerified: false }),
+      row({ gmailMessageId: "a2", applicationId: "b", verifiedBy: null }),
+      row({ gmailMessageId: "a3", applicationId: "c", source: "other", verifiedBy: null }),
     ]);
     const r = await runStatusMoves(f.deps);
     expect([f.moves, f.proposals, r.moved, r.proposed]).toEqual([
@@ -153,11 +199,17 @@ describe("runStatusMoves on PGlite", () => {
   });
   afterEach(() => close());
 
-  async function email(id: string, kind: string, senderVerified: boolean) {
+  // A verified sender is the company's own domain unless `by` says otherwise (NS-335).
+  async function email(
+    id: string,
+    kind: string,
+    senderVerified: boolean,
+    by: "company" | "ats" | null = senderVerified ? "company" : null,
+  ) {
     await recordMailLink(db, {
       candidateId,
       message: { id, threadId: id, receivedAt: new Date(Date.UTC(2026, 11, 1, 9)) },
-      decision: { kind: "linked", applicationId, step: "sender", senderVerified },
+      decision: { kind: "linked", applicationId, step: "sender", senderVerified, verifiedBy: by },
     });
     await recordMailClassification(db, {
       candidateId,
@@ -184,6 +236,61 @@ describe("runStatusMoves on PGlite", () => {
       0,
       "rejected",
     ]);
+  });
+
+  it("moves nothing while Paul paused it, then moves once he resumes it", async () => {
+    await email("18c3f0a2b4d6eb09", "rejection", true);
+    const flip = (enabled: boolean) =>
+      setKillSwitch(db, {
+        candidateId,
+        subsystem: MAIL_STATUS_SWITCH,
+        enabled,
+        actor: "user",
+        reason: "Paul flipped it",
+      });
+    expect((await flip(false)).ok).toBe(true);
+    const paused = await runStatusMoves(dbStatusDeps(db, candidateId, () => NOW));
+    const before = await status();
+    await flip(true);
+    const resumed = await runStatusMoves(dbStatusDeps(db, candidateId, () => NOW));
+    expect([paused.paused, paused.moved, before, resumed.moved, await status()]).toEqual([
+      true,
+      0,
+      "submitted",
+      1,
+      "rejected",
+    ]);
+  });
+
+  it("a rejection only the job site's mail domain vouched for is a proposal, never a move", async () => {
+    await email("18c3f0a2b4d6eb0a", "rejection", true, "ats");
+    const r = await runStatusMoves(dbStatusDeps(db, candidateId, () => NOW));
+    const feed = await readFeed(db, candidateId, { limit: 5 });
+    expect([
+      r.moved,
+      r.proposed,
+      await status(),
+      feed.some((i) => i.type === "mail.status_proposed"),
+    ]).toEqual([0, 1, "submitted", true]);
+  });
+
+  it("a verified link stored before NS-335 never moves a status by itself", async () => {
+    await recordMailLink(db, {
+      candidateId,
+      message: {
+        id: "18c3f0a2b4d6eb0b",
+        threadId: "18c3f0a2b4d6eb0b",
+        receivedAt: new Date(Date.UTC(2026, 11, 1, 9)),
+      },
+      decision: { kind: "linked", applicationId, step: "tag", senderVerified: true },
+    });
+    await recordMailClassification(db, {
+      candidateId,
+      gmailMessageId: "18c3f0a2b4d6eb0b",
+      result: { outcome: "classified", kind: "rejection", stageSignal: "none", decidedBy: "rules" },
+    });
+    const r = await runStatusMoves(dbStatusDeps(db, candidateId, () => NOW));
+    expect([r.moved, r.proposed, await status()]).toEqual([0, 1, "submitted"]);
   });
 
   it("a verified interview request moves the application to interviewing", async () => {

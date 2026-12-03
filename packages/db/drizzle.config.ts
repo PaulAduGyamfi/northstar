@@ -53,6 +53,7 @@ export default defineConfig({
     "./src/job-embedding-schema.ts",
     "./src/company-snapshot-schema.ts",
     "./src/generic-package-schema.ts",
+    "./src/submission-run-start-schema.ts",
   ],
   out: "./migrations",
 });

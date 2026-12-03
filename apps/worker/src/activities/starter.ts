@@ -32,7 +32,19 @@ export type StarterPorts = {
     candidateId: CandidateId;
     key: string;
   }) => ReturnType<typeof recordDeadLetter>;
+  // NS-286: a round's submission run started (or found already started), recorded once.
+  recordStart: (candidateId: CandidateId, round: Round) => Promise<void>;
+  // Approved rounds that left the open window with no recorded start (readMissedRounds).
+  missedRounds: (candidateId: CandidateId) => Promise<Round[]>;
+  // Whether Temporal knows the round's submission run (running or closed). A run held back by a
+  // pause or its pacing still leaves the application at awaiting_approval, and a run the job
+  // pipeline started has no record from the starter: neither is a missed round.
+  runKnown: (round: Round) => Promise<boolean>;
+  // One letter per missed round (missedRoundLetter); a repeat stores nothing.
+  recordMissed: (candidateId: CandidateId, round: Round) => ReturnType<typeof recordDeadLetter>;
 };
+
+type Round = { applicationId: string; packageSha256: string };
 
 // New pipeline runs a pass starts at most; the rest start on later passes, so a backlog doesn't
 // put many tailoring and form reads on the pool at once.
@@ -59,6 +71,36 @@ function candidate(id: string): CandidateId {
 const errorName = (error: unknown): string =>
   error instanceof Error ? error.constructor.name : "Unknown";
 
+// One letter per approved round that left the window unstarted (NS-286). The letter's key is the
+// round's own, so later passes that see it again store nothing. Failures come back as class names.
+async function letterMissedRounds(
+  ports: StarterPorts,
+  candidateId: CandidateId,
+): Promise<string[]> {
+  const failures: string[] = [];
+  let missed: Round[];
+  try {
+    missed = await ports.missedRounds(candidateId);
+  } catch (error) {
+    return [errorName(error)];
+  }
+  for (const round of missed) {
+    try {
+      // A run exists after all: record it, so it is never asked about again, and write no
+      // letter. A letter's words send Paul to apply by hand, which must never race a live run.
+      if (await ports.runKnown(round)) {
+        await ports.recordStart(candidateId, round);
+        continue;
+      }
+      const result = await ports.recordMissed(candidateId, round);
+      if (!result.ok) failures.push("InvalidLetter");
+    } catch (error) {
+      failures.push(errorName(error));
+    }
+  }
+  return failures;
+}
+
 export function createStarterActivities(ports: StarterPorts) {
   return {
     async startPipelines(args: { candidateId: string }): Promise<StartPass> {
@@ -71,8 +113,19 @@ export function createStarterActivities(ports: StarterPorts) {
       } catch (error) {
         throw ApplicationFailure.retryable(errorName(error), "StepError");
       }
-      if (!setting.on) return { on: false };
-      const failures: string[] = [];
+      // Approved rounds no run ever started (NS-286), on or off: once one leaves the open window
+      // nothing starts it, so it must be visible. Checked before this pass's starts, which can
+      // only start rounds still inside the window.
+      const failures: string[] = await letterMissedRounds(ports, candidateId);
+      if (!setting.on) {
+        if (failures.length > 0) {
+          throw ApplicationFailure.retryable(
+            [...new Set(failures)].join(","),
+            "StarterStepsFailed",
+          );
+        }
+        return { on: false };
+      }
       let queue: QueueResult;
       try {
         queue = await ports.queue(candidateId, setting.dailyCap);
@@ -114,7 +167,13 @@ export function createStarterActivities(ports: StarterPorts) {
           });
           if (started.ok) submissions.started++;
           else if (started.error.kind === "AlreadyStarted") submissions.existing++;
-          else failures.push("InvalidInput");
+          else {
+            failures.push("InvalidInput");
+            continue;
+          }
+          // Started now or before: either way a run exists for this round (NS-286). Recording it
+          // again on AlreadyStarted heals a record that failed after an earlier start.
+          await ports.recordStart(candidateId, r);
         } catch (error) {
           failures.push(errorName(error));
         }
@@ -149,4 +208,15 @@ export const starterLetter = (candidateId: CandidateId, key: string) => ({
   reasonCode: "start_pass_failed",
   attempts: STARTER_ATTEMPTS,
   idempotencyKey: key,
+});
+
+// An approved round no submission run ever started (NS-286): one letter per round, on its
+// application. Attempts is 1: nothing was retried, the round was simply never picked up in time.
+export const missedRoundLetter = (candidateId: CandidateId, round: Round) => ({
+  candidateId,
+  kind: "pipeline.round" as const,
+  subject: `application:${round.applicationId}`,
+  reasonCode: "round_never_started",
+  attempts: 1,
+  idempotencyKey: `pipeline.round:${round.applicationId}:${round.packageSha256}`,
 });

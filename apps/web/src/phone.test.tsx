@@ -41,6 +41,34 @@ function mediaBlock(query: string, needle: string): string {
   }
 }
 
+describe("form controls on a phone", () => {
+  it("a dropdown, file picker or text field never grows wider than its column", () => {
+    const start = CSS.indexOf("/* A dropdown, file picker or text field");
+    const rule = CSS.slice(start, CSS.indexOf("}", start));
+    expect(rule.endsWith("select,\ninput {\n  max-width: 100%;\n")).toBe(true);
+  });
+
+  it("a list row's parts may shrink to the row, so a dropdown or field inside one can too", () => {
+    const start = CSS.indexOf(".mail-list > li > *,");
+    const rule = CSS.slice(start, CSS.indexOf("}", start));
+    expect([
+      rule.includes(".switch-list li > *"),
+      rule.includes("min-width: 0"),
+      rule.includes("max-width: 100%"),
+    ]).toEqual([true, true, true]);
+  });
+
+  it("a label in a row of controls may shrink to the row, so the dropdown inside it can too", () => {
+    const start = CSS.indexOf(".feature-actions > label {");
+    const rule = CSS.slice(start, CSS.indexOf("}", start));
+    expect([start >= 0, rule.includes("min-width: 0"), rule.includes("max-width: 100%")]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+});
+
 describe("tables on a phone", () => {
   it("every table under app/ is a stack-table, which turns its rows into cards", () => {
     const plain = TSX.filter(({ text }) => /<table(?![^>]*stack-table)/.test(text)).map(

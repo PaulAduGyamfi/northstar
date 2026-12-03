@@ -111,7 +111,10 @@ Temporal's queue (it isn't dropped) and still needs your approval when the pool 
 interviews` (Google consent each run, no stored token) and wait for you on the Interviews page;
 once Gmail and Calendar are connected, the worker runs the same detection every hour. New job mail is linked to your applications and sorted when
 you run `pnpm --filter @northstar/funnel funnel inbox` (Gmail consent each run, no stored token);
-it shows on the Inbox page. Recruiter emails are graded A–F (nudged by what your regrades taught
+it shows on the Inbox page. In the same run, an email that changes where an application stands
+moves it by itself when Northstar can prove who sent it and which application it is about (a
+rejection or an offer only when its rules, not the model, sorted the email); any other such email
+waits in the Inbox under "Did this email change anything?" for your yes or no (NS-321). Recruiter emails are graded A–F (nudged by what your regrades taught
 it, at most two points) in the same run once you turn grading on (Settings → "What Northstar does
 for you", or `RECRUITER_EXTRACT`; off by default). With replies on (the same page, or
 `RECRUITER_REPLIES`; off by default), the same run

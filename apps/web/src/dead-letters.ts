@@ -46,7 +46,7 @@ const KINDS: Record<string, KindWords> = {
   // NS-226: a submission run that ended without being sent (apps/worker ending.ts). Resolving a
   // letter only records Paul's choice: nothing restarts a submission from here yet.
   "apply.submission": {
-    what: "Submitting an application",
+    what: "Sending an application",
     next: {
       retry:
         "Nothing runs now: a submission can't be restarted from here yet. The application stays where it is in My applications.",
@@ -181,6 +181,17 @@ const KINDS: Record<string, KindWords> = {
       hand_off: `Noted. Northstar still tries again on its next round. If it keeps failing, ${inGuide("turningOn")} shows how to turn off preparing applications.`,
     },
   },
+  // NS-286: an application Paul approved whose sending never started in time. Northstar never
+  // starts it later by itself, so every choice says what Paul can do instead.
+  "pipeline.round": {
+    what: "Sending an application you approved",
+    next: {
+      retry:
+        "Northstar won't start it by itself now. Apply on the job's own page if you still want it.",
+      skip: "Nothing more is done. The application stays as it is.",
+      hand_off: "Noted. Northstar leaves it to you. Apply on the job's own page yourself.",
+    },
+  },
   // NS-294: a pass of the worker's board poll. It reads the boards again on every pass, so
   // resolving only records Paul's choice.
   "jobs.poll": {
@@ -266,6 +277,7 @@ const REASONS: Record<string, string> = {
   start_failed: "every attempt to start the submission failed",
   stored_package_missing: "its prepared application wasn't found",
   start_pass_failed: "none of the tries worked",
+  round_never_started: "it never started sending in time",
   inbox_pass_failed: "none of the tries at reading your Gmail worked",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
   grant_unreadable:
