@@ -447,6 +447,45 @@ As built, 7b is `createGenericDriver` (`src/apply/browser/generic-browser.ts`):
 first open, as `deferredFormDriver` does. Nothing files a generic package yet, so it is still
 unreachable from the Queue.
 
+**Slice 8: the producer.** A job Paul added by link on a site with no deterministic adapter today
+stops at "needs you" with nothing to do (`no_ats_source`). Slice 8 makes the job pipeline read its
+apply page with the generic reader, build the package from stored values and file it with
+`requestGenericPackageApproval`, so it waits in To approve.
+- **8a (plain code, `packages/pipeline/src/generic.ts`):** `codePicks`, `checkFieldMap` and
+  `buildGenericPackage`, described under "As built, 8a" below. No caller.
+- **8b (worker):** a read-only `prepareGenericForm` step on the `apply-browser` pool while sending
+  is on, and the pipeline's branch for a job with no deterministic source: read, map, build, file,
+  or stop with a code (`no_apply_page`, `browser_off`, `page_challenge`, `not_a_form`, or 8a's).
+- **8c:** the starter starts generic rounds' submission runs, with a test that no policy approves
+  one.
+- **8d:** the `form-map` route and its eval, off by default until Paul's recordings.
+
+As built, 8a:
+- A contact field is matched by its whole label after NFKC, lowercasing and dropping `*`, `:`,
+  "(required)" and a leading "your", "legal" or "preferred". Only a text field takes one.
+- The resume goes only to a file field whose label says resume, résumé, CV or curriculum vitae and
+  not "cover letter".
+- A setting stands only when `answerFactual` on the label used exactly that setting (field and
+  qualifier), every word of the label is the canonical wording's, a filler word or the setting's
+  whole qualifier (`isKnownWording`), and its rendered answer equals the stored value as the Gate
+  compares them.
+- A contact label may lose one leading "your", "legal" or "preferred"; "Your legal first name"
+  matches nothing and fails closed.
+- A required cover letter, as a file or a text box, is `cover_letter`.
+- A banked answer stands only in a text field whose label `matchQuestion` matches to that narrative
+  question (never a model's pick) with every word known, through `adaptAnswer` (the `{company}`
+  slot, never cut).
+- A choice option must equal the value both after NFKC and as the Gate compares (no NFKC there),
+  so a full-width "Ｙｅｓ" is never picked.
+- Optional fields Paul's records answer are filled too (contact, settings): Paul's decision
+  ("Fill them", relayed 2026-12-03). He reviews every value in To approve.
+- The approval view (#651) must show each field's label next to its value: it is Paul's check that
+  a label asks what code read it as.
+- The value of a choice is the picked option's own text, so the driver picks it by place and Paul
+  sees what the page shows.
+- No later-page values yet: a form with a second page stops there as a handoff.
+- Country aliases and EEO fields aren't handled: they fail closed (ADR-0034 item 4's open question).
+
 ### Later slices
 - Later pages (item 6): each later-page key used at most `maxUses` times and once a page; at most
   `MAX_GENERIC_PAGES` pages. A confirmation recognizer from recorded pages.
