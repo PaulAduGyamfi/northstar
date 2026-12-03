@@ -162,7 +162,11 @@ async function answer(ports: AddJobPorts, r: IngestResult, span: Span): Promise<
   const status = r.status === "unchanged" ? "already_saved" : "saved";
   try {
     // Jobs lists every job Paul added (NS-338). The save stands even when this can't be stored.
-    await ports.recordAdded?.(r.jobId);
+    const recorded = await ports.recordAdded?.(r.jobId);
+    // Anything but a new or existing record (the job isn't the candidate's) leaves a trace.
+    if (recorded !== undefined && recorded !== "recorded" && recorded !== "exists") {
+      span.setAttribute("add_job.record_result", String(recorded));
+    }
   } catch (error) {
     span.setAttribute("add_job.record_error", error instanceof Error ? error.name : "Error");
   }

@@ -231,7 +231,9 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         added = mine.flatMap(({ jobId }) => {
           const j = byId.get(jobId);
           if (!j) return [];
-          const state = j.status !== "ready" ? "draft" : remoteOf.has(j.id) ? "ready" : "closed";
+          // A job is a draft or ready (job_status_valid); a status this list doesn't know is left out.
+          if (j.status !== "ready" && j.status !== "draft") return [];
+          const state = j.status === "draft" ? "draft" : remoteOf.has(j.id) ? "ready" : "closed";
           return [
             {
               id: j.id,

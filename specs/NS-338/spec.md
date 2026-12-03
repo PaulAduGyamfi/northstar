@@ -35,9 +35,10 @@ Why it can vanish today (`GET /jobs`, `apps/api/src/jobs.ts`):
 ## Slices
 1. **API and storage (no migration).**
    - `packages/db`: `recordJobAddedByUser` (one `job.added_by_you` event, keyed
-     `job:<id>:added_by_you`; a repeat stores nothing) and `readJobsAddedByUser` (newest first, at
-     most 50, with each job's status, title, company, newest fit and whether its posting is known
-     closed). Feed template in `packages/domain`.
+     `job.added_by_you:<jobId>`; a repeat stores nothing; its fixed reason "You added a job" is the
+     feed line, so no template) and `readJobsAddedByUser` (ids and when each was first added,
+     newest first, at most 50). The API joins each job's status, title, company, fit and whether
+     its posting is closed from the readers it already uses.
    - `POST /jobs/add` records it on `saved` and `already_saved`, and answers `draft: true` for a
      job without a title or company. A failed record never fails the save (its class on the span).
    - `GET /jobs` answers `added`: those jobs, field by field through `postingText`, each with

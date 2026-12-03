@@ -494,7 +494,8 @@ describe("jobs Paul added (NS-338)", () => {
     jobs = [job("1")];
     open = [{ id: "1", remote: null }];
     added = "throw";
-    const b = await body();
-    expect([b.added, b.jobs.length]).toEqual([null, 1]);
+    const res = await get();
+    const b = JSON.parse(res.body);
+    expect([b.added, b.jobs.length, res.body.includes("secret")]).toEqual([null, 1, false]);
   });
 });

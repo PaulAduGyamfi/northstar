@@ -45,7 +45,8 @@ export async function recordJobAddedByUser(
   return row ? "recorded" : "exists";
 }
 
-// The jobs Paul added, newest first, at most MAX_ADDED_BY_YOU, with when he added each. Ids only.
+// The jobs Paul added, newest first, at most MAX_ADDED_BY_YOU, with when he first added each (the
+// event is stored once per job, so pasting the same link again doesn't move it up). Ids only.
 export async function readJobsAddedByUser(
   db: Pick<Db, "select">,
   candidateId: CandidateId,
