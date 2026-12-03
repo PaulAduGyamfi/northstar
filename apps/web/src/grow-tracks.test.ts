@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   blankTrack,
   planWords,
+  refusedCard,
   type StoredTrack,
   settingsBody,
   settingsForm,
@@ -29,6 +30,16 @@ const STORED: StoredTrack = {
   doneWhen: null,
   milestones: [{ title: "Exam booked", doneOn: null }],
 };
+
+describe("refusedCard (NS-328 slice 4i)", () => {
+  it("gives the place from 0 of the card the server refused, and nothing for any other answer", () => {
+    expect([
+      refusedCard(400, { error: "invalid_track:2" }),
+      refusedCard(400, { error: "invalid" }),
+      refusedCard(200, { error: "invalid_track:2" }),
+    ]).toEqual([1, null, null]);
+  });
+});
 
 describe("trackSummary (NS-328 slice 4i)", () => {
   it("heads a folded card with its name and where it stands, or as new before it has a name", () => {

@@ -195,6 +195,13 @@ export function tracksBody(tracks: TrackForm[]): string {
 }
 
 // The words for a save of the list.
+// The card the server refused, by its place from 0, so the page can open it (NS-328 slice 4i); null
+// for any other answer. The server counts cards from 1, as the words "card 2" do.
+export function refusedCard(status: number, body: { error?: unknown }): number | null {
+  const place = /^invalid_track:(\d+)$/.exec(typeof body.error === "string" ? body.error : "");
+  return status === 400 && place ? Number(place[1]) - 1 : null;
+}
+
 export function tracksSaveWords(
   status: number,
   body: { status?: unknown; error?: unknown },

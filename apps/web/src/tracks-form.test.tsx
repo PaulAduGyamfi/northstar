@@ -34,6 +34,10 @@ describe("the skills and projects form, folded", () => {
     ]).toEqual([2, true, true, 1]);
   });
 
+  it("leaves the checks to Northstar, so a folded card's problem is never stopped silently", () => {
+    expect(/^<form noValidate=""/.test(html)).toBe(true);
+  });
+
   it("asks how much it matters and when to remind in plain words", () => {
     expect([
       html.includes("How much it matters, from 1 to 5 (5 matters most)"),

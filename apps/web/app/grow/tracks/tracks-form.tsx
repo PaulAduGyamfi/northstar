@@ -7,6 +7,7 @@ import {
   blankTrack,
   MAX_MILESTONES,
   MAX_TRACKS,
+  refusedCard,
   STATUS_CHOICES,
   type StoredTrack,
   type TrackForm,
@@ -75,6 +76,8 @@ export function TracksForm({ tracks }: { tracks: StoredTrack[] }) {
       });
       const body = (await res.json().catch(() => ({}))) as { status?: unknown; error?: unknown };
       setMessage(tracksSaveWords(res.status, body));
+      const refused = refusedCard(res.status, body);
+      if (refused !== null) setCardOpen(refused, true);
       if (res.ok) router.refresh();
     } catch (error) {
       setMessage(isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED);
@@ -84,7 +87,10 @@ export function TracksForm({ tracks }: { tracks: StoredTrack[] }) {
   }
 
   return (
+    // No browser check: a field it refused inside a folded card would stop Save with nothing on
+    // screen. `trackProblem` checks the same limits and opens the card it names (NS-328 slice 4i).
     <form
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         void save();
