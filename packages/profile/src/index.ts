@@ -77,10 +77,12 @@ export {
   type Claim,
   type ClaimSource,
   checkEmploymentFacts,
+  formatOfficialRecord,
   type Mismatch,
   type MismatchField,
   parseOfficialRecord,
   type RecordLineError,
+  unwritablePosition,
 } from "./facts.js";
 // Factual answers from Paul's settings (NS-141), used by package assembly (NS-161).
 // `profile settings set`'s own checks (NS-141), shared with "Answers for application forms" (NS-298).

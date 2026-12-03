@@ -1,6 +1,6 @@
 import { isAbsolute } from "node:path";
 import { type ApplyLimits, loadApplyLimits } from "@northstar/db";
-import { type FeatureKey, featureEnvText } from "@northstar/domain";
+import { type FeatureKey, featureEnvText, loadGoogleReadsClient } from "@northstar/domain";
 import { loadVapidConfig, type VapidConfig } from "@northstar/gateways";
 import { type LlmBudget, type LlmConfig, loadLlmBudget, loadLlmConfig } from "@northstar/llm";
 import { type AlertConfig, loadAlertConfig } from "@northstar/sources";
@@ -50,6 +50,16 @@ export type WorkerConfig = {
   // ADR-0035): the starting setting, which his stored value overrides on every pass. Non-secret
   // values only (on, off, a number); unset keys are absent.
   featureEnv: Partial<Record<FeatureKey, string>>;
+  // Reading Gmail and Calendar with the stored read-only grant (NS-320 slice 3, ADR-0040): its own
+  // OAuth client and the vault key's file, or null while either is unset. Then the worker never
+  // reads with it, whatever Paul connected.
+  googleReads: GoogleReads | null;
+};
+
+export type GoogleReads = {
+  client: { clientId: string; clientSecret: string };
+  // VAULT_MASTER_KEY_FILE: the key is read from it for each pass only.
+  vaultKeyFile: string;
 };
 
 const DEFAULT_ADDRESS = "127.0.0.1:7233";
@@ -177,6 +187,15 @@ function answerDrafts(env: Record<string, string | undefined>): WorkerConfig["an
   };
 }
 
+// Both the reads client and the vault key's file, or null. A half-set client still stops the
+// worker at start (the loader names the settings, never a value).
+function googleReads(settings: Record<string, string | undefined>): GoogleReads | null {
+  const client = loadGoogleReadsClient(settings);
+  const keyFile = raw(settings, "VAULT_MASTER_KEY_FILE");
+  if (client === null || keyFile === undefined || keyFile === "change-me") return null;
+  return { client, vaultKeyFile: keyFile };
+}
+
 export function loadWorkerConfig(
   env: Record<string, string | undefined>,
   machineZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -195,5 +214,6 @@ export function loadWorkerConfig(
     draftingLlm: draftingLlm(env, drafts),
     boardPoll: boardPoll(env, machineZone),
     featureEnv: featureEnvText(env),
+    googleReads: googleReads(env),
   };
 }

@@ -198,6 +198,9 @@ are CSS variables in `apps/web/app/globals.css`.
   Since slice 2a "Work since your last job" (`/settings/work`, `src/work-settings.ts`) edits
   Paul's independent work the same way (`entryProblem`; the API names a refused card by place) and
   shows the 20-second answer the API builds; it never shows the parser's words.
+  Since slice 2b "Your past jobs" (`/settings/facts`, `src/facts-settings.ts`) edits the official
+  employment record the same way (`positionProblem`), keeping a stored day until another month is
+  picked (`pickMonth`).
 - "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
   in words (`letterLine`), never its subject, and after Try again, Stop trying or I'll do it myself (NS-328) says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.

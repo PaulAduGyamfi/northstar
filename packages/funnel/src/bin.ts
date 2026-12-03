@@ -4,52 +4,30 @@ import { resolve } from "node:path";
 import {
   acquireCall,
   connectDb,
-  countUngradedRecruiterMail,
-  type LinkDecision as DbLinkDecision,
   dbCalendarLedger,
   dbMailLedger,
   dbSpendMeter,
-  dbWindowStore,
-  fileReplyDraft,
   isSubsystemOn,
   knownGmailIds,
   latestFactsCheck,
   listInterviews,
   loadDbConfig,
-  PREFERENCE_DEFAULTS,
-  type PreferenceValues,
   proposeInterviewPrep,
   readApprovedPrepPlans,
   readApprovedReplies,
   readDeadLetterKeys,
   readFeatureSettings,
   readFunnelMessages,
-  readLinkCandidates,
-  readLinkedThreads,
-  readMailCursor,
   readManualRows,
-  readNudgeCandidates,
-  readPreferences,
   readPrepPlan,
   readPrepProposal,
-  readRecordedMessageIds,
-  readRecruiterWeightsVersion,
-  readReplyCandidates,
   readReplyDraft,
-  readTags,
-  readUnclassifiedMail,
-  readUngradedRecruiterMail,
   recordCallOutcome,
   recordDeadLetter,
   recordFunnelEvent,
-  recordInterviewDetection,
-  recordMailClassification,
-  recordMailLink,
-  recordRecruiterGrade,
   requestPrepPlanApproval,
   resolveReview,
   saveFunnelMessages,
-  saveMailCursor,
   setManualRows,
   soleCandidate,
   verifyApproval,
@@ -58,19 +36,11 @@ import {
 import {
   authorizeCalendar,
   authorizeGmail,
-  classifyLinkedMail,
   createCalendarClient,
   createGmailClient,
-  extractRecruiterFacts,
   googleTokenEndpoint,
-  isJobMail,
-  type LinkStepDeps,
-  linkNewMessage,
   loadGoogleConfig,
   mailClassifyRoute,
-  pollFromCursor,
-  runInterviewDetection,
-  tagFromDeliveredTo,
 } from "@northstar/inbox";
 import {
   type CallGuard,
@@ -79,27 +49,21 @@ import {
   loadLlmBudget,
   loadLlmConfig,
 } from "@northstar/llm";
-import { gradeRecruiterMessage } from "@northstar/sources";
 import { sql } from "drizzle-orm";
 import { createAsker } from "./ask.js";
 import { runBackfill } from "./backfill.js";
 import { main } from "./cli.js";
 import { loadInboxSteps, loadPrepConfig } from "./config.js";
 import { runDrafts } from "./drafts.js";
-import { runGrading, withWeights } from "./grade.js";
-import { runInbox } from "./inbox.js";
-import { toInterviewCandidates } from "./interviews.js";
-import { runNudges } from "./nudge.js";
+import { runInboxWith } from "./inbox-run.js";
+import { runInterviewsWith } from "./interviews-run.js";
 import { runPrep } from "./prep.js";
-import { runReplies } from "./reply.js";
 import { Baselines } from "./report.js";
 
 // Entry point for `pnpm --filter @northstar/funnel funnel …`. The only place in this package that
 // reads process.env (DATABASE_URL, GOOGLE_OAUTH_CLIENT_*, ANTHROPIC_API_KEY from .env.app, NS-235). Paul runs
 // it; agents never do (it reads his real mail and calendar and prints his real funnel).
 const { db, close } = connectDb(loadDbConfig(process.env));
-// How far back the very first `funnel inbox` run reads, before a cursor is stored.
-const FIRST_RUN_DAYS = 7;
 // Paul's keyboard, opened only when `review` asks (an open readline keeps the process waiting).
 let asker: ReturnType<typeof createAsker> | undefined;
 try {
@@ -196,30 +160,7 @@ try {
           openInBrowser(url);
         },
       });
-      // Stays null when the run stops before reading the applications (the calendar read is first).
-      let applications: number | null = null;
-      let withDomains: number | null = null;
-      const report = await runInterviewDetection({
-        // Every read goes through the stored `calendar` breaker.
-        calendar: createCalendarClient({
-          access,
-          fetch,
-          sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-          random: Math.random,
-          guard,
-        }),
-        candidateId,
-        candidates: async () => {
-          const rows = await readLinkCandidates(db, candidateId);
-          applications = rows.length;
-          withDomains = rows.filter((r) => (r.companyDomains ?? []).length > 0).length;
-          return toInterviewCandidates(rows);
-        },
-        record: (detection) => recordInterviewDetection(db, { candidateId, detection }),
-        deadLetter: (letter) => recordDeadLetter(db, { candidateId, ...letter }),
-        now: () => new Date(),
-      });
-      return { report, applications, withDomains };
+      return runInterviewsWith({ db, candidateId, guard, access });
     },
     runPrep: async ({ busyFromCalendar }) => {
       // A bad or missing zone or working hours stops the run before anything is planned.
@@ -382,227 +323,8 @@ try {
       // A bad RECRUITER_EXTRACT, RECRUITER_REPLIES or FOLLOW_UP_NUDGES, or a setting read that
       // fails, stops the run before Google is asked anything; nothing ever counts as on by error.
       const steps = await loadInboxSteps(process.env, () => readFeatureSettings(db, candidateId));
-      const config = { recruiterExtract: steps.recruiterExtract };
-      const repliesOn = steps.recruiterReplies;
-      const nudgesOn = steps.followUpNudges;
       const access = await gmailAccess();
-      // Every Gmail read goes through the stored `gmail` breaker.
-      const gmail = createGmailClient({
-        access,
-        fetch,
-        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-        random: Math.random,
-        guard,
-      });
-      const llm = gateway();
-      const route = mailClassifyRoute();
-      const windows = dbWindowStore(db, candidateId);
-      // INB-002's pre-filter also passes mail from the company domains Paul entered (NS-252).
-      const candidates = await readLinkCandidates(db, candidateId);
-      const knownDomains = new Set(candidates.flatMap((c) => c.companyDomains ?? []));
-      const mailbox = await gmail.profileAddress();
-      // The link step's ports, shared by the poll and the relink of retried messages.
-      const step: LinkStepDeps = {
-        mailbox,
-        openWindows: () => windows.openWindows(),
-        readTags: () => readTags(db, candidateId),
-        readCandidates: () => readLinkCandidates(db, candidateId),
-        readLinkedThreads: () => readLinkedThreads(db, candidateId),
-        record: (input) =>
-          recordMailLink(db, {
-            candidateId,
-            ...input,
-            decision: input.decision as DbLinkDecision,
-          }),
-      };
-      const letter = async (
-        kind: "mail.poll" | "mail.classify" | "mail.grade" | "mail.reply" | "mail.nudge",
-        input: {
-          subject: string;
-          reasonCode: string;
-          attempts: number;
-          key: string;
-        },
-      ) => {
-        const saved = await recordDeadLetter(db, {
-          candidateId,
-          kind,
-          subject: input.subject,
-          reasonCode: input.reasonCode,
-          attempts: input.attempts,
-          idempotencyKey: input.key,
-        });
-        // A letter that can't be stored stops the run: a silent drop would hide the message.
-        if (!saved.ok) throw new Error(`dead letter refused: ${saved.error.field}`);
-      };
-      return runInbox({
-        poll: (skip) =>
-          pollFromCursor(
-            {
-              ...step,
-              gmail,
-              now: () => new Date(),
-              knownDomains,
-              cursor: {
-                read: () => readMailCursor(db, candidateId),
-                save: (c) => saveMailCursor(db, { candidateId, ...c }),
-              },
-            },
-            // The very first run reads the last 7 days; the backfill covers before that.
-            { firstSince: new Date(Date.now() - FIRST_RUN_DAYS * 86_400_000), skip },
-          ),
-        relink: async (gmailMessageId) => {
-          const headers = await gmail.getHeaders(gmailMessageId);
-          const tag = tagFromDeliveredTo(headers.deliveredTo);
-          const tags = new Set((await step.readTags()).map((t) => t.tag));
-          // The poll's own rule (INB-002 or a known tag): anything else isn't linked or queued.
-          if (isJobMail(headers, knownDomains) || (tag.kind === "tag" && tags.has(tag.tag))) {
-            await linkNewMessage(step, headers);
-          }
-        },
-        recorded: (gmailMessageIds) => readRecordedMessageIds(db, candidateId, gmailMessageIds),
-        pollLetters: () => readDeadLetterKeys(db, candidateId, "mail.poll"),
-        classifyLetters: () => readDeadLetterKeys(db, candidateId, "mail.classify"),
-        recordPollLetter: (key, attempts) =>
-          letter("mail.poll", {
-            // The message has no row yet: the letter is the candidate's.
-            subject: `candidate:${candidateId}`,
-            // Gmail's own failures never letter (NOT_THE_MESSAGE): this is the step's.
-            reasonCode: "step_failed",
-            attempts,
-            key,
-          }),
-        recordClassifyLetter: (m, reason, key) =>
-          letter("mail.classify", {
-            subject: `mail_link:${m.mailLinkId}`,
-            reasonCode: reason,
-            attempts: 1,
-            key,
-          }),
-        unclassified: (limit) => readUnclassifiedMail(db, candidateId, limit),
-        readFull: (gmailMessageId) => gmail.getFull(gmailMessageId),
-        classify: (mail) => classifyLinkedMail({ gateway: llm, route }, mail),
-        recordClassification: (gmailMessageId, result) =>
-          recordMailClassification(db, { candidateId, gmailMessageId, result }),
-        // Verification mail left alone (NS-271): the fixed outcome only, never the code.
-        recordSkipped: (gmailMessageId) =>
-          recordMailClassification(db, {
-            candidateId,
-            gmailMessageId,
-            result: { outcome: "skipped", reason: "verification" },
-          }),
-        ungradedRecruiterMail: () => countUngradedRecruiterMail(db, candidateId),
-        grading: () => {
-          // Paul's current search preferences, read once a run (the defaults before he sets any).
-          let prefs: Promise<PreferenceValues> | undefined;
-          // The newest learned weights and their version, also read once a run (NS-238 item 3).
-          let weights: ReturnType<typeof readRecruiterWeightsVersion> | undefined;
-          return runGrading({
-            enabled: config.recruiterExtract,
-            gradeLetters: () => readDeadLetterKeys(db, candidateId, "mail.grade"),
-            ungraded: (limit) => readUngradedRecruiterMail(db, candidateId, limit),
-            readFull: (gmailMessageId) => gmail.getFull(gmailMessageId),
-            // The route behind its switch, the anthropic breaker and the spend cap.
-            extract: (body) => extractRecruiterFacts({ gateway: llm, enabled: true }, body),
-            grade: async (facts, body) => {
-              prefs ??= readPreferences(db, candidateId).then((p) => p ?? PREFERENCE_DEFAULTS);
-              weights ??= readRecruiterWeightsVersion(db, candidateId);
-              const p = await prefs;
-              // The grader's own (learning compares Paul's letter with it), and with his learned
-              // weights beside it when any exist: what the Inbox shows. Caps still apply.
-              return withWeights((w) => gradeRecruiterMessage(facts, p, body, w), await weights);
-            },
-            record: (gmailMessageId, g) =>
-              recordRecruiterGrade(db, {
-                candidateId,
-                gmailMessageId,
-                // Field by field: the grade input is strict.
-                grade: {
-                  grade: g.grade,
-                  points: g.points,
-                  reasons: g.reasons,
-                  confidence: g.confidence,
-                },
-                ...(g.weighted ? { weighted: g.weighted } : {}),
-              }),
-            recordGradeLetter: (m, reason, key) =>
-              letter("mail.grade", {
-                subject: `mail_link:${m.mailLinkId}`,
-                reasonCode: reason,
-                attempts: 1,
-                key,
-              }),
-          });
-        },
-        // Reply drafts by grade: filed with the Gate for Paul's approval, never sent (REC-002).
-        replies: async () => {
-          // Loaded only when the step is on: the profile package is large, and other commands
-          // never need it.
-          // Off, runReplies returns before building anything, so the stand-in is never called.
-          const build = repliesOn
-            ? (await import("@northstar/profile")).recruiterReplyPackage
-            : () => ({ ok: false as const, error: { kind: "ArchiveSuggested" as const } });
-          return runReplies({
-            enabled: repliesOn,
-            now: () => new Date(),
-            replyLetters: () => readDeadLetterKeys(db, candidateId, "mail.reply"),
-            candidates: (since, limit) => readReplyCandidates(db, candidateId, { since, limit }),
-            // Headers only, through the same `gmail` breaker; never a body.
-            threadMessageIds: (threadId) => gmail.threadMessageIds(threadId),
-            getHeaders: (gmailMessageId) => gmail.getHeaders(gmailMessageId),
-            getReplyHeaders: (gmailMessageId) => gmail.getReplyHeaders(gmailMessageId),
-            build: (input) => build(input),
-            file: (reply) => fileReplyDraft(db, { candidateId, reply }),
-            recordReplyLetter: (m, reason, key) =>
-              letter("mail.reply", {
-                subject: `mail_link:${m.mailLinkId}`,
-                reasonCode: reason,
-                attempts: 1,
-                key,
-              }),
-          });
-        },
-        nudges: async () => {
-          // Loaded only when the step is on, as for the replies; off, runNudges returns before
-          // building anything, so the stand-in is never called.
-          const build = nudgesOn
-            ? (await import("@northstar/profile")).nudgePackage
-            : () => ({ ok: false as const, error: { kind: "InvalidReply" as const } });
-          return runNudges({
-            enabled: nudgesOn,
-            now: () => new Date(),
-            nudgeLetters: () => readDeadLetterKeys(db, candidateId, "mail.nudge"),
-            candidates: () => readNudgeCandidates(db, candidateId),
-            // Headers only, through the same `gmail` breaker; never a body.
-            threadMessageIds: (threadId) => gmail.threadMessageIds(threadId),
-            getHeaders: (gmailMessageId) => gmail.getHeaders(gmailMessageId),
-            getReplyHeaders: (gmailMessageId) => gmail.getReplyHeaders(gmailMessageId),
-            build: (input) => {
-              const built = build(input);
-              // By kind only: the package goes on to the filing port.
-              return built.ok
-                ? built
-                : {
-                    ok: false as const,
-                    error: {
-                      kind:
-                        built.error.kind === "NoReplyAddress"
-                          ? ("NoReplyAddress" as const)
-                          : ("InvalidReply" as const),
-                    },
-                  };
-            },
-            file: (nudge) => fileReplyDraft(db, { candidateId, reply: nudge }),
-            recordNudgeLetter: (due, reason, key) =>
-              letter("mail.nudge", {
-                subject: `application:${due.applicationId}`,
-                reasonCode: reason,
-                attempts: 1,
-                key,
-              }),
-          });
-        },
-      });
+      return runInboxWith({ db, candidateId, guard, gateway, access, steps });
     },
     // pnpm runs scripts from the package folder; resolve the path from where Paul ran pnpm.
     readText: (path) => readFile(resolve(process.env.INIT_CWD ?? process.cwd(), path), "utf8"),
