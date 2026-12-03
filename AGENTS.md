@@ -1209,7 +1209,8 @@ Exists now:
   `discoveryOn` (the `source:discovery` switch), and the page flips it through
   `POST /system/kill-switches` with a fixed reason (`DiscoveryToggle`,
   `apps/web/src/company-watch.ts`). Paused, `dbDiscover` adds nothing from postings either (as
-  seeding already didn't); a switch it can't read adds nothing and counts every board failed.
+  seeding already didn't), asking the switch before each board so a stop holds back the rest of a
+  run; a switch it can't read adds that board nothing and counts it failed.
   Boards already found keep being checked until Paul removes them.
   Since NS-116 also fit scoring (`fit/`): versioned search preferences (`search_preference`) and
   a Fit Score per ready job (`fit_score`, `fit-write.ts` in `packages/db`) computed by plain code

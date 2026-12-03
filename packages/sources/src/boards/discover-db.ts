@@ -20,32 +20,36 @@ export class DiscoveryFailed extends Error {
 // a time; a board that throws doesn't stop the rest, and the port then throws DiscoveryFailed.
 // `onOutcome` lets a caller count them.
 // Paused (the `source:discovery` switch, "Stop finding new companies", NS-330 slice 4), it adds
-// nothing, as seeding from the crawl doesn't. A switch that can't be read adds nothing either
-// (fail closed): every board counts as failed, so DiscoveryFailed puts it on the ingest span.
+// nothing, as seeding from the crawl doesn't. The switch is asked before each board, so a stop
+// pressed mid-run holds the rest back. A switch that can't be read adds that board nothing (fail
+// closed) and counts it failed, so DiscoveryFailed puts it on the ingest span. `isOn` is the
+// switch read, the stored `source:discovery` unless a test passes its own.
 export function dbDiscover(
   db: Db,
   candidateId: () => Promise<CandidateId> | CandidateId,
   now: () => Date,
   onOutcome?: (outcome: DiscoverOutcome | "failed" | "paused") => void,
+  isOn: (owner: CandidateId) => Promise<boolean> = (owner) =>
+    isSubsystemOn(db, owner, DISCOVERY_SOURCE),
 ): DiscoverBoards {
   return async (boards) => {
     const owner = await candidateId();
-    let on: boolean;
-    try {
-      on = await isSubsystemOn(db, owner, DISCOVERY_SOURCE);
-    } catch {
-      for (const _ of boards) onOutcome?.("failed");
-      if (boards.length > 0) throw new DiscoveryFailed(boards.length);
-      return;
-    }
-    if (!on) {
-      for (const _ of boards) onOutcome?.("paused");
-      return;
-    }
     let failed = 0;
     for (const b of boards) {
       // `boardsIn` only yields ATS boards (never the HN thread or a feed).
       if (b.ats === "hn_hiring" || b.ats === "feed") continue;
+      let on: boolean;
+      try {
+        on = await isOn(owner);
+      } catch {
+        failed++;
+        onOutcome?.("failed");
+        continue;
+      }
+      if (!on) {
+        onOutcome?.("paused");
+        continue;
+      }
       try {
         const outcome = await discoverBoard(db, {
           candidateId: owner,

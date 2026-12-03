@@ -21,7 +21,7 @@ export type WatchRow = z.infer<typeof WatchRow>;
 export const WatchesBody = z.object({
   watches: z.array(WatchRow),
   // How many Northstar found by itself, and whether it still looks for more (NS-330 slice 4).
-  foundCount: z.number(),
+  foundCount: z.number().int().nonnegative(),
   discoveryOn: z.boolean(),
 });
 
