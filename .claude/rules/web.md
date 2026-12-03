@@ -90,6 +90,11 @@ are CSS variables in `apps/web/app/globals.css`.
   withdrawal of an approval, the auto-approval rules, a push that never arrived, a safety switch and
   a stuck item. Board reads are never summed (a failed one must show), and a line with no job and an
   application's timeline stay line by line.
+  Since slice 2b-2 an application's step (the API's `progress`) shows in words only through
+  `src/progress.ts` (`stepLabel`, `progressLine`, `needsWords`, `journeySteps`, `workingNow`):
+  codes are read as text and an unknown one is left out, never shown raw. Today's "Working on now"
+  (`app/working-now.tsx`) polls `GET /applications` every 5 s and says nothing until it has read the
+  list, so "not working on anything" is never said without knowing.
 - Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google

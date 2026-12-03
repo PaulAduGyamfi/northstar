@@ -10,6 +10,7 @@ import { HandoffsBody, handoffCards } from "../src/handoffs";
 import { statusView } from "../src/health";
 import { InterviewsBody } from "../src/interviews";
 import { MetricsBody } from "../src/metrics";
+import { ApplicationsBody } from "../src/pipeline";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
 import { SetupBody, todaySetup } from "../src/setup";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
@@ -23,6 +24,7 @@ import { NeedsYourHands } from "./needs-your-hands";
 import { Notifications } from "./notifications";
 import { SignOutButton } from "./sign-out-button";
 import { ThisWeek } from "./this-week";
+import { WorkingNow } from "./working-now";
 
 // Asked for on every request: the answer depends on Paul's session, never on a cached build.
 export const dynamic = "force-dynamic";
@@ -34,18 +36,30 @@ export const dynamic = "force-dynamic";
 export default async function TodayPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [session, health, feed, handoffs, approvals, setupFacts, stuck, metrics, interviews] =
-    await Promise.all([
-      readSession(deps),
-      readApi(deps, "/system/health", HealthBody),
-      readApi(deps, "/feed?limit=20", FeedBody),
-      readApi(deps, "/handoffs", HandoffsBody),
-      readApi(deps, "/approvals", QueueBody),
-      readApi(deps, "/setup", SetupBody),
-      readApi(deps, "/dead-letters", DeadLettersBody),
-      readApi(deps, "/pipeline/metrics", MetricsBody),
-      readApi(deps, "/interviews", InterviewsBody),
-    ]);
+  const [
+    session,
+    health,
+    feed,
+    handoffs,
+    approvals,
+    setupFacts,
+    stuck,
+    metrics,
+    interviews,
+    applications,
+  ] = await Promise.all([
+    readSession(deps),
+    readApi(deps, "/system/health", HealthBody),
+    readApi(deps, "/feed?limit=20", FeedBody),
+    readApi(deps, "/handoffs", HandoffsBody),
+    readApi(deps, "/approvals", QueueBody),
+    readApi(deps, "/setup", SetupBody),
+    readApi(deps, "/dead-letters", DeadLettersBody),
+    readApi(deps, "/pipeline/metrics", MetricsBody),
+    readApi(deps, "/interviews", InterviewsBody),
+    // "Working on now" (NS-318 slice 2b): the first answer, then the browser asks every 5 s.
+    readApi(deps, "/applications", ApplicationsBody),
+  ]);
   // The number tiles (NS-328 slice 4d), counted from the same lists and report their pages show.
   const tiles = todayTiles(approvals, handoffs, metrics);
   const cards = handoffs.kind === "ok" ? handoffCards(handoffs.body.items) : [];
@@ -184,6 +198,14 @@ export default async function TodayPage() {
               <NeedsYourHands cards={cards} />
             </div>
           ) : null}
+          <section className="card" aria-labelledby="working-now">
+            <h2 id="working-now">Working on now</h2>
+            {applications.kind === "ok" ? null : (
+              <Unreadable what="Your applications" note="It fills in once it can." />
+            )}
+            {/* Always mounted, so polling picks the list up once the API can read it again. */}
+            <WorkingNow initial={applications.kind === "ok" ? applications.body.items : null} />
+          </section>
           <section className="card" aria-labelledby="this-week">
             <h2 id="this-week">This week</h2>
             {interviews.kind === "ok" ? (
