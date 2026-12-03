@@ -65,6 +65,8 @@ export const Outcome = z.union([
       "approve_alone",
       "missing_answer",
       "missing_package",
+      // approve_alone_site: an application for any career site is approved only on its own card.
+      "approve_alone_site",
     ]),
   }),
 ]);
@@ -129,6 +131,7 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   const alone = outcomes.filter((o) => o.outcome === "approve_alone").length;
   const noAnswer = outcomes.filter((o) => o.outcome === "missing_answer").length;
   const unseen = outcomes.filter((o) => o.outcome === "missing_package").length;
+  const site = outcomes.filter((o) => o.outcome === "approve_alone_site").length;
   const parts: string[] = [];
   if (approved > 0) parts.push(`Approved ${approved}.`);
   if (rejected > 0) parts.push(`Turned down ${rejected}.`);
@@ -142,6 +145,11 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   if (alone > 0) {
     parts.push(
       `${alone} ${alone === 1 ? "reply goes" : "replies go"} to another domain than the sender's: show ${alone === 1 ? "it" : "each"} and approve ${alone === 1 ? "it" : "each"} on its own.`,
+    );
+  }
+  if (site > 0) {
+    parts.push(
+      `${site} ${site === 1 ? "application goes" : "applications go"} to a site's own form: open ${site === 1 ? "it" : "each"} and approve ${site === 1 ? "it" : "each"} on its own.`,
     );
   }
   if (noAnswer > 0) {

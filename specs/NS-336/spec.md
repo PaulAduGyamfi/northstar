@@ -13,18 +13,23 @@ filler can never send.
 ## Behavior
 - **Read** (`packages/db`, `generic-package-read.ts`, read-only, the candidate's own request):
   `readGenericPackageView` gives, for a request with a stored generic package:
+  - the site the details go to: the apply URL's host only (ADR-0034 item 5: the Queue shows it on
+    its own line and says approving gives these values to that site), never its path or query;
+  - whether approving also creates or signs in to an account there (the mode only, never its email);
   - each mapped first-page field in page order: the field's label (null when the page gave none
     it could show), whether it is required, and what fills it. For a contact or resume key that is
     the key's name only, never the value. For a setting or answer it is the value Paul approves.
   - each later-page value: its key in the same way, and how many fields it may fill.
 
-  It never returns the contact details, the resume file, the apply URL, a locator, the form's
-  host or the account part.
+  It never returns the contact details, the resume file, the full apply URL, a locator or the
+  account's email.
 - **The resume:** `readPackageResume` also finds a generic package's resume (by the same
   `resume.sha256`), so "Show the resume" works on a generic request too.
 - **Approving:** `missingPackages` no longer lists a request with a stored generic package. So
-  `POST /approvals/decide` approves one exactly as it approves a deterministic package, and still
-  refuses a request with neither (`missing_package`).
+  `POST /approvals/decide` approves one, and still refuses a request with neither
+  (`missing_package`). A generic request is approved only on its own card, never in a batch
+  (`approve_alone_site`, through `genericPackageRequests`), so Paul has read which site gets his
+  details.
 - **API** (`GET /approvals/generic-package?requestId=`, session only, `apps/api/src/approvals.ts`):
   labels go through `postingText`, the employer's untrusted text. A contact field reads as which
   detail (`firstName`, `lastName`, `email`, `phone`), the resume as `resume`, and a value as
@@ -32,9 +37,11 @@ filler can never send.
 - **Web** (To approve): "Show the answers" on an application reads `GET /approvals/package`, and
   on its 404 reads the generic view instead. It is shown as plain text through `genericLines`
   (`src/generic-package.ts`):
-  - each field as "Label: value", with "your email" or "your resume" for a contact or resume key;
-  - a field with no label as "A question with no label";
-  - each later-page value with how many fields it may fill.
+  - "Job site: <host>" on its own line, then "Approving gives the details below to this site.";
+  - a line when approving also makes or signs in to an account there;
+  - each box as `"Label": value`, the site's label in quotes, with "your email address" or "your
+    resume" for a contact or resume key, and "A box with no label" when it has none;
+  - "May also be used on later pages:", each value with how many fields it may fill.
 
   It has no Edit: editing a generic package needs its own spec.
 - The Gate and its policies don't change. Every generic value is `new`, so only Paul approves.

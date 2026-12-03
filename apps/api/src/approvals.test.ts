@@ -94,6 +94,7 @@ beforeEach(async () => {
     readPackage: async () => null,
     // NS-336: no stored general filler packages unless a test sets them.
     readGenericPackage: async () => null,
+    genericPackages: async () => [],
     editPackage: async (input) => {
       calls.push(["editPackage", input]);
       if (input.requestId === R1) {
@@ -127,6 +128,7 @@ beforeEach(async () => {
         editReply: (input) => ports.editReply(input),
         readPackage: (id) => ports.readPackage(id),
         readGenericPackage: (id) => ports.readGenericPackage(id),
+        genericPackages: (ids) => ports.genericPackages(ids),
         editPackage: (input) => ports.editPackage(input),
       }),
     }),
@@ -475,6 +477,8 @@ describe("POST /approvals/edit-reply (NS-203)", () => {
 
 describe("any-career-site packages in the queue (NS-336)", () => {
   const VIEW = {
+    host: "careers.example.com",
+    account: "create" as const,
     fields: [
       {
         label: "First name",
@@ -498,6 +502,8 @@ describe("any-career-site packages in the queue (NS-336)", () => {
     expect([found.status, JSON.parse(found.body), none.status]).toEqual([
       200,
       {
+        host: "careers.example.com",
+        account: "create",
         fields: [
           { label: "First name", required: true, fill: { from: "contact", field: "firstName" } },
           // The employer's label loses its hidden character before it reaches the page.
@@ -511,6 +517,22 @@ describe("any-career-site packages in the queue (NS-336)", () => {
         laterPages: [{ fill: { from: "contact", field: "email" }, maxUses: 2 }],
       },
       404,
+    ]);
+  });
+
+  it("approves an any-career-site application only on its own, never in a batch", async () => {
+    ports.genericPackages = async (ids) => ids.filter((id) => id === R2);
+    const batch = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
+    const outcomes = (
+      JSON.parse(batch.body) as { outcomes: { requestId: string; outcome: string }[] }
+    ).outcomes;
+    expect(outcomes.find((o) => o.requestId === R2)?.outcome).toBe("approve_alone_site");
+    expect(calls).toContainEqual(["decide", { requestIds: [R1], decision: "approve" }]);
+    calls.length = 0;
+    const alone = await post("/approvals/decide", { requestIds: [R2], decision: "approve" });
+    expect([alone.status, calls]).toEqual([
+      200,
+      [["decide", { requestIds: [R2], decision: "approve" }]],
     ]);
   });
 

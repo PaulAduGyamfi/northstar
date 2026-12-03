@@ -16,6 +16,8 @@ const Fill = z.discriminatedUnion("from", [
 export type GenericFillView = z.infer<typeof Fill>;
 
 export const GenericPackageBody = z.object({
+  host: z.string(),
+  account: z.enum(["create", "sign_in"]).nullable(),
   fields: z.array(z.object({ label: z.string().nullable(), required: z.boolean(), fill: Fill })),
   laterPages: z.array(z.object({ fill: Fill, maxUses: z.number() })),
 });
@@ -35,19 +37,26 @@ export function fillWords(fill: GenericFillView): string {
   return fill.value;
 }
 
-export const GENERIC_INTRO =
-  "Northstar read this job site's own form. Check what goes in each box before you approve.";
-
-// What Paul reads before he approves: the intro, each first-page field, then what later pages may
-// use. Plain text, one line each, in the page's order.
+// What Paul reads before he approves (ADR-0034 item 5): the site that gets his details on its own
+// line and what approving means, any account step, each first-page box in the form's order (the
+// site's own label in quotes, so its words never read as Northstar's), then what later pages may use.
 export function genericLines(body: GenericPackageBody): string[] {
-  const lines = [GENERIC_INTRO];
+  const lines = [
+    `Job site: ${body.host}`,
+    "Northstar read this site's own form. Approving gives the details below to this site.",
+  ];
+  if (body.account === "create") {
+    lines.push("Approving also lets Northstar make an account for you on this site.");
+  } else if (body.account === "sign_in") {
+    lines.push("Approving also lets Northstar sign in to your account on this site.");
+  }
   if (body.fields.length === 0) lines.push("It fills nothing on the form's first page.");
   for (const f of body.fields) {
-    lines.push(`${f.label ?? "A question with no label"}: ${fillWords(f.fill)}`);
+    const label = f.label === null ? "A box with no label" : `"${f.label}"`;
+    lines.push(`${label}: ${fillWords(f.fill)}`);
   }
   if (body.laterPages.length > 0) {
-    lines.push("If the form has more pages, Northstar may also use:");
+    lines.push("May also be used on later pages:");
     for (const v of body.laterPages) {
       const times = v.maxUses === 1 ? "once" : `up to ${v.maxUses} times`;
       lines.push(`${fillWords(v.fill)} (${times})`);

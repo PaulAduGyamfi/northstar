@@ -251,8 +251,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   lists the package requests with neither an `application_package` nor (since NS-336) a
   `generic_application_package` row, so the Queue never approves one Paul can't see. A generic
   package is read for the Queue only through `readGenericPackageView` (`generic-package-read.ts`),
-  which names a contact detail or the resume instead of giving its value and never gives the apply
-  URL, locators, the form's host or the account part, and `readPackageResume` finds its resume.
+  which gives the apply URL's host only (ADR-0034 item 5) and the account's mode only, names a
+  contact detail or the resume instead of giving its value, and never gives the full apply URL,
+  locators or the account's email; `genericPackageRequests` names them in a batch, and
+  `readPackageResume` finds its resume.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
   transaction; today only `saveTailoredResume`). CHECKs make the hash the bytes' own

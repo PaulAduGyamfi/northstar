@@ -59,6 +59,9 @@ export type ApprovalPorts = {
   // A waiting general filler package's view (NS-336): its fields' labels and what fills each,
   // never the contact values, files, apply URL or locators. Required, so it can't be left unwired.
   readGenericPackage: (requestId: string) => Promise<GenericPackageView | null>;
+  // Which of a batch's requests are general filler packages: each is approved only on its own
+  // card, where Paul has read which site gets his details (NS-336, ADR-0034 item 5).
+  genericPackages: (requestIds: string[]) => Promise<string[]>;
   editPackage: (input: {
     requestId: string;
     fields: Record<string, string>;
@@ -88,6 +91,10 @@ const GenericFill = z.discriminatedUnion("from", [
 ]);
 
 const GenericPackageBody = z.object({
+  // The site that receives what is typed (the apply URL's host only), and what approving also does
+  // to an account there.
+  host: z.string(),
+  account: z.enum(["create", "sign_in"]).nullable(),
   fields: z.array(
     z.object({ label: z.string().nullable(), required: z.boolean(), fill: GenericFill }),
   ),
@@ -198,6 +205,9 @@ const Outcome = z.union([
       "approve_alone",
       "missing_answer",
       "missing_package",
+      // approve_alone_site: an application for a site with no ready-made form is approved only on
+      // its own card, where Paul read which site gets his details (NS-336).
+      "approve_alone_site",
     ]),
   }),
 ]);
@@ -286,6 +296,11 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       const alone = new Set(
         approving && requestIds.length > 1 ? await ports.otherDomainReplies(requestIds) : [],
       );
+      // The same for an application for any career site: its card names the site that gets his
+      // details, so a batch never carries one through (NS-336).
+      const aloneSite = new Set(
+        approving && requestIds.length > 1 ? await ports.genericPackages(requestIds) : [],
+      );
       const outcomeOf = (id: string) =>
         missing.has(id)
           ? ("missing_draft" as const)
@@ -295,7 +310,9 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
               ? ("missing_package" as const)
               : alone.has(id)
                 ? ("approve_alone" as const)
-                : null;
+                : aloneSite.has(id)
+                  ? ("approve_alone_site" as const)
+                  : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {
@@ -469,6 +486,8 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       return {
         ok: true,
         body: {
+          host: postingText(found.host),
+          account: found.account,
           fields: found.fields.map((f) => {
             const label = f.label === null ? "" : postingText(f.label);
             return { label: label === "" ? null : label, required: f.required, fill: fill(f.fill) };

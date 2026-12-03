@@ -126,9 +126,11 @@ Exists now:
   Since its safety slice the readers can't miss a generic package. The Queue never approves an
   `application_package` request with no stored package of either kind (`missing_package`,
   `missingPackages`). Since NS-336 it shows a generic one: `readGenericPackageView` (`packages/db`,
-  read-only) gives each mapped first-page field's label and what fills it (a contact detail or the
-  resume by name only, else the value) and the later-page values, never the contact values, files,
-  apply URL, locators or the account part. The API's `GET /approvals/generic-package` (session only,
+  read-only) gives the site the details go to (the apply URL's host only, ADR-0034 item 5), whether
+  approving also makes or signs in to an account there, each mapped first-page field's label and
+  what fills it (a contact detail or the resume by name only, else the value) and the later-page
+  values, never the contact values, files, full apply URL, locators or the account's email. A generic
+  request is approved only on its own card, never in a batch (`approve_alone_site`). The API's `GET /approvals/generic-package` (session only,
   labels through `postingText`) serves it, and the Queue's "Show the answers" falls back to it
   (`genericLines`, `apps/web/src/generic-package.ts`; no Edit). `readPackageResume` reads a generic
   package's resume too, so Paul approves one himself like any other (every value `new`). Posting

@@ -293,6 +293,7 @@ export { requestGenericPackageApproval } from "./generic-package-approval.js";
 export {
   type GenericFill,
   type GenericPackageView,
+  genericPackageRequests,
   readGenericPackageView,
 } from "./generic-package-read.js";
 export * as genericPackageSchema from "./generic-package-schema.js";

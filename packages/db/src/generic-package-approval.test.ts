@@ -21,7 +21,7 @@ import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
 import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
 import { requestGenericPackageApproval } from "./generic-package-approval.js";
-import { readGenericPackageView } from "./generic-package-read.js";
+import { genericPackageRequests, readGenericPackageView } from "./generic-package-read.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
 import { assignTag } from "./mail-link-write.js";
 import { readPackageInputs } from "./package-read.js";
@@ -894,6 +894,8 @@ describe("readGenericPackageView (NS-336)", () => {
     const filed = await request(genericPkg([CV, AUTHORIZED, NAME]));
     if (!filed.ok) throw new Error(filed.error.kind);
     expect(await readGenericPackageView(db, candidateId, filed.value.requestId)).toEqual({
+      host: "careers.example.com",
+      account: null,
       fields: [
         { label: "First name", required: true, fill: { from: "contact", field: "firstName" } },
         {
@@ -907,13 +909,13 @@ describe("readGenericPackageView (NS-336)", () => {
     });
   });
 
-  it("never holds the apply URL, a locator, the form's host or a contact value", async () => {
+  it("gives the site by its host only, never the apply URL's path, a locator or a contact value", async () => {
     const filed = await request(genericPkg());
     if (!filed.ok) throw new Error(filed.error.kind);
     const shown = JSON.stringify(
       await readGenericPackageView(db, candidateId, filed.value.requestId),
     );
-    for (const hidden of ["careers.example.com", "first_name", "test@example.com", "Test-Person"]) {
+    for (const hidden of ["/jobs/42", "first_name", "test@example.com", "Test-Person"]) {
       expect(shown).not.toContain(hidden);
     }
   });
@@ -930,6 +932,21 @@ describe("readGenericPackageView (NS-336)", () => {
       await readGenericPackageView(db, candidateId, deterministic.value.requestId),
       await readGenericPackageView(db, candidateId, "not-a-uuid"),
     ]).toEqual([null, null, null]);
+  });
+
+  it("names the generic requests among a batch, so the Queue approves each only on its own", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const fixture = await packageFixture(db, candidateId);
+    const deterministic = await fixture.file();
+    if (!deterministic.ok) throw new Error(deterministic.error.kind);
+    const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    const ids = [filed.value.requestId, deterministic.value.requestId, "not-a-uuid"];
+    expect([
+      await genericPackageRequests(db, candidateId, ids),
+      await genericPackageRequests(db, other, ids),
+      await genericPackageRequests(db, candidateId, []),
+    ]).toEqual([[filed.value.requestId], [], []]);
   });
 
   it("lets the Queue's resume preview read a generic package's resume", async () => {

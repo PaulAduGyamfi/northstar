@@ -1,19 +1,23 @@
 import {
   type CandidateId,
   type GenericApplicationPackage,
+  genericHost,
   parseGenericPackage,
   type ValueKey,
 } from "@northstar/domain";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
 
 // The Queue's read of a general filler package (NS-336, ADR-0034 item 5): what Paul approves before
 // Northstar fills a form on a site with no deterministic adapter. Read-only and the candidate's own.
-// It gives each mapped first-page field's label and what fills it, and the later-page values. A
-// contact or resume key gives its name only, never the value (Paul's own details stay out of the
-// view, as `readPackageAnswers` leaves out the contact). It never gives the apply URL, a locator, the
-// form's host or the account part. Labels are the employer's untrusted text: the API cleans them.
+// It gives the site the details go to (the apply URL's host, on its own line in the Queue: ADR-0034
+// item 5, since the site's own script can send typed values anywhere), whether approving also
+// creates or signs in to an account there, each mapped first-page field's label and what fills it,
+// and the later-page values. A contact or resume key gives its name only, never the value (Paul's
+// own details stay out of the view, as `readPackageAnswers` leaves out the contact). It never gives
+// the full apply URL (a path or query can carry tokens), a locator or the account's email. Labels
+// are the employer's untrusted text: the API cleans them.
 
 // What fills a field: a contact detail or the resume by name, or a value Paul approves.
 export type GenericFill =
@@ -22,6 +26,10 @@ export type GenericFill =
   | { from: "value"; value: string };
 
 export type GenericPackageView = {
+  // The apply URL's host, lowercased: the site that receives what is typed.
+  host: string;
+  // What approving also does to an account on that site (NS-322), by mode only; null for none.
+  account: "create" | "sign_in" | null;
   // The first page's mapped fields, in the page's own order.
   fields: { label: string | null; required: boolean; fill: GenericFill }[];
   // The values later pages may use, each with how many fields it may fill.
@@ -78,5 +86,30 @@ export async function readGenericPackageView(
     fill: fillOf(v.key, v.value),
     maxUses: v.maxUses,
   }));
-  return { fields, laterPages };
+  // The Gate checked the host when it filed the package (`genericHost`); a URL it can't read here
+  // would be a stored package the Gate never accepted.
+  const host = genericHost(pkg.applyUrl);
+  if (host === null) throw new Error("stored generic package has no usable host");
+  return { host, account: pkg.account?.mode ?? null, fields, laterPages };
+}
+
+// Which of these requests have a stored general filler package: the Queue approves each of them
+// only on its own card, never in a batch, so Paul has read which site gets his details (NS-336).
+export async function genericPackageRequests(
+  db: Db,
+  candidateId: CandidateId,
+  requestIds: readonly string[],
+): Promise<string[]> {
+  const ids = requestIds.filter((id) => UUID.test(id));
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select({ id: genericApplicationPackage.requestId })
+    .from(genericApplicationPackage)
+    .where(
+      and(
+        eq(genericApplicationPackage.candidateId, candidateId),
+        inArray(genericApplicationPackage.requestId, ids),
+      ),
+    );
+  return rows.map((r) => r.id);
 }

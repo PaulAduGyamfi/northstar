@@ -191,9 +191,11 @@ are CSS variables in `apps/web/app/globals.css`.
   `postingText` output, shown as text, never as HTML.
   Since NS-336 an any-career-site application (a general filler package) shows through the same
   "Show the answers": on the package read's 404 it reads `GET /approvals/generic-package` and words
-  it with `genericLines` (`src/generic-package.ts`): each box's label and what fills it, a contact
-  detail or the resume named ("your email address"), never its value, then what later pages may
-  use. It has no Edit.
+  it with `genericLines` (`src/generic-package.ts`): the job site's host on its own line and that
+  approving gives these details to it (ADR-0034 item 5), any account step, each box's label in
+  quotes and what fills it, a contact detail or the resume named ("your email address"), never its
+  value, then what later pages may use. It has no Edit, and it is approved only on its own card
+  (`approve_alone_site`).
 - An "Answer" in the Queue (NS-281 slice 3b) shows its stored draft only when Paul asks ("Show
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,

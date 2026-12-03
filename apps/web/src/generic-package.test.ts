@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { fillWords, GENERIC_INTRO, GenericPackageBody, genericLines } from "./generic-package";
+import { fillWords, GenericPackageBody, genericLines } from "./generic-package";
 
 // A synthetic any-career-site application as the API answers it.
 const body: GenericPackageBody = {
+  host: "careers.example.com",
+  account: null,
   fields: [
     { label: "First name", required: true, fill: { from: "contact", field: "firstName" } },
     {
@@ -19,21 +21,30 @@ const body: GenericPackageBody = {
 };
 
 describe("genericLines", () => {
-  it("says what fills each box in the form's order, then what later pages may use", () => {
+  it("names the site on its own line, then each box in the form's order, then later pages", () => {
     expect(genericLines(body)).toEqual([
-      GENERIC_INTRO,
-      "First name: your first name",
-      "Are you authorized to work in the United States?: Yes",
-      "A question with no label: your resume",
-      "If the form has more pages, Northstar may also use:",
+      "Job site: careers.example.com",
+      "Northstar read this site's own form. Approving gives the details below to this site.",
+      '"First name": your first name',
+      '"Are you authorized to work in the United States?": Yes',
+      "A box with no label: your resume",
+      "May also be used on later pages:",
       "your email address (once)",
       "I like what you build. (up to 3 times)",
     ]);
   });
 
+  it("says when approving also makes or signs in to an account there", () => {
+    expect(genericLines({ ...body, account: "create" })[2]).toBe(
+      "Approving also lets Northstar make an account for you on this site.",
+    );
+    expect(genericLines({ ...body, account: "sign_in" })[2]).toBe(
+      "Approving also lets Northstar sign in to your account on this site.",
+    );
+  });
+
   it("says when the first page gets nothing, and adds no later-pages part when there is none", () => {
-    expect(genericLines({ fields: [], laterPages: [] })).toEqual([
-      GENERIC_INTRO,
+    expect(genericLines({ ...body, fields: [], laterPages: [] }).slice(2)).toEqual([
       "It fills nothing on the form's first page.",
     ]);
   });
@@ -53,6 +64,8 @@ describe("fillWords", () => {
 describe("GenericPackageBody", () => {
   it("refuses an answer that carries a contact value the API never sends", () => {
     const withValue = {
+      host: "careers.example.com",
+      account: null,
       fields: [{ label: "Email", required: true, fill: { from: "contact", field: "address" } }],
       laterPages: [],
     };
