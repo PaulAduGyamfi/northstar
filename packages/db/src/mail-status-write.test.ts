@@ -347,6 +347,22 @@ describe("Paul's confirm queue (slice 2)", () => {
     ]);
   });
 
+  it("lists a proposal only the job site's mail domain vouched for, with that reason (NS-335)", async () => {
+    await linked(M1, 2, true, "ats");
+    await recordMailStatusProposal(db, {
+      candidateId,
+      applicationId,
+      gmailMessageId: M1,
+      kind: "rejection",
+      from: "submitted",
+      to: "rejected",
+      reason: "sender_is_job_site",
+    });
+    expect(
+      (await readOpenStatusProposals(db, candidateId)).map((p) => [p.gmailMessageId, p.reason]),
+    ).toEqual([[M1, "sender_is_job_site"]]);
+  });
+
   it("a confirm moves the application once, by Paul, and the proposal leaves the queue", async () => {
     await linked(M1, 2, false);
     await propose(M1);
