@@ -84,7 +84,7 @@ import { sql } from "drizzle-orm";
 import { createAsker } from "./ask.js";
 import { runBackfill } from "./backfill.js";
 import { main } from "./cli.js";
-import { inboxSteps, loadPrepConfig } from "./config.js";
+import { loadInboxSteps, loadPrepConfig } from "./config.js";
 import { runDrafts } from "./drafts.js";
 import { runGrading, withWeights } from "./grade.js";
 import { runInbox } from "./inbox.js";
@@ -381,7 +381,7 @@ try {
       // The steps in effect (NS-319 slice 4): Paul's settings in the app win over the file's.
       // A bad RECRUITER_EXTRACT, RECRUITER_REPLIES or FOLLOW_UP_NUDGES, or a setting read that
       // fails, stops the run before Google is asked anything; nothing ever counts as on by error.
-      const steps = inboxSteps(process.env, await readFeatureSettings(db, candidateId));
+      const steps = await loadInboxSteps(process.env, () => readFeatureSettings(db, candidateId));
       const config = { recruiterExtract: steps.recruiterExtract };
       const repliesOn = steps.recruiterReplies;
       const nudgesOn = steps.followUpNudges;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inGuide } from "./setup-guide";
 
 // Settings → "What Northstar does for you" (NS-319, ADR-0035): the features Paul turns on and off
 // in the app, as the server answers them, in everyday words (#574: short sentences, what it does,
@@ -72,34 +73,32 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
     title: "Draft answers to new questions",
     does: "Some forms ask things you have not answered yet. Northstar writes a draft from your own stories and resume, and you check it under To approve.",
     costs:
-      "It uses paid AI, for about 10 drafts a day. Your daily AI spending limit still applies.",
+      "It uses paid AI, for about 10 drafts a day. Your daily AI spending limit applies if you set one.",
     never: "It never sends an answer you did not approve. It never makes up facts about you.",
     needs:
       "It also needs your Claude key in your settings file, not on this page. Ask for help with it.",
   },
   recruiter_extract: {
     title: "Grade emails from recruiters",
-    does: "When you check your inbox, Northstar reads emails from recruiters. It gives each one a grade from A to F, for how well it fits what you want.",
+    does: "Northstar reads emails from recruiters and grades each one from A to F. The grade says how well it fits what you want.",
     costs:
-      "It uses paid AI, for up to 10 emails each time you check. Your daily AI spending limit still applies.",
+      "It uses paid AI, for up to 10 emails each time. Your daily AI spending limit applies if you set one.",
     never: "It never replies, deletes or moves an email. It never changes anything in Gmail.",
-    needs:
-      "It works when you check your inbox with the inbox command. Ask for help with that the first time.",
+    needs: `It runs only when you check your inbox with Northstar: ${inGuide("inbox")} shows how.`,
   },
   recruiter_replies: {
     title: "Draft replies to recruiters",
-    does: "For each graded recruiter email, Northstar writes a short reply that fits its grade. You check each one under To approve.",
+    does: "For recruiter emails you have not answered, Northstar writes a short reply that fits the grade. It writes none for an F. You check each one under To approve.",
     costs: "It costs nothing. It does not use paid AI.",
-    never:
-      "It never sends a reply. Ones you approve go to your Gmail drafts, and you send them yourself.",
-    needs: "It only drafts replies to emails that already have a grade.",
+    never: `It never sends a reply. To put the ones you approve in Gmail drafts, see ${inGuide("drafts")}. You send them yourself.`,
+    needs: `It needs emails that have a grade, and runs only when you check your inbox with Northstar: ${inGuide("inbox")} shows how.`,
   },
   follow_up_nudges: {
     title: "Follow up when a company goes quiet",
-    does: "When a company has not written back for about a week, Northstar writes a short, polite follow up. You check it under To approve.",
+    does: "Sometimes a company owes you a reply and stays quiet for a week. Then Northstar writes a short, polite follow up. Once you are interviewing, it waits 5 days. You check each one under To approve.",
     costs: "It costs nothing. It does not use paid AI.",
-    never:
-      "It never sends a follow up. Ones you approve go to your Gmail drafts, and you send them yourself.",
+    never: `It never sends a follow up. To put the ones you approve in Gmail drafts, see ${inGuide("drafts")}. You send them yourself.`,
+    needs: `It runs only when you check your inbox with Northstar: ${inGuide("inbox")} shows how.`,
   },
 };
 
@@ -155,12 +154,12 @@ export function featureSaveWords(
     }
     if (after?.key === "recruiter_extract" || after?.key === "recruiter_replies") {
       return after.on === true
-        ? "Saved. It starts the next time you check your inbox."
-        : "Saved. It stops the next time you check your inbox.";
+        ? "Saved. It starts the next time you check your inbox with Northstar."
+        : "Saved. It stops the next time you check your inbox with Northstar.";
     }
     if (after?.key === "follow_up_nudges") {
       return after.on === true
-        ? "Saved. Follow ups start the next time you check your inbox."
+        ? "Saved. Follow ups start the next time you check your inbox with Northstar."
         : "Saved. Northstar will not write new follow ups. Ones already waiting stay under To approve.";
     }
     if (after?.key === "apply_browser" && after.on === true) {

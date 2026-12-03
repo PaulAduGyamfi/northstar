@@ -92,11 +92,6 @@ Slice 2:
       the settings file; the plain-words and readability tests pass.
 - [x] The Gate's checks, `auto_apply` and the submit activity are unchanged.
 
-Slice 4:
-- [x] Each inbox step follows the stored setting over the file's; a bad file value still stops the
-      run (`packages/funnel` `config.test.ts`).
-- [x] The page's words and save messages pass the plain-words and readability tests.
-
 Slice 3:
 - [x] Drafting follows the stored setting over the file's, read each time (`features.test.ts`).
 - [x] No key: nothing is drafted and nothing is read; a failed setting read fails the step
@@ -104,6 +99,11 @@ Slice 3:
 - [x] The key and caps are read while the file says off; unset or the placeholder is no key
       (`config.test.ts`).
 - [x] `pnpm beta:check` reports it from the app and names the missing key (`check.test.ts`).
+- [x] The page's words and save messages pass the plain-words and readability tests.
+
+Slice 4:
+- [x] Each inbox step follows the stored setting over the file's; a bad file value still stops the
+      run, and a failed read stops it before Gmail (`packages/funnel` `config.test.ts`).
 - [x] The page's words and save messages pass the plain-words and readability tests.
 
 ## Failure modes

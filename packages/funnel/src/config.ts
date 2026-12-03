@@ -70,6 +70,15 @@ export function inboxSteps(
   };
 }
 
+// The steps for one run, with Paul's stored settings read first: a read that fails rejects, so
+// the run stops before Gmail is asked anything and no step ever counts as on by error.
+export async function loadInboxSteps(
+  env: Readonly<Record<string, string | undefined>>,
+  read: () => Promise<StoredFeatures>,
+): Promise<InboxSteps> {
+  return inboxSteps(env, await read());
+}
+
 // `funnel prep`'s settings (NS-241 slice 5): where Paul's working day is, for the prep planner.
 export type PrepConfig = {
   // An IANA zone: PREP_TIME_ZONE, else the fresh-job alerts' ALERT_TIME_ZONE.

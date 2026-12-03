@@ -3,6 +3,7 @@
 // by hand: it names the section through `inGuide`, so a pointer can't point at nothing.
 export const GUIDE_SECTIONS = {
   inbox: "Check your inbox",
+  drafts: "Put approved replies in Gmail drafts",
   calendar: "Check your calendar for interviews",
   skills: "Add the skills you're building",
   notifications: "Turn on notifications",

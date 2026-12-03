@@ -4,6 +4,7 @@ import {
   inboxSteps,
   loadFollowUpNudges,
   loadFunnelConfig,
+  loadInboxSteps,
   loadPrepConfig,
   loadRecruiterReplies,
 } from "./config.js";
@@ -166,5 +167,30 @@ describe("inboxSteps", () => {
     expect(() => inboxSteps({ FOLLOW_UP_NUDGES: "yes" }, { follow_up_nudges: "on" })).toThrow(
       "FOLLOW_UP_NUDGES must be on or off",
     );
+  });
+});
+
+describe("loadInboxSteps", () => {
+  it("stops the run with the read's own error when Paul's settings can't be read", async () => {
+    const failed = new TypeError("database down");
+    await expect(
+      loadInboxSteps({ RECRUITER_EXTRACT: "on" }, async () => {
+        throw failed;
+      }),
+    ).rejects.toBe(failed);
+  });
+
+  it("still stops on a bad file value after a good read, naming the setting", async () => {
+    await expect(loadInboxSteps({ RECRUITER_REPLIES: "maybe" }, async () => ({}))).rejects.toThrow(
+      "RECRUITER_REPLIES must be on or off",
+    );
+  });
+
+  it("gives the steps in effect after a good read", async () => {
+    await expect(loadInboxSteps({}, async () => ({ follow_up_nudges: "on" }))).resolves.toEqual({
+      recruiterExtract: false,
+      recruiterReplies: false,
+      followUpNudges: true,
+    });
   });
 });
