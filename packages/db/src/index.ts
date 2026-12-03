@@ -797,6 +797,7 @@ export {
   beginAccountCreation,
   listTenants,
   type MoveError,
+  markAccountPaulOwned,
   moveAccount,
   registerTenant,
   type TenantView,

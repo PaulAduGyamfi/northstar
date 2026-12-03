@@ -1,6 +1,6 @@
 # NS-322: Create and sign in to accounts on Workday-style career sites
 
-Status: draft (slice 1: the ADR)
+Status: slice 1 (the ADR) merged; slice 2a (Paul's own-account mark) in progress
 Requirements: ACC-001…008, VER-001…007, CRD-002…005, APPLY-002, APPLY-006
 Rules that apply: ADR-0039 (this slice, Proposed), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
 ADR-0017, ADR-0024, ADR-0028, ADR-0034, `.claude/rules/gateways.md`
@@ -38,7 +38,31 @@ Later slices, each after Paul accepts the ADR:
 5. Settings → Accounts: "I already have an account here", and the account handoff's "Show the
    password" and "I'm done" (UI to the #574 standard).
 
+### Slice 2a: Paul's "I already have an account here" mark (no migration)
+Owner since 2026-12-03: agent 4, branch `ns-322-2`. The orchestrator split the files: this ticket owns
+`apply/accounts/`, the tenant registry and consent code in `packages/db`, `nextAccountStatus`
+and Settings → Job site accounts; agent 3 owns `apply/browser/` and the generic package paths.
+- `nextAccountStatus` (`packages/domain`) allows `none` → `needs_human`. `moveAccount`
+  (`packages/db`) allows it only by `user` with reason `paul_owned` (`PAUL_OWNED_REASON`); any
+  other actor or reason is `NotPaulsMove`.
+- Once a tenant has ever carried `paul_owned`, `moveAccount` refuses every move to `none`
+  (`PaulOwned`), Paul's included, checked under the tenant's row lock. So `beginAccountCreation`
+  never starts an account beside his (ACC-006).
+- `markAccountPaulOwned` registers the tenant as Paul's (`tenant.registered` by `user`) under his
+  own address and makes the move. Marking it again answers `alreadyMarked`; a tenant Northstar
+  already started is refused with its status (`AlreadyStarted`). No caller yet: Settings → Job site
+  accounts (slice 5) and the Workday tenant key from a link come later.
+- No migration: `paul_owned` already fits the reason pattern and `user` the actor CHECK. The rule
+  lives in the one write path, as `NotPaulsMove` already does.
+
 ## Acceptance criteria
+Slice 2a:
+- [x] Only Paul, with reason `paul_owned`, moves a tenant from `none` to `needs_human`
+      (`tenant.test.ts`).
+- [x] A tenant Paul marked never goes back to `none`, so `beginAccountCreation` can't start
+      there; any other tenant still can (`tenant.test.ts`).
+- [x] Marking twice stores one move; a tenant Northstar started is refused (`tenant.test.ts`).
+
 Slice 1:
 - [ ] `docs/adr/0039-accounts-on-account-wall-career-sites.md` exists with Status Proposed and
       the house sections.

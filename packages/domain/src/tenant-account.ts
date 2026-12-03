@@ -22,7 +22,9 @@ export type IllegalAccountMove = {
 // Which status may follow which (specs/NS-124/spec.md). `none` → `creating` is the only way to
 // start an account, so the one-account guard (ACC-006) only has to watch that move.
 const ALLOWED: Readonly<Record<AccountStatus, readonly AccountStatus[]>> = {
-  none: ["creating"],
+  // `needs_human` straight from `none` is only Paul's "I already have an account here" mark
+  // (ADR-0039 item 3, NS-322): packages/db allows it by `user` with reason PAUL_OWNED only.
+  none: ["creating", "needs_human"],
   // An account may need an email check, be ready at once, or stop at a challenge (ACC-007).
   creating: ["verifying", "active", "needs_human"],
   verifying: ["active", "needs_human"],
@@ -32,6 +34,10 @@ const ALLOWED: Readonly<Record<AccountStatus, readonly AccountStatus[]>> = {
   // Paul finished it by hand, or says there is no account after all.
   needs_human: ["active", "none"],
 };
+
+// The reason on Paul's "I already have an account here" mark. A tenant that ever carried it never
+// goes back to `none`, so Northstar can't start a second account beside his own (ACC-006).
+export const PAUL_OWNED_REASON = "paul_owned";
 
 export function nextAccountStatus(
   from: AccountStatus,

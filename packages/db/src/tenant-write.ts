@@ -6,6 +6,7 @@ import {
   type IllegalAccountMove,
   nextAccountStatus,
   ok,
+  PAUL_OWNED_REASON,
   parseDomainEvent,
   type Result,
 } from "@northstar/domain";
@@ -83,6 +84,21 @@ async function lockTenant(tx: Tx, candidateId: CandidateId, tenantKey: string) {
   return t;
 }
 
+// Whether Paul ever marked this tenant "I already have an account here" (ADR-0039 item 3).
+async function everPaulOwned(tx: Tx, tenantId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: tenantAccountStatus.id })
+    .from(tenantAccountStatus)
+    .where(
+      and(
+        eq(tenantAccountStatus.tenantId, tenantId),
+        eq(tenantAccountStatus.reason, PAUL_OWNED_REASON),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 async function currentStatus(tx: Tx, tenantId: string): Promise<AccountStatus> {
   const rows = await tx
     .select({ to: tenantAccountStatus.toStatus })
@@ -96,7 +112,15 @@ async function currentStatus(tx: Tx, tenantId: string): Promise<AccountStatus> {
 // carries: a tenant's details are fixed once its account may exist.
 export async function registerTenant(
   db: Db,
-  input: { candidateId: CandidateId; tenantKey: string; tenantUrl: string; accountEmail: string },
+  input: {
+    candidateId: CandidateId;
+    tenantKey: string;
+    tenantUrl: string;
+    accountEmail: string;
+    // Who registers it: the Apply Gateway, or Paul through his "I already have an account here"
+    // mark (markAccountPaulOwned).
+    actor?: AccountActor;
+  },
 ): Promise<Result<{ tenantId: string; created: boolean }, { kind: "InvalidTenant" }>> {
   const validKey = TENANT_KEY.test(input.tenantKey);
   const validUrl = input.tenantUrl.length <= 2048 && HTTPS_URL.test(input.tenantUrl);
@@ -127,7 +151,7 @@ export async function registerTenant(
         candidateId: input.candidateId,
         tenantId: row.id,
         type: "tenant.registered",
-        actor: "agent:apply",
+        actor: input.actor ?? "agent:apply",
         payload: { tenantKey: input.tenantKey, ats },
         idempotencyKey: `employer_tenant:${row.id}:registered`,
         at: now,
@@ -143,8 +167,12 @@ export type MoveError =
   | { kind: "StaleStatus"; expected: AccountStatus; actual: AccountStatus }
   | IllegalAccountMove
   // Only Paul takes an account out of needs_human: the way back to `none` would otherwise let an
-  // agent start a second account on the tenant (ACC-006).
-  | { kind: "NotPaulsMove" };
+  // agent start a second account on the tenant (ACC-006). The same goes for `none` →
+  // `needs_human`, which is only Paul's "I already have an account here" mark.
+  | { kind: "NotPaulsMove" }
+  // Paul has his own account here (ADR-0039 item 3): the tenant never goes back to `none`, so a
+  // later package can't start a second account beside his.
+  | { kind: "PaulOwned" };
 
 // Moves a tenant's account from `from` to `to`, only if `from` is still current and the state
 // machine allows it (packages/domain, tenant-account.ts).
@@ -161,6 +189,11 @@ export async function moveAccount(
 ): Promise<Result<{ status: AccountStatus }, MoveError>> {
   if (!REASON.test(input.reason)) return err({ kind: "InvalidReason" });
   if (input.from === "needs_human" && input.actor !== "user") return err({ kind: "NotPaulsMove" });
+  // Straight from `none` to `needs_human` is only Paul's own mark, under its own reason.
+  const paulsMark = input.from === "none" && input.to === "needs_human";
+  if (paulsMark && (input.actor !== "user" || input.reason !== PAUL_OWNED_REASON)) {
+    return err({ kind: "NotPaulsMove" });
+  }
   const allowed = nextAccountStatus(input.from, input.to);
   if (!allowed.ok) return allowed;
   return inSpan(
@@ -174,6 +207,10 @@ export async function moveAccount(
           const actual = await currentStatus(tx, tenant.id);
           if (actual !== input.from) {
             return err({ kind: "StaleStatus", expected: input.from, actual });
+          }
+          // Checked under the tenant's row lock, so a mark that lands first is always seen.
+          if (input.to === "none" && (await everPaulOwned(tx, tenant.id))) {
+            return err({ kind: "PaulOwned" });
           }
           const now = await gateNow(tx);
           const [row] = await tx
@@ -238,6 +275,45 @@ export async function beginAccountCreation(
   if (moved.error.kind === "NotFound") return err({ kind: "NotFound" });
   // "started" is a valid reason and none → creating is allowed, so nothing else can happen.
   throw new Error(`beginAccountCreation: ${moved.error.kind}`);
+}
+
+// Paul's "I already have an account here" mark (ADR-0039 item 3, ACC-006): registers the tenant
+// under his own address, which his account uses, and moves it `none` → `needs_human` with reason
+// `paul_owned`, as Paul. Northstar never creates an account there, and applying stays a handoff.
+// Marking it again answers the same; a tenant Northstar already started is refused with its
+// status, since an account of Northstar's may exist there.
+export async function markAccountPaulOwned(
+  db: Db,
+  input: { candidateId: CandidateId; tenantKey: string; tenantUrl: string; accountEmail: string },
+): Promise<
+  Result<
+    { status: "needs_human"; alreadyMarked: boolean },
+    { kind: "InvalidTenant" } | { kind: "AlreadyStarted"; status: AccountStatus }
+  >
+> {
+  const registered = await registerTenant(db, { ...input, actor: "user" });
+  if (!registered.ok) return registered;
+  const moved = await moveAccount(db, {
+    candidateId: input.candidateId,
+    tenantKey: input.tenantKey,
+    from: "none",
+    to: "needs_human",
+    reason: PAUL_OWNED_REASON,
+    actor: "user",
+  });
+  if (moved.ok) return ok({ status: "needs_human", alreadyMarked: false });
+  if (moved.error.kind !== "StaleStatus") {
+    // The tenant was just registered, and Paul's mark is an allowed move: nothing else can happen.
+    throw new Error(`markAccountPaulOwned: ${moved.error.kind}`);
+  }
+  const marked = await db.transaction(async (tx) => {
+    const tenant = await lockTenant(tx, input.candidateId, input.tenantKey);
+    return tenant !== undefined && (await everPaulOwned(tx, tenant.id));
+  });
+  if (marked && moved.error.actual === "needs_human") {
+    return ok({ status: "needs_human", alreadyMarked: true });
+  }
+  return err({ kind: "AlreadyStarted", status: moved.error.actual });
 }
 
 // Paul's tenants, oldest first, with each one's current status. A handful of rows per tenant, so

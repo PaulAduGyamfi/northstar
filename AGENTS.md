@@ -1605,6 +1605,12 @@ Exists now:
   - `tenant_account_status`: each account status change (`none`, `creating`, `verifying`,
     `active`, `locked`, `needs_human`; `nextAccountStatus` in `packages/domain`).
   - `beginAccountCreation` lets exactly one caller start an account per tenant (ACC-006).
+  - Since NS-322 (slice 2a, ADR-0039) Paul's "I already have an account here" mark:
+    `markAccountPaulOwned` registers the tenant under his own address (by `user`) and moves it
+    `none` → `needs_human` with reason `paul_owned` (`PAUL_OWNED_REASON`, `packages/domain`).
+    `moveAccount` allows that move only by `user` with that reason, and refuses every later move
+    to `none` for a tenant that ever carried it (`PaulOwned`), so no account starts beside his.
+    No caller yet.
   - The consent policy (`auto` by default, or `ask_per_tenant`; `decideConsent` always declines
     marketing) and `consent_record`, every accepted notice with its text and SHA-256.
   - The API's `GET /accounts` lists tenants and statuses, never the email or URL.
