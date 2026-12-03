@@ -1,7 +1,7 @@
 import type { StoredFeatures } from "@northstar/db";
 import { showsSwitch } from "@northstar/domain";
 import { loadWorkerConfig } from "../config.js";
-import { applyBrowserOn, jobPipelineSetting } from "../features.js";
+import { answerDraftsOn, applyBrowserOn, jobPipelineSetting } from "../features.js";
 import type { CheckFacts, ProfileFacts, Reachable, SettingsFacts } from "./report.js";
 
 // What `pnpm beta:check` finds (NS-295), through ports so tests need no files, database or
@@ -134,7 +134,14 @@ export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
       applyBrowserInApp: db?.reach === "ok" && typeof db.features.apply_browser === "string",
       // Whether WORKER_CHROMIUM_PATH names a browser (never the path itself).
       chromiumNamed: config !== null && config.chromiumPath !== null,
-      answerDrafts: config?.answerDrafts.on ?? false,
+      // And for answer drafts since slice 3; the Claude key stays in the file.
+      answerDrafts:
+        config === null
+          ? false
+          : answerDraftsOn(db?.reach === "ok" ? db.features : {}, config.featureEnv),
+      answerDraftsInApp: db?.reach === "ok" && typeof db.features.answer_drafts === "string",
+      // Whether a real Claude key is set (never the key).
+      claudeKeyNamed: config !== null && config.draftingLlm !== null,
     },
     switches: db?.reach === "ok" ? switchList(db.switched, db.watchedSources) : [],
   };

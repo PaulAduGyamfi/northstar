@@ -263,6 +263,27 @@ describe("the setup check's report (NS-295)", () => {
     ).toBe(true);
   });
 
+  it("shows answer drafts on when Paul turned them on in the app (NS-319 slice 3)", async () => {
+    const r = await report(
+      ports({ database: async () => ({ ...READY_DB, features: { answer_drafts: "on" } }) }),
+    );
+    expect(r.text).toContain(
+      "Drafting answers to new application questions: on (turned on in the app).",
+    );
+  });
+
+  it("says answer drafts can't run while on in the app but no Claude key is set", async () => {
+    const r = await report(
+      ports({
+        env: { ...GOOD_ENV, ANTHROPIC_API_KEY: "change-me" },
+        database: async () => ({ ...READY_DB, features: { answer_drafts: "on" } }),
+      }),
+    );
+    expect(r.text).toContain(
+      "Drafting answers to new application questions: turned on, but it can't run until ANTHROPIC_API_KEY",
+    );
+  });
+
   it("says sending can't run while it is on in the app but no Chromium is named", async () => {
     const r = await report(
       ports({ database: async () => ({ ...READY_DB, features: { apply_browser: "on" } }) }),

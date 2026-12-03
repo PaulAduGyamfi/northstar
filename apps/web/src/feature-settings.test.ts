@@ -31,7 +31,7 @@ describe("featureRows", () => {
   it("leaves out a setting this page doesn't know yet, never showing its code", () => {
     expect(
       featureRows({
-        features: [{ key: "answer_drafts", kind: "switch", on: false, setByYou: false }],
+        features: [{ key: "recruiter_replies", kind: "switch", on: false, setByYou: false }],
       }),
     ).toEqual([]);
   });
@@ -96,6 +96,23 @@ describe("featureSaveWords", () => {
     expect(featureSaveWords(200, true, { key: "apply_browser", on: false })).toBe(
       "Saved. Northstar stops sending within a minute. One being sent now will finish first.",
     );
+  });
+
+  it("says when answer drafts start, and where they wait (NS-319 slice 3)", () => {
+    expect([
+      featureSaveWords(200, true, { key: "answer_drafts", on: true }),
+      featureSaveWords(200, true, { key: "answer_drafts", on: false }),
+    ]).toEqual([
+      "Saved. The next time a form asks something new, Northstar will draft an answer for you to check.",
+      "Saved. Northstar will not draft new answers. Drafts already waiting stay under To approve.",
+    ]);
+  });
+
+  it("says plainly that answer drafts cost money and need the Claude key outside this page", () => {
+    expect([FEATURE_WORDS.answer_drafts.costs, FEATURE_WORDS.answer_drafts.needs]).toEqual([
+      "It uses paid AI, for about 10 drafts a day. Your daily AI spending limit still applies.",
+      "It also needs your Claude key in your settings file, not on this page. Ask for help with it.",
+    ]);
   });
 
   it("says plainly that sending needs a browser set up outside this page", () => {

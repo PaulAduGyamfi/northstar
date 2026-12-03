@@ -86,6 +86,8 @@ export const LIVE_FEATURES: readonly FeatureKey[] = [
   "queue_daily_cap",
   // Since NS-319 slice 2: the worker starts and stops its browser pool by it (browser-pool.ts).
   "apply_browser",
+  // Since slice 3: each package that stops reads it before drafting (the worker's wiring.ts).
+  "answer_drafts",
 ];
 
 export const isFeatureKey = (k: unknown): k is FeatureKey =>
