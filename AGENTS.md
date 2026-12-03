@@ -361,6 +361,14 @@ Exists now:
   gives each entry's name, dates, link and its lines verbatim as `• ` lines. A description over
   LinkedIn's 2,000 characters is flagged, never cut. `profile work linkedin` prints them for Paul
   to paste; nothing writes to LinkedIn (ADR-0003).
+  Since NS-324 (slice 2a) also in the app: the API's `GET` and `POST /profile/work` (session only,
+  `apps/api/src/independent-work.ts`) read the entries with the 20-second answer and save a list
+  the command's way: refused if a title or link holds `|` or any text a line break or control
+  character (`unwritableWork`), then written in the work file's format (`formatIndependentWork`,
+  `packages/profile`) and read back by `parseIndependentWork`; only what it accepts is stored
+  (`setIndependentWork`), and a refusal names the entry by its place only (`invalid_entry:<n>`).
+  The web app's "Work since your last job" (`/settings/work`, `src/work-settings.ts`), listed on
+  `/settings`.
 - Answer drafting (NS-135, ANS-004) in `packages/profile/src/answer/`:
   - `selectEvidence` picks Paul's stories and atoms by the question's words (plain code).
   - The `answer-draft` route drafts from them.

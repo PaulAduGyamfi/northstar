@@ -33,6 +33,7 @@ import {
   readConsentText,
   readContact,
   readDedupeCandidates,
+  readEmploymentFacts,
   readFeatureSettings,
   readFeed,
   readFeedAfter,
@@ -43,6 +44,7 @@ import {
   readGrowthTracks,
   readHandoffPackage,
   readInboxThreads,
+  readIndependentWork,
   readJobApplications,
   readLinkTargets,
   readPackageResume,
@@ -87,6 +89,7 @@ import {
   setFeatureSetting,
   setGrowthSettings,
   setGrowthTracks,
+  setIndependentWork,
   setKillSwitch,
   setProfileSetting,
   soleCandidate,
@@ -139,6 +142,7 @@ import { growthTrackEndpoints } from "./growth-tracks.js";
 import { markHandoffSubmitted } from "./handoff-ports.js";
 import { handoffEndpoints } from "./handoffs.js";
 import { inboxEndpoints } from "./inbox.js";
+import { independentWorkEndpoints } from "./independent-work.js";
 import { interviewBriefEndpoints } from "./interview-brief.js";
 import { interviewEndpoints } from "./interviews.js";
 import { jobPreferenceEndpoints } from "./job-preferences.js";
@@ -477,6 +481,14 @@ try {
       setGrowthSettings(db, { candidateId: await candidateId(), settings }),
     savePlan: async (input) => saveWeekPlan(db, { candidateId: await candidateId(), ...input }),
   });
+  // Independent work in the app (NS-324 slice 2a): the command's own parser, the same write path
+  // as `profile work set`.
+  const independentWork = independentWorkEndpoints({
+    work: async () => readIndependentWork(db, await candidateId()),
+    setWork: async (entries) =>
+      setIndependentWork(db, { candidateId: await candidateId(), entries }),
+    facts: async () => readEmploymentFacts(db, await candidateId()),
+  });
   // What's set up, for the first-run checklist (NS-297): booleans only.
   const setup = setupEndpoints({ read: async () => readSetupFacts(db, await candidateId()) });
   // "Add your resume" in Settings (NS-299): the same reader and import as `profile import-resume`,
@@ -619,6 +631,7 @@ try {
       ...inbox,
       ...growth,
       ...growthTracks,
+      ...independentWork,
       ...careerDna,
       ...careerDirections,
       ...jobsPage,
