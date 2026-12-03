@@ -9,6 +9,7 @@ import {
   type FeatureKey,
   featureBody,
   featureSaveWords,
+  shareChoices,
   switchButtonWords,
 } from "../../../src/feature-settings";
 
@@ -23,7 +24,14 @@ export function FeatureForm({
   title: string;
 }) {
   const router = useRouter();
-  const stored = feature.kind === "count" ? feature.value : 0;
+  // The picker's number: a count as it is, a share in hundredths (0.92 is 92); a share not set yet
+  // starts at the lowest choice.
+  const stored =
+    feature.kind === "count"
+      ? feature.value
+      : feature.kind === "share"
+        ? Math.round((feature.value ?? feature.min) * 100)
+        : 0;
   const [count, setCount] = useState(stored);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -72,6 +80,32 @@ export function FeatureForm({
         >
           {switchButtonWords(feature.on)}
         </button>
+      ) : feature.kind === "share" ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send(count / 100);
+          }}
+        >
+          <label>
+            How alike, out of 100{" "}
+            <select value={count} onChange={(e) => setCount(Number(e.target.value))}>
+              {shareChoices(feature.min, feature.max).map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>{" "}
+          <button
+            type="submit"
+            className="secondary"
+            disabled={busy || (feature.value !== null && count === Math.round(feature.value * 100))}
+          >
+            Save
+          </button>
+          {feature.value === null ? <p>Not chosen yet.</p> : null}
+        </form>
       ) : (
         <form
           onSubmit={(e) => {

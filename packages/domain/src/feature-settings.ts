@@ -92,6 +92,9 @@ export const LIVE_FEATURES: readonly FeatureKey[] = [
   "recruiter_extract",
   "recruiter_replies",
   "follow_up_nudges",
+  // Since slice 5: each `jobs` command reads both at start (embeddingSettings, packages/sources).
+  "job_embeddings",
+  "duplicate_threshold",
 ];
 
 export const isFeatureKey = (k: unknown): k is FeatureKey =>

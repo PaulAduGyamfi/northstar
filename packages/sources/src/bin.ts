@@ -19,6 +19,7 @@ import {
   readDedupeCandidates,
   readEmbeddableJobs,
   readEmbeddingHashes,
+  readFeatureSettings,
   readFitScore,
   readJobAtsSources,
   readJobsToCheck,
@@ -49,9 +50,7 @@ import {
   createAnthropicClient,
   createEmbedClient,
   createLlmGateway,
-  type EmbedConfig,
   type LlmGateway,
-  loadEmbedConfig,
   loadLlmBudget,
   loadLlmConfig,
 } from "@northstar/llm";
@@ -68,8 +67,9 @@ import { dbDiscover } from "./boards/discover-db.js";
 import { SEED_DAILY_CAP, seedBoards } from "./boards/seed.js";
 import { main } from "./cli.js";
 import { parseDiscoverySeed } from "./discover-cli.js";
-import { parseDuplicateThreshold, suggestDuplicates } from "./dupes.js";
+import { suggestDuplicates } from "./dupes.js";
 import { embedAfterScore, embedPass } from "./embed-pass.js";
+import { blockedLine, EmbeddingSettingError, embeddingSettings } from "./embed-settings.js";
 import { scorePending } from "./fit/run.js";
 import { type IngestDeps, ingestText, ingestUrl } from "./ingest.js";
 import { jobExtractRoute } from "./job-extract-route.js";
@@ -168,9 +168,16 @@ try {
         readScoreKeys(db, { candidateId, preferenceId, profileSourceId }),
       save: (input) => saveFitScore(db, { ...input, candidateId, now: new Date() }),
     });
-  // Job embeddings (NS-129 slice 3, ADR-0033): off unless JOB_EMBEDDINGS=on, and then only with
-  // a real key and Paul's threshold. Read at startup, so a bad setting shows at once by name.
-  const embeddings = loadEmbeddings();
+  // Job embeddings (NS-129 slice 3, ADR-0033): off unless on (Paul's setting in the app since
+  // NS-319 slice 5, else JOB_EMBEDDINGS), and then only with a real key and a threshold. Read at
+  // startup, so a bad file value shows at once by name; a failed read stops the command, never on.
+  const embeddingState = embeddingSettings(process.env, await readFeatureSettings(db, candidateId));
+  const embeddings =
+    embeddingState.kind === "on"
+      ? { apiKey: embeddingState.apiKey, threshold: embeddingState.threshold }
+      : null;
+  // On in the app but missing the key or threshold: one line, and nothing is sent.
+  if (embeddingState.kind === "blocked") console.log(blockedLine(embeddingState.missing));
   // DISCOVERY_SEED (NS-330): on or off, named when anything else.
   const discoverySeed = parseDiscoverySeed(process.env.DISCOVERY_SEED);
   if (discoverySeed === null) throw new AlertSettingError("DISCOVERY_SEED");
@@ -333,34 +340,13 @@ try {
 } catch (error) {
   // Never let Node print the raw error: a database error's detail can quote a row.
   console.error(
-    error instanceof AlertSettingError
+    error instanceof AlertSettingError || error instanceof EmbeddingSettingError
       ? `jobs: the ${error.setting} setting isn't valid; see the example settings file.`
       : `jobs: ${error instanceof Error ? error.name : "an unknown error"}`,
   );
   process.exitCode = 1;
 } finally {
   await close();
-}
-
-// The embeddings settings, or null while off. A bad value throws the setting's name only.
-function loadEmbeddings(): { apiKey: string; threshold: number } | null {
-  let config: EmbedConfig;
-  try {
-    config = loadEmbedConfig({
-      JOB_EMBEDDINGS: process.env.JOB_EMBEDDINGS,
-      OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-    });
-  } catch (error) {
-    // loadEmbedConfig's messages name a setting, never its value.
-    const message = error instanceof Error ? error.message : "";
-    throw new AlertSettingError(
-      message.includes("OPENAI_API_KEY") ? "OPENAI_API_KEY" : "JOB_EMBEDDINGS",
-    );
-  }
-  if (!config.enabled) return null;
-  const threshold = parseDuplicateThreshold(process.env.JOB_DUPLICATE_THRESHOLD);
-  if (!threshold.ok) throw new AlertSettingError(threshold.setting);
-  return { apiKey: config.apiKey, threshold: threshold.value };
 }
 
 // `jobs run`'s pause between passes. Ctrl-C ends the pause and the loop; the handler is only

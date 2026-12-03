@@ -83,7 +83,8 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
 - Only `packages/llm` imports `@anthropic-ai/sdk`. Agents call the gateway, never the SDK.
 - Job embeddings (NS-129, ADR-0033) go only through `createEmbedClient` (`src/embed/`): OpenAI,
   one endpoint, plain `fetch`, behind `agent:job-embed`, the `openai` breaker and the spend cap,
-  off unless `JOB_EMBEDDINGS=on`. Send it only `embeddingText(job)` (`packages/sources`): employer
+  off unless on (Paul's stored `job_embeddings`, else `JOB_EMBEDDINGS=on`; NS-319 slice 5,
+  `embeddingSettings`), and never without a key and a threshold. Send it only `embeddingText(job)` (`packages/sources`): employer
   text, never anything of Paul's. A new field there needs ADR-0033 amended. An embedding only
   suggests a duplicate; `findDuplicate` stays the only merge. Its one caller is the `jobs` CLI's
   `embedPass` (slice 3), wired in `bin.ts` with the stored guard and spend meter; never turn

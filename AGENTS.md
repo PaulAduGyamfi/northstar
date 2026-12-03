@@ -147,10 +147,13 @@ Exists now:
   feed "Two saved jobs look like the same role: check them"). `suggestDuplicates`
   (`packages/sources`, `dupes.ts`) stores at most 5 per job at a threshold its caller passes.
   Since slice 3 the `jobs` CLI runs `embedPass` (`embed-pass.ts`) after every scoring pass while
-  `JOB_EMBEDDINGS=on`: up to 64 ready, open jobs (freshest first, `readEmbeddableJobs`) whose
+  embeddings are on (since NS-319 slice 5 Paul's setting in the app, else `JOB_EMBEDDINGS=on`,
+  read at the command's start by `embeddingSettings`, `packages/sources`, `embed-settings.ts`): up to 64 ready, open jobs (freshest first, `readEmbeddableJobs`) whose
   `embeddingText` SHA-256 differs from their newest stored one go out in one request, each vector
-  is stored and `suggestDuplicates` runs for each new one at `JOB_DUPLICATE_THRESHOLD` (0.50–0.99,
-  required while on, no default; `parseDuplicateThreshold`). A held-back or failed request stops
+  is stored and `suggestDuplicates` runs for each new one at the threshold (Paul's stored
+  `duplicate_threshold` since NS-319 slice 5, else `JOB_DUPLICATE_THRESHOLD`; 0.50–0.99, no
+  default; `parseDuplicateThreshold`). On in the file without a key or threshold still stops the
+  command by name; on only in the app without one prints one line and sends nothing. A held-back or failed request stops
   the pass with one printed line (`embedAfterScore`) and never fails the scoring command; the next
   pass retries. A suggestion step that throws for one job is counted and printed, not retried: a
   job embedded later still finds it, but its pairs with earlier jobs wait until its text changes. `jobs dupes` (`dupes-cli.ts`, `listDuplicateSuggestions`) lists the newest 50
@@ -1647,7 +1650,8 @@ Exists now:
   bounds, default; `effectiveFeature`, `featureEnvText`; `LIVE_FEATURES` lists those whose readers
   follow the stored value, today `job_pipeline`, `queue_daily_cap`, since slice 2 `apply_browser`,
   since slice 3 `answer_drafts` and since slice 4 `recruiter_extract`, `recruiter_replies` and
-  `follow_up_nudges`). Stored in append-only
+  `follow_up_nudges`, and since slice 5 `job_embeddings` and
+  `duplicate_threshold`, a `share` shown as a whole number out of 100). Stored in append-only
   `feature_setting` (`packages/db`, `feature-setting-write.ts`: `setFeatureSetting`,
   `readFeatureSettings`; `features.setting_changed` by `user`, the key and value only). The API's
   `GET` and `POST /settings/features` (session only, `apps/api/src/feature-settings.ts`; a refusal
@@ -1673,7 +1677,9 @@ Exists now:
   `inboxSteps` (`packages/funnel`, `config.ts`) reads Paul's stored settings at the start of each
   run, before Gmail consent, over `RECRUITER_EXTRACT`, `RECRUITER_REPLIES` and
   `FOLLOW_UP_NUDGES` (the starting settings; a bad file value or a failed read still stops the run,
-  never counting as on). The embeddings follow in a later slice; kill switches are unchanged.
+  never counting as on). Since slice 5 the `jobs` command's embeddings and their threshold too
+  (`embeddingSettings`, read at its start; the OpenAI key stays in the settings file, and the page
+  says Northstar can't guess the threshold yet). Kill switches are unchanged.
 - `docker-compose.yml` + `.env.example` (NS-104): the local stack. Named volumes only, ports on
   127.0.0.1, images pinned by digest. No host bind mounts, `privileged` or `build:` in it, ever.
   Editing any compose file with the editor asks Paul. The sandboxed shell can't write

@@ -62,7 +62,16 @@ Slice 4 (the `funnel inbox` steps):
   `funnel inbox` run, before Gmail consent: stored wins, else the file's value, else off. A bad file
   value still stops the run naming the setting, and a failed read stops it too (never on).
 
-Later slice: the `jobs` embeddings and threshold.
+Slice 5 (job embeddings, the last):
+- `job_embeddings` and `duplicate_threshold` join `LIVE_FEATURES`; the API and page gain a `share`
+  view (a whole number out of 100, or "Not chosen yet"); the page shows "Spot the same job posted
+  twice" (paid AI from OpenAI, never merges a job, the key stays in the settings file, runs only
+  with the jobs command) and "How alike two jobs must be" (no starting value; Northstar can't guess
+  it yet).
+- `embeddingSettings` (`packages/sources`, `embed-settings.ts`) reads Paul's stored settings at the
+  start of each `jobs` command: stored wins, else the file's. On in the file without a key or
+  threshold still stops the command by name; on only in the app without one prints one line and
+  sends nothing (never stopping every `jobs` command). A failed read stops the command.
 
 ## Acceptance criteria
 - [ ] A catalog test: every key has an environment name, a kind and a default; the db CHECK's key
@@ -105,6 +114,12 @@ Slice 4:
 - [x] Each inbox step follows the stored setting over the file's; a bad file value still stops the
       run, and a failed read stops it before Gmail (`packages/funnel` `config.test.ts`).
 - [x] The page's words and save messages pass the plain-words and readability tests.
+
+Slice 5:
+- [x] Embeddings follow the stored setting and threshold over the file's; on only in the app
+      without a key or threshold sends nothing; the file's strict rules stay
+      (`packages/sources` `embed-settings.test.ts`).
+- [x] The API serves and checks the threshold in hundredths; the page offers 50 to 99.
 
 ## Failure modes
 - The settings read fails in a starter pass: the attempt fails and retries (3 attempts, then the
