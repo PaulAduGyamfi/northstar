@@ -5,7 +5,9 @@ import {
   type GenericField,
   type GenericFormPage,
   GenericFormPage as GenericFormPageSchema,
+  genericHost,
   genericPackageSha256,
+  genericRequisitionTarget,
   type MappedField,
   mapProblems,
   parseGenericPackage,
@@ -257,5 +259,44 @@ describe("genericPackageSha256", () => {
     ].map(genericPackageSha256);
     expect(changed.every((sha) => sha !== base)).toBe(true);
     expect(new Set(changed).size).toBe(changed.length);
+  });
+});
+
+describe("genericHost", () => {
+  it("gives the lowercase host of a plain https URL on a dotted public name", () => {
+    expect(genericHost("https://Careers.Example.com/jobs/1?x=2")).toBe("careers.example.com");
+  });
+
+  it("refuses http, another port, credentials, an IP, localhost and a one-label host", () => {
+    // Credentials set through the URL API, so no address-shaped text sits in the source.
+    const withUser = new URL("https://careers.example.com/a");
+    withUser.username = "user";
+    const urls = [
+      "http://careers.example.com/a",
+      "https://careers.example.com:8443/a",
+      withUser.href,
+      "https://203.0.113.7/a",
+      "https://[2001:db8::1]/a",
+      "https://localhost/a",
+      "https://app.localhost/a",
+      "https://intranet/a",
+      "not a url",
+    ];
+    expect(urls.map(genericHost)).toEqual(urls.map(() => null));
+  });
+});
+
+describe("genericRequisitionTarget", () => {
+  it("is the host and path, with no query, fragment or trailing slash", () => {
+    expect(
+      [
+        "https://careers.example.com/jobs/42/apply/?ref=x#top",
+        "https://CAREERS.example.com/jobs/42/apply",
+      ].map(genericRequisitionTarget),
+    ).toEqual(["careers.example.com/jobs/42/apply", "careers.example.com/jobs/42/apply"]);
+  });
+
+  it("is null for a URL the general filler may never go to", () => {
+    expect(genericRequisitionTarget("https://localhost/apply")).toBeNull();
   });
 });

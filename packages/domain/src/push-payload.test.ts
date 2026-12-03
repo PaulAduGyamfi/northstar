@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APPLY_ATS } from "./apply-package.js";
+import { SUBMISSION_ATS } from "./apply-package.js";
 import { feedLine } from "./feed.js";
 import {
   ageText,
@@ -51,7 +51,7 @@ describe("encodePushPayload (NS-193, ADR-0032 item 4)", () => {
   });
 
   it("keeps every possible handoff push under the size cap, with no ':' or '/' beyond the JSON", () => {
-    for (const ats of APPLY_ATS) {
+    for (const ats of SUBMISSION_ATS) {
       for (const reason of PUSH_CHALLENGES) {
         const json = encodePushPayload({ ...handoff, ats, reason });
         expect(json).not.toBeNull();
@@ -76,7 +76,7 @@ describe("pushWords (NS-193)", () => {
       body: "A Greenhouse form stopped at a CAPTCHA. Open Northstar to finish it.",
       tag: `handoff:${ID}`,
     });
-    for (const ats of APPLY_ATS) {
+    for (const ats of SUBMISSION_ATS) {
       for (const reason of PUSH_CHALLENGES) {
         const p: PushPayload = { ...handoff, ats, reason };
         const feed = feedLine({

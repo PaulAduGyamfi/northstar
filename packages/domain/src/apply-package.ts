@@ -12,6 +12,10 @@ import { err, ok, type Result } from "./result.js";
 export const APPLY_ATS = ["greenhouse", "lever", "ashby", "smartrecruiters"] as const;
 export const ApplyAts = z.enum(APPLY_ATS);
 export type ApplyAts = z.infer<typeof ApplyAts>;
+// What the submission ledger records a claim under (NS-316 slice 6): a deterministic adapter's
+// ATS, or `generic` for the general filler (ADR-0034).
+export const SUBMISSION_ATS = [...APPLY_ATS, "generic"] as const;
+export type SubmissionAts = (typeof SUBMISSION_ATS)[number];
 
 // The Gate's `adapter` fact, derived from the stored package's ATS through this fixed list, never
 // from the producer (ADR-0034 item 9). Only an ATS with a deterministic adapter reads as `known`;
@@ -116,3 +120,20 @@ export const NEEDS_HUMAN_REASONS = [
   "status_conflict",
 ] as const;
 export type NeedsHumanReason = (typeof NEEDS_HUMAN_REASONS)[number];
+
+// What the resume is called on the form: Paul's name in letters, digits and hyphens only.
+export function resumeFileName(contact: { firstName: string; lastName: string }): string {
+  const part = (s: string) =>
+    s
+      .normalize("NFKD")
+      // Accents split off by NFKD go first, so "Renée" reads "Renee", not "Rene-e".
+      .replace(/\p{M}/gu, "")
+      .replace(/[^A-Za-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      // Each part is cut, never the "-resume.pdf" ending.
+      .slice(0, 80)
+      .replace(/-+$/, "");
+  const first = part(contact.firstName);
+  const last = part(contact.lastName);
+  return first && last ? `${first}-${last}-resume.pdf` : "resume.pdf";
+}

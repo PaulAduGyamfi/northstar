@@ -99,6 +99,17 @@ Exists now:
   Paul's contact and the newest tailored PDF, derives `adapter: generic`, `formSeenBefore: false`
   and every value `new` (so no policy approves it), and stores it in its own append-only
   `generic_application_package` (the deterministic readers never see it). No caller yet.
+  Since slice 6 the Apply Gateway takes one too (`packages/gateways`, `src/apply/generic.ts`):
+  `submitApplication` sends a package whose `ats` is `generic` to `submitGeneric`, which checks
+  the apply host (`genericHost`, `packages/domain`) and the form's action host, verifies the
+  approval for `genericPackageSha256`, re-hashes the resume, asks `auto_apply`, `adapter:generic`
+  and the per-host breaker `ats:generic:<hash>` (the first 16 hex of the host's SHA-256: a punycode host's `--` breaks the name rule, and the site's name stays out of the table), claims with `ats: "generic"` (the requisition is
+  `generic:<jobId>:<host><path>`, read by the claim; migration 0127), then drives a
+  `GenericFormDriver` (an optional port; unbound, it is `HeldBack` with nothing claimed). A form
+  whose field list doesn't hash to the approved first page is `form_changed` before anything is
+  typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). No confirmation is
+  recognized yet: after submit every ending is a handoff (`no_confirmation` unless a challenge). No
+  real generic driver and no caller yet.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.

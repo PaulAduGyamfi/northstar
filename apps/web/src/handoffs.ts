@@ -40,9 +40,13 @@ const ATS_NAME = /^[a-z][a-z0-9]*$/;
 
 export function handoffCards(items: HandoffItem[]): HandoffCard[] {
   return items.map((h) => {
-    const form = ATS_NAME.test(h.ats)
-      ? `${h.ats[0]?.toUpperCase()}${h.ats.slice(1)}`
-      : "Application";
+    // A job site the general filler opened (NS-316 slice 6) has no product name to show.
+    const form =
+      h.ats === "generic"
+        ? "Job site"
+        : ATS_NAME.test(h.ats)
+          ? `${h.ats[0]?.toUpperCase()}${h.ats.slice(1)}`
+          : "Application";
     const why = REASONS[h.reason] ?? "a check only you can pass";
     return { handoffId: h.handoffId, title: `${form} form: ${why}`, href: safeHref(h.applyUrl) };
   });

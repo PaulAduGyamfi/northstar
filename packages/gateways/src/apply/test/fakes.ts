@@ -6,6 +6,8 @@ import {
   type CallDecision,
   type CallOutcome,
   err,
+  type GenericApplicationPackage,
+  genericPackageSha256,
   type NeedsHumanReason,
   nextStatus,
   ok,
@@ -13,6 +15,12 @@ import {
   packageSubject,
 } from "@northstar/domain";
 import type { FormDriver, PageState } from "../driver.js";
+import type {
+  GenericFill,
+  GenericFormDriver,
+  GenericPageState,
+  GenericUpload,
+} from "../generic-driver.js";
 import type { ApplyPorts } from "../ports.js";
 import { COVER, RESUME, sha } from "./fixtures.js";
 
@@ -36,6 +44,10 @@ export type FakeWorld = {
   submittedVia: string[];
   // A decision id for this package; with a refusal, the Gate refuses it that way.
   approve: (pkg: ApplicationPackage, refusal?: "Rejected" | "Undone" | "UndoWindowOpen") => string;
+  // The same for a general filler package (NS-316 slice 6).
+  approveGeneric: (pkg: GenericApplicationPackage) => string;
+  // What the generic driver was given: the host it was bound to, its fills and uploads.
+  generic: { hosts: string[]; fills: GenericFill[]; uploads: GenericUpload[] };
 };
 
 export function fakeWorld(script: {
@@ -55,6 +67,9 @@ export function fakeWorld(script: {
   decidedBy?: "user" | "policy";
   // Whether the application's job posting is closed (NS-218; open by default).
   postingClosed?: boolean;
+  // A generic driver (NS-316 slice 6): bound only when a page is scripted for it.
+  genericOpen?: () => Promise<GenericPageState>;
+  genericSubmit?: () => Promise<GenericPageState>;
 }): FakeWorld {
   const submittedVia: string[] = [];
   let status: ApplicationStatus = script.initialStatus ?? "awaiting_approval";
@@ -79,6 +94,25 @@ export function fakeWorld(script: {
     [sha(RESUME), RESUME],
     [sha(COVER), COVER],
   ]);
+
+  const generic: FakeWorld["generic"] = { hosts: [], fills: [], uploads: [] };
+  const genericDriver: GenericFormDriver = {
+    open: async () => {
+      driverCalls.open++;
+      if (!script.genericOpen) throw new Error("no page scripted");
+      return script.genericOpen();
+    },
+    fillAndSubmit: async (fills, uploads) => {
+      driverCalls.submit++;
+      generic.fills.push(...fills);
+      generic.uploads.push(...uploads);
+      if (!script.genericSubmit) throw new Error("no submit scripted");
+      return script.genericSubmit();
+    },
+    close: async () => {
+      driverCalls.close++;
+    },
+  };
 
   const driver: FormDriver = {
     open: async () => {
@@ -208,6 +242,14 @@ export function fakeWorld(script: {
     isPostingClosed: async () => script.postingClosed ?? false,
     readFile: async (hash) => files.get(hash) ?? null,
     openDriver: () => driver,
+    ...(script.genericOpen
+      ? {
+          openGenericDriver: (host: string) => {
+            generic.hosts.push(host);
+            return genericDriver;
+          },
+        }
+      : {}),
     isSubsystemOn: async (_c, subsystem) => {
       checks.push(subsystem);
       return !(script.switchesOff ?? []).includes(subsystem);
@@ -231,6 +273,16 @@ export function fakeWorld(script: {
     checks,
     withdrawals,
     submittedVia,
+    generic,
+    approveGeneric: (pkg) => {
+      const id = randomUUID();
+      approvals.set(id, {
+        requestId: randomUUID(),
+        subject: `application_package:${pkg.packageId}`,
+        hash: genericPackageSha256(pkg),
+      });
+      return id;
+    },
     approve: (pkg, refusal) => {
       const id = randomUUID();
       const record = {

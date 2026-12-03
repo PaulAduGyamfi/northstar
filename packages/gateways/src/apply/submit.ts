@@ -17,10 +17,24 @@ import {
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { type AtsAdapter, adapterFor, hostAllowed } from "./adapters/index.js";
 import type { FormDriver, PageState, Upload } from "./driver.js";
+import { submitGeneric } from "./generic.js";
 import { admit, atsDependency } from "./guard.js";
 import { mapPackage } from "./map.js";
 import type { ApplyPorts, ApplyStep } from "./ports.js";
 import { ApplyInvariantError, applyMoveKey, closeStaleClaim } from "./stale.js";
+import {
+  closeQuietly,
+  NotApprovedError,
+  OK,
+  OPEN_TIMEOUT_MS,
+  StepTimeout,
+  SUBMIT_TIMEOUT_MS,
+  stepReporter,
+  withdrawChanged,
+  within,
+} from "./steps.js";
+
+export { CLOSE_TIMEOUT_MS, NotApprovedError, OPEN_TIMEOUT_MS, SUBMIT_TIMEOUT_MS } from "./steps.js";
 
 // The Apply Gateway (NS-120, ADR-0002): the only code that submits an application. It checks
 // the approval with the Gate at the moment it acts, claims the submission once (idempotency,
@@ -40,26 +54,6 @@ export type SubmitOutcome =
   | { outcome: "needs_human"; submissionId: string; reason: NeedsHumanReason; replayed: boolean };
 
 export type HostNotAllowed = { kind: "HostNotAllowed" };
-// Thrown when the Gate doesn't verify the decision id for exactly this package. `reason` is the
-// Gate's refusal kind (NotFound, Rejected, Undone, UndoWindowOpen, SubjectMismatch, ContentChanged,
-// Withdrawn). On ContentChanged the gateway has already asked the Gate to withdraw (NS-211).
-export class NotApprovedError extends Error {
-  // When to call again (NS-234): set only when a ContentChanged withdrawal was refused because the
-  // approval's undo window is still open, to the window's end. A private field behind a getter, so
-  // the error's own fields (and equality on it) stay `reason` and the message.
-  readonly #retryAt: Date | null;
-  constructor(
-    readonly reason: string,
-    retryAt: Date | null = null,
-  ) {
-    super(`not approved: ${reason}`);
-    this.name = "NotApprovedError";
-    this.#retryAt = retryAt;
-  }
-  get retryAt(): Date | null {
-    return this.#retryAt;
-  }
-}
 export type FileChanged = { kind: "FileChanged"; file: "resume" | "coverLetter" };
 // The package's posting id isn't the one in its apply URL.
 export type PostingMismatch = { kind: "PostingMismatch" };
@@ -89,12 +83,6 @@ export type SubmitRefusal =
   | { kind: "AtsBusy" }
   | { kind: "Paced"; retryAt: Date }
   | { kind: "DailyCapReached"; retryAt: Date };
-
-// Time limits around each browser step (.claude/rules/gateways.md). Together they stay well under
-// CLAIM_STALE_AFTER_MS, so a claim older than that can only belong to a run that died.
-export const OPEN_TIMEOUT_MS = 60_000;
-export const SUBMIT_TIMEOUT_MS = 5 * 60_000;
-export const CLOSE_TIMEOUT_MS = 30_000;
 
 // Thrown when a status move or ledger write that should always succeed didn't (stale.ts).
 export { ApplyInvariantError } from "./stale.js";
@@ -130,44 +118,14 @@ export async function submitApplication(
   });
 }
 
-// Withdraws the approval behind a decision whose package changed, by proving the new content's
-// hash to the Gate. Nothing is claimed yet, so no ledger row: a needs_human row here would make
-// the resubmission under the new approval replay as needs_human forever. The visible item is the
-// Gate's approval.withdrawn feed line and the NotApprovedError the caller still gets. A refusal
-// (not found, not approved, undo window open, already closed) is recorded on the span. For an
-// open undo window it also returns the window's end (NS-234): the approval is still Paul's to undo
-// until then, so the caller comes back after it and the withdrawal goes through.
-async function withdrawChanged(
-  ports: ApplyPorts,
-  input: SubmitInput,
-  newContentSha256: string,
-  span: Span,
-): Promise<Date | null> {
-  const found = await ports.requestOfDecision({
-    candidateId: input.candidateId,
-    decisionId: input.decisionId,
-  });
-  if (!found.ok) {
-    span.setAttribute("northstar.apply.withdraw", found.error.kind);
-    return null;
-  }
-  const withdrawn = await ports.withdrawApproval({
-    candidateId: input.candidateId,
-    requestId: found.value.requestId,
-    by: "gateway",
-    newContentSha256,
-  });
-  span.setAttribute("northstar.apply.withdraw", withdrawn.ok ? "withdrawn" : withdrawn.error.kind);
-  return !withdrawn.ok && withdrawn.error.kind === "UndoWindowOpen"
-    ? withdrawn.error.effectiveAt
-    : null;
-}
-
 async function submit(
   ports: ApplyPorts,
   input: SubmitInput,
   span: Span,
 ): Promise<Result<SubmitOutcome, SubmitRefusal>> {
+  // A general filler package takes its own path (NS-316 slice 6); everything else is parsed as a
+  // deterministic package, exactly as before.
+  if (isGeneric(input.package)) return submitGeneric(ports, input, span);
   const parsed = parsePackage(input.package);
   if (!parsed.ok) return parsed;
   const pkg = parsed.value;
@@ -360,22 +318,6 @@ type Driven =
       ats: AtsReport;
     };
 
-class StepTimeout extends Error {}
-const OK: CallOutcome = { ok: true };
-
-// Rejects when the step takes longer than ms; the timer never outlives the step.
-async function within<T>(ms: number, step: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new StepTimeout()), ms);
-  });
-  try {
-    return await Promise.race([step, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 // Opens the form, maps the package onto it, submits, and checks for the ATS's confirmation on
 // the ATS's own host. Any browser error or timeout ends in a handoff: once submit was pressed it
 // may or may not have gone out, so Paul checks and the gateway never retries.
@@ -436,23 +378,8 @@ async function drive(
   }
 }
 
-// The `onStep` hook, made safe: it may only report. A missing hook is a no-op, and one that throws
-// never changes the submission (the worker's heartbeat is a convenience, never a decision).
-function stepReporter(hook: ((s: ApplyStep) => void) | undefined): (s: ApplyStep) => void {
-  return (s) => {
-    try {
-      hook?.(s);
-    } catch {
-      // Ignored on purpose: see above.
-    }
-  };
-}
-
-async function closeQuietly(driver: FormDriver): Promise<void> {
-  try {
-    await within(CLOSE_TIMEOUT_MS, driver.close());
-  } catch {
-    // A browser that won't close is the worker pool's problem (recycled, ADR-0007), not this
-    // submission's: its outcome is already recorded.
-  }
+// Told apart by the package's own `ats` field only: the generic shape's parser then checks all of
+// it, so a package that merely claims to be generic is refused there.
+function isGeneric(input: unknown): boolean {
+  return typeof input === "object" && input !== null && "ats" in input && input.ats === "generic";
 }

@@ -1,0 +1,107 @@
+import type { CallOutcome } from "@northstar/domain";
+import type { Span } from "@opentelemetry/api";
+import type { ApplyPorts, ApplyStep } from "./ports.js";
+
+// The Apply Gateway's shared steps (NS-120; split out of submit.ts in NS-316 slice 6 so the
+// deterministic and generic paths use one copy): the browser's time limits, the not-approved
+// error, and the withdrawal of an approval whose package changed.
+
+// Thrown when the Gate doesn't verify the decision id for exactly this package. `reason` is the
+// Gate's refusal kind (NotFound, Rejected, Undone, UndoWindowOpen, SubjectMismatch, ContentChanged,
+// Withdrawn). On ContentChanged the gateway has already asked the Gate to withdraw (NS-211).
+export class NotApprovedError extends Error {
+  // When to call again (NS-234): set only when a ContentChanged withdrawal was refused because the
+  // approval's undo window is still open, to the window's end. A private field behind a getter, so
+  // the error's own fields (and equality on it) stay `reason` and the message.
+  readonly #retryAt: Date | null;
+  constructor(
+    readonly reason: string,
+    retryAt: Date | null = null,
+  ) {
+    super(`not approved: ${reason}`);
+    this.name = "NotApprovedError";
+    this.#retryAt = retryAt;
+  }
+  get retryAt(): Date | null {
+    return this.#retryAt;
+  }
+}
+
+// Time limits around each browser step (.claude/rules/gateways.md). Together they stay well under
+// CLAIM_STALE_AFTER_MS, so a claim older than that can only belong to a run that died.
+export const OPEN_TIMEOUT_MS = 60_000;
+export const SUBMIT_TIMEOUT_MS = 5 * 60_000;
+export const CLOSE_TIMEOUT_MS = 30_000;
+
+// Withdraws the approval behind a decision whose package changed, by proving the new content's
+// hash to the Gate. Nothing is claimed yet, so no ledger row: a needs_human row here would make
+// the resubmission under the new approval replay as needs_human forever. The visible item is the
+// Gate's approval.withdrawn feed line and the NotApprovedError the caller still gets. A refusal
+// (not found, not approved, undo window open, already closed) is recorded on the span. For an
+// open undo window it also returns the window's end (NS-234): the approval is still Paul's to undo
+// until then, so the caller comes back after it and the withdrawal goes through.
+export async function withdrawChanged(
+  ports: ApplyPorts,
+  input: {
+    candidateId: Parameters<ApplyPorts["requestOfDecision"]>[0]["candidateId"];
+    decisionId: string;
+  },
+  newContentSha256: string,
+  span: Span,
+): Promise<Date | null> {
+  const found = await ports.requestOfDecision({
+    candidateId: input.candidateId,
+    decisionId: input.decisionId,
+  });
+  if (!found.ok) {
+    span.setAttribute("northstar.apply.withdraw", found.error.kind);
+    return null;
+  }
+  const withdrawn = await ports.withdrawApproval({
+    candidateId: input.candidateId,
+    requestId: found.value.requestId,
+    by: "gateway",
+    newContentSha256,
+  });
+  span.setAttribute("northstar.apply.withdraw", withdrawn.ok ? "withdrawn" : withdrawn.error.kind);
+  return !withdrawn.ok && withdrawn.error.kind === "UndoWindowOpen"
+    ? withdrawn.error.effectiveAt
+    : null;
+}
+
+export class StepTimeout extends Error {}
+export const OK: CallOutcome = { ok: true };
+
+// Rejects when the step takes longer than ms; the timer never outlives the step.
+export async function within<T>(ms: number, step: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new StepTimeout()), ms);
+  });
+  try {
+    return await Promise.race([step, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The `onStep` hook, made safe: it may only report. A missing hook is a no-op, and one that throws
+// never changes the submission (the worker's heartbeat is a convenience, never a decision).
+export function stepReporter(hook: ((s: ApplyStep) => void) | undefined): (s: ApplyStep) => void {
+  return (s) => {
+    try {
+      hook?.(s);
+    } catch {
+      // Ignored on purpose: see above.
+    }
+  };
+}
+
+export async function closeQuietly(driver: { close(): Promise<void> }): Promise<void> {
+  try {
+    await within(CLOSE_TIMEOUT_MS, driver.close());
+  } catch {
+    // A browser that won't close is the worker pool's problem (recycled, ADR-0007), not this
+    // submission's: its outcome is already recorded.
+  }
+}

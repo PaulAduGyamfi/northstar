@@ -117,6 +117,37 @@ describe("claimSubmission's ATS (NS-173)", () => {
     );
   });
 
+  it("claims a generic submission under its job plus the apply URL's host and path (NS-316 slice 6)", async () => {
+    const input = await claimInput({
+      ats: "generic",
+      postingId: "careers.example.com/jobs/42/apply",
+    });
+    const [app] = await db
+      .select({ jobId: application.jobId })
+      .from(application)
+      .where(eq(application.id, input.applicationId));
+    await claimOk(input);
+    const [row] = await db
+      .select({ ats: applySubmission.ats, requisition: applySubmission.requisitionKey })
+      .from(applySubmission);
+    expect(row).toEqual({
+      ats: "generic",
+      requisition: `generic:${app?.jobId}:careers.example.com/jobs/42/apply`,
+    });
+  });
+
+  it("keeps two jobs that share one generic apply page apart", async () => {
+    const target = "careers.example.com/apply";
+    const first = await claimOk(await claimInput({ ats: "generic", postingId: target }));
+    await recordNeedsHuman(db, candidateId, first, "no_confirmation");
+    await setClock(after(10 * 60_000));
+    const second = await claimSubmission(
+      db,
+      await claimInput({ ats: "generic", postingId: target }),
+    );
+    expect(second.ok && second.value.claimed).toBe(true);
+  });
+
   it("still refuses an ATS the gateway has no adapter for, in the database", async () => {
     const input = await claimInput({ ats: "workday" as ClaimInput["ats"] });
     expect(await sqlState(claimSubmission(db, input))).toBe("23514");
