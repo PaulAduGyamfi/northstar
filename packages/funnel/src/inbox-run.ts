@@ -44,6 +44,8 @@ import { runGrading, withWeights } from "./grade.js";
 import { runInbox } from "./inbox.js";
 import { runNudges } from "./nudge.js";
 import { runReplies } from "./reply.js";
+import { runStatusMoves } from "./status.js";
+import { dbStatusDeps } from "./status-db.js";
 
 // One run of `funnel inbox`'s steps (NS-238 item 1, NS-320 slice 3): link new job mail from the
 // stored cursor, classify, then grade, file replies and nudges when Paul turned them on. Given a
@@ -176,6 +178,8 @@ export async function runInboxWith(deps: InboxRunDeps) {
         result: { outcome: "skipped", reason: "verification" },
       }),
     ungradedRecruiterMail: () => countUngradedRecruiterMail(db, candidateId),
+    // A verified email moves the status by itself; anything else waits for Paul (NS-321).
+    statusMoves: () => runStatusMoves(dbStatusDeps(db, candidateId)),
     grading: () => {
       // Paul's current search preferences, read once a run (the defaults before he sets any).
       let prefs: Promise<PreferenceValues> | undefined;

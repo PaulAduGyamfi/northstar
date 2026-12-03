@@ -9,6 +9,7 @@ import {
   type IllegalTransition,
   type InvalidEvent,
   isApplicationStatus,
+  type MailKind,
   nextStatus,
   ok,
   parseDomainEvent,
@@ -41,14 +42,21 @@ export type TransitionInput = {
   // A fixed code for why the move happened, stored in the event's payload so the feed can say
   // so. A closed list, never free text: no title, company or URL.
   reasonCode?: TransitionReasonCode;
+  // The kind of email that moved it (NS-321), stored with a mail reason code only. A closed list.
+  mailKind?: MailKind;
   // Injected clock for tests; defaults to the current time.
   now?: Date;
 };
 
 // Why a move happened, when it isn't the usual reason for that move. NS-218: the job's posting
 // closed before the application went out. NS-293: Paul sent a turned-down application back to
-// be prepared again.
-export type TransitionReasonCode = "posting_closed" | "prepare_again";
+// be prepared again. NS-321: a sorted email moved it, by itself from a verified sender
+// (`mail_verified`) or after Paul confirmed the proposal (`mail_confirmed`).
+export type TransitionReasonCode =
+  | "posting_closed"
+  | "prepare_again"
+  | "mail_verified"
+  | "mail_confirmed";
 
 export type StaleStatus = {
   kind: "StaleStatus";
@@ -136,6 +144,9 @@ async function transition(
       to: input.to,
       ...(submitted ? { submittedVia: input.submittedVia } : {}),
       ...(input.reasonCode === undefined ? {} : { reasonCode: input.reasonCode }),
+      ...(input.mailKind !== undefined && input.reasonCode?.startsWith("mail_")
+        ? { mailKind: input.mailKind }
+        : {}),
     },
     links: input.links,
     // A no-op tracer (OpenTelemetry not set up) has an all-zero context: store null instead.

@@ -73,6 +73,10 @@ export const PolicyRule = z
     // Also accept answers the bank matched with high confidence, not only exact reuse.
     allowHighConfidenceAnswers: z.boolean(),
     maxFreeTextWords: z.number().int().min(0).max(1000),
+    // At most this many policy approvals a UTC day (NS-326), never over APPLY-007's 25. Optional:
+    // a rule stored before it existed has no limit of its own (the Apply Gateway's pacing still
+    // holds).
+    maxPerDay: z.number().int().min(1).max(25).optional(),
   })
   .strict();
 export type PolicyRule = z.infer<typeof PolicyRule>;
@@ -102,6 +106,7 @@ export type PolicyCondition =
   | "form_seen_before"
   | "answers_reused"
   | "free_text_length"
+  | "daily_limit"
   // A new account on a third party's site, accepting its terms: Paul taps once per new employer.
   | "new_account";
 
@@ -122,11 +127,13 @@ export type PolicyOutcome =
 
 // Decides whether a request may skip Paul. Default is always "wait": only an application package
 // with facts that satisfy every condition of at least one rule is auto-approved. The first
-// matching rule wins.
+// matching rule wins. `approvedToday` is how many live policy approvals the Gate counted today
+// (NS-326), for each rule's daily limit; the Gate counts them, so this stays plain code.
 export function evaluatePolicies(
   kind: ApprovalKind,
   facts: PackageFacts | null,
   rules: readonly PolicyRule[],
+  approvedToday = 0,
 ): PolicyOutcome {
   if (!AUTO_APPROVABLE.has(kind)) return { auto: false, why: "never_auto" };
   if (rules.length === 0) return { auto: false, why: "no_policies" };
@@ -134,6 +141,7 @@ export function evaluatePolicies(
   const misses: { rule: string; failed: PolicyCondition[] }[] = [];
   for (const rule of rules) {
     const failed = failedConditions(rule, facts);
+    if (rule.maxPerDay !== undefined && approvedToday >= rule.maxPerDay) failed.push("daily_limit");
     if (failed.length === 0) return { auto: true, rule: rule.name };
     misses.push({ rule: rule.name, failed });
   }

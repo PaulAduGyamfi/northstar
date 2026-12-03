@@ -34,6 +34,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         line: "Projects and courses since then, for your resume and interviews.",
       },
       {
+        href: "/settings/stories",
+        title: "Your stories",
+        line: "Short stories about your work, told in your own words.",
+      },
+      {
         href: "/settings/voice",
         title: "How you write",
         line: "A few things you wrote, so Northstar's drafts sound like you.",
@@ -57,6 +62,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         href: "/settings/features",
         title: "What Northstar does for you",
         line: "Turn on getting applications ready for good jobs. No file to edit.",
+      },
+      {
+        href: "/settings/send-for-me",
+        title: "Send applications for me",
+        line: "Let strong matches go out without asking you first.",
       },
       {
         href: "/settings/google",
