@@ -88,6 +88,10 @@ export const LIVE_FEATURES: readonly FeatureKey[] = [
   "apply_browser",
   // Since slice 3: each package that stops reads it before drafting (the worker's wiring.ts).
   "answer_drafts",
+  // Since slice 4: `funnel inbox` reads all three at the start of each run (inboxSteps).
+  "recruiter_extract",
+  "recruiter_replies",
+  "follow_up_nudges",
 ];
 
 export const isFeatureKey = (k: unknown): k is FeatureKey =>

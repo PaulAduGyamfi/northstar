@@ -31,7 +31,7 @@ describe("featureRows", () => {
   it("leaves out a setting this page doesn't know yet, never showing its code", () => {
     expect(
       featureRows({
-        features: [{ key: "recruiter_replies", kind: "switch", on: false, setByYou: false }],
+        features: [{ key: "job_embeddings", kind: "switch", on: false, setByYou: false }],
       }),
     ).toEqual([]);
   });
@@ -112,6 +112,27 @@ describe("featureSaveWords", () => {
     expect([FEATURE_WORDS.answer_drafts.costs, FEATURE_WORDS.answer_drafts.needs]).toEqual([
       "It uses paid AI, for about 10 drafts a day. Your daily AI spending limit still applies.",
       "It also needs your Claude key in your settings file, not on this page. Ask for help with it.",
+    ]);
+  });
+
+  it("says the inbox steps start or stop the next time Paul checks his inbox (NS-319 slice 4)", () => {
+    expect([
+      featureSaveWords(200, true, { key: "recruiter_extract", on: true }),
+      featureSaveWords(200, true, { key: "recruiter_replies", on: false }),
+      featureSaveWords(200, true, { key: "follow_up_nudges", on: true }),
+      featureSaveWords(200, true, { key: "follow_up_nudges", on: false }),
+    ]).toEqual([
+      "Saved. It starts the next time you check your inbox.",
+      "Saved. It stops the next time you check your inbox.",
+      "Saved. Follow ups start the next time you check your inbox.",
+      "Saved. Northstar will not write new follow ups. Ones already waiting stay under To approve.",
+    ]);
+  });
+
+  it("says plainly that replies and follow ups are never sent, only drafted for Paul", () => {
+    expect([FEATURE_WORDS.recruiter_replies.never, FEATURE_WORDS.follow_up_nudges.never]).toEqual([
+      "It never sends a reply. Ones you approve go to your Gmail drafts, and you send them yourself.",
+      "It never sends a follow up. Ones you approve go to your Gmail drafts, and you send them yourself.",
     ]);
   });
 

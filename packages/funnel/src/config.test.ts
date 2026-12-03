@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   FunnelConfigError,
+  inboxSteps,
   loadFollowUpNudges,
   loadFunnelConfig,
   loadPrepConfig,
@@ -130,5 +131,40 @@ describe("loadFollowUpNudges", () => {
       true,
       "FOLLOW_UP_NUDGES must be on or off",
     ]);
+  });
+});
+
+// The inbox steps in effect for one run (NS-319 slice 4): Paul's setting in the app wins.
+describe("inboxSteps", () => {
+  it("is all off with nothing stored and nothing in the file", () => {
+    expect(inboxSteps({}, {})).toEqual({
+      recruiterExtract: false,
+      recruiterReplies: false,
+      followUpNudges: false,
+    });
+  });
+
+  it("turns each step on from Paul's stored setting while the file says off", () => {
+    expect(
+      inboxSteps(
+        { RECRUITER_EXTRACT: "off", RECRUITER_REPLIES: "off", FOLLOW_UP_NUDGES: "off" },
+        { recruiter_extract: "on", recruiter_replies: "on", follow_up_nudges: "on" },
+      ),
+    ).toEqual({ recruiterExtract: true, recruiterReplies: true, followUpNudges: true });
+  });
+
+  it("keeps a step off when Paul turned it off while the file says on", () => {
+    expect(
+      inboxSteps(
+        { RECRUITER_EXTRACT: "on", RECRUITER_REPLIES: "on", FOLLOW_UP_NUDGES: "on" },
+        { recruiter_extract: "off", recruiter_replies: null, follow_up_nudges: "off" },
+      ),
+    ).toEqual({ recruiterExtract: false, recruiterReplies: true, followUpNudges: false });
+  });
+
+  it("still stops the run on a bad file value, naming the setting, whatever is stored", () => {
+    expect(() => inboxSteps({ FOLLOW_UP_NUDGES: "yes" }, { follow_up_nudges: "on" })).toThrow(
+      "FOLLOW_UP_NUDGES must be on or off",
+    );
   });
 });

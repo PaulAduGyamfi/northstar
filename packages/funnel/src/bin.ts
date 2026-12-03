@@ -22,6 +22,7 @@ import {
   readApprovedPrepPlans,
   readApprovedReplies,
   readDeadLetterKeys,
+  readFeatureSettings,
   readFunnelMessages,
   readLinkCandidates,
   readLinkedThreads,
@@ -83,12 +84,7 @@ import { sql } from "drizzle-orm";
 import { createAsker } from "./ask.js";
 import { runBackfill } from "./backfill.js";
 import { main } from "./cli.js";
-import {
-  loadFollowUpNudges,
-  loadFunnelConfig,
-  loadPrepConfig,
-  loadRecruiterReplies,
-} from "./config.js";
+import { inboxSteps, loadPrepConfig } from "./config.js";
 import { runDrafts } from "./drafts.js";
 import { runGrading, withWeights } from "./grade.js";
 import { runInbox } from "./inbox.js";
@@ -382,12 +378,13 @@ try {
         },
       }),
     runInbox: async () => {
-      // A bad RECRUITER_EXTRACT stops the run before Google is asked anything.
-      const config = loadFunnelConfig(process.env);
-      // So does a bad RECRUITER_REPLIES (NS-238 item 2's caller).
-      const repliesOn = loadRecruiterReplies(process.env);
-      // And a bad FOLLOW_UP_NUDGES (NS-281 slice 2).
-      const nudgesOn = loadFollowUpNudges(process.env);
+      // The steps in effect (NS-319 slice 4): Paul's settings in the app win over the file's.
+      // A bad RECRUITER_EXTRACT, RECRUITER_REPLIES or FOLLOW_UP_NUDGES, or a setting read that
+      // fails, stops the run before Google is asked anything; nothing ever counts as on by error.
+      const steps = inboxSteps(process.env, await readFeatureSettings(db, candidateId));
+      const config = { recruiterExtract: steps.recruiterExtract };
+      const repliesOn = steps.recruiterReplies;
+      const nudgesOn = steps.followUpNudges;
       const access = await gmailAccess();
       // Every Gmail read goes through the stored `gmail` breaker.
       const gmail = createGmailClient({
