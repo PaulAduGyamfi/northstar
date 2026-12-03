@@ -675,6 +675,30 @@ describe("POST /approvals/approve", () => {
     expect([res.status, JSON.parse(res.body).error]).toEqual([409, "already_decided"]);
   });
 
+  it("says not pending when the request was withdrawn meanwhile, by an edit or a closed posting", async () => {
+    ports.decide = async (input) => ({
+      ok: true,
+      value: input.requestIds.map((requestId) => ({
+        requestId,
+        result: { ok: false, error: { kind: "Withdrawn" } },
+      })),
+    });
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, JSON.parse(res.body).error]).toEqual([404, "not_pending"]);
+  });
+
+  it("answers 503 and decides nothing when storage can't be read", async () => {
+    ports.list = async () => {
+      throw new Error("database down");
+    };
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
+      503,
+      "unavailable",
+      0,
+    ]);
+  });
+
   it("needs a session, one lowercase id, and never takes a list", async () => {
     const statuses = [
       (await post("/approvals/approve", { requestId: R1 }, false)).status,

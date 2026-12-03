@@ -31,30 +31,36 @@ The first PR was the decision only. It writes ADR-0041 (Proposed), which amends 
 and 7. No code changes until Paul accepts it. The build slices it lists are later tickets.
 
 ## Acceptance criteria
-- [ ] `docs/adr/0041-approve-an-application-from-its-notification.md` exists in the house
-      format, with status Proposed. It says:
-  - which request a tap may approve;
-  - what proves it is Paul on that device;
-  - the undo window;
-  - which kinds may have the action;
-  - how the resume is reachable before approving;
-  - the threat model;
-  - the build slices.
-- [ ] ADR-0032 is not edited. It is Proposed, but this record amends it, so the record names the
-      items it changes.
-- [ ] AGENTS.md mentions the record under Web push.
+Decision PR (#640, merged):
+- [x] ADR-0041 exists in the house format and covers which request, what proves it is Paul, the
+      undo window, the kinds, the resume, the threat model and the build slices.
+- [x] ADR-0032 is not edited; ADR-0041 names the items it amends. AGENTS.md mentions it.
+
+Slice 1 (tests in `apps/api/src/approvals.test.ts`):
+- [x] `POST /approvals/approve` needs a session (401 without), takes exactly one lowercase UUID
+      (400 for an uppercase id or a list) and decides nothing on a refusal.
+- [x] It approves only a pending `application_package`, read from storage (a pending reply with the
+      same id is refused, `404 not_pending`), with a stored package (`409 missing_package`).
+- [x] It calls the Gate once for that one id as Paul's and answers the decision id and when it
+      takes effect (the undo window is the Gate's own).
+- [x] A decision that landed meanwhile is `409 already_decided`; a withdrawal is `404 not_pending`.
+- [x] A storage read that fails is `503 unavailable`, deciding nothing.
 
 ## Failure modes
-None at run time: no code changes.
+- The database can't be read: `503 unavailable`, nothing decided; the page (slice 2) says it can't
+  be read and offers Try again.
+- A decision or withdrawal (an edit, a closed posting) lands between the read and the decide: the
+  Gate's own transaction refuses it (`409 already_decided` or `404 not_pending`).
+- Signed out: `401`; the page asks for the existing passkey sign-in (slice 2).
 
 ## Observability
-None: no code changes.
+The `api.request` span gains `northstar.approve.via` (`approve_page`) and
+`northstar.approve.outcome` (`approved`, `not_pending`, `missing_package`, `already_decided`,
+`unavailable`). The decision is the Gate's own `approval.decided` event, as from the Queue.
 
 ## Out of scope
-Building it (slices in the ADR); approving replies, answers or prep plans from a notification
-(only behind Paul's opt-in, a later decision).
+Approving replies, answers or prep plans from a notification (only behind Paul's opt-in, a later
+decision); a phone reaching the app (Paul: computer only for now).
 
 ## Open questions
-Whether Paul wants a fresh session alone to be enough on a device he already signed in on, or a
-passkey every time. The ADR recommends a passkey every time and keeps the session option as an
-alternative for him to pick.
+None: Paul answered them on 2026-12-03 (#646).

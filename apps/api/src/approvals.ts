@@ -200,6 +200,7 @@ const EDIT_ERRORS: Record<EditError["kind"], { status: 400 | 404 | 409; error: s
 };
 
 // One request id in its one written form (lowercase), so the same request is never two strings.
+// Only the case matters here: the id must still match a stored request.
 const LowerUuid = z
   .string()
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
@@ -462,12 +463,22 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
     handler: async ({ requestId }, { span }) => {
       // Any link can open the page, so the span names the route, never "notification".
       span.setAttribute("northstar.approve.via", "approve_page");
-      const pending = await ports.list("application_package");
-      if (!pending.some((p) => p.requestId === requestId)) {
+      let pending: PendingApproval[];
+      let missing: string[];
+      try {
+        pending = await ports.list("application_package");
+        missing = await ports.missingPackages([requestId]);
+      } catch {
+        // Storage couldn't be read: say so, never "not pending", and decide nothing.
+        span.setAttribute("northstar.approve.outcome", "unavailable");
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      // The kind is checked again here, not only trusted to the port's filter.
+      if (!pending.some((p) => p.requestId === requestId && p.kind === "application_package")) {
         span.setAttribute("northstar.approve.outcome", "not_pending");
         return { ok: false, status: 404, error: "not_pending" };
       }
-      if ((await ports.missingPackages([requestId])).length > 0) {
+      if (missing.length > 0) {
         span.setAttribute("northstar.approve.outcome", "missing_package");
         return { ok: false, status: 409, error: "missing_package" };
       }

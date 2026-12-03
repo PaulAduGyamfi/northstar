@@ -1318,7 +1318,8 @@ Exists now:
   Gateway is its gateway caller, through `requestOfDecision` (read-only: a decision id to its
   request, scoped by candidate).
   Since NS-139 the queue is in the app: the API's `GET /approvals`, `POST /approvals/decide`
-  (one or up to 100 at once, reject with a reason) and `POST /approvals/undo`, session only and
+  (one or up to 100 at once, reject with a reason) and `POST /approvals/undo` (since NS-325 also
+  `POST /approvals/approve`, one application package), session only and
   the only callers of `decideApprovals`/`undoDecision` (`approvals.ts`, `approval-ports.ts`), and
   the web app's Queue (the **To approve** tab, `/approvals`) with an undo countdown to `effectiveAt`;
   since NS-296 (slice 2) one request at a time on a card, the rest as compact rows, and since slice 2b
