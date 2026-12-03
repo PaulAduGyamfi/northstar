@@ -159,13 +159,29 @@ Exists now:
   - **Requests:** the guard sits on the whole browser context (a required port), WebSockets
     included. It aborts any request to `localhost`, to a non-public IP literal, or to a name that
     resolves to one, and any main-frame navigation off the apply host.
-  - **Guard gaps:** it never sees a server's redirect hops, and DNS rebinding beats it.
+  - **Guard gaps:** it never sees a server's redirect hops, and DNS rebinding beats it. The
+    checking proxy closes both (ADR-0042, below).
   - **Filling:** it fills by name or id, and a choice by its approved place. Right before the click
     it reads the form again and reads every value back.
   - **Refused forms:** a form with a combobox, or one needing a place locator, reads as another
     page.
-  - Nothing binds it yet. 7c waits for Paul's decision on the redirect and rebinding gap
-    (ADR-0034 item 7).
+  - Nothing binds it yet: 7c binds it with the checking proxy.
+
+  Since its proxy slice (ADR-0042, Proposed, amending ADR-0034 item 7) the checking proxy exists
+  (`src/apply/browser/checking-proxy.ts`, `startCheckingProxy`, Node built-ins only). It listens
+  on `127.0.0.1` on a port the OS picks, one per browser session.
+  - It takes only `CONNECT host:443`. It resolves the host once through c-ares (never
+    `dns.lookup`, which shares libuv's threadpool), requires every answer public (an
+    `isPublicAddress` port), refuses `localhost`, `*.localhost` and private IP literals, and
+    dials the checked addresses in order, never the name again. It never terminates TLS.
+  - Anything else gets a 403: plain `http:` or `ws:` proxy requests, another port, a malformed
+    target.
+  - A connect that fails, or a port that throws, gets a 502; neither can crash the worker.
+  - Limits: 64 open tunnels, 500 names, 10 s to resolve and to connect, 60 s idle.
+  - Its `apply.proxy` span holds counts and refusal codes only.
+  - Its tests use local sockets and a fake lookup. Nothing starts it yet: 7c launches Chromium
+    through it with `<-loopback>` in its bypass list (Playwright adds it) and WebRTC limited to
+    proxied connections (`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`).
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
@@ -1760,11 +1776,11 @@ Exists now:
   - Since NS-322 (slice 2a, ADR-0039) Paul's "I already have an account here" mark:
     `markAccountPaulOwned` registers the tenant under his own address (by `user`) and moves it
     `none` → `needs_human` with reason `paul_owned` (`PAUL_OWNED_REASON`, `packages/domain`).
-    A tenant registered earlier under another address is refused (`RegisteredWithOtherAddress`).
     `moveAccount` allows that move only by `user` with that reason, refuses the reason on any
     other move, and refuses every later move
     to `none` for a tenant that ever carried it (`PaulOwned`), so no account starts beside his.
-    No caller yet.
+    Since slice 5 its one caller is Settings → Job site accounts (below); a boundary test
+    (`paul-owned-boundary.test.ts`) fails on any other file naming it or the reason.
   - Since NS-322 slice 2b a generic package may carry an `account` part (`PackageAccount`,
     `packages/domain`: tenant key, `create` or `sign_in`, the account email, a notice hash),
     covered by its hash. `requestGenericPackageApproval` checks it with `deriveAccount` inside the
@@ -1794,6 +1810,15 @@ Exists now:
     "tenant", "consent" or "ATS" on screen; a test holds it); `/settings` groups its pages under
     "Your details" and "How Northstar works" (`src/settings-index.ts`), and Settings → Search reads
     "Fresh-job alerts" (clock times as "10 PM", "You chose this" or "Northstar's starting setting").
+    Since NS-322 slice 5 "Accounts you already have" there: Paul pastes a link to a Workday site
+    where he has his own account, and the API's `POST /accounts/mine` (session only) reads its
+    tenant with `accountTenantOf` (`packages/domain`: `workday:<tenant>` from
+    `<tenant>.wd<N>.myworkdayjobs.com`, any data centre or site; the root URL only; never fetched)
+    and calls `markAccountPaulOwned` under his stored contact address (a tenant registered earlier
+    under another address is marked all the same; its stored address never changes). Answers:
+    `marked`, `already_marked`, `400 not_an_account_site`, `409 no_contact` or `already_started`,
+    `503 unavailable`. `GET /accounts` gives each tenant `paulOwned` (`listTenants`), and the page reads
+    it "Your own account. Northstar won't make one here." with no Reveal password.
 
   No account creation, sign-in or Workday adapter yet: they need the browser driver (NS-142).
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`

@@ -40,6 +40,8 @@ export type TenantView = {
   createdAt: Date;
   // When the status last changed, or null while it has never left `none`.
   changedAt: Date | null;
+  // Paul marked it "I already have an account here" (NS-322 slice 2a): Northstar never makes one.
+  paulOwned: boolean;
 };
 
 async function appendEvent(
@@ -365,29 +367,22 @@ const hostOf = (url: string): string | null => {
 // under his own address, which his account uses, and moves it `none` → `needs_human` with reason
 // `paul_owned`, as Paul. Northstar never creates an account there, and applying stays a handoff.
 // Marking it again answers `alreadyMarked` with its current status; a tenant Northstar already
-// started is refused with its status, since an account of Northstar's may exist there. A tenant
-// registered earlier under another address (a tenant tag) is refused too: the registry can't be
-// changed, and his account is under the address he gives here.
+// started is refused with its status, since an account of Northstar's may exist there.
+// A tenant registered earlier under another address (its tenant tag, or his contact address before
+// he changed it) is marked all the same (NS-322 slice 5a, both reviews): refusing would leave it at
+// `none`, free for Northstar to start an account beside his. The registry's address never changes
+// and is never used for a marked tenant (the Gate refuses its packages, `deriveAccount`).
 export async function markAccountPaulOwned(
   db: Db,
   input: { candidateId: CandidateId; tenantKey: string; tenantUrl: string; accountEmail: string },
 ): Promise<
   Result<
     { status: AccountStatus; alreadyMarked: boolean },
-    | { kind: "InvalidTenant" }
-    | { kind: "AlreadyStarted"; status: AccountStatus }
-    | { kind: "RegisteredWithOtherAddress" }
+    { kind: "InvalidTenant" } | { kind: "AlreadyStarted"; status: AccountStatus }
   >
 > {
   const registered = await registerTenant(db, { ...input, actor: "user" });
   if (!registered.ok) return registered;
-  if (!registered.value.created) {
-    const [row] = await db
-      .select({ email: employerTenant.accountEmail })
-      .from(employerTenant)
-      .where(eq(employerTenant.id, registered.value.tenantId));
-    if (row?.email !== input.accountEmail) return err({ kind: "RegisteredWithOtherAddress" });
-  }
   const moved = await moveAccount(db, {
     candidateId: input.candidateId,
     tenantKey: input.tenantKey,
@@ -432,12 +427,18 @@ export async function listTenants(db: Db, candidateId: CandidateId): Promise<Ten
       tenantId: tenantAccountStatus.tenantId,
       to: tenantAccountStatus.toStatus,
       at: tenantAccountStatus.changedAt,
+      reason: tenantAccountStatus.reason,
     })
     .from(tenantAccountStatus)
     .where(eq(tenantAccountStatus.candidateId, candidateId))
     .orderBy(asc(tenantAccountStatus.position));
   const latest = new Map<string, { to: string; at: Date }>();
-  for (const m of moves) latest.set(m.tenantId, m);
+  const owned = new Set<string>();
+  for (const m of moves) {
+    latest.set(m.tenantId, m);
+    // Ever marked counts, as everPaulOwned reads it: the mark never goes away.
+    if (m.reason === PAUL_OWNED_REASON) owned.add(m.tenantId);
+  }
   return tenants.map((t) => {
     const last = latest.get(t.id);
     return {
@@ -446,6 +447,7 @@ export async function listTenants(db: Db, candidateId: CandidateId): Promise<Ten
       status: (last?.to as AccountStatus | undefined) ?? "none",
       createdAt: t.createdAt,
       changedAt: last?.at ?? null,
+      paulOwned: owned.has(t.id),
     };
   });
 }

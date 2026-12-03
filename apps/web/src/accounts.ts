@@ -49,6 +49,8 @@ const Account = z.object({
   status: z.enum(ACCOUNT_STATUSES),
   createdAt: z.string(),
   changedAt: z.string().nullable(),
+  // Paul said he already has an account there (NS-322 slice 5).
+  paulOwned: z.boolean(),
 });
 export const AccountsBody = z.object({ items: z.array(Account) });
 export type AccountView = z.infer<typeof Account>;
@@ -75,15 +77,54 @@ export type AccountRow = {
   status: string;
   created: string;
   changed: string;
+  // When it was saved, in words: "Made" for Northstar's own, "Saved" for one Paul told it about.
+  added: string;
+  // Paul's own account: Northstar holds no password for it, so there is nothing to reveal.
+  mine: boolean;
 };
 export function accountRows(items: AccountView[]): AccountRow[] {
   return items.map((a) => ({
     key: a.tenantKey,
     ats: a.ats,
-    status: ACCOUNT_WORDS[a.status],
+    // His own account reads as his, never "Needs you", whatever its stored status.
+    status: a.paulOwned ? YOUR_OWN_WORDS : ACCOUNT_WORDS[a.status],
     created: day(a.createdAt),
     changed: a.changedAt === null ? "not changed since" : `changed ${day(a.changedAt)}`,
+    added: a.paulOwned ? `You told Northstar on ${day(a.createdAt)}` : `Made ${day(a.createdAt)}`,
+    mine: a.paulOwned,
   }));
+}
+
+// "I already have an account here" (NS-322 slice 5, ADR-0039 item 3): Paul pastes a link to a job
+// site where he made his own account, and Northstar never makes a second one there. The browser
+// only sends the link to the API's session endpoint; it never opens it.
+export const YOUR_OWN_WORDS = "Your own account. Northstar won't make one here.";
+export const MARK_INTRO =
+  "Do you already have an account on a Workday job site? Paste a link to that site. Northstar will never make a second account there.";
+export const MARK_LIMIT = 2000;
+
+// Each answer of POST /accounts/mine in words. The API's codes never show; an unknown one reads
+// as not saved.
+const MARK_WORDS: Record<string, string> = {
+  marked: "Saved. Northstar won't make an account on that site.",
+  already_marked: "Saved already. Northstar won't make an account on that site.",
+  not_an_account_site:
+    "That link isn't a Workday job site. For now, Northstar only makes accounts on Workday sites.",
+  no_contact: "Add your contact details first, then try again.",
+  already_started: "Northstar already started an account on that site. It is in the list above.",
+};
+export const NOT_SAVED = "Not saved. Try again in a moment.";
+
+export function markWords(code: string): string {
+  return MARK_WORDS[code] ?? NOT_SAVED;
+}
+
+// What to fix before sending, or null: the API checks the link again.
+export function markProblem(link: string): string | null {
+  const trimmed = link.trim();
+  if (trimmed === "") return "Paste a link to the job site first.";
+  if (trimmed.length > MARK_LIMIT) return "That link is too long. Copy the site's address again.";
+  return null;
 }
 
 // One row per accepted notice: its tenant, kind in words, link and day. The link goes through
