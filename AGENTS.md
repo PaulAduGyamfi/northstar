@@ -207,12 +207,11 @@ Exists now:
   - Its options take only a test's proxy `lookup` and `connect` (`proxyPorts`), never another
     proxy.
   - Closing it closes the browser (waiting at most 10 s), then the proxy, and a failed start
-    leaves neither running. Since NS-343 (ADR-0042 item 9) the session runs a Playwright browser
-    server (`launchServer`, its WebSocket on `127.0.0.1` only, on a port the OS picks, for that
-    session) and connects to it, so a browser that won't close in 10 s is killed through
-    Playwright's own `kill()` (at most 5 s more) before the proxy closes. The `apply.browser_close`
-    span holds the outcome (`closed`, `killed`, `kill_failed`) and error classes only. The real-
-    Chromium test shows a page can't reach the server's endpoint (the proxy refuses it).
+    leaves neither running. Since NS-343 a browser that won't close in time is recorded on an
+    `apply.browser_close` span (outcome `left_running`, the error's class only, marked an error)
+    and the proxy closes anyway, so it has no network; a failed start's close has the same limit.
+    Killing it waits on Paul (#678): `launch()` gives no process handle, and a browser
+    server's endpoint is disclosed at its own `GET /json`, so any local process could drive it.
 
   `launchGenericDriver` puts `createGenericDriver` on that session; its `AddressChecks.isPublicAddress`
   is also the proxy's rule. `deferredGenericDriver` (`browser/deferred.ts`) starts both only on

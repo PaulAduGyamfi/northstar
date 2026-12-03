@@ -72,25 +72,6 @@ resolver rule or a proxy that checks the address it connects to". Paul chose the
    prove it refuses a loopback target, a private target, a name that resolves to one, and a port
    other than 443. 7c adds tests through the real browser: a 302 hop to loopback and a direct
    `http://127.0.0.1:<port>` request are both refused at the proxy.
-9. **A browser that won't close is killed (NS-343, amendment of 2026-12-03, agreed by the
-   orchestrator).** Playwright's `launch()` gives no process handle, and its own close never kills a
-   browser whose graceful close hangs, so a stuck Chromium would stay in the worker. The general
-   filler's session therefore starts a Playwright browser server (`launchServer`) and connects to
-   it (`connect`); only a server has Playwright's own `kill()`.
-   - Closing waits at most 10 s, then kills the browser (at most 5 s more), then closes the proxy
-     whatever happened. Never a shell command or a signal sent by pid.
-   - Its `apply.browser_close` span holds the outcome (`closed`, `killed`, `kill_failed`) and error
-     classes only.
-   - The server's WebSocket listens on `127.0.0.1` alone, on a port the OS picks, at Playwright's
-     own unguessable path, for that session only. The session connects once and never hands the
-     endpoint out. Anything that knows the endpoint can drive the browser, so it is never logged,
-     put in a span, an error or Temporal's history.
-   - A page in the session can't reach it: the browser's every connection, loopback included
-     (`<-loopback>`), goes through the checking proxy, which refuses `ws:`, plain `http:` and any
-     port but 443. A real-Chromium test (`apps/worker/src/generic-browser-e2e.test.ts`) shows a
-     page's WebSocket and request to the endpoint fail while the endpoint listens.
-   - Other processes on the machine run as Paul and could already read the worker's memory, so
-     the loopback listener adds no reach for them; another user on the machine would need the path.
 
 ## Alternatives considered
 - **A Chromium host-resolver rule** (`--host-resolver-rules`): it pins names to addresses, but it
@@ -114,7 +95,5 @@ resolver rule or a proxy that checks the address it connects to". Paul chose the
 - − One more moving part per browser session: the proxy must start before the browser and close
   with it, and a proxy that fails to start means no submission.
 - − Every tunnel costs a DNS lookup in Node as well.
-- − Each session also has a loopback WebSocket listener while it runs (item 9), so the browser
-  can be killed when it hangs.
 - Open question: whether the deterministic driver (ADR-0028) should use the same proxy. Its
   hosts are fixed ATS domains, so its risk is lower. This record covers the general filler only.
