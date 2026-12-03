@@ -184,6 +184,11 @@ are CSS variables in `apps/web/app/globals.css`.
   or unmount, never a `data:` URL, storage or the page URL; a link to open it in a new tab; and
   `changeLines` and `notClaimedLead` (`src/resume-preview.ts`) in words. Requirements are the API's
   `postingText` output, shown as text, never as HTML.
+- The approve page (NS-325, ADR-0041 as Paul accepted it; `app/approvals/approve/`, words in
+  `src/approve-one.ts`) never acts on load: any link can open it. It shows the job, what approving
+  does and "Show the resume", then one `.primary` naming the job, which approves only through
+  `POST /approvals/approve`. Signed out it asks for the existing passkey sign-in, which approves
+  nothing. Only an `application_package` push gets "Approve" and "See it" (`pushActions`).
 - An "Answer" in the Queue (NS-281 slice 3b) shows its stored draft only when Paul asks ("Show
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,

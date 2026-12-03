@@ -46,6 +46,16 @@ Slice 1 (tests in `apps/api/src/approvals.test.ts`):
 - [x] A decision that landed meanwhile is `409 already_decided`; a withdrawal is `404 not_pending`.
 - [x] A storage read that fails is `503 unavailable`, deciding nothing.
 
+Slice 2 (tests in `packages/domain/src/push-sw-parity.test.ts`, `apps/web/src/approve-one.test.tsx`):
+- [x] Only an `application_package` push gets "Approve" and "See it"; the service worker's copy
+      matches `pushActions` and `pushApprovePath` for every kind.
+- [x] Only "Approve" opens the approve page; a plain tap or "See it" opens the card; only
+      Northstar's own paths open, the approve page only with its request's id.
+- [x] The page names the job on its one button and approves nothing until it is pressed; a request
+      that no longer waits, or another kind, says it isn't waiting.
+- [x] Signed out, it asks for the passkey sign-in first; the words pass the plain-words and
+      readability tests; screenshots at 390 and 1280 (signed in, signed out, no longer waiting).
+
 ## Failure modes
 - The database can't be read: `503 unavailable`, nothing decided; the page (slice 2) says it can't
   be read and offers Try again.
