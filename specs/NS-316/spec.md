@@ -294,9 +294,13 @@ It also reads the form's `action` host and method, and the page's challenge sign
 `checkGenericCollected` (plain code, Node) holds the answer to an exact shape and limits. It
 refuses duplicate locators (`duplicate_locator`). It turns the form into a `GenericFormPage`
 (`packages/domain`), and that page must parse. A label `isDisguisedLabel` flags, or one with
-`\p{Cf}`, is read as no label (`""`). Labels are cut to 200 characters. An action host that isn't
-the page's own (a relative action) is resolved against the page URL. No combobox in this slice:
-a form with one is refused (`combobox`), as NS-255 does.
+`\p{Cf}`, is read as no label (`null`). Labels are cut to 200 characters. A relative action is
+resolved against the page URL, and an action that isn't https refuses the form
+(`insecure_action`). An option the filler can't show refuses the whole form
+(`unreadable_option`), since options are picked by place. A radio or checkbox with no name, a
+multi-select, or an input of a kind it doesn't type into refuses it too (`unreachable_field`).
+Comboboxes, submit buttons and challenge signals stay `collectPage`'s, read from the same form, so
+`formProblem` and `challengeOf` decide them for both drivers (the driver, 7b, asks both).
 
 **7b: the driver.** `createGenericDriver` (`src/apply/browser/generic-driver.ts`) implements
 `GenericFormDriver` over the same `DriverPage` port:

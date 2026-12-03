@@ -214,7 +214,11 @@ For every gateway (the Apply Gateway now, the others when they land):
   Its browser is a `GenericFormDriver` bound to the apply host alone; the read form must hash to
   the approved first page (`fieldListSha256`) before anything is typed. Until a confirmation
   recognizer exists every ending after submit is a handoff: never record a generic submission as
-  submitted on a guess.
+  submitted on a guess. Its page reader (slice 7a) is `collectGenericPage`, self-contained like
+  `collectPage` (a test runs it from its own source), checked by `checkGenericCollected`. A
+  label with a hidden character or lookalike letters is read as none. An option it can't show
+  refuses the whole form, never dropped, since options are picked by place. Comboboxes, submits
+  and challenges stay `collectPage`'s to judge.
 - Job sources declare their terms status (`official-api`, `public-feed`, `user-session-capture`,
   `prohibited`). `prohibited` can't be enabled.
 - Tests run against recorded fixtures of ATS pages and APIs, never the live site.
