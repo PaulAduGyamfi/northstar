@@ -248,8 +248,15 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   an application's newest round look in both tables: `readPipelineWork` skips an application
   whose newest is generic, and `requeueTurnedDown` / `canPrepareAgain` read across both. Posting
   closure (`withdrawClosedApplications`) also closes a generic row's request. `missingPackages`
-  lists the package requests with no `application_package` row, so the Queue never approves one
-  Paul can't see.
+  lists the package requests with neither an `application_package` nor (since NS-336) a
+  `generic_application_package` row, so the Queue never approves one Paul can't see. A generic
+  package is read for the Queue only through `readGenericPackageView` (`generic-package-read.ts`),
+  which gives the apply URL's host only (ADR-0034 item 5) and the account's mode only, names a
+  contact detail or the resume instead of giving its value, and never gives the full apply URL,
+  locators or the account's email; `genericPackageSites` gives each one's host (null when it can't
+  be shown, never a throw) and account mode for the card, `missingPackages` keeps one with an
+  account step unapprovable until ADR-0039's wording exists, and `readPackageResume` finds its
+  resume.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
   transaction; today only `saveTailoredResume`). CHECKs make the hash the bytes' own
@@ -437,7 +444,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `readOpenStatusProposals` lists proposals whose move the state machine still allows from the
   status now (`MAIL_MOVABLE_FROM`, in SQL before the limit), with the status each was filed at, so
   an email's news is never dropped while it could still apply; a confirm moves only from the status
-  Paul saw (`seenStatus`), else `NoLongerApplies`.
+  Paul saw (`seenStatus`), else `NoLongerApplies`. Since NS-335 (migration 0131) `mail_link`
+  also stores `verified_by` (`company` or `ats`; null for none and for every link stored before
+  it; a CHECK allows a code only on a verified sender), written by `recordMailLink` and read by
+  `readMailStatusCandidates`: only `company` lets an email move a status by itself. It never goes
+  in an event.
   `readDeadLetterKeys` (NS-238 item 1) gives one kind's letters with their resolution, for a
   producer that passes over what it gave up on until Paul retries it.
   `readLinkCandidates` (NS-223) is their read-only candidates reader: applications not in a

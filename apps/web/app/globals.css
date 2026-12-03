@@ -792,6 +792,8 @@ samp {
 .who-for {
   margin: 0 0 var(--space-2);
   font-weight: 500;
+  /* A job site's host can be 253 characters with no break (NS-336): it wraps, never scrolls. */
+  overflow-wrap: anywhere;
 }
 
 /* Every "Show the …" view on a Queue card (NS-296 slice 3): its buttons in one row, in the same

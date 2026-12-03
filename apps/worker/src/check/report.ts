@@ -50,6 +50,8 @@ export type CheckFacts = {
     applyBrowser: boolean;
     applyBrowserInApp: boolean;
     chromiumNamed: boolean;
+    // WORKER_CHROMIUM_PATH names Playwright's headless shell (NS-344; never the path itself).
+    chromiumHeadlessShell: boolean;
     answerDrafts: boolean;
     answerDraftsInApp: boolean;
     claudeKeyNamed: boolean;
@@ -101,6 +103,7 @@ export function checkItems(f: CheckFacts): CheckItem[] {
     ...profileItems(f.profile),
     ...googleItems(f.profile, f.flags.googleReadsSetUp, f.flags.claudeKeyNamed),
     ...flagItems(f.flags),
+    ...headlessShellItems(f.flags),
     ...switchItems(f.switches),
   ];
 }
@@ -399,6 +402,19 @@ function flagItems(flags: CheckFacts["flags"]): CheckItem[] {
     { kind: "info", text: sendingLine(flags) },
     // Turned on in the app since slice 3; the Claude key stays in the file.
     { kind: "info", text: draftsLine(flags) },
+  ];
+}
+
+// A headless shell starts, so nothing fails here, but job sites without their own adapter can
+// only be finished by Paul (NS-344, ADR-0042): say so before the first submit does.
+function headlessShellItems(flags: CheckFacts["flags"]): CheckItem[] {
+  if (!flags.chromiumHeadlessShell) return [];
+  return [
+    {
+      kind: "todo",
+      text: "WORKER_CHROMIUM_PATH in .env.app names Playwright's headless shell. Northstar can't fill in forms on job sites it has no special support for with it, so those would all come to you.",
+      fix: "Set WORKER_CHROMIUM_PATH to a full Chromium (in Playwright's folder, the chrome file under chromium-<version>, not chrome-headless-shell), then stop Northstar with Ctrl-C and run: pnpm start",
+    },
   ];
 }
 

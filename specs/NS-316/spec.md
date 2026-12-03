@@ -385,10 +385,45 @@ picks, one per session.
 - Its `apply.proxy` span holds counts and codes only.
 - Its tests run on local sockets with a fake lookup.
 
-7c launches Chromium through it with `<-loopback>` in the bypass list (Playwright adds it; no
-second list may replace it) and `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`, since
-WebRTC ignores the proxy. A 302 hop to loopback and a direct loopback request are tested through
-the browser there, and the real `isPublicAddress` is bound with a test.
+7c launches Chromium through it with `<-loopback>` in the bypass list and
+`--webrtc-ip-handling-policy=disable_non_proxied_udp`, since WebRTC ignores the proxy. A 302
+hop to loopback and a direct loopback request are tested through the browser there, and the real
+`isPublicAddress` is bound with a test.
+
+**As built, 7c:**
+- `launchGenericBrowser` starts the proxy first, then Chromium through it. It names `<-loopback>`
+  itself (`GENERIC_PROXY_BYPASS`), since Playwright's own entry can be switched off by an
+  environment variable. It also passes the WebRTC switch (`GENERIC_BROWSER_ARGS`), turns downloads
+  off and blocks service workers. A failed start leaves neither the browser nor the proxy running.
+- **Measured in review:** the `--force-` spelling ADR-0042 first named sent STUN packets to
+  loopback in both binaries. `--webrtc-ip-handling-policy` stops them in full Chromium but not in
+  Playwright's headless shell. So each session runs `webRtcHeld` before any site is opened: the
+  page gathers ICE candidates against a STUN server on a local UDP port. One packet closes the
+  session with `UnsafeBrowser` (a `driver_error` handoff, since `deferredGenericDriver` keeps only
+  the class name). `WORKER_CHROMIUM_PATH` must name full Chromium for the general filler.
+- Launch options take only a test's `lookup` and `connect` for the proxy (`proxyPorts`), never a
+  replacement proxy. Only the package-internal `launchSession` takes one, for ordering tests.
+- Closing waits at most 10 s for the browser, then closes the proxy whatever happened.
+- `launchGenericDriver` puts the 7b driver on that session; the driver's `isPublicAddress` is the
+  proxy's rule too.
+- `deferredGenericDriver` starts both only on the first open.
+- The worker's `browserPorts` binds `openGenericDriver` with `genericAddressChecks`:
+  `isPublicAddress`, `safeFetch`'s rule for names within `DNS_TIMEOUT_MS`, and `termsFor`'s
+  prohibited sites. A test covers mapped IPv6, `::1`, `0.0.0.0`, `169.254.169.254` and a public
+  address.
+- `generic-browser-e2e.test.ts` (worker) runs a real Chromium behind a proxy that resolves and
+  dials nothing. Local listeners count every connection or UDP packet at the socket, and each case
+  must meet its own refusal code at the proxy:
+  - a direct request (http and https to `127.0.0.1`, `localhost`, `[::1]` where the machine has
+    it, and `169.254.169.254`);
+  - a route-answered 302 or 307 hop to loopback;
+  - a page's WebRTC against a local STUN server;
+  - and, where a headless shell is installed, the launch refused with `UnsafeBrowser`.
+
+  With the bypass list changed to send loopback around the proxy, the request and hop tests fail;
+  with the old flag, the WebRTC one did.
+- Still unreachable: nothing files a generic package, and the Queue refuses to approve one
+  (`missing_package`) until agent 5's view lands.
 
 The guard asks what a name resolves to once per name per session (at most 500 names, then it
 blocks), and `open` asks for the apply host itself. 7c must also:

@@ -1,6 +1,14 @@
+import { createSocket } from "node:dgram";
 import { chromium } from "playwright-core";
 import type { FormDriver } from "../driver.js";
+import type { GenericFormDriver } from "../generic-driver.js";
+import {
+  type CheckingProxy,
+  type CheckingProxyOptions,
+  startCheckingProxy,
+} from "./checking-proxy.js";
 import { createPlaywrightDriver, type DriverPage } from "./driver.js";
+import { type AddressChecks, createGenericDriver, type GuardContext } from "./generic-browser.js";
 
 // Starts one browser for one submission (NS-142, ADR-0028): headless Chromium through
 // playwright-core, which downloads no browser of its own, so the worker gives it the installed
@@ -48,6 +56,229 @@ export async function launchFormDriver(
   } catch (error) {
     // A browser that started but couldn't open a page must not be left running.
     await browser.close().catch(() => {});
+    throw error;
+  }
+}
+
+// The general filler's browser (NS-316 slice 7c, ADR-0042). Its pages come from an untrusted
+// career site, so every connection goes through a checking proxy started for this session alone:
+// it checks the address each connection really goes to, redirect hops included, and a name can't
+// rebind under an open tunnel. `<-loopback>` is named in the bypass list itself, not left to
+// Playwright's own default (which an environment variable can turn off), so even 127.0.0.1 goes
+// through the proxy and is refused there. WebRTC ignores an HTTP proxy, so it may only use
+// proxied connections: `--webrtc-ip-handling-policy` (the switch full Chromium honours; the
+// headless shell ignores it), and each session proves it before use (`webRtcHeld`). Downloads off
+// and service workers blocked, as for the deterministic driver.
+export const GENERIC_PROXY_BYPASS = "<-loopback>";
+// A browser whose WebRTC still sends UDP around the proxy (a headless shell, or a build that
+// ignores the switch). Never used: the session is closed and nothing is opened.
+export class UnsafeBrowser extends Error {
+  override name = "UnsafeBrowser";
+}
+
+// How long the WebRTC check lets the page gather candidates.
+const WEBRTC_CHECK_MS = 3_000;
+
+// In the page, self-contained: gathers ICE candidates against a STUN server and waits until
+// gathering ends or the limit passes. Says whether it could gather at all: a page without
+// WebRTC can't show the hold, so the check refuses it rather than call it held.
+// The members of the page's RTCPeerConnection it uses (this package has no DOM types).
+type PeerConnection = {
+  createDataChannel(label: string): unknown;
+  createOffer(): Promise<unknown>;
+  setLocalDescription(description: unknown): Promise<void>;
+  iceGatheringState: string;
+  addEventListener(event: "icegatheringstatechange", listener: () => void): void;
+  close(): void;
+};
+type PeerConstructor = new (config: { iceServers: { urls: string }[] }) => PeerConnection;
+
+export async function gatherAgainst(arg: { stun: string; ms: number }): Promise<boolean> {
+  const Peer = (globalThis as { RTCPeerConnection?: PeerConstructor }).RTCPeerConnection;
+  if (Peer === undefined) return false;
+  const pc = new Peer({ iceServers: [{ urls: arg.stun }] });
+  try {
+    pc.createDataChannel("check");
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise<void>((resolve) => {
+      pc.addEventListener("icegatheringstatechange", () => {
+        if (pc.iceGatheringState === "complete") resolve();
+      });
+      setTimeout(resolve, arg.ms);
+    });
+  } finally {
+    pc.close();
+  }
+  return true;
+}
+
+// Whether this browser keeps WebRTC to proxied connections: the page gathers against a STUN
+// server on a local UDP port, and not one packet may reach it. Nothing leaves this machine.
+export async function webRtcHeld(page: DriverPage): Promise<boolean> {
+  const udp = createSocket("udp4");
+  let packets = 0;
+  udp.on("message", () => {
+    packets++;
+  });
+  await new Promise<void>((resolve, reject) => {
+    udp.once("error", reject);
+    udp.bind(0, "127.0.0.1", () => resolve());
+  });
+  try {
+    const gathered = await page.evaluate(gatherAgainst, {
+      stun: `stun:127.0.0.1:${udp.address().port}`,
+      ms: WEBRTC_CHECK_MS,
+    });
+    return gathered && packets === 0;
+  } finally {
+    await new Promise<void>((resolve) => udp.close(() => resolve()));
+  }
+}
+
+// How long closing the browser may take before the proxy is closed regardless.
+const BROWSER_CLOSE_MS = 10_000;
+
+function withinMs<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("timed out")), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+export const GENERIC_BROWSER_ARGS: readonly string[] = [
+  "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+];
+
+// The members of playwright-core's `chromium` the general filler uses, so a test can pass a fake.
+export type GenericBrowserLauncher = {
+  launch(options: {
+    headless: boolean;
+    executablePath?: string;
+    proxy: { server: string; bypass: string };
+    args: string[];
+  }): Promise<{
+    newContext(options: {
+      acceptDownloads: boolean;
+      serviceWorkers: "block";
+    }): Promise<GuardContext & { newPage(): Promise<DriverPage> }>;
+    close(): Promise<void>;
+  }>;
+};
+
+export type GenericBrowserOptions = {
+  executablePath?: string;
+  // The proxy's own address rule: `packages/sources`' `isPublicAddress`, bound by the worker.
+  isPublicAddress(address: string): boolean;
+  // A test's stand-ins for the proxy's name lookup and outgoing connection. The proxy itself is
+  // always the checking proxy: no caller can hand the browser another one.
+  proxyPorts?: Pick<CheckingProxyOptions, "lookup" | "connect">;
+};
+
+// One browser session behind its own checking proxy. `close` ends the browser, then the proxy.
+export type GenericBrowser = {
+  context: GuardContext & { newPage(): Promise<DriverPage> };
+  page: DriverPage;
+  proxy: CheckingProxy;
+  close(): Promise<void>;
+};
+
+export function launchGenericBrowser(
+  options: GenericBrowserOptions,
+  launcher: GenericBrowserLauncher = chromium,
+): Promise<GenericBrowser> {
+  return launchSession(options, launcher, () =>
+    startCheckingProxy({ ...options.proxyPorts, isPublicAddress: options.isPublicAddress }),
+  );
+}
+
+// The session itself, with the proxy's start as a parameter so this package's own tests can watch
+// the order of every step. Not exported from the package: outside it, the proxy is always the
+// checking proxy.
+export async function launchSession(
+  options: Pick<GenericBrowserOptions, "executablePath">,
+  launcher: GenericBrowserLauncher,
+  startProxy: () => Promise<CheckingProxy>,
+  checkWebRtc: (page: DriverPage) => Promise<boolean> = webRtcHeld,
+): Promise<GenericBrowser> {
+  // The proxy first: a browser must never start without it. One that won't start means no
+  // submission (ADR-0042's consequences).
+  const proxy = await startProxy();
+  let browser: Awaited<ReturnType<GenericBrowserLauncher["launch"]>> | null = null;
+  try {
+    browser = await launcher.launch({
+      headless: true,
+      ...(options.executablePath === undefined ? {} : { executablePath: options.executablePath }),
+      proxy: { server: proxy.url, bypass: GENERIC_PROXY_BYPASS },
+      args: [...GENERIC_BROWSER_ARGS],
+    });
+    const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block" });
+    const page = await context.newPage();
+    // Before any site is opened: a browser that lets WebRTC around the proxy is never used.
+    if (!(await checkWebRtc(page))) {
+      throw new UnsafeBrowser("WebRTC isn't held to the checking proxy in this browser");
+    }
+    const started = browser;
+    let closed = false;
+    return {
+      context,
+      page,
+      proxy,
+      async close() {
+        if (closed) return;
+        closed = true;
+        try {
+          // Closing the browser closes its context and pages at once; then nothing needs the
+          // proxy. A browser that won't close within the limit can't keep the proxy open.
+          await withinMs(BROWSER_CLOSE_MS, started.close()).catch(() => {});
+        } finally {
+          await proxy.close();
+        }
+      },
+    };
+  } catch (error) {
+    // Nothing is left running: a browser that started, and the proxy, are both closed.
+    await browser?.close().catch(() => {});
+    await proxy.close().catch(() => {});
+    throw error;
+  }
+}
+
+export type GenericLaunchOptions = Omit<GenericBrowserOptions, "isPublicAddress"> & {
+  // The apply URL's host: the only one the page may navigate to.
+  host: string;
+  // The driver's own guard and, through `isPublicAddress`, the proxy's rule: one source for both.
+  checks: AddressChecks;
+  stepTimeoutMs?: number;
+};
+
+// The general filler's driver for one submission: the session above, with the driver's own guard
+// on its context as well (defence in depth, ADR-0042 item 6). Its `close()` ends both.
+export async function launchGenericDriver(
+  options: GenericLaunchOptions,
+  launcher: GenericBrowserLauncher = chromium,
+): Promise<GenericFormDriver> {
+  const session = await launchGenericBrowser(
+    {
+      ...(options.executablePath === undefined ? {} : { executablePath: options.executablePath }),
+      ...(options.proxyPorts === undefined ? {} : { proxyPorts: options.proxyPorts }),
+      isPublicAddress: (address) => options.checks.isPublicAddress(address),
+    },
+    launcher,
+  );
+  try {
+    return createGenericDriver({
+      page: session.page,
+      context: session.context,
+      host: options.host,
+      checks: options.checks,
+      ...(options.stepTimeoutMs === undefined ? {} : { stepTimeoutMs: options.stepTimeoutMs }),
+      onClose: () => session.close(),
+    });
+  } catch (error) {
+    // The driver's own error is the one that matters; a close that fails can't hide it.
+    await session.close().catch(() => {});
     throw error;
   }
 }
