@@ -82,6 +82,17 @@ describe("who each request is for (NS-296 slice 2b)", () => {
     ]).toEqual([true, true, false]);
   });
 
+  it("names an any-career-site application's site and account step on the card, without a click (NS-336)", () => {
+    const withSite = items.map((i, n) =>
+      n === 0 ? { ...i, site: { host: "careers.example.com", account: "create" as const } } : i,
+    );
+    const html = renderToStaticMarkup(<ApprovalQueue items={withSite} focusId={null} />);
+    expect([
+      html.includes("Job site: careers.example.com"),
+      html.includes("It would also make an account for you on this site."),
+    ]).toEqual([true, true]);
+  });
+
   it("shows no line at all when the names aren't known", () => {
     expect(render().includes("who-for")).toBe(false);
   });

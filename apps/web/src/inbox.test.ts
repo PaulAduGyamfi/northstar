@@ -323,6 +323,13 @@ describe("emails that may change an application (NS-321 slice 2)", () => {
     ]);
   });
 
+  it("says why it asks when only the job site's mail service vouched for the email", () => {
+    const [row] = proposalRows([{ ...PROPOSAL, reason: "sender_is_job_site" }], NOW);
+    expect(row?.why).toBe(
+      "It came through the job site's mail, so Northstar couldn't check the company sent it.",
+    );
+  });
+
   it("leaves out an unknown reason and a link that isn't Gmail's", () => {
     const [row] = proposalRows(
       [{ ...PROPOSAL, reason: "something_new", gmailUrl: "https://example.com/x" }],

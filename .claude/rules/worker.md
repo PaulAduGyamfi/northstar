@@ -99,6 +99,9 @@ only (a setting's value is tested where it is read and never kept or printed; `.
 names only), and every problem's line names the one command that fixes it, in plain words. Its safety switches follow the Status page (NS-313):
 `showsSwitch` from `packages/domain` (`unbuilt-switches.ts`) leaves out a switch for a feature
 Northstar doesn't have unless it is still paused; change that list there, never here.
+Since NS-344 it warns, without failing, when `WORKER_CHROMIUM_PATH` names Playwright's headless
+shell (`isHeadlessShell`, `facts.ts`): it reads the path's text only, never runs the file, and
+never prints the path.
 Since NS-320 slice 4 it also says whether Gmail and Calendar are connected (`readGoogleGrantStatus`,
 read apart so a database waiting for its update says "unknown"), never failing on it: reading
 them is optional.
@@ -117,7 +120,10 @@ fakes; the browser reaches the 127.0.0.1 stub through a route that aborts every 
 fails rather than skips in CI without Chromium. Never loosen its assertions to get green: a change
 that breaks it breaks the loop Paul tests. `playwright-core` is a test-only dev dependency here:
 `src/` code other than tests never imports it, and the pool's browser comes only from
-`launchFormDriver`.
+`launchFormDriver` or, for the general filler (NS-316 slice 7c), `launchGenericDriver` behind its
+checking proxy with `genericAddressChecks`. `src/generic-browser-e2e.test.ts` shows in a real
+Chromium that neither a direct loopback request nor a redirect hop reaches a local server; its
+proxy resolves and dials nothing, so it never touches the network.
 Other domains' workflows arrive with their tickets.
 
 Rules:

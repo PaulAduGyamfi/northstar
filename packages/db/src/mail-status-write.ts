@@ -5,7 +5,10 @@ import {
   isApplicationStatus,
   isMailKind,
   MAIL_MOVABLE_FROM,
+  MAIL_PROPOSAL_REASONS,
   type MailKind,
+  type MailProposalReason,
+  type MailVerifiedBy,
   nextStatus,
   type Result,
 } from "@northstar/domain";
@@ -53,7 +56,9 @@ export type MailStatusCandidate = {
   // "match": matchMail linked it (a tag, thread or verified sender). "other": Paul linked it from
   // the queue (NS-262), which proves nothing about the sender.
   source: "match" | "other";
-  senderVerified: boolean;
+  // Which domain vouched for the sender (NS-335): only `company` lets an email move a status by
+  // itself. Null for no domain, a link Paul made, and a link stored before NS-335.
+  verifiedBy: MailVerifiedBy;
   // Who sorted it: the rules, or the model reading the untrusted body.
   classifiedBy: "rules" | "model";
   status: ApplicationStatus;
@@ -91,6 +96,7 @@ export async function readMailStatusCandidates(
         linkedApp: mailLink.applicationId,
         step: mailLink.step,
         senderVerified: mailLink.senderVerified,
+        verifiedBy: mailLink.verifiedBy,
         applicationId: application.id,
         status: application.status,
         kind: mailClassification.kind,
@@ -145,8 +151,11 @@ export async function readMailStatusCandidates(
         applicationId: r.applicationId,
         kind: r.kind,
         source: matched ? "match" : "other",
-        // A link Paul made is never sender-verified (NS-262).
-        senderVerified: matched && r.senderVerified,
+        // A link Paul made is never sender-verified (NS-262), and only a known code counts.
+        verifiedBy:
+          matched && r.senderVerified && (r.verifiedBy === "company" || r.verifiedBy === "ats")
+            ? r.verifiedBy
+            : null,
         // Anything but the rules counts as the model: the stricter path for rejections and offers.
         classifiedBy: r.decidedBy === "rules" ? "rules" : "model",
         status: r.status,
@@ -157,16 +166,10 @@ export async function readMailStatusCandidates(
   });
 }
 
-export type MailStatusProposalReason =
-  | "link_not_deterministic"
-  | "sender_not_verified"
-  | "model_classified";
+// The reasons a proposal may carry: packages/domain's list (NS-335 added `sender_is_job_site`).
+export type MailStatusProposalReason = MailProposalReason;
 
-const PROPOSAL_REASONS: ReadonlySet<string> = new Set([
-  "link_not_deterministic",
-  "sender_not_verified",
-  "model_classified",
-]);
+const PROPOSAL_REASONS: ReadonlySet<string> = new Set(MAIL_PROPOSAL_REASONS);
 const UNIQUE_VIOLATION = "23505";
 
 // Whether a driver error is a unique violation (node-postgres puts the SQLSTATE on the error,
