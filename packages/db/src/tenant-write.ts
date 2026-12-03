@@ -330,7 +330,8 @@ export async function deriveAccount(
   // Consent fails closed until the consent slice checks notices (ADR-0039 item 5): under `auto`
   // a package pins no notice, and under `ask_per_tenant` nothing creates an account yet.
   const policy = await readConsentPolicy(tx as unknown as Db, candidateId);
-  if (policy === "auto" && account.noticeSha256 !== null) {
+  // Only a package that creates an account accepts a notice; signing in accepts nothing.
+  if ((policy === "auto" || mode === "sign_in") && account.noticeSha256 !== null) {
     return err({ fields: ["package.account.noticeSha256"] });
   }
   if (policy !== "auto" && mode === "create") return err({ fields: ["package.account"] });

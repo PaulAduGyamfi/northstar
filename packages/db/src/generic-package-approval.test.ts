@@ -728,6 +728,51 @@ describe("the account part (ADR-0039 item 1, NS-322 slice 2b)", () => {
     });
   });
 
+  it("keeps creating for a tenant a crashed run left at verifying", async () => {
+    await register();
+    await beginAccountCreation(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      actor: "agent:apply",
+    });
+    await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      from: "creating",
+      to: "verifying",
+      reason: "email_sent",
+      actor: "agent:apply",
+    });
+    expect((await storedFacts(withAccount(account("create"))))?.newAccount).toBe(true);
+  });
+
+  it("refuses a locked tenant, whichever mode the package names", async () => {
+    await makeActive();
+    await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      from: "active",
+      to: "locked",
+      reason: "locked",
+      actor: "agent:apply",
+    });
+    expect([
+      await refusal(withAccount(account("sign_in"))),
+      await refusal(withAccount(account("create"))),
+    ]).toEqual([
+      { kind: "InvalidRequest", fields: ["package.account"] },
+      { kind: "InvalidRequest", fields: ["package.account"] },
+    ]);
+  });
+
+  it("refuses a pinned notice on a package that only signs in, under any policy", async () => {
+    await setConsentPolicy(db, { candidateId, policy: "ask_per_tenant" });
+    await makeActive();
+    expect(
+      await refusal(withAccount(account("sign_in", { noticeSha256: "a".repeat(64) }))),
+    ).toEqual({ kind: "InvalidRequest", fields: ["package.account.noticeSha256"] });
+  });
+
   it("refuses a pinned notice under the auto consent policy, which pins none", async () => {
     await register();
     expect(await refusal(withAccount(account("create", { noticeSha256: "a".repeat(64) })))).toEqual(

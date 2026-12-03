@@ -84,6 +84,14 @@ Agent 3 agreed to the shape (through the orchestrator, 2026-12-03).
   (`package.account`), while `sign_in` files.
 - No producer sets `account` yet: `preparePackage` registering the tenant and its tag first comes
   with the Workday flow.
+- The host check is exact for now, so a tenant registered on one Workday data-centre host
+  (`acme.wd1…`) refuses a package on another (`acme.wd5…`). The Workday slice replaces it with the
+  platform's own tenant key from the apply URL (ADR-0039 item 3), which must equal
+  `account.tenantKey`.
+- A re-filing after the tenant's status changed is refused like the Gate's other stored-value
+  checks, not answered as a replay: the producer's slice treats that refusal as a new round.
+- Lock order: filing takes the tenant's row, then the approval rows. The vault opening (slice 3)
+  must keep the tenant lock after any decision lock, or take none, so no cycle forms.
 - For the run's slice (3): the gateway checks the tenant again when it acts (registry first,
   ADR-0039 item 3): a status, mark or email that changed since filing stops it, and a `create`
   run that loses `beginAccountCreation` signs in or waits, never creates.

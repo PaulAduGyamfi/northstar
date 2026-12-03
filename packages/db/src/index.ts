@@ -795,7 +795,6 @@ export {
 export {
   type AccountActor,
   beginAccountCreation,
-  deriveAccount,
   listTenants,
   type MoveError,
   markAccountPaulOwned,
