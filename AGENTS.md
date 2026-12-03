@@ -1596,6 +1596,12 @@ Exists now:
   The Queue selects and marks that request (`initialSelection`, `focusLine` in
   `apps/web/src/approvals.ts`); a push never approves, and the notification has no approve
   button. A push never acts on anything.
+  Since NS-325 ADR-0041 (Proposed, amends ADR-0032 items 4 and 7) records how an application's
+  notification would approve in one tap: an "Approve" action, only for `application_package`, opens
+  `/approvals/approve?request=<id>` (any link can open it, so it never prompts on load), which
+  approves that one request only after Paul presses a button naming the job and makes a passkey
+  assertion bound to it (a new `approve` ceremony), inside his session, with the 2-minute undo
+  window; "See it" opens the card with its resume. Nothing is built yet: two slices, each a ticket.
   Since NS-204 slice 2 (migration 0110, `approval_request:<id>:notify` claim keys) the worker's
   notifier pushes each request newly waiting in the Queue once, after the handoffs and before
   fresh jobs (`apps/worker/src/activities/notify-approvals.ts`). `readApprovalsToNotify`
