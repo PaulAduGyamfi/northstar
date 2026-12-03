@@ -13,8 +13,8 @@ fetcher's 2 MB limit would stall the poll pass for minutes.
 
 ## Behavior
 - `cleanLine` strips tags in one forward pass (`stripLineTags`). Each `<` up to its first `>`
-  becomes a space, and the position of the next `>` is remembered, so no part of the text is
-  scanned twice.
+  becomes a space. Each search starts where the last one stopped, and the first `<` with no `>`
+  after it ends the pass, so no part of the text is scanned twice.
 - The output is exactly the old regex's:
   - a `<` with no `>` after it stays text, and so does everything after it;
   - `<>` is a tag, as `<[^>]*>` matches it;
