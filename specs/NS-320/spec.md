@@ -1,6 +1,6 @@
 # NS-320: Connect Gmail and Calendar once, read them automatically
 
-Status: slice 1 merged (#607); slice 2 in progress
+Status: slice 1 merged (#607); slice 2 in review
 Issue: #566 (agent-filed, Parent: #493). Paul decided on the issue (2026-12-02): keep a long-lived
 Google sign-in, stored encrypted, so Gmail and Calendar are read automatically.
 Requirements: INB-001/002 (reading job mail), CAL-002 (interview detection), NFR-SEC-001 (tokens
@@ -67,20 +67,20 @@ once and have Northstar read on its own.
       fetch-shaped port in `src/google/`.
 
 ## Slice 2 acceptance criteria
-- [ ] Connect needs Paul's session and gives a Google link for exactly the two scopes, with PKCE
+- [x] Connect needs Paul's session and gives a Google link for exactly the two scopes, with PKCE
       (S256), a random `state`, `access_type=offline` and `prompt=consent`, and never
       `include_granted_scopes`.
-- [ ] The callback works only once per `state`, only within 10 minutes, and only for a `state`
+- [x] The callback works only once per `state`, only within 10 minutes, and only for a `state`
       the API issued; anything else stores nothing and sends Paul back with "try again".
-- [ ] The callback sends Paul back only to the web app's own Settings page, never a URL it was
+- [x] The callback sends Paul back only to the web app's own Settings page, never a URL it was
       given.
-- [ ] The code is swapped inside `packages/gateways`, through the global `fetch`. A grant without
+- [x] The code is swapped inside `packages/gateways`, through the global `fetch`. A grant without
       a refresh token, or with any scope but exactly the two, stores nothing and is revoked at
       Google.
-- [ ] Reconnect revokes and deletes the old grant before storing the new one.
-- [ ] Disconnect revokes, then deletes, and says when Google didn't confirm.
-- [ ] No answer, span or redirect carries a token, code, `state` or verifier (tests check).
-- [ ] The page meets NS-328's words test: one main button, everyday words, no raw times.
+- [x] Reconnect revokes and deletes the old grant before storing the new one.
+- [x] Disconnect revokes, then deletes, and says when Google didn't confirm.
+- [x] No answer, span or redirect carries a token, code, `state` or verifier (tests check).
+- [x] The page meets NS-328's words test: one main button, everyday words, no raw times.
 
 ## Acceptance criteria (each slice adds its own)
 - [ ] The token never appears in a response, log, span, event, error or Temporal history (tests

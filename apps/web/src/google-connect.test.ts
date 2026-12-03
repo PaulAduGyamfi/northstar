@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { connectWords, disconnectWords, googleView, resultLine } from "./google-connect";
+
+// Settings → "Gmail and Calendar" (NS-320 slice 2): the page's words.
+
+const NOW = new Date("2026-12-03T15:00:00Z");
+
+describe("googleView (NS-320)", () => {
+  it("offers one Connect button while nothing is connected", () => {
+    const v = googleView({ canConnect: true, status: "not_connected", connectedAt: null }, NOW);
+    expect([v.button, v.canDisconnect]).toEqual(["Connect Gmail and Calendar", false]);
+  });
+
+  it("says when it was connected, in words, and offers only Disconnect", () => {
+    const v = googleView(
+      { canConnect: true, status: "connected", connectedAt: "2026-12-03T09:00:00Z" },
+      NOW,
+    );
+    expect([v.lines[0], v.button, v.canDisconnect]).toEqual(["Connected today.", null, true]);
+  });
+
+  it("asks Paul to connect again when Google stopped the sign-in", () => {
+    const v = googleView(
+      { canConnect: true, status: "broken", connectedAt: "2026-11-20T09:00:00Z" },
+      NOW,
+    );
+    expect([v.lines[0], v.button, v.canDisconnect]).toEqual([
+      "Google stopped letting Northstar read Gmail and Calendar.",
+      "Connect again",
+      true,
+    ]);
+  });
+
+  it("offers no Connect button while it isn't set up", () => {
+    const v = googleView({ canConnect: false, status: "not_connected", connectedAt: null }, NOW);
+    expect(v.button).toBe(null);
+  });
+});
+
+describe("resultLine (NS-320)", () => {
+  it("words each result Google's return can carry", () => {
+    expect(
+      [
+        "connected",
+        "declined",
+        "expired",
+        "wrong_scopes",
+        "try_again",
+        "unavailable",
+        "not_set_up",
+        "failed",
+      ].map((r) => resultLine(r)?.ok),
+    ).toEqual([true, false, false, false, false, false, false, false]);
+  });
+
+  it("shows nothing for an unknown or missing code, never the code itself", () => {
+    expect([resultLine("<script>"), resultLine("toString"), resultLine(undefined)]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+});
+
+describe("disconnectWords and connectWords (NS-320)", () => {
+  it("tells Paul to remove Northstar at Google when Google didn't confirm", () => {
+    expect(disconnectWords(200, "revoke_failed")).toBe(
+      "Northstar's copy is gone, but Google didn't confirm. Remove Northstar in your Google account.",
+    );
+  });
+
+  it("says it isn't set up yet, and to sign in again", () => {
+    expect([connectWords(503), connectWords(401), disconnectWords(503, undefined)]).toEqual([
+      "This isn't set up yet, so nothing changed.",
+      "Sign in again, then try once more.",
+      "This isn't set up yet, so nothing changed.",
+    ]);
+  });
+});

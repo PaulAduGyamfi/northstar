@@ -39,6 +39,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         line: "Turn on getting applications ready for good jobs. No file to edit.",
       },
       {
+        href: "/settings/google",
+        title: "Gmail and Calendar",
+        line: "Connect once, so Northstar reads job email and invites by itself.",
+      },
+      {
         href: "/settings/companies",
         title: "Companies to watch",
         line: "The companies Northstar checks for new jobs.",

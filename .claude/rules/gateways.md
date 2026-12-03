@@ -119,7 +119,11 @@ and never hand its `gmail.modify` token to code that reads mail.
   has its own domain and is bound to its row id: never seal or open it with the vault's domain.
   The refresh token goes only to Google's token and revoke endpoints, through the global `fetch`:
   never a fetch-shaped port, a return value, a log or an error. It never covers a write: drafts
-  and prep blocks keep their own per-run consent and the Gate.
+  and prep blocks keep their own per-run consent and the Gate. Connecting (NS-320 slice 2) goes
+  only through `googleConsentUrl` and `finishGoogleConnect` (`src/google/connect.ts`). The code is
+  swapped inside the gateway, and anything but exactly the two read scopes with a refresh token
+  is revoked and never stored. The API holds only the `state` and verifier, never a token. Never
+  add `include_granted_scopes`, and never connect on the per-run consents' client.
 - The credential vault (NS-122, ADR-0010) is sealed and opened only in `src/vault/`. Never export
   `src/vault/open.ts` from the package or import it from outside `packages/gateways/src` (a
   boundary test enforces this, CRD-002, as it does for `createDecipheriv`, the master key's bytes

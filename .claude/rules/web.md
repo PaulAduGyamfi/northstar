@@ -82,6 +82,10 @@ are CSS variables in `apps/web/app/globals.css`.
   only when it has a sum in `SUMMARIES` that is true of every such line (count jobs by name, not
   events); never give approvals, reveals or failures a sum. Day headings and time words are worked
   out in the browser only (`now` starts null), so they never differ from the server's render.
+- Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
+  connects and disconnects only through the API's `/settings/google/*` session routes. Connect
+  sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google
+  returns with is a fixed code worded by `resultLine`; an unknown one shows nothing.
 - A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
   `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
   fails on a pointer written by hand or a section the guide has no heading for.

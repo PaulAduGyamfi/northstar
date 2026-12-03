@@ -1,8 +1,8 @@
 import { GOOGLE_READ_SCOPES, type SealedGoogleGrant } from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
-import { trace } from "@opentelemetry/api";
 import { openGoogleGrant } from "../vault/google-grant.js";
 import type { MasterKey } from "../vault/key.js";
+import { inSpan, json, post, revokeAtGoogle, TOKEN_URL } from "./http.js";
 
 // Using the stored read-only Google grant (NS-320, ADR-0040). The sealed refresh token is opened
 // here and only here, sent only to Google's token and revoke endpoints, and never returned. A read
@@ -10,9 +10,6 @@ import type { MasterKey } from "../vault/key.js";
 // through the global `fetch`, never a port a caller passes in: a fetch-shaped port would see the
 // refresh token (as for the draft writer, ADR-0025).
 
-const TOKEN_URL = "https://oauth2.googleapis.com/token";
-const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
-const TIMEOUT_MS = 20_000;
 // The kill switch that pauses every read with the stored grant.
 export const GOOGLE_READS_SUBSYSTEM = "google_reads";
 
@@ -62,35 +59,6 @@ export type ReadAccess =
   // Google didn't answer usefully; a later run tries again.
   | { kind: "unavailable" };
 
-const span = (name: string, attrs: Record<string, string>) => {
-  const s = trace.getTracer("@northstar/gateways").startSpan(name);
-  s.setAttributes(attrs);
-  return s;
-};
-
-async function post(url: string, body: URLSearchParams): Promise<Response | null> {
-  try {
-    return await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body,
-      redirect: "manual",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch {
-    return null;
-  }
-}
-
-const json = async (res: Response): Promise<Record<string, unknown>> => {
-  try {
-    const parsed: unknown = await res.json();
-    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-};
-
 // Exactly the two read scopes, in any order; anything else is a grant we don't use.
 export function isReadOnlyGrant(scope: unknown): boolean {
   if (typeof scope !== "string") return false;
@@ -98,33 +66,6 @@ export function isReadOnlyGrant(scope: unknown): boolean {
   return (
     got.length === GOOGLE_READ_SCOPES.length && GOOGLE_READ_SCOPES.every((s) => got.includes(s))
   );
-}
-
-// Asks Google to revoke a refresh token. True when Google confirms, or says it already forgot it
-// (400 `invalid_token`).
-async function revokeAtGoogle(refreshToken: string): Promise<boolean> {
-  const res = await post(REVOKE_URL, new URLSearchParams({ token: refreshToken }));
-  if (res === null) return false;
-  return res.status === 200 || (res.status === 400 && (await json(res)).error === "invalid_token");
-}
-
-// Runs `fn` in a span that always ends, with the outcome or the error's class name: never a
-// token, scope list or grant bytes.
-async function inSpan<R extends object>(
-  name: string,
-  fn: (s: ReturnType<typeof span>) => Promise<R>,
-): Promise<R> {
-  const s = span(name, {});
-  try {
-    const r = await fn(s);
-    if ("kind" in r && typeof r.kind === "string") s.setAttribute("google.outcome", r.kind);
-    return r;
-  } catch (error) {
-    s.setAttribute("google.error", error instanceof Error ? error.name : "Error");
-    throw error;
-  } finally {
-    s.end();
-  }
 }
 
 // A short-lived access token from the stored grant, for one run of reads.
