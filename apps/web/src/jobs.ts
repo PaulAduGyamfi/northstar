@@ -262,7 +262,6 @@ export const MORE_JOBS = "Showing the first 100: the freshest and best-fitting."
 
 // "Added by you" (NS-338): every job Paul added, at the top of Jobs, whatever its state.
 export const ADDED_HEADING = "Added by you";
-export const ADDED_UNREADABLE = "The jobs you added can't be shown right now. Nothing is lost.";
 
 // The page's anchor for one job, from its id's safe characters only: "See it in Jobs" links here.
 export const jobAnchor = (id: string): string => `job-${id.replace(/[^A-Za-z0-9-]/g, "")}`;

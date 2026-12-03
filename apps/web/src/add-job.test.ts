@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type Added, addBody, addedView, addFailedWords, askForText } from "./add-job";
+import { jobAnchor } from "./jobs";
 
 // "Paste a job link" (NS-323): the server's answer as what the page says next.
 
@@ -52,6 +53,12 @@ describe("addedView", () => {
       jobId: "job-1",
       seeIt: "/jobs#job-job-1",
     });
+  });
+
+  it("links to exactly the anchor the job's row has, for any id", () => {
+    const id = '4f1c"><img src=y>-9';
+    const v = addedView({ ...base, jobId: id });
+    expect(v.kind === "saved" && v.seeIt).toBe(`/jobs#${jobAnchor(id)}`);
   });
 
   it("links to the job's own row in Jobs, from the id's safe characters only (NS-338)", () => {

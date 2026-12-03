@@ -5,7 +5,6 @@ import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
   ADDED_HEADING,
-  ADDED_UNREADABLE,
   addedRow,
   JOBS_INTRO,
   JobsBody,
@@ -104,7 +103,7 @@ export default async function JobsPage({
         <section className="card" aria-labelledby="added-by-you">
           <h2 id="added-by-you">{ADDED_HEADING}</h2>
           {added === null ? (
-            <p className="muted">{ADDED_UNREADABLE}</p>
+            <Unreadable what="The jobs you added" />
           ) : (
             <ul className="mail-list">
               {added.map(addedRow).map((a) => (

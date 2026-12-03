@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { jobAnchor } from "./jobs";
 
 // "Paste a job link" (NS-323, SRC-001) on Jobs and Today: the server's answer and the page's
 // words, in everyday language (#574). The server decides everything; the checks here only keep an
@@ -50,11 +51,10 @@ function fitWords(fit: Added["fit"]): string {
   return `It is not a close match: ${fit.score} out of 100.`;
 }
 
-// Where a saved job is (NS-338): its row under "Added by you" in Jobs. Built from the id's safe
-// characters only, as the row's own anchor is.
+// Where a saved job is (NS-338): its row under "Added by you" in Jobs, through the row's own
+// anchor, so the link and the row can never disagree.
 export const SEE_IT = "See it in Jobs";
-export const jobHref = (jobId: string): string =>
-  `/jobs#job-${jobId.replace(/[^A-Za-z0-9-]/g, "")}`;
+export const jobHref = (jobId: string): string => `/jobs#${jobAnchor(jobId)}`;
 
 export type AddedView =
   | {

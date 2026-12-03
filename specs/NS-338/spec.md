@@ -24,11 +24,12 @@ Why it can vanish today (`GET /jobs`, `apps/api/src/jobs.ts`):
   only, keyed per job, by `user`; feed "You added a job").
 - Jobs lists every job Paul added at the top, under "Added by you", whatever its status, score,
   role or place in the ranking: newest first, at most 50. Each row shows its state in words:
-  ready (with its score, or "Not scored yet"), "Missing its title or company", or "The posting
-  has closed". A ready job keeps its place in the ranked list too.
-- After a save, the answer says where the job is and takes Paul there: "Saved. See it in Jobs"
-  links to that job's row (`/jobs#job-<id>`), which is highlighted. A draft says "Northstar
-  couldn't read the title or company" and links to its row, where Paul can fill them in.
+  ready (with its score, or "Not scored yet"), "Northstar couldn't read its title or company", or
+  "The job posting has closed". A ready job keeps its place in the ranked list too.
+- After a save, the answer says where the job is and takes Paul there: a "See it in Jobs" link to
+  that job's row (`/jobs#job-<id>`), which is outlined. A draft's answer says "Northstar couldn't
+  read its title or company. It is under Added by you in Jobs." with the same link; slice 3 lets
+  Paul fill them in there.
 - Paul fills a draft's title and company in the app through `setJobField` (the CLI's `jobs set`
   write path); once both are there the job becomes ready and is scored.
 
