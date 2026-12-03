@@ -294,6 +294,7 @@ export {
   type GenericFill,
   type GenericPackageView,
   genericPackageRequests,
+  genericPackageSites,
   readGenericPackageView,
 } from "./generic-package-read.js";
 export * as genericPackageSchema from "./generic-package-schema.js";

@@ -29,7 +29,11 @@ filler can never send.
   `POST /approvals/decide` approves one, and still refuses a request with neither
   (`missing_package`). A generic request is approved only on its own card, never in a batch
   (`approve_alone_site`, through `genericPackageRequests`), so Paul has read which site gets his
-  details.
+  details. `GET /approvals` gives each such request its site and account step (`site`, through
+  `genericPackageSites`), so the card shows them without a click; a failed read fails the queue
+  rather than show such a card without its site. The host is sent whole, never through
+  `postingText` (which cuts at 200 characters: the end of a host says who owns it), checked as
+  `[a-z0-9.-]{1,253}`.
 - **API** (`GET /approvals/generic-package?requestId=`, session only, `apps/api/src/approvals.ts`):
   labels go through `postingText`, the employer's untrusted text. A contact field reads as which
   detail (`firstName`, `lastName`, `email`, `phone`), the resume as `resume`, and a value as

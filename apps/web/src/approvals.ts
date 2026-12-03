@@ -41,6 +41,12 @@ const Item = z.object({
   // a page served before the API has them still reads the queue.
   jobTitle: z.string().nullable().optional(),
   company: z.string().nullable().optional(),
+  // An application for any career site (NS-336, ADR-0034 item 5): the site that gets Paul's
+  // details and any account step, shown on the card without a click.
+  site: z
+    .object({ host: z.string(), account: z.enum(["create", "sign_in"]).nullable() })
+    .nullable()
+    .optional(),
 });
 export type QueueItem = z.infer<typeof Item>;
 export const QueueBody = z.object({ items: z.array(Item) });

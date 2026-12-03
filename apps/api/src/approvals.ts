@@ -62,6 +62,10 @@ export type ApprovalPorts = {
   // Which of a batch's requests are general filler packages: each is approved only on its own
   // card, where Paul has read which site gets his details (NS-336, ADR-0034 item 5).
   genericPackages: (requestIds: string[]) => Promise<string[]>;
+  // The site and account step of each waiting general filler package, for its card (NS-336).
+  sites: (
+    requestIds: string[],
+  ) => Promise<{ requestId: string; host: string; account: "create" | "sign_in" | null }[]>;
   editPackage: (input: {
     requestId: string;
     fields: Record<string, string>;
@@ -79,6 +83,11 @@ const PackageAnswers = z.object({
   ),
 });
 
+// A site's host as genericHost gives it: lowercased letters, digits, dots and dashes (punycode for
+// any other name), at most 253 characters. Sent whole, never cut: the end of a host says who owns it.
+const Host = z.string().regex(/^[a-z0-9.-]{1,253}$/);
+const Account = z.enum(["create", "sign_in"]).nullable();
+
 // What fills a field of a general filler package: a contact detail or the resume by name only,
 // or the value Paul approves.
 const GenericFill = z.discriminatedUnion("from", [
@@ -93,8 +102,8 @@ const GenericFill = z.discriminatedUnion("from", [
 const GenericPackageBody = z.object({
   // The site that receives what is typed (the apply URL's host only), and what approving also does
   // to an account there.
-  host: z.string(),
-  account: z.enum(["create", "sign_in"]).nullable(),
+  host: Host,
+  account: Account,
   fields: z.array(
     z.object({ label: z.string().nullable(), required: z.boolean(), fill: GenericFill }),
   ),
@@ -174,6 +183,9 @@ const Queue = z.object({
       // Who it is for (NS-296 slice 2b): words from the job posting, or null when unknown.
       jobTitle: z.string().nullable(),
       company: z.string().nullable(),
+      // An application for any career site (NS-336, ADR-0034 item 5): the site that gets Paul's
+      // details and any account step, shown on the card without a click; null for any other.
+      site: z.object({ host: Host, account: Account }).nullable(),
     }),
   ),
 });
@@ -256,6 +268,17 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
           error instanceof Error ? error.name : "Error",
         );
       }
+      // An any-career-site application's card names its site without a click (ADR-0034 item 5).
+      // Unlike names, a failed read fails the queue: such a card must never show without its site.
+      let sites: Map<string, { host: string; account: "create" | "sign_in" | null }>;
+      try {
+        const found = await ports.sites(
+          pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
+        );
+        sites = new Map(found.map((x) => [x.requestId, { host: x.host, account: x.account }]));
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
       // Posting text: hidden characters removed and cut, as every page that shows it.
       const shown = (text: string | null | undefined) => (text ? postingText(text) || null : null);
       return {
@@ -269,6 +292,7 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
             edited: p.edited,
             jobTitle: shown(names.get(p.requestId)?.jobTitle),
             company: shown(names.get(p.requestId)?.company),
+            site: sites.get(p.requestId) ?? null,
           })),
         },
       };
@@ -486,7 +510,8 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       return {
         ok: true,
         body: {
-          host: postingText(found.host),
+          // Whole, never through postingText, which cuts at 200 characters (the Host check holds it).
+          host: found.host,
           account: found.account,
           fields: found.fields.map((f) => {
             const label = f.label === null ? "" : postingText(f.label);

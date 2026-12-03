@@ -95,6 +95,7 @@ beforeEach(async () => {
     // NS-336: no stored general filler packages unless a test sets them.
     readGenericPackage: async () => null,
     genericPackages: async () => [],
+    sites: async () => [],
     editPackage: async (input) => {
       calls.push(["editPackage", input]);
       if (input.requestId === R1) {
@@ -129,6 +130,7 @@ beforeEach(async () => {
         readPackage: (id) => ports.readPackage(id),
         readGenericPackage: (id) => ports.readGenericPackage(id),
         genericPackages: (ids) => ports.genericPackages(ids),
+        sites: (ids) => ports.sites(ids),
         editPackage: (input) => ports.editPackage(input),
       }),
     }),
@@ -197,11 +199,29 @@ describe("GET /approvals", () => {
             edited: false,
             jobTitle: null,
             company: null,
+            site: null,
           },
         ],
       },
     ]);
     expect(calls).toEqual([["list", undefined]]);
+  });
+
+  it("names an any-career-site application's site and account step on its card (NS-336)", async () => {
+    const long = `careers.globex.com.${"a".repeat(220)}.example`;
+    ports.sites = async (ids) =>
+      ids.includes(R1) ? [{ requestId: R1, host: long, account: "create" as const }] : [];
+    const item = JSON.parse((await get("/approvals")).body).items[0];
+    // Whole, never cut: the end of a host says who owns the site.
+    expect(item.site).toEqual({ host: long, account: "create" });
+  });
+
+  it("fails the queue rather than show an any-career-site card without its site", async () => {
+    ports.sites = async () => {
+      throw new Error("db down");
+    };
+    const res = await get("/approvals");
+    expect([res.status, res.body.includes("db down")]).toEqual([503, false]);
   });
 
   it("says who each request is for, in words cleaned like posting text (NS-296 slice 2b)", async () => {
@@ -534,6 +554,13 @@ describe("any-career-site packages in the queue (NS-336)", () => {
       200,
       [["decide", { requestIds: [R2], decision: "approve" }]],
     ]);
+  });
+
+  it("sends a long host whole, never cut like posting text", async () => {
+    const long = `careers.globex.com.${"a".repeat(220)}.example`;
+    ports.readGenericPackage = async () => ({ ...VIEW, host: long });
+    const found = await get(`/approvals/generic-package?requestId=${R1}`);
+    expect(JSON.parse(found.body).host).toBe(long);
   });
 
   it("refuses to show a generic package without a session", async () => {

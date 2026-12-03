@@ -4,6 +4,7 @@ import {
   editPackage,
   editReplyDraft,
   genericPackageRequests,
+  genericPackageSites,
   listPendingApprovals,
   missingAnswerDrafts,
   missingPackages,
@@ -67,6 +68,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
       readGenericPackageView(db, await candidateId(), requestId),
     genericPackages: async (requestIds) =>
       genericPackageRequests(db, await candidateId(), requestIds),
+    sites: async (requestIds) => genericPackageSites(db, await candidateId(), requestIds),
     // The server's candidate comes last here too.
     editPackage: async (input) => editPackage(db, { ...input, candidateId: await candidateId() }),
   };

@@ -41,7 +41,7 @@ import {
   whoFor,
 } from "../../src/approvals";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
-import { GenericPackageBody, genericLines } from "../../src/generic-package";
+import { GenericPackageBody, genericLines, siteLines } from "../../src/generic-package";
 import { REACH_FAILED } from "../../src/plain-words";
 import { hasPlanPreview } from "../../src/prep-plan";
 import { AnswerPreview } from "./answer-preview";
@@ -414,6 +414,13 @@ export function ApprovalQueue({
             {KIND_WORDS[current.kind]}
           </h2>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
+          {current.site
+            ? siteLines(current.site).map((line) => (
+                <p key={line} className="who-for">
+                  {line}
+                </p>
+              ))
+            : null}
           <p>{APPROVE_MEANS[current.kind]}</p>
           <RequestDetails
             item={current}

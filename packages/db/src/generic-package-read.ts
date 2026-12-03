@@ -93,17 +93,18 @@ export async function readGenericPackageView(
   return { host, account: pkg.account?.mode ?? null, fields, laterPages };
 }
 
-// Which of these requests have a stored general filler package: the Queue approves each of them
-// only on its own card, never in a batch, so Paul has read which site gets his details (NS-336).
-export async function genericPackageRequests(
+// The site and any account step of each request among these that has a stored general filler
+// package (NS-336, ADR-0034 item 5): the Queue shows them on the card itself, without a click, and
+// approves such a request only on its own card, never in a batch. Host and mode only.
+export async function genericPackageSites(
   db: Db,
   candidateId: CandidateId,
   requestIds: readonly string[],
-): Promise<string[]> {
+): Promise<{ requestId: string; host: string; account: "create" | "sign_in" | null }[]> {
   const ids = requestIds.filter((id) => UUID.test(id));
   if (ids.length === 0) return [];
   const rows = await db
-    .select({ id: genericApplicationPackage.requestId })
+    .select({ id: genericApplicationPackage.requestId, package: genericApplicationPackage.package })
     .from(genericApplicationPackage)
     .where(
       and(
@@ -111,5 +112,20 @@ export async function genericPackageRequests(
         inArray(genericApplicationPackage.requestId, ids),
       ),
     );
-  return rows.map((r) => r.id);
+  return rows.map((row) => {
+    const parsed = parseGenericPackage(row.package);
+    if (!parsed.ok) throw new Error("stored generic package does not parse");
+    const host = genericHost(parsed.value.applyUrl);
+    if (host === null) throw new Error("stored generic package has no usable host");
+    return { requestId: row.id, host, account: parsed.value.account?.mode ?? null };
+  });
+}
+
+// Which of these requests have a stored general filler package (the batch guard's question).
+export async function genericPackageRequests(
+  db: Db,
+  candidateId: CandidateId,
+  requestIds: readonly string[],
+): Promise<string[]> {
+  return (await genericPackageSites(db, candidateId, requestIds)).map((s) => s.requestId);
 }

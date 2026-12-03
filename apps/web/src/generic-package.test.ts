@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fillWords, GenericPackageBody, genericLines } from "./generic-package";
+import { fillWords, GenericPackageBody, genericLines, siteLines } from "./generic-package";
 
 // A synthetic any-career-site application as the API answers it.
 const body: GenericPackageBody = {
@@ -47,6 +47,13 @@ describe("genericLines", () => {
     expect(genericLines({ ...body, fields: [], laterPages: [] }).slice(2)).toEqual([
       "It fills nothing on the form's first page.",
     ]);
+  });
+});
+
+describe("siteLines", () => {
+  it("names a long host whole, so its owner at the end is never cut off", () => {
+    const host = `careers.globex.com.${"a".repeat(220)}.example`;
+    expect(siteLines({ host, account: null })[0]).toBe(`Job site: ${host}`);
   });
 });
 

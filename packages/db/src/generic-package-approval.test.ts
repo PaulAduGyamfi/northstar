@@ -21,7 +21,11 @@ import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
 import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
 import { requestGenericPackageApproval } from "./generic-package-approval.js";
-import { genericPackageRequests, readGenericPackageView } from "./generic-package-read.js";
+import {
+  genericPackageRequests,
+  genericPackageSites,
+  readGenericPackageView,
+} from "./generic-package-read.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
 import { assignTag } from "./mail-link-write.js";
 import { readPackageInputs } from "./package-read.js";
@@ -947,6 +951,14 @@ describe("readGenericPackageView (NS-336)", () => {
       await genericPackageRequests(db, other, ids),
       await genericPackageRequests(db, candidateId, []),
     ]).toEqual([[filed.value.requestId], [], []]);
+  });
+
+  it("gives each generic request's site and account step for the card, host only", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await genericPackageSites(db, candidateId, [filed.value.requestId])).toEqual([
+      { requestId: filed.value.requestId, host: "careers.example.com", account: null },
+    ]);
   });
 
   it("lets the Queue's resume preview read a generic package's resume", async () => {
