@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { Unreadable } from "../../../src/cant-reach";
@@ -7,7 +6,7 @@ import { webConfig } from "../../../src/config";
 import { SESSION_COOKIE } from "../../../src/session";
 import { InterviewBody, tagWords } from "../../../src/stories";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
-import { StoryInterview } from "./story-interview";
+import { StoryArea } from "./story-area";
 
 // Asked for on every request: it needs Paul's session, and a saved story must show at once.
 export const dynamic = "force-dynamic";
@@ -33,14 +32,8 @@ export default async function StoriesPage() {
         </p>
         {view === null ? (
           <Unreadable what="Your stories" unreachable={interview.kind === "unreachable"} />
-        ) : view.atom === null ? (
-          <p>
-            No line of your resume is waiting for a story. Each one has a story or was skipped, or
-            no resume is added yet. <Link href="/settings/resume">Add your resume</Link>
-          </p>
         ) : (
-          // Keyed on the line and its interview, so the next line starts afresh.
-          <StoryInterview key={`${view.atom.id}:${view.interviewId ?? ""}`} view={view} />
+          <StoryArea view={view} />
         )}
       </div>
       {view !== null && view.stories.length > 0 ? (

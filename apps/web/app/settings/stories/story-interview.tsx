@@ -1,180 +1,131 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
+import { isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 import { REACH_FAILED } from "../../../src/plain-words";
 import {
   answeredFollowUps,
-  DraftResult,
   type FollowUpView,
   type InterviewView,
+  keepStory,
   MAX_ANSWER,
   PART_HEADINGS,
-  rejectedLines,
-  STORY_TIMEOUT_MS,
+  type Post,
+  requestDraft,
   type StoryDraftView,
-  savedLines,
+  saveAnswers,
   scriptDone,
   scriptRows,
-  stepProblem,
+  sendFollowUps,
+  skipLine,
   tagWords,
-  unsaved,
 } from "../../../src/stories";
 
 // One resume line's story interview (NS-324 slice 4b): answer the questions (each saved as it is
 // sent, so leaving loses nothing), draft, answer any follow-ups, then keep the story, draft again or
-// skip the line. Every step goes through the API's session endpoints; the page sends only Paul's
-// answers and ids, never story text: the API saves only the draft it checked.
-export function StoryInterview({ view }: { view: InterviewView }) {
-  const router = useRouter();
+// skip the line. Every step goes through `post` (the API's session endpoints); the page sends only
+// Paul's answers and ids, never story text: the API saves only the draft it checked. When the line
+// is finished, `onDone` hands its words to the area around it, which outlives this component.
+export function StoryInterview({
+  view,
+  post,
+  onDone,
+}: {
+  view: InterviewView;
+  post: Post;
+  onDone: (lines: string[]) => void;
+}) {
   const atom = view.atom;
   const [interviewId, setInterviewId] = useState(view.interviewId);
   const [typed, setTyped] = useState<Record<number, string>>({});
+  // Answers saved from this page since it loaded: shown as text, never sent again.
+  const [saved, setSaved] = useState<Record<number, string>>({});
   const [followUps, setFollowUps] = useState<FollowUpView[] | null>(view.followUps);
   const [draft, setDraft] = useState<StoryDraftView | null>(view.draft);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
   if (atom === null) return null;
 
-  const post = (path: string, body: unknown, timeoutMs?: number) =>
-    apiFetch(
-      `/api/profile/interview/${path}`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      },
-      fetch,
-      timeoutMs,
-    );
-
-  // Runs one step, showing what went wrong in words. Returns false when it stopped.
-  async function step(run: () => Promise<boolean>) {
-    setBusy(true);
-    setMessages([]);
+  // Runs one step, saying in the live region what is happening and what went wrong.
+  async function step(working: string, run: () => Promise<void>) {
+    setBusy(working);
+    setMessages([working]);
     try {
       await run();
     } catch (error) {
       setMessages([isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED]);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  // Sends the answers not yet saved, in order, opening the interview first if needed.
-  async function saveAnswers(): Promise<string | null> {
-    const { send, problem } = unsaved(view, typed);
-    if (problem !== null) {
-      setMessages([problem]);
-      return null;
-    }
-    let id = interviewId;
-    if (id === null) {
-      const res = await post("start", { atomId: atom?.id });
-      const body = (await res.json().catch(() => ({}))) as {
-        interviewId?: unknown;
-        error?: unknown;
-      };
-      if (!res.ok || typeof body.interviewId !== "string") {
-        setMessages([stepProblem(res.status, body)]);
-        return null;
-      }
-      id = body.interviewId;
-      setInterviewId(id);
-    }
-    for (const { position, answer } of send) {
-      const res = await post("answer", { interviewId: id, position, answer });
-      if (!res.ok) {
-        setMessages([stepProblem(res.status, await res.json().catch(() => ({})))]);
-        router.refresh();
-        return null;
-      }
-    }
-    return id;
-  }
-
-  // Asks for a draft and shows what came back.
-  async function draftStory(id: string): Promise<boolean> {
-    const res = await post("draft", { interviewId: id }, STORY_TIMEOUT_MS);
-    const json: unknown = await res.json().catch(() => ({}));
-    const parsed = res.ok ? DraftResult.safeParse(json) : null;
-    if (parsed === null || !parsed.success) {
-      setMessages([stepProblem(res.status, (json ?? {}) as { error?: unknown })]);
-      return false;
-    }
-    const result = parsed.data;
+  async function draftNow(id: string) {
+    const result = await requestDraft(post, id);
     if (result.kind === "draft") {
       setFollowUps(null);
       setDraft(result.draft);
+      setMessages([]);
     } else if (result.kind === "follow_ups") {
       setDraft(null);
       setFollowUps(result.followUps);
+      setMessages([]);
     } else {
       setDraft(null);
-      setMessages(rejectedLines(result.reason, result.parts));
+      setFollowUps(null);
+      setMessages(result.lines);
     }
-    return true;
   }
 
   const answerAndDraft = () =>
-    step(async () => {
-      const id = await saveAnswers();
-      if (id === null) return false;
-      return draftStory(id);
+    step("Writing your story…", async () => {
+      const result = await saveAnswers(post, view, typed, saved, interviewId);
+      if (result.interviewId !== null) setInterviewId(result.interviewId);
+      setSaved({ ...saved, ...result.saved });
+      if (result.problem !== null || result.interviewId === null) {
+        setMessages([result.problem ?? ""]);
+        return;
+      }
+      await draftNow(result.interviewId);
     });
 
   const answerFollowUpsAndDraft = () =>
-    step(async () => {
-      if (interviewId === null || followUps === null) return false;
-      for (const f of followUps) {
-        const answer = (typed[f.position] ?? "").trim();
-        if (answer.length > MAX_ANSWER) {
-          setMessages([`Use at most ${MAX_ANSWER} letters for each answer.`]);
-          return false;
-        }
-        const res = await post("answer", { interviewId, position: f.position, answer });
-        if (!res.ok) {
-          setMessages([stepProblem(res.status, await res.json().catch(() => ({})))]);
-          return false;
-        }
+    step("Writing your story…", async () => {
+      if (interviewId === null || followUps === null) return;
+      const sent = await sendFollowUps(post, interviewId, followUps, typed);
+      if (sent.problem !== null) {
+        // Questions the server forgot can't be answered: go back to drafting.
+        if (sent.expired) setFollowUps(null);
+        setMessages([sent.problem]);
+        return;
       }
-      return draftStory(interviewId);
+      await draftNow(interviewId);
     });
 
+  const finish = (result: { done: boolean; lines: string[] }) => {
+    if (result.done) onDone(result.lines);
+    else setMessages(result.lines);
+  };
+
   const keep = () =>
-    step(async () => {
-      if (interviewId === null || draft === null) return false;
-      const res = await post("approve", { interviewId, draftId: draft.draftId });
-      const body = (await res.json().catch(() => ({}))) as {
-        careerDnaLater?: unknown;
-        error?: unknown;
-      };
-      if (!res.ok) {
-        setMessages([stepProblem(res.status, body)]);
-        if (res.status === 409) router.refresh();
-        return false;
-      }
-      setMessages(savedLines(body.careerDnaLater === true));
-      router.refresh();
-      return true;
+    step("Saving your story…", async () => {
+      if (interviewId === null || draft === null) return;
+      finish(await keepStory(post, interviewId, draft.draftId));
     });
 
   const skip = () =>
-    step(async () => {
-      if (interviewId === null) return false;
-      const res = await post("skip", { interviewId });
-      if (!res.ok) {
-        setMessages([stepProblem(res.status, await res.json().catch(() => ({})))]);
-        return false;
-      }
-      setMessages(["Skipped. Your answers are kept. Here is the next line."]);
-      router.refresh();
-      return true;
+    step("Skipping this line…", async () => {
+      if (interviewId === null) return;
+      finish(await skipLine(post, interviewId));
     });
 
   const rows = scriptRows(view);
-  const done = scriptDone(view);
+  const done = scriptDone(view, saved);
+  const skipButton =
+    interviewId !== null ? (
+      <button type="button" disabled={busy !== null} onClick={() => void skip()}>
+        Skip this line
+      </button>
+    ) : null;
   return (
     <div>
       <h2>
@@ -191,8 +142,10 @@ export function StoryInterview({ view }: { view: InterviewView }) {
             <div key={part}>
               <h4>{heading}</h4>
               <p>{draft[part].text}</p>
-              {draft[part].quotes.map((quote) => (
-                <p key={quote} className="muted">
+              {draft[part].quotes.map((quote, i) => (
+                // A part may quote the same words twice.
+                // biome-ignore lint/suspicious/noArrayIndexKey: see above.
+                <p key={i} className="muted">
                   From your answer: "{quote}"
                 </p>
               ))}
@@ -202,21 +155,26 @@ export function StoryInterview({ view }: { view: InterviewView }) {
             <p className="muted">It shows: {tagWords(draft.competencies).join(", ")}</p>
           ) : null}
           <div className="form-actions">
-            <button type="button" className="primary" disabled={busy} onClick={() => void keep()}>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy !== null}
+              onClick={() => void keep()}
+            >
               Keep this story
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy !== null}
               onClick={() =>
-                void step(async () => (interviewId === null ? false : draftStory(interviewId)))
+                void step("Writing your story…", async () => {
+                  if (interviewId !== null) await draftNow(interviewId);
+                })
               }
             >
-              {busy ? "Working…" : "Draft again"}
+              Draft again
             </button>
-            <button type="button" disabled={busy} onClick={() => void skip()}>
-              Skip this line
-            </button>
+            {skipButton}
           </div>
         </section>
       ) : followUps !== null ? (
@@ -242,9 +200,10 @@ export function StoryInterview({ view }: { view: InterviewView }) {
             </div>
           ))}
           <div className="form-actions">
-            <button type="submit" className="primary" disabled={busy}>
-              {busy ? "Writing your story…" : "Save and draft my story"}
+            <button type="submit" className="primary" disabled={busy !== null}>
+              {busy ?? "Save and draft my story"}
             </button>
+            {skipButton}
           </div>
         </form>
       ) : (
@@ -255,15 +214,17 @@ export function StoryInterview({ view }: { view: InterviewView }) {
             void answerAndDraft();
           }}
         >
-          {rows.map((row) => (
-            <div key={row.position}>
-              <label htmlFor={`answer-${row.position}`}>{row.label}</label>
-              {row.answer !== null ? (
-                // Saved answers stay as they are: the first answer counts.
-                <p id={`answer-${row.position}`}>
-                  {row.answer === "" ? "(left empty)" : row.answer}
-                </p>
-              ) : (
+          {rows.map((row) => {
+            const stored = row.answer ?? saved[row.position];
+            return stored !== undefined ? (
+              // Saved answers stay as they are: the first answer counts.
+              <div key={row.position}>
+                <p className="muted">{row.label}</p>
+                <p>{stored === "" ? "(left empty)" : stored}</p>
+              </div>
+            ) : (
+              <div key={row.position}>
+                <label htmlFor={`answer-${row.position}`}>{row.label}</label>
                 <textarea
                   id={`answer-${row.position}`}
                   className="field"
@@ -272,9 +233,9 @@ export function StoryInterview({ view }: { view: InterviewView }) {
                   value={typed[row.position] ?? ""}
                   onChange={(e) => setTyped({ ...typed, [row.position]: e.target.value })}
                 />
-              )}
-            </div>
-          ))}
+              </div>
+            );
+          })}
           {answeredFollowUps(view).map((q) => (
             <div key={q.position}>
               <p className="muted">{q.question}</p>
@@ -282,14 +243,10 @@ export function StoryInterview({ view }: { view: InterviewView }) {
             </div>
           ))}
           <div className="form-actions">
-            <button type="submit" className="primary" disabled={busy}>
-              {busy ? "Writing your story…" : done ? "Draft my story" : "Save and draft my story"}
+            <button type="submit" className="primary" disabled={busy !== null}>
+              {busy ?? (done ? "Draft my story" : "Save and draft my story")}
             </button>
-            {interviewId !== null ? (
-              <button type="button" disabled={busy} onClick={() => void skip()}>
-                Skip this line
-              </button>
-            ) : null}
+            {skipButton}
           </div>
         </form>
       )}

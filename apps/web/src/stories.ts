@@ -80,18 +80,20 @@ export function scriptRows(view: InterviewView) {
 export const answeredFollowUps = (view: InterviewView) =>
   view.questions.filter((q) => q.position >= SCRIPT_WORDS.length);
 
-// True when every script question has an answer stored, so a draft can be asked for.
-export const scriptDone = (view: InterviewView): boolean =>
-  scriptRows(view).every((q) => q.answer !== null);
+// True when every script question has an answer stored (by the server, or saved on this page
+// since it loaded), so a draft can be asked for.
+export const scriptDone = (view: InterviewView, saved: Record<number, string> = {}): boolean =>
+  scriptRows(view).every((q) => q.answer !== null || saved[q.position] !== undefined);
 
 // The answers to send: positions not yet stored, in order. A required empty one is a problem.
 export function unsaved(
   view: InterviewView,
   typed: Record<number, string>,
+  saved: Record<number, string> = {},
 ): { send: { position: number; answer: string }[]; problem: string | null } {
   const send: { position: number; answer: string }[] = [];
   for (const row of scriptRows(view)) {
-    if (row.answer !== null) continue;
+    if (row.answer !== null || saved[row.position] !== undefined) continue;
     const text = (typed[row.position] ?? "").trim();
     if (text === "" && row.required) {
       return { send: [], problem: `Answer this first: "${row.label}"` };
@@ -145,7 +147,7 @@ export function rejectedLines(reason: string, parts: readonly string[]): string[
     return [
       "Northstar threw this draft away. It said things your answers don't.",
       ...(named.length > 0 ? [`It got these parts wrong: ${named.join(", ")}.`] : []),
-      "Draft again, or add more to your answers in a new story.",
+      "Draft again, or skip this line.",
     ];
   }
   if (reason === "refused") return ["The AI helper didn't write this story. Draft again, or skip."];
@@ -172,7 +174,8 @@ export function stepProblem(status: number, body: { error?: unknown }): string {
   }
   if (status === 409 && error === "not_finished") return "Answer every question first.";
   if (status === 400 && error === "empty") return "Answer every question that needs one.";
-  return "Northstar couldn't do this right now. Your answers are saved. Try again in a minute.";
+  if (status === 404) return "This line isn't on your resume any more. Reload the page.";
+  return "Northstar couldn't do this right now. Try again in a minute.";
 }
 
 // The words after Approve.
@@ -180,3 +183,118 @@ export const savedLines = (careerDnaLater: boolean): string[] => [
   "Saved to your stories. Here is the next line.",
   ...(careerDnaLater ? ["Your Career DNA will update next time."] : []),
 ];
+
+// One step's call to the API: the page binds it to `apiFetch`, tests to a fake. Never throws for
+// an answer the API gave; a request with no answer throws (the page words that).
+export type Post = (
+  path: "start" | "answer" | "draft" | "approve" | "skip",
+  body: unknown,
+  timeoutMs?: number,
+) => Promise<{ status: number; json: unknown }>;
+
+const errorOf = (json: unknown): { error?: unknown } =>
+  typeof json === "object" && json !== null ? (json as { error?: unknown }) : {};
+
+// Saves the answers not yet saved, in order, opening the interview first if there isn't one.
+// `saved` holds what this call saved, so the page shows them as text even when it stopped part way.
+export async function saveAnswers(
+  post: Post,
+  view: InterviewView,
+  typed: Record<number, string>,
+  alreadySaved: Record<number, string>,
+  interviewId: string | null,
+): Promise<{
+  interviewId: string | null;
+  saved: Record<number, string>;
+  problem: string | null;
+}> {
+  const { send, problem } = unsaved(view, typed, alreadySaved);
+  if (problem !== null) return { interviewId, saved: {}, problem };
+  let id = interviewId;
+  if (id === null) {
+    const res = await post("start", { atomId: view.atom?.id });
+    const body = errorOf(res.json) as { interviewId?: unknown; error?: unknown };
+    if (res.status !== 200 || typeof body.interviewId !== "string") {
+      return { interviewId: null, saved: {}, problem: stepProblem(res.status, body) };
+    }
+    id = body.interviewId;
+  }
+  const saved: Record<number, string> = {};
+  for (const { position, answer } of send) {
+    const res = await post("answer", { interviewId: id, position, answer });
+    if (res.status !== 200) {
+      return { interviewId: id, saved, problem: stepProblem(res.status, errorOf(res.json)) };
+    }
+    saved[position] = answer;
+  }
+  return { interviewId: id, saved, problem: null };
+}
+
+// Sends the follow-up answers (an empty one is fine). `expired`: the server no longer holds the
+// questions, so the page goes back to drafting.
+export async function sendFollowUps(
+  post: Post,
+  interviewId: string,
+  followUps: readonly FollowUpView[],
+  typed: Record<number, string>,
+): Promise<{ problem: string | null; expired: boolean }> {
+  for (const f of followUps) {
+    const answer = (typed[f.position] ?? "").trim();
+    if (answer.length > MAX_ANSWER) {
+      return { problem: `Use at most ${MAX_ANSWER} letters for each answer.`, expired: false };
+    }
+    const res = await post("answer", { interviewId, position: f.position, answer });
+    if (res.status !== 200) {
+      const body = errorOf(res.json);
+      return { problem: stepProblem(res.status, body), expired: body.error === "expired" };
+    }
+  }
+  return { problem: null, expired: false };
+}
+
+// Asks for one draft and says what came back.
+export async function requestDraft(
+  post: Post,
+  interviewId: string,
+): Promise<
+  | { kind: "draft"; draft: StoryDraftView }
+  | { kind: "follow_ups"; followUps: FollowUpView[] }
+  | { kind: "problem"; lines: string[] }
+> {
+  const res = await post("draft", { interviewId }, STORY_TIMEOUT_MS);
+  const parsed = res.status === 200 ? DraftResult.safeParse(res.json) : null;
+  if (parsed === null || !parsed.success) {
+    return { kind: "problem", lines: [stepProblem(res.status, errorOf(res.json))] };
+  }
+  const result = parsed.data;
+  if (result.kind === "rejected") {
+    return { kind: "problem", lines: rejectedLines(result.reason, result.parts) };
+  }
+  return result;
+}
+
+// Keeps the draft the server holds: only the ids go, never the story. `done`: the line is finished
+// (kept, or already kept or skipped), so the page moves on to the next one.
+export async function keepStory(
+  post: Post,
+  interviewId: string,
+  draftId: string,
+): Promise<{ done: boolean; lines: string[] }> {
+  const res = await post("approve", { interviewId, draftId });
+  const body = errorOf(res.json) as { careerDnaLater?: unknown; error?: unknown };
+  if (res.status === 200) return { done: true, lines: savedLines(body.careerDnaLater === true) };
+  return { done: body.error === "closed", lines: [stepProblem(res.status, body)] };
+}
+
+// Skips the line; its answers stay stored.
+export async function skipLine(
+  post: Post,
+  interviewId: string,
+): Promise<{ done: boolean; lines: string[] }> {
+  const res = await post("skip", { interviewId });
+  if (res.status === 200) {
+    return { done: true, lines: ["Skipped. Your answers are kept. Here is the next line."] };
+  }
+  const body = errorOf(res.json);
+  return { done: body.error === "closed", lines: [stepProblem(res.status, body)] };
+}

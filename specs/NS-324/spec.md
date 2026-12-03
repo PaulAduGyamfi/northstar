@@ -381,6 +381,12 @@ used by `runInterview` and the API, so the check can't drift between them. `read
   words (`rejectedLines`); every refusal is worded by `stepProblem`, never a code.
 - "Stories you kept": titles and tags.
 - The page never sends story text: Keep sends the interview and draft ids.
+- Each step is a plain function over a `post` port (`saveAnswers`, `sendFollowUps`, `requestDraft`,
+  `keepStory`, `skipLine` in `src/stories.ts`), tested with a fake. The interview is keyed on the
+  resume line only, inside `StoryArea`, which stays mounted: a new interview id never throws away
+  what Paul typed, and the words after Keep or Skip stay on screen while the next line shows.
+  Answers saved on the page show as text at once; a failed answer is never reloaded over. When the
+  server forgot the follow-ups, the page goes back to "Draft my story".
 
 ### Acceptance criteria
 
