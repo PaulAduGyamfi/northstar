@@ -1,12 +1,15 @@
 import type {
   Inbox,
   LinkTarget,
+  OpenStatusProposal,
+  ProposalDecisionError,
   QueueDecision,
   QueueDecisionError,
   RegradeError,
 } from "@northstar/db";
 import {
   APPLICATION_STATUSES,
+  MAIL_STATUS_KINDS,
   RECRUITER_GRADE_REASONS,
   STARTED_BY,
   SUBMITTED_VIA,
@@ -36,6 +39,16 @@ export type InboxPorts = {
     applicationId?: string;
     grade: string;
   }) => Promise<{ ok: true; value: { recorded: boolean } } | { ok: false; error: RegradeError }>;
+  // Emails that may change an application's status, waiting for Paul (NS-321 slice 2).
+  proposals?: () => Promise<OpenStatusProposal[]>;
+  // Paul's Confirm (moves it, as his) or Dismiss of one (decideMailStatusProposal).
+  decideProposal?: (input: {
+    gmailMessageId: string;
+    decision: "confirm" | "dismiss";
+  }) => Promise<
+    | { ok: true; value: { decision: "confirm" | "dismiss" } }
+    | { ok: false; error: ProposalDecisionError }
+  >;
 };
 
 // Gmail thread ids are hex (mail_link's CHECK). Only such an id goes into a link: anything else
@@ -131,6 +144,22 @@ const Decide = z
   .refine((d) => (d.decision === "link") === (d.applicationId !== undefined), {
     path: ["applicationId"],
   });
+
+// A proposal as the Inbox shows it: ids, the kind, both statuses and the reason code. The email's
+// own text was never stored, so none can reach the page.
+const Proposal = z.object({
+  gmailMessageId: z.string().regex(GMAIL_ID),
+  // Only when its thread is known and the id is a plain Gmail id.
+  gmailUrl: z.url({ protocol: /^https$/ }).nullable(),
+  applicationId: z.uuid(),
+  jobTitle: z.string().nullable(),
+  company: z.string().nullable(),
+  kind: z.enum(MAIL_STATUS_KINDS),
+  status: z.enum(APPLICATION_STATUSES),
+  to: z.enum(APPLICATION_STATUSES),
+  reason: z.enum(["link_not_deterministic", "sender_not_verified", "model_classified"]),
+  proposedAt: z.string(),
+});
 
 export function inboxEndpoints(ports: InboxPorts): AnyEndpoint[] {
   const read = endpoint({
@@ -264,5 +293,68 @@ export function inboxEndpoints(ports: InboxPorts): AnyEndpoint[] {
       }
     },
   });
-  return [read, targets, decide, regrade];
+  // What an email may mean for an application, waiting for Paul (NS-321 slice 2). Session only.
+  const proposals = endpoint({
+    method: "GET",
+    path: "/inbox/status-proposals",
+    auth: "session",
+    input: z.object({}),
+    output: z.object({ items: z.array(Proposal) }),
+    handler: async () => {
+      if (!ports.proposals) return { ok: false, status: 503, error: "unavailable" };
+      let rows: OpenStatusProposal[];
+      try {
+        rows = await ports.proposals();
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      // Field by field, so nothing the read adds later leaks out.
+      const items = rows
+        .filter((r) => GMAIL_ID.test(r.gmailMessageId))
+        .map((r) => ({
+          gmailMessageId: r.gmailMessageId,
+          gmailUrl:
+            r.gmailThreadId !== null && GMAIL_ID.test(r.gmailThreadId)
+              ? gmailUrl(r.gmailThreadId)
+              : null,
+          applicationId: r.applicationId,
+          jobTitle: r.jobTitle,
+          company: r.company,
+          kind: r.kind,
+          status: r.status,
+          to: r.to,
+          reason: r.reason,
+          proposedAt: r.proposedAt.toISOString(),
+        }));
+      return { ok: true, body: { items } };
+    },
+  });
+
+  // Paul's Confirm or Dismiss of one proposal. Only his signed-in path reaches it, so a confirmed
+  // move is his (`user`).
+  const decideProposal = endpoint({
+    method: "POST",
+    path: "/inbox/status-proposals/decide",
+    auth: "session",
+    input: z.object({
+      gmailMessageId: z.string().regex(GMAIL_ID),
+      decision: z.enum(["confirm", "dismiss"]),
+    }),
+    output: z.object({ decision: z.enum(["confirm", "dismiss"]) }),
+    handler: async ({ gmailMessageId, decision }) => {
+      if (!ports.decideProposal) return { ok: false, status: 503, error: "unavailable" };
+      try {
+        const r = await ports.decideProposal({ gmailMessageId, decision });
+        if (r.ok) return { ok: true, body: { decision: r.value.decision } };
+        if (r.error.kind === "NotFound") return { ok: false, status: 404, error: "not_found" };
+        if (r.error.kind === "AlreadyDecided") {
+          return { ok: false, status: 409, error: "already_decided" };
+        }
+        return { ok: false, status: 409, error: "no_longer_applies" };
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+    },
+  });
+  return [read, targets, decide, regrade, proposals, decideProposal];
 }

@@ -1,6 +1,6 @@
 # NS-321: Emails move an application's status by themselves
 
-Status: slice 1 in progress
+Status: slice 1 merged (#641); slice 2 in progress
 Issue: #567 (agent-filed, Parent: #493; was blocked by NS-320, #566, now closed)
 Requirements: INB-004 (P2), INB-011, INB-003, UX-020, OBS-001
 Rules that apply: `.claude/rules/db.md`, `.claude/rules/worker.md`, `.claude/rules/web.md`,
@@ -49,7 +49,9 @@ and to ask him when it can't.
    received in the last 14 days, oldest first, at most 200 read and 25 written a run), the funnel step `runStatusMoves` after classification in
    `runInboxWith`, verified moves applied, proposals recorded as events. Feed lines for both.
 2. **Paul's confirm queue.** The API's list of open proposals and Confirm / Dismiss (session
-   only), and the Inbox's "Did this email change anything?" group in plain words.
+   only), and the Inbox's "Did this email change anything?" group in plain words. Both choices
+   lock the application's row and check the other keys first, so one email gets one decision; a
+   proposal whose move no longer applies leaves the list, and confirming it is refused.
 
 ## Acceptance criteria
 - [x] Slice 1: a verified rejection linked by `matchMail` and sorted by the rules moves the
@@ -59,7 +61,7 @@ and to ask him when it can't.
 - [x] Slice 1: running the step twice moves and proposes nothing new (keyed per email).
 - [x] Slice 1: a kind with no status, the same status or an illegal move writes nothing.
 - [x] Slice 1: no subject, sender, address or body reaches an event, span or log.
-- [ ] Slice 2: Paul confirms or dismisses a proposal in the Inbox; a confirm moves it once, by him.
+- [x] Slice 2: Paul confirms or dismisses a proposal in the Inbox; a confirm moves it once, by him.
 
 ## Failure modes
 - The database fails mid-step: the step stops with no letter; the next run tries again (keys make

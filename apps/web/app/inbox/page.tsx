@@ -12,12 +12,17 @@ import {
   InboxBody,
   LinkTargetsBody,
   originBadge,
+  PROPOSALS_INTRO,
+  PROPOSALS_TITLE,
+  ProposalsBody,
+  proposalRows,
   queuedRows,
   statusWord,
   threadRows,
 } from "../../src/inbox";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { ProposalActions } from "./proposal-actions";
 import { QueueActions } from "./queue-actions";
 import { RegradeControl } from "./regrade-control";
 
@@ -31,10 +36,13 @@ export const dynamic = "force-dynamic";
 export default async function InboxPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [inbox, health, targets] = await Promise.all([
+  const [inbox, health, targets, proposals] = await Promise.all([
     readApi(deps, "/inbox", InboxBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/inbox/link-targets", LinkTargetsBody),
+    // Emails that may change an application's status (NS-321 slice 2), read apart so either
+    // part can fail alone.
+    readApi(deps, "/inbox/status-proposals", ProposalsBody),
   ]);
   // No targets read means no Link choice, never a guess: Dismiss still works.
   const linkTargets = targets.kind === "ok" ? targets.body.items : [];
@@ -59,6 +67,33 @@ export default async function InboxPage() {
           <p className="muted">{INBOX_INTRO}</p>
         )}
       </div>
+      {proposals.kind === "ok" && proposals.body.items.length > 0 ? (
+        <section className="card" aria-labelledby="status-proposals">
+          <h2 id="status-proposals">{PROPOSALS_TITLE}</h2>
+          <p className="muted">{PROPOSALS_INTRO}</p>
+          <ul className="mail-list">
+            {proposalRows(proposals.body.items, now).map((p) => (
+              <li key={p.key}>
+                <strong>{p.title}</strong>
+                <span>
+                  {p.kind}. {p.means}
+                </span>
+                {p.why ? <span className="muted">{p.why}</span> : null}
+                <span className="muted">{p.received}</span>
+                <GmailLink href={p.href} />
+                <ProposalActions gmailMessageId={p.key} label={p.title} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : proposals.kind === "error" || proposals.kind === "unreachable" ? (
+        <section className="card">
+          <Unreadable
+            what="Emails that may change an application"
+            unreachable={proposals.kind === "unreachable"}
+          />
+        </section>
+      ) : null}
       {inbox.kind === "ok" && inbox.body.queued.length > 0 ? (
         <section className="card" aria-labelledby="needs-link">
           <h2 id="needs-link">Which job is this about?</h2>

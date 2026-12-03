@@ -281,3 +281,87 @@ export function regradeProblem(code: unknown): string {
   if (code === "unavailable") return "Northstar couldn't save that right now. Try again.";
   return "That didn't go through. Try again.";
 }
+
+// Emails that may change where an application stands (NS-321 slice 2), as
+// GET /inbox/status-proposals answers them. Ids, the kind, both statuses and a reason code only.
+export const ProposalsBody = z.object({
+  items: z.array(
+    z.object({
+      gmailMessageId: z.string().regex(/^[0-9a-f]{1,32}$/),
+      gmailUrl: z.string().nullable(),
+      applicationId: z.uuid(),
+      jobTitle: z.string().nullable(),
+      company: z.string().nullable(),
+      kind: z.string(),
+      status: z.enum(APPLICATION_STATUSES),
+      to: z.enum(APPLICATION_STATUSES),
+      reason: z.string(),
+      proposedAt: z.string(),
+    }),
+  ),
+});
+export type ProposalView = z.infer<typeof ProposalsBody>["items"][number];
+
+export const PROPOSALS_TITLE = "Did this email change anything?";
+export const PROPOSALS_INTRO =
+  "Northstar didn't move these by itself. Say yes to move the application, or no to leave it.";
+
+// What the email may mean, by the status it points to. Never "rejected": a closed application
+// is neutral (UX-045).
+const MEANS: Partial<Record<ProposalView["to"], string>> = {
+  confirmed: "It may mean the company got your application.",
+  in_process: "It may mean you're interviewing for this job.",
+  offer: "It may mean you got an offer.",
+  rejected: "It may mean the application is closed.",
+};
+
+// Why Northstar asks instead of moving it, by reason code. An unknown code says nothing.
+const WHY: Record<string, string> = {
+  link_not_deterministic: "You linked this email yourself, so Northstar asks first.",
+  sender_not_verified: "Northstar couldn't check who sent it.",
+  model_classified: "Northstar wants you to check how it read this email.",
+};
+
+export type ProposalRow = {
+  key: string;
+  href: string | null;
+  title: string;
+  kind: string;
+  means: string;
+  why: string | null;
+  received: string;
+};
+
+export function proposalRows(items: ProposalView[], nowMs: number): ProposalRow[] {
+  return items.map((p) => {
+    const waited = waitedFor(p.proposedAt, nowMs);
+    return {
+      key: p.gmailMessageId,
+      href: p.gmailUrl === null ? null : gmailHref(p.gmailUrl),
+      title: applicationTitle(p),
+      kind: kindWords(p.kind),
+      means: MEANS[p.to] ?? "It may change where the application stands.",
+      why: Object.hasOwn(WHY, p.reason) ? (WHY[p.reason] as string) : null,
+      received: waited === "just now" ? "found just now" : `found ${waited} ago`,
+    };
+  });
+}
+
+export type ProposalChoice = "confirm" | "dismiss";
+
+// What Paul's choice did, in words.
+export function proposalDecided(choice: ProposalChoice): string {
+  return choice === "confirm"
+    ? "Moved. You can see it in My applications."
+    : "Left as it was. It leaves this list.";
+}
+
+// Why the choice didn't go through, from the API's error code.
+export function proposalProblem(code: unknown): string {
+  if (code === "already_decided") return "That was already decided. The list is reloaded.";
+  if (code === "no_longer_applies")
+    return "The application moved on since, so nothing changed. The list is reloaded.";
+  if (code === "not_found") return "That email isn't waiting anymore. The list is reloaded.";
+  if (code === "unavailable") return "Northstar couldn't save that right now. Try again.";
+  return "That didn't go through. Try again.";
+}

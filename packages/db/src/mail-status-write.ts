@@ -5,15 +5,16 @@ import {
   isApplicationStatus,
   isMailKind,
   type MailKind,
+  nextStatus,
   type Result,
 } from "@northstar/domain";
-import { and, asc, eq, gte, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, or, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { mailClassification } from "./mail-classification-schema.js";
 import { mailLinkDecision } from "./mail-link-decision-schema.js";
 import { mailLink } from "./mail-link-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
-import { application, domainEvent } from "./schema.js";
+import { application, company, domainEvent, job } from "./schema.js";
 import {
   type TransitionError,
   type TransitionResult,
@@ -296,4 +297,217 @@ export async function moveByMail(
     mailKind: input.kind,
     ...(input.now ? { now: input.now } : {}),
   });
+}
+
+// Paul's confirm queue for these proposals (NS-321 slice 2).
+
+// Proposals the Inbox lists at most.
+export const MAX_OPEN_PROPOSALS = 50;
+
+export type OpenStatusProposal = {
+  gmailMessageId: string;
+  // The email's thread, for its "Open in Gmail" link; null when its link row can't be found.
+  gmailThreadId: string | null;
+  applicationId: string;
+  jobTitle: string | null;
+  company: string | null;
+  kind: MailKind;
+  // The application's status now, and the one the email points to.
+  status: ApplicationStatus;
+  to: ApplicationStatus;
+  reason: MailStatusProposalReason;
+  proposedAt: Date;
+};
+
+// Whether an email can still move its application to `to`: not already there, and a move the
+// state machine allows. A proposal that can't is left out of the queue.
+const stillMoves = (status: ApplicationStatus, to: ApplicationStatus) =>
+  status !== to && nextStatus(status, to).ok;
+
+// The proposals Paul hasn't decided, newest first: no move and no dismissal under the email's
+// keys, and the move still possible from the application's status now. Read-only; ids, kinds,
+// statuses and the job's own title and company only.
+export async function readOpenStatusProposals(
+  db: Pick<Db, "select">,
+  candidateId: CandidateId,
+): Promise<OpenStatusProposal[]> {
+  return inSpan("db.mail_status.open_proposals", {}, async (span) => {
+    const gmailId = sql<string>`${domainEvent.payload}->>'gmailMessageId'`;
+    const rows = await db
+      .select({
+        payload: domainEvent.payload,
+        proposedAt: domainEvent.occurredAt,
+        status: application.status,
+        jobTitle: job.title,
+        company: company.name,
+        gmailThreadId: mailLink.gmailThreadId,
+      })
+      .from(domainEvent)
+      .innerJoin(
+        application,
+        and(
+          eq(application.candidateId, domainEvent.candidateId),
+          sql`${application.id}::text = ${domainEvent.payload}->>'applicationId'`,
+        ),
+      )
+      .leftJoin(job, and(eq(job.id, application.jobId), eq(job.candidateId, candidateId)))
+      .leftJoin(company, and(eq(company.id, job.companyId), eq(company.candidateId, candidateId)))
+      .leftJoin(
+        mailLink,
+        and(
+          eq(mailLink.candidateId, domainEvent.candidateId),
+          eq(mailLink.gmailMessageId, gmailId),
+        ),
+      )
+      .where(
+        and(
+          eq(domainEvent.candidateId, candidateId),
+          eq(domainEvent.type, "mail.status_proposed"),
+          // Decided: a move (by itself or Paul's confirm) or Paul's dismissal is stored.
+          sql`not exists (select 1 from ${domainEvent} decided where decided.candidate_id = ${domainEvent.candidateId} and decided.idempotency_key in ('mail:' || (${gmailId}) || ${KEY_SUFFIX.move}, 'mail:' || (${gmailId}) || ${KEY_SUFFIX.dismissal}))`,
+        ),
+      )
+      .orderBy(desc(domainEvent.occurredAt))
+      .limit(MAX_OPEN_PROPOSALS);
+    const out: OpenStatusProposal[] = [];
+    for (const r of rows) {
+      const p = r.payload as Record<string, unknown>;
+      const { gmailMessageId, applicationId, kind, to, reasonCode } = p;
+      // Field by field, each checked, so nothing else in a payload can reach the page.
+      if (
+        typeof gmailMessageId !== "string" ||
+        !GMAIL_ID.test(gmailMessageId) ||
+        typeof applicationId !== "string" ||
+        !UUID.test(applicationId) ||
+        !isMailKind(kind) ||
+        typeof to !== "string" ||
+        !isApplicationStatus(to) ||
+        typeof reasonCode !== "string" ||
+        !PROPOSAL_REASONS.has(reasonCode) ||
+        !isApplicationStatus(r.status) ||
+        !stillMoves(r.status, to)
+      ) {
+        continue;
+      }
+      out.push({
+        gmailMessageId,
+        gmailThreadId: r.gmailThreadId,
+        applicationId,
+        jobTitle: r.jobTitle,
+        company: r.company,
+        kind,
+        status: r.status,
+        to,
+        reason: reasonCode as MailStatusProposalReason,
+        proposedAt: r.proposedAt,
+      });
+    }
+    span.setAttribute("northstar.mail_status.open_proposals", out.length);
+    return out;
+  });
+}
+
+export type ProposalDecisionError =
+  // No proposal for this email is stored for the candidate.
+  | { kind: "NotFound" }
+  // Paul already confirmed or dismissed it, or the email moved the status by itself.
+  | { kind: "AlreadyDecided" }
+  // The application moved on since, so the email's move no longer applies.
+  | { kind: "NoLongerApplies" };
+
+// Paul's Confirm (moves the application by `user`, under the email's move key) or Dismiss (one
+// `mail.status_proposal_dismissed` event under its dismissal key). Both lock the application's row
+// first and check the other keys under it, so one email gets one decision.
+export async function decideMailStatusProposal(
+  db: Db,
+  input: {
+    candidateId: CandidateId;
+    gmailMessageId: string;
+    decision: "confirm" | "dismiss";
+    now?: Date;
+  },
+): Promise<
+  | { ok: true; value: { decision: "confirm" | "dismiss" } }
+  | { ok: false; error: ProposalDecisionError }
+> {
+  if (!GMAIL_ID.test(input.gmailMessageId)) return { ok: false, error: { kind: "NotFound" } };
+  const keys = mailStatusKeys(input.gmailMessageId);
+  return inSpan(
+    "db.mail_status.decide",
+    { "northstar.mail_status.decision": input.decision },
+    (span) =>
+      db.transaction(async (tx) => {
+        const [proposal] = await tx
+          .select({ payload: domainEvent.payload })
+          .from(domainEvent)
+          .where(
+            and(
+              eq(domainEvent.candidateId, input.candidateId),
+              eq(domainEvent.idempotencyKey, keys.proposal),
+            ),
+          );
+        const p = (proposal?.payload ?? {}) as Record<string, unknown>;
+        const { applicationId, kind, to } = p;
+        if (
+          typeof applicationId !== "string" ||
+          !UUID.test(applicationId) ||
+          !isMailKind(kind) ||
+          typeof to !== "string" ||
+          !isApplicationStatus(to)
+        ) {
+          return { ok: false, error: { kind: "NotFound" } } as const;
+        }
+        // The application's row lock: a confirm and a dismiss of one email can't both land.
+        const [app] = await tx
+          .select({ status: application.status })
+          .from(application)
+          .where(
+            and(eq(application.id, applicationId), eq(application.candidateId, input.candidateId)),
+          )
+          .for("update");
+        if (!app || !isApplicationStatus(app.status)) {
+          return { ok: false, error: { kind: "NotFound" } } as const;
+        }
+        const [decided] = await tx
+          .select({ id: domainEvent.id })
+          .from(domainEvent)
+          .where(
+            and(
+              eq(domainEvent.candidateId, input.candidateId),
+              inArray(domainEvent.idempotencyKey, [keys.move, keys.dismissal]),
+            ),
+          );
+        if (decided) return { ok: false, error: { kind: "AlreadyDecided" } } as const;
+        span.setAttribute("northstar.application.id", applicationId);
+        if (input.decision === "dismiss") {
+          await appendEvent(tx, span, {
+            candidateId: input.candidateId,
+            aggregate: `application:${applicationId}`,
+            type: "mail.status_proposal_dismissed",
+            actor: "user",
+            reason: "You said an email didn't change the application",
+            payload: { applicationId, gmailMessageId: input.gmailMessageId, kind, to },
+            idempotencyKey: keys.dismissal,
+            at: input.now ?? new Date(),
+          });
+          return { ok: true, value: { decision: "dismiss" } } as const;
+        }
+        if (!stillMoves(app.status, to)) {
+          return { ok: false, error: { kind: "NoLongerApplies" } } as const;
+        }
+        // Inside this transaction, so the move and the checks above are one unit.
+        const moved = await moveByMail(tx as unknown as Db, {
+          candidateId: input.candidateId,
+          applicationId,
+          gmailMessageId: input.gmailMessageId,
+          kind,
+          from: app.status,
+          to,
+          by: "user",
+          ...(input.now ? { now: input.now } : {}),
+        });
+        if (!moved.ok) return { ok: false, error: { kind: "NoLongerApplies" } } as const;
+        return { ok: true, value: { decision: "confirm" } } as const;
+      }),
+  );
 }

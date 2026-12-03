@@ -8,6 +8,10 @@ import {
   InboxBody,
   kindWords,
   originBadge,
+  type ProposalView,
+  proposalDecided,
+  proposalProblem,
+  proposalRows,
   queuedRows,
   statusWord,
   threadRows,
@@ -277,5 +281,62 @@ describe("kindWords (NS-301)", () => {
     expect(INBOX_EMPTY).toBe(
       'Emails about your applications show up here, grouped by job. That includes replies from companies and notes from recruiters. Northstar looks for them each time you check your inbox with it ("Check your inbox" in the setup guide shows how). Nothing has come in yet.',
     );
+  });
+});
+
+describe("emails that may change an application (NS-321 slice 2)", () => {
+  const PROPOSAL: ProposalView = {
+    gmailMessageId: "dd01",
+    gmailUrl: "https://mail.google.com/mail/u/0/#all/dd00",
+    applicationId: "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01",
+    jobTitle: "Backend Engineer",
+    company: "Example Corp",
+    kind: "rejection",
+    status: "submitted",
+    to: "rejected",
+    reason: "sender_not_verified",
+    proposedAt: "2026-11-25T12:00:00Z",
+  };
+
+  it("says what the email may mean and why Northstar asks, never 'rejected'", () => {
+    expect(proposalRows([PROPOSAL], NOW)).toEqual([
+      {
+        key: "dd01",
+        href: "https://mail.google.com/mail/u/0/#all/dd00",
+        title: "Backend Engineer at Example Corp",
+        kind: kindWords("rejection"),
+        means: "It may mean the application is closed.",
+        why: "Northstar couldn't check who sent it.",
+        received: "found 2 h ago",
+      },
+    ]);
+  });
+
+  it("leaves out an unknown reason and a link that isn't Gmail's", () => {
+    const [row] = proposalRows(
+      [{ ...PROPOSAL, reason: "something_new", gmailUrl: "https://example.com/x" }],
+      NOW,
+    );
+    expect([row?.why, row?.href]).toEqual([null, null]);
+  });
+
+  it("words each choice and each refusal", () => {
+    expect([
+      proposalDecided("confirm"),
+      proposalDecided("dismiss"),
+      proposalProblem("already_decided"),
+      proposalProblem("no_longer_applies"),
+      proposalProblem("not_found"),
+      proposalProblem("unavailable"),
+      proposalProblem("odd"),
+    ]).toEqual([
+      "Moved. You can see it in My applications.",
+      "Left as it was. It leaves this list.",
+      "That was already decided. The list is reloaded.",
+      "The application moved on since, so nothing changed. The list is reloaded.",
+      "That email isn't waiting anymore. The list is reloaded.",
+      "Northstar couldn't save that right now. Try again.",
+      "That didn't go through. Try again.",
+    ]);
   });
 });

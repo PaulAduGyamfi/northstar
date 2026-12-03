@@ -96,7 +96,16 @@ Exists now:
   email's kind in the payload; feed "The application is closed (from the company's email)"); `propose` stores
   one `mail.status_proposed` event on the application ("An email may mean: …. Check it in the
   Inbox"). Each email is handled once by its keys (`mail:<id>:status`, `:status_proposed`,
-  `:status_dismissed`; no table, no migration). Confirm and Dismiss in the Inbox come in slice 2.
+  `:status_dismissed`; no table, no migration). Since slice 2 Paul decides them in the Inbox:
+  `readOpenStatusProposals` (`packages/db`, read-only: proposals with no move or dismissal whose
+  move still applies to the status now, newest first, at most 50, with the job's title, company and
+  the email's thread) and `decideMailStatusProposal` (Confirm moves it by `user` through
+  `moveByMail`, reason code `mail_confirmed`; Dismiss stores `mail.status_proposal_dismissed`; both
+  under the application's row lock, so one email gets one decision; `NotFound`, `AlreadyDecided`,
+  `NoLongerApplies`), served by the API's `GET /inbox/status-proposals` and
+  `POST /inbox/status-proposals/decide` (session only, `apps/api/src/inbox.ts`), and the Inbox's
+  "Did this email change anything?" group with "Yes, move it" and "No, leave it"
+  (`proposalRows`, `src/inbox.ts`; `app/inbox/proposal-actions.tsx`).
   ATS-signed mail still counts as verified and the step has no pause switch of its own: #636.
   Since NS-316 (slices 3–4, ADR-0034) also `adapterKindOf` (`apply-package.ts`: `known` only for
   `DETERMINISTIC_ADAPTER_ATS`, its own list pinned against the gateway's adapters; the Gate's and
