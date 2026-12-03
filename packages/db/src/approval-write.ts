@@ -556,8 +556,11 @@ async function requestOnce(
     // Plain code decides whether Paul may be skipped; no set means everything waits.
     const set = await currentPolicySet(tx, candidateId, span);
     // Only a rule with a daily limit needs today's count (NS-326); counted under the candidate's
-    // row lock, so two filings at once can't both take the last place.
-    const limited = (set?.rules ?? []).some((r) => r.maxPerDay !== undefined);
+    // row lock, so two filings at once can't both take the last place. Only a package can be
+    // approved by a rule, so other kinds never take the lock.
+    const limited =
+      req.kind === "application_package" &&
+      (set?.rules ?? []).some((r) => r.maxPerDay !== undefined);
     const approvedToday = limited ? await policyApprovalsToday(tx, candidateId) : 0;
     let outcome = evaluatePolicies(req.kind, req.facts, set?.rules ?? [], approvedToday);
     if (
