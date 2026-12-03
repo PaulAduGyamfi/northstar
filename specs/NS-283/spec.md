@@ -71,7 +71,20 @@ exist. A brief must only say what a stored source or Paul's own profile backs.
      (`503 brief_unchecked`). Each line answers its section, its text (shown whole: the check held
      it to `quotable`) and its sources as words through `postingText`: a posting by its job's title,
      a resume line by the atom's text, a story by its title. Never a job, atom or story id.
-   - 3b, the web page words it under each confirmed interview.
+   - 3b, the web page words it under each confirmed interview (`/interviews`,
+     `app/interviews/brief-preview.tsx`, words in `apps/web/src/interview-brief.ts`):
+     - "Show the brief" appears only on a confirmed interview (`hasBrief`), and the brief is fetched
+       only when Paul asks. It is read-only and shown as plain text, never HTML.
+     - First, one line saying it was built from stored postings and his own resume and stories,
+       with nothing looked up online (`briefIntro`). A line follows when nothing on the resume
+       matches, and one counts the must-haves left out (`leftOut`).
+     - Then the parts in reading order (`briefSections`): the job, about the company, what he can
+       point to, what to get ready for, other open jobs, tools their postings name. A part with no
+       lines is left out.
+     - Sources show only where they add something: an about line's posting (or "the company's own
+       website", never its address) and each match's resume line and story titles
+       (`sourceWords`). Roles, tools and gaps all come from postings.
+     - Every refusal is worded by `briefProblem`, never the server's code.
    - 3c, a "Refresh from the company's site" action: `readCompanySite` for the company's domain,
      then `saveCompanySnapshot` with that page passed through unchanged (security review of
      slice 2), and the brief built with that page.

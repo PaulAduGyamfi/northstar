@@ -280,6 +280,10 @@ are CSS variables in `apps/web/app/globals.css`.
   verified" (an invite isn't authenticated) with Confirm and Dismiss through
   `POST /interviews/decide`; neither choice moves a status, and the page says so in its intro and
   after a choice (`decidedMessage`, in one message area that stays mounted).
+  Since NS-283 slice 3b a confirmed interview has "Show the brief" (`hasBrief`,
+  `app/interviews/brief-preview.tsx`), fetched from `GET /interviews/brief` only when Paul asks and
+  shown as plain text through `src/interview-brief.ts` (`briefIntro`, `briefSections`,
+  `sourceWords`, `briefProblem`): never an id, the site's address or a server code.
 - A prep plan in the Queue (NS-241 slice 6, rendered on each `prep_plan` item through
   `hasPlanPreview`) shows only when Paul asks ("Show the plan",
   `app/approvals/prep-plan-preview.tsx`, the API's `GET /approvals/prep-plan`), as plain text
