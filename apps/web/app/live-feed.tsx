@@ -64,6 +64,7 @@ export function LiveFeed({ initial }: { initial: FeedLine[] }) {
     line: l.line,
     // The job's name as plain text beside the line, never inside it (NS-189).
     subject: feedSubject(l),
+    jobKey: l.jobKey ?? null,
   }));
   // Until the browser's clock is known: the lines alone, newest first, with no day or time words.
   if (now === null) {
@@ -88,13 +89,34 @@ export function LiveFeed({ initial }: { initial: FeedLine[] }) {
             ? "1 new thing happened"
             : `${arrived} new things happened`}
       </p>
-      {feedDays(items, now).map((day) => (
+      {feedDays(items, now, undefined, { byJob: true }).map((day) => (
         <section key={day.key} className="feed-day">
           <h3>{day.label}</h3>
           <ul className="feed">
             {day.cards.map((card) => (
               <li key={card.key}>
-                {card.items.length === 1 && card.items[0] ? (
+                {card.group !== undefined ? (
+                  // One job's day, Paul's settings or the routine checks: what it adds up to,
+                  // with each step behind a tap (NS-318 slice 2a).
+                  <>
+                    <p className="feed-title">{card.title}</p>
+                    <p className="muted feed-when">
+                      <time dateTime={card.items[0]?.occurredAt}>
+                        {card.items[0] ? whenWords(card.items[0].occurredAt, now) : null}
+                      </time>
+                    </p>
+                    <details>
+                      <summary>{showAllLabel(card.group, card.items.length)}</summary>
+                      <ul className="feed">
+                        {card.items.map((item) => (
+                          <li key={item.position}>
+                            <FeedEntry item={item} now={now} />
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </>
+                ) : card.items.length === 1 && card.items[0] ? (
                   <FeedEntry item={card.items[0]} now={now} />
                 ) : (
                   <>
@@ -118,6 +140,17 @@ export function LiveFeed({ initial }: { initial: FeedLine[] }) {
       ))}
     </div>
   );
+}
+
+// The tap that opens a gathered card: a job's steps, Paul's changes or Northstar's checks.
+const NOUNS = {
+  job: ["step", "steps"],
+  settings: ["change", "changes"],
+  routine: ["check", "checks"],
+};
+export function showAllLabel(group: keyof typeof NOUNS, n: number): string {
+  const [one, many] = NOUNS[group];
+  return n === 1 ? `Show the ${one}` : `Show all ${n} ${many}`;
 }
 
 // One thing that happened: what, which job, when in words, and its details on request.

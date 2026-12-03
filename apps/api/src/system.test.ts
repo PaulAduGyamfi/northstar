@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
-import { errorFacts, type SystemPorts, systemEndpoints } from "./system.js";
+import { errorFacts, jobKeyOf, type SystemPorts, systemEndpoints } from "./system.js";
 import { portOf, type Sent, send } from "./test/http.js";
 
 // The System Health, feed and kill-switch endpoints over a real http server, with the database
@@ -216,6 +216,7 @@ describe("GET /feed", () => {
           line: "You switched off auto_apply",
           jobTitle: null,
           company: null,
+          jobKey: null,
         },
         {
           position: "8",
@@ -225,6 +226,7 @@ describe("GET /feed", () => {
           line: "Paused anthropic",
           jobTitle: null,
           company: null,
+          jobKey: null,
         },
       ],
     });
@@ -249,6 +251,22 @@ describe("GET /feed", () => {
     expect(calls).toEqual([
       ["before", undefined, 20],
       ["names", [JOB, APP]],
+    ]);
+  });
+
+  it("gives each named line its job's key, the same for a job's and its application's lines", async () => {
+    page = [item(9n, "Sent the application", APP), item(8n, "Scored a job 91", JOB)];
+    feedNames = async () =>
+      new Map([
+        [JOB, { jobTitle: "Backend Engineer", company: "Example Corp", jobId: JOB.slice(4) }],
+        [APP, { jobTitle: "Backend Engineer", company: "Example Corp", jobId: JOB.slice(4) }],
+      ]);
+    const res = await get("/feed");
+    const keys = JSON.parse(res.body).items.map((i: Record<string, unknown>) => i.jobKey);
+    expect([keys[0] === keys[1], keys[0], res.body.includes(JOB.slice(4))]).toEqual([
+      true,
+      jobKeyOf(JOB.slice(4)),
+      false,
     ]);
   });
 
