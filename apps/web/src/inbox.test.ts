@@ -310,7 +310,7 @@ describe("emails that may change an application (NS-321 slice 2)", () => {
         kind: kindWords("rejection"),
         means: "It may mean the application is closed.",
         why: "Northstar couldn't check who sent it.",
-        received: "found 2 h ago",
+        received: "found 2 hours ago",
       },
     ]);
   });
