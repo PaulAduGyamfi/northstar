@@ -2,6 +2,7 @@ import {
   adapterKindOf,
   type CandidateId,
   type GenericApplicationPackage,
+  genericHost,
   genericPackageSha256,
   isDisguisedLabel,
   isNegatedQuestion,
@@ -106,7 +107,9 @@ export async function deriveGenericPackage(
     // The form posts to the apply URL's own host: a page whose form sends elsewhere would hand
     // Paul's answers to a host the approval never names (ADR-0034 item 7; a fixed per-platform
     // extra host comes with the slice that needs one).
-    pkg.firstPage.page.actionHost === hostOf(pkg.applyUrl)
+    // Against the URL's exact host (https, the default port, no credentials); a URL with none
+    // fails here too. An IP or one-label host is refused as applyUrl above, by genericHost.
+    pkg.firstPage.page.actionHost === exactHost(pkg.applyUrl)
       ? null
       : "package.firstPage.page.actionHost",
     sameContact(inputs.contact, pkg.contact, tag) ? null : "package.contact",
@@ -210,27 +213,19 @@ function resolves(
 // job's ATS source is on belongs to the deterministic path, and on a shared board host
 // (boards.greenhouse.io, jobs.lever.co) a URL may name another company's board entirely.
 function sameHostAsSource(applyUrl: string, sources: PackageInputs["sources"]): boolean {
-  const host = hostOf(applyUrl);
-  if (host === null || !publicName(host)) return false;
-  const onHost = sources.filter((s) => hostOf(s.url) === host);
+  // A host the driver could ever be sent to (genericHost, ADR-0034 item 7), checked early here so
+  // Paul is never asked to approve one. The prohibited-site list (packages/sources terms.ts) and
+  // the address check stay the driver's: this package can't depend on sources.
+  const host = genericHost(applyUrl);
+  if (host === null) return false;
+  const onHost = sources.filter((s) => genericHost(s.url) === host);
   return onHost.length > 0 && onHost.every((s) => s.ats === null);
 }
 
-// A host the driver could ever be sent to (ADR-0034 item 7, checked early here so Paul is never
-// asked to approve one): a dotted name, not an IP literal, `localhost` or a `.localhost` name. The
-// prohibited-site list (packages/sources terms.ts) and the address check stay the driver's: this
-// package can't depend on sources.
-function publicName(host: string): boolean {
-  if (host === "localhost" || host.endsWith(".localhost")) return false;
-  // An IPv6 literal keeps its brackets in URL.hostname; an IPv4 one is all digits and dots.
-  if (host.startsWith("[") || /^[0-9.]+$/.test(host)) return false;
-  return host.includes(".");
-}
-
-function hostOf(url: string): string | null {
+// The URL's host when it is https on the default port with no credentials, else null.
+function exactHost(url: string): string | null {
   try {
     const parsed = new URL(url);
-    // The exact host only (ADR-0034 item 7): no other port, and no credentials in the URL.
     const plain = parsed.port === "" && parsed.username === "" && parsed.password === "";
     return parsed.protocol === "https:" && plain ? parsed.hostname.toLowerCase() : null;
   } catch {

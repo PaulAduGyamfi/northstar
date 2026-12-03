@@ -35,13 +35,24 @@ export type MasterAtom = {
 // the stored entry and line, not an atom (NS-231, DX-010).
 export type MasterWork = { version: number; entries: WorkEntry[] };
 
-// Roles, education and atoms in resume order, and the independent work when there is any.
+// Paul's stored contact details (NS-333), shown at the top of every tailored resume. His own
+// data, not a claim: no atom cites it, and the model route's schema never carries it.
+export type ResumeContact = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string | null;
+};
+
+// Roles, education and atoms in resume order, the independent work when there is any, and Paul's
+// contact when he has stored one.
 export type MasterResume = {
   roles: MasterRole[];
   education: MasterEducation[];
   atoms: MasterAtom[];
   skills: string[];
   independentWork?: MasterWork | null;
+  contact?: ResumeContact | null;
 };
 
 // The independent-work part of a tailored resume (NS-231). Each line cites its stored entry and

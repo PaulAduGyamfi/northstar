@@ -8,6 +8,7 @@ import {
   NO_REPORT,
   NOT_BUILT_YET,
   showDirections,
+  sinceLine,
   versionLine,
 } from "./career-dna";
 
@@ -25,6 +26,10 @@ const REPORT: Report = {
   ],
   first: false,
   changes: ["Engineering moved up from Medium to High."],
+  previous: {
+    createdAt: "2026-11-20T09:00:00.000Z",
+    dimensions: [{ key: "engineering", band: "medium" }],
+  },
 };
 
 describe("dimensionRow", () => {
@@ -124,5 +129,17 @@ describe("the empty Career DNA page (NS-302)", () => {
   });
   it("says a date it can't read as recently", () => {
     expect(versionLine({ ...REPORT, createdAt: "not a date" })).toBe("Updated recently");
+  });
+});
+
+describe("sinceLine (slice 13)", () => {
+  it("heads the changes with the day of the version they compare with", () => {
+    expect(sinceLine(REPORT)).toBe("Since Nov 20, 2026:");
+  });
+  it("heads nothing for the first report or a date it can't read", () => {
+    expect([
+      sinceLine({ ...REPORT, first: true, previous: null }),
+      sinceLine({ ...REPORT, previous: { createdAt: "not a date", dimensions: [] } }),
+    ]).toEqual([null, null]);
   });
 });

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type {
   SaveTailoredInput,
   TailorInput,
@@ -7,8 +8,15 @@ import type {
 import { applySkillToggles, diffResume, type ResumeDiff } from "./diff.js";
 import { preSendScoreFromPdf, tailorToPages } from "./fit.js";
 import { renderResumePdf } from "./pdf.js";
+import { contactLines } from "./render.js";
 import type { PreSendScore } from "./score.js";
-import type { MasterResume, MasterWork, TailoredResume, TailorJob } from "./types.js";
+import type {
+  MasterResume,
+  MasterWork,
+  ResumeContact,
+  TailoredResume,
+  TailorJob,
+} from "./types.js";
 import { type TailorValidation, validateTailoredResume } from "./validate.js";
 
 // Tailoring a stored job end to end (NS-146, TLR-001/003/005): plain code, no model. Read the
@@ -25,6 +33,9 @@ export type TailorRunDeps = {
   // Paul's newest stored independent work (readIndependentWork), or null before he sets any. Its
   // section goes into every tailored resume (NS-231, DX-010).
   readWork?: () => Promise<MasterWork | null>;
+  // Paul's stored contact details (readContact), or null before he sets them. They head every
+  // tailored resume (NS-333), so an employer's copy says whose it is.
+  readContact?: () => Promise<ResumeContact | null>;
 };
 
 export type TailorRun =
@@ -59,7 +70,9 @@ export async function tailorForJob(
   const input = await deps.readInput(jobId);
   if (!input.ok) return { kind: "refused", reason: input.error.kind };
   const work = deps.readWork === undefined ? null : await deps.readWork();
-  const master: MasterResume = { ...input.value.master, independentWork: work };
+  const contact = deps.readContact === undefined ? null : await deps.readContact();
+  const master: MasterResume = { ...input.value.master, independentWork: work, contact };
+  const contactBlock = contactLines(master);
   const job: TailorJob = {
     title: input.value.job.title,
     requirements: input.value.job.requirements,
@@ -87,6 +100,13 @@ export async function tailorForJob(
     summary: summarize(resume, validation, score, drop.length),
     // The PDF just scored: the one an application will send (NS-227).
     pdf: pdf.bytes,
+    // The contact block's hash (NS-333), so a changed name, email or phone stores a new PDF
+    // rather than keeping one with the old details. Absent without a contact.
+    ...(contactBlock.length === 0
+      ? {}
+      : {
+          contactSha256: createHash("sha256").update(contactBlock.join("\n")).digest("hex"),
+        }),
   });
   return {
     kind: "tailored",

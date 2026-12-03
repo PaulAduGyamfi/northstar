@@ -204,6 +204,10 @@ export type SaveTailoredInput = {
   summary: TailorSummary;
   // The rendered PDF this version sends (NS-227), stored with a new version only.
   pdf: Uint8Array;
+  // The SHA-256 of the contact block the render puts at the top (NS-333), absent without one. It
+  // is part of the comparison, so a changed name, email or phone stores a new version and PDF
+  // instead of keeping the old one; the contact itself is never stored in the row.
+  contactSha256?: string;
 };
 
 // Stable JSON (sorted keys) so the same content always hashes the same.
@@ -229,7 +233,14 @@ export async function saveTailoredResume(
   const contentSha256 = createHash("sha256")
     // The score too: a changed job title or requirement changes it, so it isn't left stale.
     .update(
-      stable({ source: input.profileSourceId, resume: input.resume, dropped, score: input.score }),
+      // An absent contact is left out, so a version without one hashes as it always did.
+      stable({
+        source: input.profileSourceId,
+        resume: input.resume,
+        dropped,
+        score: input.score,
+        contact: input.contactSha256,
+      }),
     )
     .digest("hex");
   try {

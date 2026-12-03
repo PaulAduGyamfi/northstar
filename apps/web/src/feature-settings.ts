@@ -16,6 +16,8 @@ export const FEATURE_KEYS = [
   "recruiter_extract",
   "recruiter_replies",
   "follow_up_nudges",
+  "job_embeddings",
+  "duplicate_threshold",
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
@@ -27,6 +29,14 @@ const Feature = z.discriminatedUnion("kind", [
     value: z.number().int(),
     min: z.number().int(),
     max: z.number().int(),
+    setByYou: z.boolean(),
+  }),
+  z.object({
+    key: z.string(),
+    kind: z.literal("share"),
+    value: z.number().nullable(),
+    min: z.number(),
+    max: z.number(),
     setByYou: z.boolean(),
   }),
 ]);
@@ -100,6 +110,23 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
     never: `It never sends a follow up. To put the ones you approve in Gmail drafts, see ${inGuide("drafts")}. You send them yourself.`,
     needs: `It runs only when you check your inbox with Northstar: ${inGuide("inbox")} shows how.`,
   },
+  job_embeddings: {
+    title: "Spot the same job posted twice",
+    does: "Northstar compares the jobs you saved. When two look like the same role, it tells you, so you can check them.",
+    costs:
+      "It uses paid AI from OpenAI, for up to 64 new or changed jobs at a time. Your daily AI spending limit applies if you set one.",
+    never: "It never merges or deletes a job. It only points out pairs for you to check.",
+    needs:
+      "It also needs your OpenAI key in your settings file, and the setting below. It runs only with the jobs command for now. Ask for help with it.",
+  },
+  duplicate_threshold: {
+    title: "How alike two jobs must be",
+    does: "Two jobs count as the same role when they are at least this alike, out of 100. A higher number flags fewer pairs.",
+    costs: "It costs nothing by itself.",
+    never: "It never changes a job.",
+    needs:
+      "Northstar can't guess a good number for you yet. Ask for help choosing one before you turn on the setting above.",
+  },
 };
 
 const isKey = (k: string): k is FeatureKey => (FEATURE_KEYS as readonly string[]).includes(k);
@@ -118,12 +145,21 @@ export const sourceWords = (setByYou: boolean) =>
 // A switch's state in words, never colour alone.
 export const stateWords = (on: boolean) => (on ? "On" : "Off");
 
+// A share's state line: whole numbers out of 100 (0.92 is "92 out of 100"), or not chosen yet.
+export const shareStateWords = (value: number | null) =>
+  value === null ? "Not chosen yet" : `${Math.round(value * 100)} out of 100`;
+
 // The main button's words for a switch: a verb saying what a tap does.
 export const switchButtonWords = (on: boolean) => (on ? "Turn it off" : "Turn it on");
 
 // The POST body for one setting: a value, or null to go back to the starting setting.
 export const featureBody = (key: FeatureKey, value: boolean | number | null) =>
   JSON.stringify({ key, value });
+
+// A share's choices as whole numbers out of 100 (0.5 to 0.99 is 50 to 99), lowest first.
+export function shareChoices(min: number, max: number): number[] {
+  return countChoices(Math.round(min * 100), Math.round(max * 100));
+}
 
 // The day limit's choices, lowest first.
 export function countChoices(min: number, max: number): number[] {
@@ -162,6 +198,14 @@ export function featureSaveWords(
         ? "Saved. Follow ups start the next time you check your inbox with Northstar."
         : "Saved. Northstar will not write new follow ups. Ones already waiting stay under To approve.";
     }
+    if (after?.key === "job_embeddings") {
+      return after.on === true
+        ? "Saved. It starts the next time you use the jobs command."
+        : "Saved. It stops the next time you use the jobs command.";
+    }
+    if (after?.key === "duplicate_threshold") {
+      return "Saved. The jobs command uses it next time.";
+    }
     if (after?.key === "apply_browser" && after.on === true) {
       return "Saved. While Northstar is running, it starts sending within a minute. It sends only what you approved.";
     }
@@ -171,7 +215,7 @@ export function featureSaveWords(
     return "Saved.";
   }
   if (status === 400) {
-    return after?.key === "queue_daily_cap"
+    return after?.key === "queue_daily_cap" || after?.key === "duplicate_threshold"
       ? "That did not save. Pick another number, then try again."
       : "That did not save. Reload this page, then try again.";
   }

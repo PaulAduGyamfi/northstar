@@ -105,7 +105,8 @@ export async function readQueueNames(
     );
     for (const [requestId, applicationId] of applicationOf) {
       const found = byApplication.get(`application:${applicationId}`);
-      if (found) names.set(requestId, found);
+      // The names only: the job key the feed's reader adds (NS-318) isn't the Queue's.
+      if (found) names.set(requestId, { jobTitle: found.jobTitle, company: found.company });
     }
     // Counts only: never a name in a span.
     span.setAttribute("northstar.approvals.asked", ids.length);

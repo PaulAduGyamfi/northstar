@@ -1,7 +1,7 @@
 import { pdfToText } from "../text.js";
 import { type RenderedPdf, renderResumePdf } from "./pdf.js";
 import { renderResumeText } from "./render.js";
-import { type PreSendScore, preSendScore } from "./score.js";
+import { atsParseCheck, type PreSendScore, preSendScore } from "./score.js";
 import { tailorResume } from "./tailor.js";
 import type { MasterResume, TailoredResume, TailorJob } from "./types.js";
 
@@ -50,10 +50,14 @@ export async function preSendScoreFromPdf(input: {
   resume: TailoredResume;
   pdf: Uint8Array;
 }): Promise<PreSendScore> {
-  return preSendScore({
+  const reparsed = await pdfToText(input.pdf);
+  // Title and keywords are scored without the contact block (NS-333): a word of Paul's name or
+  // email is no evidence for the job. The ATS check reads the whole render, contact included.
+  const scored = preSendScore({
     master: input.master,
     job: input.job,
-    rendered: renderResumeText(input.resume, input.master),
-    reparsed: await pdfToText(input.pdf),
+    rendered: renderResumeText(input.resume, { ...input.master, contact: null }),
+    reparsed,
   });
+  return { ...scored, ats: atsParseCheck(renderResumeText(input.resume, input.master), reparsed) };
 }

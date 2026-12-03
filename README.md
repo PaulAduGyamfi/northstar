@@ -138,8 +138,9 @@ approves anything. The **Notifications** switch (`push`) on the Status page stop
 watch the monthly Hacker News "Who is hiring?" thread (read through HN's public API while `jobs
 run` polls; a post that doesn't follow HN's `Company | Role | Place` first line is saved as a draft
 for you to fill in), and any RSS, Atom or JSON Feed of job postings (`--feed`; an item whose title
-isn't "Role at Company" or "Company: Role" is saved as a draft). With `JOB_EMBEDDINGS` on (off
-by default, and not until its threshold is measured), each `jobs` scoring pass also sends changed
+isn't "Role at Company" or "Company: Role" is saved as a draft). With "Spot the same job posted
+twice" on (Settings → "What Northstar does for you", or `JOB_EMBEDDINGS`; off by default, and not
+until its threshold, "How alike two jobs must be", is measured), each `jobs` scoring pass also sends changed
 jobs' titles, companies and requirements to OpenAI for embeddings and lists pairs that look like
 the same role in `jobs dupes`; nothing is merged. You can add your resume in the app, under
 Settings → Your resume (a PDF, Word or text file up to 5 MB, read the same way as

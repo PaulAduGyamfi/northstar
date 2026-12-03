@@ -36,6 +36,15 @@ const Feature = z.discriminatedUnion("kind", [
     max: z.number().int(),
     setByYou: z.boolean(),
   }),
+  // Hundredths (NS-319 slice 5): null while neither Paul nor the settings file chose one.
+  z.object({
+    key: LiveKey,
+    kind: z.literal("share"),
+    value: z.number().nullable(),
+    min: z.number(),
+    max: z.number(),
+    setByYou: z.boolean(),
+  }),
 ]);
 type Feature = z.infer<typeof Feature>;
 const View = z.object({ features: z.array(Feature) });
@@ -48,7 +57,7 @@ const Change = z.object({
 
 const unavailable = { ok: false, status: 503, error: "unavailable" } as const;
 
-// The live settings in catalog order, each with the value in effect. Shares are not live yet.
+// The live settings in catalog order, each with the value in effect.
 export function featuresView(
   envText: FeatureSettingsPorts["envText"],
   stored: StoredFeatures,
@@ -62,6 +71,9 @@ export function featuresView(
     else if (spec.kind === "count") {
       const value = typeof e.value === "number" ? e.value : spec.default;
       out.push({ key, kind: "count", value, min: spec.min, max: spec.max, setByYou });
+    } else {
+      const value = typeof e.value === "number" ? e.value : null;
+      out.push({ key, kind: "share", value, min: spec.min, max: spec.max, setByYou });
     }
   }
   return out;

@@ -35,6 +35,18 @@ describe("safeHref", () => {
 });
 
 describe("handoffCards", () => {
+  it("calls a form the general filler opened a job site's form, never by a code", () => {
+    expect(
+      handoffCards([item({ ats: "generic", applyUrl: "https://careers.example.com/a" })]),
+    ).toEqual([
+      {
+        handoffId: "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01",
+        title: "Job site form: a check that you're a person",
+        href: "https://careers.example.com/a",
+      },
+    ]);
+  });
+
   it("says which form stopped and why, in plain words, with its link", () => {
     const second = item({
       handoffId: "7a2c9e41-1d3b-4f6a-8e5c-2b9d0f1a3c55",

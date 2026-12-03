@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { APPLY_ATS } from "./apply-package.js";
+import { SUBMISSION_ATS } from "./apply-package.js";
 import {
   MAX_FRESH_AGE_MINUTES,
   MAX_WAITING_MORE,
@@ -43,7 +43,7 @@ const GENERIC = {
 describe("the service worker's words (NS-193 slice 2)", () => {
   it("match pushWords for every handoff push", () => {
     const words = serviceWorkerWords();
-    for (const ats of APPLY_ATS) {
+    for (const ats of SUBMISSION_ATS) {
       for (const reason of PUSH_CHALLENGES) {
         const p = { v: 1, kind: "handoff", id: ID, ats, reason } as const;
         expect(words(p)).toEqual(pushWords(p));

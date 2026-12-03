@@ -237,6 +237,36 @@ export function parseGenericPackage(
   return err({ kind: "InvalidGenericPackage", fields });
 }
 
+// The apply URL's host, lowercased, when the general filler may ever go there (ADR-0034 item 7):
+// https, the default port, no credentials, and a dotted public name, never an IP literal,
+// `localhost` or a `.localhost` name. Null otherwise. The Gate (filing) and the Apply Gateway
+// (submitting) both apply it; the prohibited-site list and the address check are the driver's.
+export function genericHost(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" || parsed.port !== "") return null;
+  if (parsed.username !== "" || parsed.password !== "") return null;
+  const host = parsed.hostname.toLowerCase();
+  if (host === "localhost" || host.endsWith(".localhost")) return null;
+  // An IPv6 literal keeps its brackets in URL.hostname; an IPv4 one is all digits and dots.
+  if (host.startsWith("[") || /^[0-9.]+$/.test(host)) return null;
+  return host.includes(".") ? host : null;
+}
+
+// What a generic submission's requisition names besides its job (ADR-0034 item 7, APPLY-009): the
+// apply URL's host and path, with no query or fragment and no trailing slash, so the same form
+// reached two ways is one requisition. Null when the URL isn't one genericHost accepts.
+export function genericRequisitionTarget(url: string): string | null {
+  const host = genericHost(url);
+  if (host === null) return null;
+  const path = new URL(url).pathname.replace(/\/+$/, "");
+  return `${host}${path}`;
+}
+
 // SHA-256 (hex) of a page's field list (item 5): per field in page order its locator, kind,
 // required flag, label, options and max length, plus the form's action host and method. The page
 // is parsed first, so only those keys are hashed; an invalid page throws. A page whose list hashes

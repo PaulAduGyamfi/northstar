@@ -1,4 +1,4 @@
-import { APPLY_ATS, NEEDS_HUMAN_REASONS } from "@northstar/domain";
+import { NEEDS_HUMAN_REASONS, SUBMISSION_ATS } from "@northstar/domain";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -19,7 +19,8 @@ import { application, candidate } from "./schema.js";
 // Times come from the database clock (northstar_gate_now(), the Approval Gate's), never a caller.
 
 // Constants from @northstar/domain, so sql.raw builds no SQL from input.
-const atsList = sql.raw(APPLY_ATS.map((a) => `'${a}'`).join(", "));
+// The deterministic ATSs and, since NS-316 slice 6, `generic` (the general filler).
+const atsList = sql.raw(SUBMISSION_ATS.map((a) => `'${a}'`).join(", "));
 const reasonList = sql.raw(NEEDS_HUMAN_REASONS.map((r) => `'${r}'`).join(", "));
 
 export const SUBMISSION_STATUSES = ["in_progress", "submitted", "needs_human"] as const;

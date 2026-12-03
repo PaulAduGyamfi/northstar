@@ -99,6 +99,17 @@ Exists now:
   Paul's contact and the newest tailored PDF, derives `adapter: generic`, `formSeenBefore: false`
   and every value `new` (so no policy approves it), and stores it in its own append-only
   `generic_application_package` (the deterministic readers never see it). No caller yet.
+  Since slice 6 the Apply Gateway takes one too (`packages/gateways`, `src/apply/generic.ts`):
+  `submitApplication` sends a package whose `ats` is `generic` to `submitGeneric`, which checks
+  the apply host (`genericHost`, `packages/domain`) and the form's action host, verifies the
+  approval for `genericPackageSha256`, re-hashes the resume, asks `auto_apply`, `adapter:generic`
+  and the per-host breaker `ats:generic:<hash>` (the first 16 hex of the host's SHA-256: a punycode host's `--` breaks the name rule, and the site's name stays out of the table), claims with `ats: "generic"` (the requisition is
+  `generic:<jobId>:<host><path>`, read by the claim; migration 0127), then drives a
+  `GenericFormDriver` (an optional port; unbound, it is `HeldBack` with nothing claimed). A form
+  whose field list doesn't hash to the approved first page is `form_changed` before anything is
+  typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). No confirmation is
+  recognized yet: after submit every ending is a handoff (`no_confirmation` unless a challenge). No
+  real generic driver and no caller yet.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
@@ -154,10 +165,13 @@ Exists now:
   feed "Two saved jobs look like the same role: check them"). `suggestDuplicates`
   (`packages/sources`, `dupes.ts`) stores at most 5 per job at a threshold its caller passes.
   Since slice 3 the `jobs` CLI runs `embedPass` (`embed-pass.ts`) after every scoring pass while
-  `JOB_EMBEDDINGS=on`: up to 64 ready, open jobs (freshest first, `readEmbeddableJobs`) whose
+  embeddings are on (since NS-319 slice 5 Paul's setting in the app, else `JOB_EMBEDDINGS=on`,
+  read at the command's start by `embeddingSettings`, `packages/sources`, `embed-settings.ts`): up to 64 ready, open jobs (freshest first, `readEmbeddableJobs`) whose
   `embeddingText` SHA-256 differs from their newest stored one go out in one request, each vector
-  is stored and `suggestDuplicates` runs for each new one at `JOB_DUPLICATE_THRESHOLD` (0.50–0.99,
-  required while on, no default; `parseDuplicateThreshold`). A held-back or failed request stops
+  is stored and `suggestDuplicates` runs for each new one at the threshold (Paul's stored
+  `duplicate_threshold` since NS-319 slice 5, else `JOB_DUPLICATE_THRESHOLD`; 0.50–0.99, no
+  default; `parseDuplicateThreshold`). On in the file without a key or threshold still stops the
+  command by name; on only in the app without one prints one line and sends nothing. A held-back or failed request stops
   the pass with one printed line (`embedAfterScore`) and never fails the scoring command; the next
   pass retries. A suggestion step that throws for one job is counted and printed, not retried: a
   job embedded later still finds it, but its pairs with earlier jobs wait until its text changes. `jobs dupes` (`dupes-cli.ts`, `listDuplicateSuggestions`) lists the newest 50
@@ -261,6 +275,11 @@ Exists now:
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and
   `preSendScoreFromPdf` runs the ATS check on what `pdfToText` reads back from the PDF.
+  Since NS-333 every render starts with Paul's name, then his email and phone (`contactLines`),
+  when the master has his stored contact (`MasterResume.contact`, TypeScript type only, read by
+  `tailorForJob`'s `readContact` port from `readContact` in `packages/db`). The name is bold in the
+  PDF and DOCX, the block counts toward the page budget and the ATS check, no atom cites it (it is
+  his own data, not a claim), and `resumeTailorInput` never sends it to the model.
   Since NS-146 also storage and a command: `tailorForJob` (`tailor/run.ts`) reads the current
   resume import and a ready job (`readTailorInput`, `packages/db`), fits one page, applies Paul's
   `--drop` toggles (added skills only), validates, scores on the PDF and diffs, then stores a
@@ -619,7 +638,12 @@ Exists now:
   `@northstar/profile` for `diffCareerDna`, `careerDnaChangeLines` and `CAREER_DNA_RUBRIC`) serves the newest stored
   version's label and each dimension's band, points and evidence count, field by field (never an
   atom or story id), and what changed since the version before it; the web app's `/career-dna`
-  (`src/career-dna.ts`) says it in words. No chart yet; since NS-292 it is in the nav's "More" menu.
+  (`src/career-dna.ts`) says it in words; since NS-292 it is in the nav's "More" menu.
+  Since slice 13 it is a living chart: `GET /career-dna` also answers the previous version's date
+  and bands (`previous`, no ids or points), and the page draws a plain-SVG radar of the bands
+  (`radar`, `src/career-dna-chart.ts`; not enough evidence at the centre) with the last report as
+  a dashed outline, each point linking to its row in the strengths table (`rowId`), "Since <date>"
+  over the changes (`sinceLine`) and the top 4 directions (`topDirections`). No share control.
   Since slice 9 also directions and evidence gaps there: the API's `GET /career-dna/directions`
   (session only, `apps/api/src/career-directions.ts`, wired in `bin.ts`) runs `careerDirections`
   over ready, open jobs (dated by posting, else first seen) and the current resume import, then
@@ -1333,6 +1357,13 @@ Exists now:
   day (`feedDays`, `src/feed-cards.ts`): Today, Yesterday, a weekday, then a date; neighbors of
   the same kind on one day fold into one card with a plain sum ("Northstar saved 3 new jobs") and
   "Show all"; times in words (`whenWords`: "2 hours ago", "at 3:05 PM"), never a timestamp list.
+  Since NS-318 slice 2a (live progress) Today's feed reads by application: `readFeedNames` also
+  names submission and approval lines through their application and gives each named line its
+  job's id, `GET /feed` sends it as `jobKey` (a SHA-256 prefix, never the id), and the web feed
+  gathers a day's lines about one job into one card headed by where it stands ("Northstar applied
+  to Backend Engineer at Globex", `jobCardTitle`, `src/feed-progress.ts`), its steps behind a tap,
+  with Paul's settings folded into one card a day; approval decisions, undelivered pushes, safety
+  switches and stuck items always stand alone (`STANDS_ALONE`).
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its
   offset and its LLM call record copied field by field, plus totals; the API's `GET /feed/run`
@@ -1694,7 +1725,8 @@ Exists now:
   bounds, default; `effectiveFeature`, `featureEnvText`; `LIVE_FEATURES` lists those whose readers
   follow the stored value, today `job_pipeline`, `queue_daily_cap`, since slice 2 `apply_browser`,
   since slice 3 `answer_drafts` and since slice 4 `recruiter_extract`, `recruiter_replies` and
-  `follow_up_nudges`). Stored in append-only
+  `follow_up_nudges`, and since slice 5 `job_embeddings` and
+  `duplicate_threshold`, a `share` shown as a whole number out of 100). Stored in append-only
   `feature_setting` (`packages/db`, `feature-setting-write.ts`: `setFeatureSetting`,
   `readFeatureSettings`; `features.setting_changed` by `user`, the key and value only). The API's
   `GET` and `POST /settings/features` (session only, `apps/api/src/feature-settings.ts`; a refusal
@@ -1720,7 +1752,9 @@ Exists now:
   `inboxSteps` (`packages/funnel`, `config.ts`) reads Paul's stored settings at the start of each
   run, before Gmail consent, over `RECRUITER_EXTRACT`, `RECRUITER_REPLIES` and
   `FOLLOW_UP_NUDGES` (the starting settings; a bad file value or a failed read still stops the run,
-  never counting as on). The embeddings follow in a later slice; kill switches are unchanged.
+  never counting as on). Since slice 5 the `jobs` command's embeddings and their threshold too
+  (`embeddingSettings`, read at its start; the OpenAI key stays in the settings file, and the page
+  says Northstar can't guess the threshold yet). Kill switches are unchanged.
 - `docker-compose.yml` + `.env.example` (NS-104): the local stack. Named volumes only, ports on
   127.0.0.1, images pinned by digest. No host bind mounts, `privileged` or `build:` in it, ever.
   Editing any compose file with the editor asks Paul. The sandboxed shell can't write
@@ -2182,7 +2216,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs alerts` / `jobs alerts set quiet <HH:MM-HH:MM\|off>` / `jobs alerts set zone <IANA zone>` / `jobs alerts set tier1 <true\|false>` / `jobs alerts reset quiet\|zone\|tier1` | show the fresh-job alert settings in effect and whether each is set here or the `ALERT_*` default / store one (checked like the env value; the next alert pass uses it, no restart) / put one back to its default. Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs domains` / `jobs domains add <company-id> <domain>` / `jobs domains remove <company-id> <domain>` | list each company with its id and mail domains / add or remove one (checked as a plain domain; one another company holds is refused; the mail-link step reads it each time; freemail, shared ATS and hosting domains and bare public suffixes are refused). Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs discover` | find company job boards through Common Crawl's public index (NS-330): reads the newest crawl's Greenhouse, Lever, Ashby, Workable, SmartRecruiters and Workday boards, checks each new one with one read of its public job list, and adds up to 100 a day that have a job matching your titles and places (checked hourly after that; remove any in Companies to watch). Off until `DISCOVERY_SEED=on`; prints counts only. Paul only: real network and database |
-| repo root | `pnpm --filter @northstar/sources jobs dupes` | the newest 50 pairs of saved jobs that look like the same role (from job embeddings, NS-129), each with both jobs' titles, companies and ids and how alike they are; nothing is merged. With `JOB_EMBEDDINGS=on` (off by default) and `JOB_DUPLICATE_THRESHOLD` set, every `jobs` scoring pass embeds up to 64 changed jobs through OpenAI first (costs money, behind the `agent:job-embed` switch, the `openai` breaker and the spend cap). Paul only: needs `DATABASE_URL` |
+| repo root | `pnpm --filter @northstar/sources jobs dupes` | the newest 50 pairs of saved jobs that look like the same role (from job embeddings, NS-129), each with both jobs' titles, companies and ids and how alike they are; nothing is merged. With "Spot the same job posted twice" on and "How alike two jobs must be" chosen (Settings → "What Northstar does for you", NS-319; else `JOB_EMBEDDINGS=on` and `JOB_DUPLICATE_THRESHOLD`; off by default), every `jobs` scoring pass embeds up to 64 changed jobs through OpenAI first (costs money, behind the `agent:job-embed` switch, the `openai` breaker and the spend cap). Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs check` | re-check the postings of saved jobs not tried in a day (closed ones weekly; at most 50 a pass); a job closes after two closed answers in a row and leaves scoring; prints counts only. Paul only: real network and database |
 | repo root | `cp .env.example .env` | once per clone (Paul): keep the part above the "Apps" line in `.env` (compose and `db:migrate`: the owner's credentials) and move the "Apps" part into `.env.app`, which the API and the `profile`, `jobs`, `funnel` and `eval` commands load (NS-235); then replace every `change-me`. An app refuses to start while `DATABASE_MIGRATION_URL` or `POSTGRES_PASSWORD` is in its environment |
 | repo root | `pnpm keys` | make a new sign-in key and extension token (NS-295): prints each once, for Paul to keep, and the two `…_SHA256=` lines to put in `.env.app`; stores nothing. Paul only: agents never run it (it prints a key) |

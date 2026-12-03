@@ -41,6 +41,7 @@ import {
 import { createTestDb, setGateClock } from "@northstar/db/testing";
 import { CandidateId, pipelineMetrics } from "@northstar/domain";
 import { type BrowserLauncher, launchFormDriver } from "@northstar/gateways";
+import { pdfToText } from "@northstar/profile";
 import type { FetchDeps } from "@northstar/sources";
 import { chromium } from "playwright-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -478,6 +479,12 @@ describe("the beta loop end to end (NS-332)", () => {
       const requestId = items[0]?.requestId ?? "";
       const resume = await call("GET", `/approvals/resume?requestId=${requestId}`);
       const pdf = Buffer.from(String(resume.body.pdfBase64 ?? ""), "base64");
+      // Whose resume it is (NS-333): the first lines an ATS reads back.
+      const resumeTop = (await pdfToText(new Uint8Array(pdf)))
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l !== "")
+        .slice(0, 2);
 
       // 6. Approved by Paul, then past the 2-minute undo window on the Gate's clock.
       const decided = await call("POST", "/approvals/decide", {
@@ -560,7 +567,7 @@ describe("the beta loop end to end (NS-332)", () => {
         filed: filed?.status,
         tailoredPdf: tailored.filter((t) => t.pdfSha256 !== null).length,
         queue: [queue.status, items.map((i) => [i.kind, i.jobTitle, i.company])],
-        resume: [resume.status, pdf.subarray(0, 5).toString("latin1")],
+        resume: [resume.status, pdf.subarray(0, 5).toString("latin1"), resumeTop],
         decided: decided.status,
         relayed: [relayed, approval?.workflowId],
         submitted,
@@ -591,7 +598,7 @@ describe("the beta loop end to end (NS-332)", () => {
         filed: "awaiting_approval",
         tailoredPdf: 1,
         queue: [200, [["application_package", "Backend Engineer", "Globex"]]],
-        resume: [200, "%PDF-"],
+        resume: [200, "%PDF-", ["Test Person", "test@example.com"]],
         decided: 200,
         relayed: [
           { signalled: 1, skipped: 0, failed: 0 },
