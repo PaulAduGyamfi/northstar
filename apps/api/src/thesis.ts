@@ -82,7 +82,9 @@ export function thesisEndpoints(ports: ThesisPorts): AnyEndpoint[] {
       atomIds: z.array(AtomId).max(MAX_CITED),
     }),
     output: z.object({ status: z.enum(["saved", "unchanged"]), version: z.number() }),
-    handler: async ({ text, atomIds }, { span }) => {
+    handler: async ({ text, atomIds: cited }, { span }) => {
+      // Each line once, as `profile thesis set` does.
+      const atomIds = [...new Set(cited)];
       const thesis = text.trim();
       if (thesis.length === 0 || thesis.length > MAX_THESIS || /[\r\n]/.test(thesis)) {
         return { ok: false, status: 400, error: "bad_shape" };

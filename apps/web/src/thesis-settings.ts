@@ -13,6 +13,20 @@ export type ThesisView = z.infer<typeof ThesisBody>;
 
 export const MAX_THESIS = 200;
 
+// The lines ticked when the page opens: the saved thesis's lines that are still in the resume. A
+// re-import gives every line a new id, so a saved thesis can cite lines that no longer show; ticking
+// those would send lines Paul can't see or untick, and every save would be refused.
+export function initialPicks(view: ThesisView): string[] {
+  const shown = new Set(view.lines.map((l) => l.id));
+  return (view.current?.atomIds ?? []).filter((id) => shown.has(id));
+}
+
+// The ticked lines that are on the page, each once.
+export function visiblePicks(view: ThesisView, picked: readonly string[]): string[] {
+  const shown = new Set(view.lines.map((l) => l.id));
+  return [...new Set(picked)].filter((id) => shown.has(id));
+}
+
 // What to fix before sending, or null.
 export function thesisProblem(text: string, picked: readonly string[]): string | null {
   const line = text.trim();

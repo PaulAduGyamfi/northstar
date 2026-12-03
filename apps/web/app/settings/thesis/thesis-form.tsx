@@ -5,10 +5,12 @@ import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 import { REACH_FAILED } from "../../../src/plain-words";
 import {
+  initialPicks,
   MAX_THESIS,
   type ThesisView,
   thesisProblem,
   thesisSaveWords,
+  visiblePicks,
 } from "../../../src/thesis-settings";
 
 // "Your one-line summary" (NS-324 slice 2c): Paul writes one sentence and ticks the resume lines
@@ -17,7 +19,7 @@ import {
 export function ThesisForm({ view }: { view: ThesisView }) {
   const router = useRouter();
   const [text, setText] = useState(view.current?.text ?? "");
-  const [picked, setPicked] = useState<string[]>(view.current?.atomIds ?? []);
+  const [picked, setPicked] = useState<string[]>(() => initialPicks(view));
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<string[]>([]);
 
@@ -25,7 +27,8 @@ export function ThesisForm({ view }: { view: ThesisView }) {
     setPicked(on ? [...picked, id] : picked.filter((p) => p !== id));
 
   async function save() {
-    const problem = thesisProblem(text, picked);
+    const lines = visiblePicks(view, picked);
+    const problem = thesisProblem(text, lines);
     if (problem !== null) {
       setMessages([problem]);
       return;
@@ -36,7 +39,7 @@ export function ThesisForm({ view }: { view: ThesisView }) {
       const res = await apiFetch("/api/profile/thesis", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: text.trim(), atomIds: picked }),
+        body: JSON.stringify({ text: text.trim(), atomIds: lines }),
       });
       const body = (await res.json().catch(() => ({}))) as { status?: unknown; error?: unknown };
       setMessages(thesisSaveWords(res.status, body));

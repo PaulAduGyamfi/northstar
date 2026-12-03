@@ -503,8 +503,6 @@ try {
       setGrowthSettings(db, { candidateId: await candidateId(), settings }),
     savePlan: async (input) => saveWeekPlan(db, { candidateId: await candidateId(), ...input }),
   });
-  // The official employment record in the app (NS-324 slice 2b): the command's own parser, the
-  // same write path as `profile facts set`.
   // The one-line thesis in the app (NS-324 slice 2c): the command's own check and write path, as
   // `profile thesis set` and `profile thesis show`.
   const thesis = thesisEndpoints({
@@ -514,6 +512,8 @@ try {
     save: async (text, atomIds) =>
       saveApprovedThesis(db, { candidateId: await candidateId(), text, atomIds }),
   });
+  // The official employment record in the app (NS-324 slice 2b): the command's own parser, the
+  // same write path as `profile facts set`.
   const employmentFacts = employmentFactsEndpoints({
     facts: async () => readEmploymentFacts(db, await candidateId()),
     setFacts: async (positions) =>

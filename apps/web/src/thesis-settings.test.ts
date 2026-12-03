@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { thesisProblem, thesisSaveWords } from "./thesis-settings";
+import {
+  initialPicks,
+  type ThesisView,
+  thesisProblem,
+  thesisSaveWords,
+  visiblePicks,
+} from "./thesis-settings";
 
 // "Your one-line summary" (NS-324 slice 2c): the checks before sending and the words for each
 // answer. Invented text only.
@@ -53,5 +59,25 @@ describe("thesisSaveWords", () => {
     expect(thesisSaveWords(400, { error: "invalid:something_new" })).toEqual([
       "Northstar couldn't save this right now. Try again in a minute.",
     ]);
+  });
+});
+
+describe("initialPicks and visiblePicks", () => {
+  // After a re-import the saved thesis still cites the old import's lines, which no longer show.
+  const view: ThesisView = {
+    hasResume: true,
+    lines: [
+      { id: "new-1", text: "Cut payment latency by 80%" },
+      { id: "new-2", text: "Mentored four new engineers" },
+    ],
+    current: { text: "Backend engineer.", atomIds: ["old-1", "new-2"] },
+  };
+
+  it("ticks only the saved lines still in the resume, so none is ticked out of sight", () => {
+    expect(initialPicks(view)).toEqual(["new-2"]);
+  });
+
+  it("sends only lines on the page, each once", () => {
+    expect(visiblePicks(view, ["old-1", "new-1", "new-1"])).toEqual(["new-1"]);
   });
 });

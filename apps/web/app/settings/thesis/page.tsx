@@ -39,7 +39,8 @@ export default async function ThesisSettingsPage() {
               Say who you are and what you're best at in one sentence. Every number and name in it
               must come from a line you tick.
             </p>
-            <ThesisForm view={thesis.body} />
+            {/* Keyed on the resume's lines, so a refresh after a re-import starts the form afresh. */}
+            <ThesisForm key={thesis.body.lines.map((l) => l.id).join(",")} view={thesis.body} />
           </>
         )}
       </div>
