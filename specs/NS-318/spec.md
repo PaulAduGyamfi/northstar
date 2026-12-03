@@ -63,7 +63,22 @@ right now (S2).
     job pipeline is off (NS-319's setting, read like `POST /jobs/add`'s); `needs_you` with a stop.
   - A failed read leaves `progress` null and the page answers as before. A queued application
     whose pipeline setting can't be read has no step rather than a wrong one.
-- **2b-2:** the words: the My applications card and page, and Today's "Working on now".
+- **2b-2 (this PR):** the words (`apps/web/src/progress.ts`, codes read as text so a new one
+  never breaks a page; an unknown step or code is left out).
+  - My applications: a board card and table row show the step only where it says more than the
+    status word (`cardStep`: waiting to be prepared, tailoring, filling, needs you), so one state
+    is never named twice in other words (UX-020).
+  - An application's page: one sentence for the steps that need one (`progressLine`: what a stop
+    needs, in phrases such as "add your phone number and answer 2 questions"), then the journey
+    Found → A strong match → Tailoring your resume → Filling in the form → Waiting for your OK →
+    Sending → Sent with this step marked (`journeySteps`; a stop shows "Needs you" where the form
+    is filled in, a job-site check "Needs your hands" where sending happens; none for a closed one
+    or one Paul turned down, whose sentence already says so).
+  - Today's "Working on now": the applications Northstar is moving (tailoring, filling, sending),
+    newest status change first, at most 5, each a link to its page, asked for again every 5 seconds
+    (`WorkingNow`, rules in `workingNowPoller`: nothing asked while the tab is hidden or a read is
+    still out, a 401 stops it). "Northstar isn't working on an application right now." when none;
+    until the list has been read it says it can't be read, and that line goes once it is.
 
 ## Rules
 

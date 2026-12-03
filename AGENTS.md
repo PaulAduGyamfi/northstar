@@ -1380,6 +1380,10 @@ Exists now:
   matched, not started while the job pipeline is off, tailoring, filling, needs you with the
   stop's known reason codes, your hands for a job-site check, waiting, sending, sent, interviewing, offer, closed), sent as
   `progress` on `GET /applications` and the timeline's application (null when a read failed).
+  Since slice 2b-2 the web app words it (`apps/web/src/progress.ts`): a My applications card
+  or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
+  its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,
+  `workingNow`, `src/working-now-poll.ts`) that asks again every 5 seconds.
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its
   offset and its LLM call record copied field by field, plus totals; the API's `GET /feed/run`

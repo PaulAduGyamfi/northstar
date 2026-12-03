@@ -12,6 +12,7 @@ import {
   STATUS_WORDS,
   TimelineBody,
 } from "../../../src/pipeline";
+import { journeySteps, progressLine } from "../../../src/progress";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { PrepareAgain } from "./prepare-again";
@@ -53,6 +54,33 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               </span>{" "}
               {nextStep(found.body.application.status, found.body.canPrepareAgain)}
             </p>
+            {/* Where it is right now (NS-318 slice 2b): a sentence, then the steps it goes
+                through with this one marked. Nothing when the API couldn't say. */}
+            {progressLine(found.body.application.progress) ? (
+              <p>{progressLine(found.body.application.progress)}</p>
+            ) : null}
+            {(() => {
+              // A turned-down application isn't waiting for an OK: its sentence above says so,
+              // and a journey marking "Waiting for your OK" would contradict it.
+              const steps =
+                found.body.canPrepareAgain === true
+                  ? null
+                  : journeySteps(found.body.application.progress);
+              return steps ? (
+                <ol className="journey" aria-label="Where this application is">
+                  {steps.map((s) => (
+                    <li
+                      key={s.label}
+                      className={`journey-step journey-${s.state}`}
+                      aria-current={s.state === "now" ? "step" : undefined}
+                    >
+                      {s.label}
+                      {s.state === "done" ? <span className="visually-hidden"> (done)</span> : null}
+                    </li>
+                  ))}
+                </ol>
+              ) : null;
+            })()}
             {(() => {
               // Its one main action while it waits for Paul (NS-301).
               const action = detailAction(
