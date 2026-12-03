@@ -370,7 +370,22 @@ After review, 7b also:
   accepted risk).
 
 Only a proxy that checks the address it actually connects to, or a Chromium host-resolver rule,
-closes both. That is ADR-0034 item 7's open question, so 7c waits for Paul.
+closes both. Paul chose the proxy on 2026-12-03 (ADR-0042, amending ADR-0034 item 7).
+
+**The checking proxy (built before 7c):** `startCheckingProxy`
+(`src/apply/browser/checking-proxy.ts`, Node built-ins only), on `127.0.0.1` with a port the OS
+picks, one per session.
+- It takes only `CONNECT host:443`.
+- It resolves the name once and requires every answer to be public, by an `isPublicAddress` port.
+- It refuses `localhost`, `*.localhost` and private literals.
+- It connects to the checked address, never the name again.
+- It gives 403 to everything else and 502 to a connect that fails.
+- Limits: 64 tunnels, 500 names, 10 s to resolve and to connect, 60 s idle.
+- Its `apply.proxy` span holds counts and codes only.
+- Its tests run on local sockets with a fake lookup.
+
+7c launches Chromium through it with `--proxy-bypass-list=<-loopback>`. A 302 hop to loopback is
+tested through the browser there.
 
 The guard asks what a name resolves to once per name per session (at most 500 names, then it
 blocks), and `open` asks for the apply host itself. 7c must also:

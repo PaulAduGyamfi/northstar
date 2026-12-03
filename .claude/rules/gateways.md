@@ -226,8 +226,13 @@ For every gateway (the Apply Gateway now, the others when they land):
   - **Requests:** the guard sits on the browser context (`GuardContext`, a required port), never
     the page alone, and covers WebSockets. It aborts any request to `localhost`, to a non-public
     IP literal, or to a name that resolves to one.
-  - **Known gaps:** it can't see a server's redirect hops, and DNS rebinding beats it. Never bind
-    the driver in the worker before Paul decides how to close them (ADR-0034 item 7).
+  - **Known gaps:** it can't see a server's redirect hops, and DNS rebinding beats it. The
+    checking proxy closes them (ADR-0042): never bind the driver in the worker without launching
+    Chromium through `startCheckingProxy` with `--proxy-bypass-list=<-loopback>`.
+  - **The proxy** (`browser/checking-proxy.ts`) takes only `CONNECT` to port 443, resolves once,
+    requires every answer public and connects to the checked address. It never terminates TLS,
+    and it never forwards plain http or ws. Never widen it to another port or scheme, and never
+    put a host, address or URL in its span.
   - **Form choice:** it judges the generic reader's own form index with `collectPage`'s
     `formProblem` and never calls `pickForm`.
   - **Before the click:** it reads every value back and reads the form again, and a mismatch
