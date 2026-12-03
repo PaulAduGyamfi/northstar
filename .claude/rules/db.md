@@ -95,6 +95,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   never a title, company or URL. `readAlertCandidates` (NS-199) reads only jobs that could still
   alert, fresh after the caller's `freshSince` (`coalesce(posted_at, first_seen_at)`, the age
   rule) or held and not yet sent; the window's length stays in `packages/sources`.
+  Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
+  (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
+  line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
+  job only) and read by `readJobsAddedByUser` (newest first, at most 50, ids and times).
   Paul's alert settings (NS-199 slice 2) are `alert_setting`, append-only (a trigger), written
   only through `alert-setting-write.ts`; the newest row is current, a null field means the
   `ALERT_*` default, and the same values store nothing. Its CHECKs are NULL-safe (a CHECK that

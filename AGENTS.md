@@ -2111,6 +2111,13 @@ Exists now:
   (`app/jobs/add-job-form.tsx`, words in `src/add-job.ts`) is on Jobs and on Today while the feed
   is empty; it asks for the description when told to and offers "Prepare an application" for a
   strong match while preparing is off.
+  Since NS-338 (slice 1) a saved or already saved job is remembered as Paul's own: one
+  `job.added_by_you` event per job (`recordJobAddedByUser`, `packages/db`, `job-added-write.ts`;
+  ids only, keyed per job, feed "You added a job"; a failed record never fails the save), and the
+  answer says `draft: true` for a job saved without its title or company. `GET /jobs` answers
+  `added`: the jobs he added (`readJobsAddedByUser`, newest first, at most 50) whatever their
+  status, score or place in the ranking, each with `state` (`ready`, `draft` or `closed`), its fit
+  or null, its application and link (null when the list can't be read).
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;

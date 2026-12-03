@@ -28,7 +28,11 @@ export type AddJobPorts = {
     fit: { score: number; band: "queue" | "suggest" | "skip" } | null;
     applied: boolean;
     open: boolean;
+    // Saved as a draft: Northstar couldn't read its title or company (NS-338).
+    draft: boolean;
   } | null>;
+  // recordJobAddedByUser (NS-338): remembers that Paul added this job, so Jobs always shows it.
+  recordAdded?: (jobId: string) => Promise<unknown>;
   // Whether the job pipeline is on now (Paul's setting, else WORKER_JOB_PIPELINE; NS-319).
   pipelineOn: () => Promise<boolean>;
 };
@@ -56,6 +60,8 @@ const Added = z.object({
   prepares: z.boolean(),
   // A strong match that can still get an application while the pipeline is off: Paul may queue it.
   canPrepare: z.boolean(),
+  // Saved as a draft (no title or company read): it shows under "Added by you" in Jobs (NS-338).
+  draft: z.boolean(),
 });
 type Added = z.infer<typeof Added>;
 
@@ -68,6 +74,7 @@ const EMPTY: Omit<Added, "status"> = {
   applied: false,
   prepares: false,
   canPrepare: false,
+  draft: false,
 };
 
 // What reading a job site's link can end in that Paul's pasted text may still save.
@@ -153,6 +160,12 @@ async function answer(ports: AddJobPorts, r: IngestResult, span: Span): Promise<
     span.setAttribute("add_job.score_error", error instanceof Error ? error.name : "Error");
   }
   const status = r.status === "unchanged" ? "already_saved" : "saved";
+  try {
+    // Jobs lists every job Paul added (NS-338). The save stands even when this can't be stored.
+    await ports.recordAdded?.(r.jobId);
+  } catch (error) {
+    span.setAttribute("add_job.record_error", error instanceof Error ? error.name : "Error");
+  }
   let job: Awaited<ReturnType<AddJobPorts["job"]>> = null;
   let pipelineOn = false;
   try {
@@ -175,5 +188,6 @@ async function answer(ports: AddJobPorts, r: IngestResult, span: Span): Promise<
     applied: job?.applied ?? false,
     prepares: strong && pipelineOn,
     canPrepare: strong && !pipelineOn,
+    draft: job?.draft ?? false,
   };
 }

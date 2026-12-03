@@ -41,6 +41,8 @@ export type JobsPorts = {
   // Jobs that already have their one application, and whether it is still open (NS-293,
   // readJobApplications). Absent: every job shows as not applied to.
   applications?: () => Promise<{ jobId: string; applicationId: string; open: boolean }[]>;
+  // readJobsAddedByUser (NS-338): the jobs Paul added himself, newest first.
+  added?: () => Promise<{ jobId: string; addedAt: Date }[]>;
   // Paul's own "Queue it" (NS-293, queueJobForUser). Absent: POST /jobs/queue answers 503.
   queue?: (jobId: string) => Promise<QueueAnswer>;
 };
@@ -102,7 +104,25 @@ const Job = z.object({
     .nullable(),
 });
 
-const Output = z.object({ role: z.string().nullable(), jobs: z.array(Job), more: z.boolean() });
+// A job Paul added himself (NS-338), shown whatever its status, score or place in the ranking:
+// ready (with its score, or none yet), a draft missing its title or company, or a closed posting.
+const Added = z.object({
+  id: z.string().min(1),
+  state: z.enum(["ready", "draft", "closed"]),
+  application: z.object({ id: z.string().min(1), open: z.boolean() }).nullable(),
+  title: z.string().nullable(),
+  company: z.string().nullable(),
+  fit: z.object({ score: z.number().int(), band: z.enum(["queue", "suggest", "skip"]) }).nullable(),
+  url: z.string().nullable(),
+});
+
+const Output = z.object({
+  role: z.string().nullable(),
+  jobs: z.array(Job),
+  more: z.boolean(),
+  // Null when the list of added jobs couldn't be read: the rest of the page still shows.
+  added: z.array(Added).nullable(),
+});
 
 // Fit reasons are codes the scorer writes (packages/sources, fit/score.ts): only that shape passes.
 const REASON = /^[a-z_]{1,40}(:[A-Za-z]{1,40})?$/;
@@ -203,6 +223,30 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         // The list still answers; each job shows its score without a why.
         whys = new Map();
       }
+      // Jobs Paul added, read apart so a failure leaves the ranked list as it is.
+      let added: z.infer<typeof Added>[] | null = null;
+      try {
+        const mine = (await ports.added?.()) ?? [];
+        const byId = new Map(all.map((j) => [j.id, j]));
+        added = mine.flatMap(({ jobId }) => {
+          const j = byId.get(jobId);
+          if (!j) return [];
+          const state = j.status !== "ready" ? "draft" : remoteOf.has(j.id) ? "ready" : "closed";
+          return [
+            {
+              id: j.id,
+              state,
+              application: applied.get(j.id) ?? null,
+              title: text(j.title),
+              company: text(j.company),
+              fit: j.fit ? { score: Math.round(j.fit.score), band: j.fit.band } : null,
+              url: postingLink(j.url),
+            },
+          ];
+        });
+      } catch {
+        added = null;
+      }
       return {
         ok: true,
         body: {
@@ -229,6 +273,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
             why: j.fit ? jobWhy(whys.get(j.id)) : null,
           })),
           more: ranked.length > JOBS_PAGE_MAX,
+          added,
         },
       };
     },

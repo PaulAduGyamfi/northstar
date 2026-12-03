@@ -41,7 +41,8 @@ Why it can vanish today (`GET /jobs`, `apps/api/src/jobs.ts`):
    - `POST /jobs/add` records it on `saved` and `already_saved`, and answers `draft: true` for a
      job without a title or company. A failed record never fails the save (its class on the span).
    - `GET /jobs` answers `added`: those jobs, field by field through `postingText`, each with
-     `state` (`ready`, `draft`, `closed`); every ranked job carries `addedByYou`.
+     `state` (`ready`, `draft`, `closed`), its fit or null, its application and link; null
+     when that list can't be read, so the ranked list still shows.
 2. **Web.** Jobs' "Added by you" section, each row with its state in words and an `id` anchor,
    highlighted when the page opens on it; the add form's answer links there ("See it in Jobs", or
    the draft's line).
@@ -49,11 +50,11 @@ Why it can vanish today (`GET /jobs`, `apps/api/src/jobs.ts`):
    `setJobField`, then one scoring pass; the draft's row has a small form.
 
 ## Acceptance criteria
-- [ ] A ready, scored job Paul added is listed under `added` with `state: ready` and its score.
-- [ ] A ready job not scored yet is listed with `fit: null`.
-- [ ] A draft is listed with `state: draft`, and `POST /jobs/add` answers `draft: true`.
-- [ ] Adding an already saved job records nothing twice and still lists it.
-- [ ] A job Paul added that ranks past the top 100 still shows under `added`.
+- [x] A ready, scored job Paul added is listed under `added` with `state: ready` and its score.
+- [x] A ready job not scored yet is listed with `fit: null`.
+- [x] A draft is listed with `state: draft`, and `POST /jobs/add` answers `draft: true`.
+- [x] Adding an already saved job records nothing twice and still lists it.
+- [x] A job Paul added that ranks past the top 100 still shows under `added`.
 - [ ] After a save the page links to the job's row (slice 2).
 - [ ] Paul can fill a draft's title and company in the app (slice 3).
 
