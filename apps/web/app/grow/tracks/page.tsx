@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
-import { CantReach } from "../../../src/cant-reach";
+import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { TracksBody } from "../../../src/grow-tracks";
 import { SESSION_COOKIE } from "../../../src/session";
@@ -27,10 +27,8 @@ export default async function GrowTracksPage() {
     <AppShell current="/grow/tracks" health={dotStatus(health)}>
       <div className="card">
         <h1>Your skills and projects</h1>
-        {tracks.kind === "unreachable" ? (
-          <CantReach />
-        ) : tracks.kind !== "ok" ? (
-          <p className="muted">Your skills can't be read right now.</p>
+        {tracks.kind !== "ok" ? (
+          <Unreadable what="Your skills" unreachable={tracks.kind === "unreachable"} />
         ) : (
           <>
             <p className="muted">
