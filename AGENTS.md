@@ -1222,6 +1222,14 @@ Exists now:
   says "New jobs from companies Northstar found on …"), under the same `source:<ats>` switch, so
   nothing a found board does can pause Paul's own boards; a gone board or our own refusal doesn't
   count against it either.
+  Since slice 4 Companies to watch says how many companies Northstar found and offers "Stop
+  finding new companies" (or "Start…"): the API's `GET /settings/companies` adds `foundCount` and
+  `discoveryOn` (the `source:discovery` switch), and the page flips it through
+  `POST /system/kill-switches` with a fixed reason (`DiscoveryToggle`,
+  `apps/web/src/company-watch.ts`). Paused, `dbDiscover` adds nothing from postings either (as
+  seeding already didn't), asking the switch before each board so a stop holds back the rest of a
+  run; a switch it can't read adds that board nothing and counts it failed.
+  Boards already found keep being checked until Paul removes them.
   Since NS-116 also fit scoring (`fit/`): versioned search preferences (`search_preference`) and
   a Fit Score per ready job (`fit_score`, `fit-write.ts` in `packages/db`) computed by plain code
   (no model): requirements matched to experience atoms by the technologies they name, preference
@@ -1398,6 +1406,14 @@ Exists now:
   matched, not started while the job pipeline is off, tailoring, filling, needs you with the
   stop's known reason codes, your hands for a job-site check, waiting, sending, sent, interviewing, offer, closed), sent as
   `progress` on `GET /applications` and the timeline's application (null when a read failed).
+  Since NS-327 (slice 1) also what was actually sent: `readSentApplication` (`packages/db`,
+  `sent-read.ts`, read-only) gives an application's submission that finished `submitted` with its
+  proof (the site, when, Paul's or a rule's approval, the approved request, the confirmation page,
+  what was typed by field name, and whether the resume sent is the approved package's), null when
+  Northstar didn't send it. The API's `GET /applications/sent?id=` (session only,
+  `apps/api/src/sent.ts`) answers it field by field: the confirmation page's visible words only
+  (`htmlText`, then `postingText`), the package's answers with what was typed (never the contact
+  details, files, apply URL, HTML or screenshot) and the request id for the resume preview.
   Since slice 2b-2 the web app words it (`apps/web/src/progress.ts`): a My applications card
   or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
   its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,
