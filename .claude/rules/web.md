@@ -226,6 +226,11 @@ are CSS variables in `apps/web/app/globals.css`.
   writing in the form only while it is sent (never storage), clears it after a measure, shows the
   guide as sentences from the numbers (`guideLines`) and the phrases as ticks, and names a refused
   piece by the box Paul sees (`boxOf`).
+  Since slice 4b "Your stories" (`/settings/stories`, `src/stories.ts`) runs the story interview
+  over the API's `/profile/interview/*` steps: it sends only Paul's answers and ids, never story
+  text (the API saves only the draft it checked), asks the script in its own words
+  (`SCRIPT_WORDS`), shows a draft's quotes under each part, and words every refusal
+  (`stepProblem`, `rejectedLines`), never a code or the check's own text.
 - "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
   in words (`letterLine`), never its subject, and after Try again, Stop trying or I'll do it myself (NS-328) says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.
