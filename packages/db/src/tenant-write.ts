@@ -190,8 +190,11 @@ export async function moveAccount(
   if (!REASON.test(input.reason)) return err({ kind: "InvalidReason" });
   if (input.from === "needs_human" && input.actor !== "user") return err({ kind: "NotPaulsMove" });
   // Straight from `none` to `needs_human` is only Paul's own mark, under its own reason.
+  // And its reason belongs to that move alone: on any other move, by anyone, it would leave a
+  // permanent "Paul owns this" mark he never made (the table is append-only).
   const paulsMark = input.from === "none" && input.to === "needs_human";
-  if (paulsMark && (input.actor !== "user" || input.reason !== PAUL_OWNED_REASON)) {
+  const markReason = input.reason === PAUL_OWNED_REASON;
+  if ((paulsMark || markReason) && !(paulsMark && markReason && input.actor === "user")) {
     return err({ kind: "NotPaulsMove" });
   }
   const allowed = nextAccountStatus(input.from, input.to);
@@ -306,14 +309,19 @@ export async function markAccountPaulOwned(
     // The tenant was just registered, and Paul's mark is an allowed move: nothing else can happen.
     throw new Error(`markAccountPaulOwned: ${moved.error.kind}`);
   }
-  const marked = await db.transaction(async (tx) => {
+  // Read the mark and the status together, under the tenant's lock, so the answer is current.
+  const now = await db.transaction(async (tx) => {
     const tenant = await lockTenant(tx, input.candidateId, input.tenantKey);
-    return tenant !== undefined && (await everPaulOwned(tx, tenant.id));
+    if (!tenant) throw new Error("markAccountPaulOwned: registered tenant not found");
+    return {
+      marked: await everPaulOwned(tx, tenant.id),
+      status: await currentStatus(tx, tenant.id),
+    };
   });
-  if (marked && moved.error.actual === "needs_human") {
+  if (now.marked && now.status === "needs_human") {
     return ok({ status: "needs_human", alreadyMarked: true });
   }
-  return err({ kind: "AlreadyStarted", status: moved.error.actual });
+  return err({ kind: "AlreadyStarted", status: now.status });
 }
 
 // Paul's tenants, oldest first, with each one's current status. A handful of rows per tenant, so

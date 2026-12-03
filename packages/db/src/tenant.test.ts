@@ -341,6 +341,23 @@ describe('Paul\'s "I already have an account here" mark (ADR-0039 item 3, NS-322
     ]);
   });
 
+  it("refuses the paul_owned reason on any other move, by anyone, and stores nothing more", async () => {
+    await register();
+    const at = { candidateId, tenantKey: TENANT.tenantKey };
+    await beginAccountCreation(db, { ...at, actor: "agent:apply" });
+    const move = (actor: "user" | "agent:apply") =>
+      moveAccount(db, { ...at, from: "creating", to: "needs_human", reason: "paul_owned", actor });
+    expect([
+      await move("agent:apply"),
+      await move("user"),
+      (await db.select().from(tenantAccountStatus)).length,
+    ]).toEqual([
+      { ok: false, error: { kind: "NotPaulsMove" } },
+      { ok: false, error: { kind: "NotPaulsMove" } },
+      1,
+    ]);
+  });
+
   it("never lets the tenant back to none, even by Paul, so no second account can start", async () => {
     await mark();
     const back = await moveAccount(db, {
