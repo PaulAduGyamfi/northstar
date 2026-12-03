@@ -1,6 +1,6 @@
 # NS-341: Type and save an answer a form question needs
 
-Status: in progress
+Status: built
 Requirements: ANS-005, ANS-006, APR-001, UX-013 (no dead end)
 Rules that apply: ADR-0002, ADR-0017 (answers never auto-approvable), ADR-0016,
 `.claude/rules/db.md`, `.claude/rules/web.md`, `.claude/rules/api.md`

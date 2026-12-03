@@ -451,6 +451,18 @@ Exists now:
   `pipeline.answers_draft`: outcome, counts and reason codes only; `@northstar/worker` depends on
   `@opentelemetry/api` for them). Labels stay in the process: nothing about a question enters
   Temporal's history.
+  Since NS-341 (#663) Paul can type the answer himself: the application page's "answer N
+  questions" links to `/pipeline/<id>/answers` (`app/pipeline/[id]/answers/`, words in
+  `src/typed-answer.ts`), which lists `draftableForApplication`'s questions in the known
+  question's wording through the API's `GET /applications/questions` and saves one through
+  `POST /applications/answer` (session only, `apps/api/src/typed-answers.ts`; `@northstar/api`
+  now depends on `@northstar/pipeline`). The server reads the question again by field name,
+  refuses one not waiting, one with an open answer already (`already_waiting`) and an answer over
+  the form's limit, then files it with `fileTypedAnswer` (`packages/db`): the same `answer_draft`
+  row and Gate `answer` request under a fresh bank id, citing nothing, the request filed as `user`
+  through `requestTypedAnswer` (`approval-write.ts`, exported from that file only: answers only,
+  no facts). It waits in To approve, which says "You wrote this answer yourself." (`writtenByYou`
+  on `GET /approvals/answer`), and only Paul's approval there banks it. No migration.
 - The positioning thesis check (NS-127, DX-009): `checkThesis` in `packages/profile`
   (`thesis.ts`, plain code: one sentence, cites atoms, every number and capitalised name backed by
   the cited quotes, roles or skills, a plain "N years" by the roles' locked dates). Since NS-155

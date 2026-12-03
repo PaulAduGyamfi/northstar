@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { answerLimit, answerProblem, limitLine, savedWords } from "./typed-answer";
+
+// Typing an answer for a question an application stopped at (NS-341): the page's words and checks.
+
+describe("typed answers", () => {
+  it("takes the form's own limit, never more than the bank holds", () => {
+    expect([answerLimit(300), answerLimit(null), answerLimit(9000)]).toEqual([300, 5000, 5000]);
+  });
+
+  it("says the limit in plain words", () => {
+    expect(limitLine(300)).toBe("Up to 300 characters.");
+  });
+
+  it("asks for an answer before sending an empty one, and a shorter one over the limit", () => {
+    expect([
+      answerProblem("  ", 10),
+      answerProblem("x".repeat(11), 10),
+      answerProblem("Hi", 10),
+    ]).toEqual([
+      "Type an answer first.",
+      "Make it shorter. The form takes up to 10 characters.",
+      null,
+    ]);
+  });
+
+  it("words each answer from the server without a code", () => {
+    expect([
+      savedWords(200, null),
+      savedWords(409, "already_waiting"),
+      savedWords(404, "not_waiting"),
+      savedWords(400, "invalid:too_long"),
+      savedWords(503, "unavailable"),
+    ]).toEqual([
+      "Saved. It is waiting for your OK in To approve.",
+      "An answer for this question is already waiting in To approve.",
+      "This application isn't waiting on that question any more.",
+      "That answer is too long for the form.",
+      "That did not save. Try again in a minute.",
+    ]);
+  });
+});

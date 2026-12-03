@@ -1,0 +1,61 @@
+import { z } from "zod";
+
+// Typing an answer for a question an application stopped at (NS-341): the API's
+// GET /applications/questions answer and the words around it. Saving sends the answer to To
+// approve; nothing is saved for later forms until Paul approves it there.
+
+export const QuestionsBody = z.object({
+  questions: z.array(
+    z.object({
+      fieldName: z.string(),
+      question: z.string(),
+      maxLength: z.number().int().nullable(),
+      waiting: z.boolean(),
+    }),
+  ),
+});
+export type WaitingQuestion = z.infer<typeof QuestionsBody>["questions"][number];
+
+// The bank's own limit; a form may set a lower one.
+export const MAX_ANSWER_CHARS = 5000;
+export const answerLimit = (maxLength: number | null) =>
+  Math.min(maxLength ?? MAX_ANSWER_CHARS, MAX_ANSWER_CHARS);
+
+export const TYPED_WORDS = {
+  title: "Answers this application needs",
+  intro:
+    "The job's form asks these questions, and you have no saved answer for them yet. Type each in your own words.",
+  after:
+    "Each answer goes to To approve first. Once you approve it, Northstar uses it the next time it gets this application ready.",
+  none: "This application isn't waiting on any question you can answer here.",
+  waiting: "Your answer is waiting for your OK in To approve.",
+  save: "Save",
+  back: "Back to the application",
+} as const;
+
+// How long the answer may be, in words a person reads.
+export function limitLine(maxLength: number | null): string {
+  return `Up to ${answerLimit(maxLength)} characters.`;
+}
+
+// What the page checks before sending, so a refusal is rare: empty, or longer than the form takes.
+export function answerProblem(text: string, maxLength: number | null): string | null {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return "Type an answer first.";
+  if (trimmed.length > answerLimit(maxLength)) {
+    return `Make it shorter. The form takes up to ${answerLimit(maxLength)} characters.`;
+  }
+  return null;
+}
+
+// A save's answer, in words. Codes never show.
+export function savedWords(status: number, error: string | null): string {
+  if (status === 200) return "Saved. It is waiting for your OK in To approve.";
+  if (status === 409) return "An answer for this question is already waiting in To approve.";
+  if (status === 404) return "This application isn't waiting on that question any more.";
+  if (status === 400 && error === "invalid:too_long")
+    return "That answer is too long for the form.";
+  if (status === 400) return "That answer can't be saved. Check it, then try again.";
+  if (status === 401) return "You are signed out. Sign in again, then save.";
+  return "That did not save. Try again in a minute.";
+}
