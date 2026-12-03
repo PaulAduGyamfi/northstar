@@ -1,5 +1,5 @@
 import type { CandidateId } from "@northstar/domain";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, max, or, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { MAX_APPLICATIONS } from "./pipeline-read.js";
 import { inSpan } from "./resilience-event.js";
@@ -10,10 +10,13 @@ import { tailoredResume } from "./tailor-schema.js";
 // its status: read-only, from rows and events already stored. No new writes.
 
 export type ApplicationProgressFacts = {
-  // A tailored resume is stored for the application's job (NS-146), so tailoring is done.
+  // A tailored resume was stored for the application's job since the application was created
+  // (NS-146): one Paul made earlier with `profile tailor` doesn't count as this one's tailoring.
   tailored: boolean;
   // The package step's stop (`package.needs_human`, NS-227) when it is the newest of the
-  // application's own steps: no status move since. Reason codes and counts only, as stored.
+  // application's own steps: no status move since. Reason codes and counts only, as stored. A stop
+  // is recorded once per inputs basis, so one repeated on identical inputs after a move (say,
+  // turned down and prepared again) writes nothing new and reads as cleared: a known gap.
   needs: Record<string, number> | null;
 };
 
@@ -47,14 +50,30 @@ export async function readApplicationProgress(
     { "northstar.pipeline.applications": ids.length },
     async () => {
       const apps = await db
-        .select({
-          id: application.id,
-          // Any stored version for the job counts: the tailor stores one per change.
-          tailored: sql<boolean>`exists (select 1 from ${tailoredResume} where ${tailoredResume.jobId} = ${application.jobId} and ${tailoredResume.candidateId} = ${application.candidateId})`,
-        })
+        .select({ id: application.id, jobId: application.jobId, createdAt: application.createdAt })
         .from(application)
         .where(and(eq(application.candidateId, candidateId), inArray(application.id, ids)));
-      for (const a of apps) facts.set(a.id, { tailored: a.tailored === true, needs: null });
+      if (apps.length === 0) return facts;
+      // Each job's newest tailored version, compared in code with the application's start: a
+      // version stored before it began (Paul's own `profile tailor`) isn't this one's tailoring.
+      const tailoredAt = new Map(
+        (
+          await db
+            .select({ jobId: tailoredResume.jobId, at: max(tailoredResume.createdAt) })
+            .from(tailoredResume)
+            .where(
+              and(
+                eq(tailoredResume.candidateId, candidateId),
+                inArray(tailoredResume.jobId, [...new Set(apps.map((a) => a.jobId))]),
+              ),
+            )
+            .groupBy(tailoredResume.jobId)
+        ).map((t) => [t.jobId, t.at]),
+      );
+      for (const a of apps) {
+        const at = tailoredAt.get(a.jobId);
+        facts.set(a.id, { tailored: at != null && at >= a.createdAt, needs: null });
+      }
       if (facts.size === 0) return facts;
 
       // Each application's newest status move or package stop, by event position.

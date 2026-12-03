@@ -27,7 +27,7 @@ describe("progressOf", () => {
       "matched",
       "waiting",
       "sending",
-      "needs_you",
+      "your_hands",
       "sent",
       "sent",
       "interviewing",

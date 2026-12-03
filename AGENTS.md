@@ -1359,10 +1359,10 @@ Exists now:
   with Paul's settings folded into one card a day; approval decisions, undelivered pushes, safety
   switches and stuck items always stand alone (`STANDS_ALONE`).
   Since slice 2b-1 each application also has a step: `readApplicationProgress` (`packages/db`,
-  `progress-read.ts`, read-only: a tailored resume stored for its job, and the package step's
+  `progress-read.ts`, read-only: a tailored resume stored for its job since the application began, and the package step's
   newest stop with no status move since) and `progressOf` (`apps/api/src/progress.ts`: found,
   matched, not started while the job pipeline is off, tailoring, filling, needs you with the
-  stop's known reason codes, waiting, sending, sent, interviewing, offer, closed), sent as
+  stop's known reason codes, your hands for a job-site check, waiting, sending, sent, interviewing, offer, closed), sent as
   `progress` on `GET /applications` and the timeline's application (null when a read failed).
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its

@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { ApplicationId, CandidateId } from "@northstar/domain";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { recordPackageNeedsHuman } from "./package-write.js";
 import { readApplicationProgress } from "./progress-read.js";
+import { application } from "./schema.js";
 import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 import { transitionApplication } from "./transition-application.js";
@@ -43,6 +45,22 @@ describe("readApplicationProgress", () => {
     const fixture = await packageFixture(db, candidateId);
     const facts = await readApplicationProgress(db, candidateId, [fixture.applicationId]);
     expect(facts.get(fixture.applicationId)).toEqual({ tailored: true, needs: null });
+  });
+
+  it("doesn't count a resume tailored for another of the candidate's jobs", async () => {
+    await packageFixture(db, candidateId);
+    const facts = await readApplicationProgress(db, candidateId, [applicationId]);
+    expect(facts.get(applicationId)?.tailored).toBe(false);
+  });
+
+  it("doesn't count a resume tailored for the job before the application began", async () => {
+    const fixture = await packageFixture(db, candidateId);
+    await db
+      .update(application)
+      .set({ createdAt: new Date(Date.now() + 60_000) })
+      .where(eq(application.id, fixture.applicationId));
+    const facts = await readApplicationProgress(db, candidateId, [fixture.applicationId]);
+    expect(facts.get(fixture.applicationId)?.tailored).toBe(false);
   });
 
   it("gives the package step's stop with its reason codes and counts", async () => {

@@ -14,6 +14,8 @@ export const PROGRESS_STEPS = [
   "tailoring",
   "filling",
   "needs_you",
+  // A check only Paul can pass on the job site stopped the sending (status needs_human).
+  "your_hands",
   "waiting",
   "sending",
   "sent",
@@ -90,7 +92,7 @@ export function progressOf(
       return { step: "sending", needs: null };
     case "needs_human":
       // A check only Paul can pass on the job site: "Needs your hands" says what to do.
-      return { step: "needs_you", needs: null };
+      return { step: "your_hands", needs: null };
     case "submitted":
     case "confirmed":
       return { step: "sent", needs: null };

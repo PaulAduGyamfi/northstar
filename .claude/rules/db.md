@@ -555,7 +555,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   older approval's round may have a run that already ended, which must never be started again),
   ids and hashes only, at most 50 of each.
   `readApplicationProgress` (`progress-read.ts`, NS-318 slice 2b) is live progress's read-only
-  reader: per candidate's own application, whether its job has a tailored resume and the
+  reader: per candidate's own application, whether its job has a tailored resume stored since the
+  application began and the
   `package.needs_human` reason codes and counts when that event is newer than its last
   `application.*` move. Codes and counts only.
   `readApplicationHistories` (NS-208) gives each application's creation time, source, newest fit
