@@ -33,6 +33,7 @@ const gmailMessage = (
   deliveredTo: string,
   labelIds: string[],
   from = "Globex Recruiting <talent@globex.example>",
+  dmarcDomain = "globex.example.com",
 ) => ({
   id,
   threadId: "18c2a1f0e3b4d500",
@@ -46,7 +47,7 @@ const gmailMessage = (
       { name: "Subject", value: "Next steps for your application" },
       {
         name: "Authentication-Results",
-        value: "mx.google.com; dmarc=pass header.from=globex.example.com",
+        value: `mx.google.com; dmarc=pass header.from=${dmarcDomain}`,
       },
     ],
   },
@@ -102,7 +103,7 @@ describe("the mail-link step on the database", () => {
     const added = await setCompanyDomain(test.db, {
       candidateId,
       companyId,
-      domain: "globex.example.com",
+      domain: "globex.example",
       action: "add",
     });
     expect(added.ok).toBe(true);
@@ -119,7 +120,8 @@ describe("the mail-link step on the database", () => {
           "18c2a1f0e3b4d5a3",
           `candidate+ns-${tag}@example.com`,
           ["INBOX"],
-          "Globex <talent@globex.example.com>",
+          "Globex <talent@globex.example>",
+          "globex.example",
         ),
       ]),
       sleep: async () => {},
