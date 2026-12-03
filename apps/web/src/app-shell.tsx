@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AccountMenu } from "./account-menu";
 import { PillNav } from "./pill-nav";
 import type { DotStatus } from "./system";
 
-// The one page shell (NS-292, UX-040): a top bar with Northstar's mark and the nav with its health
-// dot, then the page's content in `main.page`. Every signed-in page renders through it, so layout
+// The one page shell (NS-292, UX-040): a top bar with Northstar's mark, the nav with its health
+// dot and the account menu, then the page's content in `main.page`. Every signed-in page renders through it, so layout
 // and nav change in one place. A dashboard page (Today) asks for the wider content area (NS-340).
 export function AppShell({
   current,
@@ -25,6 +26,7 @@ export function AppShell({
           <span>Northstar</span>
         </Link>
         <PillNav current={current} health={health} />
+        <AccountMenu />
       </header>
       <main className={wide ? "page page-wide" : "page"}>{children}</main>
     </>

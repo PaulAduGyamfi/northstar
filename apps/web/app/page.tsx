@@ -16,15 +16,13 @@ import { ApplicationsBody } from "../src/pipeline";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
 import { SetupBody, todaySetup } from "../src/setup";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
-import { problemLine, todayMain, todayTiles, upNextLine } from "../src/today";
+import { type FunnelBar, problemLine, todayMain, todayTiles, upNextLine } from "../src/today";
 import { TryAgain } from "../src/try-again";
-import { AddPasskey } from "./add-passkey";
 import { Greeting } from "./greeting";
 import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
 import { NeedsYourHands } from "./needs-your-hands";
 import { Notifications } from "./notifications";
-import { SignOutButton } from "./sign-out-button";
 import { ThisWeek } from "./this-week";
 import { WorkingNow } from "./working-now";
 
@@ -95,8 +93,7 @@ export default async function TodayPage() {
       </AppShell>
     );
   }
-  // Laid out like a dashboard (NS-328 slice 4d; finished in NS-340): a greeting with the account
-  // menu, the one next step as a full-width hero, colored number tiles, then the work in a main
+  // Laid out like a dashboard (NS-328 slice 4d; finished in NS-340): a greeting, the one next step as a full-width hero, colored number tiles, then the work in a main
   // column (setup, what needs Paul, what Northstar is doing, the activity) beside this week and
   // notifications. On a phone it is one column in that order.
   return (
@@ -120,22 +117,6 @@ export default async function TodayPage() {
             </p>
           ) : null}
         </div>
-        {/* Account actions, needed rarely, behind the round picture (NS-340). */}
-        <details className="account-menu">
-          <summary>
-            <span className="avatar avatar-me" aria-hidden="true">
-              <Icon name="user" />
-            </span>
-            <span className="visually-hidden">Your account</span>
-          </summary>
-          <div className="account-menu-panel card">
-            <p className="eyebrow">Your account</p>
-            <div className="account-actions">
-              <AddPasskey />
-              <SignOutButton />
-            </div>
-          </div>
-        </details>
       </header>
       <section className="up-next enter" aria-labelledby="up-next">
         <div className="up-next-text">
@@ -308,22 +289,23 @@ function HeroArt() {
   );
 }
 
-// How far applications got, as five small bars (NS-340); the tile's number says the count.
-function FunnelBars({ bars }: { bars: number[] }) {
+// How far applications got, as five small bars (NS-340), each naming its stage and count when
+// pointed at; the tile's number says the main count.
+function FunnelBars({ bars }: { bars: FunnelBar[] }) {
   const width = 100 / bars.length;
   return (
     <svg className="funnel-bars" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
-      {bars.map((h, i) => (
+      {bars.map((bar, i) => (
         <rect
-          // The funnel's stages never change order.
-          // biome-ignore lint/suspicious/noArrayIndexKey: one bar per stage, in a fixed order.
-          key={i}
+          key={bar.label}
           x={i * width + 2}
-          y={40 - (h * 40) / 100}
+          y={40 - (bar.height * 40) / 100}
           width={width - 4}
-          height={(h * 40) / 100}
+          height={(bar.height * 40) / 100}
           rx="2"
-        />
+        >
+          <title>{bar.label}</title>
+        </rect>
       ))}
     </svg>
   );

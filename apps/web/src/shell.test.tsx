@@ -50,14 +50,14 @@ function token(theme: Map<string, string>, name: string): string {
 }
 
 describe("the page shell", () => {
-  it("renders the top bar with the brand and the nav before one main element holding the page", () => {
+  it("renders the top bar with the brand, the nav and the account menu before one main element holding the page", () => {
     const html = renderToStaticMarkup(
       <AppShell current="/grow" health="healthy">
         Body
       </AppShell>,
     );
     expect(html).toMatch(
-      /^<header class="top-bar"><a class="brand" href="\/">[\s\S]*<span>Northstar<\/span><\/a><nav class="pill-nav"[\s\S]*<\/nav><\/header><main class="page">Body<\/main>$/,
+      /^<header class="top-bar"><a class="brand" href="\/">[\s\S]*<span>Northstar<\/span><\/a><nav class="pill-nav"[\s\S]*<\/nav><details class="account-menu">[\s\S]*<\/details><\/header><main class="page">Body<\/main>$/,
     );
   });
 

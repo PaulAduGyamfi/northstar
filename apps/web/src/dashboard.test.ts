@@ -64,3 +64,18 @@ describe("a day chip", () => {
     expect(dayChip("2026-12-06T15:00:00Z", "UTC")).toEqual({ day: "6", weekday: "Sun" });
   });
 });
+
+describe("the funnel picture's labels", () => {
+  it("names each stage and its count", async () => {
+    const { funnelPicture } = await import("./today");
+    expect(
+      funnelPicture([
+        { stage: "discovered", count: 10 },
+        { stage: "applied", count: 4 },
+        { stage: "responded", count: 2 },
+        { stage: "interviewing", count: 1 },
+        { stage: "offer", count: 0 },
+      ]).map((b) => b.label),
+    ).toEqual(["Found: 10", "Applied: 4", "Heard back: 2", "Interviewing: 1", "Offer: 0"]);
+  });
+});
