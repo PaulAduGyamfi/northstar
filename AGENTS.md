@@ -1415,6 +1415,11 @@ Exists now:
   `apps/api/src/sent.ts`) answers it field by field: the confirmation page's visible words only
   (`htmlText`, then `postingText`), the package's answers with what was typed (never the contact
   details, files, apply URL, HTML or screenshot) and the request id for the resume preview.
+  Since slice 2 an application's page shows it as "What was sent" (`app/pipeline/[id]/what-was-sent.tsx`,
+  words in `src/sent.ts`): when and where, whose OK, the job site's last page and the answers as
+  text, a warning when another resume went out, and "Show the resume" (the Queue's preview); a sent
+  status with no copy says Northstar has none (never who sent it: a handoff Northstar filled may
+  have gone out from Northstar too).
   Since slice 2b-2 the web app words it (`apps/web/src/progress.ts`): a My applications card
   or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
   its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,
@@ -1685,6 +1690,14 @@ Exists now:
     own, and, until notices are checked, a pinned notice under `auto` or on a sign-in and any
     `create` under `ask_per_tenant`. The facts gain `newAccount`, which fails every policy
     (`new_account`). No producer sets it yet.
+  - Since NS-322 slice 2c (migration 0128) `tenant_account_status.claim_id` records the
+    submission claim on `none` → `creating` (the candidate's own claim by a composite foreign key; a
+    CHECK keeps it to that move; `beginAccountCreation`'s optional `claimId`), the `account_create`
+    kill switch exists ("Creating accounts on job sites", on the not-built lists until the Workday
+    flow uses it), and a `BEFORE INSERT` trigger (`tenant_account_status_guard`) locks the tenant's
+    row and refuses a move from a status that isn't current, a move `nextAccountStatus` doesn't
+    allow, an agent taking an account out of `needs_human`, a `paul_owned` row other than Paul's own
+    mark, and any move to `none` on a tenant that ever carried `paul_owned`.
   - The consent policy (`auto` by default, or `ask_per_tenant`; `decideConsent` always declines
     marketing) and `consent_record`, every accepted notice with its text and SHA-256.
   - The API's `GET /accounts` lists tenants and statuses, never the email or URL.

@@ -97,6 +97,12 @@ are CSS variables in `apps/web/app/globals.css`.
   (`src/working-now-poll.ts`: never while hidden or with a read still out; a 401 stops it), and says
   the list can't be read until it has read it, so "not working on anything" is never said without
   knowing. A card or row shows a step only where it says more than the status word (`cardStep`).
+- An application's page shows "What was sent" (NS-327 slice 2, `app/pipeline/[id]/what-was-sent.tsx`,
+  words in `src/sent.ts`) from the API's `GET /applications/sent`, read apart so it fails alone:
+  when and on which site (`sentLine`), whose OK (`approvedLine`), the job site's last page and the
+  answers as text only (never HTML), a warning only when another resume went out, and the resume
+  behind "Show the resume" (the Queue's `ResumePreview`). A `404` reads "Northstar has no copy"
+  only for a status reached once it went out (`noCopyLine`), never who sent it; before that, nothing.
 - Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google
