@@ -229,6 +229,16 @@ Exists now:
   digit numbers. Stories
   are stored only when Paul approves them, then locked by a trigger (`packages/db`,
   `story-schema.ts`).
+  Since NS-324 (slice 4a) also in the API: `GET /profile/interview` and `POST
+  /profile/interview/start|answer|draft|approve|skip` (session only, `apps/api/src/story-interview.ts`),
+  one step of `profile interview` per request. A stored question is always the server's (the
+  script, or the model's follow-up held on the server), never the browser's. A draft is one round of
+  `draftStoryOnce` (`interview.ts`, now shared with `runInterview`: the `story-draft` route through the
+  API's gateway, behind `agent:story-draft`, the `anthropic` breaker and the spend cap, then
+  `validateStoryDraft`), recorded by `recordDraftOutcome`; a refused draft names its failed parts
+  only. Only the checked draft the server holds (in memory, an hour) can be approved
+  (`saveApprovedStory`), then Career DNA is rebuilt as the command does. `readInterview` and
+  `readOpenInterviewFor` (`packages/db`, read-only). No page yet (slice 4b).
   Since NS-112 also the employment-facts check (DX-011): Paul's official HR record
   (`employment_fact`, set from a file in `data/`) and `checkEmploymentFacts`, plain code that
   compares the resume (later LinkedIn, the site and application forms) against it.

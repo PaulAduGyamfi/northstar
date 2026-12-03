@@ -87,6 +87,40 @@ export async function startInterview(
   });
 }
 
+// One interview's atom and status, scoped to the candidate, or null (NS-324 slice 4: the app
+// checks an interview is Paul's and still open before it records or drafts). Read-only.
+export async function readInterview(
+  db: Db,
+  candidateId: CandidateId,
+  interviewId: string,
+): Promise<{ id: string; atomId: string; status: string } | null> {
+  const [row] = await db
+    .select({ id: storyInterview.id, atomId: storyInterview.atomId, status: storyInterview.status })
+    .from(storyInterview)
+    .where(and(eq(storyInterview.candidateId, candidateId), eq(storyInterview.id, interviewId)));
+  return row ?? null;
+}
+
+// The open interview about one atom, or null: what the app shows before Paul starts, without
+// opening one (startInterview writes). Read-only.
+export async function readOpenInterviewFor(
+  db: Db,
+  candidateId: CandidateId,
+  atomId: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ id: storyInterview.id })
+    .from(storyInterview)
+    .where(
+      and(
+        eq(storyInterview.candidateId, candidateId),
+        eq(storyInterview.atomId, atomId),
+        eq(storyInterview.status, "open"),
+      ),
+    );
+  return row?.id ?? null;
+}
+
 // Saves one answer as soon as Paul gives it. The same position twice is a no-op (RES-006): the
 // first answer stays, and only that one gets an event.
 export async function recordAnswer(

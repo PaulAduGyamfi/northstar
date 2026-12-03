@@ -19,6 +19,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 - Approved stories (NS-111) are locked by a trigger: no update or delete, and no change to their
   `story_atom` links. Write the story bank only through `story-write.ts`. `story_answer` holds
   Paul's own words: never copy them into events, spans, logs or fixtures.
+  Since NS-324 slice 4a the app's interview writes through the same functions, and
+  `readInterview` / `readOpenInterviewFor` read an interview's status and an atom's open interview
+  without writing (`startInterview` opens one).
 - The official employment record (NS-112, DX-011) is `employment_fact`, written only through
   `facts-write.ts`. A new record supersedes the old rows; nothing is deleted. Its events carry
   counts only, never employers, titles or dates.
