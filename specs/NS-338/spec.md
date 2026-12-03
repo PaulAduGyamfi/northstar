@@ -1,0 +1,63 @@
+# NS-338: Show where a job you added went
+
+Status: slice 1 in progress
+Issue: #659 (agent-filed, Parent: #493)
+Requirements: SRC-001, UX-014, OBS-001
+Rules that apply: `.claude/rules/db.md`, `.claude/rules/web.md`, AGENTS.md product rules
+("Untrusted text is data", "If it isn't in the feed, it didn't happen")
+
+## Why
+Paul, testing the beta (2026-12-03): "I added a job via link. It says it was added, but where did
+it go? … I don't see it anywhere."
+
+Why it can vanish today (`GET /jobs`, `apps/api/src/jobs.ts`):
+- Only `ready` jobs are listed: a job saved as a **draft** (no title or company read) never shows.
+- Only jobs whose posting isn't known closed (`readScorableJobs`) are listed.
+- The list is the top 100 by freshness × fit (`queueScore`): an older or low-scored job can fall
+  **past the cut**, and an unscored one ranks low.
+- A `?role=` filter hides every other role family.
+- Nothing records that Paul added a job himself: every ingest is the same path.
+
+## Behavior
+- When Paul adds a job ("Add a job you found", `POST /jobs/add`) and it is saved or already
+  saved, Northstar records once that he added it: one `job.added_by_you` event on the job (ids
+  only, keyed per job, by `user`; feed "You added a job").
+- Jobs lists every job Paul added at the top, under "Added by you", whatever its status, score,
+  role or place in the ranking: newest first, at most 50. Each row shows its state in words:
+  ready (with its score, or "Not scored yet"), "Missing its title or company", or "The posting
+  has closed". A ready job keeps its place in the ranked list too.
+- After a save, the answer says where the job is and takes Paul there: "Saved. See it in Jobs"
+  links to that job's row (`/jobs#job-<id>`), which is highlighted. A draft says "Northstar
+  couldn't read the title or company" and links to its row, where Paul can fill them in.
+- Paul fills a draft's title and company in the app through `setJobField` (the CLI's `jobs set`
+  write path); once both are there the job becomes ready and is scored.
+
+## Slices
+1. **API and storage (no migration).**
+   - `packages/db`: `recordJobAddedByUser` (one `job.added_by_you` event, keyed
+     `job:<id>:added_by_you`; a repeat stores nothing) and `readJobsAddedByUser` (newest first, at
+     most 50, with each job's status, title, company, newest fit and whether its posting is known
+     closed). Feed template in `packages/domain`.
+   - `POST /jobs/add` records it on `saved` and `already_saved`, and answers `draft: true` for a
+     job without a title or company. A failed record never fails the save (its class on the span).
+   - `GET /jobs` answers `added`: those jobs, field by field through `postingText`, each with
+     `state` (`ready`, `draft`, `closed`); every ranked job carries `addedByYou`.
+2. **Web.** Jobs' "Added by you" section, each row with its state in words and an `id` anchor,
+   highlighted when the page opens on it; the add form's answer links there ("See it in Jobs", or
+   the draft's line).
+3. **Fill a draft in the app.** `POST /jobs/fill` (session only) sets title and company through
+   `setJobField`, then one scoring pass; the draft's row has a small form.
+
+## Acceptance criteria
+- [ ] A ready, scored job Paul added is listed under `added` with `state: ready` and its score.
+- [ ] A ready job not scored yet is listed with `fit: null`.
+- [ ] A draft is listed with `state: draft`, and `POST /jobs/add` answers `draft: true`.
+- [ ] Adding an already saved job records nothing twice and still lists it.
+- [ ] A job Paul added that ranks past the top 100 still shows under `added`.
+- [ ] After a save the page links to the job's row (slice 2).
+- [ ] Paul can fill a draft's title and company in the app (slice 3).
+
+## Out of scope
+- Marking jobs Paul saved with the browser extension (a follow-up: the same event from its
+  capture endpoints).
+- Changing the ranking itself.
