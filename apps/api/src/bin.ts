@@ -26,6 +26,7 @@ import {
   queueJobForUser,
   readAlertSettings,
   readApplicationHistories,
+  readApplicationProgress,
   readApplicationTimeline,
   readBriefTarget,
   readCareerDnaHistory,
@@ -443,6 +444,14 @@ try {
       if (r.ok) return "queued";
       return r.error.kind === "NotFound" ? "not_found" : "not_turned_down";
     },
+    // Live progress (NS-318 slice 2b): stored facts, and the job pipeline's effective setting.
+    progress: async (ids) => readApplicationProgress(db, await candidateId(), ids),
+    preparing: async () =>
+      effectiveFeature(
+        "job_pipeline",
+        (await readFeatureSettings(db, await candidateId())).job_pipeline,
+        featureEnvText(process.env).job_pipeline,
+      ).value === true,
   });
   // The unified job inbox (NS-165), and Paul's link or dismiss on a queued thread (NS-262).
   const inbox = inboxEndpoints({

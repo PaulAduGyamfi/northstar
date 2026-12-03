@@ -608,6 +608,7 @@ export {
   type ThesisProfile,
   writeProfileImport,
 } from "./profile-write.js";
+export { type ApplicationProgressFacts, readApplicationProgress } from "./progress-read.js";
 export {
   APPROVAL_PUSH_WINDOW_HOURS,
   ApprovalClaimMismatch,
