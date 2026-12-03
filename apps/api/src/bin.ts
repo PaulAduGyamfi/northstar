@@ -52,6 +52,7 @@ import {
   readJobApplications,
   readLinkTargets,
   readNewestVoice,
+  readPackageAnswers,
   readPackageResume,
   readPasskey,
   readPreferences,
@@ -62,6 +63,7 @@ import {
   readScoreKeys,
   readScoringProfile,
   readSealedGoogleGrant,
+  readSentApplication,
   readSetupFacts,
   readSnapshotJobs,
   readSourceAtoms,
@@ -179,6 +181,7 @@ import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { pushEndpoints } from "./push.js";
 import { resumeUploadEndpoint } from "./resume-upload.js";
 import { runEndpoints } from "./run.js";
+import { sentEndpoints } from "./sent.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
 import { setupEndpoints } from "./setup.js";
@@ -432,6 +435,11 @@ try {
   // The tailored resume a waiting application request sends (NS-318 slice 1), read-only.
   const packageResume = packageResumeEndpoints({
     read: async (requestId) => readPackageResume(db, await candidateId(), requestId),
+  });
+  // What was actually sent on an application (NS-327), read-only.
+  const sent = sentEndpoints({
+    read: async (id) => readSentApplication(db, await candidateId(), id),
+    answers: async (requestId) => readPackageAnswers(db, await candidateId(), requestId),
   });
   // A prep plan as the Queue shows it (NS-241 slice 6), read-only.
   const prepPlan = prepPlanEndpoints({
@@ -733,6 +741,7 @@ try {
       ...answers,
       ...approvals,
       ...packageResume,
+      ...sent,
       ...prepPlan,
       ...pipeline,
       ...inbox,

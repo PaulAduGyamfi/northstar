@@ -1396,6 +1396,14 @@ Exists now:
   matched, not started while the job pipeline is off, tailoring, filling, needs you with the
   stop's known reason codes, your hands for a job-site check, waiting, sending, sent, interviewing, offer, closed), sent as
   `progress` on `GET /applications` and the timeline's application (null when a read failed).
+  Since NS-327 (slice 1) also what was actually sent: `readSentApplication` (`packages/db`,
+  `sent-read.ts`, read-only) gives an application's submission that finished `submitted` with its
+  proof (the site, when, Paul's or a rule's approval, the approved request, the confirmation page,
+  what was typed by field name, and whether the resume sent is the approved package's), null when
+  Northstar didn't send it. The API's `GET /applications/sent?id=` (session only,
+  `apps/api/src/sent.ts`) answers it field by field: the confirmation page's visible words only
+  (`htmlText`, then `postingText`), the package's answers with what was typed (never the contact
+  details, files, apply URL, HTML or screenshot) and the request id for the resume preview.
   Since slice 2b-2 the web app words it (`apps/web/src/progress.ts`): a My applications card
   or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
   its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,
