@@ -138,6 +138,23 @@ describe("typed answers (NS-341)", () => {
     ]);
   });
 
+  it("refuses a save that lost the race to another for the same question", async () => {
+    const ports: TypedAnswerPorts = {
+      questions: async () => [WHY],
+      waiting: async () => new Set(),
+      file: async () => ({ ok: false, code: "AlreadyWaiting" }),
+    };
+    await new Promise<void>((done) => server.close(() => done()));
+    server = createServer();
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const sessions = createSessions(() => 0);
+    cookie = `ns_session=${sessions.open().token}`;
+    const config: ApiConfig = { signinKeySha256: HASH, port: portOf(server), webOrigin: WEB };
+    server.on("request", createApi({ config, sessions, extra: typedAnswerEndpoints(ports) }));
+    const res = await save({ applicationId: APP, fieldName: "question_7", text: "Hi" });
+    expect([res.status, JSON.parse(res.body)]).toEqual([409, { error: "already_waiting" }]);
+  });
+
   it("refuses a second answer while one already waits for the question", async () => {
     waiting = new Set(["why-this-company"]);
     const res = await save({ applicationId: APP, fieldName: "question_7", text: "Hi" });

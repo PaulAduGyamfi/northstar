@@ -62,7 +62,10 @@ export function fileAnswerDraft(
   db: Db,
   input: AnswerDraftInput,
 ): Promise<{ ok: true; value: FiledAnswer } | { ok: false; error: RequestError }> {
-  return fileDraft(db, input, false);
+  // AlreadyWaiting comes only from a typed answer (byPaul), never from here.
+  return fileDraft(db, input, false) as Promise<
+    { ok: true; value: FiledAnswer } | { ok: false; error: RequestError }
+  >;
 }
 
 export type TypedAnswerInput = {
@@ -82,7 +85,7 @@ export type TypedAnswerInput = {
 export function fileTypedAnswer(
   db: Db,
   input: TypedAnswerInput,
-): Promise<{ ok: true; value: FiledAnswer } | { ok: false; error: RequestError }> {
+): Promise<{ ok: true; value: FiledAnswer } | { ok: false; error: TypedAnswerError }> {
   return fileDraft(
     db,
     {
@@ -102,11 +105,15 @@ export function fileTypedAnswer(
   );
 }
 
+// A typed answer is refused while another answer for the same application and question is open
+// (not rejected or withdrawn): two saves at once, or one racing a drafted answer, file one request.
+export type TypedAnswerError = RequestError | { kind: "AlreadyWaiting" };
+
 async function fileDraft(
   db: Db,
   input: AnswerDraftInput,
   byPaul: boolean,
-): Promise<{ ok: true; value: FiledAnswer } | { ok: false; error: RequestError }> {
+): Promise<{ ok: true; value: FiledAnswer } | { ok: false; error: TypedAnswerError }> {
   const parsed = DraftShape.safeParse(input);
   if (!parsed.success) {
     const fields = [...new Set(parsed.error.issues.map((i) => i.path.join(".")))];
@@ -122,6 +129,18 @@ async function fileDraft(
   });
   return db.transaction(async (tx) => {
     const scoped = tx as unknown as Db;
+    if (byPaul) {
+      // Under the application's row lock, taken before anything is inserted (whose foreign keys
+      // would hold a key-share lock that FOR UPDATE then waits on), so two saves count one after
+      // another. NO KEY UPDATE serializes them without conflicting with those key-share locks.
+      await tx.execute(sql`
+        select 1 from application
+        where id = ${d.applicationId} and candidate_id = ${input.candidateId}
+        for no key update`);
+      if (await openAnswerFor(scoped, input.candidateId, d.applicationId, d.canonicalId)) {
+        return { ok: false as const, error: { kind: "AlreadyWaiting" as const } };
+      }
+    }
     const request = {
       candidateId: input.candidateId,
       subject: `answer:${d.answerId}`,
@@ -161,6 +180,32 @@ async function fileDraft(
     }
     return { ok: true as const, value: { ...filed.value, stored } };
   });
+}
+
+// Whether an answer for this application and question is open: filed and not rejected (undone
+// rejections aside) or withdrawn. The same reading as readAnswerDraftKeys' `open`.
+async function openAnswerFor(
+  db: Db,
+  candidateId: CandidateId,
+  applicationId: string,
+  canonicalId: string,
+): Promise<boolean> {
+  const result = (await db.execute(sql`
+    select 1 from answer_draft ad
+    where ad.candidate_id = ${candidateId}
+      and ad.application_id = ${applicationId}
+      and ad.canonical_id = ${canonicalId}
+      and not exists (
+        select 1 from approval_withdrawal w
+        where w.request_id = ad.request_id and w.candidate_id = ad.candidate_id)
+      and not exists (
+        select 1 from approval_decision d
+        where d.request_id = ad.request_id and d.candidate_id = ad.candidate_id
+          and d.decision = 'rejected'
+          and not exists (select 1 from approval_undo u where u.decision_id = d.id))
+    limit 1
+  `)) as unknown as { rows: unknown[] };
+  return result.rows.length > 0;
 }
 
 export type StoredAnswerDraft = {

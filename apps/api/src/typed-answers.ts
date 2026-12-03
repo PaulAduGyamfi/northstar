@@ -117,8 +117,13 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
           confidence: question.confidence,
           text: trimmed,
         });
-        // The Gate refused it (its shape): by code only, never the text.
-        if (!filed.ok) return { ok: false, status: 400, error: "invalid:refused" };
+        // Another save for the question landed first (checked again under the application's lock);
+        // any other refusal is the Gate's, by code only, never the text.
+        if (!filed.ok) {
+          return filed.code === "AlreadyWaiting"
+            ? { ok: false, status: 409, error: "already_waiting" }
+            : { ok: false, status: 400, error: "invalid:refused" };
+        }
         return { ok: true, body: { status: "filed" as const } };
       } catch {
         return unavailable;

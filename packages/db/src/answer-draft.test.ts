@@ -209,6 +209,20 @@ describe("fileTypedAnswer (NS-341)", () => {
     ]).toEqual([null, true, "I want to build payments tools here."]);
   });
 
+  it("refuses a second answer while one for the question is still open, and allows one after a rejection", async () => {
+    const first = await fileTypedAnswer(db, typed());
+    if (!first.ok) throw new Error(first.error.kind);
+    const second = await fileTypedAnswer(db, typed());
+    await decideApprovals(db, {
+      candidateId,
+      requestIds: [first.value.requestId],
+      decision: "reject",
+      reason: "not quite",
+    });
+    const third = await fileTypedAnswer(db, typed());
+    expect([second.ok ? null : second.error, third.ok]).toEqual([{ kind: "AlreadyWaiting" }, true]);
+  });
+
   it("refuses an empty answer by field, storing nothing", async () => {
     const filed = await fileTypedAnswer(db, { ...typed(), text: "   " });
     expect([filed.ok ? null : filed.error, (await db.select().from(answerDraft)).length]).toEqual([

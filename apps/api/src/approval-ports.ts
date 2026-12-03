@@ -54,7 +54,8 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
             longText: draft.longText,
             storyCount: draft.storyIds.length,
             atomCount: draft.atomIds.length,
-            writtenByYou: draft.writtenByPaul,
+            // Only when true (NS-341): a drafted answer's view is unchanged.
+            ...(draft.writtenByPaul ? { writtenByYou: true } : {}),
           };
     },
     missingAnswers: async (requestIds) => missingAnswerDrafts(db, await candidateId(), requestIds),

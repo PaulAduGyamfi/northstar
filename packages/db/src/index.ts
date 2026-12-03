@@ -38,6 +38,7 @@ export {
   readAnswerDraftKeys,
   readApprovedAnswerDrafts,
   type StoredAnswerDraft,
+  type TypedAnswerError,
   type TypedAnswerInput,
 } from "./answer-draft-write.js";
 export * as answerSchema from "./answer-schema.js";
