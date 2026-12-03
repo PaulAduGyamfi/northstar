@@ -181,7 +181,7 @@ export function unwritablePosition(p: OfficialPosition): boolean {
 }
 
 // The record written in the file's own format (NS-324 slice 2b), so the app checks it with the
-// command's parser: `parseOfficialRecord(formatOfficialRecord(r).text)` gives back `r` for any
+// command's parser: `parseOfficialRecord(formatOfficialRecord(r))` gives back `r` for any
 // record it accepts. One position per line, so line n is position n.
 export function formatOfficialRecord(positions: readonly OfficialPosition[]): string {
   return positions

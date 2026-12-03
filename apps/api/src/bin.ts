@@ -500,8 +500,6 @@ try {
       setGrowthSettings(db, { candidateId: await candidateId(), settings }),
     savePlan: async (input) => saveWeekPlan(db, { candidateId: await candidateId(), ...input }),
   });
-  // Independent work in the app (NS-324 slice 2a): the command's own parser, the same write path
-  // as `profile work set`.
   // The official employment record in the app (NS-324 slice 2b): the command's own parser, the
   // same write path as `profile facts set`.
   const employmentFacts = employmentFactsEndpoints({
@@ -509,6 +507,8 @@ try {
     setFacts: async (positions) =>
       setEmploymentFacts(db, { candidateId: await candidateId(), positions }),
   });
+  // Independent work in the app (NS-324 slice 2a): the command's own parser, the same write path
+  // as `profile work set`.
   const independentWork = independentWorkEndpoints({
     work: async () => readIndependentWork(db, await candidateId()),
     setWork: async (entries) =>
