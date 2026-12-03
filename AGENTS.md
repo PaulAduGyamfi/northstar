@@ -231,6 +231,14 @@ Exists now:
   Since NS-112 also the employment-facts check (DX-011): Paul's official HR record
   (`employment_fact`, set from a file in `data/`) and `checkEmploymentFacts`, plain code that
   compares the resume (later LinkedIn, the site and application forms) against it.
+  Since NS-324 (slice 2b) also in the app: the API's `GET` and `POST /profile/facts` (session only,
+  `apps/api/src/employment-facts.ts`) read and save the record the command's way: refused if an
+  employer or title holds `|`, a line break or a control character, or an employer starts with `#`
+  (`unwritablePosition`: the parser would skip that line as a comment), then written in the record
+  file's format (`formatOfficialRecord`) and read back by `parseOfficialRecord`; only what it
+  accepts is stored (`setEmploymentFacts`), and a refusal names the job by its place only
+  (`invalid_position:<n>`). The web app's "Your past jobs" (`/settings/facts`,
+  `src/facts-settings.ts`), listed on `/settings`; a stored day stays until Paul picks another month.
   Since NS-118 also the question canon (ANS-001/002): a fixed catalog of canonical application
   questions (`question-canon.ts`) and `matchQuestion`/`classifyQuestion`, plain code that maps a
   form question to one of them with a confidence score (factual, reusable narrative or

@@ -166,3 +166,27 @@ export function parseOfficialRecord(text: string): Result<OfficialPosition[], Re
   if (positions.length === 0) return err([{ line: 0, problem: "no positions in the file" }]);
   return ok(positions);
 }
+
+// Characters a record line can't hold as written (NS-324 slice 2b): the `|` separator in an
+// employer or title, and control characters or line and paragraph separators, which would split one
+// position into two lines. An employer starting with `#` would make its line a comment the parser
+// skips, so the position would silently vanish. The app refuses all of these before formatting.
+const BAR = /\|/;
+const LINE_BREAK = /[\p{Cc}\u2028\u2029]/u;
+
+export function unwritablePosition(p: OfficialPosition): boolean {
+  const fields = [p.employer, p.title, p.startDate, p.endDate ?? ""];
+  if (fields.some((f) => BAR.test(f) || LINE_BREAK.test(f))) return true;
+  return p.employer.trim().startsWith("#");
+}
+
+// The record written in the file's own format (NS-324 slice 2b), so the app checks it with the
+// command's parser: `parseOfficialRecord(formatOfficialRecord(r))` gives back `r` for any
+// record it accepts. One position per line, so line n is position n.
+export function formatOfficialRecord(positions: readonly OfficialPosition[]): string {
+  return positions
+    .map((p) =>
+      [p.employer, p.title, p.startDate, p.current ? "present" : (p.endDate ?? "")].join(" | "),
+    )
+    .join("\n");
+}

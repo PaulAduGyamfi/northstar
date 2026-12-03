@@ -90,6 +90,7 @@ import {
   setAlertSettings,
   setConsentPolicy,
   setContact,
+  setEmploymentFacts,
   setFeatureSetting,
   setGrowthSettings,
   setGrowthTracks,
@@ -150,6 +151,7 @@ import {
 import { consentEndpoints } from "./consent.js";
 import { contactEndpoints } from "./contact.js";
 import { deadLetterEndpoints } from "./dead-letters.js";
+import { employmentFactsEndpoints } from "./employment-facts.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
 import { CALLBACK_PATH, createPendingConsents, googleConnectEndpoints } from "./google-connect.js";
 import { growthEndpoints } from "./growth.js";
@@ -498,6 +500,13 @@ try {
       setGrowthSettings(db, { candidateId: await candidateId(), settings }),
     savePlan: async (input) => saveWeekPlan(db, { candidateId: await candidateId(), ...input }),
   });
+  // The official employment record in the app (NS-324 slice 2b): the command's own parser, the
+  // same write path as `profile facts set`.
+  const employmentFacts = employmentFactsEndpoints({
+    facts: async () => readEmploymentFacts(db, await candidateId()),
+    setFacts: async (positions) =>
+      setEmploymentFacts(db, { candidateId: await candidateId(), positions }),
+  });
   // Independent work in the app (NS-324 slice 2a): the command's own parser, the same write path
   // as `profile work set`.
   const independentWork = independentWorkEndpoints({
@@ -695,6 +704,7 @@ try {
       ...growth,
       ...growthTracks,
       ...independentWork,
+      ...employmentFacts,
       ...careerDna,
       ...careerDirections,
       ...jobsPage,
