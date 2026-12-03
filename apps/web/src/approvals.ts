@@ -57,12 +57,14 @@ export const Outcome = z.union([
     // missing_draft: an email reply with nothing stored behind it is never approved (NS-237).
     // approve_alone: a reply to another domain than the sender's is approved only on its own.
     // missing_answer: an answer with no stored draft is never approved (NS-281 slice 3b).
+    // missing_package: an application Paul can't see here is never approved (NS-316).
     outcome: z.enum([
       "not_found",
       "already_decided",
       "missing_draft",
       "approve_alone",
       "missing_answer",
+      "missing_package",
     ]),
   }),
 ]);
@@ -126,6 +128,7 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   const empty = outcomes.filter((o) => o.outcome === "missing_draft").length;
   const alone = outcomes.filter((o) => o.outcome === "approve_alone").length;
   const noAnswer = outcomes.filter((o) => o.outcome === "missing_answer").length;
+  const unseen = outcomes.filter((o) => o.outcome === "missing_package").length;
   const parts: string[] = [];
   if (approved > 0) parts.push(`Approved ${approved}.`);
   if (rejected > 0) parts.push(`Turned down ${rejected}.`);
@@ -144,6 +147,11 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   if (noAnswer > 0) {
     parts.push(
       `${noAnswer} ${noAnswer === 1 ? "answer has" : "answers have"} no draft to show, so ${noAnswer === 1 ? "it wasn't" : "they weren't"} approved.`,
+    );
+  }
+  if (unseen > 0) {
+    parts.push(
+      `${unseen} ${unseen === 1 ? "application" : "applications"} can't be shown here yet, so ${unseen === 1 ? "it wasn't" : "they weren't"} approved.`,
     );
   }
   return parts.length > 0 ? parts.join(" ") : "Nothing was decided.";

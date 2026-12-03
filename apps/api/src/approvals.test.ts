@@ -80,6 +80,8 @@ beforeEach(async () => {
     // NS-281 slice 3b: no answer drafts unless a test sets them.
     readAnswer: async () => null,
     missingAnswers: async () => [],
+    // NS-316: every package has a stored deterministic package unless a test says otherwise.
+    missingPackages: async () => [],
     // NS-203: an edit of R1 files R2; anything else is no longer pending.
     editReply: async (input) => {
       calls.push(["editReply", input]);
@@ -119,6 +121,7 @@ beforeEach(async () => {
         otherDomainReplies: (ids) => ports.otherDomainReplies(ids),
         readAnswer: (id) => ports.readAnswer(id),
         missingAnswers: (ids) => ports.missingAnswers(ids),
+        missingPackages: (ids) => ports.missingPackages(ids),
         editReply: (input) => ports.editReply(input),
         readPackage: (id) => ports.readPackage(id),
         editPackage: (input) => ports.editPackage(input),
@@ -586,6 +589,38 @@ describe("an answer draft in the queue (NS-281 slice 3b)", () => {
       requestIds: [R1],
       decision: "reject",
       reason: "Nothing to bank",
+    });
+    expect([asked, JSON.parse(res.body).outcomes[0].outcome]).toEqual([false, "rejected"]);
+  });
+
+  it("never approves a package Paul can't see in the Queue, and still decides the rest", async () => {
+    ports.missingPackages = async (ids) => ids.filter((id) => id === R2);
+    const res = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
+    expect([
+      JSON.parse(res.body).outcomes.map((o: { requestId: string; outcome: string }) => [
+        o.requestId,
+        o.outcome,
+      ]),
+      calls.filter((c) => Array.isArray(c) && c[0] === "decide"),
+    ]).toEqual([
+      [
+        [R2, "missing_package"],
+        [R1, "approved"],
+      ],
+      [["decide", { requestIds: [R1], decision: "approve" }]],
+    ]);
+  });
+
+  it("still lets Paul reject a package he can't see, to clear it", async () => {
+    let asked = false;
+    ports.missingPackages = async (ids) => {
+      asked = true;
+      return ids;
+    };
+    const res = await post("/approvals/decide", {
+      requestIds: [R1],
+      decision: "reject",
+      reason: "Can't see it",
     });
     expect([asked, JSON.parse(res.body).outcomes[0].outcome]).toEqual([false, "rejected"]);
   });

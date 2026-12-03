@@ -11,7 +11,7 @@ import {
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
-import { readDecisionPackage } from "./application-package-read.js";
+import { missingPackages, readDecisionPackage } from "./application-package-read.js";
 import { approvalRequest } from "./approval-schema.js";
 import { decideApprovals, requestApproval, setApprovalPolicies } from "./approval-write.js";
 import { setContact } from "./contact-write.js";
@@ -356,6 +356,17 @@ describe("requestGenericPackageApproval", () => {
         contentSha256: genericPackageSha256(p),
       }),
     ).toEqual({ ok: false, error: { kind: "NoPackage" } });
+  });
+
+  it("is a package the Queue can't show, so the Queue's guard names it (missing-packages.test.ts has the rest)", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    expect([
+      await missingPackages(db, candidateId, [filed.value.requestId]),
+      // Another candidate's server finds nothing of it, missing or not.
+      await missingPackages(db, other, [filed.value.requestId]),
+    ]).toEqual([[filed.value.requestId], []]);
   });
 
   it("refuses an apply URL on a host none of the job's sources is on", async () => {

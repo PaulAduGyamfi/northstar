@@ -46,6 +46,9 @@ export type ApprovalPorts = {
   // are answers with no draft. Required for the same reason.
   readAnswer: (requestId: string) => Promise<AnswerDraftView | null>;
   missingAnswers: (requestIds: string[]) => Promise<string[]>;
+  // Which of a batch's requests are application packages with no stored deterministic package
+  // (NS-316): a general filler's package has no Queue view yet, so it is never approved here.
+  missingPackages: (requestIds: string[]) => Promise<string[]>;
   // Paul's edit of a waiting reply's body (NS-203): the Gate withdraws the old request and files
   // one pinning the edited body.
   editReply: (input: { requestId: string; body: string }) => Promise<Result<EditResult, EditError>>;
@@ -165,12 +168,14 @@ const Outcome = z.union([
     // missing_draft: an email reply with no stored draft is never approved (NS-237 slice 2).
     // approve_alone: a reply to another domain than the sender's is approved only on its own.
     // missing_answer: an answer with no stored draft is never approved (NS-281 slice 3b).
+    // missing_package: a package Paul can't see in the Queue is never approved (NS-316).
     outcome: z.enum([
       "not_found",
       "already_decided",
       "missing_draft",
       "approve_alone",
       "missing_answer",
+      "missing_package",
     ]),
   }),
 ]);
@@ -251,6 +256,9 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       const missing = new Set(approving ? await ports.missingReplies(requestIds) : []);
       // The same for an answer: nothing behind it to show Paul or to bank (NS-281 slice 3b).
       const missingAnswer = new Set(approving ? await ports.missingAnswers(requestIds) : []);
+      // And for a package with no stored deterministic package: the general filler's packages
+      // have no Queue view yet, so Paul couldn't see what he approves (NS-316).
+      const missingPackage = new Set(approving ? await ports.missingPackages(requestIds) : []);
       // A reply to another domain than the sender's is approved only on its own, so Paul has its
       // warning in front of him; a batch never carries one through (NS-237 slice 2).
       const alone = new Set(
@@ -261,9 +269,11 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
           ? ("missing_draft" as const)
           : missingAnswer.has(id)
             ? ("missing_answer" as const)
-            : alone.has(id)
-              ? ("approve_alone" as const)
-              : null;
+            : missingPackage.has(id)
+              ? ("missing_package" as const)
+              : alone.has(id)
+                ? ("approve_alone" as const)
+                : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {
