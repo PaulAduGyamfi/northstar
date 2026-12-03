@@ -65,6 +65,12 @@ and everyday English throughout.
    included, screenshotted at 390 and 1280 on a stub API with synthetic data. A reviewer reads each
    one as an 80-year-old would and lists what fails the standard; each finding is fixed, or listed in
    the PR when it needs Paul. Then slice 5 runs again on the result.
+   What it changed: no page scrolls sideways at 390 or 320 (a dropdown, file picker or field never
+   grows past its column, and list rows' parts may shrink: Your resume, Send applications for me,
+   the Inbox's Link, Fresh-job alerts); hours, minutes and dates in words ("3 hours", "Nov 23,
+   2026"); the fit score "out of 100"; no "settings file"; a form drawn once per item has no main
+   button, and Save is the main one where it is the page's action (`page-actions.test.ts`); and each
+   thing an application needs links to the page that fixes it (`needsLinks`).
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.
 

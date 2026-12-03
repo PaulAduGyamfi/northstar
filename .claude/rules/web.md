@@ -49,7 +49,12 @@ are CSS variables in `apps/web/app/globals.css`.
   `src/nav.test.tsx` fails otherwise. On a phone the health dot is hidden; Status is in "More".
 - Phone width (NS-292 slice 5): no page scrolls sideways at 390 or 320 wide. A table is a
   `stack-table` with a `data-label` on every cell (its rows become cards under 640px); a filter
-  form is `.filters` (fields wrap). `src/phone.test.tsx` checks both.
+  form is `.filters` (fields wrap). `src/phone.test.tsx` checks both. A dropdown, file picker or
+  field never grows past its column (`max-width: 100%`), and a flex row's parts take
+  `min-width: 0` so they can shrink (NS-328 slice 4e). A form drawn once per item (a feature, an
+  alert setting) never uses `.primary` (`page-actions.test.ts`). Times and dates show in words
+  ("3 hours", "Nov 23, 2026", `calendarDay` in `src/day-words.ts`), never "h" or a raw date.
+  An application that needs Paul links each need to the page that fixes it (`needsLinks`).
 - Plain words (NS-292 slice 4, #493): every visible string makes sense to someone who has never
   seen a terminal. No engineering word (package, gate, kill switch, breaker, dead letter, worker,
   atom, tenant, ATS, API, pnpm and the rest of `BANNED` in `src/plain-words.test.ts`, which fails
