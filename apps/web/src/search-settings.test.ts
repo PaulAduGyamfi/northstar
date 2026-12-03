@@ -81,6 +81,21 @@ describe("the time zone as a place (NS-328 slice 4h)", () => {
     ]).toEqual([Object.keys(ZONE_PLACES).length, true, Object.keys(ZONE_PLACES).length + 1, true]);
   });
 
+  it("reads UTC's other names as UTC and an Etc offset with the sign people expect", () => {
+    expect([zoneWords("Etc/UTC"), zoneWords("Etc/GMT+5"), zoneWords("Etc/GMT-3")]).toEqual([
+      "UTC",
+      "UTC−5",
+      "UTC+3",
+    ]);
+  });
+
+  it("never offers two choices that read the same", () => {
+    const labels = zoneChoices("Etc/UTC").map((c) => c.label);
+    expect([new Set(labels).size === labels.length, labels.includes("UTC (your setting)")]).toEqual(
+      [true, true],
+    );
+  });
+
   it("lists only zones this computer knows", () => {
     const unknown = Object.keys(ZONE_PLACES).filter((zone) => {
       try {

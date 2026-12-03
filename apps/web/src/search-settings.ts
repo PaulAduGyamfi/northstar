@@ -83,6 +83,11 @@ export const ZONE_PLACES: Readonly<Record<string, string>> = {
 // "Detroit"), so a zone stored before this list, or set with `jobs alerts`, still reads as a place.
 export function zoneWords(zone: string): string {
   if (Object.hasOwn(ZONE_PLACES, zone)) return ZONE_PLACES[zone] as string;
+  // Other names for UTC read as UTC.
+  if (/^(Etc\/)?(UTC|UCT|GMT|Universal|Zulu|Greenwich)(0|[+-]0)?$/.test(zone)) return "UTC";
+  // "Etc/GMT+5" means five hours behind UTC: its sign is the reverse of what people expect.
+  const offset = /^Etc\/GMT([+-])(\d{1,2})$/.exec(zone);
+  if (offset) return `UTC${offset[1] === "+" ? "−" : "+"}${offset[2]}`;
   const city = zone.split("/").at(-1) ?? zone;
   return city.replaceAll("_", " ");
 }
@@ -93,8 +98,14 @@ export function zoneChoices(current: string): { zone: string; label: string }[] 
   const zones = Object.hasOwn(ZONE_PLACES, current)
     ? Object.keys(ZONE_PLACES)
     : [current, ...Object.keys(ZONE_PLACES)];
+  const listedLabels = new Set(Object.values(ZONE_PLACES));
   return zones
-    .map((zone) => ({ zone, label: zoneWords(zone) }))
+    .map((zone) => {
+      const label = zoneWords(zone);
+      // A stored zone that reads like a listed place is marked, so no two choices look the same.
+      const mine = zone === current && !Object.hasOwn(ZONE_PLACES, zone) && listedLabels.has(label);
+      return { zone, label: mine ? `${label} (your setting)` : label };
+    })
     .sort((a, b) => a.label.localeCompare(b.label, "en"));
 }
 
