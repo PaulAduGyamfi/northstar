@@ -14,7 +14,8 @@ export {
 } from "./budget.js";
 export type { MessagesClient } from "./client.js";
 export { type LlmConfig, loadLlmConfig } from "./config.js";
-// Job embeddings through OpenAI (NS-129, ADR-0033): off unless JOB_EMBEDDINGS=on.
+// Job embeddings through OpenAI (NS-129, ADR-0033): off unless JOB_EMBEDDINGS=on (or, since NS-319, Paul's setting
+// in the app, read by embeddingSettings in packages/sources).
 export {
   createEmbedClient,
   EMBED_DIMENSIONS,

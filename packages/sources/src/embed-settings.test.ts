@@ -37,6 +37,22 @@ describe("embeddingSettings", () => {
     ).toEqual({ kind: "off" });
   });
 
+  it("stays off without a key or threshold when Paul turned it off while the file says on", () => {
+    expect([
+      embeddingSettings({ JOB_EMBEDDINGS: "on" }, { job_embeddings: "off" }),
+      embeddingSettings(
+        { JOB_EMBEDDINGS: "on", OPENAI_API_KEY: "change-me" },
+        { job_embeddings: "off" },
+      ),
+    ]).toEqual([{ kind: "off" }, { kind: "off" }]);
+  });
+
+  it("reads a one-decimal threshold from the file as the jobs command always has", () => {
+    expect(
+      embeddingSettings({ ...KEY, JOB_EMBEDDINGS: "on", JOB_DUPLICATE_THRESHOLD: "0.9" }, {}),
+    ).toEqual({ kind: "on", apiKey: "test-key", threshold: 0.9 });
+  });
+
   it("takes Paul's stored threshold over the file's", () => {
     expect(
       embeddingSettings(

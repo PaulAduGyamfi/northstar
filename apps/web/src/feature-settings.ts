@@ -114,7 +114,7 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
     title: "Spot the same job posted twice",
     does: "Northstar compares the jobs you saved. When two look like the same role, it tells you, so you can check them.",
     costs:
-      "It uses paid AI from OpenAI, for up to 64 jobs each time. Your daily AI spending limit applies if you set one.",
+      "It uses paid AI from OpenAI, for up to 64 new or changed jobs at a time. Your daily AI spending limit applies if you set one.",
     never: "It never merges or deletes a job. It only points out pairs for you to check.",
     needs:
       "It also needs your OpenAI key in your settings file, and the setting below. It runs only with the jobs command for now. Ask for help with it.",
@@ -144,6 +144,10 @@ export const sourceWords = (setByYou: boolean) =>
 
 // A switch's state in words, never colour alone.
 export const stateWords = (on: boolean) => (on ? "On" : "Off");
+
+// A share's state line: whole numbers out of 100 (0.92 is "92 out of 100"), or not chosen yet.
+export const shareStateWords = (value: number | null) =>
+  value === null ? "Not chosen yet" : `${Math.round(value * 100)} out of 100`;
 
 // The main button's words for a switch: a verb saying what a tap does.
 export const switchButtonWords = (on: boolean) => (on ? "Turn it off" : "Turn it on");

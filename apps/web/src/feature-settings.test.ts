@@ -7,6 +7,7 @@ import {
   featureRows,
   featureSaveWords,
   shareChoices,
+  shareStateWords,
   sourceWords,
   stateWords,
   switchButtonWords,
@@ -48,6 +49,14 @@ describe("the words", () => {
         true,
       ]);
     }
+  });
+
+  it("says how alike two jobs must be out of 100, or that it isn't chosen yet", () => {
+    expect([shareStateWords(0.92), shareStateWords(0.5), shareStateWords(null)]).toEqual([
+      "92 out of 100",
+      "50 out of 100",
+      "Not chosen yet",
+    ]);
   });
 
   it("says the state and where it came from in words", () => {

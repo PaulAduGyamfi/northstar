@@ -1,6 +1,5 @@
 import type { StoredFeatures } from "@northstar/db";
 import { effectiveFeature, FEATURE_SPECS, parseFeatureValue } from "@northstar/domain";
-import { loadEmbedConfig } from "@northstar/llm";
 import { parseDuplicateThreshold } from "./dupes.js";
 
 // Job embeddings in effect for one `jobs` command (NS-319 slice 5, ADR-0035): Paul's stored
@@ -31,31 +30,26 @@ export function embeddingSettings(
   env: Record<string, string | undefined>,
   stored: StoredFeatures,
 ): EmbeddingSettings {
-  // The file's own switch is checked first, so a bad value is still named at once.
-  const fromFile = (() => {
-    try {
-      return loadEmbedConfig({
-        JOB_EMBEDDINGS: env.JOB_EMBEDDINGS,
-        OPENAI_API_KEY: env.OPENAI_API_KEY,
-      });
-    } catch (error) {
-      // loadEmbedConfig's messages name a setting, never its value.
-      const message = error instanceof Error ? error.message : "";
-      throw new EmbeddingSettingError(
-        message.includes("OPENAI_API_KEY") ? "OPENAI_API_KEY" : "JOB_EMBEDDINGS",
-      );
-    }
-  })();
+  // The file's own switch is checked first (read without the key), so a bad value is still named
+  // at once.
+  // Its rule is loadEmbedConfig's: unset or "off" is off, "on" is on, anything else is refused.
+  const flag = (env.JOB_EMBEDDINGS ?? "").trim();
+  if (flag !== "" && flag !== "off" && flag !== "on") {
+    throw new EmbeddingSettingError("JOB_EMBEDDINGS");
+  }
+  const fileSwitch = flag === "on";
   const on =
-    effectiveFeature("job_embeddings", stored.job_embeddings, fromFile.enabled ? "on" : "off")
-      .value === true;
+    effectiveFeature("job_embeddings", stored.job_embeddings, fileSwitch ? "on" : "off").value ===
+    true;
+  // Off in effect (Paul turned it off in the app, or nobody turned it on): nothing else is read,
+  // so a broken key or threshold in the file never stops a jobs command.
   if (!on) return { kind: "off" };
   // The file turned it on and Paul hasn't changed it in the app: the old strict rules.
-  const fileOn = fromFile.enabled && (stored.job_embeddings ?? null) === null;
+  const fileOn = fileSwitch && (stored.job_embeddings ?? null) === null;
 
   const key = (env.OPENAI_API_KEY ?? "").trim();
   if (key === "" || key === PLACEHOLDER) {
-    // loadEmbedConfig already refused these while the file says on.
+    if (fileOn) throw new EmbeddingSettingError("OPENAI_API_KEY");
     return { kind: "blocked", missing: "OPENAI_API_KEY" };
   }
 
