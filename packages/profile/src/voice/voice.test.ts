@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { avoidedPhrases, deletedPhrases, findAvoided } from "./edits.js";
-import { measureVoice, renderVoiceGuide } from "./measure.js";
+import { measureVoice, renderVoiceGuide, sampleProblem } from "./measure.js";
 
 // Synthetic writing samples (the repo is public): invented, short, in one person's habits.
 const SAMPLES = [
@@ -162,5 +162,22 @@ describe("findAvoided", () => {
     const avoid = ["leverage", "circle back", "synergy"];
     expect(findAvoided("We could Leverage it and circle  back later.", avoid)).toEqual([0, 1]);
     expect(findAvoided("Leveraged synergyless work.", avoid)).toEqual([]);
+  });
+});
+
+describe("sampleProblem (NS-324 slice 3)", () => {
+  it("names the problem by code and the sample by its place, never its text", () => {
+    const long = Array.from({ length: 5001 }, () => "word").join(" ");
+    expect([
+      sampleProblem(SAMPLES.slice(0, 4)),
+      sampleProblem([...SAMPLES.slice(0, 4), "   "]),
+      sampleProblem([...SAMPLES.slice(0, 4), long]),
+      sampleProblem(SAMPLES),
+    ]).toEqual([
+      { code: "count", got: 4 },
+      { code: "empty", sample: 5 },
+      { code: "too_long", sample: 5 },
+      null,
+    ]);
   });
 });

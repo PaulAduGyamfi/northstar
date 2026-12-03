@@ -826,6 +826,15 @@ samp {
   margin: 0;
 }
 
+/* A form's buttons in one row that wraps on a phone (NS-324 slice 3: "How you write"). */
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-top: var(--space-3);
+}
+
 /* Every other "Show …" summary is a full tap tall too, with its own open or closed arrow in place
    of the browser's marker (which a flex summary doesn't draw). */
 details:not(.fold):not(.more-menu) > summary {

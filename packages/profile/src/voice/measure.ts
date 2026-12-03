@@ -82,19 +82,33 @@ function repeatedPhrases(samples: readonly string[]): string[] {
     .map(([p]) => p);
 }
 
-export function measureVoice(samples: readonly string[]): MeasureResult {
+// Why a set of samples can't be measured, as a code and the sample's place (1-based), or null.
+// The app words it (NS-324 slice 3); measureVoice turns it into the command's sentence.
+export type SampleProblem =
+  | { code: "count"; got: number }
+  | { code: "empty" | "too_long"; sample: number };
+
+export function sampleProblem(samples: readonly string[]): SampleProblem | null {
   if (samples.length < MIN_SAMPLES || samples.length > MAX_SAMPLES) {
-    return {
-      ok: false,
-      problem: `need ${MIN_SAMPLES} to ${MAX_SAMPLES} writing samples, got ${samples.length}`,
-    };
+    return { code: "count", got: samples.length };
   }
   const empty = samples.findIndex((s) => words(s).length === 0);
-  if (empty >= 0) return { ok: false, problem: `sample ${empty + 1} has no words` };
+  if (empty >= 0) return { code: "empty", sample: empty + 1 };
   const long = samples.findIndex((s) => words(s).length > MAX_SAMPLE_WORDS);
-  if (long >= 0) {
-    return { ok: false, problem: `sample ${long + 1} is longer than ${MAX_SAMPLE_WORDS} words` };
-  }
+  if (long >= 0) return { code: "too_long", sample: long + 1 };
+  return null;
+}
+
+const PROBLEM_TEXT = (p: SampleProblem): string =>
+  p.code === "count"
+    ? `need ${MIN_SAMPLES} to ${MAX_SAMPLES} writing samples, got ${p.got}`
+    : p.code === "empty"
+      ? `sample ${p.sample} has no words`
+      : `sample ${p.sample} is longer than ${MAX_SAMPLE_WORDS} words`;
+
+export function measureVoice(samples: readonly string[]): MeasureResult {
+  const problem = sampleProblem(samples);
+  if (problem !== null) return { ok: false, problem: PROBLEM_TEXT(problem) };
 
   const all = samples.flatMap((s) => words(s));
   const sents = samples.flatMap((s) => sentences(s));
