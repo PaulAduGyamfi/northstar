@@ -51,7 +51,19 @@ right now (S2).
     safety switch), a stuck item and any line with no job stay on their own. Board reads are never
     summed, since a failed one must stay visible.
   - The application's own timeline is unchanged.
-- **2b:** the Pipeline card and detail, and Today's "Working on now".
+- **2b-1 (this PR):** each application's step, read-only.
+  - `readApplicationProgress` (`packages/db`, `progress-read.ts`) gives, for the candidate's own
+    applications, whether a tailored resume is stored for the job and the package step's stop
+    (`package.needs_human`'s reason codes and counts) when it is the newest of the application's
+    own events, so a status move since clears it.
+  - The API's `GET /applications` and `GET /applications/timeline` give each application
+    `progress`: a step code (`progressOf`, `apps/api/src/progress.ts`) and, for a package stop,
+    the reason codes the page has words for (`NEEDS_CODES`; any other is left out). A queued
+    application is `tailoring` until a resume is stored, then `filling`; `not_started` while the
+    job pipeline is off (NS-319's setting, read like `POST /jobs/add`'s); `needs_you` with a stop.
+  - A failed read leaves `progress` null and the page answers as before. A queued application
+    whose pipeline setting can't be read has no step rather than a wrong one.
+- **2b-2:** the words: the My applications card and page, and Today's "Working on now".
 
 ## Rules
 

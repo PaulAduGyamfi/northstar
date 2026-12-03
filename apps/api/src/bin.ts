@@ -26,6 +26,7 @@ import {
   queueJobForUser,
   readAlertSettings,
   readApplicationHistories,
+  readApplicationProgress,
   readApplicationTimeline,
   readBriefTarget,
   readCareerDnaHistory,
@@ -33,6 +34,7 @@ import {
   readConsentPolicy,
   readConsentText,
   readContact,
+  readCurrentThesis,
   readDedupeCandidates,
   readEmploymentFacts,
   readFeatureSettings,
@@ -79,6 +81,7 @@ import {
   resolveDeadLetter,
   resolveHandoff,
   retryWatch,
+  saveApprovedThesis,
   saveCareerDnaReport,
   saveFitScore,
   saveGoogleGrant,
@@ -177,6 +180,7 @@ import { createSessions } from "./sessions.js";
 import { setupEndpoints } from "./setup.js";
 import { spendEndpoints } from "./spend.js";
 import { systemEndpoints } from "./system.js";
+import { thesisEndpoints } from "./thesis.js";
 import { vaultRevealEndpoints } from "./vault-reveal.js";
 import { watchEndpoints } from "./watches.js";
 
@@ -440,6 +444,14 @@ try {
       if (r.ok) return "queued";
       return r.error.kind === "NotFound" ? "not_found" : "not_turned_down";
     },
+    // Live progress (NS-318 slice 2b): stored facts, and the job pipeline's effective setting.
+    progress: async (ids) => readApplicationProgress(db, await candidateId(), ids),
+    preparing: async () =>
+      effectiveFeature(
+        "job_pipeline",
+        (await readFeatureSettings(db, await candidateId())).job_pipeline,
+        featureEnvText(process.env).job_pipeline,
+      ).value === true,
   });
   // The unified job inbox (NS-165), and Paul's link or dismiss on a queued thread (NS-262).
   const inbox = inboxEndpoints({
@@ -499,6 +511,15 @@ try {
     setSettings: async (settings) =>
       setGrowthSettings(db, { candidateId: await candidateId(), settings }),
     savePlan: async (input) => saveWeekPlan(db, { candidateId: await candidateId(), ...input }),
+  });
+  // The one-line thesis in the app (NS-324 slice 2c): the command's own check and write path, as
+  // `profile thesis set` and `profile thesis show`.
+  const thesis = thesisEndpoints({
+    month: () => new Date().toISOString().slice(0, 7),
+    profile: async () => readThesisProfile(db, await candidateId()),
+    current: async () => readCurrentThesis(db, await candidateId()),
+    save: async (text, atomIds) =>
+      saveApprovedThesis(db, { candidateId: await candidateId(), text, atomIds }),
   });
   // The official employment record in the app (NS-324 slice 2b): the command's own parser, the
   // same write path as `profile facts set`.
@@ -705,6 +726,7 @@ try {
       ...growthTracks,
       ...independentWork,
       ...employmentFacts,
+      ...thesis,
       ...careerDna,
       ...careerDirections,
       ...jobsPage,

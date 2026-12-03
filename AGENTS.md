@@ -126,9 +126,10 @@ Exists now:
   search path, the count only, `EXECUTE` for `northstar_app` alone), against the committed journal;
   a database without the function is waiting for updates (`updatesWaiting`).
   Since NS-297 also `readSetupFacts` (`setup-read.ts`, read-only): the first-run checklist's seven
-  yes-or-no answers (a resume import, contact details, both `REQUIRED_FACTUAL_FIELDS`
+  (since NS-320 slice 4 eight, with `googleWorking`) yes-or-no answers (a resume import, contact details, both `REQUIRED_FACTUAL_FIELDS`
   (`work_authorization`, `needs_sponsorship`), preferences naming a title, a watched board, a live
-  push subscription, and the `pipeline` pool's heartbeat within `WORKER_STALE_SECONDS`), never a
+  push subscription, the `pipeline` pool's heartbeat within `WORKER_STALE_SECONDS`, and a stored
+  Google grant that isn't broken), never a
   value, id or count. The API's `GET /setup` (session only, `apps/api/src/setup.ts`) serves them,
   and `setupChecklist` / `runningLine` (`apps/web/src/setup.ts`) word what's left, each with one
   next step (a page, or the command to type). Since NS-296 (slice 1) Today shows them: the running
@@ -370,6 +371,13 @@ Exists now:
   `positioning-thesis` route drafts up to three theses citing atoms, and `draftTheses` keeps only
   those `thesisProblems` passes (`checkThesis` plus unknown atom ids). Off by default
   (real recordings since NS-266); nothing is saved until Paul runs `profile thesis set`.
+  Since NS-324 (slice 2c) also in the app: the API's `GET` and `POST /profile/thesis` (session only,
+  `apps/api/src/thesis.ts`) give the current resume's lines and the newest thesis with the lines it
+  cites, and save one sentence the command's way: `thesisProblems` with the current month, then
+  `saveApprovedThesis` (only lines of the current import). A refusal names the kinds only
+  (`invalid:unbacked_number,…`), never the word that failed; `resume_changed` when a cited line left
+  the import. No drafting in the app. The web app's "Your one-line summary" (`/settings/thesis`,
+  `src/thesis-settings.ts`), listed on `/settings`: Paul writes the sentence and ticks the lines.
 - Gap-to-proof (NS-196, DX-010), plain code, no model: Paul's independent work since his last role
   from his own file (`independent-work.ts`: `parseIndependentWork`, one `Title | YYYY-MM | YYYY-MM
   or present [| https link]` header and 1–6 `- ` lines per entry; any bad line stores nothing,
@@ -1366,6 +1374,12 @@ Exists now:
   to Backend Engineer at Globex", `jobCardTitle`, `src/feed-progress.ts`), its steps behind a tap,
   with Paul's settings folded into one card a day; approval decisions, undelivered pushes, safety
   switches and stuck items always stand alone (`STANDS_ALONE`).
+  Since slice 2b-1 each application also has a step: `readApplicationProgress` (`packages/db`,
+  `progress-read.ts`, read-only: a tailored resume stored for its job since the application began, and the package step's
+  newest stop with no status move since) and `progressOf` (`apps/api/src/progress.ts`: found,
+  matched, not started while the job pipeline is off, tailoring, filling, needs you with the
+  stop's known reason codes, your hands for a job-site check, waiting, sending, sent, interviewing, offer, closed), sent as
+  `progress` on `GET /applications` and the timeline's application (null when a read failed).
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its
   offset and its LLM call record copied field by field, plus totals; the API's `GET /feed/run`
@@ -1758,6 +1772,14 @@ Exists now:
     (sorting mail needs the model).
   - `@northstar/worker` now depends on `@northstar/funnel` and `@northstar/inbox`.
   - `google_reads` is off the not-built lists, so Status shows its switch.
+
+  Since slice 4 Paul sees when it needs him: `readSetupFacts` gives `googleWorking` (false only
+  when a stored grant is broken), `GET /setup` passes it on, and Today's checklist puts "Reconnect
+  Gmail and Calendar" first (`apps/web/src/setup.ts`, a link to `/settings/google`).
+  `pnpm beta:check` says whether the reads are set up (the client and `VAULT_MASTER_KEY_FILE`, names
+  only) and whether Gmail and Calendar are connected, not connected or broken
+  (`readGoogleGrantStatus`), each with the page that fixes it; never a value. The runbook's
+  "Turning things on" step 5 says how to connect.
 
   A boundary test (`src/vault/boundary.test.ts`) keeps the opening in `src/google/`, the table in
   `packages/db`'s grant files, and any fetch-shaped port out of `src/google/`.

@@ -1,6 +1,6 @@
 # NS-320: Connect Gmail and Calendar once, read them automatically
 
-Status: slices 1 and 2 merged (#607, #612); slice 3 in review
+Status: slices 1–3 merged (#607, #612, #624); slice 4 in review
 Issue: #566 (agent-filed, Parent: #493). Paul decided on the issue (2026-12-02): keep a long-lived
 Google sign-in, stored encrypted, so Gmail and Calendar are read automatically.
 Requirements: INB-001/002 (reading job mail), CAL-002 (interview detection), NFR-SEC-001 (tokens
@@ -98,6 +98,15 @@ once and have Northstar read on its own.
 - [x] A pass failing its 3 attempts is one `google.read_pass` dead letter per run, worded on
       Status.
 - [x] One pass at a time per kind in a worker process.
+
+## Slice 4 acceptance criteria
+- [x] Today's checklist shows "Reconnect Gmail and Calendar" first, linking to Settings, only when
+      a connected sign-in broke; never before Paul connects (connecting is optional).
+- [x] `GET /setup` gives one more yes-or-no fact, `googleWorking`, and nothing else.
+- [x] `pnpm beta:check` says whether the reads are set up and whether Gmail and Calendar are
+      connected, not connected or broken, each with the page that fixes it, and never fails on it.
+- [x] The runbook says how to connect once; the README and AGENTS.md say the worker reads on its
+      own once connected.
 
 ## Acceptance criteria (each slice adds its own)
 - [ ] The token never appears in a response, log, span, event, error or Temporal history (tests

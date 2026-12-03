@@ -93,6 +93,9 @@ only (a setting's value is tested where it is read and never kept or printed; `.
 names only), and every problem's line names the one command that fixes it, in plain words. Its safety switches follow the Status page (NS-313):
 `showsSwitch` from `packages/domain` (`unbuilt-switches.ts`) leaves out a switch for a feature
 Northstar doesn't have unless it is still paused; change that list there, never here.
+Since NS-320 slice 4 it also says whether Gmail and Calendar are connected (`readGoogleGrantStatus`,
+read apart so a database waiting for its update says "unknown"), never failing on it: reading
+them is optional.
 Since NS-295 slice 2 `bin.ts launch` is `pnpm start` and `bin.ts stop` is `pnpm stop`
 (`src/launch/`): plain steps over ports, tested on fakes. The launcher loads no settings file
 (each app it starts loads its own), runs compose only as `docker compose -f docker-compose.yml
