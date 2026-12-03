@@ -194,6 +194,15 @@ describe("the file's title (NS-334)", () => {
       "<dc:title>Test Person resume</dc:title>",
     );
   });
+
+  it("writes a name with a character XML forbids as ? so the DOCX still opens", async () => {
+    const m = { ...withContact() };
+    if (m.contact) m.contact = { ...m.contact, firstName: "Te\u0001st" };
+    const buffer = await renderResumeDocx(tailorResume(m, job), m);
+    expect(zipEntry(buffer, "docProps/core.xml")).toContain(
+      "<dc:title>Te?st Person resume</dc:title>",
+    );
+  });
 });
 
 describe("renderResumeDocx", () => {
