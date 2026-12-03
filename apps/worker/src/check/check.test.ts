@@ -3,6 +3,7 @@ import {
   type CheckPorts,
   type DatabaseFacts,
   gatherFacts,
+  isHeadlessShell,
   settingNames,
   settingOf,
   settingsFacts,
@@ -554,5 +555,42 @@ describe("the Gmail and Calendar line (NS-320 slice 4)", () => {
       ),
       r.text.includes("Connect Gmail and Calendar"),
     ]).toEqual([true, true, false]);
+  });
+});
+
+describe("the setup check's headless-shell warning (NS-344)", () => {
+  const SHELL = "/opt/pw-browsers/chromium_headless_shell-1200/chrome-linux/chrome-headless-shell";
+
+  it("says to set a full Chromium when the path names Playwright's headless shell, without failing", async () => {
+    const r = await report(ports({ env: { ...GOOD_ENV, WORKER_CHROMIUM_PATH: SHELL } }));
+    expect([
+      r.failed,
+      r.text.includes("names Playwright's headless shell"),
+      r.text.includes("Set WORKER_CHROMIUM_PATH to a full Chromium"),
+    ]).toEqual([false, true, true]);
+  });
+
+  it("never prints the path it warns about", async () => {
+    const r = await report(ports({ env: { ...GOOD_ENV, WORKER_CHROMIUM_PATH: SHELL } }));
+    expect(r.text.includes("chromium_headless_shell-1200")).toBe(false);
+  });
+
+  it("says nothing about a headless shell for a full Chromium", async () => {
+    const r = await report(
+      ports({
+        env: {
+          ...GOOD_ENV,
+          WORKER_CHROMIUM_PATH: "/opt/pw-browsers/chromium-1200/chrome-linux/chrome",
+        },
+      }),
+    );
+    expect(r.text.includes("headless shell")).toBe(false);
+  });
+
+  it("reads the name whatever its letter case", () => {
+    expect([
+      isHeadlessShell("C:/PW/Chrome-Headless-Shell.exe"),
+      isHeadlessShell("/opt/chrome"),
+    ]).toEqual([true, false]);
   });
 });

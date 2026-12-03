@@ -2433,7 +2433,10 @@ Exists now:
   `northstar_applied_migrations()`, a count only). Since NS-313 its safety switches follow the
   Status page: a switch for a feature Northstar doesn't have shows only while it is still paused
   (`showsSwitch`, `NOT_BUILT_SWITCHES` in `packages/domain`, `unbuilt-switches.ts`; the web app's
-  copy is held equal by `unbuilt-switches-parity.test.ts`).
+  copy is held equal by `unbuilt-switches-parity.test.ts`). Since NS-344 it also says, as a line to
+  set up and never a failure, when `WORKER_CHROMIUM_PATH` names Playwright's headless shell
+  (`isHeadlessShell`: the path's text only, never run), which the general filler can't use
+  (ADR-0042).
   Since NS-295 slice 2 also `pnpm start` and `pnpm stop` (`bin.ts launch|stop` → `src/launch/`):
   `launch` (`run.ts`, plain code over ports) runs the check's settings stage (`check --settings`,
   no database or Temporal, problems only), `docker compose -f docker-compose.yml up -d --wait`,
