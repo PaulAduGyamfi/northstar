@@ -31,10 +31,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // One key per outcome. The move shares its key whether it happened by itself or by Paul's
 // confirm, so an email never moves a status twice.
+// The suffix of each key after `mail:<gmail id>`, spelled once for the code and the SQL below.
+const KEY_SUFFIX = {
+  move: ":status",
+  proposal: ":status_proposed",
+  dismissal: ":status_dismissed",
+} as const;
+
 export const mailStatusKeys = (gmailMessageId: string) => ({
-  move: `mail:${gmailMessageId}:status`,
-  proposal: `mail:${gmailMessageId}:status_proposed`,
-  dismissal: `mail:${gmailMessageId}:status_dismissed`,
+  move: `mail:${gmailMessageId}${KEY_SUFFIX.move}`,
+  proposal: `mail:${gmailMessageId}${KEY_SUFFIX.proposal}`,
+  dismissal: `mail:${gmailMessageId}${KEY_SUFFIX.dismissal}`,
 });
 
 export type MailStatusCandidate = {
@@ -115,7 +122,12 @@ export async function readMailStatusCandidates(
           canMove,
           sql`${mailLinkDecision.decision} is distinct from 'dismissed'`,
           // Not handled yet: none of its three keys is stored.
-          sql`not exists (select 1 from ${domainEvent} where ${domainEvent.candidateId} = ${mailLink.candidateId} and ${domainEvent.idempotencyKey} in ('mail:' || ${mailLink.gmailMessageId} || ':status', 'mail:' || ${mailLink.gmailMessageId} || ':status_proposed', 'mail:' || ${mailLink.gmailMessageId} || ':status_dismissed'))`,
+          sql`not exists (select 1 from ${domainEvent} where ${domainEvent.candidateId} = ${mailLink.candidateId} and ${domainEvent.idempotencyKey} in (${sql.join(
+            Object.values(KEY_SUFFIX).map(
+              (suffix) => sql`'mail:' || ${mailLink.gmailMessageId} || ${suffix}`,
+            ),
+            sql`, `,
+          )}))`,
         ),
       )
       .orderBy(asc(mailLink.receivedAt), asc(mailLink.gmailMessageId))
@@ -133,6 +145,7 @@ export async function readMailStatusCandidates(
         source: matched ? "match" : "other",
         // A link Paul made is never sender-verified (NS-262).
         senderVerified: matched && r.senderVerified,
+        // Anything but the rules counts as the model: the stricter path for rejections and offers.
         classifiedBy: r.decidedBy === "rules" ? "rules" : "model",
         status: r.status,
         receivedAt: r.receivedAt,
@@ -154,12 +167,12 @@ const PROPOSAL_REASONS: ReadonlySet<string> = new Set([
 ]);
 const UNIQUE_VIOLATION = "23505";
 
-// The SQLSTATE of a driver error (node-postgres puts it on the error, drizzle on its cause).
-function sqlStateOf(error: unknown): string | undefined {
+// Whether a driver error is a unique violation (node-postgres puts the SQLSTATE on the error,
+// drizzle on its cause). Exported for its test, which checks PGlite's errors carry it there.
+export function isUniqueViolation(error: unknown): boolean {
   const own = (error as { code?: unknown }).code;
   const cause = (error as { cause?: { code?: unknown } }).cause?.code;
-  const code = typeof own === "string" ? own : cause;
-  return typeof code === "string" ? code : undefined;
+  return (typeof own === "string" ? own : cause) === UNIQUE_VIOLATION;
 }
 
 // One `mail.status_proposed` event on the application: the email may move it to `to`, but
@@ -238,7 +251,7 @@ export async function recordMailStatusProposal(
             });
           });
         } catch (error) {
-          if (sqlStateOf(error) === UNIQUE_VIOLATION) {
+          if (isUniqueViolation(error)) {
             return { ok: true, value: { recorded: false } } as const;
           }
           throw error;

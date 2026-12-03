@@ -21,6 +21,12 @@ and to ask him when it can't.
 - For each it runs `mailStatusChange` with the application's current status and how the email was
   linked: `match` for a tag, thread or sender link `matchMail` made, `other` for one Paul linked
   from the queue; `senderVerified` from the stored link.
+- A move to Closed (`rejected`) or Offer (`offer`) can't be undone by the state machine (nothing
+  leads out of `rejected`, only `withdrawn` out of `offer`), so it happens by itself only when the
+  rules sorted the email. When the model sorted it, it becomes a proposal (`model_classified`):
+  the sender proves who wrote the email, not what it means (`mailStatusDecision`).
+- Only emails whose kind can still move their application are read (`MAIL_MOVABLE_FROM`), so a
+  late confirmation or a second rejection isn't read again run after run.
 - `apply` (a `matchMail` link from a verified sender): the status moves through
   `transitionApplication`, by `system`, keyed per email (`mail:<gmail id>:status`), so a rerun
   moves nothing twice. The move's event names the email's kind, never its text.
@@ -46,8 +52,9 @@ and to ask him when it can't.
    only), and the Inbox's "Did this email change anything?" group in plain words.
 
 ## Acceptance criteria
-- [x] Slice 1: a verified rejection linked by `matchMail` moves the application to Closed by
-      itself; a verified interview request moves it to Interviewing (tests on PGlite).
+- [x] Slice 1: a verified rejection linked by `matchMail` and sorted by the rules moves the
+      application to Closed by itself; a verified interview request moves it to Interviewing
+      (tests on PGlite). A rejection or offer the model sorted files a proposal instead.
 - [x] Slice 1: an unverified sender, or a link Paul made, files one proposal and moves nothing.
 - [x] Slice 1: running the step twice moves and proposes nothing new (keyed per email).
 - [x] Slice 1: a kind with no status, the same status or an illegal move writes nothing.
@@ -64,7 +71,13 @@ and to ask him when it can't.
 ## Observability
 - `application.*` events for moves (by `system` or `user`), `mail.status_proposed` and
   `mail.status_proposal_dismissed` with ids, the kind, the target status and the reason code only.
-- A `mail.status_moves` span with counts (moved, proposed, skipped).
+- A `mail.status_moves` span with counts (moved, proposed, refused) and the error class when it
+  stopped. In the worker's 15-minute pass that span is the only trace of a stop, like grading,
+  replies and nudges; the next run tries again.
+
+## Follow-ups
+- #636 (NS-335): count only a sender the company's own domain signed (a shared ATS domain signs
+  for every company), and a pause switch for the step. Both need a migration.
 
 ## Out of scope
 - Undoing an automatic move; a timeline badge for "moved by an email" beyond the feed line.

@@ -1,4 +1,5 @@
 import { CandidateId, MAIL_MOVABLE_FROM } from "@northstar/domain";
+import { trace } from "@opentelemetry/api";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
@@ -6,11 +7,13 @@ import { recordMailClassification } from "./mail-classification-write.js";
 import { decideQueuedThread } from "./mail-link-decision-write.js";
 import { recordMailLink } from "./mail-link-write.js";
 import {
+  isUniqueViolation,
   mailStatusKeys,
   moveByMail,
   readMailStatusCandidates,
   recordMailStatusProposal,
 } from "./mail-status-write.js";
+import { appendEvent } from "./resilience-event.js";
 import { application, domainEvent } from "./schema.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 
@@ -55,6 +58,21 @@ const read = () =>
     movable: MAIL_MOVABLE_FROM,
     limit: 25,
   });
+
+// Stores a plain event under `key`, as another writer would, leaving the application as it is.
+const storeKey = (key: string) =>
+  db.transaction((tx) =>
+    appendEvent(tx, trace.getTracer("test").startSpan("test"), {
+      candidateId,
+      aggregate: `application:${applicationId}`,
+      type: "test.keyed",
+      actor: "system",
+      reason: "A test event",
+      payload: {},
+      idempotencyKey: key,
+      at: new Date(Date.UTC(2026, 11, 1)),
+    }),
+  );
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
@@ -121,6 +139,18 @@ describe("readMailStatusCandidates", () => {
       by: "system",
     });
     expect(await read()).toEqual([]);
+  });
+
+  it("leaves out an email whose move or dismissal key is stored, while its application can still move", async () => {
+    await linked(M1, 2, true);
+    await linked(M2, 3, true);
+    await linked(M3, 4, true);
+    await classify(M1, "interview_request");
+    await classify(M2, "interview_request");
+    await classify(M3, "interview_request");
+    await storeKey(mailStatusKeys(M1).move);
+    await storeKey(mailStatusKeys(M2).dismissal);
+    expect((await read()).map((c) => c.gmailMessageId)).toEqual([M3]);
   });
 
   it("leaves out an email whose proposal is already stored", async () => {
@@ -231,5 +261,22 @@ describe("moveByMail", () => {
         { from: "submitted", to: "rejected", reasonCode: "mail_verified", mailKind: "rejection" },
       ],
     ]);
+  });
+});
+
+describe("isUniqueViolation", () => {
+  it("recognizes PGlite's error for a second event under the same key", async () => {
+    await storeKey("test:same-key");
+    let caught: unknown;
+    try {
+      await storeKey("test:same-key");
+    } catch (error) {
+      caught = error;
+    }
+    expect([
+      caught !== undefined,
+      isUniqueViolation(caught),
+      isUniqueViolation(new Error("x")),
+    ]).toEqual([true, true, false]);
   });
 });
