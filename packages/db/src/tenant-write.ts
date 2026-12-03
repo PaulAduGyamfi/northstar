@@ -175,7 +175,9 @@ export type MoveError =
   | { kind: "NotPaulsMove" }
   // Paul has his own account here (ADR-0039 item 3): the tenant never goes back to `none`, so a
   // later package can't start a second account beside his.
-  | { kind: "PaulOwned" };
+  | { kind: "PaulOwned" }
+  // A claim id belongs to `none` → `creating` alone (a CHECK says the same).
+  | { kind: "InvalidClaim" };
 
 // Moves a tenant's account from `from` to `to`, only if `from` is still current and the state
 // machine allows it (packages/domain, tenant-account.ts).
@@ -188,9 +190,14 @@ export async function moveAccount(
     to: AccountStatus;
     reason: string;
     actor: AccountActor;
+    // Only on `none` → `creating`: the submission claim whose run starts the account.
+    claimId?: string;
   },
 ): Promise<Result<{ status: AccountStatus }, MoveError>> {
   if (!REASON.test(input.reason)) return err({ kind: "InvalidReason" });
+  if (input.claimId !== undefined && !(input.from === "none" && input.to === "creating")) {
+    return err({ kind: "InvalidClaim" });
+  }
   if (input.from === "needs_human" && input.actor !== "user") return err({ kind: "NotPaulsMove" });
   // Straight from `none` to `needs_human` is only Paul's own mark, under its own reason.
   // And its reason belongs to that move alone: on any other move, by anyone, it would leave a
@@ -228,6 +235,7 @@ export async function moveAccount(
               toStatus: input.to,
               reason: input.reason,
               actor: input.actor,
+              claimId: input.claimId ?? null,
               changedAt: now,
             })
             .returning({ id: tenantAccountStatus.id });
@@ -261,7 +269,13 @@ export async function moveAccount(
 // it signs in or waits instead of creating a second account.
 export async function beginAccountCreation(
   db: Db,
-  input: { candidateId: CandidateId; tenantKey: string; actor: AccountActor },
+  input: {
+    candidateId: CandidateId;
+    tenantKey: string;
+    actor: AccountActor;
+    // The submission claim whose run creates the account (ADR-0039 item 3), kept on the move.
+    claimId?: string;
+  },
 ): Promise<
   Result<
     { status: "creating" },

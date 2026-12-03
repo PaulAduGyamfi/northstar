@@ -7,6 +7,8 @@ export const NOT_BUILT_SWITCHES: readonly string[] = [
   "outreach_send",
   "inbox_auto_label",
   "gmail_labels",
+  // NS-322: nothing creates an account yet; the Workday flow takes it off this list.
+  "account_create",
 ];
 
 // Whether a switch belongs on a list of what can be paused: its feature is built, or it is still

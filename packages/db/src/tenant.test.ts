@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -25,6 +26,7 @@ import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pg
 // addresses and made-up notice text only.
 const RESTRICT_VIOLATION = "23001";
 const CHECK_VIOLATION = "23514";
+const FOREIGN_KEY_VIOLATION = "23503";
 const NOW = new Date("2026-11-25T12:00:00Z");
 const TENANT = {
   tenantKey: "workday:globex",
@@ -420,6 +422,73 @@ describe('Paul\'s "I already have an account here" mark (ADR-0039 item 3, NS-322
       actor: "user",
     });
     expect(back).toEqual({ ok: true, value: { status: "none" } });
+  });
+});
+
+describe("the database's own guards on account moves (NS-322)", () => {
+  // Raw inserts that skip moveAccount, as any other code path would.
+  const rawMove = async (over: Record<string, unknown>) => {
+    const [tenant] = await db.select({ id: employerTenant.id }).from(employerTenant);
+    return sqlState(
+      db.insert(tenantAccountStatus).values({
+        candidateId,
+        tenantId: tenant?.id ?? "",
+        fromStatus: "none",
+        toStatus: "creating",
+        reason: "started",
+        actor: "agent:apply",
+        changedAt: NOW,
+        ...over,
+      }),
+    );
+  };
+
+  it("refuses the paul_owned reason on any move but Paul's own mark", async () => {
+    await register();
+    expect([
+      await rawMove({ toStatus: "needs_human", reason: "paul_owned" }),
+      await rawMove({ fromStatus: "creating", toStatus: "needs_human", reason: "paul_owned", actor: "user" }),
+    ]).toEqual([CHECK_VIOLATION, CHECK_VIOLATION]);
+  });
+
+  it("refuses none to needs_human with any other reason or actor", async () => {
+    await register();
+    expect([
+      await rawMove({ toStatus: "needs_human", reason: "challenge", actor: "user" }),
+      await rawMove({ toStatus: "needs_human", reason: "challenge" }),
+    ]).toEqual([CHECK_VIOLATION, CHECK_VIOLATION]);
+  });
+
+  it("refuses a move to none on a tenant Paul ever marked his own", async () => {
+    await markAccountPaulOwned(db, { candidateId, ...TENANT, accountEmail: "applicant@example.com" });
+    expect(
+      await rawMove({ fromStatus: "needs_human", toStatus: "none", reason: "no_account", actor: "user" }),
+    ).toBe(CHECK_VIOLATION);
+  });
+
+  it("keeps a claim id to the move that starts an account, and to a real claim", async () => {
+    await register();
+    const at = { candidateId, tenantKey: TENANT.tenantKey };
+    const misplaced = await moveAccount(db, {
+      ...at,
+      from: "none",
+      to: "creating",
+      reason: "started",
+      actor: "agent:apply",
+    });
+    expect([
+      misplaced.ok,
+      await moveAccount(db, {
+        ...at,
+        from: "creating",
+        to: "active",
+        reason: "created",
+        actor: "agent:apply",
+        claimId: randomUUID(),
+      }),
+      await rawMove({ fromStatus: "creating", toStatus: "active", reason: "created", claimId: randomUUID() }),
+      await rawMove({ claimId: randomUUID() }),
+    ]).toEqual([true, { ok: false, error: { kind: "InvalidClaim" } }, CHECK_VIOLATION, FOREIGN_KEY_VIOLATION]);
   });
 });
 

@@ -1,6 +1,7 @@
 import { ACCOUNT_STATUSES } from "@northstar/domain";
 import { sql } from "drizzle-orm";
 import { bigint, check, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { applySubmission } from "./apply-schema.js";
 import { candidate } from "./schema.js";
 import { TENANT_KEY_PATTERN } from "./vault-schema.js";
 
@@ -63,6 +64,10 @@ export const tenantAccountStatus = pgTable(
     reason: text("reason").notNull(),
     // Who moved it: Paul (`user`) or the Apply Gateway (`agent:apply`).
     actor: text("actor").notNull(),
+    // The submission claim whose run started creating the account (ADR-0039 item 3, NS-322): set
+    // only on `none` → `creating`, so a crashed run's retry with the same claim goes on creating
+    // and any other run is stopped. Null on every other move, and on starts from before NS-322.
+    claimId: uuid("claim_id").references(() => applySubmission.id),
     changedAt: timestamp("changed_at", { withTimezone: true }).notNull(),
   },
   (t) => [
@@ -74,5 +79,9 @@ export const tenantAccountStatus = pgTable(
       sql`${t.reason} ~ ${sql.raw(`'${ACCOUNT_REASON_PATTERN}'`)}`,
     ),
     check("tenant_account_status_actor_valid", sql`${t.actor} in ('user', 'agent:apply')`),
+    check(
+      "tenant_account_status_claim_only_on_start",
+      sql`${t.claimId} is null or (${t.fromStatus} = 'none' and ${t.toStatus} = 'creating')`,
+    ),
   ],
 );
