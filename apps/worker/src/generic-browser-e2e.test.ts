@@ -1,8 +1,9 @@
 import { createSocket, type Socket as UdpSocket } from "node:dgram";
 import { existsSync } from "node:fs";
-import { type AddressInfo, createServer, type Server } from "node:net";
+import { type AddressInfo, createConnection, createServer, type Server } from "node:net";
 import {
   type GenericBrowser,
+  type GenericBrowserLauncher,
   launchGenericBrowser,
   type ProxyRefusal,
   UnsafeBrowser,
@@ -45,6 +46,9 @@ let udp: UdpSocket;
 let port = 0;
 let udpPort = 0;
 let session: GenericBrowser | null = null;
+// The browser server's WebSocket endpoint for the session (NS-343), caught by the test's own
+// launcher so a page can be asked to reach it. The session itself never hands it out.
+let endpoint: string | null = null;
 
 function listen(server: Server, host: string, at: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -83,6 +87,16 @@ afterEach(async () => {
 
 async function start(): Promise<GenericBrowser> {
   if (CHROMIUM === null) throw new Error("no Chromium for the general filler: install it first");
+  endpoint = null;
+  // The real chromium, noting the endpoint it serves on.
+  const noting: GenericBrowserLauncher = {
+    launchServer: async (o) => {
+      const server = await chromium.launchServer(o);
+      endpoint = server.wsEndpoint();
+      return server;
+    },
+    connect: (ws) => chromium.connect(ws),
+  };
   session = await launchGenericBrowser(
     {
       executablePath: CHROMIUM,
@@ -96,7 +110,7 @@ async function start(): Promise<GenericBrowser> {
         },
       },
     },
-    chromium,
+    noting,
   );
   return session;
 }
@@ -245,6 +259,68 @@ describe("the general filler's browser behind its checking proxy", () => {
         return true;
       }, `stun:127.0.0.1:${udpPort}`);
       expect([gathered, reached]).toEqual([true, 0]);
+    },
+    60_000,
+  );
+
+  it.runIf(RUNS)(
+    "serves its browser on loopback only, where no page in the session can reach it (NS-343)",
+    async () => {
+      const s = await start();
+      const ws = new URL(endpoint ?? "");
+      const context = s.context as unknown as Context;
+      await context.route("https://jobs.example.com/**", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "text/html",
+          body: "<!doctype html><title>apply</title>",
+        });
+      });
+      const page = s.page as unknown as Page;
+      await page.goto("https://jobs.example.com/apply", { waitUntil: "load", timeout: 15_000 });
+      const before = s.proxy.stats().refused;
+      // A hostile page that somehow knew the endpoint: a WebSocket to it and a plain request.
+      const reachedServer = await page.evaluate(async (url: string) => {
+        type Sock = { addEventListener(e: string, l: () => void): void; close(): void };
+        const Ws = (globalThis as unknown as { WebSocket: new (u: string) => Sock }).WebSocket;
+        const opened = await new Promise<boolean>((resolve) => {
+          const sock = new Ws(url);
+          sock.addEventListener("open", () => {
+            sock.close();
+            resolve(true);
+          });
+          sock.addEventListener("error", () => resolve(false));
+          setTimeout(() => resolve(false), 5_000);
+        });
+        const fetched = await (globalThis as unknown as { fetch(u: string): Promise<unknown> })
+          .fetch(url.replace(/^ws:/, "http:"))
+          .then(
+            () => true,
+            () => false,
+          );
+        return { opened, fetched };
+      }, ws.toString());
+      const after = s.proxy.stats().refused;
+      const refusedHere = Object.entries(after).reduce(
+        (n, [code, count]) => n + (count - (before[code as ProxyRefusal] ?? 0)),
+        0,
+      );
+      // The control: the endpoint really listens on 127.0.0.1 meanwhile, so the page's "no" means
+      // the proxy stood in its way, not that nothing was there.
+      const listening = await new Promise<boolean>((resolve) => {
+        const probe = createConnection({ host: "127.0.0.1", port: Number(ws.port) });
+        probe.once("connect", () => {
+          probe.destroy();
+          resolve(true);
+        });
+        probe.once("error", () => resolve(false));
+      });
+      expect([ws.hostname, listening, reachedServer, refusedHere >= 1]).toEqual([
+        "127.0.0.1",
+        true,
+        { opened: false, fetched: false },
+        true,
+      ]);
     },
     60_000,
   );

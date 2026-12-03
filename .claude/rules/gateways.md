@@ -237,7 +237,9 @@ For every gateway (the Apply Gateway now, the others when they land):
     connections only), service workers blocked, then `webRtcHeld` before any site is opened. Never
     start its browser another way, drop any of these, skip the WebRTC check, let a failed proxy
     start fall back to a browser without one, or take a replacement proxy from a caller (only
-    `proxyPorts` for tests). The worker binds
+    `proxyPorts` for tests). Since NS-343 (ADR-0042 item 9) it runs a browser server bound to
+    `127.0.0.1` only, connected to once; never log, return or hand out its endpoint, never bind it
+    to another host, and kill a browser that won't close only through Playwright's `kill()`. The worker binds
     `genericAddressChecks` (`packages/sources`' real rules); never a looser stand-in.
   - **The proxy** (`browser/checking-proxy.ts`) takes only `CONNECT` to port 443, resolves once,
     through c-ares (never `dns.lookup`), requires every answer public and dials only checked

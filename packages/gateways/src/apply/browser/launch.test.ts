@@ -3,11 +3,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { trace } from "@opentelemetry/api";
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from "@opentelemetry/sdk-trace-base";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { greenhouse } from "../adapters/greenhouse.js";
 import type { CheckingProxy } from "./checking-proxy.js";
 import type { AddressChecks } from "./generic-browser.js";
 import {
+  BROWSER_CLOSE_MS,
   type BrowserLauncher,
   GENERIC_BROWSER_ARGS,
   type GenericBrowserLauncher,
@@ -119,13 +126,34 @@ function runnablePage(evaluate: (arg: unknown) => Promise<unknown> = async () =>
   };
 }
 
-function fakeGenericLauncher(log: string[], fail?: "launch" | "newPage") {
+// How the fake browser server answers `close()` and `kill()`: at once, never, or with an error.
+type Answer = "ok" | "hang" | "fail";
+
+function fakeGenericLauncher(
+  log: string[],
+  fail?: "launch" | "newPage",
+  answers: { close?: Answer; kill?: Answer } = {},
+) {
   const options: unknown[] = [];
+  const answer = (how: Answer | undefined, what: string): Promise<void> => {
+    log.push(what);
+    if (how === "hang") return new Promise<void>(() => {});
+    if (how === "fail") return Promise.reject(new TypeError("browser gone"));
+    return Promise.resolve();
+  };
   const launcher: GenericBrowserLauncher = {
-    launch: async (o) => {
+    launchServer: async (o) => {
       log.push("launch");
       options.push(o);
       if (fail === "launch") throw new Error("no browser");
+      return {
+        wsEndpoint: () => "ws://127.0.0.1:45678/0123456789abcdef",
+        close: () => answer(answers.close, "browser.close"),
+        kill: () => answer(answers.kill, "browser.kill"),
+      };
+    },
+    connect: async (ws) => {
+      options.push({ connect: ws });
       return {
         newContext: async (c) => {
           log.push("newContext");
@@ -139,9 +167,6 @@ function fakeGenericLauncher(log: string[], fail?: "launch" | "newPage") {
               return runnablePage();
             },
           };
-        },
-        close: async () => {
-          log.push("browser.close");
         },
       };
     },
@@ -161,7 +186,7 @@ const CHECKS: AddressChecks = {
 };
 
 describe("launchGenericBrowser", () => {
-  it("starts the proxy first, then Chromium through it with loopback proxied and WebRTC held to the proxy", async () => {
+  it("starts the proxy first, then Chromium through it on a loopback-only server, with loopback proxied and WebRTC held to the proxy", async () => {
     const log: string[] = [];
     const { launcher, options } = fakeGenericLauncher(log);
     await launchSession(
@@ -177,7 +202,10 @@ describe("launchGenericBrowser", () => {
           executablePath: "/opt/browsers/chromium",
           proxy: { server: "http://127.0.0.1:41234", bypass: "<-loopback>" },
           args: ["--webrtc-ip-handling-policy=disable_non_proxied_udp"],
+          host: "127.0.0.1",
+          port: 0,
         },
+        { connect: "ws://127.0.0.1:45678/0123456789abcdef" },
         { acceptDownloads: false, serviceWorkers: "block" },
       ],
     ]);
@@ -209,7 +237,7 @@ describe("launchGenericBrowser", () => {
       "launch",
       "newContext",
       "newPage",
-      "browser.close",
+      "browser.kill",
       "proxy.close",
     ]);
   });
@@ -225,7 +253,7 @@ describe("launchGenericBrowser", () => {
       "launch",
       "newContext",
       "newPage",
-      "browser.close",
+      "browser.kill",
       "proxy.close",
     ]);
   });
@@ -328,5 +356,95 @@ describe("webRtcHeld", () => {
 
   it("says yes when nothing reaches the local STUN port", async () => {
     expect(await webRtcHeld(runnablePage())).toBe(true);
+  });
+});
+
+describe("closing the general filler's browser (NS-343)", () => {
+  const exporter = new InMemorySpanExporter();
+
+  afterEach(() => {
+    vi.useRealTimers();
+    trace.disable();
+    exporter.reset();
+  });
+
+  const traced = () =>
+    trace.setGlobalTracerProvider(
+      new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+    );
+  const closeSpans = () =>
+    exporter
+      .getFinishedSpans()
+      .filter((s) => s.name === "apply.browser_close")
+      .map((s) => s.attributes);
+
+  it("kills a browser that won't close within the limit, then closes the proxy", async () => {
+    traced();
+    vi.useFakeTimers();
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log, undefined, { close: "hang" });
+    const session = await launchSession({}, launcher, startProxyInto(log));
+    const closing = session.close();
+    await vi.advanceTimersByTimeAsync(BROWSER_CLOSE_MS);
+    await closing;
+    expect([log.slice(4), closeSpans()]).toEqual([
+      ["browser.close", "browser.kill", "proxy.close"],
+      [
+        {
+          "northstar.browser_close.error": "BrowserCloseTimeout",
+          "northstar.browser_close.outcome": "killed",
+        },
+      ],
+    ]);
+  });
+
+  it("never kills a browser that closes in time", async () => {
+    traced();
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log);
+    const session = await launchSession({}, launcher, startProxyInto(log));
+    await session.close();
+    expect([log.slice(4), closeSpans()]).toEqual([
+      ["browser.close", "proxy.close"],
+      [{ "northstar.browser_close.outcome": "closed" }],
+    ]);
+  });
+
+  it("kills a browser whose close fails, recording the error's class only", async () => {
+    traced();
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log, undefined, { close: "fail" });
+    const session = await launchSession({}, launcher, startProxyInto(log));
+    await session.close();
+    expect([log.slice(4), closeSpans()]).toEqual([
+      ["browser.close", "browser.kill", "proxy.close"],
+      [
+        {
+          "northstar.browser_close.error": "TypeError",
+          "northstar.browser_close.outcome": "killed",
+        },
+      ],
+    ]);
+  });
+
+  it("still closes the proxy when the kill never finishes, and says so", async () => {
+    traced();
+    vi.useFakeTimers();
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log, undefined, { close: "hang", kill: "hang" });
+    const session = await launchSession({}, launcher, startProxyInto(log));
+    const closing = session.close();
+    await vi.advanceTimersByTimeAsync(BROWSER_CLOSE_MS + 60_000);
+    await closing;
+    expect([log.slice(4), closeSpans()]).toEqual([
+      ["browser.close", "browser.kill", "proxy.close"],
+      [
+        {
+          "northstar.browser_close.error": "BrowserCloseTimeout",
+          "northstar.browser_close.kill_error": "BrowserCloseTimeout",
+          "northstar.browser_close.outcome": "kill_failed",
+        },
+      ],
+    ]);
   });
 });
