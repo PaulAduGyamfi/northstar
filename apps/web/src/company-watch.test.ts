@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   addWords,
   changeWords,
+  DISCOVERY_PAUSED,
+  discoveryButton,
+  discoveryReason,
+  discoveryWords,
+  foundCountLine,
   foundLine,
   type WatchRow,
   watchLines,
@@ -129,5 +134,37 @@ describe("changeWords (NS-298)", () => {
 
   it("says a company no longer on the list is gone", () => {
     expect(changeWords("retry", 404)).toBe("That company isn't on your list any more.");
+  });
+});
+
+describe("finding new companies (NS-330 slice 4)", () => {
+  it("says how many companies Northstar found, in words for none, one and many", () => {
+    expect([foundCountLine(0), foundCountLine(1), foundCountLine(7)]).toEqual([
+      "Northstar hasn't added any companies by itself yet.",
+      "Northstar is watching 1 company it found.",
+      "Northstar is watching 7 companies it found.",
+    ]);
+  });
+
+  it("offers Stop while it is on and Start while it is stopped", () => {
+    expect([discoveryButton(true), discoveryButton(false)]).toEqual([
+      "Stop finding new companies",
+      "Start finding new companies",
+    ]);
+  });
+
+  it("stores a reason that says what Paul did and where", () => {
+    expect([discoveryReason(true), discoveryReason(false)]).toEqual([
+      "Stopped finding new companies from Companies to watch",
+      "Started finding new companies from Companies to watch",
+    ]);
+  });
+
+  it("says a stop keeps the companies already added, and a failure changed nothing", () => {
+    expect([DISCOVERY_PAUSED, discoveryWords(500), discoveryWords(401)]).toEqual([
+      "Northstar isn't adding new companies right now. It still checks the ones it already added.",
+      "That didn't work. Nothing changed. Try again.",
+      "You've been signed out. Sign in again.",
+    ]);
   });
 });

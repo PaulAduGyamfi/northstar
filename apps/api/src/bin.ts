@@ -129,6 +129,7 @@ import {
   resumeBytesToText,
 } from "@northstar/profile";
 import {
+  DISCOVERY_SOURCE,
   dbDiscover,
   type IngestDeps,
   ingestText,
@@ -403,6 +404,7 @@ try {
       removeWatch(db, { candidateId: await candidateId(), watchId, now: new Date() }),
     retry: async (watchId) =>
       retryWatch(db, { candidateId: await candidateId(), watchId, now: new Date() }),
+    discoveryOn: async () => isSubsystemOn(db, await candidateId(), DISCOVERY_SOURCE),
     now: () => new Date(),
   });
   // "What jobs you want" on Settings (NS-298 slice 2): each field checked by `jobs prefs set`'s own

@@ -1212,6 +1212,14 @@ Exists now:
   says "New jobs from companies Northstar found on …"), under the same `source:<ats>` switch, so
   nothing a found board does can pause Paul's own boards; a gone board or our own refusal doesn't
   count against it either.
+  Since slice 4 Companies to watch says how many companies Northstar found and offers "Stop
+  finding new companies" (or "Start…"): the API's `GET /settings/companies` adds `foundCount` and
+  `discoveryOn` (the `source:discovery` switch), and the page flips it through
+  `POST /system/kill-switches` with a fixed reason (`DiscoveryToggle`,
+  `apps/web/src/company-watch.ts`). Paused, `dbDiscover` adds nothing from postings either (as
+  seeding already didn't), asking the switch before each board so a stop holds back the rest of a
+  run; a switch it can't read adds that board nothing and counts it failed.
+  Boards already found keep being checked until Paul removes them.
   Since NS-116 also fit scoring (`fit/`): versioned search preferences (`search_preference`) and
   a Fit Score per ready job (`fit_score`, `fit-write.ts` in `packages/db`) computed by plain code
   (no model): requirements matched to experience atoms by the technologies they name, preference
