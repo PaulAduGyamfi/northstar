@@ -28,6 +28,15 @@ const STEP_WORDS: Record<string, string> = {
   closed: "Closed",
 };
 
+// Steps that say more than an application's status word (review, NS-318 slice 2b-2): only these
+// show beside it on a card or row. The others ("Waiting for your OK" under Awaiting you, "Sent"
+// under Submitted) would say the same state twice in other words (UX-020).
+const ADDS_TO_STATUS = new Set(["not_started", "tailoring", "filling", "needs_you"]);
+
+export function cardStep(progress: ProgressView | null | undefined): string | null {
+  return progress && ADDS_TO_STATUS.has(progress.step) ? stepLabel(progress) : null;
+}
+
 export function stepLabel(progress: ProgressView | null | undefined): string | null {
   if (!progress) return null;
   return Object.hasOwn(STEP_WORDS, progress.step) ? (STEP_WORDS[progress.step] ?? null) : null;
@@ -46,7 +55,8 @@ const QUESTION_CODES = new Set([
   "not_a_choice",
 ]);
 
-// What one stop asks of Paul, one short phrase per known code.
+// What one stop asks of Paul, one short phrase per known code. `inputs_changed` (a round whose
+// inputs changed mid-run, which goes again by itself) deliberately has none: the general sentence.
 const NEED_WORDS: Record<string, string> = {
   no_contact: "add your contact details",
   no_phone: "add your phone number",
@@ -95,9 +105,8 @@ export function progressLine(progress: ProgressView | null | undefined): string 
     }
     case "your_hands":
       return "A check only you can pass stopped it. Finish it on the job site.";
-    case "sending":
-      return "Northstar is sending it now.";
     default:
+      // Sending and the rest: the status sentence above already says it.
       return null;
   }
 }
@@ -139,7 +148,7 @@ export const WORKING_MAX = 5;
 
 export type WorkingItem = { applicationId: string; title: string; label: string };
 
-// The newest changed first, at most WORKING_MAX, from the applications list as the API gave it.
+// Newest status change first (a step within a status doesn't reorder it), at most WORKING_MAX.
 export function workingNow(
   apps: {
     applicationId: string;

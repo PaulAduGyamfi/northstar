@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { waitedFor } from "./approvals";
 import { siteName } from "./plain-words";
-import { Progress, stepLabel } from "./progress";
+import { cardStep, Progress } from "./progress";
 
 // The pipeline page (NS-168, DSH-001, DSH-006): the API's answers and the plain decisions made
 // from them.
@@ -291,8 +291,8 @@ export function tableRows(apps: ApplicationView[], nowMs: number): TableRow[] {
     title: a.jobTitle ?? "Untitled job",
     company: a.company ?? "Unknown company",
     status: STATUS_WORDS[a.status],
-    // Left out where it only repeats the status word (a closed one reads "Closed" already).
-    now: stepLabel(a.progress) === STATUS_WORDS[a.status] ? null : stepLabel(a.progress),
+    // Only a step that says more than the status word (cardStep).
+    now: cardStep(a.progress),
     fit:
       a.fitScore === null || a.fitBand === null
         ? "No match score"

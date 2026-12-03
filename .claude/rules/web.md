@@ -93,8 +93,10 @@ are CSS variables in `apps/web/app/globals.css`.
   Since slice 2b-2 an application's step (the API's `progress`) shows in words only through
   `src/progress.ts` (`stepLabel`, `progressLine`, `needsWords`, `journeySteps`, `workingNow`):
   codes are read as text and an unknown one is left out, never shown raw. Today's "Working on now"
-  (`app/working-now.tsx`) polls `GET /applications` every 5 s and says nothing until it has read the
-  list, so "not working on anything" is never said without knowing.
+  (`app/working-now.tsx`) polls `GET /applications` every 5 s through `workingNowPoller`
+  (`src/working-now-poll.ts`: never while hidden or with a read still out; a 401 stops it), and says
+  the list can't be read until it has read it, so "not working on anything" is never said without
+  knowing. A card or row shows a step only where it says more than the status word (`cardStep`).
 - Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google

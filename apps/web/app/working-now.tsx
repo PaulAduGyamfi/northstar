@@ -2,50 +2,46 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Unreadable } from "../src/cant-reach";
 import { apiFetch } from "../src/client-fetch";
-import { ApplicationsBody, type ApplicationView, cardTitle } from "../src/pipeline";
-import { NOTHING_WORKING, workingNow } from "../src/progress";
+import { type ApplicationView, cardTitle } from "../src/pipeline";
+import { NOTHING_WORKING, type WorkingItem, workingNow } from "../src/progress";
+import { workingNowPoller } from "../src/working-now-poll";
 
 // "Working on now" on Today (NS-318 slice 2b): the applications Northstar is moving right now,
-// asked for again every 5 seconds (GET /applications). A failed ask keeps what's shown and tries
-// again on the next tick; signed out stops asking.
+// asked for again every 5 seconds (GET /applications) through workingNowPoller's rules.
 const POLL_MS = 5_000;
 
-const items = (apps: ApplicationView[]) =>
-  workingNow(apps.map((a) => ({ ...a, title: cardTitle(a) })));
+export const firstItems = (initial: ApplicationView[] | null): WorkingItem[] | null =>
+  initial === null ? null : workingNow(initial.map((a) => ({ ...a, title: cardTitle(a) })));
 
-// `initial` is null when the page couldn't read the list: then nothing shows (the card already
-// says so) until a tick reads it, so "not working on anything" is never said without knowing.
+// `initial` is null when the page couldn't read the list: it says so until a tick reads it, so
+// "not working on anything" is never said without knowing, and the can't-read line goes away once
+// the list is in.
 export function WorkingNow({ initial }: { initial: ApplicationView[] | null }) {
-  const [shown, setShown] = useState(() => (initial === null ? null : items(initial)));
+  const [shown, setShown] = useState(() => firstItems(initial));
 
   useEffect(() => {
-    let stopped = false;
-    const tick = async () => {
-      // Nothing to show while the tab is hidden; the next visible tick catches up.
-      if (stopped || document.hidden) return;
-      try {
-        const res = await apiFetch("/api/applications", { cache: "no-store" });
-        if (res.status === 401) {
-          stopped = true;
-          clearInterval(timer);
-          return;
-        }
-        if (!res.ok || stopped) return;
-        const body = ApplicationsBody.safeParse(await res.json());
-        if (body.success) setShown(items(body.data.items));
-      } catch {
-        // The API is briefly unreachable: keep what's shown, try again next tick.
-      }
-    };
-    const timer = setInterval(() => void tick(), POLL_MS);
+    const poller = workingNowPoller({
+      fetch: (path) => apiFetch(path, { cache: "no-store" }),
+      hidden: () => document.hidden,
+      show: setShown,
+      signedOut: () => clearInterval(timer),
+    });
+    const timer = setInterval(() => void poller.tick(), POLL_MS);
     return () => {
-      stopped = true;
+      poller.stop();
       clearInterval(timer);
     };
   }, []);
 
-  if (shown === null) return null;
+  return <WorkingList shown={shown} />;
+}
+
+// The card's body for what is known now (rendered on the server first, then in the browser).
+export function WorkingList({ shown }: { shown: WorkingItem[] | null }) {
+  if (shown === null)
+    return <Unreadable what="Your applications" note="It fills in once it can." />;
   if (shown.length === 0) return <p className="muted">{NOTHING_WORKING}</p>;
   return (
     <ul className="switch-list">

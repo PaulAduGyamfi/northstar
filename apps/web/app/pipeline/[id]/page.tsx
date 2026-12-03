@@ -60,7 +60,12 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <p>{progressLine(found.body.application.progress)}</p>
             ) : null}
             {(() => {
-              const steps = journeySteps(found.body.application.progress);
+              // A turned-down application isn't waiting for an OK: its sentence above says so,
+              // and a journey marking "Waiting for your OK" would contradict it.
+              const steps =
+                found.body.canPrepareAgain === true
+                  ? null
+                  : journeySteps(found.body.application.progress);
               return steps ? (
                 <ol className="journey" aria-label="Where this application is">
                   {steps.map((s) => (

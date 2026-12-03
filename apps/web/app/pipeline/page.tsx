@@ -22,7 +22,7 @@ import {
   sourceWords,
   tableRows,
 } from "../../src/pipeline";
-import { stepLabel } from "../../src/progress";
+import { cardStep } from "../../src/progress";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 
@@ -187,10 +187,10 @@ export default async function PipelinePage({
                 {column.items.map((a) => (
                   <li key={a.applicationId}>
                     <Link href={`/pipeline/${a.applicationId}`}>{cardTitle(a)}</Link>
-                    {/* Where it is right now (NS-318 slice 2b), when the API could say and it
-                        adds to the column's own word ("Closed" under Closed says nothing new). */}
-                    {stepLabel(a.progress) && stepLabel(a.progress) !== column.word ? (
-                      <span className="progress-now">{stepLabel(a.progress)}</span>
+                    {/* Where it is right now (NS-318 slice 2b), only where it says more than
+                        the column's status word (cardStep). */}
+                    {cardStep(a.progress) ? (
+                      <span className="progress-now">{cardStep(a.progress)}</span>
                     ) : null}
                     <span className="muted">{changedAgo(a.updatedAt, now)}</span>
                   </li>

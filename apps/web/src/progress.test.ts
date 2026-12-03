@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApplicationsBody, tableRows } from "./pipeline";
 import {
+  cardStep,
   journeySteps,
   NOTHING_WORKING,
   needsWords,
@@ -64,12 +65,9 @@ describe("progressLine", () => {
   });
 
   it("adds no sentence where the status already says it all", () => {
-    expect(["waiting", "sent", "closed", "brand_new"].map((s) => progressLine(at(s)))).toEqual([
-      null,
-      null,
-      null,
-      null,
-    ]);
+    expect(
+      ["waiting", "sending", "sent", "closed", "brand_new"].map((s) => progressLine(at(s))),
+    ).toEqual([null, null, null, null, null]);
   });
 });
 
@@ -203,5 +201,31 @@ describe("the list view's step", () => {
 
   it("leaves out a step that only repeats the status word", () => {
     expect(row("rejected", "closed")).toBe(null);
+  });
+});
+
+describe("cardStep", () => {
+  it("shows only steps that say more than the status word", () => {
+    expect(
+      [
+        "not_started",
+        "tailoring",
+        "filling",
+        "needs_you",
+        "waiting",
+        "sending",
+        "sent",
+        "matched",
+      ].map((s) => cardStep(at(s))),
+    ).toEqual([
+      "Waiting to be prepared",
+      "Tailoring your resume",
+      "Filling in the form",
+      "Needs you",
+      null,
+      null,
+      null,
+      null,
+    ]);
   });
 });

@@ -200,10 +200,8 @@ export default async function TodayPage() {
           ) : null}
           <section className="card" aria-labelledby="working-now">
             <h2 id="working-now">Working on now</h2>
-            {applications.kind === "ok" ? null : (
-              <Unreadable what="Your applications" note="It fills in once it can." />
-            )}
-            {/* Always mounted, so polling picks the list up once the API can read it again. */}
+            {/* Always mounted, so polling picks the list up once the API can read it again; it
+                says the list can't be read until then. */}
             <WorkingNow initial={applications.kind === "ok" ? applications.body.items : null} />
           </section>
           <section className="card" aria-labelledby="this-week">
