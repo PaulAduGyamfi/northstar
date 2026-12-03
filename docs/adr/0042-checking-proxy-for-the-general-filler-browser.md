@@ -48,12 +48,14 @@ resolver rule or a proxy that checks the address it connects to". Paul chose the
    - at most 64 open tunnels a session;
    - a 10-second limit to connect and to resolve;
    - a tunnel idle for 60 seconds is closed;
-   - at most 500 distinct hosts a session, the same budget the driver's guard keeps.
+   - at most 500 distinct host names a session, the same budget the driver's guard keeps (an IP
+     literal is checked as it is and needs no lookup, so it doesn't count).
 6. **The driver's own guard stays** (`AddressChecks`, `GuardContext`). It is defence in depth
    and it gives clear abort codes. The proxy is what makes item 7 hold.
 7. **Observability.** A `apply.proxy` span per session holds counts only: tunnels opened,
-   refused, and the refusal codes (`not_public`, `port`, `not_connect`, `limit`, `lookup_failed`).
-   It never holds a host, address or URL.
+   refused, and the refusal codes (`PROXY_REFUSALS`: `not_connect`, `bad_target`, `port`,
+   `not_public`, `lookup_failed`, `limit`, `connect_failed`). It never holds a host, address or
+   URL.
 8. **The worker binds it in 7c** with the driver, and tests prove it refuses a loopback target, a
    private target, a name that resolves to one, a 302 hop to one (through the browser), and a
    port other than 443.

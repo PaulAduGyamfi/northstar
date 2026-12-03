@@ -1,5 +1,11 @@
-import { createServer, connect as netConnect, type Server, type Socket } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { createServer, connect as netConnect, type Server, Socket } from "node:net";
+import { trace } from "@opentelemetry/api";
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from "@opentelemetry/sdk-trace-base";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type CheckingProxy, connectTarget, startCheckingProxy } from "./checking-proxy.js";
 
 // No real network: names resolve through a fake table, "public" is TEST-NET-3 (203.0.113.0/24)
@@ -11,12 +17,26 @@ const names: Record<string, string[]> = {
   "mixed.example.com": ["203.0.113.11", "10.0.0.5"],
   "inside.example.com": ["127.0.0.1"],
   "empty.example.com": [],
+  "other.example.com": ["203.0.113.12"],
 };
 const lookup = async (host: string): Promise<string[]> => {
   const found = names[host];
   if (found === undefined) throw new Error("ENOTFOUND");
   return found;
 };
+
+const exporter = new InMemorySpanExporter();
+beforeAll(() => {
+  trace.setGlobalTracerProvider(
+    new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+  );
+});
+afterAll(() => {
+  trace.disable();
+});
+beforeEach(() => {
+  exporter.reset();
+});
 
 let echo: Server | undefined;
 let echoPort = 0;
@@ -135,6 +155,7 @@ describe("startCheckingProxy", () => {
       socket.destroy();
     }
     expect(dialed).toEqual([]);
+    expect(p.stats().refused).toEqual({ not_public: 2 });
   });
 
   it("refuses a name that doesn't resolve or resolves to nothing", async () => {
@@ -192,7 +213,6 @@ describe("startCheckingProxy", () => {
   });
 
   it("refuses new names past the host limit but still serves a name it already checked", async () => {
-    names["other.example.com"] = ["203.0.113.12"];
     const p = await start({ hosts: 1 });
     const one = await ask(p, connectLine("jobs.example.com:443"));
     expect(one.first).toMatch(/^HTTP\/1\.1 200 /);
@@ -216,6 +236,7 @@ describe("startCheckingProxy", () => {
     const { first, socket } = await ask(proxy, connectLine("jobs.example.com:443"));
     expect(first).toMatch(/^HTTP\/1\.1 403 /);
     socket.destroy();
+    expect(proxy.stats().refused).toEqual({ lookup_failed: 1 });
   });
 
   it("answers 502 when the checked address doesn't accept the connection", async () => {
@@ -254,5 +275,130 @@ describe("startCheckingProxy", () => {
     });
     expect(refused).toBe(true);
     await p.close();
+  });
+  it("survives a client that resets right after a refusal and serves the next tunnel", async () => {
+    const p = await start();
+    const uncaught: unknown[] = [];
+    const onUncaught = (e: unknown): void => {
+      uncaught.push(e);
+    };
+    process.on("uncaughtException", onUncaught);
+    try {
+      for (let i = 0; i < 5; i++) {
+        const { socket } = await ask(p, connectLine("jobs.example.com:80"));
+        const gone = new Promise<void>((r) => socket.once("close", () => r()));
+        socket.resetAndDestroy();
+        await gone;
+      }
+      const next = await ask(p, connectLine("jobs.example.com:443"));
+      expect(next.first).toMatch(/^HTTP\/1\.1 200 /);
+      next.socket.destroy();
+    } finally {
+      process.off("uncaughtException", onUncaught);
+    }
+    expect(uncaught).toEqual([]);
+  });
+
+  it("frees a tunnel's slot when the tunnel closes", async () => {
+    const p = await start({ tunnels: 1 });
+    const one = await ask(p, connectLine("jobs.example.com:443"));
+    expect(one.first).toMatch(/^HTTP\/1\.1 200 /);
+    const gone = new Promise<void>((r) => one.socket.once("close", () => r()));
+    one.socket.destroy();
+    await gone;
+    // The proxy's side closes a moment later; ask until the slot is back (each refusal is a 403).
+    let answer = "";
+    for (let i = 0; i < 50 && !answer.startsWith("HTTP/1.1 200"); i++) {
+      const again = await ask(p, connectLine("jobs.example.com:443"));
+      answer = again.first;
+      again.socket.destroy();
+    }
+    expect(answer).toMatch(/^HTTP\/1\.1 200 /);
+  });
+
+  it("frees the slot of a client that leaves during the lookup", async () => {
+    await startEcho();
+    let answerLookup: (a: string[]) => void = () => {};
+    let asked: () => void = () => {};
+    const lookupStarted = new Promise<void>((r) => {
+      asked = r;
+    });
+    let calls = 0;
+    proxy = await startCheckingProxy({
+      isPublicAddress,
+      lookup: (host) => {
+        calls++;
+        if (calls > 1) return lookup(host);
+        asked();
+        return new Promise((r) => {
+          answerLookup = r;
+        });
+      },
+      connect: () => netConnect({ host: "127.0.0.1", port: echoPort }),
+      limits: { tunnels: 1 },
+    });
+    const port = Number(new URL(proxy.url).port);
+    const leaving = netConnect({ host: "127.0.0.1", port });
+    leaving.on("error", () => {});
+    leaving.write(connectLine("jobs.example.com:443"));
+    await lookupStarted;
+    const gone = new Promise<void>((r) => leaving.once("close", () => r()));
+    leaving.destroy();
+    await gone;
+    answerLookup(["203.0.113.10"]);
+    let answer = "";
+    for (let i = 0; i < 50 && !answer.startsWith("HTTP/1.1 200"); i++) {
+      const next = await ask(proxy, connectLine("jobs.example.com:443"));
+      answer = next.first;
+      next.socket.destroy();
+    }
+    expect(answer).toMatch(/^HTTP\/1\.1 200 /);
+  });
+
+  it("frees the slot of a tunnel refused after its lookup", async () => {
+    const p = await start({ tunnels: 1 });
+    const refused = await ask(p, connectLine("inside.example.com:443"));
+    expect(refused.first).toMatch(/^HTTP\/1\.1 403 /);
+    refused.socket.destroy();
+    const next = await ask(p, connectLine("jobs.example.com:443"));
+    expect(next.first).toMatch(/^HTTP\/1\.1 200 /);
+    next.socket.destroy();
+  });
+
+  it("answers 502 when the connection doesn't open within the connect limit", async () => {
+    proxy = await startCheckingProxy({
+      isPublicAddress,
+      lookup,
+      // A socket that never connects: only the proxy's own limit ends it.
+      connect: () => new Socket(),
+      limits: { connectMs: 20 },
+    });
+    const { first, socket } = await ask(proxy, connectLine("jobs.example.com:443"));
+    expect(first).toMatch(/^HTTP\/1\.1 502 /);
+    socket.destroy();
+    expect(proxy.stats().refused).toEqual({ connect_failed: 1 });
+  });
+
+  it("closes a tunnel that stays idle past the idle limit", async () => {
+    const p = await start({ idleMs: 20 });
+    const { first, socket } = await ask(p, connectLine("jobs.example.com:443"));
+    expect(first).toMatch(/^HTTP\/1\.1 200 /);
+    await new Promise<void>((r) => socket.once("close", () => r()));
+    expect(socket.destroyed).toBe(true);
+  });
+
+  it("writes one apply.proxy span with counts and refusal codes, and no host or address", async () => {
+    const p = await start();
+    const ok = await ask(p, connectLine("jobs.example.com:443"));
+    ok.socket.destroy();
+    const refused = await ask(p, connectLine("jobs.example.com:80"));
+    refused.socket.destroy();
+    await p.close();
+    const spans = exporter.getFinishedSpans().filter((s) => s.name === "apply.proxy");
+    expect(spans).toHaveLength(1);
+    expect(spans[0]?.attributes).toEqual({
+      "northstar.proxy.opened": 1,
+      "northstar.proxy.refused.port": 1,
+    });
   });
 });

@@ -142,6 +142,9 @@ export async function startCheckingProxy(options: CheckingProxyOptions): Promise
   });
 
   server.on("connect", (req: IncomingMessage, client: Duplex, head: Buffer) => {
+    // Node's http server takes its own error listener off a CONNECT socket, so one goes on first:
+    // a client that resets after a refusal must never become an uncaught error in the worker.
+    client.on("error", () => client.destroy());
     void (async () => {
       const target = connectTarget(req.url);
       if (target === null) return refuse(client, "bad_target");
@@ -156,7 +159,6 @@ export async function startCheckingProxy(options: CheckingProxyOptions): Promise
           open--;
         }
       };
-      client.on("error", () => client.destroy());
       const addresses = await addressesOf(target.host);
       if (typeof addresses === "string") {
         release();
@@ -216,7 +218,8 @@ export async function startCheckingProxy(options: CheckingProxyOptions): Promise
       closed = true;
       for (const s of sockets) s.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
-      // One span per session: counts and refusal codes only (ADR-0042 item 7).
+      // One span per session: counts and refusal codes only (ADR-0042 item 7). A connect handler
+      // still resolving at this point may count one more refusal after the span is written.
       const span = trace.getTracer("@northstar/gateways").startSpan("apply.proxy");
       span.setAttribute("northstar.proxy.opened", opened);
       for (const [code, n] of Object.entries(refused)) {
