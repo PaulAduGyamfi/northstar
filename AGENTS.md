@@ -370,6 +370,13 @@ Exists now:
   `positioning-thesis` route drafts up to three theses citing atoms, and `draftTheses` keeps only
   those `thesisProblems` passes (`checkThesis` plus unknown atom ids). Off by default
   (real recordings since NS-266); nothing is saved until Paul runs `profile thesis set`.
+  Since NS-324 (slice 2c) also in the app: the API's `GET` and `POST /profile/thesis` (session only,
+  `apps/api/src/thesis.ts`) give the current resume's lines and the newest thesis with the lines it
+  cites, and save one sentence the command's way: `thesisProblems` with the current month, then
+  `saveApprovedThesis` (only lines of the current import). A refusal names the kinds only
+  (`invalid:unbacked_number,…`), never the word that failed; `resume_changed` when a cited line left
+  the import. No drafting in the app. The web app's "Your one-line summary" (`/settings/thesis`,
+  `src/thesis-settings.ts`), listed on `/settings`: Paul writes the sentence and ticks the lines.
 - Gap-to-proof (NS-196, DX-010), plain code, no model: Paul's independent work since his last role
   from his own file (`independent-work.ts`: `parseIndependentWork`, one `Title | YYYY-MM | YYYY-MM
   or present [| https link]` header and 1–6 `- ` lines per entry; any bad line stores nothing,

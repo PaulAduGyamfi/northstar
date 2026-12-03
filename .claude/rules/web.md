@@ -201,6 +201,9 @@ are CSS variables in `apps/web/app/globals.css`.
   Since slice 2b "Your past jobs" (`/settings/facts`, `src/facts-settings.ts`) edits the official
   employment record the same way (`positionProblem`), keeping a stored day until another month is
   picked (`pickMonth`).
+  Since slice 2c "Your one-line summary" (`/settings/thesis`, `src/thesis-settings.ts`) shows the
+  resume's lines as ticks (their ids only as form values, never on screen) and words each problem
+  kind the API names (`thesisSaveWords`), never the word that failed.
 - "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
   in words (`letterLine`), never its subject, and after Try again, Stop trying or I'll do it myself (NS-328) says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.

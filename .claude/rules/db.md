@@ -311,6 +311,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   from the current resume import (in code, not in the database). The text
   is Paul's words: its `thesis.approved` event carries the version and atom count only, never the
   text. Callers run `checkThesis` (`packages/profile`) before saving.
+  Since NS-324 slice 2c the app's `POST /profile/thesis` runs `thesisProblems` before
+  `saveApprovedThesis`, as `profile thesis set` does.
 - Independent work (NS-196, DX-010) is `independent_work_set` (a version per stored file, with
   its SHA-256), `independent_work_entry` and `independent_work_line`, append-only (triggers),
   written only through `independent-work-write.ts`; the newest version is current and the same
