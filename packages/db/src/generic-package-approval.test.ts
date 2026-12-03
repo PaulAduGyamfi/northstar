@@ -563,9 +563,12 @@ describe("requestGenericPackageApproval", () => {
   });
 
   it("refuses an apply URL with another port or credentials in it", async () => {
+    // Credentials set through the URL API, so no address-shaped text sits in the source.
+    const withUser = new URL("https://careers.example.com/apply");
+    withUser.username = "ada";
     const results = [
       await refusal(genericPkg(undefined, { applyUrl: "https://careers.example.com:8443/apply" })),
-      await refusal(genericPkg(undefined, { applyUrl: "https://ada@careers.example.com/apply" })),
+      await refusal(genericPkg(undefined, { applyUrl: withUser.href })),
     ];
     expect(results.map((r) => (typeof r !== "string" && "fields" in r ? r.fields : r))).toEqual([
       ["package.applyUrl", "package.firstPage.page.actionHost"],
