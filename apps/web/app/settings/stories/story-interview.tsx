@@ -82,9 +82,9 @@ export function StoryInterview({
     step("Writing your story…", async () => {
       const result = await saveAnswers(post, view, typed, saved, interviewId);
       if (result.interviewId !== null) setInterviewId(result.interviewId);
-      setSaved({ ...saved, ...result.saved });
+      setSaved((s) => ({ ...s, ...result.saved }));
       if (result.closed === true) {
-        onDone([result.problem ?? ""]);
+        onDone(result.problem === null ? [] : [result.problem]);
         return;
       }
       if (result.problem !== null || result.interviewId === null) {
