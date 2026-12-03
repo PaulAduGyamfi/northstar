@@ -60,7 +60,9 @@ are CSS variables in `apps/web/app/globals.css`.
   atom, tenant, ATS, API, pnpm and the rest of `BANNED` in `src/plain-words.test.ts`, which fails
   on any in visible text), no command, id or code on screen: a server's own reason goes behind
   "Show details". Northstar's codes are named through `partName` (`src/plain-words.ts`), and a
-  browser call with no answer says `REACH_FAILED`. Since NS-305 the same test also reads
+  browser call with no answer says `REACH_FAILED`. Since NS-328 slice 4j an activity line never
+  names a job site's software (`board` and `siteThing` in `packages/domain`'s `feed.ts`: "a
+  company's job list", "the company's job site"); health lines still name the part that broke. Since NS-305 the same test also reads
   `packages/domain`'s `feed.ts`, `health.ts` and (NS-308) `part-names.ts` (`SHOWN_FROM_DOMAIN`), since feed lines and
   health reasons are shown as the API sends them; a new domain file shown word for word joins it.
   Since NS-308 the names behind `partName` and `siteName` (`PARTS`, `SITES`, `ROUTES`, and

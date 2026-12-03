@@ -7,10 +7,10 @@
 // a copy of pushWords in packages/domain (push-payload.ts), and a test there checks they agree.
 
 const ATS_FORM = {
-  greenhouse: "A Greenhouse form",
-  lever: "A Lever form",
-  ashby: "An Ashby form",
-  smartrecruiters: "A SmartRecruiters form",
+  greenhouse: "The company's job site",
+  lever: "The company's job site",
+  ashby: "The company's job site",
+  smartrecruiters: "The company's job site",
   generic: "A form",
 };
 const CHALLENGE = {

@@ -71,6 +71,12 @@ and everyday English throughout.
    2026"); the fit score "out of 100"; no "settings file"; a form drawn once per item has no main
    button, and Save is the main one where it is the page's action (`page-actions.test.ts`); and each
    thing an application needs links to the page that fixes it (`needsLinks`).
+4j. **Activity without job-site names (Paul's answer on #656, 2026-12-03):** feed lines, the
+   handoff notification and the pre-fill line never name the site's software ("Read a Greenhouse
+   board" becomes "Checked a company's job list: 2 new of 14 jobs"; "a Greenhouse form" becomes "the
+   company's job site"). Health and safety-switch lines keep the part's name. A board event holds no
+   company name (`packages/db` rule), so naming "Example Corp" needs the watch to know its company:
+   a follow-up.
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.
 

@@ -99,12 +99,13 @@ export function encodePushPayload(payload: unknown): string | null {
   return Buffer.byteLength(json, "utf8") <= MAX_PUSH_PAYLOAD_BYTES ? json : null;
 }
 
-// The ATS names and challenges in the feed's own words (feed.ts, `handoff.opened`).
+// The job site and challenges in the feed's own words (feed.ts, `handoff.opened`): never the
+// site's software name (NS-328 slice 4j).
 const ATS_FORM: Record<SubmissionAts, string> = {
-  greenhouse: "A Greenhouse form",
-  lever: "A Lever form",
-  ashby: "An Ashby form",
-  smartrecruiters: "A SmartRecruiters form",
+  greenhouse: "The company's job site",
+  lever: "The company's job site",
+  ashby: "The company's job site",
+  smartrecruiters: "The company's job site",
   generic: "A form",
 };
 const CHALLENGE: Record<PushChallenge, string> = {

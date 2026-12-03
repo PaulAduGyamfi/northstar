@@ -285,7 +285,7 @@ describe("recordHandoffPrefill", () => {
     expect(await prefilledEvents()).toEqual([
       {
         actor: "user",
-        reason: "Pre-filled a Greenhouse form for you to finish",
+        reason: "Pre-filled the company's job site form for you to finish",
         payload: { applicationId, ats: "greenhouse", fieldCount: 3 },
       },
     ]);
