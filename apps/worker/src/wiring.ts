@@ -22,6 +22,7 @@ import {
   readFeatureSettings,
   readIndependentWork,
   readJobAtsSources,
+  readMissedRounds,
   readPipelineState,
   readPipelineWork,
   readPreferences,
@@ -37,13 +38,14 @@ import {
   recordCallOutcome,
   recordDeadLetter,
   recordFreshAlert,
+  recordRoundStart,
   saveFitScore,
   saveIngestedJob,
   saveJobForm,
   savePollResult,
   saveTailoredResume,
 } from "@northstar/db";
-import type { CandidateId } from "@northstar/domain";
+import { CandidateId } from "@northstar/domain";
 import { loadInboxSteps, runInboxWith, runInterviewsWith } from "@northstar/funnel";
 import {
   type ApplyPorts,
@@ -116,9 +118,20 @@ import {
 import { createNotifyActivities } from "./activities/notify.js";
 import { createPipelineActivities, type PipelinePorts } from "./activities/pipeline.js";
 import { createRelayActivities, dbReadSignals } from "./activities/relay.js";
-import { createStarterActivities, type StarterPorts, starterLetter } from "./activities/starter.js";
+import {
+  createStarterActivities,
+  missedRoundLetter,
+  type StarterPorts,
+  starterLetter,
+} from "./activities/starter.js";
 import { createSweepActivities } from "./activities/sweep.js";
-import { startJobPipeline, startSubmission, type TemporalPort, temporalPort } from "./client.js";
+import {
+  startJobPipeline,
+  startSubmission,
+  submissionWorkflowId,
+  type TemporalPort,
+  temporalPort,
+} from "./client.js";
 import type { DraftingLlm, WorkerConfig } from "./config.js";
 import { answerDraftsOn, jobPipelineSetting } from "./features.js";
 import { dbNotifyPorts } from "./notify-ports.js";
@@ -337,7 +350,20 @@ export function pipelinePorts(
         span.setAttributes(draftSpanAttributes(result));
       });
     },
-    start: (input) => startSubmission(temporal(), input),
+    // Started now or before, the round has a run: recorded like the starter's starts (NS-286), so
+    // a round the pipeline started is never taken for one that never started. A record that
+    // throws fails the step, whose retry finds AlreadyStarted and records it then.
+    start: async (input) => {
+      const started = await startSubmission(temporal(), input);
+      if (started.ok || started.error.kind === "AlreadyStarted") {
+        // startSubmission checked the input (inputProblem), so its candidate id is a uuid.
+        await recordRoundStart(db, CandidateId.parse(input.candidateId), {
+          applicationId: input.applicationId,
+          packageSha256: input.packageSha256,
+        });
+      }
+      return started;
+    },
     recordLetter: (letter) =>
       recordDeadLetter(db, {
         candidateId: letter.candidateId,
@@ -471,6 +497,13 @@ export function starterPorts(
     startSubmission: (input) => startSubmission(temporal(), input),
     today,
     recordLetter: ({ candidateId, key }) => recordDeadLetter(db, starterLetter(candidateId, key)),
+    // NS-286: the record of started rounds, and a letter per approved round never started.
+    recordStart: (candidateId, round) => recordRoundStart(db, candidateId, round),
+    missedRounds: (candidateId) => readMissedRounds(db, candidateId),
+    runKnown: (round) =>
+      temporal().known(submissionWorkflowId(round.applicationId, round.packageSha256)),
+    recordMissed: (candidateId, round) =>
+      recordDeadLetter(db, missedRoundLetter(candidateId, round)),
   };
 }
 

@@ -14,6 +14,7 @@ import {
   setContact,
   setFeatureSetting,
   setProfileSetting,
+  submissionRunStartSchema,
   withdrawApproval,
   writeProfileImport,
 } from "@northstar/db";
@@ -81,6 +82,9 @@ function fakeTemporal() {
       return { delivered: false };
     },
     async waiting() {
+      return false;
+    },
+    async known() {
       return false;
     },
   };
@@ -274,6 +278,26 @@ describe("the job pipeline end to end (NS-280)", () => {
       pass.on && pass.submissions,
       temporal.started.length - startsBefore,
     ]).toEqual([[applicationId], true, [], { started: 0, existing: 0 }, 0]);
+  });
+
+  it("records the round its own start step started, once, when it starts it and when it finds it started (NS-286)", async () => {
+    const { temporal, applicationId } = await fileRound();
+    const steps = createPipelineActivities(pipelinePorts(db, () => temporal.port, fetchDeps));
+    const state = await readPipelineState(db, candidateId, applicationId);
+    const packageSha256 = state?.packageSha256 ?? "";
+    const first = await steps.startSubmission({ candidateId, applicationId, packageSha256 });
+    const again = await steps.startSubmission({ candidateId, applicationId, packageSha256 });
+    const rows = await db
+      .select({
+        applicationId: submissionRunStartSchema.submissionRunStart.applicationId,
+        packageSha256: submissionRunStartSchema.submissionRunStart.packageSha256,
+      })
+      .from(submissionRunStartSchema.submissionRunStart);
+    expect([first.kind, again.kind, rows]).toEqual([
+      "started",
+      "exists",
+      [{ applicationId, packageSha256 }],
+    ]);
   });
 
   it("never lists a round Paul rejected", async () => {
