@@ -4,7 +4,8 @@ Status: in progress (slice 1 in #563; slice 2 in #579 and #584; slice 3 in #597;
 Requirements: APPLY-001, APPLY-002, APPLY-003, APPLY-004, APPLY-006, APPLY-008, APPLY-012;
 issue #560, parent #493
 Rules that apply: ADR-0002 (Gate and gateways), ADR-0003 (no evasion, handoffs), ADR-0028 (the
-form driver), ADR-0034 (Proposed: the general form filler), `.claude/rules/` for gateways
+form driver), ADR-0034 (Proposed: the general form filler), ADR-0042 (Proposed: the checking
+proxy, amending ADR-0034 item 7), `.claude/rules/` for gateways
 
 ## Why
 Paul: Northstar must actually apply, on any career site, hands-free for strong matches. Today,
@@ -369,7 +370,25 @@ After review, 7b also:
   accepted risk).
 
 Only a proxy that checks the address it actually connects to, or a Chromium host-resolver rule,
-closes both. That is ADR-0034 item 7's open question, so 7c waits for Paul.
+closes both. Paul chose the proxy on 2026-12-03 (ADR-0042, amending ADR-0034 item 7).
+
+**The checking proxy (built before 7c):** `startCheckingProxy`
+(`src/apply/browser/checking-proxy.ts`, Node built-ins only), on `127.0.0.1` with a port the OS
+picks, one per session.
+- It takes only `CONNECT host:443`.
+- It resolves the name once through c-ares (A and AAAA) and requires every answer to be public,
+  by an `isPublicAddress` port.
+- It refuses `localhost`, `*.localhost` and private literals.
+- It dials the checked addresses in order, never the name again.
+- It gives 403 to everything else and 502 to a connect that fails.
+- Limits: 64 tunnels, 500 names, 10 s to resolve and to connect, 60 s idle.
+- Its `apply.proxy` span holds counts and codes only.
+- Its tests run on local sockets with a fake lookup.
+
+7c launches Chromium through it with `<-loopback>` in the bypass list (Playwright adds it; no
+second list may replace it) and `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`, since
+WebRTC ignores the proxy. A 302 hop to loopback and a direct loopback request are tested through
+the browser there, and the real `isPublicAddress` is bound with a test.
 
 The guard asks what a name resolves to once per name per session (at most 500 names, then it
 blocks), and `open` asks for the apply host itself. 7c must also:

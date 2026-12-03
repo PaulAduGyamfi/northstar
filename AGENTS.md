@@ -159,13 +159,29 @@ Exists now:
   - **Requests:** the guard sits on the whole browser context (a required port), WebSockets
     included. It aborts any request to `localhost`, to a non-public IP literal, or to a name that
     resolves to one, and any main-frame navigation off the apply host.
-  - **Guard gaps:** it never sees a server's redirect hops, and DNS rebinding beats it.
+  - **Guard gaps:** it never sees a server's redirect hops, and DNS rebinding beats it. The
+    checking proxy closes both (ADR-0042, below).
   - **Filling:** it fills by name or id, and a choice by its approved place. Right before the click
     it reads the form again and reads every value back.
   - **Refused forms:** a form with a combobox, or one needing a place locator, reads as another
     page.
-  - Nothing binds it yet. 7c waits for Paul's decision on the redirect and rebinding gap
-    (ADR-0034 item 7).
+  - Nothing binds it yet: 7c binds it with the checking proxy.
+
+  Since its proxy slice (ADR-0042, Proposed, amending ADR-0034 item 7) the checking proxy exists
+  (`src/apply/browser/checking-proxy.ts`, `startCheckingProxy`, Node built-ins only). It listens
+  on `127.0.0.1` on a port the OS picks, one per browser session.
+  - It takes only `CONNECT host:443`. It resolves the host once through c-ares (never
+    `dns.lookup`, which shares libuv's threadpool), requires every answer public (an
+    `isPublicAddress` port), refuses `localhost`, `*.localhost` and private IP literals, and
+    dials the checked addresses in order, never the name again. It never terminates TLS.
+  - Anything else gets a 403: plain `http:` or `ws:` proxy requests, another port, a malformed
+    target.
+  - A connect that fails, or a port that throws, gets a 502; neither can crash the worker.
+  - Limits: 64 open tunnels, 500 names, 10 s to resolve and to connect, 60 s idle.
+  - Its `apply.proxy` span holds counts and refusal codes only.
+  - Its tests use local sockets and a fake lookup. Nothing starts it yet: 7c launches Chromium
+    through it with `<-loopback>` in its bypass list (Playwright adds it) and WebRTC limited to
+    proxied connections (`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`).
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
