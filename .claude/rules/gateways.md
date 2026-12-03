@@ -140,7 +140,9 @@ and never hand its `gmail.modify` token to code that reads mail.
 
 - Employer accounts (NS-124): before creating an account on a tenant, register it
   (`registerTenant`) and call `beginAccountCreation`. Only the caller it returns `creating` to may
-  create one; `AlreadyStarted` means sign in or wait (ACC-006). Decide every notice with
+  create one; `AlreadyStarted` means sign in or wait (ACC-006). A tenant Paul marked "I already
+  have an account here" (`paul_owned`, NS-322) never goes back to `none`: never create there,
+  and never route around `PaulOwned`. Decide every notice with
   `decideConsent` and keep each accepted one with `recordConsent` (ACC-008).
 
 - Every page fetch goes through `safeFetch` (https only, public addresses on every redirect,

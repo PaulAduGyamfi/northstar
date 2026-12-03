@@ -12,7 +12,13 @@ import {
 import type { Db } from "./db.js";
 import { domainEvent } from "./schema.js";
 import { employerTenant, tenantAccountStatus } from "./tenant-schema.js";
-import { beginAccountCreation, listTenants, moveAccount, registerTenant } from "./tenant-write.js";
+import {
+  beginAccountCreation,
+  listTenants,
+  markAccountPaulOwned,
+  moveAccount,
+  registerTenant,
+} from "./tenant-write.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
 
 // The tenant registry and consent records (NS-124) on PGlite. Synthetic tenants, example.com
@@ -259,6 +265,161 @@ describe("moveAccount", () => {
       to: "creating",
       reason: "started",
     });
+  });
+});
+
+describe('Paul\'s "I already have an account here" mark (ADR-0039 item 3, NS-322)', () => {
+  // His own account uses his plain address, not a tenant tag.
+  const MINE = { ...TENANT, accountEmail: "applicant@example.com" };
+  const mark = () => markAccountPaulOwned(db, { candidateId, ...MINE });
+  const lastMove = async () =>
+    (await db.select().from(tenantAccountStatus).orderBy(tenantAccountStatus.position)).at(-1);
+
+  it("registers the tenant as Paul's and moves it from none to needs_human, reason paul_owned", async () => {
+    const result = await mark();
+    const move = await lastMove();
+    expect([
+      result,
+      move && [move.fromStatus, move.toStatus, move.reason, move.actor],
+      (await events("tenant.registered"))[0]?.actor,
+    ]).toEqual([
+      { ok: true, value: { status: "needs_human", alreadyMarked: false } },
+      ["none", "needs_human", "paul_owned", "user"],
+      "user",
+    ]);
+  });
+
+  it("answers the same when Paul marks it twice, and stores one move", async () => {
+    await mark();
+    const again = await mark();
+    expect([again, (await db.select().from(tenantAccountStatus)).length]).toEqual([
+      { ok: true, value: { status: "needs_human", alreadyMarked: true } },
+      1,
+    ]);
+  });
+
+  it("refuses a tenant Northstar already started, naming its status, and moves nothing", async () => {
+    await registerTenant(db, { candidateId, ...MINE });
+    await beginAccountCreation(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      actor: "agent:apply",
+    });
+    expect([await mark(), (await db.select().from(tenantAccountStatus)).length]).toEqual([
+      { ok: false, error: { kind: "AlreadyStarted", status: "creating" } },
+      1,
+    ]);
+  });
+
+  it("refuses a tenant registered earlier under another address, and moves nothing", async () => {
+    await register();
+    expect([await mark(), (await db.select().from(tenantAccountStatus)).length]).toEqual([
+      { ok: false, error: { kind: "RegisteredWithOtherAddress" } },
+      0,
+    ]);
+  });
+
+  it("answers already marked with the current status after Paul moved his tenant on", async () => {
+    await mark();
+    await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      from: "needs_human",
+      to: "active",
+      reason: "paul_finished",
+      actor: "user",
+    });
+    expect(await mark()).toEqual({ ok: true, value: { status: "active", alreadyMarked: true } });
+  });
+
+  it("refuses an invalid tenant and stores nothing", async () => {
+    const bad = await markAccountPaulOwned(db, { candidateId, ...MINE, tenantUrl: "http://x" });
+    expect([bad, (await db.select().from(employerTenant)).length]).toEqual([
+      { ok: false, error: { kind: "InvalidTenant" } },
+      0,
+    ]);
+  });
+
+  it("lets no one but Paul, and no other reason, move a tenant from none to needs_human", async () => {
+    await register();
+    const move = (actor: "user" | "agent:apply", reason: string) =>
+      moveAccount(db, {
+        candidateId,
+        tenantKey: TENANT.tenantKey,
+        from: "none",
+        to: "needs_human",
+        reason,
+        actor,
+      });
+    expect([
+      await move("agent:apply", "paul_owned"),
+      await move("user", "challenge"),
+      (await db.select().from(tenantAccountStatus)).length,
+    ]).toEqual([
+      { ok: false, error: { kind: "NotPaulsMove" } },
+      { ok: false, error: { kind: "NotPaulsMove" } },
+      0,
+    ]);
+  });
+
+  it("refuses the paul_owned reason on any other move, by anyone, and stores nothing more", async () => {
+    await register();
+    const at = { candidateId, tenantKey: TENANT.tenantKey };
+    await beginAccountCreation(db, { ...at, actor: "agent:apply" });
+    const move = (actor: "user" | "agent:apply") =>
+      moveAccount(db, { ...at, from: "creating", to: "needs_human", reason: "paul_owned", actor });
+    expect([
+      await move("agent:apply"),
+      await move("user"),
+      (await db.select().from(tenantAccountStatus)).length,
+    ]).toEqual([
+      { ok: false, error: { kind: "NotPaulsMove" } },
+      { ok: false, error: { kind: "NotPaulsMove" } },
+      1,
+    ]);
+  });
+
+  it("never lets the tenant back to none, even by Paul, so no second account can start", async () => {
+    await mark();
+    const back = await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      from: "needs_human",
+      to: "none",
+      reason: "no_account",
+      actor: "user",
+    });
+    const start = await beginAccountCreation(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      actor: "agent:apply",
+    });
+    expect([back, start, (await db.select().from(tenantAccountStatus)).length]).toEqual([
+      { ok: false, error: { kind: "PaulOwned" } },
+      { ok: false, error: { kind: "AlreadyStarted", status: "needs_human" } },
+      1,
+    ]);
+  });
+
+  it("still lets Paul take any other tenant from needs_human back to none", async () => {
+    await register();
+    const at = { candidateId, tenantKey: TENANT.tenantKey };
+    await beginAccountCreation(db, { ...at, actor: "agent:apply" });
+    await moveAccount(db, {
+      ...at,
+      from: "creating",
+      to: "needs_human",
+      reason: "challenge",
+      actor: "agent:apply",
+    });
+    const back = await moveAccount(db, {
+      ...at,
+      from: "needs_human",
+      to: "none",
+      reason: "no_account",
+      actor: "user",
+    });
+    expect(back).toEqual({ ok: true, value: { status: "none" } });
   });
 });
 
