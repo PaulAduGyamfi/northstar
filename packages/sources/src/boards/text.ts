@@ -22,9 +22,30 @@ export const cleanHtml = (html: string) => stripInvisible(htmlToText(html));
 // A one-line text field (a title): HTML entities decoded, any tags dropped, invisible characters
 // stripped after that decode, whitespace folded.
 export const cleanLine = (text: string) =>
-  stripInvisible(decodeEntities(text.replace(/<[^>]*>/g, " ")))
+  stripInvisible(decodeEntities(stripLineTags(text)))
     .replace(/\s+/g, " ")
     .trim();
+
+// Each tag (a "<" up to its first ">") becomes a space, in one forward pass (NS-290). It gives
+// exactly what `text.replace(/<[^>]*>/g, " ")` gave, but that regex rescanned to the end of the
+// text for every "<" with no ">" after it, so a title of lone "<" took time that grew with its
+// length squared. Here the first search that finds no ">" ends the pass: nothing after it is a tag.
+function stripLineTags(text: string): string {
+  const out: string[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const lt = text.indexOf("<", i);
+    if (lt < 0) break;
+    // The tag's end: the first ">" after its "<" ("<>" counts, as the regex matched it).
+    const gt = text.indexOf(">", lt + 1);
+    // No ">" left: this "<" and the rest stay text.
+    if (gt < 0) break;
+    out.push(text.slice(i, lt), " ");
+    i = gt + 1;
+  }
+  out.push(text.slice(i));
+  return out.join("");
+}
 
 // Words that name a role, so the field holding one is the title.
 export const ROLE =
