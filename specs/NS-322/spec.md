@@ -115,9 +115,10 @@ The orchestrator gave this ticket the migration lane after #629.
   a tenant that ever carried it.
 
 ### Slice 5b: the verification wait over the stored grant (no migration, no caller)
-Paul accepted ADR-0040 on 2026-12-03 in chat (relayed by the orchestrator) with a third use:
+The orchestrator relayed Paul's acceptance of ADR-0040 on 2026-12-03 (in chat) with a third use:
 verification-email reads during account creation, read-only, for that window only, behind
-`google_reads` and the `google` breaker. Its status line and item 6 say so.
+`google_reads` and the `google` breaker. Item 6 says so; the status stays Proposed until Paul
+confirms it on this slice's PR, since a relayed message isn't his own record.
 - `VerificationPort` (`packages/gateways`, `src/apply/accounts/verification.ts`): `open(candidate,
   request)` before the step that sends the email, `wait(candidate, windowId)` after it; purposes
   `sign_up`, `sign_in`, `password_reset`. Results in the gateway's own words (it doesn't depend on
@@ -125,7 +126,10 @@ verification-email reads during account creation, read-only, for that window onl
 - `createVerificationPort` (`apps/worker/src/verification-port.ts`) binds it to the stored catcher
   (`dbWindowStore`), `pollWindow` and a Gmail reader made from `googleReadAccess`. `open` swaps the
   grant before opening a window, so nothing is opened when reads can't happen. The token is held
-  per window in memory; a resend drops it, and the next `wait` swaps again. A timed-out window goes
+  per window in memory (at most 8; dropped at the window's end even with no wait, on a resend and
+on a failed wait), and the next `wait` swaps again. The port builds its Gmail reader itself,
+through `pausableReads` and the `gmail` breaker; reads paused or held back during a wait answer
+`unavailable`, never a resend. A timed-out window goes
   to `catcher.timeout`: one `resend`, then `needs_human` (`no_email`).
 - `pollWindow` now awaits each offer (`PollCatcher`): the stored catcher answers through a
   promise, which the loop read as no result, so a code would have been missed until the window
@@ -163,6 +167,8 @@ Slice 5b:
 - [x] A code mail ends the wait `verified` with the token swapped at `open`, once.
 - [x] No mail asks for one resend; the next wait swaps a fresh token and finds the code; nothing
       after the resend hands off with `no_email`; a broken grant then answers `unavailable`.
+- [x] Reads paused during a wait answer `unavailable`, with no read and no resend.
+- [x] A window opened and never waited on, and a failed wait, keep no token; at most 8 are held.
 - [x] `pollWindow` finds the code through an async catcher (fails without the `await`).
 
 Slice 5a:

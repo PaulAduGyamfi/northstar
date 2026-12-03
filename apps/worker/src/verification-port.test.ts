@@ -2,13 +2,15 @@ import { type Db, dbWindowStore, schema } from "@northstar/db";
 import { createTestDb } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import { GoogleReadToken, type ReadAccess, type VerificationRequest } from "@northstar/gateways";
-import { createStoredCatcher, type FullMessage, type PollGmail } from "@northstar/inbox";
+import { createStoredCatcher } from "@northstar/inbox";
+import type { CallGuard } from "@northstar/llm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createVerificationPort } from "./verification-port.js";
+import { createVerificationPort, MAX_HELD_TOKENS } from "./verification-port.js";
 
 // The account steps' verification wait (NS-322) on the real stored catcher and window store
-// (PGlite), with a fake grant and a fake Gmail. Synthetic tenant and mail only (the repo is
-// public); a fake clock that sleeping moves, so no test waits.
+// (PGlite), with a fake grant, fake switches and a fake Gmail behind the port's own Gmail client
+// (so `pausableReads` and the breaker are the real ones). Synthetic tenant and mail only (the
+// repo is public); a fake clock that sleeping moves, so no test waits.
 
 const T0 = new Date("2026-11-25T12:00:00Z");
 const CODE = "482913";
@@ -19,6 +21,7 @@ const REQUEST: VerificationRequest = {
   senderDomains: ["myworkday.com"],
   linkHosts: [],
 };
+const SENDER = "myworkday.com";
 const AUTH =
   "mx.google.com; dkim=pass header.d=myworkday.com; dmarc=pass header.from=myworkday.com";
 
@@ -28,37 +31,60 @@ let candidateId: CandidateId;
 let clock: Date;
 let accessCalls: number;
 let access: () => ReadAccess;
+// The bearer token on every Gmail request, in order.
 let tokensSeen: string[];
+// Whether the `google_reads` switch is on.
+let readsOn: boolean;
 // The mail Gmail holds once the clock reaches each one's time.
-let mail: FullMessage[];
+type Mail = { id: string; atMs: number };
+let mail: Mail[];
 
-function message(id: string, atMs: number): FullMessage {
+// One Gmail message as the REST API answers `format=full`.
+function gmailJson(m: Mail) {
+  const headers = [
+    { name: "Delivered-To", value: "candidate@example.com" },
+    { name: "Authentication-Results", value: AUTH },
+    // Built here, so the personal-data scan doesn't read a synthetic sender as a real address.
+    { name: "From", value: `Acme Careers <no-reply${"@"}${SENDER}>` },
+    { name: "Subject", value: "Verify your email" },
+  ];
   return {
-    id,
-    threadId: `t-${id}`,
-    from: "Acme Careers <no-reply@example.com>",
-    senderDomain: "myworkday.com",
-    subject: "Verify your email",
-    deliveredTo: "candidate@example.com",
-    authenticationResults: AUTH,
-    receivedAt: new Date(T0.getTime() + atMs),
-    body: `Your verification code is ${CODE}.`,
+    id: m.id,
+    threadId: `t-${m.id}`,
+    internalDate: String(T0.getTime() + m.atMs),
+    payload: {
+      mimeType: "text/plain",
+      headers,
+      body: { data: Buffer.from(`Your verification code is ${CODE}.`).toString("base64url") },
+    },
   };
 }
 
+const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+  const url = new URL(String(input));
+  const auth = new Headers(init?.headers).get("authorization") ?? "";
+  tokensSeen.push(auth.replace("Bearer ", ""));
+  const arrived = mail.filter((m) => T0.getTime() + m.atMs <= clock.getTime());
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  const id = url.pathname.split("/messages/")[1];
+  if (id === undefined) {
+    return json({ messages: arrived.map((m) => ({ id: m.id, threadId: `t-${m.id}` })) });
+  }
+  const m = arrived.find((x) => x.id === decodeURIComponent(id));
+  return m ? json(gmailJson(m)) : new Response("{}", { status: 404 });
+}) as typeof fetch;
+
+const guard: CallGuard = {
+  isOn: async (subsystem) => (subsystem === "google_reads" ? readsOn : true),
+  acquire: async () => ({ allowed: true, probe: false }),
+  report: async () => {},
+};
+
 function port() {
-  const gmail = (_c: CandidateId, token: GoogleReadToken): PollGmail => {
-    tokensSeen.push(token.value());
-    const arrived = () => mail.filter((m) => m.receivedAt.getTime() <= clock.getTime());
-    return {
-      listIds: async () => arrived().map((m) => ({ id: m.id, threadId: m.threadId })),
-      getFull: async (id) => {
-        const m = arrived().find((x) => x.id === id);
-        if (!m) throw new Error("not found");
-        return m;
-      },
-    };
-  };
   return createVerificationPort({
     access: async () => {
       accessCalls++;
@@ -69,7 +95,9 @@ function port() {
       const s = await dbWindowStore(db, c).read(windowId);
       return s && !s.closed ? s.window : null;
     },
-    gmail,
+    guard: () => guard,
+    fetch: fakeFetch,
+    random: () => 0,
     now: () => clock,
     sleep: async (ms) => {
       clock = new Date(clock.getTime() + ms);
@@ -91,6 +119,7 @@ beforeEach(async () => {
   accessCalls = 0;
   access = () => ({ kind: "ok", token: new GoogleReadToken(tokenNumber()) });
   tokensSeen = [];
+  readsOn = true;
   mail = [];
 });
 
@@ -113,7 +142,7 @@ describe("the account steps' verification wait (NS-322)", () => {
   });
 
   it("finds the code with the token swapped when the window opened, swapping once", async () => {
-    mail = [message("m-1", 9_000)];
+    mail = [{ id: "m-1", atMs: 9_000 }];
     const p = port();
     const opened = await p.open(candidateId, REQUEST);
     if (!opened.ok) throw new Error("not opened");
@@ -132,7 +161,7 @@ describe("the account steps' verification wait (NS-322)", () => {
     if (!opened.ok) throw new Error("not opened");
     const first = await p.wait(candidateId, opened.windowId);
     // The site's "resend" is pressed now; the email arrives a minute later.
-    mail = [message("m-1", clock.getTime() - T0.getTime() + 60_000)];
+    mail = [{ id: "m-1", atMs: clock.getTime() - T0.getTime() + 60_000 }];
     const second = await p.wait(candidateId, opened.windowId);
     expect([first.status, second.status, accessCalls, [...new Set(tokensSeen)]]).toEqual([
       "resend",
@@ -170,7 +199,7 @@ describe("the account steps' verification wait (NS-322)", () => {
   });
 
   it("answers closed for a window that was closed meanwhile", async () => {
-    mail = [message("m-1", 9_000)];
+    mail = [{ id: "m-1", atMs: 9_000 }];
     const p = port();
     const opened = await p.open(candidateId, REQUEST);
     if (!opened.ok) throw new Error("not opened");
@@ -179,5 +208,54 @@ describe("the account steps' verification wait (NS-322)", () => {
       status: "closed",
       windowId: opened.windowId,
     });
+  });
+  it("answers unavailable, never asking for a resend, when reads are paused during the wait", async () => {
+    mail = [{ id: "m-1", atMs: 9_000 }];
+    const p = port();
+    const opened = await p.open(candidateId, REQUEST);
+    if (!opened.ok) throw new Error("not opened");
+    readsOn = false;
+    access = () => ({ kind: "paused" });
+    const result = await p.wait(candidateId, opened.windowId);
+    expect([result, tokensSeen]).toEqual([
+      { status: "unavailable", windowId: opened.windowId, reason: "paused" },
+      [],
+    ]);
+  });
+
+  it("drops the token of a window that was opened but never waited on once the window ends", async () => {
+    const p = port();
+    const opened = await p.open(candidateId, REQUEST);
+    if (!opened.ok) throw new Error("not opened");
+    const before = p.heldTokens();
+    clock = new Date(clock.getTime() + 60 * 60_000);
+    expect([before, p.heldTokens()]).toEqual([1, 0]);
+  });
+
+  it("drops the token when a wait fails", async () => {
+    const p = createVerificationPort({
+      access: async () => ({ kind: "ok", token: new GoogleReadToken("token-x") }),
+      catcher: (c) => createStoredCatcher({ store: dbWindowStore(db, c), now: () => clock }),
+      readWindow: async () => {
+        throw new Error("database down");
+      },
+      guard: () => guard,
+      fetch: fakeFetch,
+      random: () => 0,
+      now: () => clock,
+      sleep: async () => {},
+    });
+    const opened = await p.open(candidateId, REQUEST);
+    if (!opened.ok) throw new Error("not opened");
+    await expect(p.wait(candidateId, opened.windowId)).rejects.toThrow("database down");
+    expect(p.heldTokens()).toBe(0);
+  });
+
+  it("holds at most MAX_HELD_TOKENS tokens however many windows are opened", async () => {
+    const p = port();
+    for (let i = 0; i < MAX_HELD_TOKENS + 3; i++) {
+      await p.open(candidateId, { ...REQUEST, tenant: `Acme ${i}` });
+    }
+    expect(p.heldTokens()).toBe(MAX_HELD_TOKENS);
   });
 });

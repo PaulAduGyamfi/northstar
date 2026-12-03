@@ -80,8 +80,9 @@ grant the worker can't open is one `grant_unreadable` letter a run, never a sile
 `runInboxWith` and `runInterviewsWith`, the commands' own code: never fork their steps here.
 Since NS-322 slice 5b the grant also serves the account steps' verification wait
 (`src/verification-port.ts`, `createVerificationPort`, ADR-0040 item 6's third use): read-only,
-for one window, the token held in memory per window and dropped at its end or on a resend, never
-in Temporal's history, a span or an error. It opens no window when reads can't happen. No caller
+for one window, the token held in memory per window (at most 8) and dropped at its end, on a
+resend or a failed wait, never in Temporal's history, a span or an error. It builds its own Gmail
+reader through `pausableReads`: never take a reader from a caller. It opens no window when reads can't happen. No caller
 yet.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
 only while `WORKER_BOARD_POLL=on` (default off; its pass does nothing while off; never default it
