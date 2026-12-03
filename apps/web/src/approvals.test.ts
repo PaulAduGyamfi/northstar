@@ -207,6 +207,12 @@ describe("reply drafts (NS-237)", () => {
     ).toBe("2 applications can't be shown here yet, so they weren't approved.");
   });
 
+  it("says when an application to a site's own form must be approved on its own", () => {
+    expect(summarizeOutcomes([{ requestId: "a", outcome: "approve_alone_site" }])).toBe(
+      "1 application goes to a site's own form: open it and approve it on its own.",
+    );
+  });
+
   it("says when a reply to another domain must be approved on its own", () => {
     expect(summarizeOutcomes([{ requestId: "a", outcome: "approve_alone" }])).toBe(
       "1 reply goes to another domain than the sender's: show it and approve it on its own.",

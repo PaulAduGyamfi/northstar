@@ -21,9 +21,15 @@ import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
 import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
 import { requestGenericPackageApproval } from "./generic-package-approval.js";
+import {
+  genericPackageRequests,
+  genericPackageSites,
+  readGenericPackageView,
+} from "./generic-package-read.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
 import { assignTag } from "./mail-link-write.js";
 import { readPackageInputs } from "./package-read.js";
+import { readPackageResume } from "./package-resume-read.js";
 import { profileSource } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
 import { jobSource } from "./schema.js";
@@ -367,7 +373,7 @@ describe("requestGenericPackageApproval", () => {
     ).toEqual({ ok: false, error: { kind: "NoPackage" } });
   });
 
-  it("is a package the Queue can't show, so the Queue's guard names it (missing-packages.test.ts has the rest)", async () => {
+  it("is a package the Queue can show since NS-336, so the Queue's guard no longer names it (missing-packages.test.ts has the rest)", async () => {
     const filed = await request(genericPkg());
     if (!filed.ok) throw new Error(filed.error.kind);
     const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
@@ -375,7 +381,19 @@ describe("requestGenericPackageApproval", () => {
       await missingPackages(db, candidateId, [filed.value.requestId]),
       // Another candidate's server finds nothing of it, missing or not.
       await missingPackages(db, other, [filed.value.requestId]),
-    ]).toEqual([[filed.value.requestId], []]);
+    ]).toEqual([[], []]);
+  });
+
+  it("is approved by Paul through the Gate once the Queue's guard lets it through", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    const result = decided.ok ? decided.value[0]?.result : undefined;
+    expect(result?.ok).toBe(true);
   });
 
   it("refuses an apply URL on a host none of the job's sources is on", async () => {
@@ -665,6 +683,18 @@ describe("the account part (ADR-0039 item 1, NS-322 slice 2b)", () => {
     expect((await storedFacts(withAccount(account("create"))))?.newAccount).toBe(true);
   });
 
+  it("keeps a package with an account step out of approval until the Queue words it (ADR-0039)", async () => {
+    await register();
+    const filed = await request(withAccount(account("create")));
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await missingPackages(db, candidateId, [filed.value.requestId])).toEqual([
+      filed.value.requestId,
+    ]);
+    expect(await genericPackageSites(db, candidateId, [filed.value.requestId])).toEqual([
+      { requestId: filed.value.requestId, host: "careers.example.com", account: "create" },
+    ]);
+  });
+
   it("files a package that signs in to an active tenant, with no new account", async () => {
     await makeActive();
     expect((await storedFacts(withAccount(account("sign_in"))))?.newAccount).toBe(false);
@@ -872,5 +902,103 @@ describe("a generic round Paul turned down", () => {
       { auto: false, why: "declined_before" },
       null,
     ]);
+  });
+});
+
+describe("readGenericPackageView (NS-336)", () => {
+  it("gives each mapped field's label and what fills it in page order, never Paul's contact values", async () => {
+    const filed = await request(genericPkg([CV, AUTHORIZED, NAME]));
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await readGenericPackageView(db, candidateId, filed.value.requestId)).toEqual({
+      host: "careers.example.com",
+      account: null,
+      fields: [
+        { label: "First name", required: true, fill: { from: "contact", field: "firstName" } },
+        {
+          label: "Are you authorized to work in the United States?",
+          required: true,
+          fill: { from: "value", value: "Yes" },
+        },
+        { label: "Resume", required: true, fill: { from: "resume" } },
+      ],
+      laterPages: [{ fill: { from: "contact", field: "email" }, maxUses: 1 }],
+    });
+  });
+
+  it("gives the site by its host only, never the apply URL's path, a locator or a contact value", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const shown = JSON.stringify(
+      await readGenericPackageView(db, candidateId, filed.value.requestId),
+    );
+    for (const hidden of ["/jobs/42", "first_name", "test@example.com", "Test-Person"]) {
+      expect(shown).not.toContain(hidden);
+    }
+  });
+
+  it("finds nothing for a deterministic package, another candidate or a non-uuid id", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    const fixture = await packageFixture(db, candidateId);
+    const deterministic = await fixture.file();
+    if (!deterministic.ok) throw new Error(deterministic.error.kind);
+    expect([
+      await readGenericPackageView(db, other, filed.value.requestId),
+      await readGenericPackageView(db, candidateId, deterministic.value.requestId),
+      await readGenericPackageView(db, candidateId, "not-a-uuid"),
+    ]).toEqual([null, null, null]);
+  });
+
+  it("names the generic requests among a batch, so the Queue approves each only on its own", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const fixture = await packageFixture(db, candidateId);
+    const deterministic = await fixture.file();
+    if (!deterministic.ok) throw new Error(deterministic.error.kind);
+    const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    const ids = [filed.value.requestId, deterministic.value.requestId, "not-a-uuid"];
+    expect([
+      await genericPackageRequests(db, candidateId, ids),
+      await genericPackageRequests(db, other, ids),
+      await genericPackageRequests(db, candidateId, []),
+    ]).toEqual([[filed.value.requestId], [], []]);
+  });
+
+  it("gives each generic request's site and account step for the card, host only", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await genericPackageSites(db, candidateId, [filed.value.requestId])).toEqual([
+      { requestId: filed.value.requestId, host: "careers.example.com", account: null },
+    ]);
+  });
+
+  it("gives a null host for a stored package whose site can't be shown, without failing the rest", async () => {
+    const odd = await request(genericPkg());
+    const fine = await request(genericPkg());
+    if (!odd.ok || !fine.ok) throw new Error("not filed");
+    // A stored package the Queue can't show (here, one edited by hand into an unreadable shape).
+    await db.execute(sql`alter table generic_application_package disable trigger user`);
+    await db
+      .update(genericApplicationPackage)
+      .set({ package: sql`jsonb_set(package, '{applyUrl}', '"https://apply_now.example.com/x"')` })
+      .where(eq(genericApplicationPackage.requestId, odd.value.requestId));
+    await db.execute(sql`alter table generic_application_package enable trigger user`);
+    const sites = await genericPackageSites(db, candidateId, [
+      odd.value.requestId,
+      fine.value.requestId,
+    ]);
+    expect(sites.find((x) => x.requestId === odd.value.requestId)?.host).toBeNull();
+    expect(sites.find((x) => x.requestId === fine.value.requestId)?.host).toBe(
+      "careers.example.com",
+    );
+  });
+
+  it("lets the Queue's resume preview read a generic package's resume", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const read = await readPackageResume(db, candidateId, filed.value.requestId);
+    expect(new TextDecoder().decode(read?.pdf ?? new Uint8Array())).toBe("%PDF-1.7 synthetic");
+    expect(read?.resume).toEqual({});
   });
 });

@@ -145,8 +145,19 @@ Exists now:
   recognized yet: after submit every ending is a handoff (`no_confirmation` unless a challenge). No
   real generic driver and no caller yet.
   Since its safety slice the readers can't miss a generic package. The Queue never approves an
-  `application_package` request with no stored deterministic package (`missing_package`,
-  `missingPackages`), so a generic one can only be turned down until its own view exists. Posting
+  `application_package` request with no stored package of either kind (`missing_package`,
+  `missingPackages`). Since NS-336 it shows a generic one: `readGenericPackageView` (`packages/db`,
+  read-only) gives the site the details go to (the apply URL's host only, ADR-0034 item 5), whether
+  approving also makes or signs in to an account there, each mapped first-page field's label and
+  what fills it (a contact detail or the resume by name only, else the value) and the later-page
+  values, never the contact values, files, full apply URL, locators or the account's email. A generic
+  request is approved only on its own card, never in a batch (`approve_alone_site`), and the card
+  names its site and any account step without a click (`GET /approvals`' `site`, through
+  `genericPackageSites`; the host whole, never cut). A package whose site can't be shown, or (until
+  ADR-0039's wording is built) one with an account step, can only be turned down. The API's `GET /approvals/generic-package` (session only,
+  labels through `postingText`) serves it, and the Queue's "Show the answers" falls back to it
+  (`genericLines`, `apps/web/src/generic-package.ts`; no Edit). `readPackageResume` reads a generic
+  package's resume too, so Paul approves one himself like any other (every value `new`). Posting
   closure also closes a generic request. The starter skips an application whose newest stored
   package is generic, and "Prepare it again" reads the newest package across both tables. The
   worker names `PolicyNotAllowed`, and "Needs your hands" offers no Pre-fill on a generic handoff.
