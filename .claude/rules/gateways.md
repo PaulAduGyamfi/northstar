@@ -230,8 +230,10 @@ For every gateway (the Apply Gateway now, the others when they land):
     checking proxy closes them (ADR-0042), so the driver is only ever launched through
     `launchGenericDriver` / `launchGenericBrowser` (slice 7c): the proxy first, then Chromium
     with `GENERIC_PROXY_BYPASS` (`<-loopback>`) and `GENERIC_BROWSER_ARGS` (WebRTC on proxied
-    connections only), service workers blocked. Never start its browser another way, drop either
-    setting, or let a failed proxy start fall back to a browser without one. The worker binds
+    connections only), service workers blocked, then `webRtcHeld` before any site is opened. Never
+    start its browser another way, drop any of these, skip the WebRTC check, let a failed proxy
+    start fall back to a browser without one, or take a replacement proxy from a caller (only
+    `proxyPorts` for tests). The worker binds
     `genericAddressChecks` (`packages/sources`' real rules); never a looser stand-in.
   - **The proxy** (`browser/checking-proxy.ts`) takes only `CONNECT` to port 443, resolves once,
     through c-ares (never `dns.lookup`), requires every answer public and dials only checked

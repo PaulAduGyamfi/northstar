@@ -1,4 +1,4 @@
-import { lookup } from "node:dns/promises";
+import { lookup, Resolver } from "node:dns/promises";
 import { readFile } from "node:fs/promises";
 import {
   acquireCall,
@@ -206,7 +206,7 @@ export function workerActivities(
             readFile: (c, sha256) => readStoredFile(db, c, sha256),
             launch,
             launchGeneric,
-            checks: genericAddressChecks(fetchDeps.resolve),
+            checks: genericAddressChecks(caresResolve),
           }),
           onStep,
         },
@@ -251,6 +251,23 @@ export function browserPorts(
         deps.launchGeneric({ host, executablePath: chromiumPath, checks: deps.checks }),
       ),
   };
+}
+
+// The general filler's host lookup: c-ares, as its checking proxy's (ADR-0042), never
+// `dns.lookup`, which runs on libuv's shared threadpool, where slow names a hostile page asks for
+// would hold the threads the worker's file, crypto and database work needs. Every A and AAAA
+// answer; a name with neither throws.
+const genericResolver = new Resolver({ timeout: 3_000, tries: 2 });
+async function caresResolve(host: string): Promise<string[]> {
+  const [v4, v6] = await Promise.allSettled([
+    genericResolver.resolve4(host),
+    genericResolver.resolve6(host),
+  ]);
+  if (v4.status === "rejected" && v6.status === "rejected") throw new Error("no answer");
+  return [
+    ...(v4.status === "fulfilled" ? v4.value : []),
+    ...(v6.status === "fulfilled" ? v6.value : []),
+  ];
 }
 
 // The general filler's address checks, bound to `packages/sources`' own rules (ADR-0034 item 7):

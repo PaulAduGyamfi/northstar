@@ -113,7 +113,7 @@ describe("deferredFormDriver", () => {
 });
 
 // The general filler's deferred driver (NS-316 slice 7c): the same rules for its browser and proxy.
-function fakeGenericLauncher(fail = false) {
+function fakeGenericLauncher(fail = false, gate?: Promise<void>) {
   const log: string[] = [];
   const state: GenericPageState = { kind: "page", url: "https://jobs.example.com/done" };
   const driver: GenericFormDriver = {
@@ -131,6 +131,7 @@ function fakeGenericLauncher(fail = false) {
   };
   const launch = async () => {
     log.push("launch");
+    if (gate) await gate;
     if (fail) throw new TypeError("secret detail");
     return driver;
   };
@@ -154,6 +155,28 @@ describe("deferredGenericDriver", () => {
     await d.close();
     await expect(d.open("https://jobs.example.com/apply")).rejects.toThrow(DriverError);
     expect(f.log).toEqual([]);
+  });
+
+  it("closes a browser still starting when closed, and the open never reaches a page", async () => {
+    let release: () => void = () => {};
+    const f = fakeGenericLauncher(false, new Promise<void>((r) => (release = r)));
+    const d = deferredGenericDriver(f.launch);
+    const opening = d.open("https://jobs.example.com/apply");
+    const closing = d.close();
+    release();
+    await expect(opening).rejects.toThrow("the driver closed while the browser was starting");
+    await closing;
+    expect(f.log).toEqual(["launch", "close"]);
+  });
+
+  it("refuses a step after close, without touching the browser", async () => {
+    const f = fakeGenericLauncher();
+    const d = deferredGenericDriver(f.launch);
+    await d.open("https://jobs.example.com/apply");
+    await d.close();
+    await expect(d.open("https://jobs.example.com/apply")).rejects.toThrow("the driver is closed");
+    await expect(d.fillAndSubmit([], [])).rejects.toThrow("the driver is closed");
+    expect(f.log).toEqual(["launch", "open https://jobs.example.com/apply", "close"]);
   });
 
   it("never launches for a submit without an open page", async () => {

@@ -1,3 +1,4 @@
+import { createSocket } from "node:dgram";
 import { readdirSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
@@ -13,6 +14,9 @@ import {
   launchFormDriver,
   launchGenericBrowser,
   launchGenericDriver,
+  launchSession,
+  UnsafeBrowser,
+  webRtcHeld,
 } from "./launch.js";
 import { fakePage } from "./test/page.js";
 
@@ -104,6 +108,17 @@ function fakeProxy(log: string[]): CheckingProxy {
   };
 }
 
+// A fake page whose `evaluate` runs the function here, in Node: there is no RTCPeerConnection,
+// so the WebRTC check finds nothing to send, as in a browser without WebRTC.
+function runnablePage(evaluate?: (arg: unknown) => Promise<unknown>) {
+  const page = fakePage({ pages: {} });
+  return {
+    ...page,
+    evaluate: async <R, A>(fn: (arg: A) => R, arg: A): Promise<R> =>
+      (evaluate ? evaluate(arg) : fn(arg)) as Promise<R>,
+  };
+}
+
 function fakeGenericLauncher(log: string[], fail?: "launch" | "newPage") {
   const options: unknown[] = [];
   const launcher: GenericBrowserLauncher = {
@@ -121,7 +136,7 @@ function fakeGenericLauncher(log: string[], fail?: "launch" | "newPage") {
             newPage: async () => {
               log.push("newPage");
               if (fail === "newPage") throw new Error("page crashed");
-              return fakePage({ pages: {} });
+              return runnablePage();
             },
           };
         },
@@ -149,13 +164,10 @@ describe("launchGenericBrowser", () => {
   it("starts the proxy first, then Chromium through it with loopback proxied and WebRTC held to the proxy", async () => {
     const log: string[] = [];
     const { launcher, options } = fakeGenericLauncher(log);
-    await launchGenericBrowser(
-      {
-        executablePath: "/opt/browsers/chromium",
-        isPublicAddress: () => true,
-        startProxy: startProxyInto(log),
-      },
+    await launchSession(
+      { executablePath: "/opt/browsers/chromium" },
       launcher,
+      startProxyInto(log),
     );
     expect([log, options]).toEqual([
       ["proxy.start", "launch", "newContext", "newPage"],
@@ -164,23 +176,18 @@ describe("launchGenericBrowser", () => {
           headless: true,
           executablePath: "/opt/browsers/chromium",
           proxy: { server: "http://127.0.0.1:41234", bypass: "<-loopback>" },
-          args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
+          args: ["--webrtc-ip-handling-policy=disable_non_proxied_udp"],
         },
         { acceptDownloads: false, serviceWorkers: "block" },
       ],
     ]);
-    expect(GENERIC_BROWSER_ARGS).toEqual([
-      "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-    ]);
+    expect(GENERIC_BROWSER_ARGS).toEqual(["--webrtc-ip-handling-policy=disable_non_proxied_udp"]);
   });
 
   it("closes the browser, then the proxy, once, however often it is closed", async () => {
     const log: string[] = [];
     const { launcher } = fakeGenericLauncher(log);
-    const session = await launchGenericBrowser(
-      { isPublicAddress: () => true, startProxy: startProxyInto(log) },
-      launcher,
-    );
+    const session = await launchSession({}, launcher, startProxyInto(log));
     await session.close();
     await session.close();
     expect(log.slice(4)).toEqual(["browser.close", "proxy.close"]);
@@ -189,24 +196,30 @@ describe("launchGenericBrowser", () => {
   it("closes the proxy when the browser won't start", async () => {
     const log: string[] = [];
     const { launcher } = fakeGenericLauncher(log, "launch");
-    await expect(
-      launchGenericBrowser(
-        { isPublicAddress: () => true, startProxy: startProxyInto(log) },
-        launcher,
-      ),
-    ).rejects.toThrow("no browser");
+    await expect(launchSession({}, launcher, startProxyInto(log))).rejects.toThrow("no browser");
     expect(log).toEqual(["proxy.start", "launch", "proxy.close"]);
   });
 
   it("closes the browser and the proxy when it can't open a page", async () => {
     const log: string[] = [];
     const { launcher } = fakeGenericLauncher(log, "newPage");
+    await expect(launchSession({}, launcher, startProxyInto(log))).rejects.toThrow("page crashed");
+    expect(log).toEqual([
+      "proxy.start",
+      "launch",
+      "newContext",
+      "newPage",
+      "browser.close",
+      "proxy.close",
+    ]);
+  });
+
+  it("closes the browser and the proxy, and refuses, when WebRTC isn't held to the proxy", async () => {
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log);
     await expect(
-      launchGenericBrowser(
-        { isPublicAddress: () => true, startProxy: startProxyInto(log) },
-        launcher,
-      ),
-    ).rejects.toThrow("page crashed");
+      launchSession({}, launcher, startProxyInto(log), async () => false),
+    ).rejects.toBeInstanceOf(UnsafeBrowser);
     expect(log).toEqual([
       "proxy.start",
       "launch",
@@ -221,15 +234,9 @@ describe("launchGenericBrowser", () => {
     const log: string[] = [];
     const { launcher } = fakeGenericLauncher(log);
     await expect(
-      launchGenericBrowser(
-        {
-          isPublicAddress: () => true,
-          startProxy: async () => {
-            throw new Error("no port");
-          },
-        },
-        launcher,
-      ),
+      launchSession({}, launcher, async () => {
+        throw new Error("no port");
+      }),
     ).rejects.toThrow("no port");
     expect(log).toEqual([]);
   });
@@ -275,14 +282,44 @@ describe("launchGenericDriver", () => {
     expect([first.split("\r\n")[0], asked]).toEqual(["HTTP/1.1 403 Forbidden", ["10.0.0.1"]]);
   });
 
-  it("closes the browser and the proxy when the driver closes", async () => {
+  it("closes the browser and stops its checking proxy when the driver closes", async () => {
     const log: string[] = [];
-    const { launcher } = fakeGenericLauncher(log);
+    const { launcher, options } = fakeGenericLauncher(log);
     const driver = await launchGenericDriver(
-      { host: "jobs.example.com", checks: CHECKS, startProxy: startProxyInto(log) },
+      { host: "jobs.example.com", checks: CHECKS },
       launcher,
     );
+    const server = new URL((options[0] as { proxy: { server: string } }).proxy.server);
     await driver.close();
-    expect(log.slice(4)).toEqual(["browser.close", "proxy.close"]);
+    // The proxy no longer listens: a connection to its port is refused.
+    const refused = await new Promise<boolean>((resolve) => {
+      const s = connect({ host: "127.0.0.1", port: Number(server.port) });
+      s.once("connect", () => {
+        s.destroy();
+        resolve(false);
+      });
+      s.once("error", () => resolve(true));
+    });
+    expect([log.slice(3), refused]).toEqual([["browser.close"], true]);
+  });
+});
+
+describe("webRtcHeld", () => {
+  it("says no when the page's WebRTC sends a packet to the local STUN port", async () => {
+    // The page stands in for a browser that ignores the switch: it sends one datagram to the
+    // STUN server it was given.
+    const page = runnablePage(async (arg) => {
+      const { stun } = arg as { stun: string };
+      const port = Number(stun.split(":").at(-1));
+      const out = createSocket("udp4");
+      await new Promise<void>((resolve) => out.send("probe", port, "127.0.0.1", () => resolve()));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      out.close();
+    });
+    expect(await webRtcHeld(page)).toBe(false);
+  });
+
+  it("says yes when nothing reaches the local STUN port", async () => {
+    expect(await webRtcHeld(runnablePage())).toBe(true);
   });
 });

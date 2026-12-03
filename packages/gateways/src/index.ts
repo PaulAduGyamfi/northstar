@@ -35,6 +35,7 @@ export {
   launchFormDriver,
   launchGenericBrowser,
   launchGenericDriver,
+  UnsafeBrowser,
 } from "./apply/browser/launch.js";
 export type { Challenge, Fill, FormDriver, FormField, PageState, Upload } from "./apply/driver.js";
 // The general filler's browser contract (NS-316 slice 6), which the worker binds in slice 7c.
