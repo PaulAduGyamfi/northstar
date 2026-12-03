@@ -1,6 +1,7 @@
-import { type Db, type DiscoverOutcome, discoverBoard } from "@northstar/db";
+import { type Db, type DiscoverOutcome, discoverBoard, isSubsystemOn } from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
 import type { DiscoverBoards } from "../ingest.js";
+import { DISCOVERY_SOURCE } from "./seed.js";
 
 // How many boards automatic discovery may add a day (NS-317): each is read hourly, so the
 // watchlist grows slowly and Paul can remove any in Companies to watch.
@@ -18,14 +19,29 @@ export class DiscoveryFailed extends Error {
 // The discovery port bound to packages/db, for the jobs CLI, the API and the worker. One board at
 // a time; a board that throws doesn't stop the rest, and the port then throws DiscoveryFailed.
 // `onOutcome` lets a caller count them.
+// Paused (the `source:discovery` switch, "Stop finding new companies", NS-330 slice 4), it adds
+// nothing, as seeding from the crawl doesn't. A switch that can't be read adds nothing either
+// (fail closed): every board counts as failed, so DiscoveryFailed puts it on the ingest span.
 export function dbDiscover(
   db: Db,
   candidateId: () => Promise<CandidateId> | CandidateId,
   now: () => Date,
-  onOutcome?: (outcome: DiscoverOutcome | "failed") => void,
+  onOutcome?: (outcome: DiscoverOutcome | "failed" | "paused") => void,
 ): DiscoverBoards {
   return async (boards) => {
     const owner = await candidateId();
+    let on: boolean;
+    try {
+      on = await isSubsystemOn(db, owner, DISCOVERY_SOURCE);
+    } catch {
+      for (const _ of boards) onOutcome?.("failed");
+      if (boards.length > 0) throw new DiscoveryFailed(boards.length);
+      return;
+    }
+    if (!on) {
+      for (const _ of boards) onOutcome?.("paused");
+      return;
+    }
     let failed = 0;
     for (const b of boards) {
       // `boardsIn` only yields ATS boards (never the HN thread or a feed).

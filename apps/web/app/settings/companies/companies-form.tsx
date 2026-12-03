@@ -6,6 +6,10 @@ import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetc
 import {
   addWords,
   changeWords,
+  DISCOVERY_SWITCH,
+  discoveryButton,
+  discoveryReason,
+  discoveryWords,
   foundLine,
   TIER_CHOICES,
   type Tier,
@@ -179,5 +183,50 @@ function WatchItems({
         })}
       </ul>
     </>
+  );
+}
+
+// "Stop finding new companies" / "Start finding new companies" (NS-330 slice 4): flips the
+// `source:discovery` switch through the Status page's own endpoint, as Paul, with a fixed reason.
+// Paused, Northstar adds no new company by itself; the ones it added keep being checked.
+export function DiscoveryToggle({ on }: { on: boolean }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function flip() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await apiFetch("/api/system/kill-switches", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          subsystem: DISCOVERY_SWITCH,
+          enabled: !on,
+          reason: discoveryReason(on),
+        }),
+      });
+      if (!res.ok) {
+        setMessage(discoveryWords(res.status));
+        return;
+      }
+      router.refresh();
+    } catch (error) {
+      setMessage(isTimeout(error) ? TIMED_OUT_MESSAGE : REACH);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <button type="button" disabled={busy} onClick={() => void flip()}>
+        {discoveryButton(on)}
+      </button>
+      <p role="status" aria-live="polite">
+        {message}
+      </p>
+    </div>
   );
 }

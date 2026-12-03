@@ -1,4 +1,6 @@
 import type { Db } from "@northstar/db";
+import { listWatches, setKillSwitch, soleCandidate } from "@northstar/db";
+import { createTestDb } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import { DiscoveryFailed, dbDiscover } from "./discover-db.js";
@@ -27,5 +29,39 @@ describe("dbDiscover (NS-317)", () => {
       2,
     ]);
     expect(outcomes).toEqual(["failed", "failed"]);
+  });
+});
+
+describe("dbDiscover and the discovery switch (NS-330 slice 4)", () => {
+  it("adds nothing while finding new companies is stopped, and adds again once it is on", async () => {
+    const { db, close } = await createTestDb();
+    try {
+      const candidateId = await soleCandidate(db);
+      const now = () => new Date("2026-12-03T12:00:00Z");
+      const outcomes: string[] = [];
+      const discover = dbDiscover(
+        db,
+        () => candidateId,
+        now,
+        (o) => outcomes.push(o),
+      );
+      const flip = (enabled: boolean) =>
+        setKillSwitch(db, {
+          candidateId,
+          subsystem: "source:discovery",
+          enabled,
+          actor: "user",
+          reason: "Test",
+        });
+      await flip(false);
+      await discover([lever("initech")]);
+      const paused = (await listWatches(db, candidateId)).length;
+      await flip(true);
+      await discover([lever("initech")]);
+      const resumed = (await listWatches(db, candidateId)).length;
+      expect([outcomes, paused, resumed]).toEqual([["paused", "added"], 0, 1]);
+    } finally {
+      await close();
+    }
   });
 });
