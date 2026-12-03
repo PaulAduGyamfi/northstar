@@ -46,14 +46,17 @@ import {
 import type { CandidateId } from "@northstar/domain";
 import { loadInboxSteps, runInboxWith, runInterviewsWith } from "@northstar/funnel";
 import {
+  type AddressChecks,
   type ApplyPorts,
   type ApplyStep,
   dbPorts,
   dbSweepPorts,
   deferredFormDriver,
+  deferredGenericDriver,
   GOOGLE_READS_SUBSYSTEM,
   googleReadAccess,
   launchFormDriver,
+  launchGenericDriver,
   loadVaultKey,
   type SubmitInput,
   submitApplication,
@@ -83,14 +86,17 @@ import {
 } from "@northstar/profile";
 import {
   alertPass,
+  DNS_TIMEOUT_MS,
   dbDiscover,
   dbPollGuard,
   detectAts,
   type FetchDeps,
   freshSince,
+  isPublicAddress,
   pollDue,
   readGreenhouseFormResult,
   scorePending,
+  termsFor,
 } from "@northstar/sources";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { Context } from "@temporalio/activity";
@@ -153,6 +159,7 @@ export function workerActivities(
   launch: typeof launchFormDriver = launchFormDriver,
   beat: (step: BeatStep) => void = (step) => Context.current().heartbeat(step),
   temporal: () => TemporalPort = () => temporalPort(Context.current().client),
+  launchGeneric: typeof launchGenericDriver = launchGenericDriver,
 ): PoolActivities {
   const pipeline = {
     ...createEndingActivities(db),
@@ -198,6 +205,8 @@ export function workerActivities(
           ...browserPorts(input.candidateId, chromium, {
             readFile: (c, sha256) => readStoredFile(db, c, sha256),
             launch,
+            launchGeneric,
+            checks: genericAddressChecks(fetchDeps.resolve),
           }),
           onStep,
         },
@@ -220,19 +229,54 @@ export function workerActivities(
 
 // One submission's file and browser ports. A file read is scoped to the submission's own
 // candidate, and the browser starts only on the form's first open (deferredFormDriver), bound to
-// the adapter's hosts the gateway passes in, from the installed Chromium.
+// the adapter's hosts the gateway passes in, from the installed Chromium. The general filler's
+// browser (NS-316 slice 7c) starts the same way, bound to the apply host alone, behind its own
+// checking proxy (ADR-0042), with `packages/sources`' address and terms rules.
 export function browserPorts(
   candidateId: CandidateId,
   chromiumPath: string,
   deps: {
     readFile: (candidateId: CandidateId, sha256: string) => Promise<Uint8Array | null>;
     launch: typeof launchFormDriver;
+    launchGeneric: typeof launchGenericDriver;
+    checks: AddressChecks;
   },
-): Pick<ApplyPorts, "readFile" | "openDriver"> {
+): Pick<ApplyPorts, "readFile" | "openDriver"> & Required<Pick<ApplyPorts, "openGenericDriver">> {
   return {
     readFile: (sha256) => deps.readFile(candidateId, sha256),
     openDriver: (hosts) =>
       deferredFormDriver(() => deps.launch({ hosts, executablePath: chromiumPath })),
+    openGenericDriver: (host) =>
+      deferredGenericDriver(() =>
+        deps.launchGeneric({ host, executablePath: chromiumPath, checks: deps.checks }),
+      ),
+  };
+}
+
+// The general filler's address checks, bound to `packages/sources`' own rules (ADR-0034 item 7):
+// `isPublicAddress` for literals and for the proxy, `safeFetch`'s rule for a name (every answer
+// public, within its lookup limit; a lookup that fails or answers nothing is not public), and
+// `termsFor` for sites whose terms forbid this.
+export function genericAddressChecks(resolve: (host: string) => Promise<string[]>): AddressChecks {
+  return {
+    isPublicAddress,
+    resolvesPublic: async (host) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const addresses = await Promise.race([
+          resolve(host),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("lookup timed out")), DNS_TIMEOUT_MS);
+          }),
+        ]);
+        return addresses.length > 0 && addresses.every(isPublicAddress);
+      } catch {
+        return false;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    prohibited: (host) => termsFor(`https://${host}/`).terms === "prohibited",
   };
 }
 

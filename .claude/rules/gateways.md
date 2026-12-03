@@ -227,9 +227,12 @@ For every gateway (the Apply Gateway now, the others when they land):
     the page alone, and covers WebSockets. It aborts any request to `localhost`, to a non-public
     IP literal, or to a name that resolves to one.
   - **Known gaps:** it can't see a server's redirect hops, and DNS rebinding beats it. The
-    checking proxy closes them (ADR-0042): never bind the driver in the worker without launching
-    Chromium through `startCheckingProxy`, with `<-loopback>` in effect and WebRTC limited to
-    proxied connections.
+    checking proxy closes them (ADR-0042), so the driver is only ever launched through
+    `launchGenericDriver` / `launchGenericBrowser` (slice 7c): the proxy first, then Chromium
+    with `GENERIC_PROXY_BYPASS` (`<-loopback>`) and `GENERIC_BROWSER_ARGS` (WebRTC on proxied
+    connections only), service workers blocked. Never start its browser another way, drop either
+    setting, or let a failed proxy start fall back to a browser without one. The worker binds
+    `genericAddressChecks` (`packages/sources`' real rules); never a looser stand-in.
   - **The proxy** (`browser/checking-proxy.ts`) takes only `CONNECT` to port 443, resolves once,
     through c-ares (never `dns.lookup`), requires every answer public and dials only checked
     addresses. A throwing port is a 502, never an uncaught error. It never terminates TLS,

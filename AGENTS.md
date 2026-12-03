@@ -165,7 +165,7 @@ Exists now:
     it reads the form again and reads every value back.
   - **Refused forms:** a form with a combobox, or one needing a place locator, reads as another
     page.
-  - Nothing binds it yet: 7c binds it with the checking proxy.
+  - Since slice 7c the worker binds it (below).
 
   Since its proxy slice (ADR-0042, Proposed, amending ADR-0034 item 7) the checking proxy exists
   (`src/apply/browser/checking-proxy.ts`, `startCheckingProxy`, Node built-ins only). It listens
@@ -179,9 +179,30 @@ Exists now:
   - A connect that fails, or a port that throws, gets a 502; neither can crash the worker.
   - Limits: 64 open tunnels, 500 names, 10 s to resolve and to connect, 60 s idle.
   - Its `apply.proxy` span holds counts and refusal codes only.
-  - Its tests use local sockets and a fake lookup. Nothing starts it yet: 7c launches Chromium
-    through it with `<-loopback>` in its bypass list (Playwright adds it) and WebRTC limited to
-    proxied connections (`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`).
+  - Its tests use local sockets and a fake lookup.
+
+  Since slice 7c the worker binds the general filler. `launchGenericBrowser`
+  (`src/apply/browser/launch.ts`) does it in this order:
+  - It starts the session's proxy first; no proxy, no browser.
+  - It launches Chromium through it with `<-loopback>` named in the bypass list itself
+    (`GENERIC_PROXY_BYPASS`, not left to Playwright's default, which an environment variable can
+    turn off) and WebRTC held to proxied connections (`GENERIC_BROWSER_ARGS`). Downloads are off
+    and service workers blocked.
+  - Closing it closes the browser, then the proxy, and a failed start leaves neither running.
+
+  `launchGenericDriver` puts `createGenericDriver` on that session; its `AddressChecks.isPublicAddress`
+  is also the proxy's rule. `deferredGenericDriver` (`browser/deferred.ts`) starts both only on
+  the first open, like `deferredFormDriver`.
+  - The worker's `browserPorts` (`apps/worker/src/wiring.ts`) binds `openGenericDriver` whenever
+    `WORKER_CHROMIUM_PATH` is set.
+  - Its address checks are `genericAddressChecks`: `packages/sources`' `isPublicAddress`,
+    `safeFetch`'s rule for a name (every answer public, within `DNS_TIMEOUT_MS`) and `termsFor`.
+  - `apps/worker/src/generic-browser-e2e.test.ts` runs a real Chromium (as the beta test finds
+    it) behind a proxy that resolves and dials nothing. It shows that a direct request to a
+    loopback server and a site's 302 or 307 hop to one never reach it.
+
+  Nothing files a generic package yet, and the Queue still can't approve one (`missing_package`),
+  so nothing reaches this browser.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.

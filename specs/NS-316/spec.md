@@ -385,10 +385,29 @@ picks, one per session.
 - Its `apply.proxy` span holds counts and codes only.
 - Its tests run on local sockets with a fake lookup.
 
-7c launches Chromium through it with `<-loopback>` in the bypass list (Playwright adds it; no
-second list may replace it) and `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`, since
-WebRTC ignores the proxy. A 302 hop to loopback and a direct loopback request are tested through
-the browser there, and the real `isPublicAddress` is bound with a test.
+7c launches Chromium through it with `<-loopback>` in the bypass list and
+`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`, since WebRTC ignores the proxy. A 302
+hop to loopback and a direct loopback request are tested through the browser there, and the real
+`isPublicAddress` is bound with a test.
+
+**As built, 7c:**
+- `launchGenericBrowser` starts the proxy first, then Chromium through it. It names `<-loopback>`
+  itself (`GENERIC_PROXY_BYPASS`), since Playwright's own entry can be switched off by an
+  environment variable. It also passes the WebRTC flag (`GENERIC_BROWSER_ARGS`), turns downloads
+  off and blocks service workers. A failed start leaves neither the browser nor the proxy running.
+- `launchGenericDriver` puts the 7b driver on that session; the driver's `isPublicAddress` is the
+  proxy's rule too.
+- `deferredGenericDriver` starts both only on the first open.
+- The worker's `browserPorts` binds `openGenericDriver` with `genericAddressChecks`:
+  `isPublicAddress`, `safeFetch`'s rule for names within `DNS_TIMEOUT_MS`, and `termsFor`'s
+  prohibited sites. A test covers mapped IPv6, `::1`, `0.0.0.0`, `169.254.169.254` and a public
+  address.
+- `generic-browser-e2e.test.ts` (worker) runs a real Chromium behind a proxy that resolves and
+  dials nothing. A direct loopback request (http, https, `localhost`) and a route-answered 302 or
+  307 hop to loopback never reach a local server. With the bypass list changed to send loopback
+  around the proxy, both tests fail.
+- Still unreachable: nothing files a generic package, and the Queue refuses to approve one
+  (`missing_package`) until agent 5's view lands.
 
 The guard asks what a name resolves to once per name per session (at most 500 names, then it
 blocks), and `open` asks for the apply host itself. 7c must also:

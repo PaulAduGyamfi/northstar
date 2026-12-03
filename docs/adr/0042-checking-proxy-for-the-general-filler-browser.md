@@ -46,8 +46,9 @@ resolver rule or a proxy that checks the address it connects to". Paul chose the
 4. **Chromium uses it for everything.** It is launched with the proxy (Playwright's `proxy`
    option) and `--proxy-bypass-list=<-loopback>`. That flag removes Chromium's implicit bypass for
    loopback, so even `127.0.0.1` goes through the proxy and is refused there. Playwright's
-   Chromium launcher adds that entry itself when a proxy is set, so 7c must not pass a second
-   bypass list that could replace it. Service workers stay blocked, as in `launch.ts`. WebRTC
+   Chromium launcher adds that entry itself when a proxy is set, but an environment variable can
+   turn that off, so the launcher names `<-loopback>` in the proxy's own bypass list too, and
+   never adds an entry that sends a host around the proxy. Service workers stay blocked, as in `launch.ts`. WebRTC
    ignores the HTTP proxy, so the browser is also launched with
    `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`, which keeps a page's ICE
    candidates from probing loopback or the private network.
