@@ -477,8 +477,8 @@ As built, 8a:
   slot, never cut).
 - A choice option must equal the value both after NFKC and as the Gate compares (no NFKC there),
   so a full-width "Ｙｅｓ" is never picked.
-- Optional fields Paul's records answer are filled too (contact, settings); Paul sees each value
-  before approving. Whether to leave optional fields blank on unknown sites is his call.
+- Optional fields Paul's records answer are filled too (contact, settings): Paul's decision
+  ("Fill them", relayed 2026-12-03). He reviews every value in To approve.
 - The approval view (#651) must show each field's label next to its value: it is Paul's check that
   a label asks what code read it as.
 - The value of a choice is the picked option's own text, so the driver picks it by place and Paul
