@@ -99,3 +99,13 @@ inline SVG in `apps/web` (no dependency), in tokens only, both themes:
   real number in the server's page), `Toast` (`src/toast.tsx`: a status message that leaves after
   4 s), and `NavSlide` (`src/nav-slide.tsx`: the nav's lime pill slides from the last tab).
 - **Loading:** skeletons in the page's shape, never a spinner (`app/loading.tsx`).
+- **Shell:** every page has a top bar (`.top-bar`) with Northstar's mark and name (`.brand`) and
+  the nav; on a wide screen it stays at the top, frosted. The page has a soft wash of sky and iris
+  over `--bg`. A dashboard page passes `wide` to `AppShell` (`.page-wide`, 1200px).
+- **Today's pieces:** a full-width hero (`.up-next`: a mesh of sky, lime and iris, a big sentence,
+  `.hero-button` with a glow, and a star picture); tiles with `data-accent` `action | hands |
+  success` (a colored top edge, tinted picture, and a small funnel on "Applications sent");
+  `.work-rows` (the company's letter in an `.avatar`, a `.journey-bar` with `data-place` 1–7 that
+  fills and shimmers, a `.badge`); the activity as a `.timeline` (`.tl-item`, `.tl-icon` by kind
+  through `kindIcon`); `button.quiet` (words and a chevron, no box); `.date-chip` on This week; and
+  the account in an `.account-menu` behind a round picture. Helpers are in `src/dashboard.ts`.

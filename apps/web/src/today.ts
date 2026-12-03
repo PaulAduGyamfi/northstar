@@ -1,3 +1,4 @@
+import { funnelBars } from "./dashboard";
 import type { IconName } from "./icons";
 import type { ApiResult } from "./system";
 
@@ -100,8 +101,20 @@ export type TodayTile = {
   value: string;
   about: string;
   href: string | null;
-  // The tile's picture (NS-340): decoration only, its label says the same.
+  // The tile's picture and color (NS-340): decoration only, its label says the same.
   icon: IconName;
+  accent: TileAccent;
+  // Bar heights out of 100 for a small funnel picture, or empty (NS-340).
+  bars: number[];
+};
+
+export type TileAccent = "action" | "hands" | "success";
+
+// Each tile's color by its label (NS-340).
+const TILE_ACCENTS: Record<string, TileAccent> = {
+  "Waiting for your OK": "action",
+  "Needs your hands": "hands",
+  "Applications sent": "success",
 };
 
 // Each tile's picture by its label (NS-340).
@@ -128,6 +141,8 @@ export function todayTiles(
       ...c,
       about: ABOUT[c.label] ?? "",
       icon: TILE_ICONS[c.label] ?? "sparkle",
+      accent: TILE_ACCENTS[c.label] ?? "action",
+      bars: [],
     })),
     {
       label: "Applications sent",
@@ -138,6 +153,9 @@ export function todayTiles(
       about: "Every application that went out.",
       href: "/pipeline",
       icon: "send",
+      accent: "success",
+      // Found, applied, heard back, interviewing, offer: how far applications got (NS-340).
+      bars: metrics.kind === "ok" ? funnelBars(metrics.body.funnel.map((s) => s.count)) : [],
     },
   ];
 }

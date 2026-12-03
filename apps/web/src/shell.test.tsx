@@ -50,13 +50,24 @@ function token(theme: Map<string, string>, name: string): string {
 }
 
 describe("the page shell", () => {
-  it("renders the nav before one main element holding the page", () => {
+  it("renders the top bar with the brand and the nav before one main element holding the page", () => {
     const html = renderToStaticMarkup(
       <AppShell current="/grow" health="healthy">
         Body
       </AppShell>,
     );
-    expect(html).toMatch(/^<nav class="pill-nav"[\s\S]*<\/nav><main class="page">Body<\/main>$/);
+    expect(html).toMatch(
+      /^<header class="top-bar"><a class="brand" href="\/">[\s\S]*<span>Northstar<\/span><\/a><nav class="pill-nav"[\s\S]*<\/nav><\/header><main class="page">Body<\/main>$/,
+    );
+  });
+
+  it("gives a dashboard page the wider content area", () => {
+    const html = renderToStaticMarkup(
+      <AppShell current="/" wide>
+        Body
+      </AppShell>,
+    );
+    expect(html).toMatch(/<main class="page page-wide">Body<\/main>$/);
   });
 
   it("is the only way a page under app/ renders the nav", () => {
@@ -268,6 +279,15 @@ describe("the finished look", () => {
 
   it("draws the dropdown's own arrow in place of the browser's", () => {
     expect(CSS).toMatch(/select\s*\{[^}]*appearance:\s*none;/);
+  });
+
+  it("never wipes a dropdown's drawn arrow with a class's background shorthand", () => {
+    // A rule for `.field` (on many dropdowns) may set only the background's color.
+    const field = CSS.match(/\n\.field \{[^}]*\}/)?.[0] ?? "";
+    expect([field.includes("background-color:"), /\sbackground:/.test(field)]).toEqual([
+      true,
+      false,
+    ]);
   });
 
   it("underlines a link on hover and focus", () => {

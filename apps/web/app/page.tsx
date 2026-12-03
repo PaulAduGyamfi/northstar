@@ -95,63 +95,88 @@ export default async function TodayPage() {
       </AppShell>
     );
   }
-  // Laid out like a dashboard (NS-328 slice 4d): a greeting, the one next step as the "Up next"
-  // card, three number tiles, setup while it isn't done, this week's interviews and the activity;
-  // the account sits beside them on a wide screen and below them on a phone.
+  // Laid out like a dashboard (NS-328 slice 4d; finished in NS-340): a greeting with the account
+  // menu, the one next step as a full-width hero, colored number tiles, then the work in a main
+  // column (setup, what needs Paul, what Northstar is doing, the activity) beside this week and
+  // notifications. On a phone it is one column in that order.
   return (
-    <AppShell current="/" health={dotStatus(health)}>
+    <AppShell current="/" health={dotStatus(health)} wide>
       <header className="today-head enter">
-        <Greeting />
-        {setup.kind === "read" ? (
-          <p className="running-line">
-            <span className="live-dot" />
-            {setup.running}
-          </p>
-        ) : null}
-        {/* A problem never hides behind "Northstar is running." (NS-328). */}
-        {problem ? (
-          <p>
-            {problem}{" "}
-            <Link href="/health" className="link-arrow">
-              See what to do
-            </Link>
-          </p>
-        ) : null}
-      </header>
-      <div className="today-grid">
-        <div className="today-main enter">
-          <section className="card up-next" aria-labelledby="up-next">
-            <h2 id="up-next" className="eyebrow">
-              <span className="icon-chip">
-                <Icon name="sparkle" />
-              </span>
-              Up next
-            </h2>
-            <p className="up-next-line">{upNextLine(main, firstWaiting)}</p>
-            {/* The one next step that matters most (NS-328). */}
+        <div className="today-hello">
+          <Greeting />
+          {setup.kind === "read" ? (
+            <p className="running-line">
+              <span className="live-dot" />
+              {setup.running}
+            </p>
+          ) : null}
+          {/* A problem never hides behind "Northstar is running." (NS-328). */}
+          {problem ? (
             <p>
-              <Link href={main.href} className="primary">
-                {main.label}
+              {problem}{" "}
+              <Link href="/health" className="link-arrow">
+                See what to do
               </Link>
             </p>
-          </section>
-          <ul className="tiles">
-            {tiles.map((tile) => (
-              <li key={tile.label} className={tile.href ? "card tile lift" : "card tile"}>
-                {/* A tile with nothing to open (no handoffs waiting) is plain text, not a link. */}
-                {tile.href ? (
-                  <Link href={tile.href} className="tile-link">
-                    <TileBody value={tile.value} label={tile.label} icon={tile.icon} />
-                  </Link>
-                ) : (
-                  <span className="tile-link">
-                    <TileBody value={tile.value} label={tile.label} icon={tile.icon} />
-                  </span>
-                )}
-                <p className="muted tile-about">{tile.about}</p>
-              </li>
-            ))}
-          </ul>
+          ) : null}
+        </div>
+        {/* Account actions, needed rarely, behind the round picture (NS-340). */}
+        <details className="account-menu">
+          <summary>
+            <span className="avatar avatar-me" aria-hidden="true">
+              <Icon name="user" />
+            </span>
+            <span className="visually-hidden">Your account</span>
+          </summary>
+          <div className="account-menu-panel card">
+            <p className="eyebrow">Your account</p>
+            <div className="account-actions">
+              <AddPasskey />
+              <SignOutButton />
+            </div>
+          </div>
+        </details>
+      </header>
+      <section className="up-next enter" aria-labelledby="up-next">
+        <div className="up-next-text">
+          <h2 id="up-next" className="eyebrow">
+            Up next
+          </h2>
+          <p className="up-next-line">{upNextLine(main, firstWaiting)}</p>
+          {/* The one next step that matters most (NS-328). */}
+          <p>
+            <Link href={main.href} className="primary hero-button">
+              {main.label}
+              <Icon name="arrow" />
+            </Link>
+          </p>
+        </div>
+        <HeroArt />
+      </section>
+      <ul className="tiles enter">
+        {tiles.map((tile) => (
+          <li
+            key={tile.label}
+            className={tile.href ? "card tile lift" : "card tile"}
+            data-accent={tile.accent}
+          >
+            {/* A tile with nothing to open (no handoffs waiting) is plain text, not a link. */}
+            {tile.href ? (
+              <Link href={tile.href} className="tile-link">
+                <TileBody value={tile.value} label={tile.label} icon={tile.icon} />
+              </Link>
+            ) : (
+              <span className="tile-link">
+                <TileBody value={tile.value} label={tile.label} icon={tile.icon} />
+              </span>
+            )}
+            {tile.bars.length > 0 ? <FunnelBars bars={tile.bars} /> : null}
+            <p className="muted tile-about">{tile.about}</p>
+          </li>
+        ))}
+      </ul>
+      <div className="today-grid">
+        <div className="today-main enter">
           {setup.kind === "unreadable" ? (
             <div className="card">
               <h2>Get started</h2>
@@ -174,7 +199,9 @@ export default async function TodayPage() {
                     <strong>{item.title}</strong>
                     <p className="muted">{item.why}</p>
                     {item.step.kind === "page" ? (
-                      <Link href={item.step.href}>{item.step.label}</Link>
+                      <Link href={item.step.href} className="link-arrow">
+                        {item.step.label}
+                      </Link>
                     ) : (
                       <>
                         <p>{item.step.label}</p>
@@ -212,18 +239,13 @@ export default async function TodayPage() {
             </div>
           ) : null}
           <section className="card" aria-labelledby="working-now">
-            <h2 id="working-now">Working on now</h2>
+            <h2 id="working-now" className="card-title">
+              <span className="live-dot" />
+              Working on now
+            </h2>
             {/* Always mounted, so polling picks the list up once the API can read it again; it
                 says the list can't be read until then. */}
             <WorkingNow initial={applications.kind === "ok" ? applications.body.items : null} />
-          </section>
-          <section className="card" aria-labelledby="this-week">
-            <h2 id="this-week">This week</h2>
-            {interviews.kind === "ok" ? (
-              <ThisWeek items={interviews.body.items} />
-            ) : (
-              <Unreadable what="Your interviews" />
-            )}
           </section>
           {/* Nothing has happened yet: offer the quickest way to start (NS-323). Up next keeps
               the page's one main button. */}
@@ -241,23 +263,69 @@ export default async function TodayPage() {
             <LiveFeed initial={feed.kind === "ok" ? feed.body.items : []} />
           </div>
         </div>
-        <aside className="today-side">
-          {/* Account and this browser's settings: needed rarely, so last and quiet (NS-296). */}
-          <div className="card">
-            <h2>Your account</h2>
-            {/* Web push (NS-193): a notification when something is waiting for Paul. The setup
-                checklist's "Turn on notifications" step links here. */}
+        <aside className="today-side enter">
+          <section className="card" aria-labelledby="this-week">
+            <h2 id="this-week" className="card-title">
+              <Icon name="calendar" />
+              This week
+            </h2>
+            {interviews.kind === "ok" ? (
+              <ThisWeek items={interviews.body.items} />
+            ) : (
+              <Unreadable what="Your interviews" />
+            )}
+          </section>
+          {/* Web push (NS-193): a notification when something is waiting for Paul. The setup
+              checklist's "Turn on notifications" step links here. */}
+          <section className="card" aria-labelledby="notifications-title">
+            <h2 id="notifications-title" className="card-title">
+              <Icon name="inbox" />
+              Notifications
+            </h2>
             <div id="notifications">
               <Notifications />
             </div>
-            <div className="account-actions">
-              <AddPasskey />
-              <SignOutButton />
-            </div>
-          </div>
+          </section>
         </aside>
       </div>
     </AppShell>
+  );
+}
+
+// The hero's picture (NS-340): a north star over rising paths, in the theme's own colors. Pure
+// decoration: the hero's words say everything.
+function HeroArt() {
+  return (
+    <svg className="hero-art" viewBox="0 0 200 160" aria-hidden="true" focusable="false">
+      <path d="M20 150 C70 120, 110 120, 190 70" className="hero-art-path" />
+      <path d="M10 150 C60 135, 120 130, 190 105" className="hero-art-path hero-art-path-2" />
+      <circle cx="132" cy="62" r="46" className="hero-art-halo" />
+      <path d="M132 22l9 31 31 9-31 9-9 31-9-31-31-9 31-9z" className="hero-art-star" />
+      <circle cx="58" cy="40" r="4" className="hero-art-dot" />
+      <circle cx="176" cy="28" r="3" className="hero-art-dot" />
+      <circle cx="84" cy="88" r="2.5" className="hero-art-dot" />
+    </svg>
+  );
+}
+
+// How far applications got, as five small bars (NS-340); the tile's number says the count.
+function FunnelBars({ bars }: { bars: number[] }) {
+  const width = 100 / bars.length;
+  return (
+    <svg className="funnel-bars" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+      {bars.map((h, i) => (
+        <rect
+          // The funnel's stages never change order.
+          // biome-ignore lint/suspicious/noArrayIndexKey: one bar per stage, in a fixed order.
+          key={i}
+          x={i * width + 2}
+          y={40 - (h * 40) / 100}
+          width={width - 4}
+          height={(h * 40) / 100}
+          rx="2"
+        />
+      ))}
+    </svg>
   );
 }
 

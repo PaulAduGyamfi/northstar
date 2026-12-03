@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 // The nav's active pill slides from the tab you were on (NS-340, issue 661). Every page renders its
 // own nav, so the last tab's place is kept in this tab's session storage and the new pill starts
@@ -47,7 +47,7 @@ function readLast(): PillPlace | null {
 
 export function NavSlide() {
   const marker = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const nav = marker.current?.parentElement;
     if (!nav) return;
     // The active tab, else "More" while the page lives inside it.

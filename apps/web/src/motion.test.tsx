@@ -53,7 +53,9 @@ describe("a toast", () => {
     );
   });
 
-  it("renders nothing without a message", () => {
-    expect(renderToStaticMarkup(<Toast message={null} id={0} />)).toBe("");
+  it("keeps its empty status region on the page without a message", () => {
+    expect(renderToStaticMarkup(<Toast message={null} id={0} />)).toBe(
+      '<p class="toast" role="status"></p>',
+    );
   });
 });
