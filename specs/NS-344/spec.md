@@ -13,7 +13,9 @@ before.
 
 ## Behavior
 - `gatherFacts` adds one flag, `chromiumHeadlessShell`: true when `WORKER_CHROMIUM_PATH` (as the
-  worker's config read it) contains `chrome-headless-shell`, ignoring case. It reads the path's
+  worker's config read it) names Playwright's headless shell, ignoring case: `headless-shell` or `headless_shell` (the
+  `chrome-headless-shell` binary, the `chromium_headless_shell-<rev>` folder and its symlink, the older
+  `headless_shell` binary). It reads the path's
   text only: it never runs, opens or checks the file.
 - `checkItems` then adds one "to do" line in plain words, with its fix: use a full Chromium.
   A "to do" never fails the check.

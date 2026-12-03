@@ -135,7 +135,8 @@ export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
       // Whether WORKER_CHROMIUM_PATH names a browser (never the path itself).
       chromiumNamed: config !== null && config.chromiumPath !== null,
       // Whether that path names Playwright's headless shell (NS-344): its text only, never run.
-      chromiumHeadlessShell: config?.chromiumPath != null && isHeadlessShell(config.chromiumPath),
+      chromiumHeadlessShell:
+        config !== null && config.chromiumPath !== null && isHeadlessShell(config.chromiumPath),
       // And for answer drafts since slice 3; the Claude key stays in the file.
       answerDrafts:
         config === null
@@ -176,7 +177,9 @@ export function settingOf(error: unknown): string {
 }
 
 // Playwright's headless shell ignores the WebRTC flag the general filler needs (ADR-0042), so
-// every general-filler session there is refused. Its install path names it; the file is never run.
+// every general-filler session there is refused. Its install path names it, with a hyphen
+// (`chrome-headless-shell`) or an underscore (the `chromium_headless_shell-<rev>` folder and its
+// symlink, the older `headless_shell` binary); the file is never run.
 export function isHeadlessShell(path: string): boolean {
-  return path.toLowerCase().includes("chrome-headless-shell");
+  return /headless[-_]shell/i.test(path);
 }

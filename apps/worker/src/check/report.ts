@@ -413,7 +413,7 @@ function headlessShellItems(flags: CheckFacts["flags"]): CheckItem[] {
     {
       kind: "todo",
       text: "WORKER_CHROMIUM_PATH in .env.app names Playwright's headless shell. Northstar can't fill in forms on job sites it has no special support for with it, so those would all come to you.",
-      fix: "Set WORKER_CHROMIUM_PATH to a full Chromium (in Playwright's folder, the chrome file under chromium-<version>, not chrome-headless-shell), then restart Northstar.",
+      fix: "Set WORKER_CHROMIUM_PATH to a full Chromium (in Playwright's folder, the chrome file under chromium-<version>, not chrome-headless-shell), then stop Northstar with Ctrl-C and run: pnpm start",
     },
   ];
 }
