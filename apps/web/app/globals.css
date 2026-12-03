@@ -818,10 +818,16 @@ samp {
   background: var(--surface);
 }
 
-/* The Queue's keys, said once under the card. */
+/* The Queue's keys, said once under the card. A phone has no keyboard to press them on, so under
+   640px they aren't shown (NS-328 slice 4g, Paul's answer on the slice 4e pull request). */
 .queue-keys {
   margin-top: var(--space-2);
   font-size: var(--text-sm);
+}
+@media (max-width: 640px) {
+  .queue-keys {
+    display: none;
+  }
 }
 
 /* "What Northstar does for you" (NS-319): its cards' layout. Text sizes and the 48px tap height

@@ -69,6 +69,12 @@ describe("form controls on a phone", () => {
   });
 });
 
+describe("the Queue's keys on a phone", () => {
+  it("hides the key hint under 640px, where there is no keyboard to press them on", () => {
+    expect(mediaBlock("max-width: 640px", ".queue-keys").includes("display: none")).toBe(true);
+  });
+});
+
 describe("tables on a phone", () => {
   it("every table under app/ is a stack-table, which turns its rows into cards", () => {
     const plain = TSX.filter(({ text }) => /<table(?![^>]*stack-table)/.test(text)).map(

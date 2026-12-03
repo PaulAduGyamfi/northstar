@@ -89,10 +89,10 @@ describe("who each request is for (NS-296 slice 2b)", () => {
 
 describe("the Queue's keys and focus (NS-296 slice 3)", () => {
   it("says the keys once, under an open card, and not on a Next up card", () => {
-    const hint = /Keys: a approve, n not this one, u undo/g;
+    const hint = /Keys you can press: A to approve, N for not this one, U to undo\./g;
     expect([
       render().match(hint)?.length,
-      render("22222222-2222-4222-8222-222222222222").includes("Keys:"),
+      render("22222222-2222-4222-8222-222222222222").includes("Keys you can press"),
     ]).toEqual([1, false]);
   });
 
@@ -109,7 +109,7 @@ describe("the Queue's keys and focus (NS-296 slice 3)", () => {
     expect([
       html.includes('id="queue-empty" tabindex="-1"'),
       html.includes("Nothing is waiting for you."),
-      html.includes("Keys:"),
+      html.includes("Keys you can press"),
     ]).toEqual([true, true, false]);
   });
 

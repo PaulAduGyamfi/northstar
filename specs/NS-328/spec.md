@@ -71,6 +71,10 @@ and everyday English throughout.
    2026"); the fit score "out of 100"; no "settings file"; a form drawn once per item has no main
    button, and Save is the main one where it is the page's action (`page-actions.test.ts`); and each
    thing an application needs links to the page that fixes it (`needsLinks`).
+4g. **Grades and keys (Paul's answers on #656, 2026-12-03):** a recruiter grade says what its
+   letter means ("Good fit (B)", `letterWords`), "floor" reads "lowest", Paul's own grade and the
+   picker show the meaning too, and "Regrade" is "Change my grade". The Queue's key hint reads
+   "Keys you can press: …" and is hidden under 640px, where there is no keyboard.
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.
 

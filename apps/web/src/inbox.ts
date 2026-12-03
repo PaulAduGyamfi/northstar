@@ -98,8 +98,8 @@ export const GRADE_REASON_WORDS: Record<string, string> = {
   "title:none": "the title doesn't match",
   "title:unknown": "no title given",
   "title:level_mismatch": "a different level",
-  "pay:ok": "pay meets your floor",
-  "pay:below": "pay below your floor",
+  "pay:ok": "pay meets your lowest",
+  "pay:below": "pay under your lowest",
   "pay:unknown": "no pay given",
   "place:ok": "the place fits",
   "place:mismatch": "the place doesn't fit",
@@ -118,17 +118,32 @@ export const GRADE_REASON_WORDS: Record<string, string> = {
   "red_flag:unpaid_work": "asks for unpaid work",
 };
 
-// "Recruiter grade B: the title matches, no pay given", plus "(little to go on)" when two or more
+// "Good fit (B): the title matches, no pay given", plus "(not much detail)" when two or more
 // of title, pay and place were unknown (UX-014: every grade has a why).
 export function gradeWords(g: GradeView): string {
   // Own keys only, so "constructor" or "toString" can't read the prototype.
   const why = g.reasons
     .flatMap((r) => (Object.hasOwn(GRADE_REASON_WORDS, r) ? [GRADE_REASON_WORDS[r] as string] : []))
     .join(", ");
-  const low = g.confidence === "low" ? " (little to go on)" : "";
+  const low = g.confidence === "low" ? " (not much detail)" : "";
   // Weights learned from his regrades moved it: say from what, so the letter has its why (UX-014).
-  const adjusted = g.systemGrade ? ` (adjusted from ${g.systemGrade} by your regrades)` : "";
-  return `Recruiter grade ${g.grade}${adjusted}${why ? `: ${why}` : ""}${low}`;
+  const adjusted = g.systemGrade ? ` (changed from ${g.systemGrade} by your own grades)` : "";
+  return `${letterWords(g.grade)}${adjusted}${why ? `: ${why}` : ""}${low}`;
+}
+
+// A letter with what it means (NS-328 slice 4g, Paul on #656): a bare "C" means nothing without
+// a key. An unknown letter is shown as it is, with no meaning guessed.
+const LETTER_MEANING: Record<string, string> = {
+  A: "Great fit",
+  B: "Good fit",
+  C: "Fair fit",
+  D: "Poor fit",
+  F: "Not for you",
+};
+export function letterWords(letter: string): string {
+  return Object.hasOwn(LETTER_MEANING, letter)
+    ? `${LETTER_MEANING[letter] as string} (${letter})`
+    : letter;
 }
 
 export type ThreadRow = {
@@ -196,9 +211,9 @@ export function kindWords(kind: string | null): string {
   return Object.hasOwn(KIND_WORDS, kind) ? (KIND_WORDS[kind] as string) : "Other news about it";
 }
 
-// "You graded it D", only when Paul regraded the thread's graded message.
+// "Your grade: Poor fit (D)", only when Paul regraded the thread's graded message.
 function paulWords(g: GradeView | undefined): { paulGrade?: string } {
-  return g?.paulGrade ? { paulGrade: `You graded it ${g.paulGrade}` } : {};
+  return g?.paulGrade ? { paulGrade: `Your grade: ${letterWords(g.paulGrade)}` } : {};
 }
 
 export type QueuedRow = {
@@ -272,8 +287,8 @@ export type RegradeLetter = (typeof REGRADE_LETTERS)[number];
 
 export function regradedMessage(grade: RegradeLetter, recorded: boolean): string {
   return recorded
-    ? `Saved your grade: ${grade}. Nothing is sent.`
-    : `Your grade was already ${grade}.`;
+    ? `Saved your grade: ${letterWords(grade)}. Nothing is sent.`
+    : `Your grade was already ${letterWords(grade)}.`;
 }
 
 export function regradeProblem(code: unknown): string {

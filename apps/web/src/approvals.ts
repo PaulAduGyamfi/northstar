@@ -393,7 +393,7 @@ export function cardState(
 
 // The Queue's keys (NS-296 slice 3, UX-043): each does what a visible button does. Enter on a row
 // is the row's own "Look at this one" button, so it needs no key of its own here.
-export const QUEUE_KEYS_HINT = "Keys: a approve, n not this one, u undo";
+export const QUEUE_KEYS_HINT = "Keys you can press: A to approve, N for not this one, U to undo.";
 
 export type QueueKeyAction = "approve" | "decline" | "undo" | "next_row" | "previous_row";
 
