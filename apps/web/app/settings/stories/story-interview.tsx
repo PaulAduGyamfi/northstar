@@ -69,6 +69,8 @@ export function StoryInterview({
       setDraft(null);
       setFollowUps(result.followUps);
       setMessages([]);
+    } else if (result.kind === "closed") {
+      onDone(result.lines);
     } else {
       setDraft(null);
       setFollowUps(null);
@@ -81,6 +83,10 @@ export function StoryInterview({
       const result = await saveAnswers(post, view, typed, saved, interviewId);
       if (result.interviewId !== null) setInterviewId(result.interviewId);
       setSaved({ ...saved, ...result.saved });
+      if (result.closed === true) {
+        onDone([result.problem ?? ""]);
+        return;
+      }
       if (result.problem !== null || result.interviewId === null) {
         setMessages([result.problem ?? ""]);
         return;

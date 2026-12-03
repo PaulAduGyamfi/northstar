@@ -207,6 +207,8 @@ export async function saveAnswers(
   interviewId: string | null;
   saved: Record<number, string>;
   problem: string | null;
+  // The line was kept or skipped meanwhile (another tab): the page moves on.
+  closed?: true;
 }> {
   const { send, problem } = unsaved(view, typed, alreadySaved);
   if (problem !== null) return { interviewId, saved: {}, problem };
@@ -223,7 +225,9 @@ export async function saveAnswers(
   for (const { position, answer } of send) {
     const res = await post("answer", { interviewId: id, position, answer });
     if (res.status !== 200) {
-      return { interviewId: id, saved, problem: stepProblem(res.status, errorOf(res.json)) };
+      const body = errorOf(res.json);
+      const closed = body.error === "closed" ? { closed: true as const } : {};
+      return { interviewId: id, saved, problem: stepProblem(res.status, body), ...closed };
     }
     saved[position] = answer;
   }
@@ -260,11 +264,15 @@ export async function requestDraft(
   | { kind: "draft"; draft: StoryDraftView }
   | { kind: "follow_ups"; followUps: FollowUpView[] }
   | { kind: "problem"; lines: string[] }
+  // The line was kept or skipped meanwhile (another tab): the page moves on.
+  | { kind: "closed"; lines: string[] }
 > {
   const res = await post("draft", { interviewId }, STORY_TIMEOUT_MS);
   const parsed = res.status === 200 ? DraftResult.safeParse(res.json) : null;
   if (parsed === null || !parsed.success) {
-    return { kind: "problem", lines: [stepProblem(res.status, errorOf(res.json))] };
+    const body = errorOf(res.json);
+    const lines = [stepProblem(res.status, body)];
+    return body.error === "closed" ? { kind: "closed", lines } : { kind: "problem", lines };
   }
   const result = parsed.data;
   if (result.kind === "rejected") {

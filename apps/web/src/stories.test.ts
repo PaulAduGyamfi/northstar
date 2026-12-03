@@ -294,3 +294,15 @@ describe("keepStory and skipLine", () => {
     ]);
   });
 });
+
+describe("a line finished in another tab", () => {
+  it("is reported as closed by saving and drafting, so the page moves on", async () => {
+    const closed = { status: 409, json: { error: "closed" } };
+    const { post } = fakePost([closed, closed]);
+    const saved = await saveAnswers(post, view(["a", null, "c", "d", ""]), { 1: "b" }, {}, "i1");
+    expect([saved.closed, await requestDraft(post, "i1")]).toEqual([
+      true,
+      { kind: "closed", lines: ["This story is already saved or skipped. Here is the next line."] },
+    ]);
+  });
+});
