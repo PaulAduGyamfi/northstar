@@ -1,0 +1,130 @@
+import { z } from "zod";
+import { type AnyEndpoint, endpoint } from "./endpoint.js";
+
+// Answers Paul types himself for the questions an application stopped at (NS-341, ANS-005). The
+// list comes from the pipeline's own reader (draftableForApplication): required free-text questions
+// whose own label matched a known question, each shown in that question's wording, never the
+// employer's label. A save files an `answer` request as Paul's own (fileTypedAnswer): it waits in
+// To approve, and only his approval there banks it. The browser names a field only; the question,
+// its kind and confidence are read again here. Session only. bin.ts wires packages/db and
+// packages/pipeline; tests fake them.
+
+export type WaitingQuestion = {
+  fieldName: string;
+  canonicalId: string;
+  // The known question's own wording.
+  question: string;
+  maxLength: number | null;
+  confidence: number;
+  // reusable_narrative or company_specific (narrativeKindOf); null leaves it out.
+  kind: "reusable_narrative" | "company_specific" | null;
+};
+
+export type TypedAnswerPorts = {
+  // The questions the application is waiting on that Paul can answer, or [] when none (or it
+  // isn't his, or it isn't waiting any more).
+  questions: (applicationId: string) => Promise<WaitingQuestion[]>;
+  // The known questions an answer for this application already waits on (not rejected or
+  // withdrawn), by canonical id.
+  waiting: (applicationId: string) => Promise<Set<string>>;
+  file: (input: {
+    applicationId: string;
+    fieldName: string;
+    canonicalId: string;
+    kind: "reusable_narrative" | "company_specific";
+    confidence: number;
+    text: string;
+  }) => Promise<{ ok: true } | { ok: false; code: string }>;
+};
+
+// The bank's own bound (answer_draft.short_text).
+export const MAX_ANSWER_CHARS = 5000;
+
+const Question = z.object({
+  fieldName: z.string(),
+  question: z.string(),
+  maxLength: z.number().int().nullable(),
+  waiting: z.boolean(),
+});
+
+const unavailable = { ok: false, status: 503, error: "unavailable" } as const;
+
+// Only the questions with a known kind: the bank stores no other.
+const answerable = (qs: WaitingQuestion[]) => qs.filter((q) => q.kind !== null);
+
+// The longest answer the form takes: its own limit, never over the bank's.
+export const answerLimit = (maxLength: number | null) =>
+  Math.min(maxLength ?? MAX_ANSWER_CHARS, MAX_ANSWER_CHARS);
+
+export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
+  const list = endpoint({
+    method: "GET",
+    path: "/applications/questions",
+    auth: "session",
+    input: z.object({ id: z.uuid() }),
+    output: z.object({ questions: z.array(Question) }),
+    handler: async ({ id }) => {
+      try {
+        const [qs, waiting] = await Promise.all([ports.questions(id), ports.waiting(id)]);
+        return {
+          ok: true,
+          body: {
+            questions: answerable(qs).map((q) => ({
+              fieldName: q.fieldName,
+              question: q.question,
+              maxLength: q.maxLength,
+              waiting: waiting.has(q.canonicalId),
+            })),
+          },
+        };
+      } catch {
+        return unavailable;
+      }
+    },
+  });
+
+  const save = endpoint({
+    method: "POST",
+    path: "/applications/answer",
+    auth: "session",
+    input: z.object({
+      applicationId: z.uuid(),
+      fieldName: z.string().min(1).max(200),
+      text: z.string().max(MAX_ANSWER_CHARS * 2),
+    }),
+    output: z.object({ status: z.literal("filed") }),
+    handler: async ({ applicationId, fieldName, text }) => {
+      try {
+        const question = answerable(await ports.questions(applicationId)).find(
+          (q) => q.fieldName === fieldName,
+        );
+        if (!question || question.kind === null) {
+          return { ok: false, status: 404, error: "not_waiting" };
+        }
+        const trimmed = text.trim();
+        if (trimmed.length === 0) return { ok: false, status: 400, error: "invalid:empty" };
+        if (trimmed.length > answerLimit(question.maxLength)) {
+          return { ok: false, status: 400, error: "invalid:too_long" };
+        }
+        if ((await ports.waiting(applicationId)).has(question.canonicalId)) {
+          return { ok: false, status: 409, error: "already_waiting" };
+        }
+        const filed = await ports.file({
+          applicationId,
+          fieldName,
+          canonicalId: question.canonicalId,
+          kind: question.kind,
+          confidence: question.confidence,
+          text: trimmed,
+        });
+        // The Gate refused it (its shape): by code only, never the text.
+        if (!filed.ok) return { ok: false, status: 400, error: "invalid:refused" };
+        return { ok: true, body: { status: "filed" as const } };
+      } catch {
+        return unavailable;
+      }
+    },
+  });
+
+  return [list, save];
+}

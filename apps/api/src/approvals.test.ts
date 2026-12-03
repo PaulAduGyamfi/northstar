@@ -556,6 +556,20 @@ describe("an answer draft in the queue (NS-281 slice 3b)", () => {
     ]);
   });
 
+  it("says when Paul wrote the answer himself (NS-341)", async () => {
+    ports.readAnswer = async () => ({ ...STORED, storyCount: 0, atomCount: 0, writtenByYou: true });
+    const res = await get(`/approvals/answer?requestId=${R1}`);
+    expect(JSON.parse(res.body)).toEqual({
+      question: "Why do you want to work at the company?",
+      kind: "company_specific",
+      shortText: STORED.shortText,
+      longText: null,
+      storyCount: 0,
+      atomCount: 0,
+      writtenByYou: true,
+    });
+  });
+
   it("refuses to show an answer without a session", async () => {
     ports.readAnswer = async () => STORED;
     expect((await get(`/approvals/answer?requestId=${R1}`, {})).status).toBe(401);

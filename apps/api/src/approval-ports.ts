@@ -54,6 +54,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
             longText: draft.longText,
             storyCount: draft.storyIds.length,
             atomCount: draft.atomIds.length,
+            writtenByYou: draft.writtenByPaul,
           };
     },
     missingAnswers: async (requestIds) => missingAnswerDrafts(db, await candidateId(), requestIds),

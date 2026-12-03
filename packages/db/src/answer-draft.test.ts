@@ -6,6 +6,7 @@ import {
   type AnswerDraftInput,
   bankApprovedAnswer,
   fileAnswerDraft,
+  fileTypedAnswer,
   missingAnswerDrafts,
   readAnswerDraft,
   readAnswerDraftKeys,
@@ -17,6 +18,7 @@ import {
   decideApprovals,
   listPendingApprovals,
   requestApproval,
+  requestTypedAnswer,
   withdrawApproval,
 } from "./approval-write.js";
 import type { Db } from "./db.js";
@@ -140,6 +142,110 @@ describe("fileAnswerDraft", () => {
     }
     const rows = await db.select({ id: answerDraft.id }).from(answerDraft);
     expect([state, rows.length]).toEqual(["answer_draft insert failed", 0]);
+  });
+});
+
+describe("fileTypedAnswer (NS-341)", () => {
+  const typed = () => ({
+    candidateId,
+    applicationId,
+    fieldName: "question_102",
+    canonicalId: "why-this-company",
+    kind: "company_specific" as const,
+    confidence: 0.9,
+    text: "I want to build payments tools here.",
+  });
+
+  it("files Paul's own answer as a waiting answer request by him, citing nothing", async () => {
+    const filed = await fileTypedAnswer(db, typed());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const stored = await readAnswerDraft(db, candidateId, filed.value.requestId);
+    const [request] = await db
+      .select({ actor: approvalRequest.actor, kind: approvalRequest.kind })
+      .from(approvalRequest)
+      .where(eq(approvalRequest.id, filed.value.requestId));
+    expect([
+      filed.value.decision,
+      request,
+      stored?.writtenByPaul,
+      stored?.shortText,
+      stored?.storyIds,
+      stored?.atomIds,
+      stored?.longText,
+    ]).toEqual([
+      null,
+      { actor: "user", kind: "answer" },
+      true,
+      "I want to build payments tools here.",
+      [],
+      [],
+      null,
+    ]);
+  });
+
+  it("marks a drafted answer as not written by Paul", async () => {
+    const filed = await fileAnswerDraft(db, draft());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect((await readAnswerDraft(db, candidateId, filed.value.requestId))?.writtenByPaul).toBe(
+      false,
+    );
+  });
+
+  it("banks Paul's answer under its question only once he approves it", async () => {
+    const filed = await fileTypedAnswer(db, typed());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const before = await readBankAnswer(db, candidateId, "why-this-company");
+    const decisionId = await approve(filed.value.requestId);
+    await later();
+    const banked = await bankApprovedAnswer(db, {
+      candidateId,
+      requestId: filed.value.requestId,
+      decisionId,
+    });
+    expect([
+      before,
+      banked.ok && banked.value.saved,
+      (await readBankAnswer(db, candidateId, "why-this-company"))?.shortText,
+    ]).toEqual([null, true, "I want to build payments tools here."]);
+  });
+
+  it("refuses an empty answer by field, storing nothing", async () => {
+    const filed = await fileTypedAnswer(db, { ...typed(), text: "   " });
+    expect([filed.ok ? null : filed.error, (await db.select().from(answerDraft)).length]).toEqual([
+      { kind: "InvalidRequest", fields: ["shortText"] },
+      0,
+    ]);
+  });
+});
+
+describe("requestTypedAnswer (NS-341)", () => {
+  it("files an answer as Paul's even when a caller passes another kind", async () => {
+    const filed = await requestTypedAnswer(db, {
+      candidateId,
+      subject: "answer:00000000-0000-4000-8000-00000000abce",
+      contentSha256: "a".repeat(64),
+      idempotencyKey: "typed:test",
+      kind: "application_package",
+    } as Parameters<typeof requestTypedAnswer>[1]);
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const [request] = await db
+      .select({ actor: approvalRequest.actor, kind: approvalRequest.kind })
+      .from(approvalRequest)
+      .where(eq(approvalRequest.id, filed.value.requestId));
+    expect(request).toEqual({ actor: "user", kind: "answer" });
+  });
+
+  it("is still refused to every other caller of requestApproval", async () => {
+    const asUser = await requestApproval(db, {
+      candidateId,
+      kind: "answer",
+      subject: "answer:00000000-0000-4000-8000-00000000abcd",
+      contentSha256: "a".repeat(64),
+      facts: null,
+      actor: "user",
+      idempotencyKey: "user:test",
+    });
+    expect(asUser.ok ? null : asUser.error).toEqual({ kind: "InvalidRequest", fields: ["actor"] });
   });
 });
 
