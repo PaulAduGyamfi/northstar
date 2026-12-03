@@ -1,6 +1,6 @@
 # NS-326: Send applications for me: auto-approve rules in Settings
 
-Status: in progress
+Status: built
 Requirements: APPLY-003, APPLY-004, APR-001, APR-004
 Rules that apply: ADR-0002 (Approval Gate), ADR-0016 (autonomous lane), ADR-0017 (approval
 records, policy sets, undo window), `.claude/rules/db.md`, `.claude/rules/web.md`

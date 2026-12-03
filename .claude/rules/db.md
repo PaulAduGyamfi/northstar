@@ -119,7 +119,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`posting_closed`, an `application_package` request only; migrations 0080–0081). Reject reasons and draft text never go into events or spans. Every Gate
   time comes from `northstar_gate_now()`, and Gate functions take no time from their caller; never
   override it outside the PGlite test setup (`src/test/global-setup.ts`). Gate transactions stay
-  READ COMMITTED.
+  READ COMMITTED. A rule's `maxPerDay` (NS-326) is counted in the filing transaction under the
+  candidate's row lock (today's policy decisions with no undo, by `northstar_gate_now()`), so two
+  filings at once can't both pass the limit; `previewPolicy` is the rule check's read-only replay.
 - The answer bank (GH-59) is `bank_answer`, `bank_answer_citation` and `bank_answer_use`:
   append-only (a trigger refuses UPDATE, DELETE and TRUNCATE), written only through
   `answer-write.ts`. An answer is stored only with a live Gate approval by Paul (kind `answer`,

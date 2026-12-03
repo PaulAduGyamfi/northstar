@@ -1,0 +1,100 @@
+import { z } from "zod";
+
+// Settings → "Send applications for me" (NS-326, APPLY-004): the words and choices for Paul's one
+// rule that lets Northstar send an application without asking him. The server checks the rule with
+// the same code that decides each application; this file only words it.
+
+export const RuleBody = z.object({
+  minFit: z.number().int(),
+  allowHighConfidenceAnswers: z.boolean(),
+  maxFreeTextWords: z.number().int(),
+  maxPerDay: z.number().int().nullable(),
+});
+export type Rule = z.infer<typeof RuleBody>;
+
+export const SendForMeBody = z.object({
+  on: z.boolean(),
+  rule: RuleBody.nullable(),
+  otherRules: z.number().int(),
+});
+
+export const PreviewBody = z.object({
+  looked: z.number().int(),
+  wouldSend: z.number().int(),
+  days: z.number().int(),
+});
+
+// What the form starts from before Paul has saved a rule: strict, so one careless Save sends little.
+export const STARTING_RULE: Rule = {
+  minFit: 85,
+  allowHighConfidenceAnswers: false,
+  maxFreeTextWords: 100,
+  maxPerDay: 3,
+};
+
+// The pickers' choices. The value in force is always one of them, even if it was saved elsewhere.
+const withValue = (choices: number[], value: number) =>
+  [...new Set([...choices, value])].sort((a, b) => a - b);
+export const fitChoices = (value: number) => withValue([70, 75, 80, 85, 90, 95, 100], value);
+export const wordChoices = (value: number) => withValue([0, 50, 100, 150, 200, 300], value);
+export const dayChoices = (value: number | null) =>
+  value === null
+    ? [1, 2, 3, 4, 5, 10, 15, 20, 25]
+    : withValue([1, 2, 3, 4, 5, 10, 15, 20, 25], value);
+
+// The page's lines, each short and in everyday words (the plain-words test reads them).
+export const SEND_WORDS = {
+  intro:
+    "Northstar can send an application without asking you first. It only does this when every rule below holds.",
+  off: "Off. Every application waits for you under To approve.",
+  on: "On. Applications that meet these rules go out by themselves.",
+  always: "It also always needs a job site Northstar knows, and a form it has sent before.",
+  undo: "You get two minutes to stop each one before it goes.",
+  waitsForNow:
+    "For now, answers from your settings, like your visa status, still wait for you. So few will go out yet.",
+  turnedDown: "A job you turned down before always waits for you.",
+  fitLabel: "Only jobs that match you at least",
+  answersLabel: "Which saved answers it may use",
+  exactOnly: "Only answers you approved, word for word",
+  closeToo: "Also answers to the same question in other words",
+  wordsLabel: "Longest written answer, in words",
+  dayLabel: "At most this many a day",
+  noLimit: "No daily limit",
+  turnOn: "Turn on",
+  turnOff: "Turn off",
+  save: "Save",
+  check: "Check what it would have sent",
+} as const;
+
+// How many rules saved some other way the page doesn't show, so Paul isn't surprised by them.
+export function otherRulesLine(n: number): string | null {
+  if (n === 0) return null;
+  return n === 1
+    ? "One more rule was saved another way. Saving here replaces it."
+    : `${n} more rules were saved another way. Saving here replaces them.`;
+}
+
+// The check's answer: what the rule would have done over the last month.
+export function previewLine(p: z.infer<typeof PreviewBody>): string {
+  if (p.looked === 0)
+    return `No applications were ready in the last ${p.days} days, so there is nothing to check.`;
+  const sent = p.wouldSend === 1 ? "1 would have gone out" : `${p.wouldSend} would have gone out`;
+  const of = p.looked === 1 ? "Of 1 application" : `Of ${p.looked} applications`;
+  return `${of} in the last ${p.days} days, ${sent} by itself.`;
+}
+
+// What a save answered, in words. The server names a refused field; the form's pickers only offer
+// allowed values, so a refusal means something changed under it.
+export function saveWords(status: number, on: boolean): string {
+  if (status === 200) {
+    return on
+      ? "Saved. From now on, applications that meet these rules go out by themselves."
+      : "Saved. Every application will wait for you.";
+  }
+  if (status === 400) return "That did not save. Pick each choice again, then save.";
+  if (status === 401) return "You are signed out. Sign in again, then save.";
+  return "That did not save. Try again in a minute.";
+}
+
+// The body a save sends.
+export const saveBody = (on: boolean, rule: Rule) => JSON.stringify({ on, rule: on ? rule : null });
