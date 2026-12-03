@@ -160,7 +160,10 @@ point for a generic package, built like `requestPackageApproval`; no caller yet:
 - It parses the package (so `mapProblems` runs on the page in the package) and reads the
   application's inputs with `readPackageInputs` (the candidate's own application only).
 - The apply URL must be https on the host of one of the job's own stored sources: a package can't
-  send Paul's details to a site the job never named. That host must be a dotted name, never an IP
+  send Paul's details to a site the job never named. Every source on that host must have no ATS: a
+  host an ATS source is on belongs to the deterministic path, and on a shared board host
+  (`boards.greenhouse.io`) a URL may name another company's board. The URL may carry no port or
+  credentials. That host must be a dotted name, never an IP
   literal, `localhost`, a `.localhost` name or a single label, and the first page's form must post
   to that same host (`actionHost`). The prohibited-site list and the address check stay the
   driver's (ADR-0034 item 7): `packages/db` can't depend on `packages/sources`. The contact must be Paul's stored details
@@ -172,6 +175,10 @@ point for a generic package, built like `requestPackageApproval`; no caller yet:
   value case and spacing aside (`yes` is the option `Yes`, `onsite` never fits `On-site`); an
   `answer` key gives the newest banked answer to that canonical question, long or short, with only
   `{company}` filled by an `isSafeCompany` name; a `file` key gives the resume's own file name.
+  A `setting` or `answer` key on the first page also needs its field to have a label with no "not"
+  and nothing that could hide one (`isNegatedQuestion`, `isDisguisedLabel`): the sponsorship
+  setting on "Do you NOT need sponsorship?" would answer the opposite. Which question a label asks
+  stays the producer's `checkFieldMap`; every value is `new`, so Paul reads each one.
   A refusal names the value by its position (`package.firstPage.fields.2`,
   `package.laterPageValues.0`), never a locator, label or value.
 - Facts: the stored fit, `adapter` through `adapterKindOf` (so `generic`), `formSeenBefore` false,

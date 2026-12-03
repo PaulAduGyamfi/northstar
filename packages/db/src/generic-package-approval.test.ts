@@ -541,17 +541,86 @@ describe("requestGenericPackageApproval", () => {
       ["package.firstPage.page.actionHost"],
     ]);
   });
+
+  it("refuses a host the job's ATS source is on, so a shared board host never takes a generic package", async () => {
+    const host = "boards.greenhouse.io";
+    await db.insert(jobSource).values({
+      candidateId,
+      jobId,
+      url: `https://${host}/example/jobs/4012345`,
+      method: "ats_api",
+      ats: "greenhouse",
+      atsPostingId: "4012345",
+    });
+    expect(
+      await refusal(
+        genericPkg([NAME], {
+          applyUrl: `https://${host}/another-company/jobs/1`,
+          firstPage: { page: { ...PAGE, actionHost: host }, fields: [NAME] },
+        }),
+      ),
+    ).toEqual({ kind: "InvalidRequest", fields: ["package.applyUrl"] });
+  });
+
+  it("refuses an apply URL with another port or credentials in it", async () => {
+    const results = [
+      await refusal(genericPkg(undefined, { applyUrl: "https://careers.example.com:8443/apply" })),
+      await refusal(genericPkg(undefined, { applyUrl: "https://ada@careers.example.com/apply" })),
+    ];
+    expect(results.map((r) => (typeof r !== "string" && "fields" in r ? r.fields : r))).toEqual([
+      ["package.applyUrl", "package.firstPage.page.actionHost"],
+      ["package.applyUrl", "package.firstPage.page.actionHost"],
+    ]);
+  });
+
+  it("refuses a setting on a field whose label asks the opposite, or has no label, but keeps contact details there", async () => {
+    const negated = {
+      ...PAGE,
+      fields: PAGE.fields.map((f) =>
+        f.locator === "authorized"
+          ? { ...f, label: "Are you NOT authorized to work in the United States?" }
+          : f.locator === "first_name"
+            ? { ...f, label: null }
+            : f,
+      ),
+    };
+    const unlabelled = {
+      ...PAGE,
+      fields: PAGE.fields.map((f) => (f.locator === "authorized" ? { ...f, label: null } : f)),
+    };
+    const results = [
+      await refusal(
+        genericPkg(undefined, { firstPage: { page: negated, fields: [NAME, AUTHORIZED, CV] } }),
+      ),
+      await refusal(
+        genericPkg(undefined, { firstPage: { page: unlabelled, fields: [AUTHORIZED] } }),
+      ),
+    ];
+    expect(results).toEqual([
+      { kind: "InvalidRequest", fields: ["package.firstPage.fields.1"] },
+      { kind: "InvalidRequest", fields: ["package.firstPage.fields.0"] },
+    ]);
+  });
 });
 
 describe("a generic round Paul turned down", () => {
   it("keeps a later deterministic round of the same application waiting for him (NS-293)", async () => {
     const fx = await packageFixture(db, candidateId, { now: clock });
     const inputs = await readPackageInputs(db, candidateId, fx.applicationId);
-    const host = "boards.greenhouse.io";
+    // The same job also has a plain career page, where a generic round can be filed.
+    const host = "careers.example.org";
+    await db.insert(jobSource).values({
+      candidateId,
+      jobId: fx.jobId,
+      url: `https://${host}/jobs/4012345`,
+      method: "jsonld",
+      ats: null,
+      atsPostingId: null,
+    });
     const generic = await request(
       genericPkg([], {
         applicationId: fx.applicationId,
-        applyUrl: `https://${host}/example/jobs/4012345/apply`,
+        applyUrl: `https://${host}/jobs/4012345/apply`,
         resume: { fileName: "Test-Person-resume.pdf", sha256: inputs?.resume?.pdfSha256 ?? "" },
         firstPage: { page: { ...PAGE, actionHost: host }, fields: [] },
         laterPageValues: [],

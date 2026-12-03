@@ -3,6 +3,8 @@ import {
   type CandidateId,
   type GenericApplicationPackage,
   genericPackageSha256,
+  isDisguisedLabel,
+  isNegatedQuestion,
   type PackageFacts,
   parseGenericPackage,
   type ValueKey,
@@ -115,9 +117,13 @@ export async function deriveGenericPackage(
   }
 
   const kinds = new Map(pkg.firstPage.page.fields.map((f) => [f.locator, f.kind]));
+  const labels = new Map(pkg.firstPage.page.fields.map((f) => [f.locator, f.label]));
   const wrong: string[] = [];
   pkg.firstPage.fields.forEach((mapped, i) => {
-    if (!resolves(mapped.key, mapped.value, pkg, inputs))
+    if (
+      !resolves(mapped.key, mapped.value, pkg, inputs) ||
+      !labelTakes(mapped.key, labels.get(mapped.locator) ?? null)
+    )
       wrong.push(`package.firstPage.fields.${i}`);
   });
   pkg.laterPageValues.forEach((later, i) => {
@@ -149,6 +155,16 @@ export async function deriveGenericPackage(
     answers,
   };
   return { ok: true, value: { pkg, sha: genericPackageSha256(pkg), facts } };
+}
+
+// Whether a field's label may take a setting or banked answer at all: it must have a label, and
+// one with no "not" and nothing that could hide one (the Gate's own rules, NS-249 and NS-273), since
+// "Do you NOT need sponsorship?" given the sponsorship setting would answer the opposite. Contact
+// details and the resume carry no meaning from the label. Which question the label asks stays the
+// producer's check (checkFieldMap); every value here is `new`, so Paul reads each one.
+function labelTakes(key: ValueKey, label: string | null): boolean {
+  if (key.source === "contact" || key.source === "file") return true;
+  return label !== null && !isNegatedQuestion(label) && !isDisguisedLabel(label);
 }
 
 // Whether a key, read from storage now, gives exactly this value. The package's contact was
@@ -190,9 +206,14 @@ function resolves(
   }
 }
 
+// The apply URL's host is one the job reached as a plain page (a source with no ATS). A host a
+// job's ATS source is on belongs to the deterministic path, and on a shared board host
+// (boards.greenhouse.io, jobs.lever.co) a URL may name another company's board entirely.
 function sameHostAsSource(applyUrl: string, sources: PackageInputs["sources"]): boolean {
   const host = hostOf(applyUrl);
-  return host !== null && publicName(host) && sources.some((s) => hostOf(s.url) === host);
+  if (host === null || !publicName(host)) return false;
+  const onHost = sources.filter((s) => hostOf(s.url) === host);
+  return onHost.length > 0 && onHost.every((s) => s.ats === null);
 }
 
 // A host the driver could ever be sent to (ADR-0034 item 7, checked early here so Paul is never
@@ -209,7 +230,9 @@ function publicName(host: string): boolean {
 function hostOf(url: string): string | null {
   try {
     const parsed = new URL(url);
-    return parsed.protocol === "https:" ? parsed.hostname.toLowerCase() : null;
+    // The exact host only (ADR-0034 item 7): no other port, and no credentials in the URL.
+    const plain = parsed.port === "" && parsed.username === "" && parsed.password === "";
+    return parsed.protocol === "https:" && plain ? parsed.hostname.toLowerCase() : null;
   } catch {
     return null;
   }
