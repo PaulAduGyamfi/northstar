@@ -34,6 +34,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         line: "Projects and courses since then, for your resume and interviews.",
       },
       {
+        href: "/settings/stories",
+        title: "Your stories",
+        line: "Short stories about your work, told in your own words.",
+      },
+      {
         href: "/settings/voice",
         title: "How you write",
         line: "A few things you wrote, so Northstar's drafts sound like you.",

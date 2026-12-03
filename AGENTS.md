@@ -238,7 +238,8 @@ Exists now:
   `validateStoryDraft`), recorded by `recordDraftOutcome`; a refused draft names its failed parts
   only. Only the checked draft the server holds (in memory, an hour) can be approved
   (`saveApprovedStory`), then Career DNA is rebuilt as the command does. `readInterview` and
-  `readOpenInterviewFor` (`packages/db`, read-only). No page yet (slice 4b).
+  `readOpenInterviewFor` (`packages/db`, read-only). Since slice 4b the web app's "Your stories"
+  (`/settings/stories`, `src/stories.ts`), listed on `/settings`.
   Since NS-112 also the employment-facts check (DX-011): Paul's official HR record
   (`employment_fact`, set from a file in `data/`) and `checkEmploymentFacts`, plain code that
   compares the resume (later LinkedIn, the site and application forms) against it.

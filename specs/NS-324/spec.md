@@ -23,7 +23,7 @@ Move each into the app with **the same checks as the command**, and **no new mod
 3. **Voice samples** (item 3, PR #631, merged): paste 5–10, see the guide, keep or drop each phrase.
 4. Story interview (item 1): the fixed STAR script, answers saved as you go, the drafted story
    with its quotes, Approve and Edit (the existing `story-draft` route through the API's gateway),
-   as two PRs: 4a. **The API** (this PR), 4b. the page.
+   as two PRs: 4a. **The API** (PR #635), 4b. **the page** (this PR).
 
 ## Slice 1: growth tracks
 
@@ -360,3 +360,29 @@ used by `runInterview` and the API, so the check can't drift between them. `read
   switch, the `anthropic` breaker and the spend cap, and the app uses exactly those.
 - **"Edit" waits for the page slice** and stays inside the check: an edited story would need the
   provenance check again, so 4b offers "Draft again" instead of free editing.
+
+## Slice 4b: story interview, the page
+
+### Behavior
+
+**Web** (`/settings/stories`, "Your stories", under "Your details" on `/settings`;
+`src/stories.ts`, `app/settings/stories/*`), over slice 4a's endpoints only:
+
+- The next resume line with its role, then the five script questions in the page's own words
+  (`SCRIPT_WORDS`; the command's wording talks about the terminal, and the server stores its own
+  with each answer). A saved answer shows as text: the first answer at a position counts.
+- "Save and draft my story" opens the interview if needed, sends only the unsaved answers in order
+  (`unsaved`: a required empty one is named first), then asks for a draft, with a 3-minute limit
+  (`STORY_TIMEOUT_MS`; the proxy allows 4).
+- Follow-ups show as their own form (one may be left empty), then draft again.
+- A draft shows its title, the four parts each with the quotes from Paul's answers, and its tags in
+  words (`tagWords`; an unknown tag is left out), with "Keep this story" (the page's one main
+  button), "Draft again" and "Skip this line". A thrown-away draft says why and names its parts in
+  words (`rejectedLines`); every refusal is worded by `stepProblem`, never a code.
+- "Stories you kept": titles and tags.
+- The page never sends story text: Keep sends the interview and draft ids.
+
+### Acceptance criteria
+
+- [ ] The words pass `plain-words.test.ts` and the readability check; screenshots of the questions
+      and a draft at 390 and 1280.
