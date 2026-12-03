@@ -42,7 +42,7 @@ describe("accountRows", () => {
         status: "Needs you",
         created: "Nov 25, 2026",
         changed: "not changed since",
-        added: "Made 2026-11-25",
+        added: "Made Nov 25, 2026",
         mine: false,
       },
     ]);
@@ -97,7 +97,7 @@ describe("accountRows", () => {
     );
     expect([row?.status, row?.added, row?.mine]).toEqual([
       "Your own account. Northstar won't make one here.",
-      "You told Northstar on 2026-11-25",
+      "You told Northstar on Nov 25, 2026",
       true,
     ]);
   });
