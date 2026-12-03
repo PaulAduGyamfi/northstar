@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import {
+  abandonInterview,
   acquireCall,
   addWatch,
   canPrepareAgain,
@@ -23,6 +25,7 @@ import {
   listTenants,
   listWatches,
   loadDbConfig,
+  nextAtomForInterview,
   queueJobForUser,
   readAlertSettings,
   readApplicationHistories,
@@ -49,9 +52,12 @@ import {
   readHandoffPackage,
   readInboxThreads,
   readIndependentWork,
+  readInterview,
+  readInterviewAnswers,
   readJobApplications,
   readLinkTargets,
   readNewestVoice,
+  readOpenInterviewFor,
   readPackageAnswers,
   readPackageResume,
   readPasskey,
@@ -72,8 +78,10 @@ import {
   readThesisProfile,
   readWeekPlan,
   readWeekReview,
+  recordAnswer,
   recordCallOutcome,
   recordCheckIn,
+  recordDraftOutcome,
   recordHandoffPrefill,
   recordPasskeyUse,
   recordRescore,
@@ -85,6 +93,7 @@ import {
   resolveHandoff,
   retryWatch,
   reviewVoiceProfile,
+  saveApprovedStory,
   saveApprovedThesis,
   saveCareerDnaReport,
   saveFitScore,
@@ -106,6 +115,7 @@ import {
   setKillSwitch,
   setProfileSetting,
   soleCandidate,
+  startInterview,
   subscribePush,
   writeProfileImport,
 } from "@northstar/db";
@@ -125,10 +135,14 @@ import {
   loadLlmConfig,
 } from "@northstar/llm";
 import {
+  draftStoryOnce,
   importResume,
   profileExtractRoute,
+  REQUIRED,
   refreshCareerDna,
   resumeBytesToText,
+  SCRIPT,
+  storyDraftRoute,
 } from "@northstar/profile";
 import {
   DISCOVERY_SOURCE,
@@ -186,6 +200,7 @@ import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
 import { setupEndpoints } from "./setup.js";
 import { spendEndpoints } from "./spend.js";
+import { storyInterviewEndpoints } from "./story-interview.js";
 import { systemEndpoints } from "./system.js";
 import { thesisEndpoints } from "./thesis.js";
 import { vaultRevealEndpoints } from "./vault-reveal.js";
@@ -534,6 +549,70 @@ try {
     review: async (input) => reviewVoiceProfile(db, { candidateId: await candidateId(), ...input }),
   });
 
+  // The story interview in the app (NS-324 slice 4): the same script, story-draft route, check and
+  // write path as `profile interview`, through the same gateway as capture, so the
+  // agent:story-draft switch, the anthropic breaker and the spend cap hold it the same way.
+  // Built once: the prompt file is read at start, as for capture's route.
+  const storyRoute = storyDraftRoute();
+  const storyInterview = storyInterviewEndpoints({
+    nextAtom: async (atomId) => nextAtomForInterview(db, await candidateId(), atomId),
+    openInterviewFor: async (atomId) => readOpenInterviewFor(db, await candidateId(), atomId),
+    interview: async (interviewId) => readInterview(db, await candidateId(), interviewId),
+    start: async (atomId, traceId) =>
+      startInterview(db, { candidateId: await candidateId(), atomId, traceId }),
+    answers: async (interviewId) => readInterviewAnswers(db, await candidateId(), interviewId),
+    record: async (input) => {
+      await recordAnswer(db, { candidateId: await candidateId(), ...input });
+    },
+    draft: (evidence) => draftStoryOnce({ gateway: lazyGateway, route: storyRoute }, evidence),
+    draftOutcome: async (input) =>
+      recordDraftOutcome(db, { candidateId: await candidateId(), ...input }),
+    // The route's own version, as `profile interview` stores it.
+    promptVersion: storyRoute.prompt.version,
+    approve: async ({ interviewId, draft, promptVersion, model, traceId }) =>
+      saveApprovedStory(db, {
+        candidateId: await candidateId(),
+        interviewId,
+        story: {
+          title: draft.title,
+          situation: draft.situation.text,
+          task: draft.task.text,
+          action: draft.action.text,
+          result: draft.result.text,
+          competencies: draft.competencies,
+        },
+        atomIds: draft.atomIds,
+        promptVersion,
+        model,
+        traceId,
+      }),
+    abandon: async (interviewId, traceId) =>
+      abandonInterview(db, { candidateId: await candidateId(), interviewId, traceId }),
+    stories: async () =>
+      (await readStories(db, await candidateId())).map((s) => ({
+        title: s.title,
+        competencies: s.competencies,
+      })),
+    script: SCRIPT,
+    required: REQUIRED,
+    // The same rebuild as after a resume (NS-306): an approved story counts toward Career DNA.
+    refreshCareerDna: async () => {
+      const owner = await candidateId();
+      const result = await refreshCareerDna({
+        readScoringProfile: () => readScoringProfile(db, owner),
+        readThesisProfile: () => readThesisProfile(db, owner),
+        readStories: () => readStories(db, owner),
+        readSourceAtoms: (kind) => readSourceAtoms(db, owner, kind),
+        readCareerDnaHistory: () => readCareerDnaHistory(db, owner),
+        saveCareerDnaReport: (snapshot) =>
+          saveCareerDnaReport(db, { candidateId: owner, snapshot }),
+      });
+      return result.ok || result.error.kind === "NoProfile";
+    },
+    now: () => Date.now(),
+    newId: () => randomUUID(),
+  });
+
   // The one-line thesis in the app (NS-324 slice 2c): the command's own check and write path, as
   // `profile thesis set` and `profile thesis show`.
   const thesis = thesisEndpoints({
@@ -750,6 +829,7 @@ try {
       ...independentWork,
       ...employmentFacts,
       ...thesis,
+      ...storyInterview,
       ...voice,
       ...careerDna,
       ...careerDirections,

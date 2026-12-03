@@ -17,7 +17,8 @@ export const SCRIPT = [
   "Result: what changed? Any numbers you can stand behind?",
   "Anything else worth telling? (optional, press Enter to skip)",
 ] as const;
-const REQUIRED = SCRIPT.length - 1;
+// The script questions that need an answer; the rest are optional.
+export const REQUIRED = SCRIPT.length - 1;
 
 export type Choice = "approve" | "redraft" | "skip";
 
@@ -140,17 +141,12 @@ async function interview(
     stats.rounds += 1;
     const round = stats.rounds;
     const evidence = await draftInput();
-    const outcome = await deps.gateway.call(deps.route, evidence);
-    stats.records.push(outcome.record);
-    const call = { ...outcome.record };
+    const drafted = await draftStoryOnce(deps, evidence);
+    stats.records.push(drafted.record);
+    const call = { ...drafted.record };
 
-    let failures: StoryFailure[] = [];
-    if (outcome.kind === "Ok") {
-      const check = validateStoryDraft(outcome.output, evidence);
-      if (!check.ok) failures = check.failures;
-    }
-    if (outcome.kind !== "Ok" || failures.length > 0) {
-      const reason = outcome.kind === "Ok" ? "provenance" : outcome.kind;
+    if (drafted.kind === "rejected") {
+      const { reason, failures } = drafted;
       await store.draftOutcome({
         interviewId,
         round,
@@ -167,7 +163,7 @@ async function interview(
       return choice === "skip" ? skip(deps, interviewId, traceId) : stopped(terminal);
     }
 
-    const draft = outcome.output;
+    const draft = drafted.draft;
     await store.draftOutcome({
       interviewId,
       round,
@@ -205,12 +201,40 @@ async function interview(
       interviewId,
       draft,
       promptVersion: deps.route.prompt.version,
-      model: outcome.record.modelServed,
+      model: drafted.record.modelServed,
       traceId,
     });
     terminal.print("Saved to your story bank.");
     return { kind: "approved", storyId, records: stats.records };
   }
+}
+
+// One story-draft call and its provenance check: the draft only when the model answered and
+// every part is backed by Paul's answers, else why not (the model's outcome kind, or `provenance`
+// with the failed items). Shared by `profile interview` and the app's interview (NS-324 slice 4),
+// so both keep exactly this check. A held-back call throws HeldBack, as the gateway does.
+export type DraftRound =
+  | { kind: "drafted"; draft: StoryDraft; record: CallRecord }
+  | { kind: "rejected"; reason: string; failures: StoryFailure[]; record: CallRecord };
+
+export async function draftStoryOnce(
+  deps: { gateway: LlmGateway; route: Route<StoryDraftInput, StoryDraft> },
+  evidence: StoryDraftInput,
+): Promise<DraftRound> {
+  const outcome = await deps.gateway.call(deps.route, evidence);
+  if (outcome.kind !== "Ok") {
+    return { kind: "rejected", reason: outcome.kind, failures: [], record: outcome.record };
+  }
+  const check = validateStoryDraft(outcome.output, evidence);
+  if (!check.ok) {
+    return {
+      kind: "rejected",
+      reason: "provenance",
+      failures: check.failures,
+      record: outcome.record,
+    };
+  }
+  return { kind: "drafted", draft: outcome.output, record: outcome.record };
 }
 
 // Asks until Paul answers. A required question re-asks on an empty answer; an optional one

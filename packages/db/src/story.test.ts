@@ -10,7 +10,9 @@ import {
   type ApprovedStoryInput,
   abandonInterview,
   nextAtomForInterview,
+  readInterview,
   readInterviewAnswers,
+  readOpenInterviewFor,
   readStories,
   recordAnswer,
   recordDraftOutcome,
@@ -134,6 +136,47 @@ describe("startInterview", () => {
       startInterview(db, { candidateId, atomId: foreignAtom, traceId: null }),
     );
     expect(code).toBe(FOREIGN_KEY_VIOLATION);
+  });
+});
+
+describe("readInterview and readOpenInterviewFor (NS-324 slice 4)", () => {
+  it("reads an interview's atom and status and its open interview, only for its candidate", async () => {
+    const [atomId = ""] = await importAtoms(candidateId, 1);
+    const before = await readOpenInterviewFor(db, candidateId, atomId);
+    const { interviewId } = await startInterview(db, { candidateId, atomId, traceId: null });
+    const open = await readOpenInterviewFor(db, candidateId, atomId);
+    const read = await readInterview(db, candidateId, interviewId);
+    const other = await newCandidate();
+    const foreign = [
+      await readInterview(db, other, interviewId),
+      await readOpenInterviewFor(db, other, atomId),
+    ];
+    await abandonInterview(db, { candidateId, interviewId, traceId: null });
+    expect([
+      before,
+      open,
+      read,
+      foreign,
+      await readOpenInterviewFor(db, candidateId, atomId),
+      (await readInterview(db, candidateId, interviewId))?.status,
+    ]).toEqual([
+      null,
+      interviewId,
+      { id: interviewId, atomId, status: "open" },
+      [null, null],
+      null,
+      "abandoned",
+    ]);
+  });
+
+  it("writes nothing", async () => {
+    const [atomId = ""] = await importAtoms(candidateId, 1);
+    const events = (await db.select().from(domainEvent)).length;
+    await readOpenInterviewFor(db, candidateId, atomId);
+    expect([
+      (await db.select().from(storyInterview)).length,
+      (await db.select().from(domainEvent)).length,
+    ]).toEqual([0, events]);
   });
 });
 
