@@ -277,6 +277,47 @@ Still for the slice that wires a caller:
 - The Queue's generic view, approved only alone.
 - Status words for the `ats:generic:<hash>` breaker.
 
+### Slice 7: the real generic driver (ADR-0034 items 2, 5 and 7)
+Three PRs, each its own reviewable step. Nothing calls the driver until 7c, and 7c binds it only
+in the `apply-browser` pool, behind the same settings as every submission.
+
+**7a: reading a page.** `collectGenericPage` (`src/apply/browser/generic-collect.ts`), a
+self-contained in-page function like `collectPage`, written against the stand-in DOM, reads the
+page's largest form. Per visible answerable control:
+- its kind (text, email, tel, textarea, select, radio group, checkbox group, file);
+- whether it is required;
+- its label, in this order: its `<label>`, `aria-label`, `aria-labelledby`, then `placeholder`;
+- its options (a select's option labels, a group's labels) and its `maxlength`;
+- its locator: the name, else the id, else a position path inside the form.
+
+It also reads the form's `action` host and method, and the page's challenge signals.
+`checkGenericCollected` (plain code, Node) holds the answer to an exact shape and limits. It
+refuses duplicate locators (`duplicate_locator`). It turns the form into a `GenericFormPage`
+(`packages/domain`), and that page must parse. A label `isDisguisedLabel` flags, or one with
+`\p{Cf}`, is read as no label (`""`). Labels are cut to 200 characters. An action host that isn't
+the page's own (a relative action) is resolved against the page URL. No combobox in this slice:
+a form with one is refused (`combobox`), as NS-255 does.
+
+**7b: the driver.** `createGenericDriver` (`src/apply/browser/generic-driver.ts`) implements
+`GenericFormDriver` over the same `DriverPage` port:
+- `open` checks the apply URL's host with `genericHost`, then that it isn't `prohibited`
+  (`termsFor`, a port), then that it resolves to public addresses only (a `lookup` port, by
+  `safeFetch`'s rule). Each check runs before `goto` and again on every main-frame navigation.
+- Every request the page makes goes through `page.route`. One to an IP literal that isn't
+  public, or to `localhost` or `*.localhost`, is aborted, whatever its frame. Main-frame
+  navigation off the apply host is aborted.
+- `fillAndSubmit` reads the page again and refuses unless it hashes to the page it opened. It
+  fills each approved locator: a choice by its option index, the resume by its file field. It
+  reads each value back, and a mismatch is a `DriverError`. It reads again right before the click
+  (NS-256), then presses the form's one submit. A `method="get"` form's native submit is aborted.
+- After the click it reports the page as it is (a challenge, a form or another page). No
+  confirmation is recognized yet.
+- DNS rebinding stays the accepted risk of ADR-0034 item 7.
+
+**7c: the worker binds it.** `openGenericDriver` in the `apply-browser` pool, launched only on
+first open, as `deferredFormDriver` does. Nothing files a generic package yet, so it is still
+unreachable from the Queue.
+
 ### Later slices
 - Later pages (item 6): each later-page key used at most `maxUses` times and once a page; at most
   `MAX_GENERIC_PAGES` pages. A confirmation recognizer from recorded pages.
