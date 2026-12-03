@@ -176,7 +176,8 @@ point for a generic package, built like `requestPackageApproval`; no caller yet:
   one (item 9).
 - It files kind `application_package`, subject `application_package:<packageId>`, through
   `requestApprovalWithFacts` with the package's application, and stores the package in the same
-  transaction in its own append-only table, `generic_application_package` (the same foreign key to
+  transaction in its own append-only table, `generic_application_package` (migrations 0125–0126;
+  the same foreign key to
   the request's id, candidate, kind and hash as `application_package`; a CHECK that its `ats` is
   `generic`). A replay stores nothing.
 
