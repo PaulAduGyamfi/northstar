@@ -129,12 +129,13 @@ function part(p: Payload, key: string): string {
   return inSentence(code === undefined ? UNKNOWN_PART : partName(code));
 }
 
-// Where an application's move ended up, in UX-020's words (NS-310): the board's "found",
-// "awaiting you", "closed", never a status code, and never "rejected" (UX-045).
+// Where an application's move ended up, in UX-020's words (NS-310, NS-328 slice 4f): the board's
+// "found", "getting ready", "waiting for your OK", "closed", never a status code, and never
+// "rejected" (UX-045).
 const MOVE_WORDS: Record<string, string> = {
   discovered: "Found a job to apply to",
   scored: "Checked how well the job fits you",
-  queued: "Queued: Northstar will prepare the application",
+  queued: "Getting ready: Northstar will prepare the application",
   package_ready: "Prepared the application",
   awaiting_approval: "The application is waiting for your OK",
   submitting: "Sending the application",

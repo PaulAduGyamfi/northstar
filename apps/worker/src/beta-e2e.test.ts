@@ -627,7 +627,7 @@ describe("the beta loop end to end (NS-332)", () => {
         "Prepared the application",
         "Read a job's application form: 5 fields",
         "Resume tailored (version 1): 2 lines, 0 of 0 keywords, every line cited",
-        "Queued: Northstar will prepare the application",
+        "Getting ready: Northstar will prepare the application",
         "You turned on a Northstar feature",
         "Posted 10 min ago · Fit 100 · ready to approve",
       ]);

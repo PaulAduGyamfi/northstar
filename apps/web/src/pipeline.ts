@@ -27,17 +27,18 @@ export const APPLICATION_STATUSES = [
 ] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
-// One status vocabulary everywhere (UX-020, tokens.md): found, queued, awaiting you, submitting,
-// submitted, needs your hands, interviewing, offer, closed. Every ending but an offer is a
-// neutral "closed", never "rejected" (tokens.md; no loss copy, UX-045). Written in sentence case,
-// as everyday labels are (NS-312), never lowercase like a code.
+// One status vocabulary everywhere (UX-020, tokens.md): found, getting ready, waiting for your OK,
+// sending now, submitted, needs your hands, interviewing, offer, closed. "Queued", "Awaiting you"
+// and "Submitting" read as system words; Paul chose these on 2026-12-03 (NS-328 slice 4f). Every
+// ending but an offer is a neutral "closed", never "rejected" (tokens.md; no loss copy, UX-045).
+// Written in sentence case, as everyday labels are (NS-312), never lowercase like a code.
 export const STATUS_WORDS: Record<ApplicationStatus, string> = {
   discovered: "Found",
   scored: "Found",
-  queued: "Queued",
-  package_ready: "Queued",
-  awaiting_approval: "Awaiting you",
-  submitting: "Submitting",
+  queued: "Getting ready",
+  package_ready: "Getting ready",
+  awaiting_approval: "Waiting for your OK",
+  submitting: "Sending now",
   needs_human: "Needs your hands",
   submitted: "Submitted",
   confirmed: "Submitted",
@@ -49,7 +50,7 @@ export const STATUS_WORDS: Record<ApplicationStatus, string> = {
 };
 
 // What happens next for an application, in one plain sentence under its title (NS-312), so its
-// page never shows a bare status word. One Paul turned down still reads "Awaiting you", but its
+// page never shows a bare status word. One Paul turned down still reads "Waiting for your OK", but its
 // next step is "Prepare it again", not the Queue.
 export function nextStep(status: ApplicationStatus, canPrepareAgain: boolean | undefined): string {
   // One case per status and no default, so a new status can't silently borrow another's sentence.
