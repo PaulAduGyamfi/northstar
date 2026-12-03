@@ -18,8 +18,8 @@ Move each into the app with **the same checks as the command**, and **no new mod
 1. **Growth tracks** (PR #596, merged; issue item 2).
 2. Independent work, positioning thesis and employment facts (item 4), as three PRs:
    2a. **Independent work** (PR #615, merged): a form over `parseIndependentWork`.
-   2b. **Employment facts** (this PR): a form over `parseOfficialRecord`.
-   2c. Positioning thesis: drafting off, so a form over `checkThesis` that cites resume lines.
+   2b. **Employment facts** (PR #623, merged): a form over `parseOfficialRecord`.
+   2c. **Positioning thesis** (this PR): a form over `thesisProblems` that cites resume lines.
 3. Voice samples (item 3): paste 5–10, see the guide, keep or drop each phrase.
 4. Story interview (item 1): the fixed STAR script, answers saved as you go, the drafted story
    with its quotes, Approve and Edit (the existing `story-draft` route through the API's gateway).
@@ -198,3 +198,43 @@ Logging time and the weekly review (already on Grow), calendar blocks, the other
   real record is far smaller.
 - **The facts check stays in the terminal.** `profile facts check` compares the resume with this
   record; showing its result on the page is left for later.
+
+## Slice 2c: positioning thesis
+
+### Behavior
+
+**API** (`apps/api/src/thesis.ts`, session only, wired in `bin.ts`):
+
+- `GET /profile/thesis`: whether a resume is imported, its lines (each atom's id and verbatim
+  quote; the id is only a form value) and the newest thesis with the lines it cites.
+- `POST /profile/thesis` `{ text, atomIds }`:
+  - One line of 1–200 characters after trimming, or `400 bad_shape`.
+  - No resume: `409 no_resume`.
+  - **The command's own check:** `thesisProblems` (checkThesis plus lines that aren't in the
+    profile) with the current month. A refusal is `400 invalid:<kinds>`, the kinds in a fixed order,
+    never the number or name that failed.
+  - Then `saveApprovedThesis`: a line not in the current import is `409 resume_changed`.
+  - Answers `saved` or `unchanged` and the version.
+- The thesis is Paul's words: never in a span, event or error.
+
+**Web** (`/settings/thesis`, "Your one-line summary", under "Your details" on `/settings`):
+
+- One sentence box, the resume's lines as ticks, Save. Each problem the API names in its own
+  plain sentence. With no resume, a link to add one. No drafting: the command's model draft stays
+  in the terminal (off by default).
+
+### Acceptance criteria
+
+- [ ] `POST /profile/thesis` refuses what `profile thesis set` refuses, names problems by kind only,
+      and stores nothing on a refusal (tests over a real http server with fake ports).
+- [ ] The web words pass `plain-words.test.ts` and the readability check; screenshots at 390 and
+      1280.
+
+### Decisions made without Paul (ADR-0016)
+
+- **Problems by kind, not by word.** The command prints the failing token; the page says "a number
+  in it isn't in the lines you ticked" instead, so no error carries Paul's words.
+- **No drafting in the app.** Drafting is a model call that is off by default; the issue asks for no
+  new model routes, so the page is for writing and checking only.
+- **Atom ids reach the browser as form values.** They are never shown; the API checks each one
+  against the profile, and the save path against the current import.

@@ -1,0 +1,48 @@
+import { cookies } from "next/headers";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { AppShell } from "../../../src/app-shell";
+import { Unreadable } from "../../../src/cant-reach";
+import { webConfig } from "../../../src/config";
+import { SESSION_COOKIE } from "../../../src/session";
+import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import { ThesisBody } from "../../../src/thesis-settings";
+import { ThesisForm } from "./thesis-form";
+
+// Asked for on every request: it needs Paul's session, and a save must show at once.
+export const dynamic = "force-dynamic";
+
+// "Your one-line summary" on Settings (NS-324 slice 2c, DX-009): what `profile thesis set` and
+// `profile thesis show` do, as a form. Signed out redirects to sign-in.
+export default async function ThesisSettingsPage() {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
+  const [thesis, health] = await Promise.all([
+    readApi(deps, "/profile/thesis", ThesisBody),
+    readApi(deps, "/system/health", HealthBody),
+  ]);
+  if (thesis.kind === "signed_out") redirect("/sign-in");
+  return (
+    <AppShell current="/settings/thesis" health={dotStatus(health)}>
+      <div className="card">
+        <h1>Your one-line summary</h1>
+        {thesis.kind !== "ok" ? (
+          <Unreadable what="Your summary" unreachable={thesis.kind === "unreachable"} />
+        ) : !thesis.body.hasResume ? (
+          <p>
+            Add your resume first. Then you can pick the lines that back up your summary.{" "}
+            <Link href="/settings/resume">Add your resume</Link>
+          </p>
+        ) : (
+          <>
+            <p className="muted">
+              Say who you are and what you're best at in one sentence. Every number and name in it
+              must come from a line you tick.
+            </p>
+            <ThesisForm view={thesis.body} />
+          </>
+        )}
+      </div>
+    </AppShell>
+  );
+}
