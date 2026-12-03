@@ -5,9 +5,11 @@ import { AppShell } from "../src/app-shell";
 import { QueueBody, whoFor } from "../src/approvals";
 import { CantReach, Unreadable } from "../src/cant-reach";
 import { webConfig } from "../src/config";
+import { CountUp } from "../src/count-up";
 import { DeadLettersBody } from "../src/dead-letters";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
 import { statusView } from "../src/health";
+import { Icon, type IconName } from "../src/icons";
 import { InterviewsBody } from "../src/interviews";
 import { MetricsBody } from "../src/metrics";
 import { ApplicationsBody } from "../src/pipeline";
@@ -98,20 +100,31 @@ export default async function TodayPage() {
   // the account sits beside them on a wide screen and below them on a phone.
   return (
     <AppShell current="/" health={dotStatus(health)}>
-      <header className="today-head">
+      <header className="today-head enter">
         <Greeting />
-        {setup.kind === "read" ? <p className="running-line">{setup.running}</p> : null}
+        {setup.kind === "read" ? (
+          <p className="running-line">
+            <span className="live-dot" />
+            {setup.running}
+          </p>
+        ) : null}
         {/* A problem never hides behind "Northstar is running." (NS-328). */}
         {problem ? (
           <p>
-            {problem} <Link href="/health">See what to do</Link>
+            {problem}{" "}
+            <Link href="/health" className="link-arrow">
+              See what to do
+            </Link>
           </p>
         ) : null}
       </header>
       <div className="today-grid">
-        <div className="today-main">
+        <div className="today-main enter">
           <section className="card up-next" aria-labelledby="up-next">
             <h2 id="up-next" className="eyebrow">
+              <span className="icon-chip">
+                <Icon name="sparkle" />
+              </span>
               Up next
             </h2>
             <p className="up-next-line">{upNextLine(main, firstWaiting)}</p>
@@ -124,15 +137,15 @@ export default async function TodayPage() {
           </section>
           <ul className="tiles">
             {tiles.map((tile) => (
-              <li key={tile.label} className="card tile">
+              <li key={tile.label} className={tile.href ? "card tile lift" : "card tile"}>
                 {/* A tile with nothing to open (no handoffs waiting) is plain text, not a link. */}
                 {tile.href ? (
                   <Link href={tile.href} className="tile-link">
-                    <TileBody value={tile.value} label={tile.label} />
+                    <TileBody value={tile.value} label={tile.label} icon={tile.icon} />
                   </Link>
                 ) : (
                   <span className="tile-link">
-                    <TileBody value={tile.value} label={tile.label} />
+                    <TileBody value={tile.value} label={tile.label} icon={tile.icon} />
                   </span>
                 )}
                 <p className="muted tile-about">{tile.about}</p>
@@ -249,10 +262,18 @@ export default async function TodayPage() {
 }
 
 // A tile's big number (or, when it can't be read, a sentence) and what it counts.
-function TileBody({ value, label }: { value: string; label: string }) {
+// A number counts up when the page opens (NS-340); a sentence shows as it is.
+function TileBody({ value, label, icon }: { value: string; label: string; icon: IconName }) {
   return (
     <>
-      <span className={/^\d+$/.test(value) ? "tile-value" : "tile-value muted"}>{value}</span>
+      <span className="icon-chip tile-icon">
+        <Icon name={icon} />
+      </span>
+      {/^\d+$/.test(value) ? (
+        <CountUp value={Number(value)} className="tile-value" />
+      ) : (
+        <span className="tile-value muted">{value}</span>
+      )}
       <span className="tile-label">{label}</span>
     </>
   );

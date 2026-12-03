@@ -1,3 +1,4 @@
+import type { IconName } from "./icons";
 import type { ApiResult } from "./system";
 
 // Today's counts of what needs Paul (NS-207, DSH-003; the first two tiles since NS-328 4d): each
@@ -94,7 +95,21 @@ export function upNextLine(main: TodayMain, firstWaiting: string | null): string
 // page always agree), then the applications sent from the metrics report My applications shows,
 // each with what it counts in words (UX-014). One that can't be read says so, never 0. Replies get
 // a tile only once something records them (#224): a tile that can only say 0 would mislead.
-export type TodayTile = { label: string; value: string; about: string; href: string | null };
+export type TodayTile = {
+  label: string;
+  value: string;
+  about: string;
+  href: string | null;
+  // The tile's picture (NS-340): decoration only, its label says the same.
+  icon: IconName;
+};
+
+// Each tile's picture by its label (NS-340).
+const TILE_ICONS: Record<string, IconName> = {
+  "Waiting for your OK": "check",
+  "Needs your hands": "hand",
+  "Applications sent": "send",
+};
 
 type Funnel = { funnel: { stage: string; count: number }[] };
 
@@ -109,7 +124,11 @@ export function todayTiles(
   metrics: ApiResult<Funnel>,
 ): TodayTile[] {
   return [
-    ...todayCounts(approvals, handoffs).map((c) => ({ ...c, about: ABOUT[c.label] ?? "" })),
+    ...todayCounts(approvals, handoffs).map((c) => ({
+      ...c,
+      about: ABOUT[c.label] ?? "",
+      icon: TILE_ICONS[c.label] ?? "sparkle",
+    })),
     {
       label: "Applications sent",
       value:
@@ -118,6 +137,7 @@ export function todayTiles(
           : UNREADABLE,
       about: "Every application that went out.",
       href: "/pipeline",
+      icon: "send",
     },
   ];
 }

@@ -76,3 +76,26 @@ Never celebrated: individual swipes, opening the app, settings changes.
 | `Celebration` | The ladder above, as a single component with levels |
 | `HealthDot` | System health status in the nav (RES-013) |
 | `DiagnosisCard` | Leakiest stage and hypothesis status (DX-003/004) |
+
+## The finished look (NS-340, issue 661)
+
+Paul, after trying the beta: the UI looked basic and unfinished. Slice 1 adds these, all CSS and
+inline SVG in `apps/web` (no dependency), in tokens only, both themes:
+
+- **Depth tokens:** `--line-strong`, `--action-hover`, `--shadow-lift`, `--shadow-press`,
+  `--shadow-action`, `--glow-focus`, and the hero wash `--hero-from`, `--hero-to`, `--hero-glow`.
+- **Motion tokens:** `--ease-out`, `--duration-fast` (150ms), `--duration-enter` (280ms),
+  `--shimmer`. Every transition and animation sits in one
+  `@media (prefers-reduced-motion: no-preference)` block; `src/shell.test.tsx` holds it.
+- **Components (classes):** links underline softly and solidly on hover or focus; `.link-arrow`
+  (a "→" that nudges); `.primary` with a colored shadow and lift; fields and dropdowns with one
+  look, a focus glow and a drawn dropdown arrow; `.card` with a hairline edge; `.lift` (a card that
+  is a way in rises on hover); `.badge` with `data-tone` `good | warn | info | quiet` and
+  `.status-label` as a pill with a dot; `.live-dot`; `.icon` and `.icon-chip` (`data-tone`
+  `warn | good`); `.skeleton`, `.skeleton-line` (`data-size` `title | short`) and
+  `.skeleton-block`; `.toast`; `.enter` (its children rise in one after another).
+- **React pieces:** `Icon` (`src/icons.tsx`: check, clock, alert, arrow, send, hand, inbox,
+  calendar, briefcase, sparkle; hidden from screen readers), `CountUp` (`src/count-up.tsx`: the
+  real number in the server's page), `Toast` (`src/toast.tsx`: a status message that leaves after
+  4 s), and `NavSlide` (`src/nav-slide.tsx`: the nav's lime pill slides from the last tab).
+- **Loading:** skeletons in the page's shape, never a spinner (`app/loading.tsx`).

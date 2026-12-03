@@ -1,0 +1,25 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+// A toast (NS-340, issue 661): one short line after a save that floats in and leaves by itself
+// after a few seconds. It is a status message, so a screen reader hears it once. A new message
+// shows again even when its words repeat (a new `id`).
+export const TOAST_MS = 4000;
+
+export function Toast({ message, id }: { message: string | null; id: number }) {
+  const [visible, setVisible] = useState(message !== null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new id shows the toast again.
+  useEffect(() => {
+    if (message === null) return;
+    setVisible(true);
+    const timer = setTimeout(() => setVisible(false), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [message, id]);
+  if (!visible || message === null) return null;
+  return (
+    <p className="toast" role="status">
+      {message}
+    </p>
+  );
+}

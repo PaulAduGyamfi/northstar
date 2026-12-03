@@ -129,6 +129,11 @@ are CSS variables in `apps/web/app/globals.css`.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).
 - Celebrations follow the ladder in tokens.md only. Respect `prefers-reduced-motion`.
+- The finished look (NS-340, #661): use the classes and pieces in tokens.md's "The finished look"
+  (`.badge`, `.skeleton*`, `.toast`/`Toast`, `Icon`, `.icon-chip`, `.lift`, `.enter`,
+  `.link-arrow`, `.live-dot`, `CountUp`) before writing a new one. Every transition and animation
+  goes in the one `prefers-reduced-motion: no-preference` block; an icon is decoration only (its
+  words say the same), and a counting number keeps the real one in the server's page.
 - Rejections render as neutral "Closed" (`--closed`), never red. No guilt or loss copy (UX-045).
 - One status vocabulary everywhere, from the application state machine (UX-020).
 - Every score, skip and grade has a "why" (UX-014).

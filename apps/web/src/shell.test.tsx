@@ -244,3 +244,45 @@ describe("the page styles", () => {
     expect(inline).toEqual([]);
   });
 });
+
+// The finished look (NS-340, issue 661): motion only for people who haven't asked for less,
+// dropdowns that draw their own arrow, and links that show they are links.
+describe("the finished look", () => {
+  // The body of the one `prefers-reduced-motion: no-preference` block.
+  const start = CSS.indexOf("@media (prefers-reduced-motion: no-preference)");
+  const motion = CSS.slice(start, CSS.indexOf("\n}\n", start));
+
+  it("moves things only inside the no-preference block or to switch motion off", () => {
+    const outside = CSS.replace(motion, "")
+      .split("\n")
+      .filter((line) => /^\s*(animation|transition)[a-z-]*:/.test(line))
+      .map((line) => line.trim());
+    expect(outside).toEqual(["transition-duration: 150ms;", "animation: none;"]);
+  });
+
+  it("gives every animation it names a keyframes rule", () => {
+    const named = [...motion.matchAll(/animation:\s*([a-z-]+)/g)].map((m) => m[1]);
+    const missing = named.filter((n) => !CSS.includes(`@keyframes ${n} {`));
+    expect(missing).toEqual([]);
+  });
+
+  it("draws the dropdown's own arrow in place of the browser's", () => {
+    expect(CSS).toMatch(/select\s*\{[^}]*appearance:\s*none;/);
+  });
+
+  it("underlines a link on hover and focus", () => {
+    expect(CSS).toMatch(/a:hover,\s*a:focus-visible\s*\{[^}]*text-decoration-color:/);
+  });
+
+  it("defines the depth and motion tokens in the light and the night theme", () => {
+    for (const name of [
+      "--shadow-lift",
+      "--shadow-press",
+      "--hero-from",
+      "--hero-to",
+      "--shimmer",
+    ]) {
+      expect([LIGHT.has(name), DARK.has(name)]).toEqual([true, true]);
+    }
+  });
+});
