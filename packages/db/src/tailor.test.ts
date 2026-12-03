@@ -175,6 +175,21 @@ describe("saveTailoredResume", () => {
     ]);
   });
 
+  it("stores a new version when the contact block changes, and nothing when it stays (NS-333)", async () => {
+    await importProfile(candidateId);
+    const source = await sourceId();
+    const none = await save({}, source);
+    const first = await save({ contactSha256: "a".repeat(64) }, source);
+    const same = await save({ contactSha256: "a".repeat(64) }, source);
+    const changed = await save({ contactSha256: "b".repeat(64) }, source);
+    expect([none, first, same, changed]).toEqual([
+      { version: 1, saved: true },
+      { version: 2, saved: true },
+      { version: 2, saved: false },
+      { version: 3, saved: true },
+    ]);
+  });
+
   it("stores a new version when the score changes for the same resume", async () => {
     await importProfile(candidateId);
     const source = await sourceId();

@@ -5,7 +5,7 @@ import type { SuggestResult } from "./dupes.js";
 import { embeddingText } from "./embedding-text.js";
 
 // One embedding pass (NS-129 slice 3, SRC-006, ADR-0033). It runs after a scoring pass while
-// JOB_EMBEDDINGS=on: it embeds the ready, open jobs whose text changed since their newest stored
+// embeddings are on (embeddingSettings: Paul's setting, else JOB_EMBEDDINGS=on): it embeds the ready, open jobs whose text changed since their newest stored
 // vector, in one request, stores each vector and asks for duplicate suggestions for each new one.
 // Plain code with ports, so tests run with no database or network.
 

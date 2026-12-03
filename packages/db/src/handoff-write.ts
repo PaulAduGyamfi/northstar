@@ -7,6 +7,7 @@ import {
   ok,
   parseDomainEvent,
   type Result,
+  type SubmissionAts,
 } from "@northstar/domain";
 import { isSpanContextValid, type Span } from "@opentelemetry/api";
 import { and, asc, eq, isNull } from "drizzle-orm";
@@ -50,7 +51,7 @@ export type HandoffView = {
   handoffId: string;
   submissionId: string;
   applicationId: string;
-  ats: ApplyAts;
+  ats: SubmissionAts;
   reason: NeedsHumanReason;
   applyUrl: string;
   createdAt: Date;
@@ -167,7 +168,7 @@ export async function listOpenHandoffs(db: Db, candidateId: CandidateId): Promis
     .orderBy(asc(applyHandoff.createdAt), asc(applyHandoff.id));
   return rows.map((r) => ({
     ...r,
-    ats: r.ats as ApplyAts,
+    ats: r.ats as SubmissionAts,
     reason: r.reason as NeedsHumanReason,
   }));
 }

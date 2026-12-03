@@ -1,5 +1,5 @@
 import { PDFDocument, type PDFFont, StandardFonts } from "pdf-lib";
-import { HEADERS, renderResumeText } from "./render.js";
+import { contactLines, HEADERS, renderResumeText } from "./render.js";
 import type { MasterResume, TailoredResume } from "./types.js";
 
 // The ATS-safe PDF resume (TLR-005, NS-145, ADR-0020). It lays out the lines of
@@ -11,6 +11,8 @@ const PAGE = { width: 612, height: 792 };
 const MARGIN = 54;
 const BODY_SIZE = 10;
 const HEADER_SIZE = 11;
+// Paul's name at the top (NS-333).
+const NAME_SIZE = 14;
 // Line height as a multiple of the font size.
 const LEADING = 1.35;
 
@@ -85,7 +87,15 @@ export async function renderResumePdf(
     page.drawText(text, { x: MARGIN, y, size, font });
   };
 
-  for (const line of renderResumeText(resume, master).trimEnd().split("\n")) {
+  // Paul's name (NS-333): the first line, bold and larger, when the master has his contact.
+  const hasName = contactLines(master).length > 0;
+  for (const [index, line] of renderResumeText(resume, master).trimEnd().split("\n").entries()) {
+    if (hasName && index === 0) {
+      for (const part of wrap(encodable(bold, line), bold, NAME_SIZE, width)) {
+        draw(part, bold, NAME_SIZE);
+      }
+      continue;
+    }
     if (line === "") {
       // A blank line between blocks, as in the text render.
       y -= BODY_SIZE * LEADING * 0.6;

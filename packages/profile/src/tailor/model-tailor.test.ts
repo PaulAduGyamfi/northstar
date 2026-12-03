@@ -1,6 +1,6 @@
 import type { CallRecord, LlmGateway, LlmOutcome } from "@northstar/llm";
 import { describe, expect, it } from "vitest";
-import { checkModelResume, tailorWithModel } from "./model-tailor.js";
+import { checkModelResume, resumeTailorInput, tailorWithModel } from "./model-tailor.js";
 import { type ResumeTailorInput, resumeTailorRoute } from "./route.js";
 import { lineText, tailorResume } from "./tailor.js";
 import { sampleJob, sampleMaster } from "./test/master.js";
@@ -95,6 +95,15 @@ describe("tailorWithModel", () => {
       master.skills,
       job,
     ]);
+  });
+
+  it("never sends Paul's contact details to the model (NS-333)", () => {
+    const master = {
+      ...sampleMaster(),
+      contact: { firstName: "Test", lastName: "Person", email: "test@example.com", phone: null },
+    };
+    const input = resumeTailorInput(master, sampleJob(), tailorResume(master, sampleJob()));
+    expect(JSON.stringify(input).includes("test@example.com")).toBe(false);
   });
 
   it("returns a model resume that passes every check, with its call record", async () => {

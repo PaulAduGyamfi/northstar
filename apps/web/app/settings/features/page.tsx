@@ -3,7 +3,13 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { CantReach, Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
-import { FeaturesBody, featureRows, sourceWords, stateWords } from "../../../src/feature-settings";
+import {
+  FeaturesBody,
+  featureRows,
+  shareStateWords,
+  sourceWords,
+  stateWords,
+} from "../../../src/feature-settings";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { FeatureForm } from "./feature-form";
@@ -39,8 +45,12 @@ export default async function FeatureSettingsPage() {
                 <li key={f.key} className="feature-card">
                   <h2>{f.words.title}</h2>
                   <p className="feature-text feature-state">
-                    {f.kind === "switch" ? stateWords(f.on) : `${f.value} a day`}.{" "}
-                    {sourceWords(f.setByYou)}
+                    {f.kind === "switch"
+                      ? stateWords(f.on)
+                      : f.kind === "share"
+                        ? shareStateWords(f.value)
+                        : `${f.value} a day`}
+                    . {sourceWords(f.setByYou)}
                   </p>
                   <p className="feature-text">{f.words.does}</p>
                   <p className="feature-text">{f.words.costs}</p>

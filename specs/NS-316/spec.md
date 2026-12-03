@@ -215,12 +215,50 @@ a caller):
   package's `resume.fileName`. Each reader learns the generic shape in the slice that needs it (the Queue's view, the
 gateway).
 
+### Slice 6: the Apply Gateway takes a generic package (ADR-0034 items 5, 7 and 9)
+`submitApplication` (`packages/gateways`) takes either package, told apart by `ats`. The
+deterministic path is unchanged. A generic package goes through `submitGeneric`, in this order,
+which mirrors the deterministic one:
+- It parses the package (`parseGenericPackage`, so `mapProblems` runs again). The apply URL must be
+  https on a public, dotted host with no port or credentials (`genericHost`, `packages/domain`), and
+  the first page's form must post to that same host; otherwise `HostNotAllowed`.
+- The Gate, at the moment it acts: `verifyApproval` for `application_package:<packageId>` and
+  `genericPackageSha256`. `ContentChanged` withdraws the approval and throws, as for a deterministic
+  package (NS-211); any other refusal throws `NotApprovedError`.
+- The resume is the stored file its SHA-256 names, re-hashed (`FileChanged`); the uploaded name is
+  `<first>-<last>-resume.pdf` from the package's contact, never the package's `resume.fileName`.
+- A closed posting is `PostingClosed`, nothing claimed.
+- The `auto_apply` and `adapter:generic` switches, then the breaker `ats:generic:<hash>` (the first 16 hex of the host's SHA-256: a punycode host's `--` breaks the name rule, and the site's name stays out of the table) (one per
+  apply host); held back is `HeldBack`, nothing claimed.
+- The claim: `claimSubmission` with `ats: "generic"` and the apply URL's host and path
+  (`genericRequisitionTarget`). Inside the claim's transaction the database reads the
+  application's job and makes the requisition `generic:<jobId>:<host><path>` (APPLY-009), so the
+  same job's same form is never sent twice while two jobs sharing one `/apply` page stay apart.
+  Pacing is the existing per-ATS rule, so one generic submission at a time across every host
+  (stricter than item 7's per-host rule; safe). Migration: `apply_submission.ats` takes `generic`.
+- The browser, through a `GenericFormDriver` port bound to the apply host alone (`openGenericDriver`,
+  optional: unbound, a generic package is `HeldBack` by `adapter:generic`, nothing claimed). It
+  opens the apply URL; a challenge is that challenge's handoff. The form it reads must be on the
+  apply host and hash to the approved first page's `fieldListSha256`, or `form_changed` before
+  anything is typed (item 5). It fills exactly the approved map (a choice by its option index, the
+  resume by its field's locator) and presses submit once.
+- After submit, a challenge is its handoff. This slice recognizes no confirmation page: any other
+  page, another form (a later page) included, is `no_confirmation`, and Paul checks it and finishes
+  by hand. Recognizing a confirmation and filling later pages (item 6) come with the real driver,
+  from recorded pages. A browser error or timeout is `driver_error`, as for deterministic packages.
+
+Nothing calls it with a generic package yet: the worker's submission activity reads only
+`application_package` (`readDecisionPackage`), and the real in-page reader is a later slice.
+
+For the slice that wires a caller: Status words an open `ats:generic:<hash>` breaker as a job
+site's application pages (`partName` already names an unknown site plainly); the worker's
+`NOT_APPROVED_REASONS` gains `PolicyNotAllowed` (the gateway refuses a policy's approval of a
+generic package); and a generic handoff's "Pre-fill" reads nothing (`readHandoffPackage` answers
+`NoPackage`), so that card should not offer it.
+
 ### Later slices
-- The gateway: the union with `ApplicationPackage`; the requisition is the job id plus the
-  normalized apply URL (host and path), since a generic package has no ATS posting id (item 7);
-  the form's action host must be the apply URL's host; the resume uploaded is the `stored_file`
-  named by `resume.sha256`, never anything from a value string; each later-page key is used at
-  most `maxUses` times and once a page; at most `MAX_GENERIC_PAGES` pages.
+- Later pages (item 6): each later-page key used at most `maxUses` times and once a page; at most
+  `MAX_GENERIC_PAGES` pages. A confirmation recognizer from recorded pages.
 - The general filler: the in-page reader, the `form-map` route and its eval, `checkFieldMap`.
   Notes from slice 4's reviews, for these slices:
   - The reader reads a label with lookalike letters as null (`isDisguisedLabel`); the schema
@@ -271,6 +309,19 @@ gateway).
   another host, and an apply URL on an IP, `localhost` or one-label host; and a generic round Paul
   rejected keeps a later deterministic round of that application waiting for him
   (`generic-package-approval.test.ts`).
+
+- [ ] Slice 6: `submitApplication` takes a generic package (`generic.test.ts`): it checks the
+  form's field-list hash and fills exactly the approved map (choices by index, the resume by its
+  bytes as `resumeFileName`), hands off as `no_confirmation` after submit, `form_changed` before
+  typing on a changed form or another host, and a challenge as its own; it throws
+  `NotApprovedError` without an approval for exactly this package; it refuses an IP, ported or
+  elsewhere-posting host before the Gate; it holds back with nothing claimed while no generic
+  browser is bound or `adapter:generic` is off; a repeat replays the first ending; a step timeout
+  is reported to `ats:generic:<hash>`. The claim stores `generic:<jobId>:<host><path>` and keeps
+  two jobs sharing an apply page apart (`apply.test.ts`). `genericHost` and
+  `genericRequisitionTarget` (`generic-package.test.ts`), the generic handoff push's words and the
+  service worker's copy (`push-payload.test.ts`, `push-sw-parity.test.ts`) and the "Job site
+  form" handoff card (`handoffs.test.ts`).
 
 ## Failure modes
 Each of these is a `DriverError` (a `driver_error` handoff) or a refusal at `open`

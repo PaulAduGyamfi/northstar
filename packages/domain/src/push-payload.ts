@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { APPLY_ATS, type ApplyAts } from "./apply-package.js";
+import { SUBMISSION_ATS, type SubmissionAts } from "./apply-package.js";
 import { APPROVAL_KINDS, type ApprovalKind } from "./approval.js";
 
 // What a web push carries (NS-193, ADR-0032 item 4): a kind, an id and codes from fixed lists,
@@ -23,7 +23,8 @@ export const HandoffPush = z
     v: z.literal(1),
     kind: z.literal("handoff"),
     id: Uuid,
-    ats: z.enum(APPLY_ATS),
+    // A deterministic ATS, or `generic` for a job site the general filler opened (NS-316 slice 6).
+    ats: z.enum(SUBMISSION_ATS),
     reason: z.enum(PUSH_CHALLENGES),
   })
   .strict();
@@ -99,11 +100,12 @@ export function encodePushPayload(payload: unknown): string | null {
 }
 
 // The ATS names and challenges in the feed's own words (feed.ts, `handoff.opened`).
-const ATS_FORM: Record<ApplyAts, string> = {
+const ATS_FORM: Record<SubmissionAts, string> = {
   greenhouse: "A Greenhouse form",
   lever: "A Lever form",
   ashby: "An Ashby form",
   smartrecruiters: "A SmartRecruiters form",
+  generic: "A form",
 };
 const CHALLENGE: Record<PushChallenge, string> = {
   captcha: "a CAPTCHA",

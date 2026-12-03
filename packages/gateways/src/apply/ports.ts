@@ -22,6 +22,7 @@ import type { CallDecision, CallOutcome, CandidateId } from "@northstar/domain";
 import type { OpenPorts } from "../vault/open.js";
 import type { StorePorts } from "../vault/store.js";
 import type { FormDriver } from "./driver.js";
+import type { GenericFormDriver } from "./generic-driver.js";
 import type { SweepPorts } from "./stale.js";
 
 // The browser steps the gateway reports to `onStep`.
@@ -69,6 +70,10 @@ export type ApplyPorts = {
   // A fresh browser session for one submission, bound to the adapter's own hosts (NS-225): the
   // ones the apply URL was already checked against.
   openDriver: (hosts: readonly string[]) => FormDriver;
+  // A browser session for a general filler package (NS-316 slice 6), bound to the apply URL's
+  // host alone. Optional until the real driver lands: unbound, a generic package is held back with
+  // nothing claimed.
+  openGenericDriver?: (host: string) => GenericFormDriver;
   // Told which browser step starts (NS-225 slice 4), so the worker can heartbeat while a long
   // step runs. Optional and side-effect free: it may only report, never decide, and a hook that
   // throws is ignored. Never passed a field value, URL or page.
@@ -88,7 +93,7 @@ export type ApplyPorts = {
 // `limits` come from loadApplyLimits at the entry point (NS-143), never from a caller per call.
 export function dbPorts(
   db: Db,
-  deps: Pick<ApplyPorts, "readFile" | "openDriver" | "onStep">,
+  deps: Pick<ApplyPorts, "readFile" | "openDriver" | "onStep" | "openGenericDriver">,
   limits: ApplyLimits = DEFAULT_APPLY_LIMITS,
 ): ApplyPorts {
   return {

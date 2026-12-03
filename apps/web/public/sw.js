@@ -11,6 +11,7 @@ const ATS_FORM = {
   lever: "A Lever form",
   ashby: "An Ashby form",
   smartrecruiters: "A SmartRecruiters form",
+  generic: "A form",
 };
 const CHALLENGE = {
   captcha: "a CAPTCHA",

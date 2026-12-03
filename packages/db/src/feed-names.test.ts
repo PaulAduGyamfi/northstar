@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { applySubmission } from "./apply-schema.js";
+import { decideApprovals } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { readFeed, readFeedNames } from "./feed-read.js";
 import { domainEvent, job } from "./schema.js";
+import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 
 // The names shown next to feed lines (NS-189), on PGlite. Synthetic jobs only: seedApplication
@@ -31,12 +34,12 @@ const NAMED = { jobTitle: "Backend Engineer", company: "Example Corp" };
 describe("readFeedNames", () => {
   it("names a job aggregate with its title and company", async () => {
     const names = await readFeedNames(db, candidateId, [`job:${jobId}`]);
-    expect([...names]).toEqual([[`job:${jobId}`, NAMED]]);
+    expect([...names]).toEqual([[`job:${jobId}`, { ...NAMED, jobId }]]);
   });
 
   it("names an application aggregate through its job", async () => {
     const names = await readFeedNames(db, candidateId, [`application:${applicationId}`]);
-    expect([...names]).toEqual([[`application:${applicationId}`, NAMED]]);
+    expect([...names]).toEqual([[`application:${applicationId}`, { ...NAMED, jobId }]]);
   });
 
   it("gives a draft job without a company a null company", async () => {
@@ -53,7 +56,11 @@ describe("readFeedNames", () => {
       .returning();
     if (!draft) throw new Error("no job");
     const names = await readFeedNames(db, candidateId, [`job:${draft.id}`]);
-    expect(names.get(`job:${draft.id}`)).toEqual({ jobTitle: "Data Engineer", company: null });
+    expect(names.get(`job:${draft.id}`)).toEqual({
+      jobTitle: "Data Engineer",
+      company: null,
+      jobId: draft.id,
+    });
   });
 
   it("never names another candidate's job or application", async () => {
@@ -71,6 +78,69 @@ describe("readFeedNames", () => {
       "job:not-a-uuid",
       `job:${jobId}' or '1'='1`,
       `job:${randomUUID()}`,
+    ]);
+    expect(names.size).toBe(0);
+  });
+});
+
+describe("readFeedNames for a submission and an approval (NS-318 slice 2a)", () => {
+  // A filed package: its request, and the submission its approval allows.
+  async function filed() {
+    const fixture = await packageFixture(db, candidateId);
+    const result = await fixture.file({});
+    if (!result.ok) throw new Error(result.error.kind);
+    return { fixture, requestId: result.value.requestId };
+  }
+
+  it("names an approval request through the application its package is for", async () => {
+    const { fixture, requestId } = await filed();
+    const names = await readFeedNames(db, candidateId, [`approval:${requestId}`]);
+    expect(names.get(`approval:${requestId}`)).toEqual({
+      jobTitle: "Backend Engineer",
+      company: "Example Corp",
+      jobId: fixture.jobId,
+    });
+  });
+
+  it("names a submission through its application, with the same job as the application's lines", async () => {
+    const { fixture, requestId } = await filed();
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [requestId],
+      decision: "approve",
+    });
+    const result = decided.ok ? decided.value[0]?.result : undefined;
+    if (!result?.ok) throw new Error("not decided");
+    const [row] = await db
+      .insert(applySubmission)
+      .values({
+        candidateId,
+        applicationId: fixture.applicationId,
+        decisionId: result.value.decisionId,
+        ats: "greenhouse",
+        requisitionKey: "greenhouse:1",
+        idempotencyKey: `application:${fixture.applicationId}:submit`,
+        status: "in_progress",
+        startedAt: new Date(),
+      })
+      .returning();
+    if (!row) throw new Error("no submission");
+    const names = await readFeedNames(db, candidateId, [
+      `apply_submission:${row.id}`,
+      `application:${fixture.applicationId}`,
+    ]);
+    expect([
+      names.get(`apply_submission:${row.id}`)?.jobId,
+      names.get(`application:${fixture.applicationId}`)?.jobId,
+    ]).toEqual([fixture.jobId, fixture.jobId]);
+  });
+
+  it("never names another candidate's request or an unknown one", async () => {
+    const { requestId } = await filed();
+    const other = await seedApplication(db, "queued");
+    const names = await readFeedNames(db, CandidateId.parse(other.candidateId), [
+      `approval:${requestId}`,
+      `apply_submission:${randomUUID()}`,
     ]);
     expect(names.size).toBe(0);
   });

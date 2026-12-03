@@ -267,7 +267,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   give a new event type a template in `feed.ts`, or (like the fresh-job alerts, NS-163) a
   `reason` built only from numbers and fixed words.
   Names (NS-189) are read at display time only: `readFeedNames` maps `job:<id>` and
-  `application:<id>` aggregates to the candidate's own job title and company. `readQueueNames`
+  `application:<id>` aggregates (since NS-318 slice 2a also `apply_submission:<id>` and
+  `approval:<id>`, through the submission's or the package's or answer draft's application) to the
+  candidate's own job title and company, with the job's id for grouping (the API hashes it). `readQueueNames`
   (`queue-names-read.ts`, NS-296 slice 2b) does the same for waiting Queue requests, reaching each
   one's application through its own stored row (package, answer draft, reply draft and mail link,
   prep plan and interview), read-only and candidate-scoped. Never copy them
@@ -283,6 +285,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   row's application within its candidate; `claimSubmission` takes its cap and gap only as `ApplyLimits`
   (`apply-config.ts`). Its events carry ids, the ATS and reason codes, never field values, URLs
   or HTML.
+  Since NS-316 slice 6 (migration 0127) `ats` may also be `generic` (`SUBMISSION_ATS`): a generic
+  claim's requisition is `generic:<jobId>:<host><path>`, the job read from the candidate's own
+  application inside the claim, so one job's form goes once and jobs sharing an apply page stay
+  apart. Pacing stays per `ats`, so one generic submission at a time across all hosts.
   `@northstar/db/testing` exports the PGlite test helpers to other packages' tests.
 - The credential vault (NS-122, ADR-0010) is `vault_secret` and `vault_access`, append-only
   (triggers), written only through `vault-write.ts`. It holds sealed bytes only: never put a
@@ -312,6 +318,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `parseIndependentWork` refuses, listed by code point (Postgres regexes have no `\p{Cf}`); a test
   in `packages/profile` (`independent-work-db.test.ts`) checks they cover every one the parser's
   `INVISIBLE_IN_WORK` matches, so a change to that pattern needs a new migration.
+  Since NS-324 slice 2a the app's `POST /profile/work` stores only what `parseIndependentWork`
+  reads back from the list written in the file's format, through `setIndependentWork`.
 - Growth (NS-210, GRW-001…004) is `growth_track_set` and `growth_track` (a version per tracks
   file), `growth_touch`, `growth_settings` (newest wins) and `growth_plan` (one per Monday-start
   week), append-only (triggers), written only through `growth-write.ts`. Track keys, names and

@@ -1,3 +1,5 @@
+import { foldTitle, jobCardTitle, SETTINGS_TYPES, STANDS_ALONE } from "./feed-progress";
+
 // The activity feed and an application's timeline as a few friendly cards (NS-328 slice 2, issue
 // 574): grouped by day, with repeats of the same kind of event folded into one card ("Northstar
 // sorted 5 emails"), and times in words ("2 hours ago", "at 3:05 PM"), never a list of timestamps.
@@ -13,9 +15,18 @@ export type FeedItem = {
   line: string;
   // "Title at Company", or null.
   subject?: string | null;
+  // The job the line is about, as the API's key (NS-318 slice 2a): never shown, only gathered on.
+  jobKey?: string | null;
 };
 
-export type FeedCard = { key: string; title: string; items: FeedItem[] };
+// `group` marks a card that gathers the day's lines by what they are about rather than as
+// neighbors (NS-318 slice 2a): one job's lines, or Paul's settings.
+export type FeedCard = {
+  key: string;
+  title: string;
+  items: FeedItem[];
+  group?: "job" | "settings";
+};
 export type FeedDay = { key: string; label: string; cards: FeedCard[] };
 
 const DAY_MS = 86_400_000;
@@ -119,9 +130,26 @@ export function cardTitle(items: FeedItem[]): string {
   return `${first.line}, and ${items.length - 1} more like it`;
 }
 
+// Which day-wide card an item joins in the activity feed (NS-318 slice 2a): its job's or the
+// settings card; null for a line that stands on its own (`STANDS_ALONE` first, whatever its job)
+// or folds with its neighbors as before.
+function groupOf(item: FeedItem): { group: NonNullable<FeedCard["group"]>; key: string } | null {
+  if (STANDS_ALONE.has(item.type)) return null;
+  if (item.jobKey) return { group: "job", key: `job:${item.jobKey}` };
+  if (SETTINGS_TYPES.has(item.type)) return { group: "settings", key: "settings" };
+  return null;
+}
+
 // The items in the order shown (newest first for the feed, oldest first for a timeline), grouped
-// by day, with neighbors of the same kind on the same day folded into one card.
-export function feedDays(items: FeedItem[], now: Date, zone?: string): FeedDay[] {
+// by day, with neighbors of the same kind on the same day folded into one card. With `byJob`
+// (Today's feed, NS-318 slice 2a) a day's lines about one job also gather into one card, where the
+// first of them is, headed by where that application stands; so do Paul's settings.
+export function feedDays(
+  items: FeedItem[],
+  now: Date,
+  zone?: string,
+  options: { byJob?: boolean } = {},
+): FeedDay[] {
   const days: FeedDay[] = [];
   items.forEach((item, i) => {
     const label = dayLabel(item.occurredAt, now, zone);
@@ -131,13 +159,30 @@ export function feedDays(items: FeedItem[], now: Date, zone?: string): FeedDay[]
       day = { key: dayKey(new Date(item.occurredAt), zone), label, cards: [] };
       days.push(day);
     }
+    const grouped = options.byJob ? groupOf(item) : null;
+    if (grouped) {
+      // Keyed by the day and what it gathers, so it stays mounted as new lines join it.
+      const key = `${day.key}:${grouped.key}`;
+      const existing = day.cards.find((c) => c.key === key);
+      if (existing) existing.items.push(item);
+      else day.cards.push({ key, title: "", items: [item], group: grouped.group });
+      return;
+    }
     const card = day.cards.at(-1);
-    if (card && foldsInto(card, item)) card.items.push(item);
+    if (card && card.group === undefined && foldsInto(card, item)) card.items.push(item);
     else
       day.cards.push({ key: item.position ?? `${item.occurredAt}-${i}`, title: "", items: [item] });
   });
   for (const day of days) {
     for (const card of day.cards) {
+      if (card.group === "job") {
+        card.title = jobCardTitle(card.items);
+        continue;
+      }
+      if (card.group === "settings") {
+        card.title = foldTitle(card.items);
+        continue;
+      }
       card.title = cardTitle(card.items);
       // Keyed by its last item in the order given (the oldest in the feed), which stays the same
       // while newer ones join it at the top.

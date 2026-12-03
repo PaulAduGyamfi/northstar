@@ -36,7 +36,21 @@ right now (S2).
   - Employer text goes through `postingText`.
 - **1b:** the Queue card shows it ("Show the resume": the PDF in a frame from a `blob:` URL, an
   "Open it" link, the change lines and the not-claimed lines in plain words).
-- **2a:** the stage derivation (plain code) and its API.
+- **2a (this PR, asked for by the orchestrator after the NS-332 acceptance screenshots):** Today's
+  Activity reads by application, not as a log.
+  - `readFeedNames` also names a submission's and an approval request's lines, through their
+    application, and gives each named line its job's id.
+  - `GET /feed` sends a `jobKey` for it: the first 16 hex characters of the job id's SHA-256, a
+    key only, never the id.
+  - The web feed (`feedDays(…, { byJob: true })`, `src/feed-progress.ts`) gathers a day's lines
+    about one job into one card. The card is headed by where the application stands, in one plain
+    sentence (`jobCardTitle` from the newest line that says: "Northstar applied to Backend
+    Engineer at Globex"), with its steps behind "Show all 14 steps".
+  - Paul's settings fold into one card a day ("You changed 4 settings"). A decision, undo or
+    withdrawal of an approval, the auto-approval rules, a push that never arrived, a paused part (a
+    safety switch), a stuck item and any line with no job stay on their own. Board reads are never
+    summed, since a failed one must stay visible.
+  - The application's own timeline is unchanged.
 - **2b:** the Pipeline card and detail, and Today's "Working on now".
 
 ## Rules

@@ -91,6 +91,9 @@ const OFF_VIEW = [
   { key: "recruiter_extract", kind: "switch", on: false, setByYou: false },
   { key: "recruiter_replies", kind: "switch", on: false, setByYou: false },
   { key: "follow_up_nudges", kind: "switch", on: false, setByYou: false },
+  // Slice 5: job embeddings and their threshold, which has no starting value.
+  { key: "job_embeddings", kind: "switch", on: false, setByYou: false },
+  { key: "duplicate_threshold", kind: "share", value: null, min: 0.5, max: 0.99, setByYou: false },
 ];
 
 describe("who may call them", () => {
@@ -154,8 +157,34 @@ describe("changing a setting", () => {
     ]);
   });
 
-  it("refuses a setting that isn't changed in the app yet, and stores nothing", async () => {
-    const res = await post({ key: "job_embeddings", value: true });
+  it("sets how alike two jobs must be in hundredths, and refuses one off its scale (NS-319 slice 5)", async () => {
+    const ok = await post({ key: "duplicate_threshold", value: 0.92 });
+    const off = await post({ key: "duplicate_threshold", value: 0.3 });
+    const view = JSON.parse(ok.body).features.find(
+      (f: { key: string }) => f.key === "duplicate_threshold",
+    );
+    expect([ok.status, view, off.status, JSON.parse(off.body), saves]).toEqual([
+      200,
+      {
+        key: "duplicate_threshold",
+        kind: "share",
+        value: 0.92,
+        min: 0.5,
+        max: 0.99,
+        setByYou: true,
+      },
+      400,
+      { error: "invalid:duplicate_threshold" },
+      // The fake records every attempt; the store refuses 0.3 (off its 0.50–0.99 scale).
+      [
+        ["duplicate_threshold", 0.92],
+        ["duplicate_threshold", 0.3],
+      ],
+    ]);
+  });
+
+  it("refuses a key that isn't a setting at all, and stores nothing", async () => {
+    const res = await post({ key: "not_a_setting", value: true });
     expect(res.status).toBe(400);
     expect(saves).toEqual([]);
   });

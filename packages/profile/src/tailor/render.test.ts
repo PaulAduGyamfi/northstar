@@ -3,6 +3,14 @@ import { HEADERS, renderResumeText } from "./render.js";
 import { tailorResume } from "./tailor.js";
 import { sampleJob, sampleMaster } from "./test/master.js";
 
+// Synthetic contact details.
+const CONTACT = {
+  firstName: "Test",
+  lastName: "Person",
+  email: "test@example.com",
+  phone: "+1 555 0100",
+};
+
 describe("renderResumeText", () => {
   it("renders a single-column resume with locked facts from the master", () => {
     const master = sampleMaster();
@@ -45,6 +53,31 @@ describe("renderResumeText", () => {
     if (first) first.isCurrent = false;
     const text = renderResumeText(tailorResume(master, sampleJob()), master);
     expect(text.split("\n")[1]).toBe("Senior Software Engineer, Example Payments · Mar 2021");
+  });
+
+  it("starts with Paul's name, then his email and phone, when the master has his contact", () => {
+    const master = { ...sampleMaster(), contact: CONTACT };
+    const text = renderResumeText(tailorResume(master, sampleJob()), master);
+    expect(text.split("\n").slice(0, 4)).toEqual([
+      "Test Person",
+      "test@example.com · +1 555 0100",
+      "",
+      "EXPERIENCE",
+    ]);
+  });
+
+  it("leaves out the phone when Paul has none stored", () => {
+    const master = { ...sampleMaster(), contact: { ...CONTACT, phone: null } };
+    const text = renderResumeText(tailorResume(master, sampleJob()), master);
+    expect(text.split("\n").slice(0, 3)).toEqual(["Test Person", "test@example.com", ""]);
+  });
+
+  it("renders exactly as before when there is no contact", () => {
+    const master = sampleMaster();
+    const resume = tailorResume(master, sampleJob());
+    expect(renderResumeText(resume, { ...master, contact: null })).toBe(
+      renderResumeText(resume, master),
+    );
   });
 
   it("lists the headers the render can use", () => {

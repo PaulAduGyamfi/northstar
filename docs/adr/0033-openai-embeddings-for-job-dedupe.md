@@ -30,6 +30,8 @@ migration (`0000_extensions.sql`) and runs in the PGlite tests.
    in `.env.app`, read through one typed loader (`loadEmbedConfig`), with a placeholder in
    `.env.example`. It is never logged, put in a span or an error, or sent anywhere else.
 4. **Off by default.** `JOB_EMBEDDINGS=on` turns it on; anything else, or no key, sends nothing.
+   Amended by ADR-0035 (NS-319 slice 5): Paul's setting in the app wins over `JOB_EMBEDDINGS`, and
+   nothing is sent without a key and a threshold either way.
    `on` without a key, or with the placeholder, refuses to start and names the setting.
 5. **Guarded like a model route.** Every call runs behind the `agent:job-embed` kill switch, the
    `openai` breaker (ADR-0007: only no answer, a cut-off body, 408, 409, 429 and 5xx count; a 400 or 401 means it answered)

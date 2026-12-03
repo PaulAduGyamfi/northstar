@@ -15,6 +15,7 @@ import {
   type ContactDetails,
   generateMailTag,
   isTaggableAddress,
+  resumeFileName,
   taggedAddress,
 } from "@northstar/domain";
 import {
@@ -70,22 +71,9 @@ export function packageIdFor(applicationId: string, round: number, contentSha256
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-// What the resume is called on the form: Paul's name in letters, digits and hyphens only.
-export function resumeFileName(contact: { firstName: string; lastName: string }): string {
-  const part = (s: string) =>
-    s
-      .normalize("NFKD")
-      // Accents split off by NFKD go first, so "Renée" reads "Renee", not "Rene-e".
-      .replace(/\p{M}/gu, "")
-      .replace(/[^A-Za-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      // Each part is cut, never the "-resume.pdf" ending.
-      .slice(0, 80)
-      .replace(/-+$/, "");
-  const first = part(contact.firstName);
-  const last = part(contact.lastName);
-  return first && last ? `${first}-${last}-resume.pdf` : "resume.pdf";
-}
+// What the resume is called on the form: in packages/domain since NS-316 slice 6, so the Apply
+// Gateway names a generic upload the same way; re-exported under its old name.
+export { resumeFileName };
 
 // Statuses the caller works from: queued, or package_ready left by a run that crashed after filing.
 const READY_TO_PREPARE: readonly string[] = ["queued", "package_ready"];

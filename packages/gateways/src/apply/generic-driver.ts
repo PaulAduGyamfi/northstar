@@ -1,0 +1,38 @@
+import type { GENERIC_FIELD_KINDS, GenericFormPage } from "@northstar/domain";
+import type { Challenge } from "./driver.js";
+
+// What the Apply Gateway needs from a browser for a general filler package (NS-316 slice 6,
+// ADR-0034). The real driver (its in-page reader) comes in a later slice; tests use a fake. Like
+// FormDriver, it only reports what it sees and never solves a challenge (ADR-0003).
+
+export type GenericPageState =
+  // A form, read as the general filler's page shape, and the URL it is on after any redirects.
+  | { kind: "form"; url: string; page: GenericFormPage }
+  // Something only Paul's hands may get past.
+  | { kind: "challenge"; challenge: Challenge }
+  // Any other page.
+  | { kind: "page"; url: string };
+
+// One approved value for one field, found by its locator. A choice field's value is picked by the
+// option index Paul approved, never by matching text.
+export type GenericFill = {
+  locator: string;
+  kind: (typeof GENERIC_FIELD_KINDS)[number];
+  value: string;
+  optionIndex: number | null;
+};
+// The resume, uploaded to the file field the approved map names.
+export type GenericUpload = { locator: string; fileName: string; bytes: Uint8Array };
+
+// One browser session for one submission, bound to the apply URL's host alone.
+export interface GenericFormDriver {
+  open(url: string): Promise<GenericPageState>;
+  // Types the values, attaches the files, presses the one submit button, and returns the page
+  // that follows. It reads the form again first and refuses if it changed (NS-256's rule).
+  fillAndSubmit(
+    fills: readonly GenericFill[],
+    uploads: readonly GenericUpload[],
+  ): Promise<GenericPageState>;
+  // Ends the session and aborts any step still running.
+  close(): Promise<void>;
+}

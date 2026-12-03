@@ -44,6 +44,14 @@ export function careerDnaEndpoints(ports: CareerDnaPorts): AnyEndpoint[] {
           dimensions: z.array(Dimension),
           first: z.boolean(),
           changes: z.array(z.string()),
+          // The version before the newest (slice 13): its date and each dimension's band, for the
+          // chart's faint outline and the "Since <date>" line. Null before there are two.
+          previous: z
+            .object({
+              createdAt: z.string(),
+              dimensions: z.array(z.object({ key: z.string(), band: Dimension.shape.band })),
+            })
+            .nullable(),
         })
         .nullable(),
     }),
@@ -75,6 +83,14 @@ export function careerDnaEndpoints(ports: CareerDnaPorts): AnyEndpoint[] {
             })),
             first,
             changes,
+            // Bands only: the outline needs no points, and ids never leave the API.
+            previous:
+              previous === undefined
+                ? null
+                : {
+                    createdAt: previous.createdAt.toISOString(),
+                    dimensions: previous.dimensions.map((d) => ({ key: d.key, band: d.band })),
+                  },
           },
         },
       };

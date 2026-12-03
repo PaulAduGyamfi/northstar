@@ -286,3 +286,37 @@ export function twentySecondAnswer(
   }
   return { ok: false, reason: "too_long" };
 }
+
+// Characters a field of the work file can't hold as written: the header's `|` separator (in a
+// title or link), and control characters or line and paragraph separators anywhere, which would
+// split one field into two lines. The app refuses them before formatting (NS-324 slice 2), so the
+// round trip below can't read Paul's words as something else.
+const BAR = /\|/;
+const LINE_BREAK = /[\p{Cc}\u2028\u2029]/u;
+
+export function unwritableWork(entry: WorkEntry): boolean {
+  const fields = [entry.title, entry.start, entry.end ?? "", entry.link ?? ""];
+  if (fields.some((f) => BAR.test(f))) return true;
+  return [...fields, ...entry.lines].some((f) => LINE_BREAK.test(f));
+}
+
+// The entries written in the work file's own format (NS-324 slice 2), so the app checks them with
+// the command's parser: `parseIndependentWork(formatIndependentWork(e).text)` gives back `e` for
+// any list it accepts. `firstLines` is each entry's header line (1-based), so a parser problem can
+// be named by its entry's place, never its words.
+export function formatIndependentWork(entries: readonly WorkEntry[]): {
+  text: string;
+  firstLines: number[];
+} {
+  const lines: string[] = [];
+  const firstLines: number[] = [];
+  entries.forEach((e, i) => {
+    // A blank line ends the entry before it.
+    if (i > 0) lines.push("");
+    firstLines.push(lines.length + 1);
+    const header = [e.title, e.start, e.end ?? "present", ...(e.link === null ? [] : [e.link])];
+    lines.push(header.join(" | "));
+    for (const line of e.lines) lines.push(`- ${line}`);
+  });
+  return { text: lines.join("\n"), firstLines };
+}

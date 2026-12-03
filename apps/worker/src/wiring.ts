@@ -15,6 +15,7 @@ import {
   readAlertSettings,
   readAnswerDraftKeys,
   readApprovedAnswerDrafts,
+  readContact,
   readDeadLetterKeys,
   readDecisionPackage,
   readDedupeCandidates,
@@ -273,6 +274,8 @@ export function pipelinePorts(
             const view = await readIndependentWork(db, candidateId);
             return view === null ? null : { version: view.version, entries: view.entries };
           },
+          // Paul's stored contact heads the resume (NS-333), so an employer knows whose it is.
+          readContact: () => readContact(db, candidateId),
         },
         jobId,
         [],

@@ -82,6 +82,14 @@ are CSS variables in `apps/web/app/globals.css`.
   only when it has a sum in `SUMMARIES` that is true of every such line (count jobs by name, not
   events); never give approvals, reveals or failures a sum. Day headings and time words are worked
   out in the browser only (`now` starts null), so they never differ from the server's render.
+  Since NS-318 slice 2a Today's feed also gathers a day's lines about one job into one card
+  (`feedDays(…, { byJob: true })` on the API's `jobKey`, never shown), headed by where the
+  application stands (`jobCardTitle`, `src/feed-progress.ts`, from event types only, never by
+  parsing a line), with its steps behind a tap; Paul's settings (`SETTINGS_TYPES`) fold into one
+  card a day. `STANDS_ALONE` lines never join a card, whatever their job: a decision, undo or
+  withdrawal of an approval, the auto-approval rules, a push that never arrived, a safety switch and
+  a stuck item. Board reads are never summed (a failed one must show), and a line with no job and an
+  application's timeline stay line by line.
 - Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google
@@ -187,6 +195,9 @@ are CSS variables in `apps/web/app/globals.css`.
   tracks and the planner's settings, and Grow has "Plan my week". The page checks each card in
   plain words (`trackProblem`) and never shows a track's key; the API checks the list again with
   the command's own parser and names a refused card by its place only.
+  Since slice 2a "Work since your last job" (`/settings/work`, `src/work-settings.ts`) edits
+  Paul's independent work the same way (`entryProblem`; the API names a refused card by place) and
+  shows the 20-second answer the API builds; it never shows the parser's words.
 - "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
   in words (`letterLine`), never its subject, and after Try again, Stop trying or I'll do it myself (NS-328) says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.
@@ -209,6 +220,10 @@ are CSS variables in `apps/web/app/globals.css`.
   `directionRow`, `gapLine`) come from `GET /career-dna/directions`, read apart from the report so
   either can fail alone. Role and requirement text comes from job postings: shown as text only,
   already cleaned by the API's `postingText`.
+  Since slice 13 a radar chart (`app/career-dna/dna-chart.tsx`, geometry in
+  `src/career-dna-chart.ts`) draws the bands, never points, with the last report as a dashed
+  outline; plain SVG in tokens only, each point a link to its `stack-table` row (`rowId`), which is
+  the text version. No share, download or "Coming soon" on the page (Paul, 2026-12-02).
 - Jobs (NS-130 slice 10, `/jobs`, `src/jobs.ts`) is read-only: each job through `jobRow`, its
   posting link only through `safeHref` (new tab, `noopener noreferrer`), and its fit reason in
   words through `reasonWords` (UX-014; an unknown code is left out, never shown raw). The order and

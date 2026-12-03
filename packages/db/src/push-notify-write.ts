@@ -1,8 +1,8 @@
 import {
-  type ApplyAts,
   type CandidateId,
   MAX_FRESH_AGE_MINUTES,
   type NeedsHumanReason,
+  type SubmissionAts,
 } from "@northstar/domain";
 import { and, asc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { FRESH_ALERT } from "./alert-write.js";
@@ -40,7 +40,7 @@ export const freshJobNotifyKey = (jobId: string): string => `job_fresh_alert:${j
 // pushed, so turning notifications on (or back on) doesn't send a backlog of stale jobs.
 export const FRESH_PUSH_WINDOW_MINUTES = 60;
 
-export type HandoffToNotify = { handoffId: string; ats: ApplyAts; reason: NeedsHumanReason };
+export type HandoffToNotify = { handoffId: string; ats: SubmissionAts; reason: NeedsHumanReason };
 
 // Paul's open handoffs with no claim yet, oldest first. A handoff he already resolved is never
 // listed, and one already claimed (sent or not) never again.
@@ -78,7 +78,7 @@ export async function readHandoffsToNotify(
     .limit(MAX_NOTIFY_PER_PASS);
   return rows.map((r) => ({
     handoffId: r.handoffId,
-    ats: r.ats as ApplyAts,
+    ats: r.ats as SubmissionAts,
     reason: r.reason as NeedsHumanReason,
   }));
 }
