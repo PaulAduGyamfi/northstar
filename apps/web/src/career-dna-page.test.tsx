@@ -28,13 +28,24 @@ describe("the Career DNA chart", () => {
     expect(PAGE.includes("id={rowId(d.key)}")).toBe(true);
   });
 
+  // An image role would hide its links from screen readers (review, slice 13).
+  it("is not an image, so its links stay reachable, and names each point's link with its level", () => {
+    const html = renderToStaticMarkup(<DnaChart dimensions={DIMS} previous={null} />);
+    expect([
+      html.includes("role="),
+      html.includes('aria-describedby="dna-chart-desc"'),
+      html.includes('aria-label="Engineering, High"'),
+      html.includes('aria-label="Leadership, Not enough evidence yet"'),
+    ]).toEqual([false, true, true, true]);
+  });
+
   it("names the chart for a screen reader and shows the outline's key only with a last report", () => {
     const without = renderToStaticMarkup(<DnaChart dimensions={DIMS} previous={null} />);
     const withLast = renderToStaticMarkup(
       <DnaChart dimensions={DIMS} previous={[{ key: "engineering", band: "medium" }]} />,
     );
     expect([
-      without.includes('role="img"'),
+      without.includes('aria-labelledby="dna-chart-title"'),
       without.includes("<title"),
       without.includes("Your last report"),
       withLast.includes("Your last report"),

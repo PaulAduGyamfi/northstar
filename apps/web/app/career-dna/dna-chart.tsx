@@ -20,8 +20,10 @@ export function DnaChart({
     <figure className="dna-chart">
       <svg
         viewBox={`0 0 ${VIEW.width} ${VIEW.height}`}
-        role="img"
-        aria-labelledby="dna-chart-title dna-chart-desc"
+        // No image role: an image's children are hidden from screen readers, and these points
+        // are links. The SVG keeps its own role, with this name and description.
+        aria-labelledby="dna-chart-title"
+        aria-describedby="dna-chart-desc"
       >
         <title id="dna-chart-title">Your Career DNA</title>
         <desc id="dna-chart-desc">{chartSummary(dimensions.length, chart.outline !== null)}</desc>
@@ -43,7 +45,11 @@ export function DnaChart({
         {chart.points.map((p, i) => (
           // A point is a link to its row, which says how much backs it. The larger clear circle
           // is the part a finger can hit.
-          <a key={p.key} href={`#${rowId(p.key)}`} aria-label={names[i]?.name ?? p.key}>
+          <a
+            key={p.key}
+            href={`#${rowId(p.key)}`}
+            aria-label={`${names[i]?.name ?? p.key}, ${names[i]?.band ?? ""}`}
+          >
             <circle className="dna-hit" cx={p.x} cy={p.y} r={16} />
             <circle className="dna-point" cx={p.x} cy={p.y} r={6} />
             <text className="dna-label" x={p.labelX} y={p.labelY} textAnchor={p.anchor}>

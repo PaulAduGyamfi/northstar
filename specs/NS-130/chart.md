@@ -33,16 +33,16 @@ with the last version behind it, in card style, and no share button.
 - Colors only from `globals.css` tokens, in light and dark; nothing scrolls sideways at 320.
 
 ## Acceptance criteria
-- [ ] `GET /career-dna` answers `previous` with the version before the newest, and null for a lone
+- [x] `GET /career-dna` answers `previous` with the version before the newest, and null for a lone
       version (tests), still with no atom or story id.
-- [ ] The chart's geometry is plain code with tests: points by band, the centre for not enough,
+- [x] The chart's geometry is plain code with tests: points by band, the centre for not enough,
       the previous outline, a missing dimension at the centre, a count other than six.
-- [ ] Each point links to its table row; the table has one row per dimension (tests).
-- [ ] "Since <date>" heads the changes; the top 4 directions only (tests).
-- [ ] The page has no share or download control (test).
-- [ ] Plain-words, readability, phone and shell tests pass; screenshots at 1280, 390 and 320,
+- [x] Each point links to its table row; the table has one row per dimension (tests).
+- [x] "Since <date>" heads the changes; the top 4 directions only (tests).
+- [x] The page has no share or download control (test).
+- [x] Plain-words, readability, phone and shell tests pass; screenshots at 1280, 390 and 320,
       light and dark.
-- [ ] `turbo run lint typecheck test build --force` green for `@northstar/api` and `@northstar/web`.
+- [x] `turbo run lint typecheck test build --force` green for `@northstar/api` and `@northstar/web`.
 
 ## Failure modes
 - The report can't be read: the page shows `Unreadable` as before, and no chart.
@@ -54,3 +54,13 @@ with the last version behind it, in card style, and no share button.
 ## Out of scope
 - The share card (DNA-007) and Profile Grade (DNA-005). Points within a band on the chart (the
   band is the reading the page already uses). History beyond the previous version.
+
+## Decisions made without Paul
+- The chart's point links are a shortcut, not the only way in: on a phone a point is smaller than
+  #574's 48px tap, and every "not enough evidence" point shares the centre. The label is part of
+  each link and is the larger target, and the strengths table carries everything at full size.
+- Chart labels scale with the drawing: about 24px on a wide screen, 15px at 390 and 12px at 320,
+  below the 14px floor on the narrowest phones. Six names of up to 15 letters don't fit around a
+  radar any larger there; the table right under the chart repeats every name at full size.
+- The SVG has no `img` role (an image's children are hidden from screen readers, and the points
+  are links); it keeps its title and description, and each link is named "<strength>, <level>".

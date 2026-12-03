@@ -54,6 +54,7 @@ export default async function CareerDnaPage() {
   const read: DirectionsRead =
     directions.kind !== "ok" ? "unreadable" : where === null ? "no_resume" : "ok";
   const empty = emptyReport(read);
+  const since = report === null ? null : sinceLine(report);
   return (
     <AppShell current="/career-dna" health={dotStatus(health)}>
       <div className="card">
@@ -87,7 +88,7 @@ export default async function CareerDnaPage() {
         <>
           <section className="card" aria-labelledby="dimensions">
             <h2 id="dimensions">Your strengths</h2>
-            <table className="stack-table">
+            <table className="stack-table dna-table" aria-labelledby="dimensions">
               <thead>
                 <tr>
                   <th scope="col">Strength</th>
@@ -111,7 +112,7 @@ export default async function CareerDnaPage() {
           </section>
           <section className="card" aria-labelledby="changes">
             <h2 id="changes">What changed</h2>
-            {sinceLine(report) === null ? null : <p className="muted">{sinceLine(report)}</p>}
+            {since === null ? null : <p className="muted">{since}</p>}
             <ul>
               {changeSummary(report).map((line) => (
                 <li key={line}>{line}</li>

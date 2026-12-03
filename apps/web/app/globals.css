@@ -1073,10 +1073,12 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   height: auto;
   overflow: visible;
 }
+/* --line alone is too faint on white; the muted ink at low strength reads in both themes. */
 .dna-ring {
   fill: none;
-  stroke: var(--line);
-  stroke-width: 1.5;
+  stroke: var(--muted);
+  stroke-width: 1;
+  opacity: 0.45;
 }
 .dna-before {
   fill: none;
@@ -1127,6 +1129,10 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   width: 1.5em;
   margin-right: var(--space-1);
   vertical-align: middle;
+}
+/* The row a chart point linked to. */
+.dna-table tr:target {
+  background: color-mix(in srgb, var(--action) 12%, transparent);
 }
 .dna-key-now::before {
   border-top: 3px solid var(--action);
