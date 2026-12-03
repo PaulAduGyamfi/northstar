@@ -72,6 +72,18 @@ describe("runStatusMoves on fakes", () => {
     ]);
   });
 
+  it("stops writing as soon as Paul pauses it during a run", async () => {
+    const f = fakes([
+      row({ gmailMessageId: "a1", applicationId: "a" }),
+      row({ gmailMessageId: "a2", applicationId: "b" }),
+      row({ gmailMessageId: "a3", applicationId: "c" }),
+    ]);
+    // On at the start and for the first write, then paused.
+    const answers = [true, true, false];
+    const r = await runStatusMoves({ ...f.deps, isOn: async () => answers.shift() ?? false });
+    expect([r.paused, r.moved, f.moves.map((m) => m[0])]).toEqual([true, 1, ["a1"]]);
+  });
+
   it("stops without reading when the switch can't be read, never counting it as on", async () => {
     const f = fakes([row()]);
     const r = await runStatusMoves({

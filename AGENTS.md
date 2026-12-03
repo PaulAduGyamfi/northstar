@@ -108,7 +108,9 @@ Exists now:
   (`proposalRows`, `src/inbox.ts`; `app/inbox/proposal-actions.tsx`).
   Since NS-335 (slice 1) the step has its own pause switch, `agent:mail-status` ("Moving
   applications from your email", `MAIL_STATUS_SWITCH`): off, `runStatusMoves` reads and writes
-  nothing and the run says it is paused; the Status page offers it from the start, beside
+  nothing, asking again before each move or proposal so a pause holds mid-run; `funnel inbox`
+  says it is paused, and the worker's reads record it on the `mail.status_moves` span. The Status
+  page offers it from the start, beside
   `auto_apply` and `push`. `matchMail` also says which domain vouched for a linked sender
   (`verifiedBy`: `company`, `ats` or null; `senderVerified` is still either). Until slice 2 stores
   it (a migration), ATS-signed mail still counts as verified for a move.

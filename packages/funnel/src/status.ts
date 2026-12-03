@@ -96,6 +96,11 @@ export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
           classifiedBy: c.classifiedBy,
         });
         if (change.action === "none") continue;
+        // Asked again before each write, so Paul's pause holds at once, even mid-run.
+        if (!(await deps.isOn())) {
+          r.paused = true;
+          break;
+        }
         const at = { ...c, status: current };
         if (change.action === "apply") {
           const done = await deps.move(at, change.to);

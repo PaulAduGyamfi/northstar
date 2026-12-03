@@ -36,13 +36,15 @@ found two gaps:
    - `packages/inbox`: `matchMail` returns `verifiedBy: "company" | "ats" | null` beside
      `senderVerified`; `linkNewMessage` passes it on to its `record` port (the database ignores it
      until slice 2).
-   - `packages/funnel`: `runStatusMoves` asks `agent:mail-status` first; off, it reads and writes
-     nothing (`paused: true`). `dbStatusDeps` binds it to `isSubsystemOn`.
+   - `packages/funnel`: `runStatusMoves` asks `agent:mail-status` first, and again before each
+     move or proposal; off, it reads and writes nothing more (`paused: true`). `dbStatusDeps` binds it to `isSubsystemOn`.
    - `packages/domain` and `apps/web`: the switch's name in plain words (`ROUTES`, both copies),
      and the Status page always offers it.
 2. **Store it and use it (a migration, after the lane is granted).**
    - `mail_link.verified_by` (`company`, `ats` or null; a CHECK ties it to `sender_verified`),
-     written by `recordMailLink`.
+     written by `recordMailLink`. Widen db's `LinkDecision` to carry `verifiedBy`: today
+     `inbox-run.ts` casts the inbox decision to it (`as DbLinkDecision`), so the field is dropped
+     silently, as are the same casts in `mail-link-step.test.ts` and `mail-poll.test.ts`.
    - `readMailStatusCandidates` gives `verifiedBy`; `mailStatusDecision` applies a move by itself
      only for `company`, and proposes `sender_is_job_site` for `ats`. The Inbox words the new
      reason.
