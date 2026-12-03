@@ -23,7 +23,7 @@ import {
   type GenericFormPage,
   UNDO_WINDOW_MS,
 } from "@northstar/domain";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BankEntry } from "./assemble.js";
 import {
   buildGenericPackage,
@@ -404,61 +404,69 @@ describe("buildGenericPackage", () => {
 });
 
 describe("a built package at the Gate", () => {
+  // The database and its records are set up in the hooks, under the config's 30 s hook limit (a
+  // busy CI runner took 12 s to open PGlite and seed it inside the test's own 5 s).
+  let db: Db;
+  let close: () => Promise<void>;
+  let candidateId: CandidateId;
+  let seeded: { applicationId: string };
+  let pdf = "";
+  beforeEach(async () => {
+    ({ db, close } = await createTestDb());
+    const app = await seedApplication(db, "queued");
+    seeded = app;
+    candidateId = CandidateId.parse(app.candidateId);
+    await setGateClock(db, new Date("2026-12-02T12:00:00Z"));
+    pdf = await storeInputs(db, candidateId, app.jobId, app.applicationId);
+  });
+  afterEach(() => close());
+
   it("files through requestGenericPackageApproval, waiting for Paul with every value new", async () => {
-    const { db, close } = await createTestDb();
-    try {
-      const seeded = await seedApplication(db, "queued");
-      const candidateId = CandidateId.parse(seeded.candidateId);
-      await setGateClock(db, new Date("2026-12-02T12:00:00Z"));
-      const pdf = await storeInputs(db, candidateId, seeded.jobId, seeded.applicationId);
-      const inputs = await readPackageInputs(db, candidateId, seeded.applicationId);
-      const bankRow = inputs?.bank[0];
-      if (!inputs || !bankRow) throw new Error("no inputs");
-      const p = page(
-        field({ locator: "fn", label: "First name" }),
-        field({ locator: "ln", label: "Last name" }),
-        field({ locator: "em", label: "Email" }),
-        field({ locator: "cv", kind: "file", label: "Resume" }),
-        field({ locator: "auth", kind: "select", label: AUTH_LABEL, options: ["Yes", "No"] }),
-        field({ locator: "why", kind: "textarea", label: "Why Example Corp?" }),
-      );
-      const built = buildGenericPackage({
-        packageId: randomUUID(),
-        applicationId: seeded.applicationId,
-        applyUrl: "https://careers.example.com/jobs/42/apply",
-        page: p,
-        contact: { ...CONTACT, phone: null },
-        resume: { fileName: RESUME.fileName, sha256: pdf },
-        settings: inputs.settings,
-        bank: new Map([[bankRow.canonicalId, { ...bankRow, answerId: bankRow.answerId }]]),
-        company: inputs.companyName,
-      });
-      if (!built.ok) throw new Error(JSON.stringify(built.error));
-      const filed = await requestGenericPackageApproval(db, {
-        candidateId,
-        package: built.value.package,
-        actor: "system",
-        idempotencyKey: `package:${built.value.package.packageId}`,
-      });
-      expect(filed.ok && filed.value.decision).toBe(null);
-      const rows = await db.select().from(approvalSchema.approvalRequest);
-      const row = rows.find((r) => r.kind === "application_package");
-      expect(row?.facts).toEqual({
-        fit: null,
-        adapter: "generic",
-        formSeenBefore: false,
-        answers: [
-          { source: "new", freeTextWords: 1 },
-          { source: "new", freeTextWords: 1 },
-          { source: "new", freeTextWords: 1 },
-          { source: "new", freeTextWords: 0 },
-          { source: "new", freeTextWords: 0 },
-          { source: "new", freeTextWords: 6 },
-        ],
-      });
-    } finally {
-      await close();
-    }
+    const inputs = await readPackageInputs(db, candidateId, seeded.applicationId);
+    const bankRow = inputs?.bank[0];
+    if (!inputs || !bankRow) throw new Error("no inputs");
+    const p = page(
+      field({ locator: "fn", label: "First name" }),
+      field({ locator: "ln", label: "Last name" }),
+      field({ locator: "em", label: "Email" }),
+      field({ locator: "cv", kind: "file", label: "Resume" }),
+      field({ locator: "auth", kind: "select", label: AUTH_LABEL, options: ["Yes", "No"] }),
+      field({ locator: "why", kind: "textarea", label: "Why Example Corp?" }),
+    );
+    const built = buildGenericPackage({
+      packageId: randomUUID(),
+      applicationId: seeded.applicationId,
+      applyUrl: "https://careers.example.com/jobs/42/apply",
+      page: p,
+      contact: { ...CONTACT, phone: null },
+      resume: { fileName: RESUME.fileName, sha256: pdf },
+      settings: inputs.settings,
+      bank: new Map([[bankRow.canonicalId, { ...bankRow, answerId: bankRow.answerId }]]),
+      company: inputs.companyName,
+    });
+    if (!built.ok) throw new Error(JSON.stringify(built.error));
+    const filed = await requestGenericPackageApproval(db, {
+      candidateId,
+      package: built.value.package,
+      actor: "system",
+      idempotencyKey: `package:${built.value.package.packageId}`,
+    });
+    expect(filed.ok && filed.value.decision).toBe(null);
+    const rows = await db.select().from(approvalSchema.approvalRequest);
+    const row = rows.find((r) => r.kind === "application_package");
+    expect(row?.facts).toEqual({
+      fit: null,
+      adapter: "generic",
+      formSeenBefore: false,
+      answers: [
+        { source: "new", freeTextWords: 1 },
+        { source: "new", freeTextWords: 1 },
+        { source: "new", freeTextWords: 1 },
+        { source: "new", freeTextWords: 0 },
+        { source: "new", freeTextWords: 0 },
+        { source: "new", freeTextWords: 6 },
+      ],
+    });
   });
 });
 
