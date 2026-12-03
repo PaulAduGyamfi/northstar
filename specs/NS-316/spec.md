@@ -371,6 +371,13 @@ After review, 7b also:
 Only a proxy that checks the address it actually connects to, or a Chromium host-resolver rule,
 closes both. That is ADR-0034 item 7's open question, so 7c waits for Paul.
 
+The guard asks what a name resolves to once per name per session (at most 500 names, then it
+blocks), and `open` asks for the apply host itself. 7c must also:
+- keep the context's `serviceWorkers: "block"`, as `launch.ts` does, since `context.route`
+  doesn't see a service worker's fetches;
+- bind `AddressChecks` to `packages/sources`' real `isPublicAddress` and `safeFetch` resolution,
+  with a test over mapped IPv6, `[::1]`, `0.0.0.0` and `169.254.169.254`.
+
 As built, 7b is `createGenericDriver` (`src/apply/browser/generic-browser.ts`):
 - **Address checks** are required ports (`AddressChecks`: `isPublicAddress`, `resolvesPublic`,
   `prohibited`). `packages/gateways` doesn't depend on `packages/sources`, so the worker binds them

@@ -220,6 +220,18 @@ describe("the page's requests", () => {
     ]);
   });
 
+  it("blocks any new host name once a session has looked up 500", async () => {
+    const context = fakeContext();
+    await createGenericDriver({ context, page: page(), host: HOST, checks: checks() }).open(APPLY);
+    let aborted = 0;
+    for (let i = 0; i <= 500; i++) {
+      const { route, result } = fakeRoute(`https://n${i}.example.net/x`, false);
+      await context.handler()?.(route);
+      if (result.aborted !== null) aborted++;
+    }
+    expect(aborted).toBe(1);
+  });
+
   it("closes a WebSocket to a private address and lets a public one connect", async () => {
     const context = fakeContext();
     await createGenericDriver({ context, page: page(), host: HOST, checks: checks() }).open(APPLY);
@@ -247,6 +259,7 @@ describe("the page's requests", () => {
       context,
       page: page(),
       host: HOST,
+      // `open` asks for the apply host itself; the guard asks once per name, from its first request.
       checks: checks({ resolvesPublic: async () => publicNow }),
     }).open(APPLY);
     publicNow = false;

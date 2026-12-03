@@ -221,7 +221,8 @@ For every gateway (the Apply Gateway now, the others when they land):
   and challenges stay `collectPage`'s to judge.
   Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
   - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply
-    host's address before `goto` and on every main-frame navigation.
+    host's address before `goto`, and every request's host name once per name per session (at
+    most 500 names).
   - **Requests:** the guard sits on the browser context (`GuardContext`, a required port), never
     the page alone, and covers WebSockets. It aborts any request to `localhost`, to a non-public
     IP literal, or to a name that resolves to one.

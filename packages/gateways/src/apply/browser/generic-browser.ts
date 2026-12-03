@@ -38,6 +38,8 @@ const FORM_PROBLEM = "northstar.apply.form_problem";
 const FORMS = "xpath=//form";
 const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not([type])';
 const DEFAULT_STEP_TIMEOUT_MS = 60_000;
+// The most host names one session may have looked up; any further name is blocked.
+const MAX_NAMES = 500;
 const MIME: Readonly<Record<string, string>> = { pdf: "application/pdf" };
 
 // The address checks, bound by the worker to `packages/sources`' own rules.
@@ -208,6 +210,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   const resolved = new Map<string, Promise<boolean>>();
   const nameIsPublic = (name: string): Promise<boolean> => {
     let answer = resolved.get(name);
+    // A page asking for endless new names gets no more lookups once it has used its share.
+    if (answer === undefined && resolved.size >= MAX_NAMES) return Promise.resolve(false);
     if (answer === undefined) {
       answer = checks.resolvesPublic(name).catch(() => false);
       resolved.set(name, answer);
