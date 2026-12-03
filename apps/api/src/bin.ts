@@ -11,6 +11,7 @@ import {
   dbSpendMeter,
   decideInterview,
   decideQueuedThread,
+  deleteGoogleGrant,
   isSubsystemOn,
   listApplications,
   listConsentRecords,
@@ -38,6 +39,7 @@ import {
   readFeedAfter,
   readFeedNames,
   readFitWhy,
+  readGoogleGrantStatus,
   readGrowthKeysEverUsed,
   readGrowthSettings,
   readGrowthTracks,
@@ -54,6 +56,7 @@ import {
   readScorableJobs,
   readScoreKeys,
   readScoringProfile,
+  readSealedGoogleGrant,
   readSetupFacts,
   readSnapshotJobs,
   readSourceAtoms,
@@ -76,6 +79,7 @@ import {
   retryWatch,
   saveCareerDnaReport,
   saveFitScore,
+  saveGoogleGrant,
   saveIngestedJob,
   savePasskey,
   savePreferences,
@@ -94,7 +98,12 @@ import {
   writeProfileImport,
 } from "@northstar/db";
 import { effectiveFeature, featureEnvText, pipelineMetrics } from "@northstar/domain";
-import { loadVaultKey } from "@northstar/gateways";
+import {
+  finishGoogleConnect,
+  googleConsentUrl,
+  loadVaultKey,
+  revokeGoogleGrant,
+} from "@northstar/gateways";
 import {
   type CallGuard,
   createAnthropicClient,
@@ -129,11 +138,17 @@ import { captureListEndpoint } from "./capture-list.js";
 import { careerDirectionsEndpoints, directionJobs } from "./career-directions.js";
 import { careerDnaEndpoints } from "./career-dna.js";
 import { careerDnaWording } from "./career-dna-wording.js";
-import { loadApiConfig, loadExtensionTokenHash, loadPushPublicKey } from "./config.js";
+import {
+  loadApiConfig,
+  loadExtensionTokenHash,
+  loadGoogleReadsClient,
+  loadPushPublicKey,
+} from "./config.js";
 import { consentEndpoints } from "./consent.js";
 import { contactEndpoints } from "./contact.js";
 import { deadLetterEndpoints } from "./dead-letters.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
+import { CALLBACK_PATH, createPendingConsents, googleConnectEndpoints } from "./google-connect.js";
 import { growthEndpoints } from "./growth.js";
 import { growthTrackEndpoints } from "./growth-tracks.js";
 import { markHandoffSubmitted } from "./handoff-ports.js";
@@ -164,6 +179,8 @@ import { watchEndpoints } from "./watches.js";
 try {
   const config = loadApiConfig(process.env);
   const extensionTokenSha256 = loadExtensionTokenHash(process.env);
+  // Gmail and Calendar's stored read-only grant (NS-320): its own OAuth client, or null.
+  const googleReadsClient = loadGoogleReadsClient(process.env);
   // The VAPID public key only (NS-193): the API never reads the private key.
   const pushPublicKey = loadPushPublicKey(process.env);
   const { db } = connectDb(loadDbConfig(process.env));
@@ -592,6 +609,52 @@ try {
     loadKey: () => loadVaultKey(vaultKeySettings, (path) => readFile(path, "utf8")),
     now: Date.now,
   });
+  // Settings → "Gmail and Calendar" (NS-320 slice 2, ADR-0040): connect once and disconnect. The
+  // master key is read from its file for each connect or disconnect only, as for a reveal; the
+  // code is swapped and the refresh token sealed inside packages/gateways.
+  const vaultKeyOrNull = () =>
+    loadVaultKey(vaultKeySettings, (path) => readFile(path, "utf8")).catch(() => null);
+  const googleConnect = googleConnectEndpoints({
+    canConnect: googleReadsClient !== null && vaultKeySettings.VAULT_MASTER_KEY_FILE !== undefined,
+    status: async () => readGoogleGrantStatus(db, await candidateId()),
+    consentUrl: (at) => {
+      if (googleReadsClient === null) throw new Error("GoogleReadsNotSetUp");
+      return googleConsentUrl(googleReadsClient, at);
+    },
+    finish: async (at) => {
+      const masterKey = await vaultKeyOrNull();
+      if (googleReadsClient === null || masterKey === null) return "unavailable";
+      const owner = await candidateId();
+      const r = await finishGoogleConnect(
+        {
+          masterKey,
+          client: googleReadsClient,
+          save: async (candidate, grantId, sealed) =>
+            saveGoogleGrant(db, { candidateId: candidate, grantId, sealed, now: new Date() }),
+        },
+        owner,
+        at,
+      );
+      return r.kind;
+    },
+    disconnect: async () => {
+      const masterKey = await vaultKeyOrNull();
+      if (masterKey === null) return null;
+      return revokeGoogleGrant(
+        {
+          masterKey,
+          // A broken grant is revoked too (ADR-0040 item 4).
+          readSealedForRevoke: (candidate) =>
+            readSealedGoogleGrant(db, candidate, { includeBroken: true }),
+          deleteGrant: (candidate, grantId, revoked) =>
+            deleteGoogleGrant(db, { candidateId: candidate, grantId, revoked, now: new Date() }),
+        },
+        await candidateId(),
+      );
+    },
+    pending: createPendingConsents(Date.now),
+    redirectUri: `http://127.0.0.1:${config.port}${CALLBACK_PATH}`,
+  });
   const handler = createApi({
     config,
     sessions,
@@ -631,6 +694,7 @@ try {
       resumeUpload,
       ...passkeys,
       ...vaultReveal,
+      ...googleConnect,
     ],
   });
   const server = createServer(handler);

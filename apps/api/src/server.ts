@@ -9,6 +9,10 @@ import { keyMatches, type Sessions } from "./sessions.js";
 // session, input and output schemas, and one `api.request` span per request. Plain node:http,
 // no framework: three endpoints don't need one, and every rule here is visible.
 
+// A path an endpoint may redirect to (NS-320): letters, digits, `/`, `-` and `_`, then an optional
+// query of the same plus `=` and `&`. No `//`, scheme or `@`, so it can't name another host.
+const WEB_PATH = /^\/(?!\/)[A-Za-z0-9/_-]*(\?[A-Za-z0-9=&_-]+)?$/;
+
 // The largest body read; anything bigger is refused before parsing.
 export const MAX_BODY_BYTES = 16 * 1024;
 
@@ -143,6 +147,15 @@ export function createApi(deps: {
       span.setStatus({ code: SpanStatusCode.ERROR, message: "OutputSchemaMismatch" });
       return reply(res, 500, { error: "internal" });
     }
+    if (ep.redirect !== undefined) {
+      const path = ep.redirect(output.data);
+      // Only a GET, and only to a plain path on the web origin: never another site.
+      if (ep.method !== "GET" || !WEB_PATH.test(path)) {
+        span.setStatus({ code: SpanStatusCode.ERROR, message: "RedirectRefused" });
+        return reply(res, 500, { error: "internal" });
+      }
+      return redirect(res, `${deps.config.webOrigin}${path}`);
+    }
     return reply(res, 200, output.data, cookies);
   }
 
@@ -186,6 +199,16 @@ function readBody(req: IncomingMessage, limit: number): Promise<string | null> {
     req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
     req.on("error", reject);
   });
+}
+
+// A 303 to the web app. The request's URL may hold a one-time code, so no Referer carries it on.
+function redirect(res: ServerResponse, location: string): number {
+  res.statusCode = 303;
+  res.setHeader("location", location);
+  res.setHeader("cache-control", "no-store");
+  res.setHeader("referrer-policy", "no-referrer");
+  res.end();
+  return 303;
 }
 
 function reply(res: ServerResponse, status: number, body: unknown, cookies: string[] = []): number {

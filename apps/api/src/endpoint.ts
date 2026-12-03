@@ -34,6 +34,9 @@ export type Endpoint<I = unknown, O = unknown> = {
   input: z.ZodType<I>;
   output: z.ZodType<O>;
   handler: (input: I, ctx: Context) => Promise<Result<O>>;
+  // A GET Google sends the browser back to (NS-320): its checked body becomes a 303 to this path
+  // on the web app's own origin. Only a plain path is ever sent; never a URL from the request.
+  redirect?: (body: O) => string;
 };
 
 // Keeps the input and output types tied to their schemas at each definition.

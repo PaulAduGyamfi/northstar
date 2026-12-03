@@ -1642,8 +1642,32 @@ Exists now:
   - `revokeGoogleGrant` asks Google to revoke (a broken grant too, through its own
     `readSealedForRevoke` port), then deletes that grant's sealed copy either way.
 
-  ADR-0040 gives the grant its own Desktop OAuth client (slice 2), so it can never pick up write
+  ADR-0040 gives the grant its own Desktop OAuth client, so it can never pick up write
   scopes, and a reconnect revokes the old grant first.
+
+  Since slice 2 Paul connects and disconnects in the app, Settings → "Gmail and Calendar"
+  (`/settings/google`, `apps/web/src/google-connect.ts`):
+  - The client is `GOOGLE_READS_OAUTH_CLIENT_ID` / `_SECRET` in `.env.app`
+    (`loadGoogleReadsClient`, `apps/api/src/config.ts`). Unset, or without
+    `VAULT_MASTER_KEY_FILE`, the page says it isn't set up.
+  - `POST /settings/google/connect` (session only, `apps/api/src/google-connect.ts`) first revokes
+    and deletes any stored grant, and stops with `409 revoke_failed` when Google didn't confirm.
+    It then keeps a random `state` (its SHA-256) and a PKCE verifier in memory for 10 minutes,
+    one at a time (a newer Connect ends the earlier link, so two can't revoke each other's grant).
+    It answers the consent link from `googleConsentUrl`
+    (`packages/gateways`, `src/google/connect.ts`): exactly the two scopes, `access_type=offline`,
+    `prompt=consent`, never `include_granted_scopes`.
+  - Google returns the browser to the API's own `GET /auth/google/callback` on
+    `127.0.0.1:<port>`. It has no session (the cookie is on the web app's name), so it is checked
+    by the `state` alone, once. `finishGoogleConnect` swaps the code inside the gateway, through
+    the global `fetch`. A grant of any other scope, or without a refresh token, is revoked and
+    nothing is stored. Otherwise the token is sealed for a new id and saved; a save refused
+    meanwhile, or one that throws, is revoked.
+  - The callback answers a 303 to `/settings/google?result=<code>`, a fixed code the page words.
+    An endpoint's `redirect` (`endpoint.ts`) sends only a GET, and only to a plain path on the
+    web origin (`WEB_PATH`, `server.ts`), with `referrer-policy: no-referrer`.
+  - `POST /settings/google/disconnect` runs `revokeGoogleGrant` and says when Google didn't
+    confirm.
 
   A boundary test (`src/vault/boundary.test.ts`) keeps the opening in `src/google/`, the table in
   `packages/db`'s grant files, and any fetch-shaped port out of `src/google/`.
