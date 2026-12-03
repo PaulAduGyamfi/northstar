@@ -421,6 +421,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   lists graded recruiter mail since a date with no `reply_draft` ever filed (`NOT EXISTS`: an
   edit leaves several), not dismissed and not F by Paul's newest regrade, else the stored grade;
   ids and the letter only.
+  Emails that move a status (NS-321) have no table: `mail-status-write.ts` reads sorted emails
+  that belong to an application (`readMailStatusCandidates`, oldest first, not dismissed, none of
+  their keys stored, only those whose kind can still move the application's status:
+  `MAIL_MOVABLE_FROM`), stores a proposal as one `mail.status_proposed` event
+  (`recordMailStatusProposal`) and moves through `transitionApplication` (`moveByMail`, reason
+  code `mail_verified` by `system` or `mail_confirmed` by `user`). One email, three keys:
+  `mail:<gmail id>:status` (the move, by itself or confirmed), `:status_proposed` and
+  `:status_dismissed` (spelled once, `KEY_SUFFIX`, for the code and the reader's SQL); never reuse
+  the move's key for another event. Ids, the kind and statuses
+  only.
   `readDeadLetterKeys` (NS-238 item 1) gives one kind's letters with their resolution, for a
   producer that passes over what it gave up on until Paul retries it.
   `readLinkCandidates` (NS-223) is their read-only candidates reader: applications not in a

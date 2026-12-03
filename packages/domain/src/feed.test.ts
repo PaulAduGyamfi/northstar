@@ -380,6 +380,37 @@ describe("feedLine: applications and approvals", () => {
     ).toBe("You asked Northstar to prepare an application again");
   });
 
+  it("says an email moved an application, by itself or after Paul confirmed (NS-321)", () => {
+    expect(
+      feedLine(
+        ev("application.rejected", {
+          from: "submitted",
+          to: "rejected",
+          reasonCode: "mail_verified",
+          mailKind: "rejection",
+        }),
+      ),
+    ).toBe("The application is closed (from the company's email)");
+    expect(
+      feedLine(
+        ev(
+          "application.in_process",
+          { from: "submitted", to: "in_process", reasonCode: "mail_confirmed" },
+          { actor: "user" },
+        ),
+      ),
+    ).toBe("You're interviewing for this job (you confirmed an email)");
+  });
+
+  it("says an email may change an application and where to check it (NS-321)", () => {
+    expect(feedLine(ev("mail.status_proposed", { to: "offer", kind: "offer" }))).toBe(
+      "An email may mean: you got an offer. Check it in the Inbox",
+    );
+    expect(feedLine(ev("mail.status_proposal_dismissed", {}, { actor: "user" }))).toBe(
+      "You said an email didn't change the application",
+    );
+  });
+
   it("says an application left the pipeline because its posting closed (NS-218)", () => {
     expect(
       feedLine(
@@ -541,6 +572,8 @@ describe("feedLine: fallbacks and bad payloads", () => {
       "kill_switch.set",
       "mail.link_queued",
       "mail.linked",
+      "mail.status_proposal_dismissed",
+      "mail.status_proposed",
       "preferences.changed",
       "preferences.rescored",
       "profile.facts_checked",

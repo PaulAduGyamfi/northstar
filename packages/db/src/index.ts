@@ -496,6 +496,15 @@ export {
   readMailCursor,
   saveMailCursor,
 } from "./mail-poll-write.js";
+// Emails that move an application's status (NS-321).
+export {
+  type MailStatusCandidate,
+  type MailStatusProposalReason,
+  mailStatusKeys,
+  moveByMail,
+  readMailStatusCandidates,
+  recordMailStatusProposal,
+} from "./mail-status-write.js";
 // Whether the database's updates are applied (NS-295, beta:check).
 export { type MigrationState, readMigrationState, updatesWaiting } from "./migration-state.js";
 // Which applications are due a follow-up nudge (NS-237 slice 3).
