@@ -74,7 +74,9 @@ minutes and interview detection hourly, on `pipeline` like the board poll, start
 reads client and the vault key are set (the inbox also needs a Claude key). The token is swapped
 inside `packages/gateways` for each pass and held only in its ports: never in a workflow input,
 result, error or log; a failure leaves its error's class. A pass asks nothing while `google_reads`
-is off, nothing is connected, the grant is broken or the `google` breaker is open. It runs
+is off, nothing is connected, the grant is broken or the `google` breaker is open, and pausing
+stops a pass under way (`pausableReads`: each Gmail and Calendar read asks the switch first). A
+grant the worker can't open is one `grant_unreadable` letter a run, never a silent skip. It runs
 `runInboxWith` and `runInterviewsWith`, the commands' own code: never fork their steps here.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
 only while `WORKER_BOARD_POLL=on` (default off; its pass does nothing while off; never default it

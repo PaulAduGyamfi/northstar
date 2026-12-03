@@ -134,7 +134,14 @@ describe("recordGoogleReadsFailure (NS-320 slice 3)", () => {
       key: "google_reads:interviews:run-1",
     });
     expect([letters, googleReadsLetter(CandidateId.parse(CANDIDATE), "inbox", "k")]).toEqual([
-      [{ candidateId: CANDIDATE, what: "interviews", key: "google_reads:interviews:run-1" }],
+      [
+        {
+          candidateId: CANDIDATE,
+          what: "interviews",
+          key: "google_reads:interviews:run-1",
+          why: "failed",
+        },
+      ],
       {
         candidateId: CANDIDATE,
         kind: "google.read_pass",
@@ -144,5 +151,35 @@ describe("recordGoogleReadsFailure (NS-320 slice 3)", () => {
         idempotencyKey: "k",
       },
     ]);
+  });
+
+  it("records a stored grant this worker can't open as one letter, apart from failed passes", async () => {
+    const { p, letters } = ports();
+    await createGoogleReadsActivities(p).recordGoogleReadsFailure({
+      candidateId: CANDIDATE,
+      what: "inbox",
+      key: "google_reads:inbox:run-1:unreadable",
+      why: "unreadable",
+    });
+    const letter = googleReadsLetter(CandidateId.parse(CANDIDATE), "inbox", "k", "unreadable");
+    expect([letters, letter.reasonCode, letter.attempts]).toEqual([
+      [
+        {
+          candidateId: CANDIDATE,
+          what: "inbox",
+          key: "google_reads:inbox:run-1:unreadable",
+          why: "unreadable",
+        },
+      ],
+      "grant_unreadable",
+      1,
+    ]);
+  });
+
+  it("refuses a reason other than failed or unreadable", async () => {
+    const error = await createGoogleReadsActivities(ports().p)
+      .recordGoogleReadsFailure({ candidateId: CANDIDATE, what: "inbox", key: "k", why: "other" })
+      .catch((e: unknown) => e);
+    expect((error as ApplicationFailure).type).toBe("InvalidInput");
   });
 });

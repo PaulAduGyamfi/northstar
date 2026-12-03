@@ -50,3 +50,6 @@ export const boardPollFailureKey = (runId: string): string => `board_poll:${runI
 // and kind.
 export const googleReadsFailureKey = (what: string, runId: string): string =>
   `google_reads:${what}:${runId}`;
+// A stored grant the worker can't open: one letter per run, apart from a failed pass's.
+export const googleReadsUnreadableKey = (what: string, runId: string): string =>
+  `google_reads:${what}:${runId}:unreadable`;

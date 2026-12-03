@@ -8,7 +8,7 @@ import {
 } from "@temporalio/workflow";
 import type { GoogleReadsActivities } from "../activities/google-reads.js";
 import { PIPELINE_QUEUE } from "../queues.js";
-import { googleReadsFailureKey, planSweep } from "./sweep-plan.js";
+import { googleReadsFailureKey, googleReadsUnreadableKey, planSweep } from "./sweep-plan.js";
 import { GOOGLE_READS_ATTEMPTS } from "./types.js";
 
 // Reading Gmail and Calendar on their own (NS-320 slice 3, ADR-0040 item 6), on a durable
@@ -65,7 +65,16 @@ export async function googleReadsWorkflow(input: GoogleReadsInput): Promise<neve
   for (let pass = 0; pass < GOOGLE_READS_PASSES_PER_RUN; pass++) {
     for (const candidateId of plan.candidateIds) {
       try {
-        await readGoogle({ candidateId, what: input.what });
+        const pass = await readGoogle({ candidateId, what: input.what });
+        // A grant this worker can't open never reads, pass after pass: one letter a run says so.
+        if (!pass.ran && pass.why === "unreadable") {
+          await recordGoogleReadsFailure({
+            candidateId,
+            what: input.what,
+            key: googleReadsUnreadableKey(input.what, runId),
+            why: "unreadable",
+          });
+        }
       } catch (error) {
         if (isCancellation(error)) throw error;
         // Every attempt failed: a dead letter makes it visible, and the next pass reads again.

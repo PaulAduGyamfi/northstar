@@ -21,6 +21,8 @@ describe("the workflow bundle", () => {
     expect(code).toContain("jobPipelineStarterWorkflow");
     // NS-294: the board poll.
     expect(code).toContain("boardPollWorkflow");
+    // NS-320 slice 3: Gmail and Calendar reads.
+    expect(code).toContain("googleReadsWorkflow");
   }, 60_000);
 });
 

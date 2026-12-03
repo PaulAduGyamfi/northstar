@@ -266,6 +266,10 @@ const REASONS: Record<string, string> = {
   start_failed: "every attempt to start the submission failed",
   stored_package_missing: "its prepared application wasn't found",
   start_pass_failed: "none of the tries worked",
+  inbox_pass_failed: "none of the tries at reading your Gmail worked",
+  interviews_pass_failed: "none of the tries at reading your Calendar worked",
+  grant_unreadable:
+    "your saved Google sign-in can't be opened, so connect Gmail and Calendar again in Settings",
   no_evidence: "none of your stories or resume lines answer the question",
   provenance: "the draft said something your stories and resume don't",
   voice: "the draft used a phrase you keep deleting",

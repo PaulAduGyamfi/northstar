@@ -576,8 +576,8 @@ export function googleReadsPorts(
       });
     },
     beat,
-    recordLetter: ({ candidateId, what, key }) =>
-      recordDeadLetter(db, googleReadsLetter(candidateId, what, key)),
+    recordLetter: ({ candidateId, what, key, why }) =>
+      recordDeadLetter(db, googleReadsLetter(candidateId, what, key, why)),
   };
 }
 

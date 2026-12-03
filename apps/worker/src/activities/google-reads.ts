@@ -1,6 +1,7 @@
 import type { recordDeadLetter } from "@northstar/db";
 import { CandidateId } from "@northstar/domain";
 import type { GoogleReadToken, ReadAccess } from "@northstar/gateways";
+import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ApplicationFailure } from "@temporalio/common";
 import { GOOGLE_READS_ATTEMPTS } from "../workflows/types.js";
 import { BEAT_MS } from "./apply.js";
@@ -12,6 +13,8 @@ import { BEAT_MS } from "./apply.js";
 // nothing. The token never leaves the ports: not in a result, error, log or Temporal's history.
 
 export type GoogleReadsWhat = "inbox" | "interviews";
+// Why a letter is recorded: every attempt failed, or the stored grant can't be opened.
+export type GoogleReadsLetterWhy = "failed" | "unreadable";
 export const GOOGLE_READS_WHAT: readonly GoogleReadsWhat[] = ["inbox", "interviews"];
 
 export type GoogleReadsPorts = {
@@ -28,6 +31,7 @@ export type GoogleReadsPorts = {
     candidateId: CandidateId;
     what: GoogleReadsWhat;
     key: string;
+    why: GoogleReadsLetterWhy;
   }) => ReturnType<typeof recordDeadLetter>;
 };
 
@@ -57,50 +61,77 @@ export function createGoogleReadsActivities(ports: GoogleReadsPorts) {
   // Passes running in this worker process, by candidate and kind: a pass that outlives its
   // timeout keeps running, and a retry must not read the same mail beside it.
   const running = new Set<string>();
+  async function pass(candidateId: CandidateId, what: GoogleReadsWhat): Promise<GoogleReadsPass> {
+    if (!ports.ready(what)) return { ran: false, why: "not_set_up" };
+    const slot = `${candidateId}:${what}`;
+    if (running.has(slot)) return { ran: false, why: "busy" };
+    running.add(slot);
+    const tick = () => {
+      try {
+        ports.beat();
+      } catch {}
+    };
+    tick();
+    const handle = setInterval(tick, BEAT_MS);
+    try {
+      let access: ReadAccess;
+      try {
+        access = await ports.access(candidateId);
+      } catch (error) {
+        throw ApplicationFailure.retryable(errorName(error), "GoogleReadFailed");
+      }
+      if (access.kind !== "ok") return { ran: false, why: access.kind };
+      try {
+        await ports.run(what, candidateId, access.token);
+      } catch (error) {
+        throw ApplicationFailure.retryable(errorName(error), "GoogleReadFailed");
+      }
+      return { ran: true };
+    } finally {
+      clearInterval(handle);
+      running.delete(slot);
+    }
+  }
   return {
     async readGoogle(args: { candidateId: string; what: string }): Promise<GoogleReadsPass> {
       const candidateId = candidate(args.candidateId);
       const what = readWhat(args.what);
-      if (!ports.ready(what)) return { ran: false, why: "not_set_up" };
-      const slot = `${candidateId}:${what}`;
-      if (running.has(slot)) return { ran: false, why: "busy" };
-      running.add(slot);
-      const tick = () => {
-        try {
-          ports.beat();
-        } catch {}
-      };
-      tick();
-      const handle = setInterval(tick, BEAT_MS);
-      try {
-        let access: ReadAccess;
-        try {
-          access = await ports.access(candidateId);
-        } catch (error) {
-          throw ApplicationFailure.retryable(errorName(error), "GoogleReadFailed");
-        }
-        if (access.kind !== "ok") return { ran: false, why: access.kind };
-        try {
-          await ports.run(what, candidateId, access.token);
-        } catch (error) {
-          throw ApplicationFailure.retryable(errorName(error), "GoogleReadFailed");
-        }
-        return { ran: true };
-      } finally {
-        clearInterval(handle);
-        running.delete(slot);
-      }
+      // One span per pass (OBS-001): the kind and its outcome or why it didn't run, fixed words
+      // only; a failure carries its error's class.
+      return trace
+        .getTracer("@northstar/worker")
+        .startActiveSpan("google.read_pass", async (span) => {
+          span.setAttribute("northstar.google.what", what);
+          try {
+            const result = await pass(candidateId, what);
+            span.setAttribute("northstar.google.outcome", result.ran ? "ran" : result.why);
+            return result;
+          } catch (error) {
+            span.setStatus({
+              code: SpanStatusCode.ERROR,
+              // A failed pass's ApplicationFailure carries the class name as its message.
+              message: error instanceof ApplicationFailure ? error.message : errorName(error),
+            });
+            throw error;
+          } finally {
+            span.end();
+          }
+        });
     },
-
     // A pass that failed all its attempts (RES-007): one letter per workflow run.
+    // `why` is "unreadable" for a stored grant this worker can't open (its vault key isn't the
+    // API's, or the copy changed): passes keep asking nothing, so a letter is the visible item.
     async recordGoogleReadsFailure(args: {
       candidateId: string;
       what: string;
       key: string;
+      why?: string;
     }): Promise<void> {
       const candidateId = candidate(args.candidateId);
       const what = readWhat(args.what);
-      const result = await ports.recordLetter({ candidateId, what, key: args.key });
+      const why = args.why ?? "failed";
+      if (why !== "failed" && why !== "unreadable") throw invalid("why is failed or unreadable");
+      const result = await ports.recordLetter({ candidateId, what, key: args.key, why });
       if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
     },
   };
@@ -113,11 +144,13 @@ export const googleReadsLetter = (
   candidateId: CandidateId,
   what: GoogleReadsWhat,
   key: string,
+  why: GoogleReadsLetterWhy = "failed",
 ) => ({
   candidateId,
   kind: "google.read_pass" as const,
   subject: `candidate:${candidateId}`,
-  reasonCode: `${what}_pass_failed`,
-  attempts: GOOGLE_READS_ATTEMPTS,
+  reasonCode: why === "unreadable" ? "grant_unreadable" : `${what}_pass_failed`,
+  // An unreadable grant is one pass's answer, not an exhausted retry.
+  attempts: why === "unreadable" ? 1 : GOOGLE_READS_ATTEMPTS,
   idempotencyKey: key,
 });

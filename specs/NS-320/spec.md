@@ -88,7 +88,9 @@ once and have Northstar read on its own.
       `funnel inbox` and `funnel interviews` (`runInboxWith`, `runInterviewsWith`).
 - [x] A pass asks nothing while `google_reads` is off, nothing is connected, the grant is broken,
       the `google` breaker is open, or the reads client or vault key isn't set; the inbox also
-      waits for a Claude key.
+      waits for a Claude key. Pausing stops a pass under way at its next Gmail or Calendar read.
+- [x] A stored grant the worker can't open is one `google.read_pass` letter a run
+      (`grant_unreadable`), never a silent skip.
 - [x] The token never reaches a workflow input, result or error: a failure leaves its error's
       class only (tests check).
 - [x] Google's token endpoint has its own breaker, `google`: no answer, 429 and 5xx count, and a
