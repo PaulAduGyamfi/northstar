@@ -15,9 +15,11 @@ Move each into the app with **the same checks as the command**, and **no new mod
 
 ## Slices (one PR each)
 
-1. **Growth tracks** (this PR, issue item 2).
-2. Independent work, positioning thesis and employment facts (item 4): forms over
-   `parseIndependentWork`, `checkThesis` and the facts parser.
+1. **Growth tracks** (PR #596, merged; issue item 2).
+2. Independent work, positioning thesis and employment facts (item 4), as three PRs:
+   2a. **Independent work** (this PR): a form over `parseIndependentWork`.
+   2b. Employment facts: a form over the facts parser.
+   2c. Positioning thesis: drafting off, so a form over `checkThesis` that cites resume lines.
 3. Voice samples (item 3): paste 5–10, see the guide, keep or drop each phrase.
 4. Story interview (item 1): the fixed STAR script, answers saved as you go, the drafted story
    with its quotes, Approve and Edit (the existing `story-draft` route through the API's gateway).
@@ -112,3 +114,46 @@ Logging time and the weekly review (already on Grow), calendar blocks, the other
 - **Keys made from names.** The file's key is a terminal idea. The page never shows it; new
   tracks get one from their name. A new track's key is unlike any key used before (any version, touch or check-in,
   `readGrowthKeysEverUsed`), so a removed track's time never comes back under a new one.
+
+## Slice 2a: independent work
+
+### Behavior
+
+**API** (`apps/api/src/independent-work.ts`, session only, wired in `bin.ts`):
+
+- `GET /profile/work`: the newest stored entries (title, start and end month, link, lines) and
+  the 20-second answer `profile work show` prints (`twentySecondAnswer` over the entries and the
+  official record), or null with `answerTooLong` when the newest title can't fit.
+- `POST /profile/work` `{ entries }` (1–10, each field held to the file's limits, a 64 KiB body):
+  - **The command's own checks:** a `|` in a title or link, or a line break or control character
+    anywhere, is refused first (`unwritableWork`). The list is then written in the work file's
+    format (`formatIndependentWork`, `packages/profile`) and read back by `parseIndependentWork`.
+    A refusal is `400 invalid_entry:<n>`, the entry's place only. Only what the parser accepts is
+    stored, through `setIndependentWork`.
+  - Answers `set` or `unchanged` and the entry count.
+- Entry text is Paul's own: it never goes into a span, event or error.
+
+**Web** (`/settings/work`, "Work since your last job", under "Your details" on `/settings`):
+
+- The spoken answer first ("When someone asks what you've been doing"), then a card per project or
+  course: name, month started, month finished (empty while ongoing), a link, and 1–6 lines of
+  what you did. Add and Remove; one Save; answers in words ("Saved." / "Nothing changed." / which
+  card to check).
+
+### Acceptance criteria
+
+- [ ] `formatIndependentWork` then `parseIndependentWork` gives back the same entries (tests).
+- [ ] `POST /profile/work` refuses what the parser refuses, refuses `|` in a title or link and
+      line breaks without storing anything, keeps `|` inside a line, and never echoes entry text
+      in an error (tests over a real http server with fake ports).
+- [ ] The web words pass `plain-words.test.ts` and the readability check; screenshots at 390 and
+      1280.
+
+### Decisions made without Paul (ADR-0016)
+
+- **Slice 2 split in three.** Each of work, facts and thesis has its own parser and page; one PR
+  each keeps every diff near the size limit and reviewable.
+- **Over ~300 lines.** About 950 with tests and docs (about 500 without tests): the format, API,
+  page and their tests belong together.
+- **No way to clear every entry.** The command's parser refuses an empty file, so the app does too
+  (`min(1)`); the newest version stays until Paul saves another.

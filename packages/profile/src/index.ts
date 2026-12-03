@@ -107,6 +107,7 @@ export { type ImportDeps, type ImportResult, importResume } from "./import.js";
 // answer, plain code over his own file.
 export {
   type AnswerSource,
+  formatIndependentWork,
   // The invisible and blank-looking characters, shared with the API's postingText (NS-130 slice 12).
   INVISIBLE_IN_WORK,
   independentWorkSection,
@@ -116,6 +117,7 @@ export {
   sinceFromFacts,
   type TwentySecondAnswer,
   twentySecondAnswer,
+  unwritableWork,
   type WorkEntry,
   type WorkProblem,
 } from "./independent-work.js";
