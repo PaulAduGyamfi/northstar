@@ -113,6 +113,24 @@ describe("evaluatePolicies", () => {
     });
   });
 
+  it("passes a rule under its daily limit and names the limit once it is reached (NS-326)", () => {
+    const capped = { ...rule, maxPerDay: 2 };
+    expect([
+      evaluatePolicies("application_package", good, [capped], 1),
+      evaluatePolicies("application_package", good, [capped], 2),
+    ]).toEqual([
+      { auto: true, rule: rule.name },
+      { auto: false, why: [{ rule: rule.name, failed: ["daily_limit"] }] },
+    ]);
+  });
+
+  it("ignores today's count for a rule with no daily limit", () => {
+    expect(evaluatePolicies("application_package", good, [rule], 50)).toEqual({
+      auto: true,
+      rule: rule.name,
+    });
+  });
+
   it("never approves a package that creates an account, and still approves one that signs in (NS-322)", () => {
     expect([
       evaluatePolicies("application_package", { ...good, newAccount: true }, [rule]),
@@ -153,6 +171,22 @@ describe("parsePolicySet", () => {
   it("refuses two rules with the same name", () => {
     const result = parsePolicySet([rule, { ...rule, minFit: 90 }]);
     expect(result).toEqual({ ok: false, error: { kind: "InvalidPolicySet", fields: [""] } });
+  });
+
+  it("still accepts a stored rule from before the daily limit existed", () => {
+    expect(parsePolicySet([rule]).ok).toBe(true);
+  });
+
+  it("refuses a daily limit under 1 or over 25, naming the field only", () => {
+    expect([
+      parsePolicySet([{ ...rule, maxPerDay: 0 }]),
+      parsePolicySet([{ ...rule, maxPerDay: 26 }]),
+      parsePolicySet([{ ...rule, maxPerDay: 3 }]).ok,
+    ]).toEqual([
+      { ok: false, error: { kind: "InvalidPolicySet", fields: ["0.maxPerDay"] } },
+      { ok: false, error: { kind: "InvalidPolicySet", fields: ["0.maxPerDay"] } },
+      true,
+    ]);
   });
 
   it("refuses a minimum fit above 100", () => {

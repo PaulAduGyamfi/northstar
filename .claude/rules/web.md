@@ -103,6 +103,11 @@ are CSS variables in `apps/web/app/globals.css`.
   answers as text only (never HTML), a warning only when another resume went out, and the resume
   behind "Show the resume" (the Queue's `ResumePreview`). A `404` reads "Northstar has no copy"
   only for a status reached once it went out (`noCopyLine`), never who sent it; before that, nothing.
+- Settings → "Send applications for me" (NS-326, `/settings/send-for-me`, `src/send-for-me.ts`)
+  changes Paul's auto-approve rule only through the API's `/settings/send-for-me` session routes,
+  which check it with the Gate's own parser. The page says what always holds (a known job site, a
+  form sent before, the two-minute stop) and that settings answers still wait; it never offers to
+  loosen those. "Check what it would have sent" saves nothing.
 - Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google

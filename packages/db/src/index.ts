@@ -303,7 +303,6 @@ export {
   type SealedGoogleGrant,
   saveGoogleGrant,
 } from "./google-grant-write.js";
-
 export * as growthSchema from "./growth-schema.js";
 export {
   type CheckInInput,
@@ -563,6 +562,8 @@ export {
   readPipelineState,
   readPipelineWork,
 } from "./pipeline-state-read.js";
+// What an auto-approve rule would have sent over the last month (NS-326), read-only.
+export { type PolicyPreview, PREVIEW_DAYS, previewPolicy } from "./policy-preview-read.js";
 // Prep plans through the Gate and the Calendar writer's ledger (NS-241 slice 4, ADR-0031).
 export {
   claimPrepWrite,

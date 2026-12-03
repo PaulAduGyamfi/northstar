@@ -64,6 +64,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         line: "Turn on getting applications ready for good jobs. No file to edit.",
       },
       {
+        href: "/settings/send-for-me",
+        title: "Send applications for me",
+        line: "Let strong matches go out without asking you first.",
+      },
+      {
         href: "/settings/google",
         title: "Gmail and Calendar",
         line: "Connect once, so Northstar reads job email and invites by itself.",

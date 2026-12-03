@@ -1358,6 +1358,18 @@ Exists now:
   u undo, j/k or the arrows between rows; nothing while typing, held, with a modifier, busy, in the
   reason form, inside "Decide several at once" or on a card Paul hasn't opened), and a
   notification's request waits behind "Show it" like any other. No inline edit or push approve yet.
+  Since NS-326 (#572, APPLY-004) Paul sets his auto-approve rule in the app: a rule may carry
+  `maxPerDay` (1–25, optional; `PolicyRule`, no migration), and `requestApprovalWithFacts` counts
+  today's live policy approvals (not undone, by the Gate's clock, under the candidate's row lock)
+  and passes the count to `evaluatePolicies`, which fails the rule with `daily_limit` once it is
+  reached. `previewPolicy` (`packages/db`, `policy-preview-read.ts`, read-only) replays a rule
+  over the last 30 days' stored package facts (at most 1,000) and counts what it would have sent.
+  The API's `GET`/`POST /settings/send-for-me` and `POST /settings/send-for-me/preview` (session
+  only, `apps/api/src/send-for-me.ts`) store one rule named `Strong matches` as a whole set
+  through `setApprovalPolicies` (off is an empty set; a refusal names fields only), and the web
+  app's "Send applications for me" (`/settings/send-for-me`, `src/send-for-me.ts`) words it. The
+  APPLY-003 floor (a known job site, a form sent before), `declined_before` and the undo window are
+  unchanged; factual answers still count as new (gaps 2 and 3 of `specs/NS-316/auto-policy.md`).
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per
   dependency in `packages/db` (`dependency_breaker`, `breaker-write.ts`: `acquireCall`,

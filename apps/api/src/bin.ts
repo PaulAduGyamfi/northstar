@@ -26,11 +26,13 @@ import {
   listWatches,
   loadDbConfig,
   nextAtomForInterview,
+  previewPolicy,
   queueJobForUser,
   readAlertSettings,
   readApplicationHistories,
   readApplicationProgress,
   readApplicationTimeline,
+  readApprovalPolicies,
   readBriefTarget,
   readCareerDnaHistory,
   readCheckIns,
@@ -105,6 +107,7 @@ import {
   saveWeekPlan,
   saveWeekReview,
   setAlertSettings,
+  setApprovalPolicies,
   setConsentPolicy,
   setContact,
   setEmploymentFacts,
@@ -195,6 +198,7 @@ import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { pushEndpoints } from "./push.js";
 import { resumeUploadEndpoint } from "./resume-upload.js";
 import { runEndpoints } from "./run.js";
+import { sendForMeEndpoints } from "./send-for-me.js";
 import { sentEndpoints } from "./sent.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
@@ -398,6 +402,17 @@ try {
     read: async () => readFeatureSettings(db, await candidateId()),
     save: async (key, value) =>
       setFeatureSetting(db, { candidateId: await candidateId(), key, value }),
+  });
+  // "Send applications for me" (NS-326): Paul's auto-approve rule, stored through the Gate's own
+  // `setApprovalPolicies` as a whole set, behind his session; the preview is read-only.
+  const sendForMe = sendForMeEndpoints({
+    read: async () => readApprovalPolicies(db, await candidateId()),
+    save: async (rules) => {
+      const saved = await setApprovalPolicies(db, { candidateId: await candidateId(), rules });
+      // The endpoint checked the rule with the same parser; a refusal here is a bug, not input.
+      if (!saved.ok) throw new Error("InvalidPolicySet");
+    },
+    preview: async (rule) => previewPolicy(db, await candidateId(), rule),
   });
   // "Your contact details" on Settings (NS-298 slice 1): read and saved through the same
   // `setContact` as `profile contact set`, behind Paul's session.
@@ -814,6 +829,7 @@ try {
       ...consent,
       ...alertSettings,
       ...featureSettings,
+      ...sendForMe,
       ...contact,
       ...jobPreferences,
       ...watches,
