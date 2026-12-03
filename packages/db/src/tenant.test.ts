@@ -11,6 +11,7 @@ import {
   setConsentPolicy,
 } from "./consent-write.js";
 import type { Db } from "./db.js";
+import { setKillSwitch } from "./kill-switch-write.js";
 import { domainEvent } from "./schema.js";
 import { employerTenant, tenantAccountStatus } from "./tenant-schema.js";
 import {
@@ -447,7 +448,12 @@ describe("the database's own guards on account moves (NS-322)", () => {
     await register();
     expect([
       await rawMove({ toStatus: "needs_human", reason: "paul_owned" }),
-      await rawMove({ fromStatus: "creating", toStatus: "needs_human", reason: "paul_owned", actor: "user" }),
+      await rawMove({
+        fromStatus: "creating",
+        toStatus: "needs_human",
+        reason: "paul_owned",
+        actor: "user",
+      }),
     ]).toEqual([CHECK_VIOLATION, CHECK_VIOLATION]);
   });
 
@@ -460,9 +466,18 @@ describe("the database's own guards on account moves (NS-322)", () => {
   });
 
   it("refuses a move to none on a tenant Paul ever marked his own", async () => {
-    await markAccountPaulOwned(db, { candidateId, ...TENANT, accountEmail: "applicant@example.com" });
+    await markAccountPaulOwned(db, {
+      candidateId,
+      ...TENANT,
+      accountEmail: "applicant@example.com",
+    });
     expect(
-      await rawMove({ fromStatus: "needs_human", toStatus: "none", reason: "no_account", actor: "user" }),
+      await rawMove({
+        fromStatus: "needs_human",
+        toStatus: "none",
+        reason: "no_account",
+        actor: "user",
+      }),
     ).toBe(CHECK_VIOLATION);
   });
 
@@ -486,9 +501,32 @@ describe("the database's own guards on account moves (NS-322)", () => {
         actor: "agent:apply",
         claimId: randomUUID(),
       }),
-      await rawMove({ fromStatus: "creating", toStatus: "active", reason: "created", claimId: randomUUID() }),
+      await rawMove({
+        fromStatus: "creating",
+        toStatus: "active",
+        reason: "created",
+        claimId: randomUUID(),
+      }),
       await rawMove({ claimId: randomUUID() }),
-    ]).toEqual([true, { ok: false, error: { kind: "InvalidClaim" } }, CHECK_VIOLATION, FOREIGN_KEY_VIOLATION]);
+    ]).toEqual([
+      true,
+      { ok: false, error: { kind: "InvalidClaim" } },
+      CHECK_VIOLATION,
+      FOREIGN_KEY_VIOLATION,
+    ]);
+  });
+});
+
+describe("the account_create kill switch (NS-322, ADR-0039 item 9)", () => {
+  it("can be paused", async () => {
+    const r = await setKillSwitch(db, {
+      candidateId,
+      subsystem: "account_create",
+      enabled: false,
+      actor: "user",
+      reason: "paused",
+    });
+    expect(r.ok).toBe(true);
   });
 });
 
