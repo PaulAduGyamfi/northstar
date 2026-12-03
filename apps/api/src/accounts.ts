@@ -1,13 +1,28 @@
 import type { TenantView } from "@northstar/db";
-import { ACCOUNT_STATUSES } from "@northstar/domain";
+import { ACCOUNT_STATUSES, accountTenantOf } from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 // Paul's employer accounts (NS-124, ACC-001): each tenant and its account status, for Settings →
 // Accounts. Needs his session. It never returns the account email, a URL or anything from the
 // vault: the list is built field by field, never spread.
+//
+// Since NS-322 slice 5 also Paul's "I already have an account here" (ADR-0039 item 3): he pastes a
+// link to the site, code reads its tenant (`accountTenantOf`, never fetched), and the mark is
+// stored under his own contact address, so Northstar never makes an account there beside his.
+// This endpoint is the mark's only caller, always as Paul (a boundary test holds it).
 
-export type AccountsPorts = { listTenants: () => Promise<TenantView[]> };
+// What storing the mark answered. The port reads Paul's contact address itself.
+export type MarkResult =
+  | { kind: "marked" }
+  | { kind: "already_marked" }
+  | { kind: "no_contact" }
+  | { kind: "already_started" };
+
+export type AccountsPorts = {
+  listTenants: () => Promise<TenantView[]>;
+  markPaulOwned: (tenant: { tenantKey: string; tenantUrl: string }) => Promise<MarkResult>;
+};
 
 const Accounts = z.object({
   items: z.array(
@@ -17,9 +32,14 @@ const Accounts = z.object({
       status: z.enum(ACCOUNT_STATUSES),
       createdAt: z.string(),
       changedAt: z.string().nullable(),
+      paulOwned: z.boolean(),
     }),
   ),
 });
+
+// A link, at most 2,000 characters (accountTenantOf reads no more).
+const MarkInput = z.object({ link: z.string().min(1).max(2000) }).strict();
+const Marked = z.object({ result: z.enum(["marked", "already_marked"]) });
 
 export function accountsEndpoints(ports: AccountsPorts): AnyEndpoint[] {
   const list = endpoint({
@@ -45,10 +65,39 @@ export function accountsEndpoints(ports: AccountsPorts): AnyEndpoint[] {
             status: t.status,
             createdAt: t.createdAt.toISOString(),
             changedAt: t.changedAt?.toISOString() ?? null,
+            paulOwned: t.paulOwned,
           })),
         },
       };
     },
   });
-  return [list];
+  const markMine = endpoint({
+    method: "POST",
+    path: "/accounts/mine",
+    auth: "session",
+    input: MarkInput,
+    output: Marked,
+    handler: async ({ link }) => {
+      // Only a site Northstar knows has accounts; the link itself is never fetched or kept.
+      const tenant = accountTenantOf(link);
+      if (!tenant) return { ok: false, status: 400, error: "not_an_account_site" };
+      let result: MarkResult;
+      try {
+        result = await ports.markPaulOwned(tenant);
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      switch (result.kind) {
+        case "marked":
+        case "already_marked":
+          return { ok: true, body: { result: result.kind } };
+        // No contact address to register it under: Settings → Contact first.
+        case "no_contact":
+        // Northstar already started an account there: an account of its own may exist.
+        case "already_started":
+          return { ok: false, status: 409, error: result.kind };
+      }
+    },
+  });
+  return [list, markMine];
 }

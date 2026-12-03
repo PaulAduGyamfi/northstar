@@ -167,6 +167,9 @@ are CSS variables in `apps/web/app/globals.css`.
   passkey check through `revealPassword` (`src/reveal.ts`, the API's `/vault/reveal` routes), held
   only in that row's component state, and cleared after `MASK_AFTER_MS` (30 s), on Hide or when he
   leaves the page (`startMaskTimer`). Never put it in storage, a cookie, the URL or a log.
+  Since NS-322 slice 5 "Accounts you already have" (`app/settings/accounts/mark-mine-form.tsx`)
+  sends a pasted link only to `POST /accounts/mine` (never opened by the browser) and words the
+  answer with `markWords`; Paul's own account reads `YOUR_OWN_WORDS` and has no Reveal password.
 - An "Email reply" in the Queue (NS-237) shows its stored draft only when Paul asks ("Show the
   reply", the API's `GET /approvals/reply`), as plain text through `replyLines`: the recipient
   first, with the other-domain warning under it. An approve of a reply with no draft comes back

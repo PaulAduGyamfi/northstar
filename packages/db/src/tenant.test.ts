@@ -297,6 +297,17 @@ describe('Paul\'s "I already have an account here" mark (ADR-0039 item 3, NS-322
     ]);
   });
 
+  it("listTenants shows a marked tenant as Paul's own, and any other as not", async () => {
+    await mark();
+    const other = { ...TENANT, tenantKey: "workday:zeta", tenantUrl: "https://zeta.example.com" };
+    await registerTenant(db, { candidateId, ...other });
+    const list = await listTenants(db, candidateId);
+    expect(list.map((t) => [t.tenantKey, t.paulOwned])).toEqual([
+      [TENANT.tenantKey, true],
+      ["workday:zeta", false],
+    ]);
+  });
+
   it("answers the same when Paul marks it twice, and stores one move", async () => {
     await mark();
     const again = await mark();
@@ -319,12 +330,25 @@ describe('Paul\'s "I already have an account here" mark (ADR-0039 item 3, NS-322
     ]);
   });
 
-  it("refuses a tenant registered earlier under another address, and moves nothing", async () => {
+  it("marks a tenant registered earlier under another address, so no account starts there", async () => {
     await register();
-    expect([await mark(), (await db.select().from(tenantAccountStatus)).length]).toEqual([
-      { ok: false, error: { kind: "RegisteredWithOtherAddress" } },
-      0,
+    const result = await mark();
+    const start = await beginAccountCreation(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      actor: "agent:apply",
+    });
+    expect([result, start.ok]).toEqual([
+      { ok: true, value: { status: "needs_human", alreadyMarked: false } },
+      false,
     ]);
+  });
+
+  it("keeps the registry's first address when Paul marks under another one", async () => {
+    await register();
+    await mark();
+    const [row] = await db.select().from(employerTenant);
+    expect(row?.accountEmail).toBe(TENANT.accountEmail);
   });
 
   it("answers already marked with the current status after Paul moved his tenant on", async () => {

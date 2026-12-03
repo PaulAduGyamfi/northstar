@@ -1,6 +1,6 @@
 # NS-322: Create and sign in to accounts on Workday-style career sites
 
-Status: slice 1 (the ADR) merged; slice 2a (Paul's own-account mark) in progress
+Status: slices 1, 2a, 2b and 2c merged; slice 5a (Settings: accounts Paul already has) in progress
 Requirements: ACC-001…008, VER-001…007, CRD-002…005, APPLY-002, APPLY-006
 Rules that apply: ADR-0039 (Accepted, Paul, 2026-12-02), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
 ADR-0017, ADR-0024, ADR-0028, ADR-0034, `.claude/rules/gateways.md`
@@ -114,7 +114,41 @@ The orchestrator gave this ticket the migration lane after #629.
   reason only on Paul's own `none` → `needs_human` and that move only with it, and never `none` on
   a tenant that ever carried it.
 
+### Slice 5a: "Accounts you already have" on Settings → Job site accounts (no migration)
+- `accountTenantOf` (`packages/domain`, `account-tenant.ts`, plain code): a pasted https link on
+  `<tenant>.wd<N>.myworkdayjobs.com` (default port, no user name) gives `workday:<tenant>` and the
+  site's root URL, the same key for any data centre or site (ADR-0039 item 3). Anything else is
+  null: Workday is the one account-wall platform Northstar knows. The link is never fetched or kept.
+- `POST /accounts/mine` (session only, `apps/api/src/accounts.ts`, `{ link }`, at most 2,000
+  characters) calls `markAccountPaulOwned` under Paul's stored contact address (bound in
+  `bin.ts`). It answers `marked` or `already_marked`; `400 not_an_account_site`; `409 no_contact`
+  or `already_started`; `503 unavailable`. Codes only, never the link.
+- A tenant registered earlier under another address (its tag, or Paul's address before he changed
+  it) is now marked all the same, where slice 2a refused it (`RegisteredWithOtherAddress`, removed):
+  the refusal left it at `none`, free for Northstar to start an account beside his (both reviews
+  of 5a). The stored address never changes and is never used for a marked tenant.
+- `listTenants` gives each tenant `paulOwned` (ever marked), passed on by `GET /accounts`. The
+  page reads such a tenant "Your own account. Northstar won't make one here." in place of "Needs
+  you", with no Reveal password (Northstar holds none for it).
+- The page's "Accounts you already have" card (`mark-mine-form.tsx`): one link field and the
+  button "I already have an account here", answers worded by `markWords`.
+- A boundary test (`packages/db/src/paul-owned-boundary.test.ts`) fails on any file naming
+  `markAccountPaulOwned`, `PAUL_OWNED_REASON` or `paul_owned` outside the write path, its tests and
+  `apps/api/src/bin.ts`, where the one call sits in the accounts endpoint's port (security review
+  of 2a).
+- The account handoff's "Show the password" and "I'm done" (slice 5's rest) come with the run's
+  account steps, which make that handoff.
+
 ## Acceptance criteria
+Slice 5a:
+- [x] A Workday link on any data centre or site gives one key; any other link, port, scheme or a
+      user name gives none (`account-tenant.test.ts`).
+- [x] The endpoint needs a session, marks only the parsed tenant and words each refusal as a code
+      (`apps/api/src/accounts.test.ts`).
+- [x] A marked tenant lists as Paul's own (`tenant.test.ts`) and reads so on the page, without
+      Reveal password (`apps/web/src/accounts.test.ts`, screenshots at 390 and 1280).
+- [x] Only the API's session wiring names the mark (`paul-owned-boundary.test.ts`).
+
 Slice 2c:
 - [x] Raw inserts that break Paul's mark, start from a stale status or make a move the rules don't
       allow are refused by the database (`tenant.test.ts`).

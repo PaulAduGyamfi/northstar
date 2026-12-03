@@ -46,6 +46,7 @@ describe("words on the reworded Settings pages (NS-303)", () => {
       "app/settings/accounts/page.tsx",
       "app/settings/accounts/consent-policy-form.tsx",
       "app/settings/accounts/notice-text.tsx",
+      "app/settings/accounts/mark-mine-form.tsx",
       "src/accounts.ts",
     ]);
     expect(text.filter((s) => /\btenants?\b|\bconsent|\bATS\b|employer account/i.test(s))).toEqual(
