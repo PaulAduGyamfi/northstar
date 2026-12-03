@@ -288,9 +288,10 @@ are CSS variables in `apps/web/app/globals.css`.
 - The Inbox's "Did this email change anything?" group (NS-321 slice 2) lists the API's
   `GET /inbox/status-proposals`, read apart so it fails alone, through `proposalRows`: the job,
   the email's kind, what it may mean (never "rejected": a closed application is neutral) and why
-  Northstar asks (an unknown reason says nothing). "Yes, move it" and "No, leave it" go only
-  through `POST /inbox/status-proposals/decide` (`app/inbox/proposal-actions.tsx`), worded by
-  `proposalDecided` and `proposalProblem`.
+  Northstar asks (an unknown reason says nothing), and where it stands now when it moved on since
+  the email came (`movedOn`). "Yes, move it" sends the status the row shows, and both choices go
+  only through `POST /inbox/status-proposals/decide` (`app/inbox/proposal-actions.tsx`), worded by
+  `proposalDecided` and `proposalProblem`; the row stays with its words until the next visit.
 - Paul's regrade of a recruiter email (NS-238 item 3) goes only through `POST /inbox/regrade`. The
   Regrade picker shows only on a graded thread and starts at his own letter, else the system's; it
   records his letter and nothing else (`regradedMessage`, `regradeProblem` in `src/inbox.ts`).

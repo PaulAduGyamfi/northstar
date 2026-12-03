@@ -4,6 +4,7 @@ import {
   type CandidateId,
   isApplicationStatus,
   isMailKind,
+  MAIL_MOVABLE_FROM,
   type MailKind,
   nextStatus,
   type Result,
@@ -312,8 +313,10 @@ export type OpenStatusProposal = {
   jobTitle: string | null;
   company: string | null;
   kind: MailKind;
-  // The application's status now, and the one the email points to.
+  // The application's status now, the one it had when the proposal was filed (different when it
+  // moved on since), and the one the email points to.
   status: ApplicationStatus;
+  filedStatus: ApplicationStatus;
   to: ApplicationStatus;
   reason: MailStatusProposalReason;
   proposedAt: Date;
@@ -325,8 +328,10 @@ const stillMoves = (status: ApplicationStatus, to: ApplicationStatus) =>
   status !== to && nextStatus(status, to).ok;
 
 // The proposals Paul hasn't decided, newest first: no move and no dismissal under the email's
-// keys, and the application still at the status the proposal was filed at. Read-only; ids, kinds,
-// statuses and the job's own title and company only.
+// keys, and a move the state machine still allows from the application's status now. One whose
+// application moved on since stays listed (Paul sees where it stands now), so an email's news is
+// never dropped while it could still apply. Read-only; ids, kinds, statuses and the job's own
+// title and company only.
 export async function readOpenStatusProposals(
   db: Pick<Db, "select">,
   candidateId: CandidateId,
@@ -363,10 +368,16 @@ export async function readOpenStatusProposals(
         and(
           eq(domainEvent.candidateId, candidateId),
           eq(domainEvent.type, "mail.status_proposed"),
-          // Still where it was when the proposal was filed: once the application moved on, the
-          // email's news is about a step it has left, so the proposal no longer applies. In SQL,
-          // so the limit below counts only proposals that still apply.
-          sql`${application.status} = ${domainEvent.payload}->>'from'`,
+          // The move still applies from the status now (MAIL_MOVABLE_FROM, the automatic step's own
+          // table). In SQL, so the limit below counts only proposals that still apply.
+          or(
+            ...MAIL_MOVABLE_FROM.filter((m) => m.from.length > 0).map((m) =>
+              and(
+                sql`${domainEvent.payload}->>'kind' = ${m.kind}`,
+                inArray(application.status, [...m.from]),
+              ),
+            ),
+          ),
           // Decided: a move (by itself or Paul's confirm) or Paul's dismissal is stored.
           sql`not exists (select 1 from ${domainEvent} decided where decided.candidate_id = ${domainEvent.candidateId} and decided.idempotency_key in ('mail:' || (${gmailId}) || ${KEY_SUFFIX.move}, 'mail:' || (${gmailId}) || ${KEY_SUFFIX.dismissal}))`,
         ),
@@ -376,7 +387,7 @@ export async function readOpenStatusProposals(
     const out: OpenStatusProposal[] = [];
     for (const r of rows) {
       const p = r.payload as Record<string, unknown>;
-      const { gmailMessageId, applicationId, kind, to, reasonCode } = p;
+      const { gmailMessageId, applicationId, kind, from, to, reasonCode } = p;
       // Field by field, each checked, so nothing else in a payload can reach the page.
       if (
         typeof gmailMessageId !== "string" ||
@@ -384,6 +395,8 @@ export async function readOpenStatusProposals(
         typeof applicationId !== "string" ||
         !UUID.test(applicationId) ||
         !isMailKind(kind) ||
+        typeof from !== "string" ||
+        !isApplicationStatus(from) ||
         typeof to !== "string" ||
         !isApplicationStatus(to) ||
         typeof reasonCode !== "string" ||
@@ -401,6 +414,7 @@ export async function readOpenStatusProposals(
         company: r.company,
         kind,
         status: r.status,
+        filedStatus: from,
         to,
         reason: reasonCode as MailStatusProposalReason,
         proposedAt: r.proposedAt,
@@ -428,6 +442,9 @@ export async function decideMailStatusProposal(
     candidateId: CandidateId;
     gmailMessageId: string;
     decision: "confirm" | "dismiss";
+    // The application's status Paul saw next to the email. A confirm moves only from it: if the
+    // application moved since he looked, nothing moves and he sees where it stands now.
+    seenStatus?: ApplicationStatus;
     now?: Date;
   },
 ): Promise<
@@ -452,13 +469,11 @@ export async function decideMailStatusProposal(
             ),
           );
         const p = (proposal?.payload ?? {}) as Record<string, unknown>;
-        const { applicationId, kind, from, to } = p;
+        const { applicationId, kind, to } = p;
         if (
           typeof applicationId !== "string" ||
           !UUID.test(applicationId) ||
           !isMailKind(kind) ||
-          typeof from !== "string" ||
-          !isApplicationStatus(from) ||
           typeof to !== "string" ||
           !isApplicationStatus(to)
         ) {
@@ -499,9 +514,9 @@ export async function decideMailStatusProposal(
           });
           return { ok: true, value: { decision: "dismiss" } } as const;
         }
-        // Only from the status it was filed at: an application that moved on since (say, to an
-        // interview) is never moved by an older email's news.
-        if (app.status !== from || !stillMoves(app.status, to)) {
+        // Only from the status Paul saw: an application that moved on since he looked (say, to an
+        // interview) is never moved by an older email's news without him seeing that first.
+        if (app.status !== input.seenStatus || !stillMoves(app.status, to)) {
           return { ok: false, error: { kind: "NoLongerApplies" } } as const;
         }
         // Inside this transaction, so the move and the checks above are one unit.

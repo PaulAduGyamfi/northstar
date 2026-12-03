@@ -293,6 +293,7 @@ describe("emails that may change an application (NS-321 slice 2)", () => {
     company: "Example Corp",
     kind: "rejection",
     status: "submitted",
+    filedStatus: "submitted",
     to: "rejected",
     reason: "sender_not_verified",
     proposedAt: "2026-11-25T12:00:00Z",
@@ -303,12 +304,22 @@ describe("emails that may change an application (NS-321 slice 2)", () => {
       {
         key: "dd01",
         href: "https://mail.google.com/mail/u/0/#all/dd00",
+        status: "submitted",
         title: "Backend Engineer at Example Corp",
+        movedOn: null,
         kind: kindWords("rejection"),
         means: "It may mean the application is closed.",
         why: "Northstar couldn't check who sent it.",
         received: "found 2 h ago",
       },
+    ]);
+  });
+
+  it("says where the application stands now when it moved on since the email came", () => {
+    const [row] = proposalRows([{ ...PROPOSAL, status: "in_process" }], NOW);
+    expect([row?.status, row?.movedOn]).toEqual([
+      "in_process",
+      "It has moved on since this email came: it's now Interviewing.",
     ]);
   });
 
@@ -332,9 +343,9 @@ describe("emails that may change an application (NS-321 slice 2)", () => {
     ]).toEqual([
       "Moved. You can see it in My applications.",
       "Left as it was. It leaves this list.",
-      "That was already decided. The list is reloaded.",
-      "The application moved on since, so nothing changed. The list is reloaded.",
-      "That email isn't waiting anymore. The list is reloaded.",
+      "That was already decided, so nothing changed.",
+      "The application moved on since you looked, so nothing changed. Reload the page to see it.",
+      "That email isn't waiting anymore, so nothing changed.",
       "Northstar couldn't save that right now. Try again.",
       "That didn't go through. Try again.",
     ]);

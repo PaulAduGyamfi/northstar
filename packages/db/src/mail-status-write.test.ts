@@ -328,11 +328,13 @@ describe("Paul's confirm queue (slice 2)", () => {
       candidateId,
       gmailMessageId: M1,
       decision: "confirm",
+      seenStatus: "submitted",
     });
     const second = await decideMailStatusProposal(db, {
       candidateId,
       gmailMessageId: M1,
       decision: "confirm",
+      seenStatus: "submitted",
     });
     const [move] = await db
       .select()
@@ -367,6 +369,7 @@ describe("Paul's confirm queue (slice 2)", () => {
       candidateId,
       gmailMessageId: M1,
       decision: "confirm",
+      seenStatus: "submitted",
     });
     expect([
       dismissed,
@@ -395,11 +398,16 @@ describe("Paul's confirm queue (slice 2)", () => {
     });
     expect([
       await readOpenStatusProposals(db, candidateId),
-      await decideMailStatusProposal(db, { candidateId, gmailMessageId: M1, decision: "confirm" }),
+      await decideMailStatusProposal(db, {
+        candidateId,
+        gmailMessageId: M1,
+        decision: "confirm",
+        seenStatus: "submitted",
+      }),
     ]).toEqual([[], { ok: false, error: { kind: "NoLongerApplies" } }]);
   });
 
-  it("a proposal filed before the application moved on leaves the queue, and a confirm is refused, even when the move is still allowed", async () => {
+  it("a proposal whose application moved on stays listed with where it stands now, and a confirm made against the old status is refused", async () => {
     await linked(M1, 2, false);
     await propose(M1);
     // A verified interview invite moves it on; a rejection is still a legal move from there.
@@ -412,11 +420,35 @@ describe("Paul's confirm queue (slice 2)", () => {
       to: "in_process",
       by: "system",
     });
+    const listed = (await readOpenStatusProposals(db, candidateId)).map((p) => [
+      p.gmailMessageId,
+      p.filedStatus,
+      p.status,
+      p.to,
+    ]);
     expect([
-      await readOpenStatusProposals(db, candidateId),
+      listed,
+      await decideMailStatusProposal(db, {
+        candidateId,
+        gmailMessageId: M1,
+        decision: "confirm",
+        seenStatus: "submitted",
+      }),
+      await statusNow(),
+    ]).toEqual([
+      [[M1, "submitted", "in_process", "rejected"]],
+      { ok: false, error: { kind: "NoLongerApplies" } },
+      "in_process",
+    ]);
+  });
+
+  it("a confirm with no status seen moves nothing", async () => {
+    await linked(M1, 2, false);
+    await propose(M1);
+    expect([
       await decideMailStatusProposal(db, { candidateId, gmailMessageId: M1, decision: "confirm" }),
       await statusNow(),
-    ]).toEqual([[], { ok: false, error: { kind: "NoLongerApplies" } }, "in_process"]);
+    ]).toEqual([{ ok: false, error: { kind: "NoLongerApplies" } }, "submitted"]);
   });
 
   it("refuses an email with no proposal", async () => {

@@ -98,9 +98,9 @@ Exists now:
   Inbox"). Each email is handled once by its keys (`mail:<id>:status`, `:status_proposed`,
   `:status_dismissed`; no table, no migration). Since slice 2 Paul decides them in the Inbox:
   `readOpenStatusProposals` (`packages/db`, read-only: proposals with no move or dismissal whose
-  application is still at the status they were filed at, newest first, at most 50, with the job's title, company and
+  move still applies from the status now, with the status each was filed at, newest first, at most 50, with the job's title, company and
   the email's thread) and `decideMailStatusProposal` (Confirm moves it by `user` through
-  `moveByMail`, reason code `mail_confirmed`; Dismiss stores `mail.status_proposal_dismissed`; both
+  `moveByMail`, reason code `mail_confirmed`, only from the status Paul saw on the page; Dismiss stores `mail.status_proposal_dismissed`; both
   under the application's row lock, so one email gets one decision; `NotFound`, `AlreadyDecided`,
   `NoLongerApplies`), served by the API's `GET /inbox/status-proposals` and
   `POST /inbox/status-proposals/decide` (session only, `apps/api/src/inbox.ts`), and the Inbox's

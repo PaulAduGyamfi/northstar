@@ -294,6 +294,7 @@ export const ProposalsBody = z.object({
       company: z.string().nullable(),
       kind: z.string(),
       status: z.enum(APPLICATION_STATUSES),
+      filedStatus: z.enum(APPLICATION_STATUSES),
       to: z.enum(APPLICATION_STATUSES),
       reason: z.string(),
       proposedAt: z.string(),
@@ -325,7 +326,11 @@ const WHY: Record<string, string> = {
 export type ProposalRow = {
   key: string;
   href: string | null;
+  // The status the page shows; a "Yes" sends it, so nothing moves if it changed since.
+  status: ProposalView["status"];
   title: string;
+  // Where the application stands now, only when it moved on since the email came.
+  movedOn: string | null;
   kind: string;
   means: string;
   why: string | null;
@@ -338,7 +343,12 @@ export function proposalRows(items: ProposalView[], nowMs: number): ProposalRow[
     return {
       key: p.gmailMessageId,
       href: p.gmailUrl === null ? null : gmailHref(p.gmailUrl),
+      status: p.status,
       title: applicationTitle(p),
+      movedOn:
+        p.status === p.filedStatus
+          ? null
+          : `It has moved on since this email came: it's now ${STATUS_WORDS[p.status]}.`,
       kind: kindWords(p.kind),
       means: MEANS[p.to] ?? "It may change where the application stands.",
       why: Object.hasOwn(WHY, p.reason) ? (WHY[p.reason] as string) : null,
@@ -358,10 +368,10 @@ export function proposalDecided(choice: ProposalChoice): string {
 
 // Why the choice didn't go through, from the API's error code.
 export function proposalProblem(code: unknown): string {
-  if (code === "already_decided") return "That was already decided. The list is reloaded.";
+  if (code === "already_decided") return "That was already decided, so nothing changed.";
   if (code === "no_longer_applies")
-    return "The application moved on since, so nothing changed. The list is reloaded.";
-  if (code === "not_found") return "That email isn't waiting anymore. The list is reloaded.";
+    return "The application moved on since you looked, so nothing changed. Reload the page to see it.";
+  if (code === "not_found") return "That email isn't waiting anymore, so nothing changed.";
   if (code === "unavailable") return "Northstar couldn't save that right now. Try again.";
   return "That didn't go through. Try again.";
 }

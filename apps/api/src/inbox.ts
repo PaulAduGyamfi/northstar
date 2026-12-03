@@ -45,6 +45,8 @@ export type InboxPorts = {
   decideProposal?: (input: {
     gmailMessageId: string;
     decision: "confirm" | "dismiss";
+    // The application's status Paul saw on the page; a confirm moves only from it.
+    seenStatus?: (typeof APPLICATION_STATUSES)[number];
   }) => Promise<
     | { ok: true; value: { decision: "confirm" | "dismiss" } }
     | { ok: false; error: ProposalDecisionError }
@@ -156,6 +158,8 @@ const Proposal = z.object({
   company: z.string().nullable(),
   kind: z.enum(MAIL_STATUS_KINDS),
   status: z.enum(APPLICATION_STATUSES),
+  // Where it stood when the proposal was filed; differs from `status` when it moved on since.
+  filedStatus: z.enum(APPLICATION_STATUSES),
   to: z.enum(APPLICATION_STATUSES),
   reason: z.enum(["link_not_deterministic", "sender_not_verified", "model_classified"]),
   proposedAt: z.string(),
@@ -322,6 +326,7 @@ export function inboxEndpoints(ports: InboxPorts): AnyEndpoint[] {
           company: r.company,
           kind: r.kind,
           status: r.status,
+          filedStatus: r.filedStatus,
           to: r.to,
           reason: r.reason,
           proposedAt: r.proposedAt.toISOString(),
@@ -336,15 +341,23 @@ export function inboxEndpoints(ports: InboxPorts): AnyEndpoint[] {
     method: "POST",
     path: "/inbox/status-proposals/decide",
     auth: "session",
-    input: z.object({
-      gmailMessageId: z.string().regex(GMAIL_ID),
-      decision: z.enum(["confirm", "dismiss"]),
-    }),
+    input: z
+      .object({
+        gmailMessageId: z.string().regex(GMAIL_ID),
+        decision: z.enum(["confirm", "dismiss"]),
+        // The status the page showed next to the email: a confirm must name it.
+        status: z.enum(APPLICATION_STATUSES).optional(),
+      })
+      .refine((d) => d.decision !== "confirm" || d.status !== undefined, { path: ["status"] }),
     output: z.object({ decision: z.enum(["confirm", "dismiss"]) }),
-    handler: async ({ gmailMessageId, decision }) => {
+    handler: async ({ gmailMessageId, decision, status }) => {
       if (!ports.decideProposal) return { ok: false, status: 503, error: "unavailable" };
       try {
-        const r = await ports.decideProposal({ gmailMessageId, decision });
+        const r = await ports.decideProposal({
+          gmailMessageId,
+          decision,
+          ...(status === undefined ? {} : { seenStatus: status }),
+        });
         if (r.ok) return { ok: true, body: { decision: r.value.decision } };
         if (r.error.kind === "NotFound") return { ok: false, status: 404, error: "not_found" };
         if (r.error.kind === "AlreadyDecided") {

@@ -78,10 +78,11 @@ export default async function InboxPage() {
                 <span>
                   {p.kind}. {p.means}
                 </span>
+                {p.movedOn ? <span>{p.movedOn}</span> : null}
                 {p.why ? <span className="muted">{p.why}</span> : null}
                 <span className="muted">{p.received}</span>
                 <GmailLink href={p.href} />
-                <ProposalActions gmailMessageId={p.key} label={p.title} />
+                <ProposalActions gmailMessageId={p.key} status={p.status} label={p.title} />
               </li>
             ))}
           </ul>

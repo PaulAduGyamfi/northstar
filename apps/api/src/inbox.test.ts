@@ -53,6 +53,7 @@ const PROPOSAL: OpenStatusProposal = {
   company: "Example Corp",
   kind: "rejection",
   status: "submitted",
+  filedStatus: "submitted",
   to: "rejected",
   reason: "sender_not_verified",
   proposedAt: T,
@@ -421,6 +422,7 @@ describe("GET /inbox/status-proposals (NS-321 slice 2)", () => {
             company: "Example Corp",
             kind: "rejection",
             status: "submitted",
+            filedStatus: "submitted",
             to: "rejected",
             reason: "sender_not_verified",
             proposedAt: T.toISOString(),
@@ -454,19 +456,35 @@ describe("POST /inbox/status-proposals/decide (NS-321 slice 2)", () => {
       body: JSON.stringify(body),
     });
 
-  it("passes Paul's confirm on and answers his decision", async () => {
-    const res = await decideIt({ gmailMessageId: "dd01", decision: "confirm" });
+  it("passes Paul's confirm on with the status he saw and answers his decision", async () => {
+    const res = await decideIt({
+      gmailMessageId: "dd01",
+      decision: "confirm",
+      status: "submitted",
+    });
     expect([res.status, JSON.parse(res.body), proposalDecisions]).toEqual([
       200,
       { decision: "confirm" },
-      [{ gmailMessageId: "dd01", decision: "confirm" }],
+      [{ gmailMessageId: "dd01", decision: "confirm", seenStatus: "submitted" }],
+    ]);
+  });
+
+  it("refuses a confirm that names no status, but a dismiss needs none", async () => {
+    const noStatus = await decideIt({ gmailMessageId: "dd01", decision: "confirm" });
+    const dismissed = await decideIt({ gmailMessageId: "dd01", decision: "dismiss" });
+    expect([noStatus.status, dismissed.status, proposalDecisions]).toEqual([
+      400,
+      200,
+      [{ gmailMessageId: "dd01", decision: "dismiss" }],
     ]);
   });
 
   it("refuses no session, a bad id and an unknown decision, deciding nothing", async () => {
     const codes = [
-      (await decideIt({ gmailMessageId: "dd01", decision: "confirm" }, false)).status,
-      (await decideIt({ gmailMessageId: "x/../evil", decision: "confirm" })).status,
+      (await decideIt({ gmailMessageId: "dd01", decision: "confirm", status: "submitted" }, false))
+        .status,
+      (await decideIt({ gmailMessageId: "x/../evil", decision: "confirm", status: "submitted" }))
+        .status,
       (await decideIt({ gmailMessageId: "dd01", decision: "approve" })).status,
     ];
     expect([codes, proposalDecisions]).toEqual([[401, 400, 400], []]);
