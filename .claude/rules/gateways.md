@@ -219,6 +219,21 @@ For every gateway (the Apply Gateway now, the others when they land):
   label with a hidden character or lookalike letters is read as none. An option it can't show
   refuses the whole form, never dropped, since options are picked by place. Comboboxes, submits
   and challenges stay `collectPage`'s to judge.
+  Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
+  - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply
+    host's address before `goto`, and every request's host name once per name per session (at
+    most 500 names).
+  - **Requests:** the guard sits on the browser context (`GuardContext`, a required port), never
+    the page alone, and covers WebSockets. It aborts any request to `localhost`, to a non-public
+    IP literal, or to a name that resolves to one.
+  - **Known gaps:** it can't see a server's redirect hops, and DNS rebinding beats it. Never bind
+    the driver in the worker before Paul decides how to close them (ADR-0034 item 7).
+  - **Form choice:** it judges the generic reader's own form index with `collectPage`'s
+    `formProblem` and never calls `pickForm`.
+  - **Before the click:** it reads every value back and reads the form again, and a mismatch
+    presses nothing.
+
+  Never relax any of these to fill a form.
 - Job sources declare their terms status (`official-api`, `public-feed`, `user-session-capture`,
   `prohibited`). `prohibited` can't be enabled.
 - Tests run against recorded fixtures of ATS pages and APIs, never the live site.

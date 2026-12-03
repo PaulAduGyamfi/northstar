@@ -348,6 +348,47 @@ Known limits:
   confirmation is recognized yet.
 - DNS rebinding stays the accepted risk of ADR-0034 item 7.
 
+After review, 7b also:
+- **Guards the whole browser context** (a required `GuardContext` port), not the page alone, so
+  popups are covered from their first request. WebSockets get their own guard
+  (`routeWebSocket`).
+- **Checks every request's host name** by what it resolves to, once per name for the session.
+  So a public name that points at a private address (a wildcard DNS name) is blocked too, from
+  any frame.
+- **Blocks a GET form's native submit** from the first value typed.
+- **Refuses any combobox** in the form, since it can't fill one.
+- **Re-reads the page**, comparing the form count of both reads.
+- **Checks a group's size** before clicking.
+- **Caps locators** in error messages to 40 characters.
+
+**Known gaps, Paul's decision before 7c binds the driver:**
+- `page.route` and `context.route` never see a server's redirect hops. A page can load a public
+  URL that answers with a 302 or 307 to `http://127.0.0.1:<port>/`, and that request goes out
+  unchecked.
+- Chromium resolves names itself, so DNS rebinding beats a check made in Node (ADR-0034 item 7's
+  accepted risk).
+
+Only a proxy that checks the address it actually connects to, or a Chromium host-resolver rule,
+closes both. That is ADR-0034 item 7's open question, so 7c waits for Paul.
+
+The guard asks what a name resolves to once per name per session (at most 500 names, then it
+blocks), and `open` asks for the apply host itself. 7c must also:
+- keep the context's `serviceWorkers: "block"`, as `launch.ts` does, since `context.route`
+  doesn't see a service worker's fetches;
+- bind `AddressChecks` to `packages/sources`' real `isPublicAddress` and `safeFetch` resolution,
+  with a test over mapped IPv6, `[::1]`, `0.0.0.0` and `169.254.169.254`.
+
+As built, 7b is `createGenericDriver` (`src/apply/browser/generic-browser.ts`):
+- **Address checks** are required ports (`AddressChecks`: `isPublicAddress`, `resolvesPublic`,
+  `prohibited`). `packages/gateways` doesn't depend on `packages/sources`, so the worker binds them
+  to its rules in 7c.
+- **Place locators:** a form whose fields need one is reported as another page (`unnamed_fields`).
+  Filling by place is a later slice, so the reader's `@<index>` path stays unused for now.
+- **Reading values:** two self-contained in-page helpers read what a control holds
+  (`genericValueOf`) and pick a group member by place (`genericChoose`). After filling, the form
+  is read again and every value read back, right before the click.
+- **After submit** the page is reported as it is: a challenge, or another page.
+
 **7c: the worker binds it.** `openGenericDriver` in the `apply-browser` pool, launched only on
 first open, as `deferredFormDriver` does. Nothing files a generic package yet, so it is still
 unreachable from the Queue.

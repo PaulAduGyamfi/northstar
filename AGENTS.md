@@ -142,7 +142,21 @@ Exists now:
     letters), a hidden or unnamed radio, a multi-select, or a method or action it can't trust. It
     also refuses an answer over its size budget.
   - The 7b driver judges the same form with `collectPage`'s facts and never picks its own.
-  - No driver uses it yet.
+
+  Since slice 7b the browser driver exists (`src/apply/browser/generic-browser.ts`,
+  `createGenericDriver`), bound to the apply host alone.
+  - **Before loading:** the host must pass `genericHost`, not be prohibited, and resolve to public
+    addresses only. These checks are required ports.
+  - **Requests:** the guard sits on the whole browser context (a required port), WebSockets
+    included. It aborts any request to `localhost`, to a non-public IP literal, or to a name that
+    resolves to one, and any main-frame navigation off the apply host.
+  - **Guard gaps:** it never sees a server's redirect hops, and DNS rebinding beats it.
+  - **Filling:** it fills by name or id, and a choice by its approved place. Right before the click
+    it reads the form again and reads every value back.
+  - **Refused forms:** a form with a combobox, or one needing a place locator, reads as another
+    page.
+  - Nothing binds it yet. 7c waits for Paul's decision on the redirect and rebinding gap
+    (ADR-0034 item 7).
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
@@ -1346,7 +1360,8 @@ Exists now:
   Gateway is its gateway caller, through `requestOfDecision` (read-only: a decision id to its
   request, scoped by candidate).
   Since NS-139 the queue is in the app: the API's `GET /approvals`, `POST /approvals/decide`
-  (one or up to 100 at once, reject with a reason) and `POST /approvals/undo`, session only and
+  (one or up to 100 at once, reject with a reason) and `POST /approvals/undo` (since NS-325 also
+  `POST /approvals/approve`, one application package), session only and
   the only callers of `decideApprovals`/`undoDecision` (`approvals.ts`, `approval-ports.ts`), and
   the web app's Queue (the **To approve** tab, `/approvals`) with an undo countdown to `effectiveAt`;
   since NS-296 (slice 2) one request at a time on a card, the rest as compact rows, and since slice 2b
@@ -1636,12 +1651,15 @@ Exists now:
   The Queue selects and marks that request (`initialSelection`, `focusLine` in
   `apps/web/src/approvals.ts`); a push never approves, and the notification has no approve
   button. A push never acts on anything.
-  Since NS-325 ADR-0041 (Proposed, amends ADR-0032 items 4 and 7) records how an application's
-  notification would approve in one tap: an "Approve" action, only for `application_package`, opens
-  `/approvals/approve?request=<id>` (any link can open it, so it never prompts on load), which
-  approves that one request only after Paul presses a button naming the job and makes a passkey
-  assertion bound to it (a new `approve` ceremony), inside his session, with the 2-minute undo
-  window; "See it" opens the card with its resume. Nothing is built yet: two slices, each a ticket.
+  Since NS-325 ADR-0041 (amends ADR-0032 items 4 and 7; Paul accepted it on 2026-12-03) an
+  application's notification gets an "Approve" action, only for `application_package`, opening
+  `/approvals/approve?request=<id>`. Any link can open it, so it never acts on load: Paul presses a
+  button naming the job, inside his session, with the 2-minute undo window. Signed out, it asks for
+  the existing passkey sign-in first (a passkey only when signed out); "See it" opens the card with
+  its resume, and the Queue's own Approve stays one tap. Since slice 1 the API's
+  `POST /approvals/approve` (session only, `apps/api/src/approvals.ts`) approves exactly one
+  pending `application_package` with a stored package, its kind and state read from storage; the
+  page and the notification's actions are slice 2.
   Since NS-204 slice 2 (migration 0110, `approval_request:<id>:notify` claim keys) the worker's
   notifier pushes each request newly waiting in the Queue once, after the handoffs and before
   fresh jobs (`apps/worker/src/activities/notify-approvals.ts`). `readApprovalsToNotify`

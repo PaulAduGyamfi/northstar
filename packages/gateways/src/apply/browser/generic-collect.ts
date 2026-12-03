@@ -261,7 +261,8 @@ export const GENERIC_READ_PROBLEMS = [
 export type GenericReadProblem = (typeof GENERIC_READ_PROBLEMS)[number];
 
 export type GenericRead =
-  | { ok: true; formIndex: number; page: GenericFormPage }
+  // `formCount`: how many forms the reader saw, so the driver can check `collectPage` saw the same.
+  | { ok: true; formIndex: number; formCount: number; page: GenericFormPage }
   | { ok: false; problem: GenericReadProblem };
 
 // The page reported something outside the shape `collectGenericPage` can produce.
@@ -273,7 +274,8 @@ export class GenericCollectedError extends Error {
 // longest string (the in-page function cuts to it).
 export const GENERIC_COLLECT_LIMITS = { forms: 50, controls: 500, options: 500, chars: 1000 };
 // The most the whole answer may hold across its forms: a page can't make Node keep more than this
-// (the driver, slice 7b, also caps the answer's bytes before it is parsed).
+// (the answer is deserialized before this check runs, so this bounds what is kept, not what the
+// page sends; the step's time limit bounds that).
 export const GENERIC_COLLECT_BUDGET = { controls: 1000, options: 5000, chars: 2_000_000 };
 const KINDS = ["text", "textarea", "select", "radio_group", "checkbox_group", "file"];
 
@@ -436,5 +438,5 @@ export function checkGenericCollected(value: unknown, pageUrl: string): GenericR
   const parsed = GenericFormPage.safeParse({ actionHost, method, fields });
   // The domain's own schema has the last word on anything this check let through.
   if (!parsed.success) return { ok: false, problem: "unreadable_form" };
-  return { ok: true, formIndex: best, page: parsed.data };
+  return { ok: true, formIndex: best, formCount: forms.length, page: parsed.data };
 }
