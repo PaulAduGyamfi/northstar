@@ -8,6 +8,9 @@ export {
   emptyCounts,
   runBackfill,
 } from "./backfill.js";
+// One run of `funnel inbox`'s and `funnel interviews`' steps with a token the caller holds
+// (NS-320 slice 3): the commands ask for consent each run, the worker uses the stored grant.
+export { type InboxSteps, inboxSteps, loadInboxSteps } from "./config.js";
 export { parseCsv, parseTracker, type TrackerError } from "./csv.js";
 export {
   COLD_SHARE,
@@ -16,6 +19,9 @@ export {
   judgeHypotheses,
   summarize,
 } from "./hypotheses.js";
+export { FIRST_RUN_DAYS, type InboxRunDeps, runInboxWith } from "./inbox-run.js";
+export type { InterviewsRun } from "./interviews.js";
+export { type InterviewsRunDeps, runInterviewsWith } from "./interviews-run.js";
 export * from "./records.js";
 export {
   Baselines,

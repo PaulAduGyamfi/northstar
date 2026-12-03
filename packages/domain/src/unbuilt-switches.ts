@@ -7,8 +7,6 @@ export const NOT_BUILT_SWITCHES: readonly string[] = [
   "outreach_send",
   "inbox_auto_label",
   "gmail_labels",
-  // NS-320: reading Gmail and Calendar on its own arrives with its worker loops (slice 3).
-  "google_reads",
 ];
 
 // Whether a switch belongs on a list of what can be paused: its feature is built, or it is still

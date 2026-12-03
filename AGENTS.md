@@ -1663,7 +1663,7 @@ Exists now:
   withdrawal trigger refuses it); and its `approval.requested` reads "You asked to see a saved
   password", never naming the tenant.
 - The stored read-only Google grant (NS-320, #566, ADR-0040, Proposed), slice 1: storage and its
-  use, with no caller yet. In `packages/db` (migrations 0123–0124, `google-grant-schema.ts`,
+  use (its callers: the API's connect routes, slice 2, and the worker's reads, slice 3). In `packages/db` (migrations 0123–0124, `google-grant-schema.ts`,
   `google-grant-write.ts`):
   - `google_grant` holds one sealed refresh token per candidate: the vault's envelope under its own
     domain (`northstar-google-grant:v1`, a `SealDomain` in `src/vault/seal.ts`) and bound to the
@@ -1717,6 +1717,30 @@ Exists now:
     web origin (`WEB_PATH`, `server.ts`), with `referrer-policy: no-referrer`.
   - `POST /settings/google/disconnect` runs `revokeGoogleGrant` and says when Google didn't
     confirm.
+
+  Since slice 3 the worker reads with it on its own:
+  - `googleReadsWorkflow` (`apps/worker/src/workflows/google-reads.ts`, on `pipeline`, as for the
+    board poll) has one run per kind: `google-reads-inbox` every 15 minutes and
+    `google-reads-interviews` hourly. Each continues as new after 100 passes.
+  - Each pass runs `readGoogle` (`src/activities/google-reads.ts`, ports in `googleReadsPorts`,
+    `wiring.ts`). It reads the master key from its file for that pass and swaps the grant through
+    `googleReadAccess`, behind the `google_reads` switch and the new `google` breaker on Google's
+    token endpoint (no answer, 429 and 5xx count).
+  - It then runs `funnel inbox`'s steps or interview detection with that token. They are now
+    `runInboxWith` and `runInterviewsWith` in `packages/funnel`: the same code the commands run,
+    with Paul's inbox step settings read each pass.
+  - Paused, not connected, broken, held back or not set up, a pass asks nothing. Pausing also
+    stops a pass under way: each Gmail and Calendar read asks `google_reads` first
+    (`pausableReads`, `wiring.ts`).
+  - A failure leaves only its error's class, on the pass's `google.read_pass` span too. A pass
+    failing its 3 attempts is a `google.read_pass` dead letter, and so is a stored grant this
+    worker can't open (`grant_unreadable`: its vault key isn't the API's), once per run.
+  - `loadWorkerConfig` reads `googleReads`: the reads client (`loadGoogleReadsClient`, now in
+    `packages/domain`, shared with the API) and `VAULT_MASTER_KEY_FILE`.
+  - `ensureLoops` starts interviews while both are set, and the inbox only with a Claude key too
+    (sorting mail needs the model).
+  - `@northstar/worker` now depends on `@northstar/funnel` and `@northstar/inbox`.
+  - `google_reads` is off the not-built lists, so Status shows its switch.
 
   A boundary test (`src/vault/boundary.test.ts`) keeps the opening in `src/google/`, the table in
   `packages/db`'s grant files, and any fetch-shaped port out of `src/google/`.
@@ -2201,8 +2225,8 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/funnel funnel backfill [--since YYYY-MM-DD] [--max-messages N]` | sign in to Gmail read-only (browser consent every run), rebuild the funnel from job mail since `--since` (default 2026-02-01); prints the model-call count and estimated cost first and stops at `--max-messages` (default 500). Safe to rerun. Paul only: his real mail, needs `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_*` and `ANTHROPIC_API_KEY`; agents never run it |
 | repo root | `pnpm --filter @northstar/funnel funnel import data/<file>.csv` | import a tracker export (`company, role, applied_on, stage_reached, outcome` plus optional `outcome_on, channel, notes`); a file with any bad row stores nothing. Paul only |
 | repo root | `pnpm --filter @northstar/funnel funnel review` | place or discard the messages the backfill couldn't decide, with a link to each in Gmail. Paul only |
-| repo root | `pnpm --filter @northstar/funnel funnel interviews` | sign in to Google Calendar read-only (browser consent every run, no stored token), detect interviews in the next 30 days against open applications whose company domains you entered (`jobs domains`), store them for `/interviews` and print counts only. Safe to rerun. Paul only: his real calendar, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*`; agents never run it |
-| repo root | `pnpm --filter @northstar/funnel funnel inbox` | sign in to Gmail read-only (browser consent every run, no stored token), link new job mail from the stored cursor (the first run reads 7 days back), sort up to 25 recorded emails with the rules or the `mail-classify` model behind its switch, breaker and the spend cap, grade up to 10 recruiter emails when grading is on, send up to 10 reply drafts by grade to your Queue for approval when replies are on (nothing is sent), and send up to 10 follow-ups on applications that went quiet to your Queue when follow-ups are on (nothing is sent); each is off by default and turned on in Settings → "What Northstar does for you" (NS-319), else by `RECRUITER_EXTRACT`, `RECRUITER_REPLIES` or `FOLLOW_UP_NUDGES` `=on`, and print counts only; emails that keep failing go to "Needs your attention" on the Status page (`/health`). Safe to rerun. Paul only: his real mail, needs `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_*` and `ANTHROPIC_API_KEY`; agents never run it |
+| repo root | `pnpm --filter @northstar/funnel funnel interviews` | sign in to Google Calendar read-only (browser consent every run, no stored token), detect interviews in the next 30 days against open applications whose company domains you entered (`jobs domains`), store them for `/interviews` and print counts only. Safe to rerun. Paul only: his real calendar, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*`; agents never run it. Once Paul connects Gmail and Calendar in Settings (NS-320), the worker runs the same steps on its own (the inbox every 15 minutes, interviews hourly), so he needn't run this; running both at once is safe (the cursor never moves back, the first sorting stands, one live reply per message) |
+| repo root | `pnpm --filter @northstar/funnel funnel inbox` | sign in to Gmail read-only (browser consent every run, no stored token), link new job mail from the stored cursor (the first run reads 7 days back), sort up to 25 recorded emails with the rules or the `mail-classify` model behind its switch, breaker and the spend cap, grade up to 10 recruiter emails when grading is on, send up to 10 reply drafts by grade to your Queue for approval when replies are on (nothing is sent), and send up to 10 follow-ups on applications that went quiet to your Queue when follow-ups are on (nothing is sent); each is off by default and turned on in Settings → "What Northstar does for you" (NS-319), else by `RECRUITER_EXTRACT`, `RECRUITER_REPLIES` or `FOLLOW_UP_NUDGES` `=on`, and print counts only; emails that keep failing go to "Needs your attention" on the Status page (`/health`). Safe to rerun. Paul only: his real mail, needs `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_*` and `ANTHROPIC_API_KEY`; agents never run it. Once Paul connects Gmail and Calendar in Settings (NS-320), the worker runs the same steps on its own (the inbox every 15 minutes, interviews hourly), so he needn't run this; running both at once is safe (the cursor never moves back, the first sorting stands, one live reply per message) |
 | repo root | `pnpm --filter @northstar/funnel funnel prep [--busy-from-calendar]` | plan prep blocks for each confirmed, upcoming interview inside your working hours (`PREP_TIME_ZONE` or `ALERT_TIME_ZONE`, `PREP_WORKING_HOURS`), around your other interviews and their prep (with `--busy-from-calendar`, also around your calendar's events: a second, read-only Google consent that run, only when something is to be planned; times only, nothing kept), send each plan to your Queue, and, when one is approved, sign in to Google for your Northstar calendar only (browser consent that run, no stored token) and add its blocks once each; prints counts only, and plans that keep failing go to "Needs your attention" on the Status page (`/health`). Safe to rerun. Paul only: his real calendar, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*` with `calendar.app.created` on the consent screen (and `calendar.events.readonly`, as for `funnel interviews`, with `--busy-from-calendar`); agents never run it |
 | repo root | `pnpm --filter @northstar/funnel funnel drafts` | put each reply you approved in the Queue into your Gmail drafts, once per approval: only when one is waiting, sign in to Google for Gmail drafts only (browser consent that run, no stored token); it never sends, so you send each draft from Gmail yourself; prints counts only, and replies that keep failing go to "Needs your attention" on the Status page (`/health`). Safe to rerun. Paul only: his real mail, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*` with `gmail.compose` on the consent screen; agents never run it |
 | repo root | `pnpm --filter @northstar/funnel funnel report` / `funnel hypotheses` | the funnel report and the hypothesis board. Paul only: they print his real applications; agents never run them |

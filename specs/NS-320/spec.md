@@ -1,6 +1,6 @@
 # NS-320: Connect Gmail and Calendar once, read them automatically
 
-Status: slice 1 merged (#607); slice 2 in review
+Status: slices 1 and 2 merged (#607, #612); slice 3 in review
 Issue: #566 (agent-filed, Parent: #493). Paul decided on the issue (2026-12-02): keep a long-lived
 Google sign-in, stored encrypted, so Gmail and Calendar are read automatically.
 Requirements: INB-001/002 (reading job mail), CAL-002 (interview detection), NFR-SEC-001 (tokens
@@ -50,11 +50,12 @@ once and have Northstar read on its own.
    - It runs interview detection hourly. Each run swaps the refresh token for an access token
      held in memory for that run.
    - Each keeps its own switches, breakers and dead letters. A refused refresh (`invalid_grant`)
-     marks the grant broken. It shows "Reconnect Gmail and Calendar" on Today and Settings, and
+     marks the grant broken. It shows "Reconnect Gmail and Calendar" on Settings, and
      writes one `google.grant_broken` event.
    - The worker loads the vault key (`VAULT_MASTER_KEY_FILE`).
-4. **Docs and the setup check.** `pnpm beta:check` says whether Google is connected. The runbook,
-   AGENTS.md and README are updated.
+4. **Docs, Today and the setup check.** `pnpm beta:check` says whether Google is connected, and
+   Today says "Reconnect Gmail and Calendar" when the grant broke. The runbook, AGENTS.md and
+   README are updated.
 
 ## Slice 1 acceptance criteria
 - [x] A second grant is refused while one is stored; wrong-size bytes are refused.
@@ -81,6 +82,22 @@ once and have Northstar read on its own.
 - [x] Disconnect revokes, then deletes, and says when Google didn't confirm.
 - [x] No answer, span or redirect carries a token, code, `state` or verifier (tests check).
 - [x] The page meets NS-328's words test: one main button, everyday words, no raw times.
+
+## Slice 3 acceptance criteria
+- [x] The worker reads the inbox every 15 minutes and interviews hourly, with the same code as
+      `funnel inbox` and `funnel interviews` (`runInboxWith`, `runInterviewsWith`).
+- [x] A pass asks nothing while `google_reads` is off, nothing is connected, the grant is broken,
+      the `google` breaker is open, or the reads client or vault key isn't set; the inbox also
+      waits for a Claude key. Pausing stops a pass under way at its next Gmail or Calendar read.
+- [x] A stored grant the worker can't open is one `google.read_pass` letter a run
+      (`grant_unreadable`), never a silent skip.
+- [x] The token never reaches a workflow input, result or error: a failure leaves its error's
+      class only (tests check).
+- [x] Google's token endpoint has its own breaker, `google`: no answer, 429 and 5xx count, and a
+      refused grant is Google answering.
+- [x] A pass failing its 3 attempts is one `google.read_pass` dead letter per run, worded on
+      Status.
+- [x] One pass at a time per kind in a worker process.
 
 ## Acceptance criteria (each slice adds its own)
 - [ ] The token never appears in a response, log, span, event, error or Temporal history (tests

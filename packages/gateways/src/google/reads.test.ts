@@ -48,6 +48,7 @@ function ports(over: Partial<GoogleReadPorts> = {}) {
     masterKey: KEY,
     client: { clientId: "test-client", clientSecret: "test-secret" },
     isOn: async () => true,
+    breaker: { acquire: async () => ({ allowed: true, probe: false }), report: async () => {} },
     readSealed: async () => grant(),
     markBroken: async (_c, grantId) => {
       broken.push(grantId);
@@ -169,6 +170,59 @@ describe("googleReadAccess (NS-320)", () => {
     google(() => ({ status: 200, body: { access_token: "test-access" } }));
     const { p, broken } = ports();
     expect([await googleReadAccess(p, CANDIDATE), broken]).toEqual([{ kind: "unavailable" }, []]);
+  });
+});
+
+describe("googleReadAccess's breaker (NS-320 slice 3)", () => {
+  it("asks Google nothing while the google breaker is open", async () => {
+    const sent = google(() => ({ status: 200, body: {} }));
+    const r = await googleReadAccess(
+      ports({ breaker: { acquire: async () => ({ allowed: false }), report: async () => {} } }).p,
+      CANDIDATE,
+    );
+    expect([r, sent]).toEqual([{ kind: "held_back" }, []]);
+  });
+
+  it("reports no answer, 429 and 5xx against it, and a refused grant as Google answering", async () => {
+    const reported: unknown[] = [];
+    const breaker = {
+      acquire: async () => ({ allowed: true as const, probe: false as const }),
+      report: async (_d: string, outcome: unknown) => {
+        reported.push(outcome);
+      },
+    };
+    for (const answer of [
+      "drop",
+      { status: 429, body: {} },
+      { status: 503, body: {} },
+      { status: 400, body: { error: "invalid_grant" } },
+    ] as const) {
+      google(() => answer);
+      await googleReadAccess(ports({ breaker }).p, CANDIDATE);
+    }
+    expect(reported).toEqual([
+      { ok: false, error: "NoAnswer" },
+      { ok: false, error: "Http429" },
+      { ok: false, error: "Http503" },
+      { ok: true },
+    ]);
+  });
+});
+
+describe("googleReadAccess when the breaker can't be written (NS-320 slice 3)", () => {
+  it("keeps the token Google issued when the breaker report throws", async () => {
+    google(() => ({
+      status: 200,
+      body: { access_token: "test-access", scope: SCOPES, expires_in: 3599 },
+    }));
+    const breaker = {
+      acquire: async () => ({ allowed: true as const, probe: false as const }),
+      report: async () => {
+        throw new Error("database down");
+      },
+    };
+    const r = await googleReadAccess(ports({ breaker }).p, CANDIDATE);
+    expect(r.kind === "ok" && r.token.value()).toBe("test-access");
   });
 });
 
