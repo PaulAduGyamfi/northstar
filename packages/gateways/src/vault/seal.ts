@@ -13,12 +13,18 @@ import type { VaultSecret } from "./secret.js";
 const IV_BYTES = 12;
 const DATA_KEY_BYTES = 32;
 
+// What a sealed secret is for. Each domain has its own associated data, so a secret sealed for one
+// never opens as another's: a tenant password is never a Google grant (NS-320), whatever its key.
+export type SealDomain = "northstar-vault:v1" | "northstar-google-grant:v1";
+const VAULT: SealDomain = "northstar-vault:v1";
+
 // The associated data for one tenant's secret; `part` keeps the two layers apart.
 export const associatedData = (
   candidateId: CandidateId,
   tenantKey: string,
   part: "key" | "secret",
-): Buffer => Buffer.from(`northstar-vault:v1:${part}:${candidateId}:${tenantKey}`, "utf8");
+  domain: SealDomain = VAULT,
+): Buffer => Buffer.from(`${domain}:${part}:${candidateId}:${tenantKey}`, "utf8");
 
 function encrypt(key: Uint8Array, plaintext: Uint8Array, aad: Buffer) {
   const iv = randomBytes(IV_BYTES);
@@ -33,16 +39,21 @@ export function sealSecret(
   candidateId: CandidateId,
   tenantKey: string,
   secret: VaultSecret,
+  domain: SealDomain = VAULT,
 ): SealedSecret {
   const plaintext = Buffer.from(secret.reveal(), "utf8");
   if (plaintext.length === 0) throw new Error("vault: nothing to seal");
   const dataKey = randomBytes(DATA_KEY_BYTES);
   try {
-    const inner = encrypt(dataKey, plaintext, associatedData(candidateId, tenantKey, "secret"));
+    const inner = encrypt(
+      dataKey,
+      plaintext,
+      associatedData(candidateId, tenantKey, "secret", domain),
+    );
     const wrapped = encrypt(
       keyBytes(masterKey),
       dataKey,
-      associatedData(candidateId, tenantKey, "key"),
+      associatedData(candidateId, tenantKey, "key", domain),
     );
     return {
       masterKeyId: masterKey.id,

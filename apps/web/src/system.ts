@@ -85,7 +85,13 @@ const FIXED = ["auto_apply", "push"];
 // labels email yet (ADR-0027 was rejected, so the label writer has no caller). Pausing one would
 // change nothing, so the Status page leaves them out, except one still paused from before: that
 // one shows until it is resumed, so the page always explains the health dot.
-export const NOT_BUILT = new Set(["outreach_send", "inbox_auto_label", "gmail_labels"]);
+export const NOT_BUILT = new Set([
+  "outreach_send",
+  "inbox_auto_label",
+  "gmail_labels",
+  // NS-320: reading Gmail and Calendar on its own arrives with its worker loops (slice 3).
+  "google_reads",
+]);
 export const isBuilt = (subsystem: string): boolean => !NOT_BUILT.has(subsystem);
 
 export type SwitchItem = { subsystem: string; on: boolean };

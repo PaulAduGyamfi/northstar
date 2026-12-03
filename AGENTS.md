@@ -1601,6 +1601,40 @@ Exists now:
   `vault_reveal` decision; nobody withdraws a reveal (`withdrawApproval` answers `NotFound`, the
   withdrawal trigger refuses it); and its `approval.requested` reads "You asked to see a saved
   password", never naming the tenant.
+- The stored read-only Google grant (NS-320, #566, ADR-0040, Proposed), slice 1: storage and its
+  use, with no caller yet. In `packages/db` (migrations 0123–0124, `google-grant-schema.ts`,
+  `google-grant-write.ts`):
+  - `google_grant` holds one sealed refresh token per candidate: the vault's envelope under its own
+    domain (`northstar-google-grant:v1`, a `SealDomain` in `src/vault/seal.ts`) and bound to the
+    row id the caller makes, so it never opens as a tenant password or from another row. It is not
+    append-only, so Disconnect really deletes the copy; a trigger refuses every update and
+    truncate, so insert and delete are its only writes.
+  - Append-only `google_grant_event` keeps `connected`, `disconnected`, `revoke_failed` and
+    `broken`, each with a fixed-word feed line (`google.*`).
+  - `saveGoogleGrant` refuses while a grant is stored (`already_connected`), so a reconnect must
+    revoke and delete the old one first; `deleteGoogleGrant` deletes one grant by its id;
+    `markGoogleGrantBroken`
+    marks the current grant once, and a broken grant is never read again (connecting again makes a
+    new one); `readGoogleGrantStatus` gives no bytes; `readSealedGoogleGrant` is for the opening
+    module only.
+
+  In `packages/gateways`, `src/vault/google-grant.ts` seals and opens it (not exported), and
+  `src/google/reads.ts` is its only user:
+  - `googleReadAccess` swaps the grant for a short-lived access token (`GoogleReadToken`, which
+    prints `[redacted]`) at Google's token endpoint, through the global `fetch`.
+  - It asks nothing while the new `google_reads` kill switch is off (a migration widens
+    `SUBSYSTEM_PATTERN`; listed as not built until the worker loops arrive).
+  - It marks the grant broken on `invalid_grant`. When Google's answer names any scope but exactly
+    `gmail.readonly` and `calendar.events.readonly`, it asks Google to revoke it at once and marks
+    it broken; an answer listing no scopes is never used.
+  - `revokeGoogleGrant` asks Google to revoke (a broken grant too, through its own
+    `readSealedForRevoke` port), then deletes that grant's sealed copy either way.
+
+  ADR-0040 gives the grant its own Desktop OAuth client (slice 2), so it can never pick up write
+  scopes, and a reconnect revokes the old grant first.
+
+  A boundary test (`src/vault/boundary.test.ts`) keeps the opening in `src/google/`, the table in
+  `packages/db`'s grant files, and any fetch-shaped port out of `src/google/`.
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
   settings and their numbers are stored in the database and win over the settings file's values,
   which stay the starting settings; secrets stay in the environment. The catalog is
