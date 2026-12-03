@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId } from "@northstar/domain";
-import { eq } from "drizzle-orm";
+import { ApplicationId, CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   decideApprovals,
@@ -9,10 +8,12 @@ import {
   withdrawApproval,
 } from "./approval-write.js";
 import type { Db } from "./db.js";
-import { application, candidate } from "./schema.js";
+import { recordDeadLetter } from "./dead-letter-write.js";
+import { candidate } from "./schema.js";
 import { readMissedRounds, recordRoundStart } from "./submission-run-start-write.js";
 import { type PackageFixture, packageFixture } from "./test/package-fixture.js";
 import { createTestDb, setGateClock } from "./test/pglite.js";
+import { transitionApplication } from "./transition-application.js";
 
 // Approved rounds the starter never reached (NS-286) on PGlite: a round is lettered only once it
 // is approved, past the open hour, still waiting at awaiting_approval and has no recorded start.
@@ -116,18 +117,52 @@ describe("readMissedRounds (NS-286)", () => {
     expect([afterReject, afterUndo, await readMissedRounds(db, candidateId)]).toEqual([[], [], []]);
   });
 
-  it("leaves out an older round of the application, and one whose application moved on", async () => {
+  it("leaves out an older approved round behind a newer one of the same application", async () => {
     const older = await fileRound();
     await approve(older.requestId);
     await at(0.1);
     await fileRound();
     await at(2);
-    const behindNewer = await readMissedRounds(db, candidateId);
-    await db
-      .update(application)
-      .set({ status: "submitted" })
-      .where(eq(application.id, fx.applicationId));
-    expect([behindNewer, await readMissedRounds(db, candidateId)]).toEqual([[], []]);
+    expect(await readMissedRounds(db, candidateId)).toEqual([]);
+  });
+
+  it("drops a missed round once its application moves on from awaiting_approval", async () => {
+    const round = await fileRound();
+    await approve(round.requestId);
+    await at(2);
+    const before = await readMissedRounds(db, candidateId);
+    const moved = await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(fx.applicationId),
+      from: "awaiting_approval",
+      to: "withdrawn",
+      actor: "user",
+      reason: "test",
+      inputsSummary: "test",
+      links: [],
+      idempotencyKey: `test:${randomUUID()}`,
+    });
+    expect([before.length, moved.ok, await readMissedRounds(db, candidateId)]).toEqual([
+      1,
+      true,
+      [],
+    ]);
+  });
+
+  it("leaves out a round already lettered, so unresolved letters never fill the limit", async () => {
+    const round = await fileRound();
+    await approve(round.requestId);
+    await at(2);
+    const before = await readMissedRounds(db, candidateId);
+    await recordDeadLetter(db, {
+      candidateId,
+      kind: "pipeline.round",
+      subject: `application:${fx.applicationId}`,
+      reasonCode: "round_never_started",
+      attempts: 1,
+      idempotencyKey: `pipeline.round:${fx.applicationId}:${round.sha}`,
+    });
+    expect([before.length, await readMissedRounds(db, candidateId)]).toEqual([1, []]);
   });
 
   it("leaves out a round approved more than a week ago", async () => {

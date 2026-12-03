@@ -53,7 +53,7 @@ export async function recordRoundStart(
 // - its request isn't withdrawn and has no live rejection;
 // - a live approval (not undone) took effect, by the Gate's clock, more than
 //   OPEN_ROUND_APPROVED_HOURS and less than MISSED_ROUND_DAYS ago;
-// - no submission_run_start row names it.
+// - no submission_run_start row names it, and no letter was written for it yet.
 export async function readMissedRounds(db: Db, candidateId: CandidateId): Promise<Round[]> {
   // The same cast as pipeline-state-read.ts: both drivers hand back `{ rows }`.
   const result = (await db.execute(sql`
@@ -102,6 +102,13 @@ export async function readMissedRounds(db: Db, candidateId: CandidateId): Promis
         where s.candidate_id = n.candidate_id
           and s.application_id = n.application_id
           and s.package_sha256 = n.content_sha256)
+      -- Already lettered (the worker's key, missedRoundLetter): never read again, so letters
+      -- Paul hasn't resolved can't fill the limit and hide a newer missed round.
+      and not exists (
+        select 1 from dead_letter dl
+        where dl.candidate_id = n.candidate_id
+          and dl.idempotency_key
+            = 'pipeline.round:' || n.application_id::text || ':' || n.content_sha256)
     order by n.application_id
     limit ${MISSED_ROUND_LIMIT}
   `)) as unknown as { rows: { application_id: string; content_sha256: string }[] };

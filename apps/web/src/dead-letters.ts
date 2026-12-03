@@ -277,7 +277,7 @@ const REASONS: Record<string, string> = {
   start_failed: "every attempt to start the submission failed",
   stored_package_missing: "its prepared application wasn't found",
   start_pass_failed: "none of the tries worked",
-  round_never_started: "Northstar wasn't running when it should have started sending it",
+  round_never_started: "it never started sending in time",
   inbox_pass_failed: "none of the tries at reading your Gmail worked",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
   grant_unreadable:
