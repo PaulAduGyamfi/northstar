@@ -82,6 +82,14 @@ are CSS variables in `apps/web/app/globals.css`.
   only when it has a sum in `SUMMARIES` that is true of every such line (count jobs by name, not
   events); never give approvals, reveals or failures a sum. Day headings and time words are worked
   out in the browser only (`now` starts null), so they never differ from the server's render.
+  Since NS-318 slice 2a Today's feed also gathers a day's lines about one job into one card
+  (`feedDays(…, { byJob: true })` on the API's `jobKey`, never shown), headed by where the
+  application stands (`jobCardTitle`, `src/feed-progress.ts`, from event types only, never by
+  parsing a line), with its steps behind a tap; Paul's settings (`SETTINGS_TYPES`) fold into one
+  card a day. `STANDS_ALONE` lines never join a card, whatever their job: a decision, undo or
+  withdrawal of an approval, the auto-approval rules, a push that never arrived, a safety switch and
+  a stuck item. Board reads are never summed (a failed one must show), and a line with no job and an
+  application's timeline stay line by line.
 - Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google

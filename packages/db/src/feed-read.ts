@@ -1,5 +1,8 @@
 import { type CandidateId, feedLine } from "@northstar/domain";
 import { and, asc, desc, eq, gt, inArray, lt } from "drizzle-orm";
+import { answerDraft } from "./answer-draft-schema.js";
+import { applicationPackage } from "./application-package-schema.js";
+import { applySubmission } from "./apply-schema.js";
 import type { Db } from "./db.js";
 import { inSpan } from "./resilience-event.js";
 import { application, company, domainEvent, job } from "./schema.js";
@@ -92,52 +95,113 @@ export async function readFeedAfter(
 }
 
 // The job a feed line is about, shown next to the line (NS-189). Null while a draft job lacks it.
-export type FeedNames = { jobTitle: string | null; company: string | null };
+// `jobId` lets the app gather one job's lines into one card (NS-318 slice 2a); it is a key only,
+// never shown.
+export type FeedNames = { jobTitle: string | null; company: string | null; jobId?: string };
 
-// The aggregate ids that name a job. Anything else, or a malformed id, is never queried (a bad
-// uuid would make Postgres throw).
-const NAMED = /^(job|application):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+// The aggregate ids that name a job: a job, an application, and since NS-318 slice 2a a submission
+// and an approval request, through their application. Anything else, or a malformed id, is never
+// queried (a bad uuid would make Postgres throw).
+const NAMED = new RegExp(`^(job|application|apply_submission|approval):(${UUID_RE})$`);
 
-// The job title and company behind each `job:<id>` and `application:<id>` aggregate, from the
-// candidate's own rows only. Read at display time, never stored in events or written into a line
-// (db.md). Aggregates without a name (other kinds, unknown ids, another candidate's rows) are
-// absent from the map.
+// The job title and company behind each named aggregate, from the candidate's own rows only. Read
+// at display time, never stored in events or written into a line (db.md). Aggregates without a
+// name (other kinds, unknown ids, another candidate's rows, an approval that isn't for an
+// application) are absent from the map.
 export async function readFeedNames(
   db: Db,
   candidateId: CandidateId,
   aggregates: readonly string[],
 ): Promise<Map<string, FeedNames>> {
-  const jobIds = new Set<string>();
-  const applicationIds = new Set<string>();
+  const ids: Record<string, Set<string>> = {
+    job: new Set(),
+    application: new Set(),
+    apply_submission: new Set(),
+    approval: new Set(),
+  };
   for (const a of aggregates) {
     const m = NAMED.exec(a);
-    if (!m?.[2]) continue;
-    (m[1] === "job" ? jobIds : applicationIds).add(m[2]);
+    if (m?.[1] && m[2]) ids[m[1]]?.add(m[2]);
   }
   return inSpan("feed.names", {}, async (span) => {
     const names = new Map<string, FeedNames>();
-    if (jobIds.size > 0) {
+    // Which application each submission and approval belongs to, the candidate's own only.
+    const viaApplication = new Map<string, string>();
+    const submissionIds = [...(ids.apply_submission ?? [])];
+    if (submissionIds.length > 0) {
+      const rows = await db
+        .select({ id: applySubmission.id, applicationId: applySubmission.applicationId })
+        .from(applySubmission)
+        .where(
+          and(
+            eq(applySubmission.candidateId, candidateId),
+            inArray(applySubmission.id, submissionIds),
+          ),
+        );
+      for (const r of rows) viaApplication.set(`apply_submission:${r.id}`, r.applicationId);
+    }
+    const requestIds = [...(ids.approval ?? [])];
+    if (requestIds.length > 0) {
+      // An application package or a drafted answer names its application; other requests don't.
+      const packages = await db
+        .select({
+          id: applicationPackage.requestId,
+          applicationId: applicationPackage.applicationId,
+        })
+        .from(applicationPackage)
+        .where(
+          and(
+            eq(applicationPackage.candidateId, candidateId),
+            inArray(applicationPackage.requestId, requestIds),
+          ),
+        );
+      const answers = await db
+        .select({ id: answerDraft.requestId, applicationId: answerDraft.applicationId })
+        .from(answerDraft)
+        .where(
+          and(eq(answerDraft.candidateId, candidateId), inArray(answerDraft.requestId, requestIds)),
+        );
+      for (const r of [...packages, ...answers]) {
+        viaApplication.set(`approval:${r.id}`, r.applicationId);
+      }
+    }
+    const jobIds = [...(ids.job ?? [])];
+    if (jobIds.length > 0) {
       const rows = await db
         .select({ id: job.id, jobTitle: job.title, company: company.name })
         .from(job)
         .leftJoin(company, eq(company.id, job.companyId))
-        .where(and(eq(job.candidateId, candidateId), inArray(job.id, [...jobIds])));
-      for (const r of rows) names.set(`job:${r.id}`, { jobTitle: r.jobTitle, company: r.company });
+        .where(and(eq(job.candidateId, candidateId), inArray(job.id, jobIds)));
+      for (const r of rows) {
+        names.set(`job:${r.id}`, { jobTitle: r.jobTitle, company: r.company, jobId: r.id });
+      }
     }
-    if (applicationIds.size > 0) {
+    const applicationIds = [...new Set([...(ids.application ?? []), ...viaApplication.values()])];
+    if (applicationIds.length > 0) {
       const rows = await db
-        .select({ id: application.id, jobTitle: job.title, company: company.name })
+        .select({
+          id: application.id,
+          jobId: job.id,
+          jobTitle: job.title,
+          company: company.name,
+        })
         .from(application)
         .innerJoin(job, eq(job.id, application.jobId))
         .leftJoin(company, eq(company.id, job.companyId))
         .where(
-          and(
-            eq(application.candidateId, candidateId),
-            inArray(application.id, [...applicationIds]),
-          ),
+          and(eq(application.candidateId, candidateId), inArray(application.id, applicationIds)),
         );
-      for (const r of rows) {
-        names.set(`application:${r.id}`, { jobTitle: r.jobTitle, company: r.company });
+      const byApplication = new Map(
+        rows.map((r) => [r.id, { jobTitle: r.jobTitle, company: r.company, jobId: r.jobId }]),
+      );
+      for (const id of ids.application ?? []) {
+        const name = byApplication.get(id);
+        if (name) names.set(`application:${id}`, name);
+      }
+      for (const [aggregate, applicationId] of viaApplication) {
+        const name = byApplication.get(applicationId);
+        if (name) names.set(aggregate, name);
       }
     }
     // How many lines got a name: a count only, never a name (spans carry no job text).

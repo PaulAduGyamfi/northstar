@@ -30,6 +30,9 @@ const Line = z.object({
   // The job the line is about (NS-189), from the API's join; null when it names none.
   jobTitle: z.string().nullable(),
   company: z.string().nullable(),
+  // The job's key (NS-318 slice 2a), only for gathering a job's lines into one card; never shown.
+  // Optional: an API from before it sends none, and the feed then reads line by line.
+  jobKey: z.string().nullable().optional(),
 });
 export type FeedLine = z.infer<typeof Line>;
 export const FeedBody = z.object({ items: z.array(Line) });

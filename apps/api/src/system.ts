@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { FeedItem, FeedNames, SetKillSwitchResult } from "@northstar/db";
 import type { SystemHealth } from "@northstar/domain";
 import { z } from "zod";
@@ -71,9 +72,18 @@ const Feed = z.object({
       // Shown next to the line, never inside it (NS-189). Null when the event names no job.
       jobTitle: z.string().nullable(),
       company: z.string().nullable(),
+      // A key for the job, so the page can gather one job's lines into one card (NS-318 slice 2a):
+      // the first 16 hex characters of the job id's SHA-256, the same on every page and poll, and
+      // never the id itself. Null when the event names no job.
+      jobKey: z.string().nullable(),
     }),
   ),
 });
+
+// A job's key for the page: stable, short, and no use for looking anything up.
+export function jobKeyOf(jobId: string | undefined): string | null {
+  return jobId === undefined ? null : createHash("sha256").update(jobId).digest("hex").slice(0, 16);
+}
 
 // A page's names, or none when they can't be read: the lines still show (fail small, ADR-0007).
 async function namesOf(ports: SystemPorts, items: FeedItem[]): Promise<Map<string, FeedNames>> {
@@ -175,6 +185,7 @@ export function systemEndpoints(ports: SystemPorts): AnyEndpoint[] {
             line: i.line,
             jobTitle: names.get(i.aggregate)?.jobTitle ?? null,
             company: names.get(i.aggregate)?.company ?? null,
+            jobKey: jobKeyOf(names.get(i.aggregate)?.jobId),
           })),
         },
       };
