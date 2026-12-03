@@ -84,6 +84,8 @@ const SWITCH_WORDS: Record<string, string> = {
   outreach_send: "Sending emails",
   inbox_auto_label: "Labelling your inbox",
   gmail_labels: "Gmail labels",
+  // NS-322: nothing creates an account on a job site yet.
+  account_create: "Creating accounts on job sites",
   push: "Phone and browser notifications",
   vault: "Saved passwords",
   gmail_drafts: "Writing Gmail drafts",

@@ -514,7 +514,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   means `none`), written only through `tenant-write.ts`. Start an account only with
   `beginAccountCreation`, which takes the tenant's row lock so one caller wins (ACC-006). Only
   `markAccountPaulOwned` writes reason `paul_owned` (NS-322), and a tenant that ever carried it
-  never returns to `none`; never write that reason or a move to `none` another way. Consent
+  never returns to `none`; never write that reason or a move to `none` another way (since
+  migration 0128 a `BEFORE INSERT` trigger refuses both, and keeps `claim_id` to `none` →
+  `creating`). Consent
   is `consent_policy` and `consent_record` (append-only, marketing refused by a CHECK), written
   only through `consent-write.ts`. Their events carry tenant keys, statuses, reason codes, the
   policy, the notice kind and its SHA-256: never the account email, a URL or a notice's text.
