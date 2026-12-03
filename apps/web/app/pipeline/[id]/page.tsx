@@ -13,9 +13,11 @@ import {
   TimelineBody,
 } from "../../../src/pipeline";
 import { journeySteps, progressLine } from "../../../src/progress";
+import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { PrepareAgain } from "./prepare-again";
+import { WhatWasSent } from "./what-was-sent";
 
 // Asked for on every request: the timeline grows as things happen, and it depends on Paul's session.
 export const dynamic = "force-dynamic";
@@ -31,11 +33,15 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
   // Only a uuid is ever put into the API path.
-  const [found, health] = await Promise.all([
+  const [found, health, sent] = await Promise.all([
     UUID.test(id)
       ? readApi(deps, `/applications/timeline?id=${id}`, TimelineBody)
       : Promise.resolve({ kind: "error" as const, status: 404 }),
     readApi(deps, "/system/health", HealthBody),
+    // What Northstar sent (NS-327); read apart, so it can fail alone.
+    UUID.test(id)
+      ? readApi(deps, `/applications/sent?id=${id}`, SentBody)
+      : Promise.resolve({ kind: "error" as const, status: 404 }),
   ]);
   if (found.kind === "signed_out") redirect("/sign-in");
   return (
@@ -98,6 +104,20 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {found.body.canPrepareAgain === true ? (
               <PrepareAgain applicationId={found.body.application.applicationId} />
             ) : null}
+            {/* What went out (NS-327): the proof when Northstar sent it; when Paul sent it
+                himself, that Northstar has no copy; nothing before it goes out. */}
+            {sent.kind === "ok" ? (
+              <WhatWasSent body={sent.body} now={now} />
+            ) : sent.kind === "error" && sent.status === 404 ? (
+              noCopyLine(found.body.application.status) ? (
+                <section className="sent">
+                  <h2>What was sent</h2>
+                  <p className="muted">{noCopyLine(found.body.application.status)}</p>
+                </section>
+              ) : null
+            ) : (
+              <Unreadable what="What was sent" unreachable={sent.kind === "unreachable"} />
+            )}
             <h2>What happened</h2>
             {found.body.items.length === 0 ? (
               <p className="muted">Nothing has happened to it yet.</p>
