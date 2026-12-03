@@ -1,0 +1,46 @@
+import { ApplicationsBody, cardTitle } from "./pipeline";
+import { type WorkingItem, workingNow } from "./progress";
+
+// One tick of Today's "Working on now" poll (NS-318 slice 2b), as plain code over ports so its
+// rules are tested without a browser: nothing asked while the tab is hidden or a request is still
+// out (so an older answer can't land over a newer one), a 401 stops asking for good, and a failed
+// or malformed answer keeps what's shown.
+export type PollPorts = {
+  fetch: (path: string) => Promise<Response>;
+  hidden: () => boolean;
+  show: (items: WorkingItem[]) => void;
+  // Called once on a 401: the page stops its timer.
+  signedOut: () => void;
+};
+
+export function workingNowPoller(ports: PollPorts) {
+  let stopped = false;
+  let inFlight = false;
+  const tick = async () => {
+    if (stopped || inFlight || ports.hidden()) return;
+    inFlight = true;
+    try {
+      const res = await ports.fetch("/api/applications");
+      if (stopped) return;
+      if (res.status === 401) {
+        stopped = true;
+        ports.signedOut();
+        return;
+      }
+      if (!res.ok) return;
+      const body = ApplicationsBody.safeParse(await res.json());
+      if (body.success && !stopped)
+        ports.show(workingNow(body.data.items.map((a) => ({ ...a, title: cardTitle(a) }))));
+    } catch {
+      // The server is briefly unreachable: keep what's shown, try again next tick.
+    } finally {
+      inFlight = false;
+    }
+  };
+  return {
+    tick,
+    stop: () => {
+      stopped = true;
+    },
+  };
+}

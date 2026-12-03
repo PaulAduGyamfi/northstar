@@ -14,6 +14,9 @@ export type WatchPorts = {
   add: (watch: WatchInput) => Promise<{ status: "added" | "exists"; id: string }>;
   remove: (id: string) => Promise<boolean>;
   retry: (id: string) => Promise<boolean>;
+  // Whether finding new companies is on: the `source:discovery` switch (NS-330 slice 4), which
+  // pauses both kinds of automatic discovery. Flipped through POST /system/kill-switches.
+  discoveryOn: () => Promise<boolean>;
   now: () => Date;
 };
 
@@ -57,16 +60,29 @@ export function watchEndpoints(ports: WatchPorts): AnyEndpoint[] {
     path: "/settings/companies",
     auth: "session",
     input: z.object({}),
-    output: z.object({ watches: z.array(WatchView) }),
+    output: z.object({
+      watches: z.array(WatchView),
+      // How many of them Northstar found by itself (NS-330 slice 4).
+      foundCount: z.number().int().nonnegative(),
+      discoveryOn: z.boolean(),
+    }),
     handler: async () => {
       let watches: Watch[];
+      let discoveryOn: boolean;
       try {
-        watches = await ports.list();
+        [watches, discoveryOn] = await Promise.all([ports.list(), ports.discoveryOn()]);
       } catch {
         return unavailable;
       }
       const now = ports.now();
-      return { ok: true, body: { watches: watches.map((w) => view(w, now)) } };
+      return {
+        ok: true,
+        body: {
+          watches: watches.map((w) => view(w, now)),
+          foundCount: watches.filter((w) => w.origin === "northstar").length,
+          discoveryOn,
+        },
+      };
     },
   });
 

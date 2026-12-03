@@ -43,8 +43,15 @@ describe("handoffCards", () => {
         handoffId: "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01",
         title: "Job site form: a check that you're a person",
         href: "https://careers.example.com/a",
+        prefill: false,
       },
     ]);
+  });
+
+  it("offers no pre-fill code on a form the general filler opened, and one on a known site's", () => {
+    expect(
+      handoffCards([item({ ats: "generic" }), item({ ats: "lever" })]).map((c) => c.prefill),
+    ).toEqual([false, true]);
   });
 
   it("says which form stopped and why, in plain words, with its link", () => {
@@ -59,11 +66,13 @@ describe("handoffCards", () => {
         handoffId: "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01",
         title: "Greenhouse form: a check that you're a person",
         href: "https://boards.greenhouse.io/example/jobs/123",
+        prefill: true,
       },
       {
         handoffId: "7a2c9e41-1d3b-4f6a-8e5c-2b9d0f1a3c55",
         title: "Ashby form: a verification code",
         href: "https://jobs.ashbyhq.com/example/456",
+        prefill: true,
       },
     ]);
   });

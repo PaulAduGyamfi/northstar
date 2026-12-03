@@ -142,6 +142,7 @@ export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
       answerDraftsInApp: db?.reach === "ok" && typeof db.features.answer_drafts === "string",
       // Whether a real Claude key is set (never the key).
       claudeKeyNamed: config !== null && config.draftingLlm !== null,
+      googleReadsSetUp: config !== null && config.googleReads !== null,
     },
     switches: db?.reach === "ok" ? switchList(db.switched, db.watchedSources) : [],
   };

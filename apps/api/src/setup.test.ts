@@ -21,6 +21,7 @@ const FACTS: SetupFacts = {
   watchedBoard: true,
   notifications: false,
   running: true,
+  googleWorking: false,
 };
 
 let server: Server;

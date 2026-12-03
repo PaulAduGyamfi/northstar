@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { waitedFor } from "./approvals";
 import { siteName } from "./plain-words";
+import { cardStep, Progress } from "./progress";
 
 // The pipeline page (NS-168, DSH-001, DSH-006): the API's answers and the plain decisions made
 // from them.
@@ -94,6 +95,9 @@ const Application = z.object({
   fitBand: z.enum(["queue", "suggest", "skip"]).nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  // Where it is right now (NS-318 slice 2b); null when the API couldn't read it, absent from an
+  // API served before it.
+  progress: Progress.nullable().optional(),
 });
 export type ApplicationView = z.infer<typeof Application>;
 export const ApplicationsBody = z.object({ items: z.array(Application) });
@@ -274,6 +278,8 @@ export type TableRow = {
   title: string;
   company: string;
   status: string;
+  // Where it is right now (NS-318 slice 2b), or null when the API couldn't say.
+  now: string | null;
   fit: string;
   changed: string;
 };
@@ -285,6 +291,8 @@ export function tableRows(apps: ApplicationView[], nowMs: number): TableRow[] {
     title: a.jobTitle ?? "Untitled job",
     company: a.company ?? "Unknown company",
     status: STATUS_WORDS[a.status],
+    // Only a step that says more than the status word (cardStep).
+    now: cardStep(a.progress),
     fit:
       a.fitScore === null || a.fitBand === null
         ? "No match score"

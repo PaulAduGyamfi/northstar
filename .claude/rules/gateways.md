@@ -113,7 +113,8 @@ and never hand its `gmail.modify` token to code that reads mail.
 
 - The stored read-only Google grant (NS-320, ADR-0040) is sealed and opened only by
   `src/vault/google-grant.ts`, and used only in `src/google/`: `googleReadAccess` (an access token
-  for one run, behind the `google_reads` switch; a grant with any scope but exactly the two read
+  for one run, behind the `google_reads` switch and the `google` breaker on Google's token
+  endpoint, whose failed report never throws the token away; a grant with any scope but exactly the two read
   scopes is revoked at Google at once, and one Google answers `invalid_grant` for is marked
   broken; neither is used again) and `revokeGoogleGrant` (a broken grant too, by its id). Its seal
   has its own domain and is bound to its row id: never seal or open it with the vault's domain.
@@ -139,7 +140,9 @@ and never hand its `gmail.modify` token to code that reads mail.
 
 - Employer accounts (NS-124): before creating an account on a tenant, register it
   (`registerTenant`) and call `beginAccountCreation`. Only the caller it returns `creating` to may
-  create one; `AlreadyStarted` means sign in or wait (ACC-006). Decide every notice with
+  create one; `AlreadyStarted` means sign in or wait (ACC-006). A tenant Paul marked "I already
+  have an account here" (`paul_owned`, NS-322) never goes back to `none`: never create there,
+  and never route around `PaulOwned`. Decide every notice with
   `decideConsent` and keep each accepted one with `recordConsent` (ACC-008).
 
 - Every page fetch goes through `safeFetch` (https only, public addresses on every redirect,

@@ -92,18 +92,31 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
     toPrepare.push({ applicationId: row.id, rounds });
   }
   // The same cast as package-signal-read.ts: both drivers hand back `{ rows }`.
+  // The newest stored package is taken across both package tables (NS-316): when it is a general
+  // filler package, the round is not this starter's (its submission reads only deterministic
+  // packages), and an older deterministic round behind it must never be started instead.
   const result = (await db.execute(sql`
-    with newest as (
+    with stored as (
+      select application_id, content_sha256, request_id, candidate_id, created_at, id,
+             false as generic
+      from application_package where candidate_id = ${candidateId}
+      union all
+      select application_id, content_sha256, request_id, candidate_id, created_at, id,
+             true as generic
+      from generic_application_package where candidate_id = ${candidateId}
+    ),
+    newest as (
       select distinct on (p.application_id) p.application_id, p.content_sha256, p.request_id,
-             p.candidate_id
-      from application_package p
+             p.candidate_id, p.generic
+      from stored p
       join application a on a.id = p.application_id and a.candidate_id = p.candidate_id
-      where p.candidate_id = ${candidateId} and a.status = 'awaiting_approval'
+      where a.status = 'awaiting_approval'
       order by p.application_id, p.created_at desc, p.id desc
     )
     select n.application_id, n.content_sha256
     from newest n
-    where not exists (
+    where not n.generic
+      and not exists (
         select 1 from approval_withdrawal w
         where w.request_id = n.request_id and w.candidate_id = n.candidate_id)
       -- No live decision yet, or a live approval that took effect within the hour; never a

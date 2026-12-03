@@ -77,10 +77,12 @@ export {
   type Claim,
   type ClaimSource,
   checkEmploymentFacts,
+  formatOfficialRecord,
   type Mismatch,
   type MismatchField,
   parseOfficialRecord,
   type RecordLineError,
+  unwritablePosition,
 } from "./facts.js";
 // Factual answers from Paul's settings (NS-141), used by package assembly (NS-161).
 // `profile settings set`'s own checks (NS-141), shared with "Answers for application forms" (NS-298).
@@ -123,9 +125,12 @@ export {
 } from "./independent-work.js";
 export {
   type Choice,
+  type DraftRound,
+  draftStoryOnce,
   type InterviewDeps,
   type InterviewOutcome,
   type InterviewStore,
+  REQUIRED,
   runInterview,
   SCRIPT,
   type Terminal,
@@ -289,12 +294,15 @@ export {
   findAvoided,
 } from "./voice/edits.js";
 export {
+  MAX_SAMPLE_WORDS,
   MAX_SAMPLES,
   type MeasureResult,
   MIN_SAMPLES,
   measureVoice,
   PHRASE_SAMPLES,
   renderVoiceGuide,
+  type SampleProblem,
+  sampleProblem,
   type VoiceProfile,
 } from "./voice/measure.js";
 export { loadVoice, recordEdit, type StoredVoice } from "./voice/store.js";

@@ -5,15 +5,17 @@ import {
   type GenericFormPage,
   genericPackageSha256,
   type MappedField,
+  PACKAGE_TENANT_KEY_PATTERN,
   type PackageFacts,
   UNDO_WINDOW_MS,
 } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
-import { readDecisionPackage } from "./application-package-read.js";
+import { missingPackages, readDecisionPackage } from "./application-package-read.js";
 import { approvalRequest } from "./approval-schema.js";
 import { decideApprovals, requestApproval, setApprovalPolicies } from "./approval-write.js";
+import { setConsentPolicy } from "./consent-write.js";
 import { setContact } from "./contact-write.js";
 import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
@@ -27,8 +29,15 @@ import { writeProfileImport } from "./profile-write.js";
 import { jobSource } from "./schema.js";
 import { setProfileSetting } from "./settings-write.js";
 import { saveTailoredResume } from "./tailor-write.js";
+import {
+  beginAccountCreation,
+  markAccountPaulOwned,
+  moveAccount,
+  registerTenant,
+} from "./tenant-write.js";
 import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
+import { TENANT_KEY_PATTERN } from "./vault-schema.js";
 
 // The Gate files a general form filler package (NS-316 slice 5, ADR-0034): every value resolved
 // again from storage, the facts derived here, and never an automatic approval. Synthetic data only;
@@ -358,6 +367,17 @@ describe("requestGenericPackageApproval", () => {
     ).toEqual({ ok: false, error: { kind: "NoPackage" } });
   });
 
+  it("is a package the Queue can't show, so the Queue's guard names it (missing-packages.test.ts has the rest)", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    expect([
+      await missingPackages(db, candidateId, [filed.value.requestId]),
+      // Another candidate's server finds nothing of it, missing or not.
+      await missingPackages(db, other, [filed.value.requestId]),
+    ]).toEqual([[filed.value.requestId], []]);
+  });
+
   it("refuses an apply URL on a host none of the job's sources is on", async () => {
     expect(
       await refusal(
@@ -603,6 +623,203 @@ describe("requestGenericPackageApproval", () => {
       { kind: "InvalidRequest", fields: ["package.firstPage.fields.1"] },
       { kind: "InvalidRequest", fields: ["package.firstPage.fields.0"] },
     ]);
+  });
+});
+
+describe("the account part (ADR-0039 item 1, NS-322 slice 2b)", () => {
+  const TENANT = {
+    tenantKey: "workday:globex",
+    // The apply URL's own host: an account is only ever the job's own site's.
+    tenantUrl: "https://careers.example.com/login",
+    accountEmail: "test+ns-abc123@example.com",
+  };
+  const account = (mode: "create" | "sign_in", over: Record<string, unknown> = {}) => ({
+    tenantKey: TENANT.tenantKey,
+    mode,
+    email: TENANT.accountEmail,
+    noticeSha256: null,
+    ...over,
+  });
+  const withAccount = (a: unknown) =>
+    genericPkg([NAME, AUTHORIZED, CV], { account: a } as Partial<GenericApplicationPackage>);
+  const register = () => registerTenant(db, { candidateId, ...TENANT });
+  const makeActive = async () => {
+    await register();
+    await beginAccountCreation(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      actor: "agent:apply",
+    });
+    await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      from: "creating",
+      to: "active",
+      reason: "created",
+      actor: "agent:apply",
+    });
+  };
+
+  it("files a package that creates an account on a tenant with none, and says so in its facts", async () => {
+    await register();
+    expect((await storedFacts(withAccount(account("create"))))?.newAccount).toBe(true);
+  });
+
+  it("files a package that signs in to an active tenant, with no new account", async () => {
+    await makeActive();
+    expect((await storedFacts(withAccount(account("sign_in"))))?.newAccount).toBe(false);
+  });
+
+  it("keeps creating for a tenant a crashed run left at creating, never signing in", async () => {
+    await register();
+    await beginAccountCreation(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      actor: "agent:apply",
+    });
+    expect([
+      await refusal(withAccount(account("sign_in"))),
+      (await storedFacts(withAccount(account("create"))))?.newAccount,
+    ]).toEqual([{ kind: "InvalidRequest", fields: ["package.account.mode"] }, true]);
+  });
+
+  it("refuses a producer's mode that isn't the one the stored status gives", async () => {
+    await makeActive();
+    expect(await refusal(withAccount(account("create")))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.account.mode"],
+    });
+  });
+
+  it("refuses an unregistered tenant and another address, by field only", async () => {
+    const unregistered = await refusal(withAccount(account("create")));
+    await register();
+    const other = await refusal(
+      withAccount(account("create", { email: "test+ns-zzz999@example.com" })),
+    );
+    expect([unregistered, other]).toEqual([
+      { kind: "InvalidRequest", fields: ["package.account.tenantKey"] },
+      { kind: "InvalidRequest", fields: ["package.account.email"] },
+    ]);
+  });
+
+  it("refuses a tenant where Paul has his own account, so nothing files there", async () => {
+    await markAccountPaulOwned(db, { candidateId, ...TENANT });
+    expect([
+      await refusal(withAccount(account("create"))),
+      (await db.select().from(approvalRequest)).length,
+    ]).toEqual([{ kind: "InvalidRequest", fields: ["package.account"] }, 0]);
+  });
+
+  it("refuses another employer's tenant, on a host the apply URL isn't on", async () => {
+    await registerTenant(db, {
+      candidateId,
+      ...TENANT,
+      tenantUrl: "https://initech.wd5.example.com/login",
+    });
+    expect(await refusal(withAccount(account("create")))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.account.tenantKey"],
+    });
+  });
+
+  it("refuses Paul's own account even after he moved it on to active", async () => {
+    await markAccountPaulOwned(db, { candidateId, ...TENANT });
+    await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      from: "needs_human",
+      to: "active",
+      reason: "paul_finished",
+      actor: "user",
+    });
+    expect(await refusal(withAccount(account("sign_in")))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.account"],
+    });
+  });
+
+  it("keeps creating for a tenant a crashed run left at verifying", async () => {
+    await register();
+    await beginAccountCreation(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      actor: "agent:apply",
+    });
+    await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      from: "creating",
+      to: "verifying",
+      reason: "email_sent",
+      actor: "agent:apply",
+    });
+    expect((await storedFacts(withAccount(account("create"))))?.newAccount).toBe(true);
+  });
+
+  it("refuses a locked tenant, whichever mode the package names", async () => {
+    await makeActive();
+    await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      from: "active",
+      to: "locked",
+      reason: "locked",
+      actor: "agent:apply",
+    });
+    expect([
+      await refusal(withAccount(account("sign_in"))),
+      await refusal(withAccount(account("create"))),
+    ]).toEqual([
+      { kind: "InvalidRequest", fields: ["package.account"] },
+      { kind: "InvalidRequest", fields: ["package.account"] },
+    ]);
+  });
+
+  it("refuses a pinned notice on a package that only signs in, under any policy", async () => {
+    await setConsentPolicy(db, { candidateId, policy: "ask_per_tenant" });
+    await makeActive();
+    expect(
+      await refusal(withAccount(account("sign_in", { noticeSha256: "a".repeat(64) }))),
+    ).toEqual({ kind: "InvalidRequest", fields: ["package.account.noticeSha256"] });
+  });
+
+  it("refuses a pinned notice under the auto consent policy, which pins none", async () => {
+    await register();
+    expect(await refusal(withAccount(account("create", { noticeSha256: "a".repeat(64) })))).toEqual(
+      { kind: "InvalidRequest", fields: ["package.account.noticeSha256"] },
+    );
+  });
+
+  it("under ask_per_tenant creates no account yet, and still signs in", async () => {
+    await setConsentPolicy(db, { candidateId, policy: "ask_per_tenant" });
+    await register();
+    const create = await refusal(withAccount(account("create")));
+    await beginAccountCreation(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      actor: "agent:apply",
+    });
+    await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      from: "creating",
+      to: "active",
+      reason: "created",
+      actor: "agent:apply",
+    });
+    expect([create, (await storedFacts(withAccount(account("sign_in"))))?.newAccount]).toEqual([
+      { kind: "InvalidRequest", fields: ["package.account"] },
+      false,
+    ]);
+  });
+
+  it("leaves a package with no account part's facts as they were", async () => {
+    expect(await storedFacts(genericPkg())).not.toHaveProperty("newAccount");
+  });
+
+  it("checks tenant keys by the same pattern as the registry", () => {
+    expect(PACKAGE_TENANT_KEY_PATTERN).toBe(TENANT_KEY_PATTERN);
   });
 });
 

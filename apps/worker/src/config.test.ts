@@ -3,6 +3,40 @@ import { loadWorkerConfig } from "./config.js";
 
 // The worker process's settings (NS-225). Errors name the setting, never its value.
 
+describe("loadWorkerConfig's Google reads (NS-320 slice 3)", () => {
+  const client = {
+    GOOGLE_READS_OAUTH_CLIENT_ID: "1-test.apps.googleusercontent.com",
+    GOOGLE_READS_OAUTH_CLIENT_SECRET: "test-secret",
+  };
+
+  it("is off unless both the reads client and the vault key's file are set", () => {
+    expect([
+      loadWorkerConfig({}, "UTC").googleReads,
+      loadWorkerConfig(client, "UTC").googleReads,
+      loadWorkerConfig({ VAULT_MASTER_KEY_FILE: "/keys/test.key" }, "UTC").googleReads,
+      loadWorkerConfig({ ...client, VAULT_MASTER_KEY_FILE: "change-me" }, "UTC").googleReads,
+    ]).toEqual([null, null, null, null]);
+  });
+
+  it("reads the client and the key's file when both are set", () => {
+    expect(
+      loadWorkerConfig({ ...client, VAULT_MASTER_KEY_FILE: "/keys/test.key" }, "UTC").googleReads,
+    ).toEqual({
+      client: { clientId: client.GOOGLE_READS_OAUTH_CLIENT_ID, clientSecret: "test-secret" },
+      vaultKeyFile: "/keys/test.key",
+    });
+  });
+
+  it("stops at start on a half-set client, naming the settings", () => {
+    expect(() =>
+      loadWorkerConfig(
+        { GOOGLE_READS_OAUTH_CLIENT_ID: client.GOOGLE_READS_OAUTH_CLIENT_ID },
+        "UTC",
+      ),
+    ).toThrow("GOOGLE_READS_OAUTH_CLIENT_ID and GOOGLE_READS_OAUTH_CLIENT_SECRET must both be set");
+  });
+});
+
 describe("loadWorkerConfig", () => {
   it("defaults to the local Temporal, the default namespace and the browser pool off", () => {
     const c = loadWorkerConfig({});

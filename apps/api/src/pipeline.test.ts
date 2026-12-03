@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import type { ApplicationRow } from "@northstar/db";
+import type { ApplicationProgressFacts, ApplicationRow } from "@northstar/db";
 import { pipelineMetrics } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
@@ -36,15 +36,24 @@ let ports: PipelinePorts;
 let calls: unknown[];
 let again: boolean | "throw";
 let requeueAnswer: "queued" | "not_found" | "not_turned_down" | "throw";
+// Live progress (NS-318 slice 2b): the stored facts and the job pipeline's setting, or a failure.
+let facts: Map<string, ApplicationProgressFacts> | "throw";
+let preparing: boolean | "throw";
+let row: ApplicationRow;
+let progressCalls: string[][];
 
 beforeEach(async () => {
   calls = [];
   again = false;
   requeueAnswer = "queued";
+  facts = new Map();
+  preparing = true;
+  progressCalls = [];
+  row = ROW;
   ports = {
     list: async (filter) => {
       calls.push(["list", filter]);
-      return [ROW];
+      return [row];
     },
     metrics: async () => {
       calls.push("metrics");
@@ -90,6 +99,15 @@ beforeEach(async () => {
           if (requeueAnswer === "throw") throw new Error("connection refused (secret detail)");
           return requeueAnswer;
         },
+        progress: async (ids) => {
+          progressCalls.push(ids);
+          if (facts === "throw") throw new Error("connection refused (secret detail)");
+          return facts;
+        },
+        preparing: async () => {
+          if (preparing === "throw") throw new Error("connection refused (secret detail)");
+          return preparing;
+        },
       }),
     }),
   );
@@ -112,6 +130,7 @@ const APP_JSON = {
   fitBand: "queue",
   createdAt: "2026-11-25T12:00:00.000Z",
   updatedAt: "2026-11-25T12:00:00.000Z",
+  progress: { step: "sent", needs: null },
 };
 
 describe("who may call them", () => {
@@ -230,6 +249,57 @@ describe("GET /applications/timeline", () => {
       throw new Error("database down");
     };
     expect((await get(`/applications/timeline?id=${A1}`)).status).toBe(503);
+  });
+});
+
+describe("live progress on GET /applications (NS-318 slice 2b)", () => {
+  const queued = (): ApplicationRow => ({ ...ROW, status: "queued" });
+  const progressOf = async () => JSON.parse((await get("/applications")).body).items[0].progress;
+
+  it("reads the facts for the listed applications only", async () => {
+    await get("/applications");
+    expect(progressCalls).toEqual([[A1]]);
+  });
+
+  it("says a queued application is having its resume tailored", async () => {
+    row = queued();
+    facts = new Map([[A1, { tailored: false, needs: null }]]);
+    expect(await progressOf()).toEqual({ step: "tailoring", needs: null });
+  });
+
+  it("passes on only the reason codes the page has words for", async () => {
+    row = queued();
+    facts = new Map([[A1, { tailored: true, needs: { no_phone: 1, some_new_code: 2 } }]]);
+    expect(await progressOf()).toEqual({ step: "needs_you", needs: { no_phone: 1 } });
+  });
+
+  it("says nothing is preparing a queued application while the pipeline is off", async () => {
+    row = queued();
+    facts = new Map([[A1, { tailored: false, needs: null }]]);
+    preparing = false;
+    expect(await progressOf()).toEqual({ step: "not_started", needs: null });
+  });
+
+  it("gives a queued application no step when the setting can't be read", async () => {
+    row = queued();
+    facts = new Map([[A1, { tailored: false, needs: null }]]);
+    preparing = "throw";
+    expect(await progressOf()).toBe(null);
+  });
+
+  it("still lists applications, with no progress, when the facts can't be read", async () => {
+    facts = "throw";
+    const res = await get("/applications");
+    expect([
+      res.status,
+      JSON.parse(res.body).items[0].progress,
+      res.body.includes("secret"),
+    ]).toEqual([200, null, false]);
+  });
+
+  it("gives the timeline's application its progress too", async () => {
+    const res = await get(`/applications/timeline?id=${A1}`);
+    expect(JSON.parse(res.body).application.progress).toEqual({ step: "sent", needs: null });
   });
 });
 

@@ -63,6 +63,9 @@ export const applySubmission = pgTable(
     // Never the same requisition twice, whatever source or job it came through (APPLY-009).
     unique("apply_submission_requisition_unique").on(t.candidateId, t.requisitionKey),
     unique("apply_submission_application_unique").on(t.candidateId, t.applicationId),
+    // For composite foreign keys that keep a claim within its candidate (NS-322: an account's
+    // claim id on tenant_account_status).
+    unique("apply_submission_id_candidate_unique").on(t.id, t.candidateId),
     // The application belongs to the same candidate (NS-177, Q-02): the single-column reference
     // above alone would accept another candidate's application.
     foreignKey({

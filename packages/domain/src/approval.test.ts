@@ -131,6 +131,16 @@ describe("evaluatePolicies", () => {
     });
   });
 
+  it("never approves a package that creates an account, and still approves one that signs in (NS-322)", () => {
+    expect([
+      evaluatePolicies("application_package", { ...good, newAccount: true }, [rule]),
+      evaluatePolicies("application_package", { ...good, newAccount: false }, [rule]),
+    ]).toEqual([
+      { auto: false, why: [{ rule: rule.name, failed: ["new_account"] }] },
+      { auto: true, rule: rule.name },
+    ]);
+  });
+
   it("uses the first rule that matches and reports every rule that failed", () => {
     const strict = { ...rule, name: "strict", minFit: 95 };
     const loose = { ...rule, name: "loose", minFit: 90 };

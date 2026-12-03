@@ -1,5 +1,5 @@
 import { ApplicationId, type ApplicationStatus, type CandidateId } from "@northstar/domain";
-import { and, asc, eq, inArray, isNotNull, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, notExists, or, sql } from "drizzle-orm";
 import {
   approvalDecision,
   approvalRequest,
@@ -8,6 +8,7 @@ import {
 } from "./approval-schema.js";
 import { withdrawApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { type POSTING_OUTCOMES, postingCheck } from "./liveness-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { application, domainEvent, job, jobSource } from "./schema.js";
@@ -300,7 +301,26 @@ async function closeRequestsOfWithdrawn(
   const subjects = keys
     .filter((k) => `application:${k.key.split(":")[1]}` === k.aggregate)
     .map((k) => `application_package:${k.key.split(":")[3]}`);
-  if (subjects.length === 0) return { closed: 0, failed: 0 };
+  // A general filler package (NS-316) is found by its own stored row, which names its application:
+  // its request is never used once the application is withdrawn, so it closes the same way.
+  const generic = await db
+    .select({ requestId: genericApplicationPackage.requestId })
+    .from(genericApplicationPackage)
+    .where(
+      and(
+        eq(genericApplicationPackage.candidateId, candidateId),
+        inArray(
+          genericApplicationPackage.applicationId,
+          closedApps.map((aggregate) => aggregate.slice("application:".length)),
+        ),
+      ),
+    );
+  const genericIds = generic.map((g) => g.requestId);
+  if (subjects.length === 0 && genericIds.length === 0) return { closed: 0, failed: 0 };
+  const named = [
+    ...(subjects.length > 0 ? [inArray(approvalRequest.subject, subjects)] : []),
+    ...(genericIds.length > 0 ? [inArray(approvalRequest.id, genericIds)] : []),
+  ];
   const open = await db
     .select({ id: approvalRequest.id })
     .from(approvalRequest)
@@ -308,7 +328,7 @@ async function closeRequestsOfWithdrawn(
       and(
         eq(approvalRequest.candidateId, candidateId),
         eq(approvalRequest.kind, "application_package"),
-        inArray(approvalRequest.subject, subjects),
+        or(...named),
         notExists(
           db
             .select({ one: approvalWithdrawal.id })

@@ -126,25 +126,50 @@ export async function reviewVoiceProfile(
   );
 }
 
-// The newest version, reviewed or not, with its phrases and whether Paul has reviewed it, or null
-// before the first one (NS-222: `profile voice review` lists what to decide). Read-only.
+// The newest version, reviewed or not, with its phrases, its measurements (NS-324: the app shows
+// the guide before Paul reviews it), whether Paul has reviewed it and the phrases his newest
+// review of it kept, or null before the first one (NS-222: `profile voice review` lists what to
+// decide). Read-only.
 export async function readNewestVoice(
   db: Db,
   candidateId: CandidateId,
-): Promise<{ version: number; phrases: string[]; reviewed: boolean } | null> {
+): Promise<{
+  version: number;
+  phrases: string[];
+  reviewed: boolean;
+  measures: VoiceMeasures;
+  kept: string[] | null;
+} | null> {
   const [row] = await db
-    .select({ id: voiceProfile.id, version: voiceProfile.version, phrases: voiceProfile.phrases })
+    .select()
     .from(voiceProfile)
     .where(eq(voiceProfile.candidateId, candidateId))
     .orderBy(desc(voiceProfile.version))
     .limit(1);
   if (!row) return null;
   const [review] = await db
-    .select({ id: voiceReview.id })
+    .select({ kept: voiceReview.kept })
     .from(voiceReview)
     .where(and(eq(voiceReview.candidateId, candidateId), eq(voiceReview.profileId, row.id)))
+    // The newest review counts (id breaks a tie within one instant), as in readReviewedVoice.
+    .orderBy(desc(voiceReview.createdAt), desc(sql`${voiceReview.id}`))
     .limit(1);
-  return { version: row.version, phrases: row.phrases, reviewed: review !== undefined };
+  return {
+    version: row.version,
+    phrases: row.phrases,
+    reviewed: review !== undefined,
+    measures: {
+      samples: row.samples,
+      words: row.words,
+      sentenceWords: row.sentenceWords,
+      contractionsPer100: row.contractionsPer100,
+      iPer100: row.iPer100,
+      wePer100: row.wePer100,
+      exclamationShare: row.exclamationShare,
+      phrases: row.phrases,
+    },
+    kept: review?.kept ?? null,
+  };
 }
 
 // The newest version Paul has reviewed, with only the phrases he kept, or null when none is.

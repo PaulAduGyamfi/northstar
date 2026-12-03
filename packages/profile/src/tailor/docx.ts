@@ -1,5 +1,5 @@
 import { Document, Packer, Paragraph, TextRun } from "docx";
-import { contactLines, HEADERS, renderResumeText } from "./render.js";
+import { contactLines, HEADERS, renderResumeText, resumeTitle } from "./render.js";
 import type { MasterResume, TailoredResume } from "./types.js";
 
 // The ATS-safe DOCX resume (TLR-005, NS-145, ADR-0020): the lines of renderResumeText as plain
@@ -35,6 +35,10 @@ export async function renderResumeDocx(
           ],
         }),
     );
-  const doc = new Document({ sections: [{ children: paragraphs }] });
+  // The same title as the PDF (NS-334), with XML's forbidden characters made "?" like the lines.
+  const doc = new Document({
+    title: resumeTitle(master).replace(FORBIDDEN, "?"),
+    sections: [{ children: paragraphs }],
+  });
   return Packer.toBuffer(doc);
 }

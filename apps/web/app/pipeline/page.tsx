@@ -22,6 +22,7 @@ import {
   sourceWords,
   tableRows,
 } from "../../src/pipeline";
+import { cardStep } from "../../src/progress";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 
@@ -163,6 +164,7 @@ export default async function PipelinePage({
                   <td data-label="Company">{r.company}</td>
                   <td data-label="Status">
                     <span className="status-label status-word">{r.status}</span>
+                    {r.now ? <span className="progress-now">{r.now}</span> : null}
                   </td>
                   <td data-label="Fit">{r.fit}</td>
                   <td data-label="Last change" className="muted">
@@ -185,6 +187,11 @@ export default async function PipelinePage({
                 {column.items.map((a) => (
                   <li key={a.applicationId}>
                     <Link href={`/pipeline/${a.applicationId}`}>{cardTitle(a)}</Link>
+                    {/* Where it is right now (NS-318 slice 2b), only where it says more than
+                        the column's status word (cardStep). */}
+                    {cardStep(a.progress) ? (
+                      <span className="progress-now">{cardStep(a.progress)}</span>
+                    ) : null}
                     <span className="muted">{changedAgo(a.updatedAt, now)}</span>
                   </li>
                 ))}

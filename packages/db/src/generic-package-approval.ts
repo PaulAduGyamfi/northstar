@@ -21,6 +21,7 @@ import { readApplicationTag } from "./mail-link-write.js";
 import { fill, sameContact } from "./package-approval.js";
 import { type PackageInputs, readPackageInputs } from "./package-read.js";
 import { isQualifiedField } from "./settings-write.js";
+import { deriveAccount } from "./tenant-write.js";
 
 // The Gate's entry point for a general form filler package (NS-316 slice 5, ADR-0034 items 5 and
 // 9). As for the deterministic package (requestPackageApproval), nothing its producer says is
@@ -56,6 +57,17 @@ export async function requestGenericPackageApproval(
   // One transaction: the request and the package behind it commit together (as NS-192's).
   return db.transaction(async (tx) => {
     const scoped = tx as unknown as Db;
+    // A site behind an account wall (ADR-0039 item 1): the Gate checks the account part against
+    // the stored tenant under its row lock, here in the filing transaction, and the facts say
+    // whether the run may create an account (never by policy: `new_account`).
+    let filedFacts = facts;
+    if (pkg.account !== undefined) {
+      const account = await deriveAccount(tx, input.candidateId, pkg.account, pkg.applyUrl);
+      if (!account.ok) {
+        return { ok: false, error: { kind: "InvalidRequest", fields: account.error.fields } };
+      }
+      filedFacts = { ...facts, newAccount: account.value.newAccount };
+    }
     const filed = await requestApprovalWithFacts(
       scoped,
       {
@@ -64,7 +76,7 @@ export async function requestGenericPackageApproval(
         // The deterministic package's subject shape: one live request per package id.
         subject: `application_package:${pkg.packageId}`,
         contentSha256: sha,
-        facts,
+        facts: filedFacts,
         actor: input.actor,
         idempotencyKey: input.idempotencyKey,
       },

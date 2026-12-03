@@ -4,6 +4,8 @@ import { ACCOUNT_STATUSES, type AccountStatus, nextAccountStatus } from "./tenan
 // The employer-account state machine (NS-124, ACC-001), checked over every pair of statuses.
 const ALLOWED: ReadonlyArray<[AccountStatus, AccountStatus]> = [
   ["none", "creating"],
+  // Paul's "I already have an account here" mark (ADR-0039 item 3, NS-322).
+  ["none", "needs_human"],
   ["creating", "verifying"],
   ["creating", "active"],
   ["creating", "needs_human"],

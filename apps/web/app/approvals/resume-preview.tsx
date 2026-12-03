@@ -9,7 +9,17 @@ import { changeLines, notClaimedLead, pdfBytes, ResumeBody } from "../../src/res
 // he asks. The PDF is shown from a blob: URL kept in this component only and revoked when it is
 // hidden or the card goes; never a data: URL, storage or the page's URL. Read-only: approving or
 // turning it down stays the queue's own buttons.
-export function ResumePreview({ requestId }: { requestId: string }) {
+// `missing` is what to say when no resume is stored for the request: the Queue's words by default,
+// or the application page's own (NS-327), where there is nothing to clear.
+export function ResumePreview({
+  requestId,
+  missing = "This application's resume wasn't saved. Choose \"Not this one\" to clear it.",
+  frameTitle = "The resume this application sends",
+}: {
+  requestId: string;
+  missing?: string;
+  frameTitle?: string;
+}) {
   const [body, setBody] = useState<ResumeBody | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   // The PDF came back but isn't one Northstar can show (it doesn't decode as a PDF).
@@ -36,7 +46,7 @@ export function ResumePreview({ requestId }: { requestId: string }) {
         `/api/approvals/resume?requestId=${encodeURIComponent(requestId)}`,
       );
       if (res.status === 404) {
-        setError("This application's resume wasn't saved. Choose \"Not this one\" to clear it.");
+        setError(missing);
         return;
       }
       const parsed = res.ok ? ResumeBody.safeParse(await res.json()) : null;
@@ -55,7 +65,7 @@ export function ResumePreview({ requestId }: { requestId: string }) {
       <div className="resume-preview">
         {url !== null ? (
           <>
-            <iframe className="resume-frame" src={url} title="The resume this application sends" />
+            <iframe className="resume-frame" src={url} title={frameTitle} />
             <p>
               <a href={url} target="_blank" rel="noopener noreferrer">
                 Open the resume in a new tab

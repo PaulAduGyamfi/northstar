@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { claimSubmission } from "./apply-write.js";
+import { decideApprovals, requestApproval } from "./approval-write.js";
 import { consentPolicy, consentRecord } from "./consent-schema.js";
 import {
   listConsentRecords,
@@ -10,15 +13,23 @@ import {
   setConsentPolicy,
 } from "./consent-write.js";
 import type { Db } from "./db.js";
+import { setKillSwitch } from "./kill-switch-write.js";
 import { domainEvent } from "./schema.js";
 import { employerTenant, tenantAccountStatus } from "./tenant-schema.js";
-import { beginAccountCreation, listTenants, moveAccount, registerTenant } from "./tenant-write.js";
+import {
+  beginAccountCreation,
+  listTenants,
+  markAccountPaulOwned,
+  moveAccount,
+  registerTenant,
+} from "./tenant-write.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
 
 // The tenant registry and consent records (NS-124) on PGlite. Synthetic tenants, example.com
 // addresses and made-up notice text only.
 const RESTRICT_VIOLATION = "23001";
 const CHECK_VIOLATION = "23514";
+const FOREIGN_KEY_VIOLATION = "23503";
 const NOW = new Date("2026-11-25T12:00:00Z");
 const TENANT = {
   tenantKey: "workday:globex",
@@ -35,10 +46,13 @@ const NOTICE = {
 let db: Db;
 let close: () => Promise<void>;
 let candidateId: CandidateId;
+let applicationId: string;
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
-  candidateId = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+  const seeded = await seedApplication(db, "awaiting_approval");
+  candidateId = CandidateId.parse(seeded.candidateId);
+  applicationId = seeded.applicationId;
   await setGateClock(db, NOW);
 });
 
@@ -259,6 +273,318 @@ describe("moveAccount", () => {
       to: "creating",
       reason: "started",
     });
+  });
+});
+
+describe('Paul\'s "I already have an account here" mark (ADR-0039 item 3, NS-322)', () => {
+  // His own account uses his plain address, not a tenant tag.
+  const MINE = { ...TENANT, accountEmail: "applicant@example.com" };
+  const mark = () => markAccountPaulOwned(db, { candidateId, ...MINE });
+  const lastMove = async () =>
+    (await db.select().from(tenantAccountStatus).orderBy(tenantAccountStatus.position)).at(-1);
+
+  it("registers the tenant as Paul's and moves it from none to needs_human, reason paul_owned", async () => {
+    const result = await mark();
+    const move = await lastMove();
+    expect([
+      result,
+      move && [move.fromStatus, move.toStatus, move.reason, move.actor],
+      (await events("tenant.registered"))[0]?.actor,
+    ]).toEqual([
+      { ok: true, value: { status: "needs_human", alreadyMarked: false } },
+      ["none", "needs_human", "paul_owned", "user"],
+      "user",
+    ]);
+  });
+
+  it("answers the same when Paul marks it twice, and stores one move", async () => {
+    await mark();
+    const again = await mark();
+    expect([again, (await db.select().from(tenantAccountStatus)).length]).toEqual([
+      { ok: true, value: { status: "needs_human", alreadyMarked: true } },
+      1,
+    ]);
+  });
+
+  it("refuses a tenant Northstar already started, naming its status, and moves nothing", async () => {
+    await registerTenant(db, { candidateId, ...MINE });
+    await beginAccountCreation(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      actor: "agent:apply",
+    });
+    expect([await mark(), (await db.select().from(tenantAccountStatus)).length]).toEqual([
+      { ok: false, error: { kind: "AlreadyStarted", status: "creating" } },
+      1,
+    ]);
+  });
+
+  it("refuses a tenant registered earlier under another address, and moves nothing", async () => {
+    await register();
+    expect([await mark(), (await db.select().from(tenantAccountStatus)).length]).toEqual([
+      { ok: false, error: { kind: "RegisteredWithOtherAddress" } },
+      0,
+    ]);
+  });
+
+  it("answers already marked with the current status after Paul moved his tenant on", async () => {
+    await mark();
+    await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      from: "needs_human",
+      to: "active",
+      reason: "paul_finished",
+      actor: "user",
+    });
+    expect(await mark()).toEqual({ ok: true, value: { status: "active", alreadyMarked: true } });
+  });
+
+  it("refuses an invalid tenant and stores nothing", async () => {
+    const bad = await markAccountPaulOwned(db, { candidateId, ...MINE, tenantUrl: "http://x" });
+    expect([bad, (await db.select().from(employerTenant)).length]).toEqual([
+      { ok: false, error: { kind: "InvalidTenant" } },
+      0,
+    ]);
+  });
+
+  it("lets no one but Paul, and no other reason, move a tenant from none to needs_human", async () => {
+    await register();
+    const move = (actor: "user" | "agent:apply", reason: string) =>
+      moveAccount(db, {
+        candidateId,
+        tenantKey: TENANT.tenantKey,
+        from: "none",
+        to: "needs_human",
+        reason,
+        actor,
+      });
+    expect([
+      await move("agent:apply", "paul_owned"),
+      await move("user", "challenge"),
+      (await db.select().from(tenantAccountStatus)).length,
+    ]).toEqual([
+      { ok: false, error: { kind: "NotPaulsMove" } },
+      { ok: false, error: { kind: "NotPaulsMove" } },
+      0,
+    ]);
+  });
+
+  it("refuses the paul_owned reason on any other move, by anyone, and stores nothing more", async () => {
+    await register();
+    const at = { candidateId, tenantKey: TENANT.tenantKey };
+    await beginAccountCreation(db, { ...at, actor: "agent:apply" });
+    const move = (actor: "user" | "agent:apply") =>
+      moveAccount(db, { ...at, from: "creating", to: "needs_human", reason: "paul_owned", actor });
+    expect([
+      await move("agent:apply"),
+      await move("user"),
+      (await db.select().from(tenantAccountStatus)).length,
+    ]).toEqual([
+      { ok: false, error: { kind: "NotPaulsMove" } },
+      { ok: false, error: { kind: "NotPaulsMove" } },
+      1,
+    ]);
+  });
+
+  it("never lets the tenant back to none, even by Paul, so no second account can start", async () => {
+    await mark();
+    const back = await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      from: "needs_human",
+      to: "none",
+      reason: "no_account",
+      actor: "user",
+    });
+    const start = await beginAccountCreation(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      actor: "agent:apply",
+    });
+    expect([back, start, (await db.select().from(tenantAccountStatus)).length]).toEqual([
+      { ok: false, error: { kind: "PaulOwned" } },
+      { ok: false, error: { kind: "AlreadyStarted", status: "needs_human" } },
+      1,
+    ]);
+  });
+
+  it("still lets Paul take any other tenant from needs_human back to none", async () => {
+    await register();
+    const at = { candidateId, tenantKey: TENANT.tenantKey };
+    await beginAccountCreation(db, { ...at, actor: "agent:apply" });
+    await moveAccount(db, {
+      ...at,
+      from: "creating",
+      to: "needs_human",
+      reason: "challenge",
+      actor: "agent:apply",
+    });
+    const back = await moveAccount(db, {
+      ...at,
+      from: "needs_human",
+      to: "none",
+      reason: "no_account",
+      actor: "user",
+    });
+    expect(back).toEqual({ ok: true, value: { status: "none" } });
+  });
+});
+
+describe("the database's own guards on account moves (NS-322)", () => {
+  // One real submission claim: an approved request for the seeded application, then the claim.
+  const realClaim = async (): Promise<string> => {
+    const requested = await requestApproval(db, {
+      candidateId,
+      kind: "application_package",
+      subject: `application_package:${randomUUID()}`,
+      contentSha256: "c".repeat(64),
+      facts: null,
+      actor: "agent:apply",
+      idempotencyKey: randomUUID(),
+    });
+    if (!requested.ok) throw new Error(requested.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [requested.value.requestId],
+      decision: "approve",
+    });
+    const outcome = decided.ok ? decided.value[0]?.result : undefined;
+    if (!outcome?.ok) throw new Error("not approved");
+    const claimed = await claimSubmission(db, {
+      candidateId,
+      applicationId,
+      decisionId: outcome.value.decisionId,
+      ats: "greenhouse",
+      postingId: randomUUID(),
+    });
+    if (!claimed.ok || !claimed.value.claimed) throw new Error("not claimed");
+    return claimed.value.submission.submissionId;
+  };
+
+  // Raw inserts that skip moveAccount, as any other code path would.
+  const rawMove = async (over: Record<string, unknown>) => {
+    const [tenant] = await db.select({ id: employerTenant.id }).from(employerTenant);
+    return sqlState(
+      db.insert(tenantAccountStatus).values({
+        candidateId,
+        tenantId: tenant?.id ?? "",
+        fromStatus: "none",
+        toStatus: "creating",
+        reason: "started",
+        actor: "agent:apply",
+        changedAt: NOW,
+        ...over,
+      }),
+    );
+  };
+
+  it("refuses the paul_owned reason on any move but Paul's own mark", async () => {
+    await register();
+    expect([
+      await rawMove({ toStatus: "needs_human", reason: "paul_owned" }),
+      await rawMove({
+        fromStatus: "creating",
+        toStatus: "needs_human",
+        reason: "paul_owned",
+        actor: "user",
+      }),
+    ]).toEqual([CHECK_VIOLATION, CHECK_VIOLATION]);
+  });
+
+  it("refuses none to needs_human with any other reason or actor", async () => {
+    await register();
+    expect([
+      await rawMove({ toStatus: "needs_human", reason: "challenge", actor: "user" }),
+      await rawMove({ toStatus: "needs_human", reason: "challenge" }),
+    ]).toEqual([CHECK_VIOLATION, CHECK_VIOLATION]);
+  });
+
+  it("refuses a move to none on a tenant Paul ever marked his own", async () => {
+    await markAccountPaulOwned(db, {
+      candidateId,
+      ...TENANT,
+      accountEmail: "applicant@example.com",
+    });
+    expect(
+      await rawMove({
+        fromStatus: "needs_human",
+        toStatus: "none",
+        reason: "no_account",
+        actor: "user",
+      }),
+    ).toBe(CHECK_VIOLATION);
+  });
+
+  it("refuses a raw start of an account beside Paul's own, from a status that isn't current", async () => {
+    await markAccountPaulOwned(db, {
+      candidateId,
+      ...TENANT,
+      accountEmail: "applicant@example.com",
+    });
+    expect([await rawMove({}), (await db.select().from(tenantAccountStatus)).length]).toEqual([
+      CHECK_VIOLATION,
+      1,
+    ]);
+  });
+
+  it("refuses a second raw start, since the first one moved the tenant on", async () => {
+    await register();
+    expect([await rawMove({}), await rawMove({})]).toEqual([null, CHECK_VIOLATION]);
+  });
+
+  it("refuses a move the account rules don't allow, and an agent taking one out of needs_human", async () => {
+    await register();
+    const illegal = await rawMove({ toStatus: "active", reason: "created" });
+    await rawMove({});
+    await rawMove({ fromStatus: "creating", toStatus: "needs_human", reason: "challenge" });
+    const agentOut = await rawMove({
+      fromStatus: "needs_human",
+      toStatus: "active",
+      reason: "finished",
+    });
+    expect([illegal, agentOut]).toEqual([CHECK_VIOLATION, CHECK_VIOLATION]);
+  });
+
+  it("keeps a claim id to a real claim of the candidate's own, refused before the start", async () => {
+    await register();
+    expect(await rawMove({ claimId: randomUUID() })).toBe(FOREIGN_KEY_VIOLATION);
+  });
+
+  it("stores the run's claim on the start, and refuses one on any other move", async () => {
+    await register();
+    const claimId = await realClaim();
+    const at = { candidateId, tenantKey: TENANT.tenantKey };
+    const started = await beginAccountCreation(db, { ...at, actor: "agent:apply", claimId });
+    const [row] = await db
+      .select({ claimId: tenantAccountStatus.claimId })
+      .from(tenantAccountStatus);
+    expect([
+      started.ok,
+      row?.claimId,
+      await moveAccount(db, {
+        ...at,
+        from: "creating",
+        to: "active",
+        reason: "created",
+        actor: "agent:apply",
+        claimId,
+      }),
+      await rawMove({ fromStatus: "creating", toStatus: "active", reason: "created", claimId }),
+    ]).toEqual([true, claimId, { ok: false, error: { kind: "InvalidClaim" } }, CHECK_VIOLATION]);
+  });
+});
+
+describe("the account_create kill switch (NS-322, ADR-0039 item 9)", () => {
+  it("can be paused", async () => {
+    const r = await setKillSwitch(db, {
+      candidateId,
+      subsystem: "account_create",
+      enabled: false,
+      actor: "user",
+      reason: "paused",
+    });
+    expect(r.ok).toBe(true);
   });
 });
 

@@ -110,6 +110,12 @@ Exists now:
   typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). No confirmation is
   recognized yet: after submit every ending is a handoff (`no_confirmation` unless a challenge). No
   real generic driver and no caller yet.
+  Since its safety slice the readers can't miss a generic package. The Queue never approves an
+  `application_package` request with no stored deterministic package (`missing_package`,
+  `missingPackages`), so a generic one can only be turned down until its own view exists. Posting
+  closure also closes a generic request. The starter skips an application whose newest stored
+  package is generic, and "Prepare it again" reads the newest package across both tables. The
+  worker names `PolicyNotAllowed`, and "Needs your hands" offers no Pre-fill on a generic handoff.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
@@ -126,9 +132,10 @@ Exists now:
   search path, the count only, `EXECUTE` for `northstar_app` alone), against the committed journal;
   a database without the function is waiting for updates (`updatesWaiting`).
   Since NS-297 also `readSetupFacts` (`setup-read.ts`, read-only): the first-run checklist's seven
-  yes-or-no answers (a resume import, contact details, both `REQUIRED_FACTUAL_FIELDS`
+  (since NS-320 slice 4 eight, with `googleWorking`) yes-or-no answers (a resume import, contact details, both `REQUIRED_FACTUAL_FIELDS`
   (`work_authorization`, `needs_sponsorship`), preferences naming a title, a watched board, a live
-  push subscription, and the `pipeline` pool's heartbeat within `WORKER_STALE_SECONDS`), never a
+  push subscription, the `pipeline` pool's heartbeat within `WORKER_STALE_SECONDS`, and a stored
+  Google grant that isn't broken), never a
   value, id or count. The API's `GET /setup` (session only, `apps/api/src/setup.ts`) serves them,
   and `setupChecklist` / `runningLine` (`apps/web/src/setup.ts`) word what's left, each with one
   next step (a page, or the command to type). Since NS-296 (slice 1) Today shows them: the running
@@ -228,9 +235,27 @@ Exists now:
   digit numbers. Stories
   are stored only when Paul approves them, then locked by a trigger (`packages/db`,
   `story-schema.ts`).
+  Since NS-324 (slice 4a) also in the API: `GET /profile/interview` and `POST
+  /profile/interview/start|answer|draft|approve|skip` (session only, `apps/api/src/story-interview.ts`),
+  one step of `profile interview` per request. A stored question is always the server's (the
+  script, or the model's follow-up held on the server), never the browser's. A draft is one round of
+  `draftStoryOnce` (`interview.ts`, now shared with `runInterview`: the `story-draft` route through the
+  API's gateway, behind `agent:story-draft`, the `anthropic` breaker and the spend cap, then
+  `validateStoryDraft`), recorded by `recordDraftOutcome`; a refused draft names its failed parts
+  only. Only the checked draft the server holds (in memory, an hour) can be approved
+  (`saveApprovedStory`), then Career DNA is rebuilt as the command does. `readInterview` and
+  `readOpenInterviewFor` (`packages/db`, read-only). No page yet (slice 4b).
   Since NS-112 also the employment-facts check (DX-011): Paul's official HR record
   (`employment_fact`, set from a file in `data/`) and `checkEmploymentFacts`, plain code that
   compares the resume (later LinkedIn, the site and application forms) against it.
+  Since NS-324 (slice 2b) also in the app: the API's `GET` and `POST /profile/facts` (session only,
+  `apps/api/src/employment-facts.ts`) read and save the record the command's way: refused if an
+  employer or title holds `|`, a line break or a control character, or an employer starts with `#`
+  (`unwritablePosition`: the parser would skip that line as a comment), then written in the record
+  file's format (`formatOfficialRecord`) and read back by `parseOfficialRecord`; only what it
+  accepts is stored (`setEmploymentFacts`), and a refusal names the job by its place only
+  (`invalid_position:<n>`). The web app's "Your past jobs" (`/settings/facts`,
+  `src/facts-settings.ts`), listed on `/settings`; a stored day stays until Paul picks another month.
   Since NS-118 also the question canon (ANS-001/002): a fixed catalog of canonical application
   questions (`question-canon.ts`) and `matchQuestion`/`classifyQuestion`, plain code that maps a
   form question to one of them with a confidence score (factual, reusable narrative or
@@ -272,6 +297,8 @@ Exists now:
   `tailorForJob`'s `readContact` port from `readContact` in `packages/db`). The name is bold in the
   PDF and DOCX, the block counts toward the page budget and the ATS check, no atom cites it (it is
   his own data, not a claim), and `resumeTailorInput` never sends it to the model.
+  Since NS-334 the PDF and DOCX are titled "<First> <Last> resume" (`resumeTitle`, "Resume" with
+  no stored contact; never a company or job), and the PDF asks viewers to show that title.
   Since NS-146 also storage and a command: `tailorForJob` (`tailor/run.ts`) reads the current
   resume import and a ready job (`readTailorInput`, `packages/db`), fits one page, applies Paul's
   `--drop` toggles (added skills only), validates, scores on the PDF and diffs, then stores a
@@ -360,6 +387,13 @@ Exists now:
   `positioning-thesis` route drafts up to three theses citing atoms, and `draftTheses` keeps only
   those `thesisProblems` passes (`checkThesis` plus unknown atom ids). Off by default
   (real recordings since NS-266); nothing is saved until Paul runs `profile thesis set`.
+  Since NS-324 (slice 2c) also in the app: the API's `GET` and `POST /profile/thesis` (session only,
+  `apps/api/src/thesis.ts`) give the current resume's lines and the newest thesis with the lines it
+  cites, and save one sentence the command's way: `thesisProblems` with the current month, then
+  `saveApprovedThesis` (only lines of the current import). A refusal names the kinds only
+  (`invalid:unbacked_number,…`), never the word that failed; `resume_changed` when a cited line left
+  the import. No drafting in the app. The web app's "Your one-line summary" (`/settings/thesis`,
+  `src/thesis-settings.ts`), listed on `/settings`: Paul writes the sentence and ticks the lines.
 - Gap-to-proof (NS-196, DX-010), plain code, no model: Paul's independent work since his last role
   from his own file (`independent-work.ts`: `parseIndependentWork`, one `Title | YYYY-MM | YYYY-MM
   or present [| https link]` header and 1–6 `- ` lines per entry; any bad line stores nothing,
@@ -678,6 +712,14 @@ Exists now:
   gives `draftAnswer` its guide and avoid list, `recordEdit` stores an edit's deleted phrases, and
   `avoidedFromDeleted` learns from them. Since NS-222 also `profile voice` and `profile voice
   review` (`voice-cli.ts`; `readNewestVoice` in `packages/db`). No caller records edits yet.
+  Since NS-324 (slice 3) also in the app: the API's `GET /profile/voice`, `POST
+  /profile/voice/samples` and `POST /profile/voice/review` (session only, `apps/api/src/voice.ts`).
+  Samples pass `sampleProblem` (the command's rules; `measureVoice` uses it) and are measured by
+  `measureVoice` and stored as a new version by `saveVoiceProfile`; the samples are never stored,
+  and a refusal names a sample by its place only (`invalid:empty:<n>`). A review goes through
+  `reviewVoiceProfile` (`409 changed` when it doesn't decide every phrase of the newest version).
+  `readNewestVoice` also gives the measurements and the newest review's kept phrases. The web
+  app's "How you write" (`/settings/voice`, `src/voice-settings.ts`), listed on `/settings`.
 - `packages/inbox/` (NS-113): read-only Gmail (ADR-0014: `gmail.readonly`, desktop OAuth with
   PKCE, token in memory for one run, never stored), the job-mail pre-filter (headers only; ATS
   senders, job phrases, same-thread follow-ups), confirmation rules, and the `mail-classify` route
@@ -1186,6 +1228,14 @@ Exists now:
   says "New jobs from companies Northstar found on …"), under the same `source:<ats>` switch, so
   nothing a found board does can pause Paul's own boards; a gone board or our own refusal doesn't
   count against it either.
+  Since slice 4 Companies to watch says how many companies Northstar found and offers "Stop
+  finding new companies" (or "Start…"): the API's `GET /settings/companies` adds `foundCount` and
+  `discoveryOn` (the `source:discovery` switch), and the page flips it through
+  `POST /system/kill-switches` with a fixed reason (`DiscoveryToggle`,
+  `apps/web/src/company-watch.ts`). Paused, `dbDiscover` adds nothing from postings either (as
+  seeding already didn't), asking the switch before each board so a stop holds back the rest of a
+  run; a switch it can't read adds that board nothing and counts it failed.
+  Boards already found keep being checked until Paul removes them.
   Since NS-116 also fit scoring (`fit/`): versioned search preferences (`search_preference`) and
   a Fit Score per ready job (`fit_score`, `fit-write.ts` in `packages/db`) computed by plain code
   (no model): requirements matched to experience atoms by the technologies they name, preference
@@ -1368,6 +1418,29 @@ Exists now:
   to Backend Engineer at Globex", `jobCardTitle`, `src/feed-progress.ts`), its steps behind a tap,
   with Paul's settings folded into one card a day; approval decisions, undelivered pushes, safety
   switches and stuck items always stand alone (`STANDS_ALONE`).
+  Since slice 2b-1 each application also has a step: `readApplicationProgress` (`packages/db`,
+  `progress-read.ts`, read-only: a tailored resume stored for its job since the application began, and the package step's
+  newest stop with no status move since) and `progressOf` (`apps/api/src/progress.ts`: found,
+  matched, not started while the job pipeline is off, tailoring, filling, needs you with the
+  stop's known reason codes, your hands for a job-site check, waiting, sending, sent, interviewing, offer, closed), sent as
+  `progress` on `GET /applications` and the timeline's application (null when a read failed).
+  Since NS-327 (slice 1) also what was actually sent: `readSentApplication` (`packages/db`,
+  `sent-read.ts`, read-only) gives an application's submission that finished `submitted` with its
+  proof (the site, when, Paul's or a rule's approval, the approved request, the confirmation page,
+  what was typed by field name, and whether the resume sent is the approved package's), null when
+  Northstar didn't send it. The API's `GET /applications/sent?id=` (session only,
+  `apps/api/src/sent.ts`) answers it field by field: the confirmation page's visible words only
+  (`htmlText`, then `postingText`), the package's answers with what was typed (never the contact
+  details, files, apply URL, HTML or screenshot) and the request id for the resume preview.
+  Since slice 2 an application's page shows it as "What was sent" (`app/pipeline/[id]/what-was-sent.tsx`,
+  words in `src/sent.ts`): when and where, whose OK, the job site's last page and the answers as
+  text, a warning when another resume went out, and "Show the resume" (the Queue's preview); a sent
+  status with no copy says Northstar has none (never who sent it: a handoff Northstar filled may
+  have gone out from Northstar too).
+  Since slice 2b-2 the web app words it (`apps/web/src/progress.ts`): a My applications card
+  or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
+  its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,
+  `workingNow`, `src/working-now-poll.ts`) that asks again every 5 seconds.
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its
   offset and its LLM call record copied field by field, plus totals; the API's `GET /feed/run`
@@ -1535,6 +1608,12 @@ Exists now:
   The Queue selects and marks that request (`initialSelection`, `focusLine` in
   `apps/web/src/approvals.ts`); a push never approves, and the notification has no approve
   button. A push never acts on anything.
+  Since NS-325 ADR-0041 (Proposed, amends ADR-0032 items 4 and 7) records how an application's
+  notification would approve in one tap: an "Approve" action, only for `application_package`, opens
+  `/approvals/approve?request=<id>` (any link can open it, so it never prompts on load), which
+  approves that one request only after Paul presses a button naming the job and makes a passkey
+  assertion bound to it (a new `approve` ceremony), inside his session, with the 2-minute undo
+  window; "See it" opens the card with its resume. Nothing is built yet: two slices, each a ticket.
   Since NS-204 slice 2 (migration 0110, `approval_request:<id>:notify` claim keys) the worker's
   notifier pushes each request newly waiting in the Queue once, after the handoffs and before
   fresh jobs (`apps/worker/src/activities/notify-approvals.ts`). `readApprovalsToNotify`
@@ -1617,6 +1696,31 @@ Exists now:
   - `tenant_account_status`: each account status change (`none`, `creating`, `verifying`,
     `active`, `locked`, `needs_human`; `nextAccountStatus` in `packages/domain`).
   - `beginAccountCreation` lets exactly one caller start an account per tenant (ACC-006).
+  - Since NS-322 (slice 2a, ADR-0039) Paul's "I already have an account here" mark:
+    `markAccountPaulOwned` registers the tenant under his own address (by `user`) and moves it
+    `none` → `needs_human` with reason `paul_owned` (`PAUL_OWNED_REASON`, `packages/domain`).
+    A tenant registered earlier under another address is refused (`RegisteredWithOtherAddress`).
+    `moveAccount` allows that move only by `user` with that reason, refuses the reason on any
+    other move, and refuses every later move
+    to `none` for a tenant that ever carried it (`PaulOwned`), so no account starts beside his.
+    No caller yet.
+  - Since NS-322 slice 2b a generic package may carry an `account` part (`PackageAccount`,
+    `packages/domain`: tenant key, `create` or `sign_in`, the account email, a notice hash),
+    covered by its hash. `requestGenericPackageApproval` checks it with `deriveAccount` inside the
+    filing transaction, under the tenant's row lock: the stored status decides the mode (`active`
+    signs in; `none`, `creating` and `verifying` create; `needs_human` and `locked` are refused).
+    It also refuses a tenant on another host than the apply URL, any tenant Paul ever marked his
+    own, and, until notices are checked, a pinned notice under `auto` or on a sign-in and any
+    `create` under `ask_per_tenant`. The facts gain `newAccount`, which fails every policy
+    (`new_account`). No producer sets it yet.
+  - Since NS-322 slice 2c (migration 0128) `tenant_account_status.claim_id` records the
+    submission claim on `none` → `creating` (the candidate's own claim by a composite foreign key; a
+    CHECK keeps it to that move; `beginAccountCreation`'s optional `claimId`), the `account_create`
+    kill switch exists ("Creating accounts on job sites", on the not-built lists until the Workday
+    flow uses it), and a `BEFORE INSERT` trigger (`tenant_account_status_guard`) locks the tenant's
+    row and refuses a move from a status that isn't current, a move `nextAccountStatus` doesn't
+    allow, an agent taking an account out of `needs_human`, a `paul_owned` row other than Paul's own
+    mark, and any move to `none` on a tenant that ever carried `paul_owned`.
   - The consent policy (`auto` by default, or `ask_per_tenant`; `decideConsent` always declines
     marketing) and `consent_record`, every accepted notice with its text and SHA-256.
   - The API's `GET /accounts` lists tenants and statuses, never the email or URL.
@@ -1665,7 +1769,7 @@ Exists now:
   withdrawal trigger refuses it); and its `approval.requested` reads "You asked to see a saved
   password", never naming the tenant.
 - The stored read-only Google grant (NS-320, #566, ADR-0040, Proposed), slice 1: storage and its
-  use, with no caller yet. In `packages/db` (migrations 0123–0124, `google-grant-schema.ts`,
+  use (its callers: the API's connect routes, slice 2, and the worker's reads, slice 3). In `packages/db` (migrations 0123–0124, `google-grant-schema.ts`,
   `google-grant-write.ts`):
   - `google_grant` holds one sealed refresh token per candidate: the vault's envelope under its own
     domain (`northstar-google-grant:v1`, a `SealDomain` in `src/vault/seal.ts`) and bound to the
@@ -1719,6 +1823,38 @@ Exists now:
     web origin (`WEB_PATH`, `server.ts`), with `referrer-policy: no-referrer`.
   - `POST /settings/google/disconnect` runs `revokeGoogleGrant` and says when Google didn't
     confirm.
+
+  Since slice 3 the worker reads with it on its own:
+  - `googleReadsWorkflow` (`apps/worker/src/workflows/google-reads.ts`, on `pipeline`, as for the
+    board poll) has one run per kind: `google-reads-inbox` every 15 minutes and
+    `google-reads-interviews` hourly. Each continues as new after 100 passes.
+  - Each pass runs `readGoogle` (`src/activities/google-reads.ts`, ports in `googleReadsPorts`,
+    `wiring.ts`). It reads the master key from its file for that pass and swaps the grant through
+    `googleReadAccess`, behind the `google_reads` switch and the new `google` breaker on Google's
+    token endpoint (no answer, 429 and 5xx count).
+  - It then runs `funnel inbox`'s steps or interview detection with that token. They are now
+    `runInboxWith` and `runInterviewsWith` in `packages/funnel`: the same code the commands run,
+    with Paul's inbox step settings read each pass.
+  - Paused, not connected, broken, held back or not set up, a pass asks nothing. Pausing also
+    stops a pass under way: each Gmail and Calendar read asks `google_reads` first
+    (`pausableReads`, `wiring.ts`).
+  - A failure leaves only its error's class, on the pass's `google.read_pass` span too. A pass
+    failing its 3 attempts is a `google.read_pass` dead letter, and so is a stored grant this
+    worker can't open (`grant_unreadable`: its vault key isn't the API's), once per run.
+  - `loadWorkerConfig` reads `googleReads`: the reads client (`loadGoogleReadsClient`, now in
+    `packages/domain`, shared with the API) and `VAULT_MASTER_KEY_FILE`.
+  - `ensureLoops` starts interviews while both are set, and the inbox only with a Claude key too
+    (sorting mail needs the model).
+  - `@northstar/worker` now depends on `@northstar/funnel` and `@northstar/inbox`.
+  - `google_reads` is off the not-built lists, so Status shows its switch.
+
+  Since slice 4 Paul sees when it needs him: `readSetupFacts` gives `googleWorking` (false only
+  when a stored grant is broken), `GET /setup` passes it on, and Today's checklist puts "Reconnect
+  Gmail and Calendar" first (`apps/web/src/setup.ts`, a link to `/settings/google`).
+  `pnpm beta:check` says whether the reads are set up (the client and `VAULT_MASTER_KEY_FILE`, names
+  only) and whether Gmail and Calendar are connected, not connected or broken
+  (`readGoogleGrantStatus`), each with the page that fixes it; never a value. The runbook's
+  "Turning things on" step 5 says how to connect.
 
   A boundary test (`src/vault/boundary.test.ts`) keeps the opening in `src/google/`, the table in
   `packages/db`'s grant files, and any fetch-shaped port out of `src/google/`.
@@ -2203,8 +2339,8 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/funnel funnel backfill [--since YYYY-MM-DD] [--max-messages N]` | sign in to Gmail read-only (browser consent every run), rebuild the funnel from job mail since `--since` (default 2026-02-01); prints the model-call count and estimated cost first and stops at `--max-messages` (default 500). Safe to rerun. Paul only: his real mail, needs `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_*` and `ANTHROPIC_API_KEY`; agents never run it |
 | repo root | `pnpm --filter @northstar/funnel funnel import data/<file>.csv` | import a tracker export (`company, role, applied_on, stage_reached, outcome` plus optional `outcome_on, channel, notes`); a file with any bad row stores nothing. Paul only |
 | repo root | `pnpm --filter @northstar/funnel funnel review` | place or discard the messages the backfill couldn't decide, with a link to each in Gmail. Paul only |
-| repo root | `pnpm --filter @northstar/funnel funnel interviews` | sign in to Google Calendar read-only (browser consent every run, no stored token), detect interviews in the next 30 days against open applications whose company domains you entered (`jobs domains`), store them for `/interviews` and print counts only. Safe to rerun. Paul only: his real calendar, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*`; agents never run it |
-| repo root | `pnpm --filter @northstar/funnel funnel inbox` | sign in to Gmail read-only (browser consent every run, no stored token), link new job mail from the stored cursor (the first run reads 7 days back), sort up to 25 recorded emails with the rules or the `mail-classify` model behind its switch, breaker and the spend cap, grade up to 10 recruiter emails when grading is on, send up to 10 reply drafts by grade to your Queue for approval when replies are on (nothing is sent), and send up to 10 follow-ups on applications that went quiet to your Queue when follow-ups are on (nothing is sent); each is off by default and turned on in Settings → "What Northstar does for you" (NS-319), else by `RECRUITER_EXTRACT`, `RECRUITER_REPLIES` or `FOLLOW_UP_NUDGES` `=on`, and print counts only; emails that keep failing go to "Needs your attention" on the Status page (`/health`). Safe to rerun. Paul only: his real mail, needs `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_*` and `ANTHROPIC_API_KEY`; agents never run it |
+| repo root | `pnpm --filter @northstar/funnel funnel interviews` | sign in to Google Calendar read-only (browser consent every run, no stored token), detect interviews in the next 30 days against open applications whose company domains you entered (`jobs domains`), store them for `/interviews` and print counts only. Safe to rerun. Paul only: his real calendar, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*`; agents never run it. Once Paul connects Gmail and Calendar in Settings (NS-320), the worker runs the same steps on its own (the inbox every 15 minutes, interviews hourly), so he needn't run this; running both at once is safe (the cursor never moves back, the first sorting stands, one live reply per message) |
+| repo root | `pnpm --filter @northstar/funnel funnel inbox` | sign in to Gmail read-only (browser consent every run, no stored token), link new job mail from the stored cursor (the first run reads 7 days back), sort up to 25 recorded emails with the rules or the `mail-classify` model behind its switch, breaker and the spend cap, grade up to 10 recruiter emails when grading is on, send up to 10 reply drafts by grade to your Queue for approval when replies are on (nothing is sent), and send up to 10 follow-ups on applications that went quiet to your Queue when follow-ups are on (nothing is sent); each is off by default and turned on in Settings → "What Northstar does for you" (NS-319), else by `RECRUITER_EXTRACT`, `RECRUITER_REPLIES` or `FOLLOW_UP_NUDGES` `=on`, and print counts only; emails that keep failing go to "Needs your attention" on the Status page (`/health`). Safe to rerun. Paul only: his real mail, needs `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_*` and `ANTHROPIC_API_KEY`; agents never run it. Once Paul connects Gmail and Calendar in Settings (NS-320), the worker runs the same steps on its own (the inbox every 15 minutes, interviews hourly), so he needn't run this; running both at once is safe (the cursor never moves back, the first sorting stands, one live reply per message) |
 | repo root | `pnpm --filter @northstar/funnel funnel prep [--busy-from-calendar]` | plan prep blocks for each confirmed, upcoming interview inside your working hours (`PREP_TIME_ZONE` or `ALERT_TIME_ZONE`, `PREP_WORKING_HOURS`), around your other interviews and their prep (with `--busy-from-calendar`, also around your calendar's events: a second, read-only Google consent that run, only when something is to be planned; times only, nothing kept), send each plan to your Queue, and, when one is approved, sign in to Google for your Northstar calendar only (browser consent that run, no stored token) and add its blocks once each; prints counts only, and plans that keep failing go to "Needs your attention" on the Status page (`/health`). Safe to rerun. Paul only: his real calendar, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*` with `calendar.app.created` on the consent screen (and `calendar.events.readonly`, as for `funnel interviews`, with `--busy-from-calendar`); agents never run it |
 | repo root | `pnpm --filter @northstar/funnel funnel drafts` | put each reply you approved in the Queue into your Gmail drafts, once per approval: only when one is waiting, sign in to Google for Gmail drafts only (browser consent that run, no stored token); it never sends, so you send each draft from Gmail yourself; prints counts only, and replies that keep failing go to "Needs your attention" on the Status page (`/health`). Safe to rerun. Paul only: his real mail, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*` with `gmail.compose` on the consent screen; agents never run it |
 | repo root | `pnpm --filter @northstar/funnel funnel report` / `funnel hypotheses` | the funnel report and the hypothesis board. Paul only: they print his real applications; agents never run them |

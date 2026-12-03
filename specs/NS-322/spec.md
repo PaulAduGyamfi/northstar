@@ -1,8 +1,8 @@
 # NS-322: Create and sign in to accounts on Workday-style career sites
 
-Status: draft (slice 1: the ADR)
+Status: slice 1 (the ADR) merged; slice 2a (Paul's own-account mark) in progress
 Requirements: ACC-001…008, VER-001…007, CRD-002…005, APPLY-002, APPLY-006
-Rules that apply: ADR-0039 (this slice, Proposed), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
+Rules that apply: ADR-0039 (Accepted, Paul, 2026-12-02), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
 ADR-0017, ADR-0024, ADR-0028, ADR-0034, `.claude/rules/gateways.md`
 
 ## Why
@@ -38,7 +38,104 @@ Later slices, each after Paul accepts the ADR:
 5. Settings → Accounts: "I already have an account here", and the account handoff's "Show the
    password" and "I'm done" (UI to the #574 standard).
 
+### Slice 2a: Paul's "I already have an account here" mark (no migration)
+Owner since 2026-12-03: agent 4, branch `ns-322-2`. The orchestrator split the files: this ticket owns
+`apply/accounts/`, the tenant registry and consent code in `packages/db`, `nextAccountStatus`
+and Settings → Job site accounts; agent 3 owns `apply/browser/` and the generic package paths.
+- `nextAccountStatus` (`packages/domain`) allows `none` → `needs_human`. `moveAccount`
+  (`packages/db`) allows it only by `user` with reason `paul_owned` (`PAUL_OWNED_REASON`); any
+  other actor or reason is `NotPaulsMove`.
+- Once a tenant has ever carried `paul_owned`, `moveAccount` refuses every move to `none`
+  (`PaulOwned`), Paul's included, checked under the tenant's row lock. So `beginAccountCreation`
+  never starts an account beside his (ACC-006).
+- `markAccountPaulOwned` registers the tenant as Paul's (`tenant.registered` by `user`) under his
+  own address and makes the move. Marking it again answers `alreadyMarked`; a tenant Northstar
+  already started is refused with its status (`AlreadyStarted`), and so is a tenant registered
+  earlier under another address (`RegisteredWithOtherAddress`: the registry can't change). A
+  repeat mark answers `alreadyMarked` with the current status. The `paul_owned` reason is refused
+  on every other move, by anyone (`NotPaulsMove`). No caller yet: Settings → Job site
+  accounts (slice 5) and the Workday tenant key from a link come later.
+- No migration: `paul_owned` already fits the reason pattern and `user` the actor CHECK. The rule
+  lives in the one write path, as `NotPaulsMove` already does.
+
+### Slice 2b: the package's account part, decided by the Gate (no migration)
+Agent 3 agreed to the shape (through the orchestrator, 2026-12-03).
+- `PackageAccount` (`packages/domain`, `package-account.ts`): `tenantKey`, `mode` (`create` or
+  `sign_in`), `email`, `noticeSha256` (hex or null). `GenericApplicationPackage` gains
+  `account: PackageAccount.optional()`, so it is in `genericPackageSha256`, and a package without
+  one hashes exactly as before. The known ATSs have no account walls, so `ApplicationPackage`
+  doesn't change.
+- `PackageFacts` gains `newAccount?: boolean`. `evaluatePolicies` fails a rule with `new_account`
+  when it is true, so a package that creates an account always waits for Paul; one that only signs
+  in may go by policy under the usual conditions (a generic package still never does, ADR-0034
+  item 9). Facts stored before keep parsing.
+- `requestGenericPackageApproval` runs `deriveAccount` (`packages/db`, `tenant-write.ts`) inside
+  its filing transaction, under the tenant's row lock: an unregistered tenant
+  (`package.account.tenantKey`), another address (`package.account.email`), a tenant at
+  `needs_human` or `locked` (`package.account`, Paul's own account included) and a producer mode
+  that isn't the derived one (`package.account.mode`) are each an `InvalidRequest` naming the field
+  only. `active` derives `sign_in`; `none`, `creating` and `verifying` derive `create`. The facts
+  then carry `newAccount`.
+- Also refused (security review): a tenant on another host than the apply URL's
+  (`package.account.tenantKey`: Paul's approval names one site), and any tenant Paul ever marked
+  his own, whatever its status now (`package.account`).
+- Consent fails closed until the consent slice checks notices: under `auto` a pinned notice is
+  refused (`package.account.noticeSha256`); under `ask_per_tenant` a `create` package is refused
+  (`package.account`), while `sign_in` files.
+- No producer sets `account` yet: `preparePackage` registering the tenant and its tag first comes
+  with the Workday flow.
+- The host check is exact for now, so a tenant registered on one Workday data-centre host
+  (`acme.wd1…`) refuses a package on another (`acme.wd5…`). The Workday slice replaces it with the
+  platform's own tenant key from the apply URL (ADR-0039 item 3), which must equal
+  `account.tenantKey`.
+- A re-filing after the tenant's status changed is refused like the Gate's other stored-value
+  checks, not answered as a replay: the producer's slice treats that refusal as a new round.
+- Lock order: filing takes the tenant's row, then the approval rows. The vault opening (slice 3)
+  must keep the tenant lock after any decision lock, or take none, so no cycle forms.
+- For the run's slice (3): the gateway checks the tenant again when it acts (registry first,
+  ADR-0039 item 3): a status, mark or email that changed since filing stops it, and a `create`
+  run that loses `beginAccountCreation` signs in or waits, never creates.
+
+### Slice 2c: the account claim, the `account_create` switch and the database's guards (migration 0128)
+The orchestrator gave this ticket the migration lane after #629.
+- `tenant_account_status.claim_id` (nullable; a composite foreign key to `apply_submission`'s new
+  `(id, candidate_id)` unique key keeps it the candidate's own claim; a CHECK keeps it to `none` →
+  `creating`). `beginAccountCreation` and `moveAccount` take an optional `claimId`;
+  one on any other move is `InvalidClaim`. The run's slice uses it: a retry with the same claim
+  goes on creating, any other run gets `account_incomplete` (ADR-0039 item 3).
+- The `account_create` kill switch (`SUBSYSTEM_PATTERN`), named "Creating accounts on job sites"
+  (`part-names.ts` and its web copy). It is on the not-built lists until the Workday flow uses it,
+  so Status shows it only while paused.
+- A `BEFORE INSERT` trigger on `tenant_account_status` (`tenant_account_status_guard`, raising
+  `check_violation`) holds the account rules for every insert, not only `moveAccount` (security
+  reviews of 2a and 2c): it locks the tenant's row, refuses a move whose `from_status` isn't the
+  current status (so a raw insert can't start a second account, ACC-006, or one beside Paul's), and
+  allows only `nextAccountStatus`'s moves (copied), only Paul out of `needs_human`, the `paul_owned`
+  reason only on Paul's own `none` → `needs_human` and that move only with it, and never `none` on
+  a tenant that ever carried it.
+
 ## Acceptance criteria
+Slice 2c:
+- [x] Raw inserts that break Paul's mark, start from a stale status or make a move the rules don't
+      allow are refused by the database (`tenant.test.ts`).
+- [x] A real claim is stored on the start; a claim id is refused elsewhere and must be a real,
+      own claim (`tenant.test.ts`).
+- [x] `account_create` can be paused (`tenant.test.ts`); the name and not-built parity tests pass.
+
+Slice 2b:
+- [x] A changed account part changes the package's hash; no account part hashes as before
+      (`generic-package.test.ts`).
+- [x] A package that creates an account never goes by policy (`approval.test.ts`).
+- [x] The Gate derives the mode from the stored status and refuses every mismatch by field
+      (`generic-package-approval.test.ts`).
+
+Slice 2a:
+- [x] Only Paul, with reason `paul_owned`, moves a tenant from `none` to `needs_human`
+      (`tenant.test.ts`).
+- [x] A tenant Paul marked never goes back to `none`, so `beginAccountCreation` can't start
+      there; any other tenant still can (`tenant.test.ts`).
+- [x] Marking twice stores one move; a tenant Northstar started is refused (`tenant.test.ts`).
+
 Slice 1:
 - [ ] `docs/adr/0039-accounts-on-account-wall-career-sites.md` exists with Status Proposed and
       the house sections.

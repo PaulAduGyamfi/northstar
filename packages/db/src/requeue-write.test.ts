@@ -1,8 +1,19 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId, type PolicyRule, UNDO_WINDOW_MS } from "@northstar/domain";
+import {
+  CandidateId,
+  type GenericApplicationPackage,
+  type PolicyRule,
+  UNDO_WINDOW_MS,
+} from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { decideApprovals, setApprovalPolicies, undoDecision } from "./approval-write.js";
+import {
+  decideApprovals,
+  requestApproval,
+  setApprovalPolicies,
+  undoDecision,
+} from "./approval-write.js";
 import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { canPrepareAgain, requeueTurnedDown } from "./requeue-write.js";
 import { candidate } from "./schema.js";
 import { packageFixture } from "./test/package-fixture.js";
@@ -84,4 +95,47 @@ describe("requeueTurnedDown and the Gate's policies (NS-293)", () => {
     const settled = await canPrepareAgain(db, candidateId, fx.applicationId);
     expect([undoable, settled]).toEqual([false, true]);
   });
+
+  it("reads a newer general filler package as the newest round, never the turned-down one behind it (NS-316)", async () => {
+    const fx = await packageFixture(db, candidateId, { now: NOW });
+    const first = await fx.file({ packageId: randomUUID() });
+    if (!first.ok) throw new Error(first.error.kind);
+    await decideApprovals(db, {
+      candidateId,
+      requestIds: [first.value.requestId],
+      decision: "reject",
+      reason: "Not this one",
+    });
+    await setGateClock(db, new Date(NOW.getTime() + UNDO_WINDOW_MS + 60_000));
+    // A general filler round filed after it, still waiting for Paul.
+    await fileGeneric(fx.applicationId);
+    expect([
+      await canPrepareAgain(db, candidateId, fx.applicationId),
+      await requeueTurnedDown(db, candidateId, fx.applicationId),
+    ]).toEqual([false, { ok: false, error: { kind: "NotTurnedDown" } }]);
+  });
 });
+
+// A generic request and its stored row, as requestGenericPackageApproval leaves them, stored after
+// every other package.
+async function fileGeneric(applicationId: string): Promise<void> {
+  const sha = "b".repeat(64);
+  const filed = await requestApproval(db, {
+    candidateId,
+    kind: "application_package",
+    subject: `application_package:${randomUUID()}`,
+    contentSha256: sha,
+    facts: null,
+    actor: "system",
+    idempotencyKey: randomUUID(),
+  });
+  if (!filed.ok) throw new Error(filed.error.kind);
+  await db.insert(genericApplicationPackage).values({
+    candidateId,
+    requestId: filed.value.requestId,
+    applicationId,
+    contentSha256: sha,
+    package: { ats: "generic" } as unknown as GenericApplicationPackage,
+    createdAt: new Date(Date.now() + 3_600_000),
+  });
+}

@@ -27,9 +27,10 @@ export const NAME_PATTERN = "^[a-z0-9]+([_.:-][a-z0-9]+)*$";
 
 // The subsystems a kill switch can name (RES-008): the fixed ones, or a source, adapter or agent.
 // `push` since NS-193 (web push, ADR-0032); `google_reads` since NS-320 (the stored read-only
-// Google grant, ADR-0040).
+// Google grant, ADR-0040); `account_create` since NS-322 (creating and resetting accounts on job
+// sites, ADR-0039 item 9).
 export const SUBSYSTEM_PATTERN =
-  "^(auto_apply|outreach_send|inbox_auto_label|vault|push|google_reads|(source|adapter|agent):[a-z0-9]+([_.-][a-z0-9]+)*)$";
+  "^(auto_apply|outreach_send|inbox_auto_label|vault|push|google_reads|account_create|(source|adapter|agent):[a-z0-9]+([_.-][a-z0-9]+)*)$";
 
 // One circuit breaker per candidate and dependency (RES-002). The state machine is in
 // packages/domain (breaker.ts); this row is its stored state, locked while it changes.

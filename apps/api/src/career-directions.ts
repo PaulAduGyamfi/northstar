@@ -63,12 +63,17 @@ const HIDDEN = new RegExp(`[\\p{Cc}\\u2028\\u2029]|${INVISIBLE_IN_WORK.source}`,
 const ZERO_WIDTH = /^[\p{Cc}\p{Cf}\p{M}]$/u;
 const unhide = (ch: string): string => (ZERO_WIDTH.test(ch) ? "" : " ");
 
+// Employer text with its hidden characters gone and spaces collapsed, at full length (NS-327: an
+// option label Paul picked, shown whole as the answer that was sent).
+export function unhiddenText(text: string): string {
+  // Tabs and line breaks become spaces first, so removing hidden characters never joins words.
+  return text.replace(/\s+/g, " ").replace(HIDDEN, unhide).replace(/\s+/g, " ").trim();
+}
+
 // Posting text as the page may show it: hidden characters gone, spaces collapsed, cut to
 // POSTING_TEXT_MAX characters (whole code points, so no half of a pair is left).
 export function postingText(text: string): string {
-  // Tabs and line breaks become spaces first, so removing hidden characters never joins words.
-  const clean = text.replace(/\s+/g, " ").replace(HIDDEN, unhide).replace(/\s+/g, " ").trim();
-  return Array.from(clean).slice(0, POSTING_TEXT_MAX).join("");
+  return Array.from(unhiddenText(text)).slice(0, POSTING_TEXT_MAX).join("");
 }
 
 // Every suggestion carries its place in the list (1 first), the page's row key.

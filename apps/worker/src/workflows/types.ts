@@ -61,3 +61,6 @@ export const STARTER_ATTEMPTS = 3;
 
 // Attempts a pass of the board poll gets (NS-294) before its dead letter.
 export const BOARD_POLL_ATTEMPTS = 3;
+
+// Attempts a pass of the Gmail or Calendar reads gets (NS-320 slice 3) before its dead letter.
+export const GOOGLE_READS_ATTEMPTS = 3;

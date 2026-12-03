@@ -17,12 +17,13 @@ Move each into the app with **the same checks as the command**, and **no new mod
 
 1. **Growth tracks** (PR #596, merged; issue item 2).
 2. Independent work, positioning thesis and employment facts (item 4), as three PRs:
-   2a. **Independent work** (this PR): a form over `parseIndependentWork`.
-   2b. Employment facts: a form over the facts parser.
-   2c. Positioning thesis: drafting off, so a form over `checkThesis` that cites resume lines.
-3. Voice samples (item 3): paste 5–10, see the guide, keep or drop each phrase.
+   2a. **Independent work** (PR #615, merged): a form over `parseIndependentWork`.
+   2b. **Employment facts** (PR #623, merged): a form over `parseOfficialRecord`.
+   2c. **Positioning thesis** (PR #626, merged): a form over `thesisProblems` that cites resume lines.
+3. **Voice samples** (item 3, PR #631, merged): paste 5–10, see the guide, keep or drop each phrase.
 4. Story interview (item 1): the fixed STAR script, answers saved as you go, the drafted story
-   with its quotes, Approve and Edit (the existing `story-draft` route through the API's gateway).
+   with its quotes, Approve and Edit (the existing `story-draft` route through the API's gateway),
+   as two PRs: 4a. **The API** (this PR), 4b. the page.
 
 ## Slice 1: growth tracks
 
@@ -157,3 +158,205 @@ Logging time and the weekly review (already on Grow), calendar blocks, the other
   page and their tests belong together.
 - **No way to clear every entry.** The command's parser refuses an empty file, so the app does too
   (`min(1)`); the newest version stays until Paul saves another.
+
+## Slice 2b: employment facts
+
+### Behavior
+
+**API** (`apps/api/src/employment-facts.ts`, session only, wired in `bin.ts`):
+
+- `GET /profile/facts`: the current official record, each job's employer, title, start and end
+  date (null while Paul still works there), as stored ("YYYY-MM" or "YYYY-MM-DD").
+- `POST /profile/facts` `{ positions }` (1–50, each text at most 200 characters, a 128 KiB body):
+  - **The command's own checks:** a `|`, a line break or a control character in an employer or
+    title, or an employer starting with `#` (which the parser would skip as a comment, dropping the
+    job), is refused first (`unwritablePosition`). The list is then written in the record file's
+    format (`formatOfficialRecord`, one job a line) and read back by `parseOfficialRecord`. A
+    refusal is `400 invalid_position:<n>`, the job's place only; a read-back with a different count
+    is refused too. Only what the parser accepts is stored, through `setEmploymentFacts` (a new
+    record supersedes the old; the same record stores nothing).
+  - Answers `set` or `unchanged` and the job count.
+- Employers, titles and dates never go into a span, event or error.
+
+**Web** (`/settings/facts`, "Your past jobs", under "Your details" on `/settings`):
+
+- A card per job: company, job title, month started, "I still work here", month left. Add and
+  Remove; one Save; answers in words. A month box shows a stored day's month, and the day stays
+  until Paul picks another month (`pickMonth`), so saving unchanged stores nothing.
+
+### Acceptance criteria
+
+- [ ] `formatOfficialRecord` then `parseOfficialRecord` gives back the same record (tests).
+- [ ] `POST /profile/facts` refuses what the parser refuses, refuses `|`, line breaks and a leading
+      `#` without storing anything, and never echoes a fact in an error (tests over a real http
+      server with fake ports).
+- [ ] The web words pass `plain-words.test.ts` and the readability check; screenshots at 390 and
+      1280.
+
+### Decisions made without Paul (ADR-0016)
+
+- **Caps the file doesn't have.** 50 jobs and 200 characters per name, so the body has a limit; a
+  real record is far smaller.
+- **The facts check stays in the terminal.** `profile facts check` compares the resume with this
+  record; showing its result on the page is left for later.
+
+## Slice 2c: positioning thesis
+
+### Behavior
+
+**API** (`apps/api/src/thesis.ts`, session only, wired in `bin.ts`):
+
+- `GET /profile/thesis`: whether a resume is imported, its lines (each atom's id and verbatim
+  quote; the id is only a form value) and the newest thesis with the lines it cites.
+- `POST /profile/thesis` `{ text, atomIds }`:
+  - One line of 1–200 characters after trimming, or `400 bad_shape`.
+  - No resume: `409 no_resume`.
+  - **The command's own check:** `thesisProblems` (checkThesis plus lines that aren't in the
+    profile) with the current month. A refusal is `400 invalid:<kinds>`, the kinds in a fixed order,
+    never the number or name that failed.
+  - Then `saveApprovedThesis`: a line not in the current import is `409 resume_changed`.
+  - Answers `saved` or `unchanged` and the version.
+- The thesis is Paul's words: never in a span, event or error.
+
+**Web** (`/settings/thesis`, "Your one-line summary", under "Your details" on `/settings`):
+
+- One sentence box, the resume's lines as ticks, Save. Each problem the API names in its own
+  plain sentence. With no resume, a link to add one. No drafting: the command's model draft stays
+  in the terminal (off by default).
+
+### Acceptance criteria
+
+- [ ] `POST /profile/thesis` refuses what `profile thesis set` refuses, names problems by kind only,
+      and stores nothing on a refusal (tests over a real http server with fake ports).
+- [ ] The web words pass `plain-words.test.ts` and the readability check; screenshots at 390 and
+      1280.
+
+### Decisions made without Paul (ADR-0016)
+
+- **Problems by kind, not by word.** The command prints the failing token; the page says "a number
+  in it isn't in the lines you ticked" instead, so no error carries Paul's words.
+- **No drafting in the app.** Drafting is a model call that is off by default; the issue asks for no
+  new model routes, so the page is for writing and checking only.
+- **Atom ids reach the browser as form values.** They are never shown; the API checks each one
+  against the profile, and the save path against the current import.
+
+## Slice 3: voice samples
+
+### Behavior
+
+**API** (`apps/api/src/voice.ts`, session only, wired in `bin.ts`):
+
+- `GET /profile/voice`: the newest measured version (its number, measurements and phrases),
+  whether Paul has reviewed it and the phrases his newest review of it kept, or null.
+  `readNewestVoice` (`packages/db`) now also gives the measurements and the kept phrases; no
+  schema change.
+- `POST /profile/voice/samples` `{ samples }` (at most 11 strings of 60,000 characters, a 2 MiB
+  body): the command's own rules through `sampleProblem` (`packages/profile`, which
+  `measureVoice` now uses): 5–10 samples, each with words and at most 5,000 of them, else
+  `400 invalid:count`, `invalid:empty:<n>` or `invalid:too_long:<n>` (the sample's place only).
+  Then `measureVoice` and `saveVoiceProfile`, a new version. The click is Paul's `--save`.
+  Answers the version and the phrase count.
+- `POST /profile/voice/review` `{ version, keep, drop }` (phrases held to the tables' 50 × 80
+  characters): `reviewVoiceProfile`, which checks every phrase of the version is decided once.
+  A refusal (a newer version, or phrases that don't match) is `409 changed`.
+- Samples are read in memory only: never stored, logged, or put in an error or span. Phrases are
+  shown back to Paul only.
+
+**Web** (`/settings/voice`, "How you write", under "Your details" on `/settings`):
+
+- What the measure noticed, in plain sentences from the numbers (`guideLines`), and the phrases as
+  ticks: ticked means drafts may use it. They start at his last review's choice, else all kept.
+  Save sends every phrase once as keep or drop.
+- "Measure new writing": 5 boxes, up to 10 ("Add another box", "Take off the last box"); empty
+  boxes are left out. Each problem names the box Paul sees (`boxOf`). The boxes clear after a
+  measure.
+
+### Acceptance criteria
+
+- [ ] `POST /profile/voice/samples` refuses what `profile voice` refuses, by the sample's place
+      only, and stores nothing on a refusal; a measure stores counts and phrases, never a sample.
+- [ ] `POST /profile/voice/review` stores only a decision on every phrase of its version.
+- [ ] The web words pass `plain-words.test.ts` and the readability check; screenshots at 390 and
+      1280.
+
+### Decisions made without Paul (ADR-0016)
+
+- **Measuring stores a version at once.** The command shows the guide first and stores only with
+  `--save`; on the page the click to measure is the confirmation, and a version only reaches
+  drafting once Paul saves his choice of phrases (as before, an unreviewed version is never used).
+- **All phrases start ticked** before the first review, so Save is one click; he unticks any he
+  doesn't want.
+- **`readNewestVoice` gives more fields** (the measurements and the kept phrases). A read change,
+  no migration.
+- **Diff size:** about 1,100 lines with tests and docs, over the ~300 guideline. The API, page,
+  shared measuring rule and tests belong together.
+- **Measuring is linear in the phrases found** (the security review): ten copies of one long text
+  took about 9 s with the old pairwise filter and 128 ms now, with the same result.
+
+## Slice 4a: story interview, the API
+
+### Behavior
+
+**API** (`apps/api/src/story-interview.ts`, session only, wired in `bin.ts`): `profile interview`
+one step per request, with the command's own pieces:
+
+- `GET /profile/interview[?atom=<id>]`: the next resume line to tell a story about (the one asked
+  for, else the one with an open interview, else the first with no story and not skipped:
+  `nextAtomForInterview`), its role, the open interview's id (read-only `readOpenInterviewFor`:
+  looking opens nothing), the script with Paul's answers so far, any follow-ups he answered, the
+  follow-ups waiting for an answer, a checked draft waiting for Approve, and his approved stories'
+  titles and tags. `atom: null` when no line is left.
+- `POST /profile/interview/start` `{ atomId }`: `startInterview` (a rerun returns the open one).
+- `POST /profile/interview/answer` `{ interviewId, position, answer }` (at most 4,000 characters, a
+  32 KiB body):
+  `recordAnswer` with **the server's question**: the script's own (`SCRIPT`), or for a position
+  after it the follow-up the model asked, held on the server; never text from the browser. A
+  required script answer may not be empty (`400 empty`); an optional one and a follow-up may, as
+  the command allows; a follow-up the
+  server no longer holds is `409 expired` (Paul drafts again; his answers are stored). The first
+  answer at a position stays.
+- `POST /profile/interview/draft` `{ interviewId }`: once every script question is answered
+  (`409 not_finished`), one round through **`draftStoryOnce`**: the `story-draft` route through the
+  API's gateway (the `agent:story-draft` switch, the `anthropic` breaker, the spend cap) and then
+  `validateStoryDraft`, the command's own provenance check, now one shared function both use.
+  Each round is recorded by `recordDraftOutcome`, as the command does. It answers:
+  - `rejected` with a reason (`provenance`, `refused`, `cut_off`, `malformed`) and, for
+    provenance, the parts that failed by name only (the problem text can quote invented words);
+  - `follow_ups` (once per interview, only before any is answered, as the command asks them): the
+    model's questions, held on the server for the answer endpoint;
+  - `draft`: the checked story (title, four parts with their quotes, tags) and a random draft id.
+    The draft is held on the server.
+  A held-back call is `503 paused`; a second draft while one runs is `409 busy` (only the request
+  that set the flag clears it); after 10 rounds for one interview it is `409 too_many_rounds`, so
+  redrafting stays bounded even with no spend cap set.
+- `POST /profile/interview/approve` `{ interviewId, draftId }`: `saveApprovedStory` with **the
+  draft this server held**, only when the id matches (`409 expired` otherwise; never a story sent
+  by the browser), then the Career DNA rebuild the command runs (a refused or failed rebuild is
+  `careerDnaLater: true`; the story stands).
+- `POST /profile/interview/skip` `{ interviewId }`: `abandonInterview`.
+- An interview not Paul's is `404 not_found`; one already approved or skipped is `409 closed`.
+- Held drafts and follow-ups live in this server's memory for an hour from when each was made, at
+  most 20 interviews (one still drafting is never pushed out); a
+  restart forgets them and Paul drafts again. Answers and stories never go into an error or span:
+  a failure is `503 unavailable` with the error's class on the span.
+
+**Shared code:** `draftStoryOnce` (`packages/profile`, `interview.ts`): one call and its check,
+used by `runInterview` and the API, so the check can't drift between them. `readInterview` and
+`readOpenInterviewFor` (`packages/db`, `story-write.ts`, read-only).
+
+### Acceptance criteria
+
+- [ ] Only a draft that passed `validateStoryDraft`, held by the server, can be approved
+      (tests over a real http server with fake ports).
+- [ ] Stored questions come from the server: the script, or the model's held follow-up.
+- [ ] `profile interview` behaves as before (its tests unchanged and passing).
+
+### Decisions made without Paul (ADR-0016)
+
+- **Two PRs for slice 4:** the API first (this one), then the page.
+- **Drafts and follow-ups held in the API's memory,** not stored: no schema change, and a restart
+  only means drafting again. The command keeps them in memory too.
+- **No new on/off setting.** The command has none: drafting is held by the `agent:story-draft`
+  switch, the `anthropic` breaker and the spend cap, and the app uses exactly those.
+- **"Edit" waits for the page slice** and stays inside the check: an edited story would need the
+  provenance check again, so 4b offers "Draft again" instead of free editing.

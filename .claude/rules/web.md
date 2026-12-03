@@ -90,6 +90,19 @@ are CSS variables in `apps/web/app/globals.css`.
   withdrawal of an approval, the auto-approval rules, a push that never arrived, a safety switch and
   a stuck item. Board reads are never summed (a failed one must show), and a line with no job and an
   application's timeline stay line by line.
+  Since slice 2b-2 an application's step (the API's `progress`) shows in words only through
+  `src/progress.ts` (`stepLabel`, `progressLine`, `needsWords`, `journeySteps`, `workingNow`):
+  codes are read as text and an unknown one is left out, never shown raw. Today's "Working on now"
+  (`app/working-now.tsx`) polls `GET /applications` every 5 s through `workingNowPoller`
+  (`src/working-now-poll.ts`: never while hidden or with a read still out; a 401 stops it), and says
+  the list can't be read until it has read it, so "not working on anything" is never said without
+  knowing. A card or row shows a step only where it says more than the status word (`cardStep`).
+- An application's page shows "What was sent" (NS-327 slice 2, `app/pipeline/[id]/what-was-sent.tsx`,
+  words in `src/sent.ts`) from the API's `GET /applications/sent`, read apart so it fails alone:
+  when and on which site (`sentLine`), whose OK (`approvedLine`), the job site's last page and the
+  answers as text only (never HTML), a warning only when another resume went out, and the resume
+  behind "Show the resume" (the Queue's `ResumePreview`). A `404` reads "Northstar has no copy"
+  only for a status reached once it went out (`noCopyLine`), never who sent it; before that, nothing.
 - Settings → "Send applications for me" (NS-326, `/settings/send-for-me`, `src/send-for-me.ts`)
   changes Paul's auto-approve rule only through the API's `/settings/send-for-me` session routes,
   which check it with the Gate's own parser. The page says what always holds (a known job site, a
@@ -99,6 +112,11 @@ are CSS variables in `apps/web/app/globals.css`.
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google
   returns with is a fixed code worded by `resultLine`; an unknown one shows nothing.
+  Since slice 4 Today's checklist puts "Reconnect Gmail and Calendar" first only when
+  `GET /setup`'s `googleWorking` is false (a connected sign-in broke); never before Paul connects.
+- Companies to watch (NS-330 slice 4) says how many companies Northstar found (`foundCountLine`)
+  and has one "Stop/Start finding new companies" button (`DiscoveryToggle`), which only flips the
+  `source:discovery` switch through `POST /system/kill-switches`, as the Status page does.
 - A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
   `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
   fails on a pointer written by hand or a section the guide has no heading for.
@@ -203,6 +221,16 @@ are CSS variables in `apps/web/app/globals.css`.
   Since slice 2a "Work since your last job" (`/settings/work`, `src/work-settings.ts`) edits
   Paul's independent work the same way (`entryProblem`; the API names a refused card by place) and
   shows the 20-second answer the API builds; it never shows the parser's words.
+  Since slice 2b "Your past jobs" (`/settings/facts`, `src/facts-settings.ts`) edits the official
+  employment record the same way (`positionProblem`), keeping a stored day until another month is
+  picked (`pickMonth`).
+  Since slice 2c "Your one-line summary" (`/settings/thesis`, `src/thesis-settings.ts`) shows the
+  resume's lines as ticks (their ids only as form values, never on screen) and words each problem
+  kind the API names (`thesisSaveWords`), never the word that failed.
+  Since slice 3 "How you write" (`/settings/voice`, `src/voice-settings.ts`) holds Paul's pasted
+  writing in the form only while it is sent (never storage), clears it after a measure, shows the
+  guide as sentences from the numbers (`guideLines`) and the phrases as ticks, and names a refused
+  piece by the box Paul sees (`boxOf`).
 - "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
   in words (`letterLine`), never its subject, and after Try again, Stop trying or I'll do it myself (NS-328) says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.

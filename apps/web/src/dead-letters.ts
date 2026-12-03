@@ -191,6 +191,17 @@ const KINDS: Record<string, KindWords> = {
       hand_off: `Noted. Northstar still checks again on its next round. If it keeps failing, ${inGuide("turningOn")} shows how to turn off checking job boards.`,
     },
   },
+  // NS-320 slice 3: a pass of the worker's Gmail or Calendar reads with the stored sign-in. It
+  // reads again on every pass, so resolving only records Paul's choice.
+  "google.read_pass": {
+    what: "Reading your Gmail and Calendar on its own",
+    next: {
+      retry: "The next check, within the hour, reads them again on its own.",
+      skip: "Nothing more is done about this check. The next one still runs.",
+      hand_off:
+        "Noted. Northstar still reads again on its next round. To stop it, disconnect in Settings, Gmail and Calendar.",
+    },
+  },
   // NS-281 slice 3c-2: a form question the job pipeline couldn't draft an answer to. Later runs
   // pass over it until Paul retries it.
   "pipeline.answer_draft": {
@@ -255,6 +266,10 @@ const REASONS: Record<string, string> = {
   start_failed: "every attempt to start the submission failed",
   stored_package_missing: "its prepared application wasn't found",
   start_pass_failed: "none of the tries worked",
+  inbox_pass_failed: "none of the tries at reading your Gmail worked",
+  interviews_pass_failed: "none of the tries at reading your Calendar worked",
+  grant_unreadable:
+    "your saved Google sign-in can't be opened, so connect Gmail and Calendar again in Settings",
   no_evidence: "none of your stories or resume lines answer the question",
   provenance: "the draft said something your stories and resume don't",
   voice: "the draft used a phrase you keep deleting",

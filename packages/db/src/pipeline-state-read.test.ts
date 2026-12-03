@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, type GenericApplicationPackage } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { readPipelineState, readPipelineWork } from "./pipeline-state-read.js";
 import * as schema from "./schema.js";
+import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 
 // The pipeline workflow's state reader (NS-280 slice 2) on PGlite. The filed-round case runs in
@@ -68,5 +71,38 @@ describe("readPipelineState (NS-280 slice 2)", () => {
       ],
       openRounds: [],
     });
+  });
+
+  it("starts no older round behind a newer general filler package (NS-316)", async () => {
+    const [c] = await db.insert(schema.candidate).values({ displayName: "Test" }).returning();
+    const candidateId = CandidateId.parse(c?.id);
+    const fx = await packageFixture(db, candidateId);
+    const packageId = randomUUID();
+    const filed = await fx.file({ packageId });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const before = (await readPipelineWork(db, candidateId)).openRounds;
+    const sha = "b".repeat(64);
+    const generic = await requestApproval(db, {
+      candidateId,
+      kind: "application_package",
+      subject: `application_package:${randomUUID()}`,
+      contentSha256: sha,
+      facts: null,
+      actor: "system",
+      idempotencyKey: randomUUID(),
+    });
+    if (!generic.ok) throw new Error(generic.error.kind);
+    await db.insert(genericApplicationPackage).values({
+      candidateId,
+      requestId: generic.value.requestId,
+      applicationId: fx.applicationId,
+      contentSha256: sha,
+      package: { ats: "generic" } as unknown as GenericApplicationPackage,
+      createdAt: new Date(Date.now() + 3_600_000),
+    });
+    expect([before, (await readPipelineWork(db, candidateId)).openRounds]).toEqual([
+      [{ applicationId: fx.applicationId, packageSha256: fx.hashOf(packageId) }],
+      [],
+    ]);
   });
 });

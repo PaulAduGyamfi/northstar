@@ -19,9 +19,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 - Approved stories (NS-111) are locked by a trigger: no update or delete, and no change to their
   `story_atom` links. Write the story bank only through `story-write.ts`. `story_answer` holds
   Paul's own words: never copy them into events, spans, logs or fixtures.
+  Since NS-324 slice 4a the app's interview writes through the same functions, and
+  `readInterview` / `readOpenInterviewFor` read an interview's status and an atom's open interview
+  without writing (`startInterview` opens one).
 - The official employment record (NS-112, DX-011) is `employment_fact`, written only through
   `facts-write.ts`. A new record supersedes the old rows; nothing is deleted. Its events carry
   counts only, never employers, titles or dates.
+  Since NS-324 slice 2b the app's `POST /profile/facts` stores only what `parseOfficialRecord`
+  reads back from the list written in the file's format, through `setEmploymentFacts`.
 - The funnel backfill (NS-113) stores `funnel_message` (Gmail ids, dates and extracted fields;
   never a subject, body or address) and `funnel_manual_row` (Paul's tracker export, replaced per
   import), through `funnel-write.ts` only. Funnel records are derived in `packages/funnel`, never
@@ -239,7 +244,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `generic`, written only through `requestGenericPackageApproval` in the request's transaction. It
   is a table of its own so the readers above never parse a generic package: they see a generic
   request as having no stored package. It holds Paul's contact and answers like
-  `application_package`; never copy it into an event, span, log or error.
+  `application_package`; never copy it into an event, span, log or error. Readers that ask for
+  an application's newest round look in both tables: `readPipelineWork` skips an application
+  whose newest is generic, and `requeueTurnedDown` / `canPrepareAgain` read across both. Posting
+  closure (`withdrawClosedApplications`) also closes a generic row's request. `missingPackages`
+  lists the package requests with no `application_package` row, so the Queue never approves one
+  Paul can't see.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
   transaction; today only `saveTailoredResume`). CHECKs make the hash the bytes' own
@@ -291,6 +301,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   claim's requisition is `generic:<jobId>:<host><path>`, the job read from the candidate's own
   application inside the claim, so one job's form goes once and jobs sharing an apply page stay
   apart. Pacing stays per `ats`, so one generic submission at a time across all hosts.
+  Its proof is read for the page only through `readSentApplication` (`sent-read.ts`, NS-327,
+  read-only, the candidate's own application and its `submitted` row), whose one caller, the API's
+  `GET /applications/sent`, words it field by field.
   `@northstar/db/testing` exports the PGlite test helpers to other packages' tests.
 - The credential vault (NS-122, ADR-0010) is `vault_secret` and `vault_access`, append-only
   (triggers), written only through `vault-write.ts`. It holds sealed bytes only: never put a
@@ -311,6 +324,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   from the current resume import (in code, not in the database). The text
   is Paul's words: its `thesis.approved` event carries the version and atom count only, never the
   text. Callers run `checkThesis` (`packages/profile`) before saving.
+  Since NS-324 slice 2c the app's `POST /profile/thesis` runs `thesisProblems` before
+  `saveApprovedThesis`, as `profile thesis set` does.
 - Independent work (NS-196, DX-010) is `independent_work_set` (a version per stored file, with
   its SHA-256), `independent_work_entry` and `independent_work_line`, append-only (triggers),
   written only through `independent-work-write.ts`; the newest version is current and the same
@@ -507,7 +522,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 - The tenant registry (NS-124) is `employer_tenant` (one per candidate and tenant key, never
   changed) and `tenant_account_status` (append-only; the newest row is the account's status, none
   means `none`), written only through `tenant-write.ts`. Start an account only with
-  `beginAccountCreation`, which takes the tenant's row lock so one caller wins (ACC-006). Consent
+  `beginAccountCreation`, which takes the tenant's row lock so one caller wins (ACC-006). Only
+  `markAccountPaulOwned` writes reason `paul_owned` (NS-322), and a tenant that ever carried it
+  never returns to `none`; never write that reason or a move to `none` another way (since
+  migration 0128 a `BEFORE INSERT` trigger refuses both, and keeps `claim_id` to `none` →
+  `creating`). Consent
   is `consent_policy` and `consent_record` (append-only, marketing refused by a CHECK), written
   only through `consent-write.ts`. Their events carry tenant keys, statuses, reason codes, the
   policy, the notice kind and its SHA-256: never the account email, a URL or a notice's text.
@@ -521,6 +540,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   answer's deleted phrases only, one row per approval `subject`), append-only (triggers), written only through `voice-write.ts`.
   Never store a sample, draft or approved text. Phrases are from Paul's writing: `voice.measured`
   and `voice.reviewed` carry versions and counts only.
+  Since NS-324 slice 3 the app measures and reviews through the same `saveVoiceProfile` and
+  `reviewVoiceProfile`; `readNewestVoice` also gives the newest version's measurements and its
+  newest review's kept phrases.
 - The pipeline reads (NS-168, `pipeline-read.ts`) are read-only: `listApplications` and
   `readApplicationTimeline`. A timeline is the application's own events plus events whose payload
   names it (`applicationId`); its lines come only from `feedLine`. So an event about an
@@ -556,5 +578,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   or a live approval that took effect within `OPEN_ROUND_APPROVED_HOURS`, by the Gate's clock: an
   older approval's round may have a run that already ended, which must never be started again),
   ids and hashes only, at most 50 of each.
+  `readApplicationProgress` (`progress-read.ts`, NS-318 slice 2b) is live progress's read-only
+  reader: per candidate's own application, whether its job has a tailored resume stored since the
+  application began and the
+  `package.needs_human` reason codes and counts when that event is newer than its last
+  `application.*` move. Codes and counts only.
   `readApplicationHistories` (NS-208) gives each application's creation time, source, newest fit
   band, posting time and status moves (`application.*` events with a `to`), never names or text.

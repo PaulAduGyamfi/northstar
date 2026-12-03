@@ -25,7 +25,8 @@ const code = (prefix: string, name: string) =>
   `${prefix}_${snakeCase(name) || "unknown"}`.slice(0, MAX_REASON).replace(/_$/, "");
 
 // The not_approved reasons a dead letter may name: the Gate's refusal kinds (packages/db
-// approval-write.ts), plus the activity's own two for a package it couldn't load (NS-242). A
+// approval-write.ts), plus the activity's own two for a package it couldn't load (NS-242) and the
+// general filler's refusal of a policy's approval (NS-316, `submitGeneric`). A
 // reason outside this list becomes `not_approved_unknown`, so free text can never reach a dead
 // letter, even reduced to [a-z0-9_].
 const NOT_APPROVED_REASONS: ReadonlySet<string> = new Set([
@@ -40,6 +41,7 @@ const NOT_APPROVED_REASONS: ReadonlySet<string> = new Set([
   "NoPackage",
   "NotFound",
   "PackageMismatch",
+  "PolicyNotAllowed",
   "ReasonRequired",
   "Rejected",
   "SubjectAlreadyRequested",

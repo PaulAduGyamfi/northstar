@@ -1,10 +1,12 @@
+import { inflateRawSync } from "node:zlib";
 import mammoth from "mammoth";
+import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { pdfToText } from "../text.js";
 import { renderResumeDocx } from "./docx.js";
 import { preSendScoreFromPdf, tailorToPages } from "./fit.js";
 import { renderResumePdf } from "./pdf.js";
-import { HEADERS } from "./render.js";
+import { HEADERS, resumeTitle } from "./render.js";
 import { tailorResume } from "./tailor.js";
 import { sampleJob, sampleMaster } from "./test/master.js";
 import type { MasterResume, TailoredResume } from "./types.js";
@@ -129,6 +131,77 @@ describe("the contact block in the files (NS-333)", () => {
     const fitted = await tailorToPages(long, job);
     const text = await pdfToText(fitted.pdf.bytes);
     expect([fitted.pdf.pages, text.trimStart().startsWith("Test Person")]).toEqual([1, true]);
+  });
+});
+
+// One file's text from a DOCX (a zip), read by hand: mammoth reads only the body. Enough of the
+// zip format for what docx writes: local headers, stored or deflated.
+function zipEntry(buffer: Buffer, name: string): string {
+  let at = 0;
+  while (buffer.readUInt32LE(at) === 0x04034b50) {
+    const method = buffer.readUInt16LE(at + 8);
+    const size = buffer.readUInt32LE(at + 18);
+    const nameLength = buffer.readUInt16LE(at + 26);
+    const extra = buffer.readUInt16LE(at + 28);
+    const start = at + 30 + nameLength + extra;
+    const data = buffer.subarray(start, start + size);
+    if (buffer.toString("utf8", at + 30, at + 30 + nameLength) === name)
+      return (method === 8 ? inflateRawSync(data) : data).toString("utf8");
+    at = start + size;
+  }
+  throw new Error(`no ${name} in the file`);
+}
+
+describe("the file's title (NS-334)", () => {
+  const withContact = (): MasterResume => ({
+    ...sampleMaster(),
+    contact: { firstName: "Test", lastName: "Person", email: "test@example.com", phone: null },
+  });
+
+  it("titles a resume with Paul's name and no company or job", () => {
+    expect(resumeTitle(withContact())).toBe("Test Person resume");
+  });
+
+  it("titles a resume plainly when no contact is stored", () => {
+    expect([resumeTitle(master), resumeTitle({ ...master, contact: null })]).toEqual([
+      "Resume",
+      "Resume",
+    ]);
+  });
+
+  it("sets the PDF's title and asks viewers to show it in place of the file's name", async () => {
+    const m = withContact();
+    const pdf = await PDFDocument.load((await renderResumePdf(tailorResume(m, job), m)).bytes);
+    const shows = pdf.catalog.getViewerPreferences()?.getDisplayDocTitle();
+    expect([pdf.getTitle(), shows]).toEqual(["Test Person resume", true]);
+  });
+
+  it("gives every job's PDF the same title, so nothing about one employer reaches another", async () => {
+    const m = withContact();
+    const other = { ...job, title: "Staff Data Engineer at Globex" };
+    const titles = await Promise.all(
+      [job, other].map(async (j) =>
+        (await PDFDocument.load((await renderResumePdf(tailorResume(m, j), m)).bytes)).getTitle(),
+      ),
+    );
+    expect(titles).toEqual(["Test Person resume", "Test Person resume"]);
+  });
+
+  it("sets the same title on the DOCX", async () => {
+    const m = withContact();
+    const buffer = await renderResumeDocx(tailorResume(m, job), m);
+    expect(zipEntry(buffer, "docProps/core.xml")).toContain(
+      "<dc:title>Test Person resume</dc:title>",
+    );
+  });
+
+  it("writes a name with a character XML forbids as ? so the DOCX still opens", async () => {
+    const m = { ...withContact() };
+    if (m.contact) m.contact = { ...m.contact, firstName: "Te\u0001st" };
+    const buffer = await renderResumeDocx(tailorResume(m, job), m);
+    expect(zipEntry(buffer, "docProps/core.xml")).toContain(
+      "<dc:title>Te?st Person resume</dc:title>",
+    );
   });
 });
 

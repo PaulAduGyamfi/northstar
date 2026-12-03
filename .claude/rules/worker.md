@@ -68,6 +68,16 @@ for Paul (never auto-approved). A question it gave up on is a `pipeline.answer_d
 over until Paul retries it. Banking and drafting each record a span (`pipeline.answers_bank`,
 `pipeline.answers_draft`; counts and codes only). Labels and drafts stay in the activity: never in
 a workflow input, result or error.
+Since NS-320 slice 3 Gmail and Calendar are read with Paul's stored read-only grant
+(`src/workflows/google-reads.ts`, `src/activities/google-reads.ts`, ADR-0040): the inbox every 15
+minutes and interview detection hourly, on `pipeline` like the board poll, started only while the
+reads client and the vault key are set (the inbox also needs a Claude key). The token is swapped
+inside `packages/gateways` for each pass and held only in its ports: never in a workflow input,
+result, error or log; a failure leaves its error's class. A pass asks nothing while `google_reads`
+is off, nothing is connected, the grant is broken or the `google` breaker is open, and pausing
+stops a pass under way (`pausableReads`: each Gmail and Calendar read asks the switch first). A
+grant the worker can't open is one `grant_unreadable` letter a run, never a silent skip. It runs
+`runInboxWith` and `runInterviewsWith`, the commands' own code: never fork their steps here.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
 only while `WORKER_BOARD_POLL=on` (default off; its pass does nothing while off; never default it
 on): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
@@ -83,6 +93,9 @@ only (a setting's value is tested where it is read and never kept or printed; `.
 names only), and every problem's line names the one command that fixes it, in plain words. Its safety switches follow the Status page (NS-313):
 `showsSwitch` from `packages/domain` (`unbuilt-switches.ts`) leaves out a switch for a feature
 Northstar doesn't have unless it is still paused; change that list there, never here.
+Since NS-320 slice 4 it also says whether Gmail and Calendar are connected (`readGoogleGrantStatus`,
+read apart so a database waiting for its update says "unknown"), never failing on it: reading
+them is optional.
 Since NS-295 slice 2 `bin.ts launch` is `pnpm start` and `bin.ts stop` is `pnpm stop`
 (`src/launch/`): plain steps over ports, tested on fakes. The launcher loads no settings file
 (each app it starts loads its own), runs compose only as `docker compose -f docker-compose.yml

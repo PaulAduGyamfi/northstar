@@ -56,6 +56,9 @@ export const DEAD_LETTER_KINDS = [
   // NS-294: a pass of the worker's board poll (poll, score, alerts) that kept failing
   // (apps/worker board-poll.ts).
   "jobs.poll",
+  // NS-320 slice 3: a pass of the worker's Gmail or Calendar reads with the stored grant that kept
+  // failing (apps/worker google-reads.ts).
+  "google.read_pass",
 ] as const;
 export type DeadLetterKind = (typeof DEAD_LETTER_KINDS)[number];
 

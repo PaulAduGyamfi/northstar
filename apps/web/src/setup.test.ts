@@ -16,6 +16,8 @@ const nothing: SetupView = {
   watchedBoard: false,
   notifications: false,
   running: false,
+  // A new person hasn't connected Google, which is no problem.
+  googleWorking: true,
 };
 const everything: SetupView = Object.fromEntries(
   Object.keys(nothing).map((k) => [k, true]),
@@ -42,7 +44,7 @@ const BANNED = [
 ];
 
 function allWords(): string[] {
-  const items = setupChecklist(nothing);
+  const items = setupChecklist({ ...nothing, googleWorking: false });
   const texts = items.flatMap((i) => [
     i.title,
     i.why,
@@ -77,6 +79,13 @@ describe("setupChecklist", () => {
       "factualAnswers",
       "watchedBoard",
       "notifications",
+    ]);
+  });
+
+  it("puts reconnecting Gmail and Calendar first once Google refused the sign-in (NS-320)", () => {
+    const left = setupChecklist({ ...everything, googleWorking: false });
+    expect(left.map((i) => [i.key, i.title, i.step.kind === "page" && i.step.href])).toEqual([
+      ["googleWorking", "Reconnect Gmail and Calendar", "/settings/google"],
     ]);
   });
 
