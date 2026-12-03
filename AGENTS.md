@@ -1637,6 +1637,15 @@ Exists now:
     other move, and refuses every later move
     to `none` for a tenant that ever carried it (`PaulOwned`), so no account starts beside his.
     No caller yet.
+  - Since NS-322 slice 2b a generic package may carry an `account` part (`PackageAccount`,
+    `packages/domain`: tenant key, `create` or `sign_in`, the account email, a notice hash),
+    covered by its hash. `requestGenericPackageApproval` checks it with `deriveAccount` inside the
+    filing transaction, under the tenant's row lock: the stored status decides the mode (`active`
+    signs in; `none`, `creating` and `verifying` create; `needs_human` and `locked` are refused).
+    It also refuses a tenant on another host than the apply URL, any tenant Paul ever marked his
+    own, and, until notices are checked, a pinned notice under `auto` or on a sign-in and any
+    `create` under `ask_per_tenant`. The facts gain `newAccount`, which fails every policy
+    (`new_account`). No producer sets it yet.
   - The consent policy (`auto` by default, or `ask_per_tenant`; `decideConsent` always declines
     marketing) and `consent_record`, every accepted notice with its text and SHA-256.
   - The API's `GET /accounts` lists tenants and statuses, never the email or URL.

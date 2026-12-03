@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  type AccountMode,
   type AccountStatus,
   type CandidateId,
   err,
@@ -7,12 +8,14 @@ import {
   nextAccountStatus,
   ok,
   PAUL_OWNED_REASON,
+  type PackageAccount,
   parseDomainEvent,
   type Result,
 } from "@northstar/domain";
 import { isSpanContextValid, type Span } from "@opentelemetry/api";
 import { and, asc, eq } from "drizzle-orm";
 import { gateNow, inSpan } from "./apply-write.js";
+import { readConsentPolicy } from "./consent-write.js";
 import type { Db } from "./db.js";
 import { domainEvent } from "./schema.js";
 import { ACCOUNT_REASON_PATTERN, employerTenant, tenantAccountStatus } from "./tenant-schema.js";
@@ -279,6 +282,70 @@ export async function beginAccountCreation(
   // "started" is a valid reason and none → creating is allowed, so nothing else can happen.
   throw new Error(`beginAccountCreation: ${moved.error.kind}`);
 }
+
+// The account a package may use, checked by the Gate against the stored tenant (ADR-0039 item 1,
+// NS-322 slice 2b), inside the transaction that files the request. The Gate decides `create` or
+// `sign_in` from the tenant's status, never the producer: `active` signs in; `none`, or
+// `creating` / `verifying` left by a crashed run, creates. A tenant at `needs_human` or `locked`
+// (Paul's own account included) is refused: Northstar won't create there and can't sign in. So is
+// any tenant Paul ever marked his own, whatever its status now, and a tenant on another host than
+// the package's apply URL: Paul's approval names one site. Each refusal names the package's field
+// only, never a value.
+export async function deriveAccount(
+  tx: Tx,
+  candidateId: CandidateId,
+  account: PackageAccount,
+  applyUrl: string,
+): Promise<Result<{ mode: AccountMode; newAccount: boolean }, { fields: string[] }>> {
+  const [tenant] = await tx
+    .select({
+      id: employerTenant.id,
+      email: employerTenant.accountEmail,
+      url: employerTenant.tenantUrl,
+    })
+    .from(employerTenant)
+    .where(
+      and(
+        eq(employerTenant.candidateId, candidateId),
+        eq(employerTenant.tenantKey, account.tenantKey),
+      ),
+    )
+    .for("update");
+  // The producer registers the tenant before it builds the package (ADR-0039 item 1).
+  if (!tenant) return err({ fields: ["package.account.tenantKey"] });
+  // The tenant is the apply URL's own site: never another employer's account.
+  const host = hostOf(tenant.url);
+  if (host === null || host !== hostOf(applyUrl)) {
+    return err({ fields: ["package.account.tenantKey"] });
+  }
+  if (tenant.email !== account.email) return err({ fields: ["package.account.email"] });
+  const status = await currentStatus(tx, tenant.id);
+  // Paul's own account stays his even after he moves it on (to `active`): Northstar has no
+  // password for it and never signs in there (ADR-0039 item 3).
+  if (status === "needs_human" || status === "locked" || (await everPaulOwned(tx, tenant.id))) {
+    return err({ fields: ["package.account"] });
+  }
+  const mode: AccountMode = status === "active" ? "sign_in" : "create";
+  if (account.mode !== mode) return err({ fields: ["package.account.mode"] });
+  // Consent fails closed until the consent slice checks notices (ADR-0039 item 5): under `auto`
+  // a package pins no notice, and under `ask_per_tenant` nothing creates an account yet.
+  const policy = await readConsentPolicy(tx as unknown as Db, candidateId);
+  // Only a package that creates an account accepts a notice; signing in accepts nothing.
+  if ((policy === "auto" || mode === "sign_in") && account.noticeSha256 !== null) {
+    return err({ fields: ["package.account.noticeSha256"] });
+  }
+  if (policy !== "auto" && mode === "create") return err({ fields: ["package.account"] });
+  return ok({ mode, newAccount: mode === "create" });
+}
+
+// A URL's host, lowercased, or null when it isn't a URL.
+const hostOf = (url: string): string | null => {
+  try {
+    return new URL(url).host.toLowerCase();
+  } catch {
+    return null;
+  }
+};
 
 // Paul's "I already have an account here" mark (ADR-0039 item 3, ACC-006): registers the tenant
 // under his own address, which his account uses, and moves it `none` → `needs_human` with reason

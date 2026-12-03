@@ -58,7 +58,52 @@ and Settings → Job site accounts; agent 3 owns `apply/browser/` and the generi
 - No migration: `paul_owned` already fits the reason pattern and `user` the actor CHECK. The rule
   lives in the one write path, as `NotPaulsMove` already does.
 
+### Slice 2b: the package's account part, decided by the Gate (no migration)
+Agent 3 agreed to the shape (through the orchestrator, 2026-12-03).
+- `PackageAccount` (`packages/domain`, `package-account.ts`): `tenantKey`, `mode` (`create` or
+  `sign_in`), `email`, `noticeSha256` (hex or null). `GenericApplicationPackage` gains
+  `account: PackageAccount.optional()`, so it is in `genericPackageSha256`, and a package without
+  one hashes exactly as before. The known ATSs have no account walls, so `ApplicationPackage`
+  doesn't change.
+- `PackageFacts` gains `newAccount?: boolean`. `evaluatePolicies` fails a rule with `new_account`
+  when it is true, so a package that creates an account always waits for Paul; one that only signs
+  in may go by policy under the usual conditions (a generic package still never does, ADR-0034
+  item 9). Facts stored before keep parsing.
+- `requestGenericPackageApproval` runs `deriveAccount` (`packages/db`, `tenant-write.ts`) inside
+  its filing transaction, under the tenant's row lock: an unregistered tenant
+  (`package.account.tenantKey`), another address (`package.account.email`), a tenant at
+  `needs_human` or `locked` (`package.account`, Paul's own account included) and a producer mode
+  that isn't the derived one (`package.account.mode`) are each an `InvalidRequest` naming the field
+  only. `active` derives `sign_in`; `none`, `creating` and `verifying` derive `create`. The facts
+  then carry `newAccount`.
+- Also refused (security review): a tenant on another host than the apply URL's
+  (`package.account.tenantKey`: Paul's approval names one site), and any tenant Paul ever marked
+  his own, whatever its status now (`package.account`).
+- Consent fails closed until the consent slice checks notices: under `auto` a pinned notice is
+  refused (`package.account.noticeSha256`); under `ask_per_tenant` a `create` package is refused
+  (`package.account`), while `sign_in` files.
+- No producer sets `account` yet: `preparePackage` registering the tenant and its tag first comes
+  with the Workday flow.
+- The host check is exact for now, so a tenant registered on one Workday data-centre host
+  (`acme.wd1…`) refuses a package on another (`acme.wd5…`). The Workday slice replaces it with the
+  platform's own tenant key from the apply URL (ADR-0039 item 3), which must equal
+  `account.tenantKey`.
+- A re-filing after the tenant's status changed is refused like the Gate's other stored-value
+  checks, not answered as a replay: the producer's slice treats that refusal as a new round.
+- Lock order: filing takes the tenant's row, then the approval rows. The vault opening (slice 3)
+  must keep the tenant lock after any decision lock, or take none, so no cycle forms.
+- For the run's slice (3): the gateway checks the tenant again when it acts (registry first,
+  ADR-0039 item 3): a status, mark or email that changed since filing stops it, and a `create`
+  run that loses `beginAccountCreation` signs in or waits, never creates.
+
 ## Acceptance criteria
+Slice 2b:
+- [x] A changed account part changes the package's hash; no account part hashes as before
+      (`generic-package.test.ts`).
+- [x] A package that creates an account never goes by policy (`approval.test.ts`).
+- [x] The Gate derives the mode from the stored status and refuses every mismatch by field
+      (`generic-package-approval.test.ts`).
+
 Slice 2a:
 - [x] Only Paul, with reason `paul_owned`, moves a tenant from `none` to `needs_human`
       (`tenant.test.ts`).
