@@ -1,7 +1,6 @@
 # NS-330: Find thousands of company job boards automatically
 
-Status: slice 1 in review (#594); slices 2 and 3 in progress (one PR, so seeding never runs
-without the polite poll)
+Status: slices 1–3 merged; slice 4 in review
 Issue: #590 (agent-filed, Parent: #493). Follows NS-317 (#561), which finds boards one at a time
 from saved postings.
 Requirements: SRC-003 (watchlist), SRC-012…016 (freshness), RES-002/003/008 (breakers, backoff,
@@ -116,7 +115,7 @@ public URL index lists every ATS board page it has crawled, which is enough to s
       the cap holds across two runs on one day; switched off, nothing is read.
 - [x] Slice 3: Paul's boards are read before found ones; at most 5 found boards a pass; a found
       board stores only matching postings.
-- [ ] Slice 4: the count and the switch show; pausing stops both kinds of discovery (test); words
+- [x] Slice 4: the count and the switch show; pausing stops both kinds of discovery (test); words
       pass `plain-words.test.ts`.
 
 ## Failure modes

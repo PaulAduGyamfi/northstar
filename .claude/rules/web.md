@@ -103,6 +103,9 @@ are CSS variables in `apps/web/app/globals.css`.
   returns with is a fixed code worded by `resultLine`; an unknown one shows nothing.
   Since slice 4 Today's checklist puts "Reconnect Gmail and Calendar" first only when
   `GET /setup`'s `googleWorking` is false (a connected sign-in broke); never before Paul connects.
+- Companies to watch (NS-330 slice 4) says how many companies Northstar found (`foundCountLine`)
+  and has one "Stop/Start finding new companies" button (`DiscoveryToggle`), which only flips the
+  `source:discovery` switch through `POST /system/kill-switches`, as the Status page does.
 - A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
   `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
   fails on a pointer written by hand or a section the guide has no heading for.
