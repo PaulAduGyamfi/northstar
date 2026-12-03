@@ -1,7 +1,13 @@
-import type { ApplicationFilter, ApplicationRow, TimelineItem } from "@northstar/db";
+import type {
+  ApplicationFilter,
+  ApplicationProgressFacts,
+  ApplicationRow,
+  TimelineItem,
+} from "@northstar/db";
 import { APPLICATION_STATUSES, FUNNEL_STAGES, type PipelineMetrics } from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import { Progress, type ProgressView, progressOf } from "./progress.js";
 
 // The pipeline board and application timeline (NS-168, DSH-001, DSH-006): read-only views over
 // Paul's applications. Both need his session. Timeline lines come from feedLine in packages/db,
@@ -19,6 +25,10 @@ export type PipelinePorts = {
   canPrepareAgain?: (applicationId: string) => Promise<boolean>;
   // Paul's "Prepare it again" (NS-293, requeueTurnedDown). Absent: the route answers 503.
   requeue?: (applicationId: string) => Promise<"queued" | "not_found" | "not_turned_down">;
+  // Live progress (NS-318 slice 2b): the stored facts per application, and whether the job
+  // pipeline is on. Absent or failing: every item's progress is null and the page reads as before.
+  progress?: (applicationIds: string[]) => Promise<Map<string, ApplicationProgressFacts>>;
+  preparing?: () => Promise<boolean>;
 };
 
 const Rate = z.object({
@@ -54,6 +64,8 @@ const Application = z.object({
   fitBand: z.enum(["queue", "suggest", "skip"]).nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  // Where it is right now (NS-318 slice 2b); null when that couldn't be read.
+  progress: Progress.nullable(),
 });
 
 // A calendar day as YYYY-MM-DD that is a real date.
@@ -98,7 +110,7 @@ const Item = z.object({
 });
 
 // Built field by field, so nothing the read adds later leaks out.
-const toApplication = (a: ApplicationRow) => ({
+const toApplication = (a: ApplicationRow, progress: ProgressView | null) => ({
   applicationId: a.applicationId,
   status: a.status,
   jobTitle: a.jobTitle,
@@ -108,9 +120,22 @@ const toApplication = (a: ApplicationRow) => ({
   fitBand: a.fitBand,
   createdAt: a.createdAt.toISOString(),
   updatedAt: a.updatedAt.toISOString(),
+  progress,
 });
 
 export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
+  // Each row's progress. A failed read is null progress, never a failed page: the board and
+  // timeline still answer.
+  const progressFor = async (rows: ApplicationRow[]) => {
+    const ids = rows.map((r) => r.applicationId);
+    const [facts, preparing] = await Promise.all([
+      (ports.progress?.(ids) ?? Promise.resolve(null)).catch(() => null),
+      (ports.preparing?.() ?? Promise.resolve(null)).catch(() => null),
+    ]);
+    return (r: ApplicationRow) =>
+      facts === null ? null : progressOf(r.status, facts.get(r.applicationId), preparing);
+  };
+
   const list = endpoint({
     method: "GET",
     path: "/applications",
@@ -132,7 +157,8 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
         // The pipeline can't be read (Postgres down): the page says so.
         return { ok: false, status: 503, error: "unavailable" };
       }
-      return { ok: true, body: { items: rows.map(toApplication) } };
+      const progress = await progressFor(rows);
+      return { ok: true, body: { items: rows.map((r) => toApplication(r, progress(r))) } };
     },
   });
 
@@ -159,10 +185,11 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
       const again = await (ports.canPrepareAgain?.(id) ?? Promise.resolve(false)).catch(
         () => false,
       );
+      const progress = await progressFor([found.application]);
       return {
         ok: true,
         body: {
-          application: toApplication(found.application),
+          application: toApplication(found.application, progress(found.application)),
           items: found.items.map((i) => ({
             occurredAt: i.occurredAt.toISOString(),
             type: i.type,

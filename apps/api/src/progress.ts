@@ -1,0 +1,106 @@
+import type { ApplicationProgressFacts } from "@northstar/db";
+import type { ApplicationStatus } from "@northstar/domain";
+import { z } from "zod";
+
+// Live progress (NS-318 slice 2b): where one application is right now, as a step code the web
+// app words. Plain code over the status and stored facts (`readApplicationProgress`); nothing is
+// written. Codes only: the web app owns the words.
+
+export const PROGRESS_STEPS = [
+  "found",
+  "matched",
+  // Queued while the job pipeline is off: nothing is preparing it (NS-319's setting).
+  "not_started",
+  "tailoring",
+  "filling",
+  "needs_you",
+  "waiting",
+  "sending",
+  "sent",
+  "interviewing",
+  "offer",
+  "closed",
+] as const;
+export type ProgressStep = (typeof PROGRESS_STEPS)[number];
+
+// The package step's reason codes (`preparePackage` and `assemblePackage`'s unanswered reasons)
+// the page has words for. Any other stored code is left out, never passed on.
+export const NEEDS_CODES = [
+  "no_ats_source",
+  "no_form",
+  "no_contact",
+  "no_resume_file",
+  "no_phone",
+  "file_upload",
+  "inputs_changed",
+  "cover_letter",
+  "no_setting",
+  "no_qualifier",
+  "form_mismatch",
+  "not_matched",
+  "no_bank_answer",
+  "too_long",
+  "missing_slot",
+  "unsafe_company",
+  "not_a_choice",
+] as const;
+const KNOWN = new Set<string>(NEEDS_CODES);
+
+export const Progress = z.object({
+  step: z.enum(PROGRESS_STEPS),
+  // What the package step needs from Paul, by code and count; null unless the step is needs_you
+  // from a package stop.
+  needs: z.partialRecord(z.enum(NEEDS_CODES), z.number().int().min(1)).nullable(),
+});
+export type ProgressView = z.infer<typeof Progress>;
+
+function knownNeeds(needs: Record<string, number> | null): ProgressView["needs"] {
+  if (needs === null) return null;
+  const kept = Object.entries(needs).filter(([code]) => KNOWN.has(code));
+  return kept.length > 0 ? (Object.fromEntries(kept) as ProgressView["needs"]) : null;
+}
+
+// An application's step. `preparing` is whether the job pipeline is on (null when it couldn't be
+// read); a queued application's step needs it, so with null it has no step rather than a wrong one.
+export function progressOf(
+  status: ApplicationStatus,
+  facts: ApplicationProgressFacts | undefined,
+  preparing: boolean | null,
+): ProgressView | null {
+  // One case per status and no default, so a new status needs a step here.
+  switch (status) {
+    case "discovered":
+      return { step: "found", needs: null };
+    case "scored":
+      return { step: "matched", needs: null };
+    case "queued":
+    case "package_ready": {
+      if (facts === undefined) return null;
+      // A stop for Paul shows whether or not the pipeline is on now: it's still what's missing.
+      if (facts.needs !== null) return { step: "needs_you", needs: knownNeeds(facts.needs) };
+      if (preparing === null) return null;
+      if (!preparing) return { step: "not_started", needs: null };
+      // package_ready is past the form: the package is being filed with the Queue.
+      if (status === "package_ready" || facts.tailored) return { step: "filling", needs: null };
+      return { step: "tailoring", needs: null };
+    }
+    case "awaiting_approval":
+      return { step: "waiting", needs: null };
+    case "submitting":
+      return { step: "sending", needs: null };
+    case "needs_human":
+      // A check only Paul can pass on the job site: "Needs your hands" says what to do.
+      return { step: "needs_you", needs: null };
+    case "submitted":
+    case "confirmed":
+      return { step: "sent", needs: null };
+    case "in_process":
+      return { step: "interviewing", needs: null };
+    case "offer":
+      return { step: "offer", needs: null };
+    case "rejected":
+    case "withdrawn":
+    case "ghosted":
+      return { step: "closed", needs: null };
+  }
+}
