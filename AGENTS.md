@@ -2330,7 +2330,16 @@ Exists now:
   application at `awaiting_approval` whose newest stored package's request isn't withdrawn and
   either waits for a decision or was approved within the last hour, `OPEN_ROUND_APPROVED_HOURS`, so
   an edited package's round starts too, but a round whose run already ended is never restarted
-  once Temporal forgets it). Off, the pass does nothing, so a starter left running queues
+  once Temporal forgets it). The hour must stay shorter than the Temporal namespace's retention of
+  closed runs (the dev server keeps them about a day), since a repeated start inside it is refused
+  only while Temporal still knows the closed run. Since NS-286 (#475) each round the starter or
+  the job pipeline started, or found already started, is recorded once (append-only `submission_run_start`,
+  `packages/db`), and on every pass, on or off, an approved round that left the window with no
+  record (`readMissedRounds`: still `awaiting_approval`, its newest stored package, not withdrawn,
+  a live approval that took effect over an hour and under 7 days ago) becomes one `pipeline.round`
+  dead letter (`round_never_started`, keyed per round), so it is never a silent drop; nothing
+  starts it later. A round whose run Temporal still knows (`TemporalPort.known`: a run held back
+  by a pause or its pacing stays at `awaiting_approval`) is recorded instead, never lettered. Off, the pass does nothing else, so a starter left running queues
   and starts nothing; `main.ts` ensures it (`ensureJobPipelineStarter`) only while on. One start
   failing doesn't stop the others; a pass that fails its 3 attempts is a `pipeline.start` dead
   letter (one per run). `src/pipeline-e2e.test.ts` drives a synthetic ready job through the starter

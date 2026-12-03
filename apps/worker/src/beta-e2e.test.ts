@@ -247,6 +247,9 @@ function fakeTemporal() {
     async waiting(workflowId) {
       return started.includes(workflowId) && !signals.some((s) => s.workflowId === workflowId);
     },
+    async known(workflowId) {
+      return started.includes(workflowId);
+    },
   };
   return { port, started, signals };
 }

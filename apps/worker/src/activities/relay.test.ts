@@ -34,6 +34,7 @@ function fakeTemporal(runs: Record<string, "waiting" | "decided">, endOnSignal =
       return { delivered: true };
     },
     waiting: async (workflowId) => runs[workflowId] === "waiting",
+    known: async (workflowId) => runs[workflowId] !== undefined,
   };
   return { port, signals };
 }
