@@ -27,8 +27,8 @@ the signed-in page; no request-bound ceremony and no new unauthenticated route (
   plain-words and readability tests, screenshots.
 
 ## Behavior
-The first PR was the decision only. It writes ADR-0041 (Proposed), which amends ADR-0032 items 4
-and 7. No code changes until Paul accepts it. The build slices it lists are later tickets.
+The first PR (#640) was the decision only: ADR-0041, which amends ADR-0032 items 4 and 7. After
+Paul accepted it (#646), slices 1 and 2 above build it on this ticket.
 
 ## Acceptance criteria
 Decision PR (#640, merged):

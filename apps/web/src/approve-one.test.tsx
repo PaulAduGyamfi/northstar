@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ApproveButton } from "../app/approvals/approve/approve-button";
@@ -60,15 +62,44 @@ describe("approveErrorWords", () => {
 });
 
 describe("ApproveButton", () => {
-  it("shows one button naming the job and approves nothing until it is pressed", () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
+  it("shows one button naming the job", () => {
     const html = renderToStaticMarkup(
       <ApproveButton requestId={ID} label="Approve Backend Engineer at Example Corp" />,
     );
+    expect(html.match(/<button/g)?.length).toBe(1);
+    expect(html.includes(">Approve Backend Engineer at Example Corp</button>")).toBe(true);
+  });
+
+  // Rendering runs no click handler, so this pins the code instead: the only call that approves
+  // is inside approve(), which only the button's onClick runs; no effect posts anything.
+  it("posts the approval only from the button's press, never from an effect", () => {
+    const source = readFileSync(
+      join(import.meta.dirname, "../app/approvals/approve/approve-button.tsx"),
+      "utf8",
+    );
+    const approveFn = source.slice(source.indexOf("async function approve()"));
+    const effects = source.slice(
+      source.indexOf("useEffect("),
+      source.indexOf("async function post("),
+    );
     expect([
-      html.includes(">Approve Backend Engineer at Example Corp</button>"),
-      fetchSpy.mock.calls.length,
-    ]).toEqual([true, 0]);
-    fetchSpy.mockRestore();
+      source.split('"/api/approvals/approve"').length - 1,
+      approveFn.includes('"/api/approvals/approve"'),
+      effects.includes("post("),
+      source.includes("onClick={() => void approve()}"),
+    ]).toEqual([1, true, false, true]);
+  });
+});
+
+describe("PasskeyFirst", () => {
+  it("offers only the passkey sign-in and another way to sign in, approving nothing", () => {
+    const source = readFileSync(
+      join(import.meta.dirname, "../app/approvals/approve/passkey-first.tsx"),
+      "utf8",
+    );
+    expect([source.includes("signInWithPasskey"), source.includes("/api/approvals")]).toEqual([
+      true,
+      false,
+    ]);
   });
 });

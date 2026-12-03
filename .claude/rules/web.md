@@ -296,7 +296,9 @@ are CSS variables in `apps/web/app/globals.css`.
   from the push. It caches nothing and handles no fetches. Since NS-204 an approval push (a
   request id and kind code) opens `/approvals?request=<id>`, built from the checked id only (the
   worker's `path`, `pushPath` in `packages/domain`): the Queue puts that request on its card
-  behind "Show it" (`focusRequestId`, `focusLine`; nothing ticked) and never decides it. A push never approves: Paul approves in the
-  Queue, signed in, through `POST /approvals/decide`, and the notification has no approve button.
-  Since NS-204 slice 2 the overflow push (`approvals_waiting`, a count only) opens `/approvals`;
-  `notificationclick` takes only `/`, `/approvals` and `/approvals?request=<uuid>`.
+  behind "Show it" (`focusRequestId`, `focusLine`; nothing ticked) and never decides it. A push never approves by itself: Paul approves in
+  the Queue, signed in, through `POST /approvals/decide`, or, since NS-325, from an application
+  push's "Approve" button, which only opens the approve page (see that bullet). Every other push
+  has no buttons. Since NS-204 slice 2 the overflow push (`approvals_waiting`, a count only) opens
+  `/approvals`; `notificationclick` takes only `/`, `/approvals`, `/approvals?request=<uuid>` and,
+  from "Approve" only, `/approvals/approve?request=<uuid>`.
