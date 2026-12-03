@@ -51,6 +51,7 @@ import {
   dbPorts,
   dbSweepPorts,
   deferredFormDriver,
+  GOOGLE_READS_SUBSYSTEM,
   googleReadAccess,
   launchFormDriver,
   loadVaultKey,
@@ -477,6 +478,24 @@ export function starterPorts(
 // access token behind the `google_reads` switch and the `google` breaker, the master key read from
 // its file for each pass only, then `funnel inbox`'s steps or interview detection with that token
 // (the same code the commands run, with the stored switches, breakers and spend cap).
+// Pausing Gmail and Calendar stops a pass already under way: every Gmail and Calendar read asks
+// the `google_reads` switch first, so the next read after Paul pauses is held back like an open
+// breaker, not only the next pass's token swap.
+export function pausableReads(guard: CallGuard): CallGuard {
+  return {
+    ...guard,
+    acquire: async (dependency) => {
+      if (
+        (dependency === "gmail" || dependency === "calendar") &&
+        !(await guard.isOn(GOOGLE_READS_SUBSYSTEM))
+      ) {
+        return { allowed: false, retryAt: new Date(), lastError: "google_reads_paused" };
+      }
+      return guard.acquire(dependency);
+    },
+  };
+}
+
 export function googleReadsPorts(
   db: Db,
   config: Pick<WorkerConfig, "googleReads" | "draftingLlm" | "featureEnv">,
@@ -536,7 +555,7 @@ export function googleReadsPorts(
       );
     },
     run: async (what, candidateId, token) => {
-      const guard = guardFor(candidateId);
+      const guard = pausableReads(guardFor(candidateId));
       if (what === "interviews") {
         await runInterviewsWith({
           db,

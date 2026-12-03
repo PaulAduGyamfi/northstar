@@ -12,8 +12,8 @@ import { candidate } from "./schema.js";
 import type { SealedSecret } from "./vault-write.js";
 
 // The one write path for the stored read-only Google grant (NS-320, ADR-0040). The sealed bytes
-// never leave this file except through `readSealedGoogleGrant`, which only packages/gateways'
-// opening module calls. Events and spans carry the grant's row id and a kind, never bytes.
+// never leave this file except through `readSealedGoogleGrant`, whose result only packages/gateways'
+// opening module opens (the API and the worker bind it as a port into that module, ciphertext only). Events and spans carry the grant's row id and a kind, never bytes.
 
 export { GOOGLE_READ_SCOPES };
 

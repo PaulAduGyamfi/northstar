@@ -1,5 +1,6 @@
 import { GOOGLE_READ_SCOPES, type SealedGoogleGrant } from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
+import { trace } from "@opentelemetry/api";
 import { openGoogleGrant } from "../vault/google-grant.js";
 import type { MasterKey } from "../vault/key.js";
 import { inSpan, json, post, revokeAtGoogle, TOKEN_URL } from "./http.js";
@@ -113,11 +114,25 @@ export async function googleReadAccess(
     // Only Google's own failures count against the breaker: no answer, 429 or 5xx. A refusal is
     // Google answering.
     const failed = res === null || res.status === 429 || res.status >= 500;
-    await ports.breaker.report(
-      GOOGLE_TOKEN_DEPENDENCY,
-      failed ? { ok: false, error: res === null ? "NoAnswer" : `Http${res.status}` } : { ok: true },
-      probeToken,
-    );
+    // A report that can't be written never throws the answer away: Google already issued the
+    // token, so the pass goes on (as the Gmail client's guard does). Only the error's class goes
+    // on the span.
+    try {
+      await ports.breaker.report(
+        GOOGLE_TOKEN_DEPENDENCY,
+        failed
+          ? { ok: false, error: res === null ? "NoAnswer" : `Http${res.status}` }
+          : { ok: true },
+        probeToken,
+      );
+    } catch (error) {
+      trace
+        .getActiveSpan()
+        ?.setAttribute(
+          "northstar.google.breaker_report_error",
+          error instanceof Error ? error.name : "UnknownError",
+        );
+    }
     if (res === null) return { kind: "unavailable" };
     const body = await json(res);
     if (res.status === 400 && body.error === "invalid_grant") {

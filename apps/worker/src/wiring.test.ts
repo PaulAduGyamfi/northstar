@@ -6,7 +6,7 @@ import type { draftableForApplication } from "@northstar/pipeline";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnswerDraftStepPorts } from "./activities/answers.js";
 import { loadWorkerConfig } from "./config.js";
-import { browserPorts, pipelinePorts, workerActivities } from "./wiring.js";
+import { browserPorts, pausableReads, pipelinePorts, workerActivities } from "./wiring.js";
 
 // Temporal's activity context, faked: the default heartbeat binding must call it with the step.
 const heartbeats = vi.hoisted(() => [] as unknown[]);
@@ -250,5 +250,39 @@ describe("the browser pool's default heartbeat (NS-225 slice 4)", () => {
       })
       .catch(() => {});
     expect(heartbeats).toEqual(["load"]);
+  });
+});
+
+describe("pausableReads (NS-320 slice 3)", () => {
+  function guard(on: boolean) {
+    const acquired: string[] = [];
+    return {
+      acquired,
+      g: pausableReads({
+        isOn: async () => on,
+        acquire: async (dependency: string) => {
+          acquired.push(dependency);
+          return { allowed: true as const, probe: false as const };
+        },
+        report: async () => {},
+      }),
+    };
+  }
+
+  it("holds back every Gmail and Calendar read once Gmail and Calendar are paused", async () => {
+    const { g, acquired } = guard(false);
+    const decisions = [await g.acquire("gmail"), await g.acquire("calendar")];
+    expect([decisions.map((d) => d.allowed), acquired]).toEqual([[false, false], []]);
+  });
+
+  it("leaves other dependencies and reads while on to the breaker", async () => {
+    const off = guard(false);
+    const on = guard(true);
+    const decisions = [await off.g.acquire("anthropic"), await on.g.acquire("gmail")];
+    expect([decisions.map((d) => d.allowed), off.acquired, on.acquired]).toEqual([
+      [true, true],
+      ["anthropic"],
+      ["gmail"],
+    ]);
   });
 });

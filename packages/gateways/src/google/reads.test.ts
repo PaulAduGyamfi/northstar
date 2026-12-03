@@ -209,6 +209,23 @@ describe("googleReadAccess's breaker (NS-320 slice 3)", () => {
   });
 });
 
+describe("googleReadAccess when the breaker can't be written (NS-320 slice 3)", () => {
+  it("keeps the token Google issued when the breaker report throws", async () => {
+    google(() => ({
+      status: 200,
+      body: { access_token: "test-access", scope: SCOPES, expires_in: 3599 },
+    }));
+    const breaker = {
+      acquire: async () => ({ allowed: true as const, probe: false as const }),
+      report: async () => {
+        throw new Error("database down");
+      },
+    };
+    const r = await googleReadAccess(ports({ breaker }).p, CANDIDATE);
+    expect(r.kind === "ok" && r.token.value()).toBe("test-access");
+  });
+});
+
 describe("isReadOnlyGrant (NS-320)", () => {
   it("takes exactly the two read scopes, in any order", () => {
     expect([
