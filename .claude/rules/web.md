@@ -102,7 +102,7 @@ are CSS variables in `apps/web/app/globals.css`.
   when and on which site (`sentLine`), whose OK (`approvedLine`), the job site's last page and the
   answers as text only (never HTML), a warning only when another resume went out, and the resume
   behind "Show the resume" (the Queue's `ResumePreview`). A `404` reads "Northstar has no copy"
-  only for a status reached once it went out (`noCopyLine`); before that, nothing.
+  only for a status reached once it went out (`noCopyLine`), never who sent it; before that, nothing.
 - Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google

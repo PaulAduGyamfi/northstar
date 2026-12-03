@@ -1407,7 +1407,8 @@ Exists now:
   Since slice 2 an application's page shows it as "What was sent" (`app/pipeline/[id]/what-was-sent.tsx`,
   words in `src/sent.ts`): when and where, whose OK, the job site's last page and the answers as
   text, a warning when another resume went out, and "Show the resume" (the Queue's preview); a sent
-  status with no copy says Paul sent it himself.
+  status with no copy says Northstar has none (never who sent it: a handoff Northstar filled may
+  have gone out from Northstar too).
   Since slice 2b-2 the web app words it (`apps/web/src/progress.ts`): a My applications card
   or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
   its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,

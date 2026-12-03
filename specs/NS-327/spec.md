@@ -28,8 +28,9 @@ resume, when, and whether the job site confirmed it. The Apply Gateway already s
     `503` when it can't be read.
 - **Slice 2 (page).** An application's page shows "What was sent" under its status: when and on
   which site, who approved it, the confirmation the site showed, the answers, and the resume behind
-  "Show the resume" (the Queue's own preview). When Paul sent it himself it says Northstar has no
-  copy.
+  "Show the resume" (the Queue's own preview). When it went out with no stored proof (Paul sent it himself, or Northstar
+  sent it but didn't recognize the last page and Paul confirmed it), it says Northstar has no copy,
+  never who sent it.
 
 ## Acceptance criteria
 - [x] The reader gives a sent application's proof and nothing for another candidate's, one not

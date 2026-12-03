@@ -19,14 +19,14 @@ export const SentBody = z.object({
 export type SentBody = z.infer<typeof SentBody>;
 
 // When and where it went, and whose OK it went out on.
-export function sentLine(body: SentBody, now: Date): string {
-  return `Northstar sent it on ${siteName(body.ats)} ${sentWhen(body.sentAt, now)}.`;
+export function sentLine(body: SentBody, now: Date, zone?: string): string {
+  return `Northstar sent it on ${siteName(body.ats)} ${sentWhen(body.sentAt, now, zone)}.`;
 }
 
 // whenFull's words fitted into a sentence: "2 hours ago", "yesterday at 3:05 PM", "on Monday at
 // 3:05 PM", "on Nov 20 at 3:05 PM".
-function sentWhen(iso: string, now: Date): string {
-  const words = whenFull(iso, now);
+function sentWhen(iso: string, now: Date, zone?: string): string {
+  const words = whenFull(iso, now, zone);
   if (words.endsWith("ago") || words === "just now" || words.startsWith("at a time")) return words;
   if (/^(Today|Yesterday) /.test(words)) return words.charAt(0).toLowerCase() + words.slice(1);
   return `on ${words}`;
@@ -51,9 +51,10 @@ export const resumeWarning = (body: SentBody): string | null =>
 
 export const NO_ANSWERS = "This application had no questions to answer.";
 
-// The statuses an application reaches only once it went out. With no copy, Paul sent it himself
-// ("I submitted it"), so the page says Northstar has none. Endings are left out: one may never
-// have been sent at all.
+// The statuses an application reaches only once it went out. With no copy, Northstar can't show
+// what went out: Paul may have sent it himself, or Northstar sent it but the job site's last page
+// wasn't one it knew, and Paul confirmed it ("I submitted it"). So the line never says who sent it.
+// Endings are left out: one may never have been sent at all.
 const SENT_STATUSES: ReadonlySet<ApplicationStatus> = new Set([
   "submitted",
   "confirmed",
@@ -61,7 +62,7 @@ const SENT_STATUSES: ReadonlySet<ApplicationStatus> = new Set([
   "offer",
 ]);
 
-export const NO_COPY = "You sent this one yourself, so Northstar has no copy of it.";
+export const NO_COPY = "Northstar has no copy of what went out for this one.";
 
 export function noCopyLine(status: ApplicationStatus): string | null {
   return SENT_STATUSES.has(status) ? NO_COPY : null;

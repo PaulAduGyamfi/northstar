@@ -12,7 +12,9 @@ import {
   sentLine,
 } from "./sent";
 
-// "What was sent" in words (NS-327 slice 2). Invented answers only.
+// "What was sent" in words (NS-327 slice 2). Invented answers only. A fixed zone, so the time
+// words don't depend on the machine's.
+const ZONE = "UTC";
 const BODY: SentBody = {
   sentAt: "2026-12-03T10:00:00Z",
   ats: "greenhouse",
@@ -25,7 +27,7 @@ const BODY: SentBody = {
 
 describe("sentLine", () => {
   it("says the site and how long ago it went out today", () => {
-    expect(sentLine(BODY, new Date("2026-12-03T12:30:00Z"))).toBe(
+    expect(sentLine(BODY, new Date("2026-12-03T12:30:00Z"), ZONE)).toBe(
       "Northstar sent it on Greenhouse 2 hours ago.",
     );
   });
@@ -34,12 +36,13 @@ describe("sentLine", () => {
     const line = sentLine(
       { ...BODY, sentAt: "2026-10-01T15:00:00Z" },
       new Date("2026-12-03T12:00:00Z"),
+      ZONE,
     );
     expect(line.startsWith("Northstar sent it on Greenhouse on Oct 1 at ")).toBe(true);
   });
 
   it("names an unknown site as a job site, never its code", () => {
-    expect(sentLine({ ...BODY, ats: "mystery" }, new Date("2026-12-03T10:00:20Z"))).toBe(
+    expect(sentLine({ ...BODY, ats: "mystery" }, new Date("2026-12-03T10:00:20Z"), ZONE)).toBe(
       "Northstar sent it on a job site just now.",
     );
   });
@@ -73,13 +76,19 @@ describe("resumeWarning", () => {
 });
 
 describe("noCopyLine", () => {
-  it("says Paul sent it himself only for a status reached once it went out", () => {
+  it("says there is no copy only for a status reached once it went out", () => {
     expect([
       noCopyLine("submitted"),
+      noCopyLine("confirmed"),
       noCopyLine("in_process"),
+      noCopyLine("offer"),
       noCopyLine("rejected"),
       noCopyLine("queued"),
-    ]).toEqual([NO_COPY, NO_COPY, null, null]);
+    ]).toEqual([NO_COPY, NO_COPY, NO_COPY, NO_COPY, null, null]);
+  });
+
+  it("never says who sent it, since Northstar may have sent it with no copy kept", () => {
+    expect(/\byou\b/i.test(NO_COPY)).toBe(false);
   });
 });
 
