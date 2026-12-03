@@ -69,6 +69,8 @@ export function WorkForm({ entries }: { entries: StoredEntry[] }) {
 
   return (
     <form
+      // Northstar's own words say what to fix, never the browser's.
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         void save();

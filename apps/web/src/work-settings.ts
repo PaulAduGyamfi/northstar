@@ -48,6 +48,20 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 // Characters the work file can't hold: the API's `unwritableWork` refuses the same ones.
 const BAR = /\|/;
 const UNWRITABLE = /[\p{Cc}\u2028\u2029]/u;
+// Hidden characters the work file refuses: a copy of `INVISIBLE_IN_WORK` (packages/profile),
+// so a pasted zero-width space gets its own words instead of a bare "couldn't save".
+const HIDDEN = /[\p{Cf}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0\u2800]|\u034f|\p{Variation_Selector}/u;
+
+// An https link the file accepts: no user name or password, and one a browser can read.
+function goodLink(link: string): boolean {
+  if (!link.startsWith("https://")) return false;
+  try {
+    const url = new URL(link);
+    return url.protocol === "https:" && url.username === "" && url.password === "";
+  } catch {
+    return false;
+  }
+}
 
 // What to fix on one card, in plain words, or null when it is ready to send.
 export function entryProblem(e: EntryForm): string | null {
@@ -55,6 +69,9 @@ export function entryProblem(e: EntryForm): string | null {
   if (BAR.test(e.title) || BAR.test(e.link))
     return "Please don't use the | sign in the name or link.";
   if (texts.some((s) => UNWRITABLE.test(s))) return "Remove the tab or line break you pasted.";
+  if (texts.some((s) => HIDDEN.test(s.trim()))) {
+    return "Type this card again. It has a hidden mark from where you copied it.";
+  }
   const title = e.title.trim();
   if (title.length === 0) return "Give it a name.";
   if (title.length > MAX_TITLE) return `Keep the name under ${MAX_TITLE} letters.`;
@@ -64,6 +81,8 @@ export function entryProblem(e: EntryForm): string | null {
   if (end !== "" && end < e.start.trim()) return "The month you finished is before the start.";
   const link = e.link.trim();
   if (link !== "" && !link.startsWith("https://")) return "A link must start with https://.";
+  if (link !== "" && !goodLink(link))
+    return "Check the link. Copy it from your browser's address bar.";
   const lines = e.lines.map((l) => l.trim());
   if (lines.length === 0 || lines.every((l) => l === "")) return "Say one thing you did.";
   if (lines.some((l) => l === "")) return "Fill in each line, or remove it.";

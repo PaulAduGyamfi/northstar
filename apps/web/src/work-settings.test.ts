@@ -54,6 +54,8 @@ describe("entryProblem", () => {
       entryProblem({ ...ok, link: "http://example.com" }),
       entryProblem({ ...ok, lines: [""] }),
       entryProblem({ ...ok, lines: ["Wrote it", " "] }),
+      entryProblem({ ...ok, lines: ["Wrote\u200bit"] }),
+      entryProblem({ ...ok, link: "https://user:pw@example.com" }),
     ]).toEqual([
       "Give it a name.",
       "Please don't use the | sign in the name or link.",
@@ -63,6 +65,8 @@ describe("entryProblem", () => {
       "A link must start with https://.",
       "Say one thing you did.",
       "Fill in each line, or remove it.",
+      "Type this card again. It has a hidden mark from where you copied it.",
+      "Check the link. Copy it from your browser's address bar.",
     ]);
   });
 

@@ -153,5 +153,7 @@ Logging time and the weekly review (already on Grow), calendar blocks, the other
 
 - **Slice 2 split in three.** Each of work, facts and thesis has its own parser and page; one PR
   each keeps every diff near the size limit and reviewable.
+- **Over ~300 lines.** About 950 with tests and docs (about 500 without tests): the format, API,
+  page and their tests belong together.
 - **No way to clear every entry.** The command's parser refuses an empty file, so the app does too
   (`min(1)`); the newest version stays until Paul saves another.
