@@ -619,7 +619,7 @@ describe("the beta loop end to end (NS-332)", () => {
         "Sent the application",
         "Submitted an application through a Greenhouse form",
         "Sending the application",
-        "Submitting an application through a Greenhouse form",
+        "Sending an application through a Greenhouse form",
         "You turned on a Northstar feature",
         "You approved a request",
         "The application is waiting for your OK",

@@ -46,7 +46,7 @@ const KINDS: Record<string, KindWords> = {
   // NS-226: a submission run that ended without being sent (apps/worker ending.ts). Resolving a
   // letter only records Paul's choice: nothing restarts a submission from here yet.
   "apply.submission": {
-    what: "Submitting an application",
+    what: "Sending an application",
     next: {
       retry:
         "Nothing runs now: a submission can't be restarted from here yet. The application stays where it is in My applications.",

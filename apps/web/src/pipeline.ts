@@ -162,7 +162,7 @@ export function changedAgo(updatedAt: string, nowMs: number): string {
 // The page's one main action (NS-301): what someone is most likely to do next. Anything waiting
 // for Paul's OK comes first; otherwise, finding jobs to apply to. The count is the Queue's own
 // (`GET /approvals`, as Today counts it), never the pipeline's: a filter would hide some, and a
-// turned-down application still reads "awaiting you" but isn't in the Queue. Unreadable is null.
+// turned-down application still reads "Waiting for your OK" but isn't in the Queue. Unreadable is null.
 export type PageAction = { href: string; label: string };
 export function pipelineAction(waiting: number | null): PageAction {
   if (waiting === null || waiting === 0) return { href: "/jobs", label: "Find jobs to apply to" };
@@ -173,7 +173,7 @@ export function pipelineAction(waiting: number | null): PageAction {
 }
 
 // An application's page has a main action only while it waits in the Queue (NS-301). One Paul
-// turned down still reads "awaiting you" but isn't in the Queue: its next step is "Prepare it
+// turned down still reads "Waiting for your OK" but isn't in the Queue: its next step is "Prepare it
 // again", so it gets no main action here.
 export function detailAction(
   status: ApplicationStatus,

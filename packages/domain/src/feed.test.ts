@@ -75,7 +75,7 @@ describe("feedLine: the Apply Gateway (NS-120, NS-160)", () => {
       feedLine(ev("apply_submission.claimed", { ats: "greenhouse" })),
       feedLine(ev("apply_submission.submitted", { ats: "ashby" })),
     ]).toEqual([
-      "Submitting an application through a Greenhouse form",
+      "Sending an application through a Greenhouse form",
       "Submitted an application through an Ashby form",
     ]);
   });

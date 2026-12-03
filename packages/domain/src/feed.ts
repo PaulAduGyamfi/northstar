@@ -374,7 +374,7 @@ const TEMPLATES: Record<string, Template> = {
     return "You withdrew a request; it can be asked for again";
   },
   // The Apply Gateway (NS-120): the ATS and the reason code only, never a field value or URL.
-  "apply_submission.claimed": (p) => `Submitting an application through ${form(p)}`,
+  "apply_submission.claimed": (p) => `Sending an application through ${form(p)}`,
   "apply_submission.submitted": (p) => `Submitted an application through ${form(p)}`,
   "apply_submission.needs_human": (p) => {
     const reason = name(p, "reason");
