@@ -60,6 +60,11 @@ and everyday English throughout.
    so; no reply tile until something records replies, #224), setup while it isn't done, this week's interviews as schedule rows (`ThisWeek`, worked out in the browser), then the
    activity; the account sits beside them from 960px. Nothing unbuilt (no "Ask" box).
 4. **Screen-by-screen pass:** every word on every screen read as an 80-year-old would hear it.
+4e. **The pass on today's main (2026-12-03):** every page, the profile pages from #570 (Your skills
+   and projects, Work since your last job, Your past jobs, Your one-line summary, How you write)
+   included, screenshotted at 390 and 1280 on a stub API with synthetic data. A reviewer reads each
+   one as an 80-year-old would and lists what fails the standard; each finding is fixed, or listed in
+   the PR when it needs Paul. Then slice 5 runs again on the result.
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.
 
