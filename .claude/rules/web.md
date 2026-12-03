@@ -14,7 +14,8 @@ watch", `/settings/companies`, and "Answers for application forms", `/settings/a
 NS-298, all listed on `/settings` in two groups, "Your details" and "How Northstar works"
 (`SETTINGS_GROUPS`, `src/settings-index.ts`, NS-303: a test fails on a Settings page it doesn't
 list). Since NS-303 Accounts reads "Job site accounts" and Search "Fresh-job alerts", in everyday
-words. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
+words; since NS-328 slice 4h its time zone is picked from a fixed list of places (`ZONE_PLACES`,
+`src/search-settings.ts`) and shown as a place (`zoneWords`), never a zone code to type. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
 a big switch or picker per feature the server lists, each saying what it does, what it costs and
 what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off). A setup page saves
 only through its API session endpoint, which uses the CLI's own write path and checks, and says

@@ -27,6 +27,77 @@ export type SettingRow = { field: AlertField; label: string; value: string; sour
 const from = (s: "stored" | "default") =>
   s === "stored" ? "You chose this." : "Northstar's starting setting.";
 
+// The time zone as a place to pick (NS-328 slice 4h, Paul on the slice 4e pull request), never a
+// code to type. A fixed list, so the server's page and the browser show the same choices; the API
+// still checks the zone it gets with `jobs alerts set`'s own check.
+export const ZONE_PLACES: Readonly<Record<string, string>> = {
+  "America/New_York": "New York, United States",
+  "America/Chicago": "Chicago, United States",
+  "America/Denver": "Denver, United States",
+  "America/Phoenix": "Phoenix, United States",
+  "America/Los_Angeles": "Los Angeles, United States",
+  "America/Anchorage": "Anchorage, United States",
+  "Pacific/Honolulu": "Honolulu, United States",
+  "America/Toronto": "Toronto, Canada",
+  "America/Vancouver": "Vancouver, Canada",
+  "America/Halifax": "Halifax, Canada",
+  "America/Mexico_City": "Mexico City, Mexico",
+  "America/Bogota": "Bogotá, Colombia",
+  "America/Lima": "Lima, Peru",
+  "America/Sao_Paulo": "São Paulo, Brazil",
+  "America/Argentina/Buenos_Aires": "Buenos Aires, Argentina",
+  "America/Santiago": "Santiago, Chile",
+  "Europe/London": "London, United Kingdom",
+  "Europe/Dublin": "Dublin, Ireland",
+  "Europe/Lisbon": "Lisbon, Portugal",
+  "Europe/Madrid": "Madrid, Spain",
+  "Europe/Paris": "Paris, France",
+  "Europe/Amsterdam": "Amsterdam, Netherlands",
+  "Europe/Berlin": "Berlin, Germany",
+  "Europe/Stockholm": "Stockholm, Sweden",
+  "Europe/Warsaw": "Warsaw, Poland",
+  "Europe/Athens": "Athens, Greece",
+  "Europe/Istanbul": "Istanbul, Türkiye",
+  "Africa/Lagos": "Lagos, Nigeria",
+  "Africa/Accra": "Accra, Ghana",
+  "Africa/Cairo": "Cairo, Egypt",
+  "Africa/Nairobi": "Nairobi, Kenya",
+  "Africa/Johannesburg": "Johannesburg, South Africa",
+  "Asia/Dubai": "Dubai, United Arab Emirates",
+  "Asia/Karachi": "Karachi, Pakistan",
+  "Asia/Kolkata": "India",
+  "Asia/Singapore": "Singapore",
+  "Asia/Shanghai": "China",
+  "Asia/Hong_Kong": "Hong Kong",
+  "Asia/Manila": "Manila, Philippines",
+  "Asia/Jakarta": "Jakarta, Indonesia",
+  "Asia/Seoul": "Seoul, South Korea",
+  "Asia/Tokyo": "Tokyo, Japan",
+  "Australia/Perth": "Perth, Australia",
+  "Australia/Sydney": "Sydney, Australia",
+  "Pacific/Auckland": "Auckland, New Zealand",
+  UTC: "UTC",
+};
+
+// A zone as its place: the list's words, else the zone's own city ("America/Detroit" reads
+// "Detroit"), so a zone stored before this list, or set with `jobs alerts`, still reads as a place.
+export function zoneWords(zone: string): string {
+  if (Object.hasOwn(ZONE_PLACES, zone)) return ZONE_PLACES[zone] as string;
+  const city = zone.split("/").at(-1) ?? zone;
+  return city.replaceAll("_", " ");
+}
+
+// The picker's choices, by place name, with the current zone kept even when it isn't on the list
+// (so opening the page never changes it by itself).
+export function zoneChoices(current: string): { zone: string; label: string }[] {
+  const zones = Object.hasOwn(ZONE_PLACES, current)
+    ? Object.keys(ZONE_PLACES)
+    : [current, ...Object.keys(ZONE_PLACES)];
+  return zones
+    .map((zone) => ({ zone, label: zoneWords(zone) }))
+    .sort((a, b) => a.label.localeCompare(b.label, "en"));
+}
+
 // "22:00" as "10 PM", "07:30" as "7:30 AM": a clock time as people say it.
 export function clockWords(hhmm: string): string {
   const [h = 0, m = 0] = hhmm.split(":").map(Number);
@@ -47,7 +118,7 @@ export function alertRows(s: AlertSettings): SettingRow[] {
     {
       field: "zone",
       label: "Your time zone",
-      value: s.timeZone,
+      value: zoneWords(s.timeZone),
       source: s.unknownStoredZone
         ? "Northstar's starting setting: the time zone you chose isn't one this computer knows."
         : from(s.sources.timeZone),

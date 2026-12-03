@@ -6,6 +6,9 @@ import {
   clockWords,
   quietValue,
   saveWords,
+  ZONE_PLACES,
+  zoneChoices,
+  zoneWords,
 } from "./search-settings";
 
 // Settings → Search (NS-199 slice 3): the alert settings in words and the bodies the page sends.
@@ -30,7 +33,7 @@ describe("alertRows", () => {
       {
         field: "zone",
         label: "Your time zone",
-        value: "America/New_York",
+        value: "New York, United States",
         source: "You chose this.",
       },
       {
@@ -53,6 +56,41 @@ describe("alertRows", () => {
   it("never says tier, IANA, default or set here", () => {
     const text = JSON.stringify(alertRows(settings));
     expect(/tier|IANA|default|set here/i.test(text.replaceAll('"tier1"', ""))).toBe(false);
+  });
+});
+
+describe("the time zone as a place (NS-328 slice 4h)", () => {
+  it("says a listed zone as its place, and another by its own city", () => {
+    expect([
+      zoneWords("America/Chicago"),
+      zoneWords("Asia/Kolkata"),
+      zoneWords("America/Indiana/Indianapolis"),
+      zoneWords("America/Port_of_Spain"),
+    ]).toEqual(["Chicago, United States", "India", "Indianapolis", "Port of Spain"]);
+  });
+
+  it("offers every listed place in order by name, keeping a current zone that isn't listed", () => {
+    const listed = zoneChoices("Europe/London");
+    const kept = zoneChoices("America/Detroit");
+    expect([
+      listed.length,
+      listed.map((c) => c.label).join("|") ===
+        [...listed.map((c) => c.label)].sort((a, b) => a.localeCompare(b, "en")).join("|"),
+      kept.length,
+      kept.some((c) => c.zone === "America/Detroit" && c.label === "Detroit"),
+    ]).toEqual([Object.keys(ZONE_PLACES).length, true, Object.keys(ZONE_PLACES).length + 1, true]);
+  });
+
+  it("lists only zones this computer knows", () => {
+    const unknown = Object.keys(ZONE_PLACES).filter((zone) => {
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone: zone });
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    expect(unknown).toEqual([]);
   });
 });
 
