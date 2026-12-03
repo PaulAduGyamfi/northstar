@@ -46,6 +46,7 @@ beforeEach(async () => {
     },
     remove: async (id) => id === ID,
     retry: async (id) => id === ID,
+    discoveryOn: async () => true,
     now: () => NOW,
   };
   const sessions = createSessions(() => 0);
@@ -64,6 +65,7 @@ beforeEach(async () => {
         add: (w) => ports.add(w),
         remove: (id) => ports.remove(id),
         retry: (id) => ports.retry(id),
+        discoveryOn: () => ports.discoveryOn(),
         now: () => ports.now(),
       }),
     }),
@@ -111,8 +113,28 @@ describe("GET /settings/companies (NS-298)", () => {
             foundByNorthstar: false,
           },
         ],
+        foundCount: 0,
+        discoveryOn: true,
       },
     ]);
+  });
+
+  it("counts the boards Northstar found and says whether finding new ones is on (NS-330)", async () => {
+    ports.list = async () => [
+      WATCH,
+      { ...WATCH, origin: "northstar" },
+      { ...WATCH, origin: "northstar" },
+    ];
+    ports.discoveryOn = async () => false;
+    const body = JSON.parse((await get()).body);
+    expect([body.foundCount, body.discoveryOn]).toEqual([2, false]);
+  });
+
+  it("answers 503 when the discovery switch can't be read", async () => {
+    ports.discoveryOn = async () => {
+      throw new Error("database down");
+    };
+    expect((await get()).status).toBe(503);
   });
 
   it("marks a board Northstar found by itself (NS-317)", async () => {

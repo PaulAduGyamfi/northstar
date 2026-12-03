@@ -103,6 +103,9 @@ are CSS variables in `apps/web/app/globals.css`.
   returns with is a fixed code worded by `resultLine`; an unknown one shows nothing.
   Since slice 4 Today's checklist puts "Reconnect Gmail and Calendar" first only when
   `GET /setup`'s `googleWorking` is false (a connected sign-in broke); never before Paul connects.
+- Companies to watch (NS-330 slice 4) says how many companies Northstar found (`foundCountLine`)
+  and has one "Stop/Start finding new companies" button (`DiscoveryToggle`), which only flips the
+  `source:discovery` switch through `POST /system/kill-switches`, as the Status page does.
 - A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
   `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
   fails on a pointer written by hand or a section the guide has no heading for.
@@ -213,6 +216,10 @@ are CSS variables in `apps/web/app/globals.css`.
   Since slice 2c "Your one-line summary" (`/settings/thesis`, `src/thesis-settings.ts`) shows the
   resume's lines as ticks (their ids only as form values, never on screen) and words each problem
   kind the API names (`thesisSaveWords`), never the word that failed.
+  Since slice 3 "How you write" (`/settings/voice`, `src/voice-settings.ts`) holds Paul's pasted
+  writing in the form only while it is sent (never storage), clears it after a measure, shows the
+  guide as sentences from the numbers (`guideLines`) and the phrases as ticks, and names a refused
+  piece by the box Paul sees (`boxOf`).
 - "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
   in words (`letterLine`), never its subject, and after Try again, Stop trying or I'll do it myself (NS-328) says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.

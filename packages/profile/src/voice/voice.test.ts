@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { avoidedPhrases, deletedPhrases, findAvoided } from "./edits.js";
-import { measureVoice, renderVoiceGuide } from "./measure.js";
+import { measureVoice, renderVoiceGuide, sampleProblem } from "./measure.js";
 
 // Synthetic writing samples (the repo is public): invented, short, in one person's habits.
 const SAMPLES = [
@@ -162,5 +162,37 @@ describe("findAvoided", () => {
     const avoid = ["leverage", "circle back", "synergy"];
     expect(findAvoided("We could Leverage it and circle  back later.", avoid)).toEqual([0, 1]);
     expect(findAvoided("Leveraged synergyless work.", avoid)).toEqual([]);
+  });
+});
+
+describe("sampleProblem (NS-324 slice 3)", () => {
+  it("names the problem by code and the sample by its place, never its text", () => {
+    const long = Array.from({ length: 5001 }, () => "word").join(" ");
+    expect([
+      sampleProblem(SAMPLES.slice(0, 4)),
+      sampleProblem([...SAMPLES.slice(0, 4), "   "]),
+      sampleProblem([...SAMPLES.slice(0, 4), long]),
+      sampleProblem(SAMPLES),
+    ]).toEqual([
+      { code: "count", got: 4 },
+      { code: "empty", sample: 5 },
+      { code: "too_long", sample: 5 },
+      null,
+    ]);
+  });
+});
+
+describe("measureVoice on the largest repeated input (NS-324 slice 3)", () => {
+  it("measures ten copies of one 5,000-word text quickly, keeping only the longest phrases", () => {
+    // Every word distinct, so every 2-4 word run is in all ten samples.
+    const text = Array.from({ length: 5000 }, (_, i) => `w${i.toString(36)}x`).join(" ");
+    const started = Date.now();
+    const result = measureVoice(Array(10).fill(text));
+    const took = Date.now() - started;
+    if (!result.ok) throw new Error(result.problem);
+    expect(result.profile.phrases).toHaveLength(10);
+    expect(result.profile.phrases.every((p) => p.split(" ").length === 4)).toBe(true);
+    // Comparing every pair took about 9 s here; well under 3 s even on a slow machine.
+    expect(took).toBeLessThan(3000);
   });
 });

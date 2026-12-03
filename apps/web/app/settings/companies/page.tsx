@@ -2,11 +2,16 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { CantReach, Unreadable } from "../../../src/cant-reach";
-import { DISCOVERY_NOTE, WatchesBody } from "../../../src/company-watch";
+import {
+  DISCOVERY_NOTE,
+  DISCOVERY_PAUSED,
+  foundCountLine,
+  WatchesBody,
+} from "../../../src/company-watch";
 import { webConfig } from "../../../src/config";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
-import { AddCompany, WatchList } from "./companies-form";
+import { AddCompany, DiscoveryToggle, WatchList } from "./companies-form";
 
 // Asked for on every request: it needs Paul's session, and a change must show at once.
 export const dynamic = "force-dynamic";
@@ -38,6 +43,10 @@ export default async function CompaniesSettingsPage() {
               ones that fit.
             </p>
             <p className="muted">{DISCOVERY_NOTE}</p>
+            {/* NS-330 slice 4: how many it found, and the one control that stops it finding more. */}
+            <p>{foundCountLine(watches.body.foundCount)}</p>
+            {watches.body.discoveryOn ? null : <p className="muted">{DISCOVERY_PAUSED}</p>}
+            <DiscoveryToggle on={watches.body.discoveryOn} />
             <AddCompany />
             <WatchList watches={watches.body.watches} />
           </>

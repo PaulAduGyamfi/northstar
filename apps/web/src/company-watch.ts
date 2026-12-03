@@ -18,7 +18,12 @@ const WatchRow = z.object({
   foundByNorthstar: z.boolean(),
 });
 export type WatchRow = z.infer<typeof WatchRow>;
-export const WatchesBody = z.object({ watches: z.array(WatchRow) });
+export const WatchesBody = z.object({
+  watches: z.array(WatchRow),
+  // How many Northstar found by itself, and whether it still looks for more (NS-330 slice 4).
+  foundCount: z.number().int().nonnegative(),
+  discoveryOn: z.boolean(),
+});
 
 // How often to check, in the page's words and order (the tiers of `jobs watch add`).
 export const TIER_CHOICES: { value: Tier; label: string }[] = [
@@ -122,4 +127,37 @@ export function changeWords(action: "remove" | "retry", status: number): string 
   if (status === 404) return "That company isn't on your list any more.";
   if (status === 401) return "Nothing changed: sign in again.";
   return "Nothing changed. Try again in a moment.";
+}
+
+// NS-330 slice 4: how many companies Northstar found by itself, and whether it still looks for
+// more. The switch is `source:discovery`, the same one the Status page lists.
+export const DISCOVERY_SWITCH = "source:discovery";
+
+export function foundCountLine(n: number): string {
+  if (n === 0) return "Northstar hasn't added any companies by itself yet.";
+  return n === 1
+    ? "Northstar is watching 1 company it found."
+    : `Northstar is watching ${n} companies it found.`;
+}
+
+// The one button that pauses or resumes finding new companies.
+export function discoveryButton(on: boolean): string {
+  return on ? "Stop finding new companies" : "Start finding new companies";
+}
+
+// Said while finding new companies is stopped: what still happens.
+export const DISCOVERY_PAUSED =
+  "Northstar isn't adding new companies right now. It still checks the ones it already added.";
+
+// The reason stored with the switch, as the Status page asks for one.
+export function discoveryReason(on: boolean): string {
+  return on
+    ? "Stopped finding new companies from Companies to watch"
+    : "Started finding new companies from Companies to watch";
+}
+
+// What a refused or failed change says.
+export function discoveryWords(status: number): string {
+  if (status === 401) return "You've been signed out. Sign in again.";
+  return "That didn't work. Nothing changed. Try again.";
 }

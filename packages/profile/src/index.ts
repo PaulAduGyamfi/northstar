@@ -291,12 +291,15 @@ export {
   findAvoided,
 } from "./voice/edits.js";
 export {
+  MAX_SAMPLE_WORDS,
   MAX_SAMPLES,
   type MeasureResult,
   MIN_SAMPLES,
   measureVoice,
   PHRASE_SAMPLES,
   renderVoiceGuide,
+  type SampleProblem,
+  sampleProblem,
   type VoiceProfile,
 } from "./voice/measure.js";
 export { loadVoice, recordEdit, type StoredVoice } from "./voice/store.js";
