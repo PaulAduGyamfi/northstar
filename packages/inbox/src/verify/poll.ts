@@ -1,6 +1,12 @@
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import type { GmailClient } from "../gmail.js";
-import type { CandidatePick, Catcher, OfferResult, VerificationWindow } from "./catcher.js";
+import type {
+  CandidatePick,
+  Catcher,
+  OfferResult,
+  VerificationMessage,
+  VerificationWindow,
+} from "./catcher.js";
 
 // Polling Gmail while a verification window is open (NS-148, VER-002). Decided on #89: poll
 // instead of push, so there is no Pub/Sub topic and no stored token (ADR-0014). It runs only
@@ -10,9 +16,16 @@ import type { CandidatePick, Catcher, OfferResult, VerificationWindow } from "./
 // The two reads it needs from the read-only client (gmail.ts).
 export type PollGmail = Pick<GmailClient, "listIds" | "getFull">;
 
+// The in-memory catcher answers at once; the stored one (`createStoredCatcher`, NS-151) answers
+// through the database. Either works: every offer is awaited.
+export type PollCatcher = {
+  offer(message: VerificationMessage): OfferResult | Promise<OfferResult>;
+  offerAssisted: Catcher["offerAssisted"];
+};
+
 export type PollDeps = {
   gmail: PollGmail;
-  catcher: Pick<Catcher, "offer" | "offerAssisted">;
+  catcher: PollCatcher;
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
   // The model fallback for an ambiguous mail (NS-149); without it, ambiguity is a handoff.
@@ -106,7 +119,7 @@ export function pollWindow(
             };
             const result = deps.pick
               ? await deps.catcher.offerAssisted(msg, deps.pick)
-              : deps.catcher.offer(msg);
+              : await deps.catcher.offer(msg);
             if (result.status === "verified" || result.status === "needs_human") {
               return finish(result);
             }

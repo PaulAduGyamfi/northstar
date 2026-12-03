@@ -1,5 +1,17 @@
 // Public entry of @northstar/gateways (NS-120): the Apply Gateway, its ATS adapters and the
 // browser driver contract. The only package that may act under Paul's name (ADR-0002).
+
+// The account steps' wait for a verification email (NS-322): the worker binds it.
+export {
+  ACCOUNT_PURPOSES,
+  type AccountPurpose,
+  type HeldSecret,
+  type OpenResult,
+  type ReadsUnavailable,
+  type VerificationPort,
+  type VerificationRequest,
+  type WaitResult,
+} from "./apply/accounts/verification.js";
 export { type AtsAdapter, adapterFor, hostAllowed } from "./apply/adapters/index.js";
 export { deferredFormDriver, type LaunchDriver } from "./apply/browser/deferred.js";
 // The Playwright form driver (NS-142, ADR-0028): the worker starts one per submission.
