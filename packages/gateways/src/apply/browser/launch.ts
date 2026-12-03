@@ -245,10 +245,10 @@ export async function launchSession(
       },
     };
   } catch (error) {
-    // Nothing is left running: a browser that started, and the proxy, are both closed. The
-    // browser's close has the same limit, so one that hangs can't keep the proxy open.
-    if (browser !== null) await withinMs(BROWSER_CLOSE_MS, browser.close()).catch(() => {});
-    await proxy.close().catch(() => {});
+    // Nothing is left running: a browser that started, and the proxy, are both closed, through the
+    // session's own close (the same limit, and a browser left running shows on its span).
+    if (browser !== null) await closeSession(browser, proxy).catch(() => {});
+    else await proxy.close().catch(() => {});
     throw error;
   }
 }

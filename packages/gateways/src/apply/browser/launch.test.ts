@@ -417,7 +417,8 @@ describe("closing the general filler's browser (NS-343)", () => {
     ]);
   });
 
-  it("still closes the proxy within the limit when a failed start's browser won't close", async () => {
+  it("still closes the proxy within the limit when a failed start's browser won't close, and records it", async () => {
+    traced();
     vi.useFakeTimers();
     const log: string[] = [];
     const { launcher } = fakeGenericLauncher(log, "newPage", "hang");
@@ -428,6 +429,12 @@ describe("closing the general filler's browser (NS-343)", () => {
     expect([await starting, log]).toEqual([
       "page crashed",
       ["proxy.start", "launch", "newContext", "newPage", "browser.close", "proxy.close"],
+    ]);
+    expect(closeSpans().map(([attributes]) => attributes)).toEqual([
+      {
+        "northstar.browser_close.error": "BrowserCloseTimeout",
+        "northstar.browser_close.outcome": "left_running",
+      },
     ]);
   });
 });
