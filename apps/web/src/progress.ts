@@ -29,7 +29,7 @@ const STEP_WORDS: Record<string, string> = {
 };
 
 // Steps that say more than an application's status word (review, NS-318 slice 2b-2): only these
-// show beside it on a card or row. The others ("Waiting for your OK" under Awaiting you, "Sent"
+// show beside it on a card or row. The others ("Waiting for your OK" under the same status, "Sent"
 // under Submitted) would say the same state twice in other words (UX-020).
 const ADDS_TO_STATUS = new Set(["not_started", "tailoring", "filling", "needs_you"]);
 

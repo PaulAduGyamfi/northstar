@@ -320,6 +320,9 @@ const MEANS: Partial<Record<ProposalView["to"], string>> = {
 const WHY: Record<string, string> = {
   link_not_deterministic: "You linked this email yourself, so Northstar asks first.",
   sender_not_verified: "Northstar couldn't check who sent it.",
+  // NS-335: the job site's mail service vouched for it, not the company itself.
+  sender_is_job_site:
+    "It came through the job site's mail, so Northstar couldn't check the company sent it.",
   model_classified: "Northstar wants you to check how it read this email.",
 };
 

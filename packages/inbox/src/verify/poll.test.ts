@@ -110,6 +110,16 @@ describe("pollWindow", () => {
     expect(queries).toHaveLength(3);
   });
 
+  it("finds the code through a catcher that answers asynchronously, as the stored one does", async () => {
+    const { deps, window } = setup((tick) => (tick >= 2 ? [message("m-1", 9_000)] : []));
+    const stored = {
+      offer: async (m: Parameters<typeof deps.catcher.offer>[0]) => deps.catcher.offer(m),
+      offerAssisted: deps.catcher.offerAssisted,
+    };
+    const result = await pollWindow({ ...deps, catcher: stored }, window);
+    expect(result.status === "verified" ? result.secret.reveal() : result.status).toBe(CODE);
+  });
+
   it("asks Gmail only for the window's sender domains since it opened, less a minute", async () => {
     const { deps, window, queries } = setup(() => [message("m-1", 1_000)]);
     await pollWindow(deps, window);

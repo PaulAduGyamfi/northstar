@@ -71,6 +71,9 @@ and everyday English throughout.
    2026"); the fit score "out of 100"; no "settings file"; a form drawn once per item has no main
    button, and Save is the main one where it is the page's action (`page-actions.test.ts`); and each
    thing an application needs links to the page that fixes it (`needsLinks`).
+4f. **Status words (Paul's answer on #656, 2026-12-03):** "Queued" becomes "Getting ready",
+   "Awaiting you" "Waiting for your OK" and "Submitting" "Sending now", in `STATUS_WORDS`, the
+   feed's move line, `tokens.md` and UX-020 (`docs/requirements/12-ui-ux.md`).
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.
 

@@ -23,7 +23,7 @@ Source of truth for the UI. Implemented as CSS variables plus a Tailwind theme i
 | `--handoff` | `#7B4FE0` | `#B18CFF` | "Needs your hands" |
 | `--on-accent` | `#1B1530` | `#1B1530` | Text on a lime or coral fill (active tab) |
 
-Application states use one color + icon + label everywhere (UX-020): found (ink) · queued (iris) · awaiting you (coral) · submitting (sky, animated) · submitted (iris solid) · replied (sky) · screen/interview (success) · offer (success + lime) · closed (closed gray) · needs hands (handoff).
+Application states use one color + icon + label everywhere (UX-020): found (ink) · getting ready (iris) · waiting for your OK (coral) · sending now (sky, animated) · submitted (iris solid) · replied (sky) · screen/interview (success) · offer (success + lime) · closed (closed gray) · needs hands (handoff).
 
 ## Typography
 | Role | Font | Weight / size |

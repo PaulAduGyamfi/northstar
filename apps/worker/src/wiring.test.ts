@@ -1,12 +1,18 @@
 import { type Db, setFeatureSetting } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
-import type { FormDriver } from "@northstar/gateways";
+import type { AddressChecks, FormDriver, GenericFormDriver } from "@northstar/gateways";
 import type { draftableForApplication } from "@northstar/pipeline";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnswerDraftStepPorts } from "./activities/answers.js";
 import { loadWorkerConfig } from "./config.js";
-import { browserPorts, pausableReads, pipelinePorts, workerActivities } from "./wiring.js";
+import {
+  browserPorts,
+  genericAddressChecks,
+  pausableReads,
+  pipelinePorts,
+  workerActivities,
+} from "./wiring.js";
 
 // Temporal's activity context, faked: the default heartbeat binding must call it with the step.
 const heartbeats = vi.hoisted(() => [] as unknown[]);
@@ -191,6 +197,14 @@ describe("the answer-draft step's setting (NS-319 slice 3)", () => {
 
 describe("browserPorts", () => {
   const CANDIDATE = CandidateId.parse("00000000-0000-4000-8000-0000000000c1");
+  const CHECKS: AddressChecks = {
+    isPublicAddress: () => true,
+    resolvesPublic: async () => true,
+    prohibited: () => false,
+  };
+  const launchGeneric = async (): Promise<GenericFormDriver> => {
+    throw new Error("no generic browser in this test");
+  };
 
   it("reads a file as the submission's own candidate", async () => {
     const asked: unknown[] = [];
@@ -200,6 +214,8 @@ describe("browserPorts", () => {
         return null;
       },
       launch,
+      launchGeneric,
+      checks: CHECKS,
     });
     await ports.readFile("a".repeat(64));
     expect(asked).toEqual([[CANDIDATE, "a".repeat(64)]]);
@@ -219,12 +235,92 @@ describe("browserPorts", () => {
         launches.push(options);
         return fake;
       },
+      launchGeneric,
+      checks: CHECKS,
     });
     const driver = ports.openDriver(["boards.greenhouse.io"]);
     expect(launches).toEqual([]);
     await driver.open("https://boards.greenhouse.io/example/jobs/1");
     expect(launches).toEqual([
       { hosts: ["boards.greenhouse.io"], executablePath: "/opt/chromium/chrome" },
+    ]);
+  });
+
+  it("starts the general filler's browser bound to the apply host and the address checks, only on the first open", async () => {
+    const launches: unknown[] = [];
+    const state = { kind: "page", url: "https://jobs.example.com/" } as const;
+    const fake: GenericFormDriver = {
+      open: async () => state,
+      fillAndSubmit: async () => state,
+      close: async () => {},
+    };
+    const ports = browserPorts(CANDIDATE, "/opt/chromium/chrome", {
+      readFile: async () => null,
+      launch,
+      launchGeneric: async (options) => {
+        launches.push(options);
+        return fake;
+      },
+      checks: CHECKS,
+    });
+    const driver = ports.openGenericDriver("jobs.example.com");
+    expect(launches).toEqual([]);
+    await driver.open("https://jobs.example.com/apply");
+    expect(launches).toEqual([
+      { host: "jobs.example.com", executablePath: "/opt/chromium/chrome", checks: CHECKS },
+    ]);
+  });
+});
+
+describe("genericAddressChecks (NS-316 slice 7c)", () => {
+  // The real rules from packages/sources; names resolve through a fake table, no network.
+  const names: Record<string, string[]> = {
+    "jobs.example.com": ["8.8.8.8", "2606:4700:4700::1111"],
+    "mixed.example.com": ["8.8.8.8", "10.1.2.3"],
+    "empty.example.com": [],
+  };
+  const checks = genericAddressChecks(async (host) => {
+    const found = names[host];
+    if (found === undefined) throw new Error("ENOTFOUND");
+    return found;
+  });
+
+  it("refuses loopback, unspecified, metadata and IPv4-mapped literals, and allows a public one", () => {
+    const literals = [
+      "::ffff:127.0.0.1",
+      "::1",
+      "0.0.0.0",
+      "169.254.169.254",
+      "127.0.0.1",
+      "10.0.0.1",
+      "8.8.8.8",
+    ];
+    expect(literals.map((a) => [a, checks.isPublicAddress(a)])).toEqual([
+      ["::ffff:127.0.0.1", false],
+      ["::1", false],
+      ["0.0.0.0", false],
+      ["169.254.169.254", false],
+      ["127.0.0.1", false],
+      ["10.0.0.1", false],
+      ["8.8.8.8", true],
+    ]);
+  });
+
+  it("calls a name public only when every answer is public and there is at least one", async () => {
+    const hosts = [
+      "jobs.example.com",
+      "mixed.example.com",
+      "empty.example.com",
+      "gone.example.com",
+    ];
+    const answers = await Promise.all(hosts.map((h) => checks.resolvesPublic(h)));
+    expect(answers).toEqual([true, false, false, false]);
+  });
+
+  it("names a site whose terms forbid automated reads as prohibited", () => {
+    expect(["www.linkedin.com", "jobs.example.com"].map((h) => checks.prohibited(h))).toEqual([
+      true,
+      false,
     ]);
   });
 });
