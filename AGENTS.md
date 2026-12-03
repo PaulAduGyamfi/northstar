@@ -804,6 +804,8 @@ Exists now:
   decided on #89), offers only new messages to the catcher (10 a tick) and stops on `verified`,
   `needs_human` or the window's end (`timed_out`, then `catcher.timeout`). A failed tick, or an
   open `gmail` breaker, just waits for the next. No caller yet (the gateway session, NS-151).
+  Since NS-322 (slice 5b) it awaits every offer, so it works over the stored catcher too (its
+  `catcher` is a `PollCatcher`: an offer may answer at once or through a promise).
   Since NS-151 also `createStoredCatcher` (`src/verify/stored-catcher.ts`): the same rules, async
   over a `WindowStore`, so the mail reader and the gateway share windows and survive a restart.
   The store settles every race: a message is claimed before it is read, and a result is handed out
@@ -1854,7 +1856,7 @@ Exists now:
   `vault_reveal` decision; nobody withdraws a reveal (`withdrawApproval` answers `NotFound`, the
   withdrawal trigger refuses it); and its `approval.requested` reads "You asked to see a saved
   password", never naming the tenant.
-- The stored read-only Google grant (NS-320, #566, ADR-0040, Proposed), slice 1: storage and its
+- The stored read-only Google grant (NS-320, #566, ADR-0040, Accepted 2026-12-03), slice 1: storage and its
   use (its callers: the API's connect routes, slice 2, and the worker's reads, slice 3). In `packages/db` (migrations 0123–0124, `google-grant-schema.ts`,
   `google-grant-write.ts`):
   - `google_grant` holds one sealed refresh token per candidate: the vault's envelope under its own
@@ -1944,6 +1946,21 @@ Exists now:
 
   A boundary test (`src/vault/boundary.test.ts`) keeps the opening in `src/google/`, the table in
   `packages/db`'s grant files, and any fetch-shaped port out of `src/google/`.
+
+  Since NS-322 (slice 5b, ADR-0040 item 6's third use, Paul 2026-12-03) the grant also serves
+  verification-email reads during account steps. The Apply Gateway's port is `VerificationPort`
+  (`packages/gateways`, `src/apply/accounts/verification.ts`): `open` before the step that makes the
+  site send the email, `wait` after it, for `sign_up`, `sign_in` and `password_reset` only. The
+  worker's `createVerificationPort` (`apps/worker/src/verification-port.ts`) binds it:
+  - `open` swaps the grant first (`googleReadAccess`, behind `google_reads` and the `google`
+    breaker); when reads are paused, not connected, broken or held back it opens no window and
+    says why.
+  - `wait` runs `pollWindow` over the stored catcher with a Gmail reader for that token (each read
+    behind `google_reads` and the `gmail` breaker), and answers `verified` (the catcher's secret),
+    `needs_human` (with `no_email` after the one resend), `resend`, `closed` or `unavailable`.
+  - The token is held in memory per window and dropped when the window ends or asks for a resend;
+    a `verification.wait` span carries the window id, outcome and reason only.
+  No caller yet: the Workday account steps bind it.
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
   settings and their numbers are stored in the database and win over the settings file's values,
   which stay the starting settings; secrets stay in the environment. The catalog is

@@ -144,6 +144,10 @@ and never hand its `gmail.modify` token to code that reads mail.
   have an account here" (`paul_owned`, NS-322) never goes back to `none`: never create there,
   and never route around `PaulOwned`. Decide every notice with
   `decideConsent` and keep each accepted one with `recordConsent` (ACC-008).
+  A step that makes a site send a verification email waits for it only through the
+  `VerificationPort` (NS-322 slice 5b, ADR-0040 item 6): `open` before the step, `wait` after,
+  `resend` pressed at most once (VER-006). Never read mail any other way in an account step, and
+  `reveal()` a code or link only where the browser types or opens it.
 
 - Every page fetch goes through `safeFetch` (https only, public addresses on every redirect,
   2 MB, 15 s). Never call `fetch` on a pasted link directly. Whole-board listings (NS-115,

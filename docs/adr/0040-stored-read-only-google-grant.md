@@ -1,6 +1,6 @@
 # ADR-0040 — A stored, read-only Google grant for Gmail and Calendar reads
 
-**Status:** Proposed · **Date:** 2026-12-02
+**Status:** Accepted (Paul, 2026-12-03, in chat, with the verification-window read as item 6's third use) · **Date:** 2026-12-02
 
 ## Context
 ADR-0014 (item 3) and ADR-0026 (item 2) keep the Google access token in memory for one run and
@@ -71,6 +71,14 @@ ADR-0025, `funnel drafts`) and prep blocks (`calendar.app.created`, ADR-0031, `f
 6. **Background reads.** While connected and on, the worker runs the inbox loop (`funnel inbox`'s
    steps) every 15 minutes and interview detection every hour. Each keeps its own switches,
    breakers, spend cap and dead letters. The worker loads the vault key for this.
+   A third use (Paul, 2026-12-03): **verification-email reads during account steps** (ADR-0039
+   item 4). While a submission run creates, signs in to or resets an employer account, the
+   verification catcher's window reads Gmail with this grant: read-only, for that window only,
+   behind the `google_reads` switch and the `google` breaker (each Gmail read also behind the
+   `gmail` breaker). The access token is swapped in `packages/gateways` as for the loops and held
+   in memory only until the window ends; it is never in Temporal's history. Nothing is written to
+   Gmail. A code or link stays in the catcher's `VerificationSecret` and is never logged, stored or
+   put in the feed (VER-005).
 
 ## Alternatives considered
 - **Keep per-run consent (ADR-0014, #400):** nothing stored to leak, but Paul has to remember to
