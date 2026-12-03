@@ -80,7 +80,8 @@ export class UnsafeBrowser extends Error {
 const WEBRTC_CHECK_MS = 3_000;
 
 // In the page, self-contained: gathers ICE candidates against a STUN server and waits until
-// gathering ends or the limit passes. A page with no WebRTC has nothing to send.
+// gathering ends or the limit passes. Says whether it could gather at all: a page without
+// WebRTC can't show the hold, so the check refuses it rather than call it held.
 // The members of the page's RTCPeerConnection it uses (this package has no DOM types).
 type PeerConnection = {
   createDataChannel(label: string): unknown;
@@ -92,9 +93,9 @@ type PeerConnection = {
 };
 type PeerConstructor = new (config: { iceServers: { urls: string }[] }) => PeerConnection;
 
-export async function gatherAgainst(arg: { stun: string; ms: number }): Promise<void> {
+export async function gatherAgainst(arg: { stun: string; ms: number }): Promise<boolean> {
   const Peer = (globalThis as { RTCPeerConnection?: PeerConstructor }).RTCPeerConnection;
-  if (Peer === undefined) return;
+  if (Peer === undefined) return false;
   const pc = new Peer({ iceServers: [{ urls: arg.stun }] });
   try {
     pc.createDataChannel("check");
@@ -108,6 +109,7 @@ export async function gatherAgainst(arg: { stun: string; ms: number }): Promise<
   } finally {
     pc.close();
   }
+  return true;
 }
 
 // Whether this browser keeps WebRTC to proxied connections: the page gathers against a STUN
@@ -123,11 +125,11 @@ export async function webRtcHeld(page: DriverPage): Promise<boolean> {
     udp.bind(0, "127.0.0.1", () => resolve());
   });
   try {
-    await page.evaluate(gatherAgainst, {
+    const gathered = await page.evaluate(gatherAgainst, {
       stun: `stun:127.0.0.1:${udp.address().port}`,
       ms: WEBRTC_CHECK_MS,
     });
-    return packets === 0;
+    return gathered && packets === 0;
   } finally {
     await new Promise<void>((resolve) => udp.close(() => resolve()));
   }

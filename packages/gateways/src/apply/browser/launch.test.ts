@@ -11,6 +11,7 @@ import {
   type BrowserLauncher,
   GENERIC_BROWSER_ARGS,
   type GenericBrowserLauncher,
+  gatherAgainst,
   launchFormDriver,
   launchGenericBrowser,
   launchGenericDriver,
@@ -108,14 +109,13 @@ function fakeProxy(log: string[]): CheckingProxy {
   };
 }
 
-// A fake page whose `evaluate` runs the function here, in Node: there is no RTCPeerConnection,
-// so the WebRTC check finds nothing to send, as in a browser without WebRTC.
-function runnablePage(evaluate?: (arg: unknown) => Promise<unknown>) {
+// A fake page for the WebRTC check: by default it stands in for a browser that gathered and sent
+// nothing (held); a test can pass its own page behaviour instead.
+function runnablePage(evaluate: (arg: unknown) => Promise<unknown> = async () => true) {
   const page = fakePage({ pages: {} });
   return {
     ...page,
-    evaluate: async <R, A>(fn: (arg: A) => R, arg: A): Promise<R> =>
-      (evaluate ? evaluate(arg) : fn(arg)) as Promise<R>,
+    evaluate: async <R, A>(_fn: (arg: A) => R, arg: A): Promise<R> => evaluate(arg) as Promise<R>,
   };
 }
 
@@ -315,7 +315,14 @@ describe("webRtcHeld", () => {
       await new Promise<void>((resolve) => out.send("probe", port, "127.0.0.1", () => resolve()));
       await new Promise((resolve) => setTimeout(resolve, 50));
       out.close();
+      return true;
     });
+    expect(await webRtcHeld(page)).toBe(false);
+  });
+
+  it("says no when the page has no WebRTC to show the hold with", async () => {
+    // gatherAgainst run here, in Node, where there is no RTCPeerConnection.
+    const page = runnablePage(async (arg) => gatherAgainst(arg as { stun: string; ms: number }));
     expect(await webRtcHeld(page)).toBe(false);
   });
 

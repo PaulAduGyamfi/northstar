@@ -6,6 +6,7 @@ import {
   launchGenericBrowser,
   type ProxyRefusal,
   UnsafeBrowser,
+  webRtcHeld,
 } from "@northstar/gateways";
 import { isPublicAddress } from "@northstar/sources";
 import { chromium } from "playwright-core";
@@ -256,6 +257,24 @@ describe("the general filler's browser behind its checking proxy", () => {
         launchGenericBrowser({ executablePath: shell, isPublicAddress }, chromium),
       ).rejects.toBeInstanceOf(UnsafeBrowser);
       expect(reached).toBe(0);
+    },
+    60_000,
+  );
+
+  it.runIf(RUNS)(
+    "sees a WebRTC leak when the switch is left off, so its zero above means something",
+    async () => {
+      // The positive control: the same Chromium with no WebRTC switch and no proxy rule for it.
+      // The check must see packets reach its local STUN port, or it could never catch one.
+      if (CHROMIUM === null)
+        throw new Error("no Chromium for the general filler: install it first");
+      const browser = await chromium.launch({ headless: true, executablePath: CHROMIUM });
+      try {
+        const page = await (await browser.newContext()).newPage();
+        expect(await webRtcHeld(page)).toBe(false);
+      } finally {
+        await browser.close();
+      }
     },
     60_000,
   );
