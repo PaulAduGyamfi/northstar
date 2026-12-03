@@ -28,8 +28,10 @@ export function sourceWords(source: BriefSource): string {
     return source.label === "" ? "From the job posting" : `From the job posting: ${source.label}`;
   }
   if (source.kind === "site") return "From the company's own website";
-  if (source.kind === "resume") return `Your resume: ${source.label}`;
-  return `Your story: ${source.label}`;
+  if (source.kind === "resume") {
+    return source.label === "" ? "A line on your resume" : `Your resume: ${source.label}`;
+  }
+  return source.label === "" ? "One of your stories" : `Your story: ${source.label}`;
 }
 
 export type BriefItem = { text: string; sources: string[] };
@@ -58,7 +60,8 @@ export function briefSections(brief: BriefBody): BriefSection[] {
       heading: HEADINGS[section],
       items: lines.map((l) => ({
         text: l.text,
-        sources: showSources ? l.sources.map(sourceWords) : [],
+        // The same words twice (two postings with one title, a story cited twice) show once.
+        sources: showSources ? [...new Set(l.sources.map(sourceWords))] : [],
       })),
     });
   }

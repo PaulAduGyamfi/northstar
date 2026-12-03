@@ -74,6 +74,22 @@ describe("briefSections", () => {
     expect(sections.flatMap((s) => s.items.flatMap((i) => i.sources))).toEqual([]);
   });
 
+  it("shows the same source words only once on a line", () => {
+    const twice = {
+      ...brief,
+      lines: [
+        {
+          section: "about" as const,
+          text: "Example Logistics ships.",
+          sources: [posting, posting],
+        },
+      ],
+    };
+    expect(briefSections(twice)[0]?.items[0]?.sources).toEqual([
+      "From the job posting: Backend Engineer",
+    ]);
+  });
+
   it("leaves out a part with no lines", () => {
     const onlyRole = { ...brief, lines: brief.lines.filter((l) => l.section === "role") };
     expect(briefSections(onlyRole).map((s) => s.heading)).toEqual(["The job"]);
@@ -85,6 +101,11 @@ describe("sourceWords", () => {
     expect(sourceWords({ kind: "site", label: "https://example.com/" })).toBe(
       "From the company's own website",
     );
+  });
+
+  it("says a resume line or story without an empty name when its label is missing", () => {
+    expect(sourceWords({ kind: "resume", label: "" })).toBe("A line on your resume");
+    expect(sourceWords({ kind: "story", label: "" })).toBe("One of your stories");
   });
 
   it("says only the job posting when the title is unknown", () => {
