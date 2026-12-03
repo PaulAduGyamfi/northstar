@@ -291,6 +291,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   claim's requisition is `generic:<jobId>:<host><path>`, the job read from the candidate's own
   application inside the claim, so one job's form goes once and jobs sharing an apply page stay
   apart. Pacing stays per `ats`, so one generic submission at a time across all hosts.
+  Its proof is read for the page only through `readSentApplication` (`sent-read.ts`, NS-327,
+  read-only, the candidate's own application and its `submitted` row), whose one caller, the API's
+  `GET /applications/sent`, words it field by field.
   `@northstar/db/testing` exports the PGlite test helpers to other packages' tests.
 - The credential vault (NS-122, ADR-0010) is `vault_secret` and `vault_access`, append-only
   (triggers), written only through `vault-write.ts`. It holds sealed bytes only: never put a

@@ -21,7 +21,7 @@ resume, when, and whether the job site confirmed it. The Apply Gateway already s
     has no proof).
   - `GET /applications/sent?id=` (session only, `apps/api/src/sent.ts`): the time, the site,
     `approvedBy` (`you` or `rule`), the confirmation page's visible text (`htmlText`, then
-    `postingText`, at most 300 characters: the employer's words, shown as text only), the
+    `postingText`, at most 200 characters: the employer's words, shown as text only), the
     answers as sent (each package answer's label with the value the proof says was typed; never
     the contact details, files or apply URL), the request id for the resume preview
     (`GET /approvals/resume`) and `sameResume`. `404 not_sent` when Northstar didn't send it,
@@ -32,11 +32,11 @@ resume, when, and whether the job site confirmed it. The Apply Gateway already s
   copy.
 
 ## Acceptance criteria
-- [ ] The reader gives a sent application's proof and nothing for another candidate's, one not
+- [x] The reader gives a sent application's proof and nothing for another candidate's, one not
       sent, one Paul sent himself, or a bad id (tests).
-- [ ] The endpoint builds its answer field by field: no contact details, files, apply URL, HTML or
-      screenshot; the confirmation is plain text at most 300 characters (tests).
-- [ ] 401, 400, 404 and 503 as above (tests).
+- [x] The endpoint builds its answer field by field: no contact details, files, apply URL, HTML or
+      screenshot; the confirmation is plain text at most 200 characters (tests).
+- [x] 401, 400, 404 and 503 as above (tests).
 - [ ] Slice 2: the page's words pass the plain-words and readability tests; screenshots.
 
 ## Failure modes
