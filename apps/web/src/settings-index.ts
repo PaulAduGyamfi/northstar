@@ -19,6 +19,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         line: "Your name, email and phone, for application forms.",
       },
       {
+        href: "/settings/facts",
+        title: "Your past jobs",
+        line: "Each company, job title and dates, as your employer's records show them.",
+      },
+      {
         href: "/settings/work",
         title: "Work since your last job",
         line: "Projects and courses since then, for your resume and interviews.",

@@ -17,8 +17,8 @@ Move each into the app with **the same checks as the command**, and **no new mod
 
 1. **Growth tracks** (PR #596, merged; issue item 2).
 2. Independent work, positioning thesis and employment facts (item 4), as three PRs:
-   2a. **Independent work** (this PR): a form over `parseIndependentWork`.
-   2b. Employment facts: a form over the facts parser.
+   2a. **Independent work** (PR #615, merged): a form over `parseIndependentWork`.
+   2b. **Employment facts** (this PR): a form over `parseOfficialRecord`.
    2c. Positioning thesis: drafting off, so a form over `checkThesis` that cites resume lines.
 3. Voice samples (item 3): paste 5–10, see the guide, keep or drop each phrase.
 4. Story interview (item 1): the fixed STAR script, answers saved as you go, the drafted story
@@ -157,3 +157,44 @@ Logging time and the weekly review (already on Grow), calendar blocks, the other
   page and their tests belong together.
 - **No way to clear every entry.** The command's parser refuses an empty file, so the app does too
   (`min(1)`); the newest version stays until Paul saves another.
+
+## Slice 2b: employment facts
+
+### Behavior
+
+**API** (`apps/api/src/employment-facts.ts`, session only, wired in `bin.ts`):
+
+- `GET /profile/facts`: the current official record, each job's employer, title, start and end
+  date (null while Paul still works there), as stored ("YYYY-MM" or "YYYY-MM-DD").
+- `POST /profile/facts` `{ positions }` (1–50, each text at most 200 characters, a 128 KiB body):
+  - **The command's own checks:** a `|`, a line break or a control character in an employer or
+    title, or an employer starting with `#` (which the parser would skip as a comment, dropping the
+    job), is refused first (`unwritablePosition`). The list is then written in the record file's
+    format (`formatOfficialRecord`, one job a line) and read back by `parseOfficialRecord`. A
+    refusal is `400 invalid_position:<n>`, the job's place only; a read-back with a different count
+    is refused too. Only what the parser accepts is stored, through `setEmploymentFacts` (a new
+    record supersedes the old; the same record stores nothing).
+  - Answers `set` or `unchanged` and the job count.
+- Employers, titles and dates never go into a span, event or error.
+
+**Web** (`/settings/facts`, "Your past jobs", under "Your details" on `/settings`):
+
+- A card per job: company, job title, month started, "I still work here", month left. Add and
+  Remove; one Save; answers in words. A month box shows a stored day's month, and the day stays
+  until Paul picks another month (`pickMonth`), so saving unchanged stores nothing.
+
+### Acceptance criteria
+
+- [ ] `formatOfficialRecord` then `parseOfficialRecord` gives back the same record (tests).
+- [ ] `POST /profile/facts` refuses what the parser refuses, refuses `|`, line breaks and a leading
+      `#` without storing anything, and never echoes a fact in an error (tests over a real http
+      server with fake ports).
+- [ ] The web words pass `plain-words.test.ts` and the readability check; screenshots at 390 and
+      1280.
+
+### Decisions made without Paul (ADR-0016)
+
+- **Caps the file doesn't have.** 50 jobs and 200 characters per name, so the body has a limit; a
+  real record is far smaller.
+- **The facts check stays in the terminal.** `profile facts check` compares the resume with this
+  record; showing its result on the page is left for later.
