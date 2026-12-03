@@ -21,6 +21,7 @@ import {
   loadApplyLimits,
   PREFERENCE_DEFAULTS,
   readApplicationTimeline,
+  readFeatureSettings,
   readFeed,
   readFeedAfter,
   readFeedNames,
@@ -42,11 +43,13 @@ import { CandidateId, pipelineMetrics } from "@northstar/domain";
 import { type BrowserLauncher, launchFormDriver } from "@northstar/gateways";
 import type { FetchDeps } from "@northstar/sources";
 import { chromium } from "playwright-core";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBoardPollActivities } from "./activities/board-poll.js";
 import { createPipelineActivities } from "./activities/pipeline.js";
 import { createStarterActivities } from "./activities/starter.js";
+import { browserPool } from "./browser-pool.js";
 import type { TemporalPort } from "./client.js";
+import { applyBrowserOn } from "./features.js";
 import { boardPollPorts, pipelinePorts, starterPorts, workerActivities } from "./wiring.js";
 import { runPipeline } from "./workflows/pipeline-run.js";
 
@@ -62,7 +65,14 @@ import { runPipeline } from "./workflows/pipeline-run.js";
 // through a browser route that hands Greenhouse's hosts to the 127.0.0.1 stub and aborts every
 // other request, and Temporal through a fake port that records starts and signals. Synthetic data.
 
-const CHROMIUM = process.env.NORTHSTAR_E2E_CHROMIUM ?? "/opt/pw-browsers/chromium";
+// The browser: NORTHSTAR_E2E_CHROMIUM, else the pre-installed one in cloud sessions, else the
+// build playwright-core installs for itself (what CI installs, ADR-0028). In CI a missing browser
+// fails the test instead of skipping it, so the loop can never pass there unchecked.
+const CHROMIUM =
+  [process.env.NORTHSTAR_E2E_CHROMIUM, "/opt/pw-browsers/chromium", chromium.executablePath()].find(
+    (path): path is string => path !== undefined && path !== "" && existsSync(path),
+  ) ?? null;
+const IN_CI = process.env.CI === "true";
 const WEB = "http://northstar.localhost:3100";
 const SIGNIN_KEY = "synthetic-sign-in-key-for-the-beta-test";
 
@@ -385,9 +395,10 @@ beforeEach(async () => {
 afterEach(() => close());
 
 describe("the beta loop end to end (NS-332)", () => {
-  it.runIf(existsSync(CHROMIUM))(
+  it.runIf(CHROMIUM !== null || IN_CI)(
     "takes a job found on a board to a submitted application that My applications and Today show",
     async () => {
+      if (CHROMIUM === null) throw new Error("no Chromium for the form driver: install it first");
       const web = fakeWeb();
       const temporal = fakeTemporal();
       const browserRequests: string[] = [];
@@ -469,23 +480,10 @@ describe("the beta loop end to end (NS-332)", () => {
 
       // 7. Submitted: the relay signals the waiting run, whose activity submits through the real
       // gateway and browser driver.
-      const relay = workerActivities(
+      // The worker's activities as main.ts binds them, with the installed Chromium named.
+      const activities = workerActivities(
         db,
-        { applyBrowser: { on: false }, applyLimits: loadApplyLimits({}), push: null },
-        launchFormDriver,
-        () => {},
-        () => temporal.port,
-      ).pipeline;
-      const relayed = await relay.relayPackageDecisions({ candidateId });
-      const approval = temporal.signals.find((s) => s.name === "approval");
-      const decisionId = (approval?.args[0] as { decisionId: string } | undefined)?.decisionId;
-      const browser = workerActivities(
-        db,
-        {
-          applyBrowser: { on: true, chromiumPath: CHROMIUM },
-          applyLimits: loadApplyLimits({}),
-          push: null,
-        },
+        { chromiumPath: CHROMIUM, applyLimits: loadApplyLimits({}), push: null },
         (options) =>
           launchFormDriver(
             options,
@@ -493,7 +491,38 @@ describe("the beta loop end to end (NS-332)", () => {
           ),
         () => {},
         () => temporal.port,
-      ).applyBrowser;
+      );
+      const relayed = await activities.pipeline.relayPackageDecisions({ candidateId });
+      const approval = temporal.signals.find((s) => s.name === "approval");
+      const decisionId = (approval?.args[0] as { decisionId: string } | undefined)?.decisionId;
+
+      // Sending turned on in the app (NS-319 slice 2): the browser pool main.ts runs follows the
+      // stored `apply_browser`, off until then. Its Worker is a stand-in that only records it ran.
+      const poolStates: string[] = [];
+      let checkAgain: () => void = () => {};
+      const pool = browserPool({
+        setting: async () => applyBrowserOn(await readFeatureSettings(db, candidateId), {}),
+        create: async () => {
+          let stop: () => void = () => {};
+          const done = new Promise<void>((resolve) => {
+            stop = resolve;
+          });
+          return { run: () => done, shutdown: () => stop() };
+        },
+        repeat: (fn) => {
+          checkAgain = fn;
+          return 1;
+        },
+        cancel: () => {},
+        onState: (state) => poolStates.push(state),
+        onError: (errorClass) => poolStates.push(`error:${errorClass}`),
+      });
+      const poolDone = pool.run();
+      await vi.waitFor(() => expect(poolStates).toEqual(["off"]));
+      await setFeatureSetting(db, { candidateId, key: "apply_browser", value: true });
+      checkAgain();
+      await vi.waitFor(() => expect(poolStates).toEqual(["off", "running"]));
+      const browser = pool.running() ? activities.applyBrowser : null;
       if (browser === null) throw new Error("the browser pool is off");
       const submitted = await browser.submitApplication({
         candidateId,
@@ -508,6 +537,8 @@ describe("the beta loop end to end (NS-332)", () => {
       const applications = await call("GET", "/applications");
       const feed = await call("GET", "/feed?limit=50");
       await new Promise<void>((resolve) => api.server.close(() => resolve()));
+      pool.shutdown();
+      await poolDone;
       const lines = (feed.body.items as { line: string; jobTitle: string | null }[]).map(
         (i) => i.line,
       );
@@ -565,11 +596,12 @@ describe("the beta loop end to end (NS-332)", () => {
         applications: [200, [[applicationId, "submitted"]]],
       });
       // Today's feed tells the story, newest first.
-      expect(lines.slice(0, 13)).toEqual([
+      expect(lines.slice(0, 14)).toEqual([
         "Sent the application",
         "Submitted an application through a Greenhouse form",
         "Sending the application",
         "Submitting an application through a Greenhouse form",
+        "You turned on a Northstar feature",
         "You approved a request",
         "The application is waiting for your OK",
         "Waiting for your approval: application package",
