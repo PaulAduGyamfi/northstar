@@ -8,13 +8,11 @@ const ev = (type: string, payload: Record<string, unknown> = {}, over: Partial<F
 describe("feedLine: verification windows (NS-151)", () => {
   const p = { tenant: "Acme", ats: "Workday", purpose: "sign_up" };
 
-  it("names the tenant and ATS for each outcome", () => {
-    expect(feedLine(ev("verification.verified", p))).toBe("Verified email for Acme (Workday)");
-    expect(feedLine(ev("verification.resend", p))).toBe(
-      "Sent the email code again for Acme (Workday)",
-    );
+  it("names the employer for each outcome, never the job site's software (NS-328 slice 4j)", () => {
+    expect(feedLine(ev("verification.verified", p))).toBe("Verified email for Acme");
+    expect(feedLine(ev("verification.resend", p))).toBe("Sent the email code again for Acme");
     expect(feedLine(ev("verification.needs_human", p))).toBe(
-      "Couldn't verify email for Acme (Workday): needs your hands",
+      "Couldn't verify email for Acme: needs your hands",
     );
   });
 
@@ -260,9 +258,9 @@ describe("feedLine: sourcing and scoring", () => {
   it("describes added, merged, completed and scored jobs", () => {
     expect(
       feedLine(ev("job.ingested", { method: "ats_api", ats: "greenhouse", draft: false })),
-    ).toBe("Added a job from a company's job list");
+    ).toBe("Added a job from the company's job site");
     expect(feedLine(ev("job.ingested", { method: "ats_api", ats: "ashby" }))).toBe(
-      "Added a job from a company's job list",
+      "Added a job from the company's job site",
     );
     expect(
       ["smartrecruiters", "hn_hiring", "feed", "brand_new"].map((ats) =>

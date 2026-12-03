@@ -74,7 +74,9 @@ and everyday English throughout.
 4j. **Activity without job-site names (Paul's answer on #656, 2026-12-03):** feed lines, the
    handoff notification and the pre-fill line never name the site's software ("Read a Greenhouse
    board" becomes "Checked a company's job list: 2 new of 14 jobs"; "a Greenhouse form" becomes "the
-   company's job site"). Health and safety-switch lines keep the part's name. A board event holds no
+   company's job site"; "Verified email for Acme (Workday)" becomes "Verified email for Acme").
+   Health and safety-switch lines keep the part's name. Lines stored before this keep their words
+   (events are append-only). A board event holds no
    company name (`packages/db` rule), so naming "Example Corp" needs the watch to know its company:
    a follow-up.
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of

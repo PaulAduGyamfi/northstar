@@ -48,12 +48,10 @@ function label(p: Payload, key: string): string | undefined {
   return typeof v === "string" && LABEL.test(v) ? v : undefined;
 }
 
-// "Acme (Workday)", or "an employer account" when the names are missing or malformed.
+// "Acme", or "an employer account" when the name is missing or malformed. Never the job site's
+// software (NS-328 slice 4j): the ATS stays in the payload only.
 function tenantAts(p: Payload): string {
-  const tenant = label(p, "tenant");
-  if (!tenant) return "an employer account";
-  const ats = label(p, "ats");
-  return ats ? `${tenant} (${ats})` : tenant;
+  return label(p, "tenant") ?? "an employer account";
 }
 
 const words = (s: string) => s.replaceAll("_", " ");
@@ -282,7 +280,10 @@ const TEMPLATES: Record<string, Template> = {
     `Northstar found ${board(p)} ${p.via === "crawl" ? "in a public web index" : "in a job posting"} and started checking it every hour`,
 
   "job.ingested": (p) => {
-    const from = name(p, "ats") === undefined ? "a link" : (siteThing(p, "posting") ?? "a posting");
+    // A board read found it in a company's job list; a pasted link came from one posting on the
+    // company's job site (NS-328 slice 4j).
+    const noun = p.method === "board" ? "posting" : "form";
+    const from = name(p, "ats") === undefined ? "a link" : (siteThing(p, noun) ?? "a posting");
     const draft = p.draft === true ? " as a draft: some fields are missing" : "";
     return `Added a job from ${from}${draft}`;
   },
