@@ -92,6 +92,13 @@ Since NS-224 `src/temporal.test.ts` runs the real workflow bundle on Temporal's 
 test server (worker restarts, a retry after a mid-submit crash, not-found over both clients), in
 the normal `test` script so CI runs it; its test-only workflow lives in `src/test/` (excluded from
 the build).
+Since NS-332 `src/beta-e2e.test.ts` is the beta acceptance test: one synthetic job from a found
+board posting to a submitted application through the real paths (only the ATS and Temporal are
+fakes; the browser reaches the 127.0.0.1 stub through a route that aborts every other host). It
+fails rather than skips in CI without Chromium. Never loosen its assertions to get green: a change
+that breaks it breaks the loop Paul tests. `playwright-core` is a test-only dev dependency here:
+`src/` code other than tests never imports it, and the pool's browser comes only from
+`launchFormDriver`.
 Other domains' workflows arrive with their tickets.
 
 Rules:

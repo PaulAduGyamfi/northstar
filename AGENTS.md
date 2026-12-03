@@ -2022,6 +2022,17 @@ Exists now:
   letter (one per run). `src/pipeline-e2e.test.ts` drives a synthetic ready job through the starter
   and the pipeline's activities on PGlite with a fake Greenhouse and Temporal, to a filed package
   and one started submission run, and a second pass adds nothing.
+  Since NS-332 also the beta acceptance test, `src/beta-e2e.test.ts`: one synthetic job from a
+  stub Greenhouse board to a submitted application through the real paths (the board poll, the
+  starter and the pipeline's activities on PGlite, the API's own To approve, resume, decide,
+  applications and feed endpoints behind a real sign-in, the decision relay, sending turned on
+  through the stored `apply_browser` and the real `browserPool`, then `submitApplication` with
+  the real gateway and Playwright driver against a Greenhouse-shaped form on 127.0.0.1, reached
+  through a browser route that aborts every other host). Only the ATS and Temporal are fakes. It
+  needs Chromium (`NORTHSTAR_E2E_CHROMIUM`, `/opt/pw-browsers/chromium`, or playwright-core's own
+  build, which CI installs) and fails rather than skips in CI without one. For it
+  `@northstar/worker` has dev dependencies on `@northstar/api` (which exports those endpoint
+  factories) and `playwright-core` (test-only: no `src/` code imports it).
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):
