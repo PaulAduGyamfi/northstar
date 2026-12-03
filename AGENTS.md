@@ -154,10 +154,13 @@ Exists now:
   feed "Two saved jobs look like the same role: check them"). `suggestDuplicates`
   (`packages/sources`, `dupes.ts`) stores at most 5 per job at a threshold its caller passes.
   Since slice 3 the `jobs` CLI runs `embedPass` (`embed-pass.ts`) after every scoring pass while
-  `JOB_EMBEDDINGS=on`: up to 64 ready, open jobs (freshest first, `readEmbeddableJobs`) whose
+  embeddings are on (since NS-319 slice 5 Paul's setting in the app, else `JOB_EMBEDDINGS=on`,
+  read at the command's start by `embeddingSettings`, `packages/sources`, `embed-settings.ts`): up to 64 ready, open jobs (freshest first, `readEmbeddableJobs`) whose
   `embeddingText` SHA-256 differs from their newest stored one go out in one request, each vector
-  is stored and `suggestDuplicates` runs for each new one at `JOB_DUPLICATE_THRESHOLD` (0.50–0.99,
-  required while on, no default; `parseDuplicateThreshold`). A held-back or failed request stops
+  is stored and `suggestDuplicates` runs for each new one at the threshold (Paul's stored
+  `duplicate_threshold` since NS-319 slice 5, else `JOB_DUPLICATE_THRESHOLD`; 0.50–0.99, no
+  default; `parseDuplicateThreshold`). On in the file without a key or threshold still stops the
+  command by name; on only in the app without one prints one line and sends nothing. A held-back or failed request stops
   the pass with one printed line (`embedAfterScore`) and never fails the scoring command; the next
   pass retries. A suggestion step that throws for one job is counted and printed, not retried: a
   job embedded later still finds it, but its pairs with earlier jobs wait until its text changes. `jobs dupes` (`dupes-cli.ts`, `listDuplicateSuggestions`) lists the newest 50
@@ -1691,7 +1694,8 @@ Exists now:
   bounds, default; `effectiveFeature`, `featureEnvText`; `LIVE_FEATURES` lists those whose readers
   follow the stored value, today `job_pipeline`, `queue_daily_cap`, since slice 2 `apply_browser`,
   since slice 3 `answer_drafts` and since slice 4 `recruiter_extract`, `recruiter_replies` and
-  `follow_up_nudges`). Stored in append-only
+  `follow_up_nudges`, and since slice 5 `job_embeddings` and
+  `duplicate_threshold`, a `share` shown as a whole number out of 100). Stored in append-only
   `feature_setting` (`packages/db`, `feature-setting-write.ts`: `setFeatureSetting`,
   `readFeatureSettings`; `features.setting_changed` by `user`, the key and value only). The API's
   `GET` and `POST /settings/features` (session only, `apps/api/src/feature-settings.ts`; a refusal
@@ -1717,7 +1721,9 @@ Exists now:
   `inboxSteps` (`packages/funnel`, `config.ts`) reads Paul's stored settings at the start of each
   run, before Gmail consent, over `RECRUITER_EXTRACT`, `RECRUITER_REPLIES` and
   `FOLLOW_UP_NUDGES` (the starting settings; a bad file value or a failed read still stops the run,
-  never counting as on). The embeddings follow in a later slice; kill switches are unchanged.
+  never counting as on). Since slice 5 the `jobs` command's embeddings and their threshold too
+  (`embeddingSettings`, read at its start; the OpenAI key stays in the settings file, and the page
+  says Northstar can't guess the threshold yet). Kill switches are unchanged.
 - `docker-compose.yml` + `.env.example` (NS-104): the local stack. Named volumes only, ports on
   127.0.0.1, images pinned by digest. No host bind mounts, `privileged` or `build:` in it, ever.
   Editing any compose file with the editor asks Paul. The sandboxed shell can't write
@@ -2179,7 +2185,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs alerts` / `jobs alerts set quiet <HH:MM-HH:MM\|off>` / `jobs alerts set zone <IANA zone>` / `jobs alerts set tier1 <true\|false>` / `jobs alerts reset quiet\|zone\|tier1` | show the fresh-job alert settings in effect and whether each is set here or the `ALERT_*` default / store one (checked like the env value; the next alert pass uses it, no restart) / put one back to its default. Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs domains` / `jobs domains add <company-id> <domain>` / `jobs domains remove <company-id> <domain>` | list each company with its id and mail domains / add or remove one (checked as a plain domain; one another company holds is refused; the mail-link step reads it each time; freemail, shared ATS and hosting domains and bare public suffixes are refused). Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs discover` | find company job boards through Common Crawl's public index (NS-330): reads the newest crawl's Greenhouse, Lever, Ashby, Workable, SmartRecruiters and Workday boards, checks each new one with one read of its public job list, and adds up to 100 a day that have a job matching your titles and places (checked hourly after that; remove any in Companies to watch). Off until `DISCOVERY_SEED=on`; prints counts only. Paul only: real network and database |
-| repo root | `pnpm --filter @northstar/sources jobs dupes` | the newest 50 pairs of saved jobs that look like the same role (from job embeddings, NS-129), each with both jobs' titles, companies and ids and how alike they are; nothing is merged. With `JOB_EMBEDDINGS=on` (off by default) and `JOB_DUPLICATE_THRESHOLD` set, every `jobs` scoring pass embeds up to 64 changed jobs through OpenAI first (costs money, behind the `agent:job-embed` switch, the `openai` breaker and the spend cap). Paul only: needs `DATABASE_URL` |
+| repo root | `pnpm --filter @northstar/sources jobs dupes` | the newest 50 pairs of saved jobs that look like the same role (from job embeddings, NS-129), each with both jobs' titles, companies and ids and how alike they are; nothing is merged. With "Spot the same job posted twice" on and "How alike two jobs must be" chosen (Settings → "What Northstar does for you", NS-319; else `JOB_EMBEDDINGS=on` and `JOB_DUPLICATE_THRESHOLD`; off by default), every `jobs` scoring pass embeds up to 64 changed jobs through OpenAI first (costs money, behind the `agent:job-embed` switch, the `openai` breaker and the spend cap). Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs check` | re-check the postings of saved jobs not tried in a day (closed ones weekly; at most 50 a pass); a job closes after two closed answers in a row and leaves scoring; prints counts only. Paul only: real network and database |
 | repo root | `cp .env.example .env` | once per clone (Paul): keep the part above the "Apps" line in `.env` (compose and `db:migrate`: the owner's credentials) and move the "Apps" part into `.env.app`, which the API and the `profile`, `jobs`, `funnel` and `eval` commands load (NS-235); then replace every `change-me`. An app refuses to start while `DATABASE_MIGRATION_URL` or `POSTGRES_PASSWORD` is in its environment |
 | repo root | `pnpm keys` | make a new sign-in key and extension token (NS-295): prints each once, for Paul to keep, and the two `…_SHA256=` lines to put in `.env.app`; stores nothing. Paul only: agents never run it (it prints a key) |

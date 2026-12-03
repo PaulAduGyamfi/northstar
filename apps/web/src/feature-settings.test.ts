@@ -6,6 +6,8 @@ import {
   featureBody,
   featureRows,
   featureSaveWords,
+  shareChoices,
+  shareStateWords,
   sourceWords,
   stateWords,
   switchButtonWords,
@@ -31,7 +33,7 @@ describe("featureRows", () => {
   it("leaves out a setting this page doesn't know yet, never showing its code", () => {
     expect(
       featureRows({
-        features: [{ key: "job_embeddings", kind: "switch", on: false, setByYou: false }],
+        features: [{ key: "not_a_setting", kind: "switch", on: false, setByYou: false }],
       }),
     ).toEqual([]);
   });
@@ -47,6 +49,14 @@ describe("the words", () => {
         true,
       ]);
     }
+  });
+
+  it("says how alike two jobs must be out of 100, or that it isn't chosen yet", () => {
+    expect([shareStateWords(0.92), shareStateWords(0.5), shareStateWords(null)]).toEqual([
+      "92 out of 100",
+      "50 out of 100",
+      "Not chosen yet",
+    ]);
   });
 
   it("says the state and where it came from in words", () => {
@@ -145,6 +155,23 @@ describe("featureSaveWords", () => {
         FEATURE_WORDS.follow_up_nudges.needs,
       ].map((line) => line?.endsWith(where)),
     ).toEqual([true, true, true]);
+  });
+
+  it("offers how alike two jobs must be as whole numbers from 50 to 99 (NS-319 slice 5)", () => {
+    const choices = shareChoices(0.5, 0.99);
+    expect([choices.length, choices[0], choices.at(-1)]).toEqual([50, 50, 99]);
+  });
+
+  it("says when job embeddings and their threshold take effect", () => {
+    expect([
+      featureSaveWords(200, true, { key: "job_embeddings", on: true }),
+      featureSaveWords(200, true, { key: "duplicate_threshold" }),
+      featureSaveWords(400, null, { key: "duplicate_threshold" }),
+    ]).toEqual([
+      "Saved. It starts the next time you use the jobs command.",
+      "Saved. The jobs command uses it next time.",
+      "That did not save. Pick another number, then try again.",
+    ]);
   });
 
   it("says plainly that sending needs a browser set up outside this page", () => {

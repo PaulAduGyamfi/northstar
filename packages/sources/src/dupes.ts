@@ -41,7 +41,8 @@ export async function suggestDuplicates(
 }
 
 // JOB_DUPLICATE_THRESHOLD (NS-129 slice 3): how alike two jobs' vectors must be (cosine) for a
-// suggestion. Required while JOB_EMBEDDINGS=on, with no default: Paul picks it from the measured
+// suggestion; Paul's stored duplicate_threshold wins over it (NS-319). Required while on in the
+// file, with no default: Paul picks it from the measured
 // set (slice 4). Two decimals between 0.50 and 0.99; anything else is refused by name.
 export const THRESHOLD_SETTING = "JOB_DUPLICATE_THRESHOLD";
 

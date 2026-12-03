@@ -72,6 +72,13 @@ describe("feature settings (NS-319)", () => {
     ).toEqual({ job_pipeline: "on" });
   });
 
+  it("reads a one-decimal threshold from the file as its own loader does", () => {
+    const text = featureEnvText({ JOB_DUPLICATE_THRESHOLD: " 0.9 " });
+    expect([text, effectiveFeature("duplicate_threshold", null, text.duplicate_threshold)]).toEqual(
+      [{ duplicate_threshold: "0.90" }, { value: 0.9, source: "start" }],
+    );
+  });
+
   it("reads a bad environment value as the default, never as on", () => {
     expect(effectiveFeature("job_pipeline", null, "ON")).toEqual({ value: false, source: "start" });
     expect(effectiveFeature("queue_daily_cap", null, "99")).toEqual({ value: 5, source: "start" });

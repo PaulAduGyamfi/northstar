@@ -92,6 +92,9 @@ export const LIVE_FEATURES: readonly FeatureKey[] = [
   "recruiter_extract",
   "recruiter_replies",
   "follow_up_nudges",
+  // Since slice 5: each `jobs` command reads both at start (embeddingSettings, packages/sources).
+  "job_embeddings",
+  "duplicate_threshold",
 ];
 
 export const isFeatureKey = (k: unknown): k is FeatureKey =>
@@ -131,7 +134,16 @@ export function featureEnvText(
   const out: Partial<Record<FeatureKey, string>> = {};
   for (const key of FEATURE_KEYS) {
     const value = env[FEATURE_SPECS[key].env];
-    if (value !== undefined && value !== "") out[key] = value;
+    if (value === undefined || value === "") continue;
+    if (FEATURE_SPECS[key].kind !== "share") {
+      out[key] = value;
+      continue;
+    }
+    // A share in the file may have one decimal or spaces, as its own loader accepts
+    // (parseDuplicateThreshold: "0.9" is 0.90); stored values stay exactly two decimals.
+    const text = value.trim();
+    const oneDecimal = /^0\.([0-9])$/.exec(text);
+    out[key] = oneDecimal === null ? text : `0.${oneDecimal[1]}0`;
   }
   return out;
 }
