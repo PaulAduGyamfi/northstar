@@ -129,6 +129,20 @@ Exists now:
   closure also closes a generic request. The starter skips an application whose newest stored
   package is generic, and "Prepare it again" reads the newest package across both tables. The
   worker names `PolicyNotAllowed`, and "Needs your hands" offers no Pre-fill on a generic handoff.
+  Since slice 7a the page reader exists (`src/apply/browser/generic-collect.ts`):
+  - `collectGenericPage`, self-contained in the page like `collectPage`, lists each form's visible
+    answerable controls. For each it gives the locator (name, else id, else `@<index>`), kind,
+    label (`<label>`, `aria-label`, `aria-labelledby`, then `placeholder`), options and
+    `maxlength`, plus the form's action and method.
+  - `checkGenericCollected` checks the answer's shape in Node and turns the largest form into a
+    `GenericFormPage`. A label with a hidden character or lookalike letters is `null`.
+  - A name or id is a locator only when it finds exactly that control; otherwise the control is
+    found by its place.
+  - It refuses the form on an option it can't show as it is (too long, alike another, lookalike
+    letters), a hidden or unnamed radio, a multi-select, or a method or action it can't trust. It
+    also refuses an answer over its size budget.
+  - The 7b driver judges the same form with `collectPage`'s facts and never picks its own.
+  - No driver uses it yet.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
