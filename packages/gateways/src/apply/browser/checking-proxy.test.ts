@@ -113,7 +113,7 @@ describe("connectTarget", () => {
       "jobs.example.com:0",
       "jobs.example.com:70000",
       "a/b:443",
-      "u@jobs.example.com:443",
+      "u@example.com:443",
       "[abc]:443",
       "",
       undefined,
