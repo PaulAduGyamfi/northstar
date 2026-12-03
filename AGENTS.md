@@ -272,6 +272,8 @@ Exists now:
   `tailorForJob`'s `readContact` port from `readContact` in `packages/db`). The name is bold in the
   PDF and DOCX, the block counts toward the page budget and the ATS check, no atom cites it (it is
   his own data, not a claim), and `resumeTailorInput` never sends it to the model.
+  Since NS-334 the PDF and DOCX are titled "<First> <Last> resume" (`resumeTitle`, "Resume" with
+  no stored contact; never a company or job), and the PDF asks viewers to show that title.
   Since NS-146 also storage and a command: `tailorForJob` (`tailor/run.ts`) reads the current
   resume import and a ready job (`readTailorInput`, `packages/db`), fits one page, applies Paul's
   `--drop` toggles (added skills only), validates, scores on the PDF and diffs, then stores a

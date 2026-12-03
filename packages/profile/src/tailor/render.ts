@@ -37,6 +37,16 @@ export function contactLines(master: MasterResume): string[] {
   return reach.length === 0 ? [name] : [name, reach.map((x) => normalize(x)).join(" · ")];
 }
 
+// The file's own title (NS-334): "<First> <Last> resume", from Paul's stored contact, so a viewer,
+// a browser tab and an employer's download say whose resume it is. Never a company or job: the
+// same title goes to every employer. "Resume" without a stored contact.
+export function resumeTitle(master: MasterResume): string {
+  const c = master.contact;
+  if (c === undefined || c === null) return "Resume";
+  const name = normalize(`${c.firstName} ${c.lastName}`);
+  return name === "" ? "Resume" : `${name} resume`;
+}
+
 export function renderResumeText(resume: TailoredResume, master: MasterResume): string {
   const roles = new Map(master.roles.map((r) => [r.id, r]));
   const blocks: string[][] = [];
