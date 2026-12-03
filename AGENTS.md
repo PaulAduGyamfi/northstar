@@ -172,7 +172,7 @@ Exists now:
     it reads the form again and reads every value back.
   - **Refused forms:** a form with a combobox, or one needing a place locator, reads as another
     page.
-  - Nothing binds it yet: 7c binds it with the checking proxy.
+  - Since slice 7c the worker binds it (below).
 
   Since its proxy slice (ADR-0042, Proposed, amending ADR-0034 item 7) the checking proxy exists
   (`src/apply/browser/checking-proxy.ts`, `startCheckingProxy`, Node built-ins only). It listens
@@ -186,9 +186,44 @@ Exists now:
   - A connect that fails, or a port that throws, gets a 502; neither can crash the worker.
   - Limits: 64 open tunnels, 500 names, 10 s to resolve and to connect, 60 s idle.
   - Its `apply.proxy` span holds counts and refusal codes only.
-  - Its tests use local sockets and a fake lookup. Nothing starts it yet: 7c launches Chromium
-    through it with `<-loopback>` in its bypass list (Playwright adds it) and WebRTC limited to
-    proxied connections (`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`).
+  - Its tests use local sockets and a fake lookup.
+
+  Since slice 7c the worker binds the general filler. `launchGenericBrowser`
+  (`src/apply/browser/launch.ts`) does it in this order:
+  - It starts the session's proxy first; no proxy, no browser.
+  - It launches Chromium through it with `<-loopback>` named in the bypass list itself
+    (`GENERIC_PROXY_BYPASS`, not left to Playwright's default, which an environment variable can
+    turn off) and WebRTC held to proxied connections (`GENERIC_BROWSER_ARGS`:
+    `--webrtc-ip-handling-policy=disable_non_proxied_udp`). Downloads are off and service workers
+    blocked.
+  - Before any site is opened, `webRtcHeld` makes the page gather ICE candidates against a STUN
+    server on a local UDP port. One packet closes the session with `UnsafeBrowser`. Full Chromium
+    honours the switch; Playwright's headless shell doesn't, so it is never used for this.
+  - Its options take only a test's proxy `lookup` and `connect` (`proxyPorts`), never another
+    proxy.
+  - Closing it closes the browser (waiting at most 10 s), then the proxy, and a failed start
+    leaves neither running.
+
+  `launchGenericDriver` puts `createGenericDriver` on that session; its `AddressChecks.isPublicAddress`
+  is also the proxy's rule. `deferredGenericDriver` (`browser/deferred.ts`) starts both only on
+  the first open, like `deferredFormDriver`.
+  - The worker's `browserPorts` (`apps/worker/src/wiring.ts`) binds `openGenericDriver` whenever
+    `WORKER_CHROMIUM_PATH` is set.
+  - Its address checks are `genericAddressChecks`: `packages/sources`' `isPublicAddress`,
+    `safeFetch`'s rule for a name (every answer public, within `DNS_TIMEOUT_MS`, looked up
+    through c-ares, never `dns.lookup`) and `termsFor`.
+  - `WORKER_CHROMIUM_PATH` must name full Chromium: a headless shell fails the WebRTC check.
+  - `apps/worker/src/generic-browser-e2e.test.ts` runs a real Chromium (as the beta test finds
+    it) behind a proxy that resolves and dials nothing, counting at the socket. It shows that
+    none of these reach a local listener, each refused at the proxy for its own reason:
+    - a direct request to loopback, `[::1]` or `169.254.169.254`;
+    - a site's 302 or 307 hop to loopback;
+    - a page's WebRTC.
+
+    Where a headless shell is installed, it also shows the launch is refused.
+
+  Nothing files a generic package yet, and the Queue still can't approve one (`missing_package`),
+  so nothing reaches this browser.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.

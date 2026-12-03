@@ -117,7 +117,10 @@ fakes; the browser reaches the 127.0.0.1 stub through a route that aborts every 
 fails rather than skips in CI without Chromium. Never loosen its assertions to get green: a change
 that breaks it breaks the loop Paul tests. `playwright-core` is a test-only dev dependency here:
 `src/` code other than tests never imports it, and the pool's browser comes only from
-`launchFormDriver`.
+`launchFormDriver` or, for the general filler (NS-316 slice 7c), `launchGenericDriver` behind its
+checking proxy with `genericAddressChecks`. `src/generic-browser-e2e.test.ts` shows in a real
+Chromium that neither a direct loopback request nor a redirect hop reaches a local server; its
+proxy resolves and dials nothing, so it never touches the network.
 Other domains' workflows arrive with their tickets.
 
 Rules:
