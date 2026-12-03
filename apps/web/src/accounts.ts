@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { calendarDay } from "./day-words";
 import { safeHref } from "./handoffs";
 
 // Settings → Accounts (NS-198, ACC-001, ACC-008): the API's answers and the plain decisions made
@@ -66,7 +67,7 @@ export type ConsentView = z.infer<typeof Consent>;
 
 export const PolicyBody = z.object({ policy: z.enum(CONSENT_POLICIES) });
 
-const day = (iso: string) => iso.slice(0, 10);
+const day = calendarDay;
 
 // One row per tenant, built field by field: whatever else a read hands back (an email, a URL)
 // never reaches the page.

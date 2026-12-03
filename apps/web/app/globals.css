@@ -203,6 +203,22 @@ a.primary,
   color: var(--on-accent);
 }
 
+/* An application's "needs you" links (NS-328 slice 4e): each stands alone as an action, so each is a
+   full tap tall, in a list that wraps on a phone. */
+.need-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.need-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
 /* "More" (NS-292 slice 2): a disclosure whose list drops below the pill on a surface card. */
 .more-menu {
   position: relative;
@@ -329,6 +345,22 @@ button.secondary {
 button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
+}
+
+/* A dropdown, file picker or text field sizes itself to its longest option, the browser's own
+   button or its default width, so on a phone it can be wider than the screen (NS-328 slice 4e).
+   It never grows past its column. */
+select,
+input {
+  max-width: 100%;
+}
+
+/* A flex item never shrinks below its content, so a long dropdown or field inside a list row would
+   push the row past a 320px phone's edge (NS-328 slice 4e: the Inbox's Link, Fresh-job alerts). */
+.mail-list > li > *,
+.switch-list li > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 select,
@@ -820,6 +852,12 @@ samp {
   flex-wrap: wrap;
   gap: var(--space-3);
   align-items: center;
+}
+/* A label is a flex item here, which never shrinks below its content, so a long dropdown inside it
+   would push the row past a phone's edge (NS-328 slice 4e, "Send applications for me"). */
+.feature-actions > label {
+  min-width: 0;
+  max-width: 100%;
 }
 .feature-actions p[role="status"] {
   flex-basis: 100%;

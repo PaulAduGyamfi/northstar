@@ -119,7 +119,7 @@ export function AlertSettingForm({
           minutes) during quiet hours
         </label>
       )}{" "}
-      <button type="submit" className="primary" disabled={busy || value === null}>
+      <button type="submit" className="secondary" disabled={busy || value === null}>
         Save
       </button>{" "}
       <button

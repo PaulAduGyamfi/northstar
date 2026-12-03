@@ -112,9 +112,9 @@ export function undoErrorWords(status: number, code: unknown): string {
 export function waitedFor(requestedAt: string, nowMs: number): string {
   const minutes = Math.floor((nowMs - Date.parse(requestedAt)) / 60_000);
   if (Number.isNaN(minutes) || minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return minutes === 1 ? "1 minute" : `${minutes} minutes`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h`;
+  if (hours < 24) return hours === 1 ? "1 hour" : `${hours} hours`;
   const days = Math.floor(hours / 24);
   return `${days} ${days === 1 ? "day" : "days"}`;
 }

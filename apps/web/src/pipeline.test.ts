@@ -138,7 +138,7 @@ describe("changedAgo", () => {
     expect([
       changedAgo("2026-11-25T11:59:50.000Z", now),
       changedAgo("2026-11-25T09:00:00.000Z", now),
-    ]).toEqual(["changed just now", "changed 3 h ago"]);
+    ]).toEqual(["changed just now", "changed 3 hours ago"]);
   });
 });
 
@@ -201,8 +201,8 @@ describe("tableRows (NS-207)", () => {
         now,
       ).map((r) => [r.title, r.company, r.status, r.fit, r.changed]),
     ).toEqual([
-      ["Backend Engineer", "Example Corp", "Closed", "88 · Strong match", "changed 3 h ago"],
-      ["Untitled job", "Unknown company", "Queued", "No match score", "changed 3 h ago"],
+      ["Backend Engineer", "Example Corp", "Closed", "88 · Strong match", "changed 3 hours ago"],
+      ["Untitled job", "Unknown company", "Queued", "No match score", "changed 3 hours ago"],
     ]);
   });
 });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { calendarDay } from "./day-words";
 import { REACH_FAILED } from "./plain-words";
 
 // "Answers for application forms" on Settings (NS-298 slice 4): each factual question in everyday
@@ -124,6 +125,7 @@ export function valueWords(input: InputKind, value: string): string {
   if (input === "yes_no" || input === "arrangement")
     return CHOICES[input].find((c) => c.value === value)?.label ?? value;
   if (input === "years") return value === "1" ? "1 year" : `${value} years`;
+  if (input === "date") return calendarDay(value);
   return value;
 }
 

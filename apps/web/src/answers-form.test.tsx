@@ -28,7 +28,7 @@ describe("the answers page's one form (NS-314)", () => {
       page.match(/<button/g)?.length,
       page.match(/<fieldset class="answer"/g)?.length,
     ]).toEqual([1, 1, MAIN_QUESTIONS.length + OTHER_QUESTIONS.length]);
-    expect(page).toContain('<button type="submit">Save</button>');
+    expect(page).toContain('<button type="submit" class="primary">Save</button>');
   });
 
   it("starts a single question from its saved answer and lists keyed ones", () => {

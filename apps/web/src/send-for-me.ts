@@ -48,10 +48,10 @@ export const SEND_WORDS = {
     "Northstar can send an application without asking you first. It only does this when every rule below holds.",
   off: "Off. Every application waits for you under To approve.",
   on: "On. Applications that meet these rules go out by themselves.",
-  always: "It also always needs a job site Northstar knows, and a form it has sent before.",
+  always: "It only sends on job sites it knows, to forms it has sent before.",
   undo: "You get two minutes to stop each one before it goes.",
   waitsForNow:
-    "For now, answers from your settings, like your visa status, still wait for you. So few will go out yet.",
+    "For now, answers from your settings, like your visa status, still wait for you. So only a few will go out for now.",
   turnedDown: "A job you turned down before always waits for you.",
   fitLabel: "Only jobs that match you at least",
   answersLabel: "Which saved answers it may use",

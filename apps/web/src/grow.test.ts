@@ -38,7 +38,7 @@ describe("trackCard", () => {
       atRisk: null,
       streak: "2 weeks in a row",
       percent: 30,
-      pace: "8.5% a week reaches the target date",
+      pace: "Do about 8.5% of it each week to finish by your date",
     });
   });
 
@@ -65,7 +65,7 @@ describe("trackCard", () => {
       trackCard({ ...ROW, daysSinceTouched: 0 }).touched,
       trackCard({ ...ROW, daysSinceTouched: 1 }).touched,
       trackCard({ ...ROW, streakWeeks: 1 }).streak,
-    ]).toEqual(["Last worked on today", "Last worked on 1 day ago", "1 week in a row"]);
+    ]).toEqual(["Last worked on today", "Last worked on yesterday", "1 week in a row"]);
   });
 });
 

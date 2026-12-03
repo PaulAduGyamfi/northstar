@@ -152,7 +152,7 @@ export function cardTitle(a: ApplicationView): string {
   return `${a.jobTitle ?? "Untitled job"} at ${a.company ?? "Unknown company"}`;
 }
 
-// "changed 3 h ago", or "changed just now".
+// "changed 3 hours ago", or "changed just now".
 export function changedAgo(updatedAt: string, nowMs: number): string {
   const waited = waitedFor(updatedAt, nowMs);
   return waited === "just now" ? "changed just now" : `changed ${waited} ago`;

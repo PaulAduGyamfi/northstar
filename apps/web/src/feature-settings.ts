@@ -77,7 +77,7 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
     never:
       "It never sends one you did not approve. To stop sending at once, pause Sending applications on the Status page.",
     needs:
-      "It also needs a web browser set up for Northstar. That step is in your settings file, not on this page. Ask for help with it.",
+      "It also needs a web browser set up for Northstar. This page can't do that step. Ask for help with it.",
   },
   answer_drafts: {
     title: "Draft answers to new questions",
@@ -86,7 +86,7 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
       "It uses paid AI, for about 10 drafts a day. Your daily AI spending limit applies if you set one.",
     never: "It never sends an answer you did not approve. It never makes up facts about you.",
     needs:
-      "It also needs your Claude key in your settings file, not on this page. Ask for help with it.",
+      "It also needs access to Claude, the AI helper. This page can't set that up. Ask for help with it.",
   },
   recruiter_extract: {
     title: "Grade emails from recruiters",
@@ -117,7 +117,7 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
       "It uses paid AI from OpenAI, for up to 64 new or changed jobs at a time. Your daily AI spending limit applies if you set one.",
     never: "It never merges or deletes a job. It only points out pairs for you to check.",
     needs:
-      "It also needs your OpenAI key in your settings file, and the setting below. It runs only with the jobs command for now. Ask for help with it.",
+      "It also needs access to OpenAI, an AI helper, and the setting below. This page can't set up the access, and for now it doesn't run by itself. Ask for help with it.",
   },
   duplicate_threshold: {
     title: "How alike two jobs must be",

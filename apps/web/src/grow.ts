@@ -86,7 +86,9 @@ export function trackCard(row: GrowRow): TrackCard {
         ? "Not worked on yet"
         : row.daysSinceTouched === 0
           ? "Last worked on today"
-          : `Last worked on ${days(row.daysSinceTouched)} ago`,
+          : row.daysSinceTouched === 1
+            ? "Last worked on yesterday"
+            : `Last worked on ${days(row.daysSinceTouched)} ago`,
     atRisk: row.atRisk ? "At risk: it goes first in next week's plan" : null,
     streak:
       row.streakWeeks > 0
@@ -96,7 +98,7 @@ export function trackCard(row: GrowRow): TrackCard {
     pace:
       row.percentPerWeekNeeded === null
         ? null
-        : `${row.percentPerWeekNeeded}% a week reaches the target date`,
+        : `Do about ${row.percentPerWeekNeeded}% of it each week to finish by your date`,
   };
 }
 
