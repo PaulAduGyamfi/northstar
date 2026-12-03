@@ -27,6 +27,7 @@ import { writeProfileImport } from "./profile-write.js";
 import { jobSource } from "./schema.js";
 import { setProfileSetting } from "./settings-write.js";
 import { saveTailoredResume } from "./tailor-write.js";
+import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 
 // The Gate files a general form filler package (NS-316 slice 5, ADR-0034): every value resolved
@@ -359,7 +360,13 @@ describe("requestGenericPackageApproval", () => {
 
   it("refuses an apply URL on a host none of the job's sources is on", async () => {
     expect(
-      await refusal(genericPkg(undefined, { applyUrl: "https://elsewhere.example.net/apply" })),
+      await refusal(
+        genericPkg(undefined, {
+          applyUrl: "https://elsewhere.example.net/apply",
+          // The form posts to that same host, so only the source check refuses it.
+          firstPage: { page: { ...PAGE, actionHost: "elsewhere.example.net" }, fields: [NAME] },
+        }),
+      ),
     ).toEqual({
       kind: "InvalidRequest",
       fields: ["package.applyUrl"],
@@ -497,5 +504,84 @@ describe("requestGenericPackageApproval", () => {
       kind: "InvalidRequest",
       fields: ["package.ats"],
     });
+  });
+
+  it("refuses a form that posts to another host than the apply URL's", async () => {
+    const elsewhere = { ...PAGE, actionHost: "collect.example.net" };
+    expect(
+      await refusal(genericPkg(undefined, { firstPage: { page: elsewhere, fields: [NAME] } })),
+    ).toEqual({ kind: "InvalidRequest", fields: ["package.firstPage.page.actionHost"] });
+  });
+
+  it("refuses an apply URL on an IP address, localhost or a one-label host, even when a source names it", async () => {
+    const hosts = ["127.0.0.1", "app.localhost", "intranet"];
+    const results = [];
+    for (const host of hosts) {
+      await db.insert(jobSource).values({
+        candidateId,
+        jobId,
+        url: `https://${host}/jobs/42`,
+        method: "text",
+        ats: null,
+        atsPostingId: null,
+      });
+      results.push(
+        await refusal(
+          genericPkg([NAME], {
+            applyUrl: `https://${host}/jobs/42/apply`,
+            firstPage: { page: { ...PAGE, actionHost: host }, fields: [NAME] },
+          }),
+        ),
+      );
+    }
+    // A one-label host fails the page's own host rule first; the rest fail the Gate's.
+    expect(results.map((r) => (typeof r !== "string" && "fields" in r ? r.fields : r))).toEqual([
+      ["package.applyUrl"],
+      ["package.applyUrl"],
+      ["package.firstPage.page.actionHost"],
+    ]);
+  });
+});
+
+describe("a generic round Paul turned down", () => {
+  it("keeps a later deterministic round of the same application waiting for him (NS-293)", async () => {
+    const fx = await packageFixture(db, candidateId, { now: clock });
+    const inputs = await readPackageInputs(db, candidateId, fx.applicationId);
+    const host = "boards.greenhouse.io";
+    const generic = await request(
+      genericPkg([], {
+        applicationId: fx.applicationId,
+        applyUrl: `https://${host}/example/jobs/4012345/apply`,
+        resume: { fileName: "Test-Person-resume.pdf", sha256: inputs?.resume?.pdfSha256 ?? "" },
+        firstPage: { page: { ...PAGE, actionHost: host }, fields: [] },
+        laterPageValues: [],
+      }),
+    );
+    if (!generic.ok) throw new Error(generic.error.kind);
+    const rejected = await decideApprovals(db, {
+      candidateId,
+      requestIds: [generic.value.requestId],
+      decision: "reject",
+      reason: "Not this one",
+    });
+    if (!rejected.ok) throw new Error(rejected.error.kind);
+    await setApprovalPolicies(db, {
+      candidateId,
+      rules: [
+        {
+          name: "strong fit",
+          kind: "application_package",
+          minFit: 85,
+          allowHighConfidenceAnswers: false,
+          maxFreeTextWords: 100,
+        },
+      ],
+    });
+    const next = await fx.file({ packageId: randomUUID() });
+    if (!next.ok) throw new Error(next.error.kind);
+    expect([next.value.outcome, next.value.decision]).toEqual([
+      { auto: false, why: "declined_before" },
+      null,
+    ]);
   });
 });

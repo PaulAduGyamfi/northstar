@@ -160,7 +160,10 @@ point for a generic package, built like `requestPackageApproval`; no caller yet:
 - It parses the package (so `mapProblems` runs on the page in the package) and reads the
   application's inputs with `readPackageInputs` (the candidate's own application only).
 - The apply URL must be https on the host of one of the job's own stored sources: a package can't
-  send Paul's details to a site the job never named. The contact must be Paul's stored details
+  send Paul's details to a site the job never named. That host must be a dotted name, never an IP
+  literal, `localhost`, a `.localhost` name or a single label, and the first page's form must post
+  to that same host (`actionHost`). The prohibited-site list and the address check stay the
+  driver's (ADR-0034 item 7): `packages/db` can't depend on `packages/sources`. The contact must be Paul's stored details
   (the email may carry this application's own tag, NS-248), and the resume the newest tailored PDF.
 - Every value, on the first page and in the later-page list, is resolved again from storage and
   must be exactly the package's: a `contact` key gives the checked contact's field (a phone only
@@ -187,7 +190,22 @@ point for a generic package, built like `requestPackageApproval`; no caller yet:
 there would make the Queue answer 500, the resume preview a misleading 503, and the starter and
 relay start submission runs that can only fail. In its own table, a generic request has no stored
 package to them: the Queue's answers and resume views answer 404, editing refuses it, and no
-submission run starts. Nothing files one until the Queue's own view of it exists. Each reader learns the generic shape in the slice that needs it (the Queue's view, the
+submission run starts. Nothing files one until the Queue's own view of it exists.
+
+One reader does look across both tables: the Gate's `applicationDeclinedBefore` (NS-293). A round
+Paul rejected, undid or withdrew on either path keeps every later round of that application, on
+either path, waiting for him.
+
+**Before anything files a generic package** (the security review's list, for the slices that add
+a caller):
+- the Queue refuses to approve an `application_package` request with neither stored row
+  (`missing_package`), and approves a generic one only alone, after its own view;
+- `withdrawClosedApplications` closes a generic round too (its producer writes the same
+  `package_ready` move key, or the reader looks in both tables);
+- `readPipelineWork`, `requeueTurnedDown` and `canPrepareAgain` read the newest round across both
+  tables;
+- the gateway names the uploaded file itself (`<first>-<last>-resume.pdf`), never from the
+  package's `resume.fileName`. Each reader learns the generic shape in the slice that needs it (the Queue's view, the
 gateway).
 
 ### Later slices
@@ -242,7 +260,9 @@ gateway).
   finds none; it refuses, by position only, another host, contact or resume, a contact value that
   isn't the contact, a phone Paul didn't store, a setting value he didn't store or keyed wrongly,
   an answer that isn't the newest banked text, a file name that isn't the resume's, a map that
-  doesn't fit its page, another candidate's application and a deterministic shape
+  doesn't fit its page, another candidate's application, a deterministic shape, a form posting to
+  another host, and an apply URL on an IP, `localhost` or one-label host; and a generic round Paul
+  rejected keeps a later deterministic round of that application waiting for him
   (`generic-package-approval.test.ts`).
 
 ## Failure modes

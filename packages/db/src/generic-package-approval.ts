@@ -101,6 +101,12 @@ export async function deriveGenericPackage(
     // The apply URL is on a host one of the job's own stored sources is on: a package can't send
     // Paul's details to a site the job never named.
     sameHostAsSource(pkg.applyUrl, inputs.sources) ? null : "package.applyUrl",
+    // The form posts to the apply URL's own host: a page whose form sends elsewhere would hand
+    // Paul's answers to a host the approval never names (ADR-0034 item 7; a fixed per-platform
+    // extra host comes with the slice that needs one).
+    pkg.firstPage.page.actionHost === hostOf(pkg.applyUrl)
+      ? null
+      : "package.firstPage.page.actionHost",
     sameContact(inputs.contact, pkg.contact, tag) ? null : "package.contact",
     inputs.resume?.pdfSha256 === pkg.resume.sha256 ? null : "package.resume",
   ].filter((f): f is string => f !== null);
@@ -186,7 +192,18 @@ function resolves(
 
 function sameHostAsSource(applyUrl: string, sources: PackageInputs["sources"]): boolean {
   const host = hostOf(applyUrl);
-  return host !== null && sources.some((s) => hostOf(s.url) === host);
+  return host !== null && publicName(host) && sources.some((s) => hostOf(s.url) === host);
+}
+
+// A host the driver could ever be sent to (ADR-0034 item 7, checked early here so Paul is never
+// asked to approve one): a dotted name, not an IP literal, `localhost` or a `.localhost` name. The
+// prohibited-site list (packages/sources terms.ts) and the address check stay the driver's: this
+// package can't depend on sources.
+function publicName(host: string): boolean {
+  if (host === "localhost" || host.endsWith(".localhost")) return false;
+  // An IPv6 literal keeps its brackets in URL.hostname; an IPv4 one is all digits and dots.
+  if (host.startsWith("[") || /^[0-9.]+$/.test(host)) return false;
+  return host.includes(".");
 }
 
 function hostOf(url: string): string | null {
