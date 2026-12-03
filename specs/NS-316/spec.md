@@ -154,15 +154,68 @@ discriminated by `ats`. The slice that wires the Apply Gateway joins the two as 
 `ats`, so `submitApplication` takes either. Until then the deterministic path (the Gate's checks,
 the gateway, handoffs, push payloads, the extension) is untouched.
 
+### Slice 5: filing a generic package with the Gate (ADR-0034 items 5 and 9)
+`requestGenericPackageApproval` (`packages/db`, `generic-package-approval.ts`) is the Gate's entry
+point for a generic package, built like `requestPackageApproval`; no caller yet:
+- It parses the package (so `mapProblems` runs on the page in the package) and reads the
+  application's inputs with `readPackageInputs` (the candidate's own application only).
+- The apply URL must be https on the host of one of the job's own stored sources: a package can't
+  send Paul's details to a site the job never named. Every source on that host must have no ATS: a
+  host an ATS source is on belongs to the deterministic path, and on a shared board host
+  (`boards.greenhouse.io`) a URL may name another company's board. The URL may carry no port or
+  credentials. That host must be a dotted name, never an IP
+  literal, `localhost`, a `.localhost` name or a single label, and the first page's form must post
+  to that same host (`actionHost`). The prohibited-site list and the address check stay the
+  driver's (ADR-0034 item 7): `packages/db` can't depend on `packages/sources`. The contact must be Paul's stored details
+  (the email may carry this application's own tag, NS-248), and the resume the newest tailored PDF.
+- Every value, on the first page and in the later-page list, is resolved again from storage and
+  must be exactly the package's: a `contact` key gives the checked contact's field (a phone only
+  when one is stored); a `setting` key gives the stored setting for that field and qualifier
+  (qualifier case aside; a keyed field needs one and an unkeyed one takes none), compared with the
+  value case and spacing aside (`yes` is the option `Yes`, `onsite` never fits `On-site`); an
+  `answer` key gives the newest banked answer to that canonical question, long or short, with only
+  `{company}` filled by an `isSafeCompany` name; a `file` key gives the resume's own file name.
+  A `setting` or `answer` key on the first page also needs its field to have a label with no "not"
+  and nothing that could hide one (`isNegatedQuestion`, `isDisguisedLabel`): the sponsorship
+  setting on "Do you NOT need sponsorship?" would answer the opposite. Which question a label asks
+  stays the producer's `checkFieldMap`; every value is `new`, so Paul reads each one.
+  A refusal names the value by its position (`package.firstPage.fields.2`,
+  `package.laterPageValues.0`), never a locator, label or value.
+- Facts: the stored fit, `adapter` through `adapterKindOf` (so `generic`), `formSeenBefore` false,
+  and every value `new` with its word count (0 for a choice or a file). So no policy ever approves
+  one (item 9).
+- It files kind `application_package`, subject `application_package:<packageId>`, through
+  `requestApprovalWithFacts` with the package's application, and stores the package in the same
+  transaction in its own append-only table, `generic_application_package` (migrations 0125–0126;
+  the same foreign key to
+  the request's id, candidate, kind and hash as `application_package`; a CHECK that its `ats` is
+  `generic`). A replay stores nothing.
+
+**Why its own table.** The deterministic package's readers (`readPackageAnswers`, `editPackage`,
+`readPackageResume`, `readHandoffPackage`, `readDecisionPackage`, `readPipelineWork`,
+`readPackageSignals`) all parse `application_package` rows as `ApplicationPackage`. A generic row
+there would make the Queue answer 500, the resume preview a misleading 503, and the starter and
+relay start submission runs that can only fail. In its own table, a generic request has no stored
+package to them: the Queue's answers and resume views answer 404, editing refuses it, and no
+submission run starts. Nothing files one until the Queue's own view of it exists.
+
+One reader does look across both tables: the Gate's `applicationDeclinedBefore` (NS-293). A round
+Paul rejected, undid or withdrew on either path keeps every later round of that application, on
+either path, waiting for him.
+
+**Before anything files a generic package** (the security review's list, for the slices that add
+a caller):
+- the Queue refuses to approve an `application_package` request with neither stored row
+  (`missing_package`), and approves a generic one only alone, after its own view;
+- `withdrawClosedApplications` closes a generic round too (its producer writes the same
+  `package_ready` move key, or the reader looks in both tables);
+- `readPipelineWork`, `requeueTurnedDown` and `canPrepareAgain` read the newest round across both
+  tables;
+- the gateway names the uploaded file itself (`<first>-<last>-resume.pdf`), never from the
+  package's `resume.fileName`. Each reader learns the generic shape in the slice that needs it (the Queue's view, the
+gateway).
+
 ### Later slices
-- Filing a generic package with the Gate:
-  - `adapter` is `generic` and `formSeenBefore` is always false;
-  - item 9's test: a generic package filed under a policy that would approve a known one waits for
-    Paul;
-  - every key, on the first page and later pages, is resolved again from stored records (contact,
-    the tagged address, settings, banked answers, the newest tailored PDF) and any mismatch is
-    refused, as `requestPackageApproval` does for the deterministic package;
-  - `mapProblems` runs again on the stored package.
 - The gateway: the union with `ApplicationPackage`; the requisition is the job id plus the
   normalized apply URL (host and path), since a generic package has no ATS posting id (item 7);
   the form's action host must be the apply URL's host; the resume uploaded is the `stored_file`
@@ -207,6 +260,17 @@ the gateway, handoffs, push payloads, the extension) is untouched.
   `fieldListSha256` changes with each part it covers, field order included, and
   `genericPackageSha256` with the URL, a label, a key, a value and a later-page value
   (`generic-package.test.ts`).
+- [ ] Slice 5: `requestGenericPackageApproval` files a package whose every value resolves from
+  storage with `adapter: generic`, `formSeenBefore: false` and every answer `new`; under a policy
+  whose own conditions pass it waits for Paul (failing `adapter`, `form_seen_before`,
+  `answers_reused`); it stores the package behind its request once, and the submission reader
+  finds none; it refuses, by position only, another host, contact or resume, a contact value that
+  isn't the contact, a phone Paul didn't store, a setting value he didn't store or keyed wrongly,
+  an answer that isn't the newest banked text, a file name that isn't the resume's, a map that
+  doesn't fit its page, another candidate's application, a deterministic shape, a form posting to
+  another host, and an apply URL on an IP, `localhost` or one-label host; and a generic round Paul
+  rejected keeps a later deterministic round of that application waiting for him
+  (`generic-package-approval.test.ts`).
 
 ## Failure modes
 Each of these is a `DriverError` (a `driver_error` handoff) or a refusal at `open`

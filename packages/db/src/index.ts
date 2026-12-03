@@ -287,6 +287,9 @@ export {
   saveFunnelMessages,
   setManualRows,
 } from "./funnel-write.js";
+// The general form filler's package, filed with the Gate (NS-316 slice 5, ADR-0034).
+export { requestGenericPackageApproval } from "./generic-package-approval.js";
+export * as genericPackageSchema from "./generic-package-schema.js";
 // The stored read-only Google grant (NS-320, ADR-0040).
 export * as googleGrantSchema from "./google-grant-schema.js";
 export {
@@ -299,6 +302,7 @@ export {
   type SealedGoogleGrant,
   saveGoogleGrant,
 } from "./google-grant-write.js";
+
 export * as growthSchema from "./growth-schema.js";
 export {
   type CheckInInput,
