@@ -36,6 +36,10 @@ export type StarterPorts = {
   recordStart: (candidateId: CandidateId, round: Round) => Promise<void>;
   // Approved rounds that left the open window with no recorded start (readMissedRounds).
   missedRounds: (candidateId: CandidateId) => Promise<Round[]>;
+  // Whether Temporal knows the round's submission run (running or closed). A run held back by a
+  // pause or its pacing still leaves the application at awaiting_approval, and a run the job
+  // pipeline started has no record from the starter: neither is a missed round.
+  runKnown: (round: Round) => Promise<boolean>;
   // One letter per missed round (missedRoundLetter); a repeat stores nothing.
   recordMissed: (candidateId: CandidateId, round: Round) => ReturnType<typeof recordDeadLetter>;
 };
@@ -82,6 +86,12 @@ async function letterMissedRounds(
   }
   for (const round of missed) {
     try {
+      // A run exists after all: record it, so it is never asked about again, and write no
+      // letter. A letter's words send Paul to apply by hand, which must never race a live run.
+      if (await ports.runKnown(round)) {
+        await ports.recordStart(candidateId, round);
+        continue;
+      }
       const result = await ports.recordMissed(candidateId, round);
       if (!result.ok) failures.push("InvalidLetter");
     } catch (error) {

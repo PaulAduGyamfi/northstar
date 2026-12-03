@@ -45,6 +45,9 @@ export type TemporalPort = {
   // True only while a submission workflow with this id runs and still waits for the Gate's
   // decision (its `waiting` query, NS-213 slice 2). A closed run is never queried.
   waiting(workflowId: string): Promise<boolean>;
+  // True while Temporal knows a run with this id: running (a submission held back by a pause or
+  // its pacing waits, still at awaiting_approval) or closed within retention (NS-286).
+  known(workflowId: string): Promise<boolean>;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -354,6 +357,16 @@ export function temporalPort(client: Client): TemporalPort {
         const described = await handle.describe();
         if (described.status.name !== "RUNNING") return false;
         return (await handle.query<boolean>("waiting")) === true;
+      } catch (error) {
+        if (isNotFound(error)) return false;
+        throw error;
+      }
+    },
+    async known(workflowId) {
+      try {
+        // Describing never queries, so a closed run's history is not replayed.
+        await client.workflow.getHandle(workflowId).describe();
+        return true;
       } catch (error) {
         if (isNotFound(error)) return false;
         throw error;

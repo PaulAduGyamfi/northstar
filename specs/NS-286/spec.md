@@ -53,14 +53,18 @@ window is refused.
 - [ ] Checks pass in `packages/db`, `apps/worker` and `apps/web`.
 
 ## Failure modes
-- The record write fails after a start: the next pass gets `AlreadyStarted` and records it then,
-  while the round is still in the window. A start whose record never lands within the hour would
-  get a letter although its run exists; that run still goes ahead on its own, and the letter only
-  over-warns.
+- A run exists with no record: one the job pipeline started itself (its start is now recorded
+  too), one started before this shipped, or a start whose record failed. A run held back by a
+  pause or its pacing leaves the application at `awaiting_approval` for as long as it waits.
+  Before writing a letter the starter asks Temporal whether the round's run is known (running or
+  closed within retention); if it is, it records the start and writes no letter, since the
+  letter's words send Paul to apply by hand and that must never race a live run (security review).
+  A run Temporal has forgotten has closed, so it can't submit any more.
 - The missed-round read or a letter fails: the pass's existing failure path (retried, then the
   `pipeline.start` letter).
-- Rounds approved in the week before this ships have no record. Only those still at
-  `awaiting_approval` past the window are lettered, and those are stuck either way.
+- Rounds approved in the week before this ships have no record. Those with a run Temporal still
+  knows are recorded on the first pass; the rest never had a live run.
+- Temporal can't be asked: the pass's failure path; no letter is written for that round.
 
 ## Observability
 The letter's `dead_letter.recorded` event is its feed line. Start records write no event: they

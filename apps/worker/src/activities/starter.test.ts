@@ -24,6 +24,7 @@ function fakes(options: {
   existing?: string[];
   existingSubmissions?: string[];
   missed?: { applicationId: string; packageSha256: string }[];
+  known?: string[];
 }) {
   const starts: unknown[] = [];
   const missedLetters: unknown[] = [];
@@ -62,6 +63,7 @@ function fakes(options: {
       starts.push(round);
     },
     missedRounds: async () => options.missed ?? [],
+    runKnown: async (round) => options.known?.includes(round.applicationId) ?? false,
     recordMissed: async (_c, round) => {
       missedLetters.push(round);
       return ok({ status: "recorded", deadLetterId: app(9) });
@@ -186,6 +188,16 @@ describe("rounds the starter started or missed (NS-286)", () => {
       calls,
       missedLetters,
     ]).toEqual([{ on: false }, { queue: [], pipelines: [], submissions: [] }, [round(4)]]);
+  });
+
+  it("records a missed round whose run Temporal knows, held back or started elsewhere, and letters only the other", async () => {
+    const { activities, starts, missedLetters } = fakes({
+      on: false,
+      missed: [round(4), round(5)],
+      known: [app(4)],
+    });
+    await activities.startPipelines({ candidateId: CANDIDATE });
+    expect([starts, missedLetters]).toEqual([[round(4)], [round(5)]]);
   });
 
   it("retries the pass when the missed rounds can't be read while off", async () => {

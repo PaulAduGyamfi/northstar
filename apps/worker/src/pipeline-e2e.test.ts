@@ -83,6 +83,9 @@ function fakeTemporal() {
     async waiting() {
       return false;
     },
+    async known() {
+      return false;
+    },
   };
   return { port, started };
 }
