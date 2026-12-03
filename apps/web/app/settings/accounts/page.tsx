@@ -15,6 +15,7 @@ import { accountName } from "../../../src/plain-words";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { ConsentPolicyForm } from "./consent-policy-form";
+import { MarkMineForm } from "./mark-mine-form";
 import { NoticeText } from "./notice-text";
 import { RevealButton } from "./reveal-button";
 
@@ -54,8 +55,8 @@ export default async function AccountsPage() {
       <div className="card">
         <h1>Job site accounts</h1>
         <p className="muted">
-          Job site accounts Northstar made for you. Their passwords stay locked away; you can see
-          one with your passkey.
+          Job site accounts Northstar made for you, and the ones you told it are yours. Passwords
+          stay locked away. You can see one with your passkey.
         </p>
         {accounts.kind !== "ok" ? (
           <Unreadable what="Your job site accounts" />
@@ -70,14 +71,16 @@ export default async function AccountsPage() {
               <li key={r.key}>
                 <span>{accountName(r.key)}</span>
                 <span className="status-label">{r.status}</span>
-                <span className="muted">
-                  Made {r.created}, {r.changed}
-                </span>
-                <RevealButton tenantKey={r.key} />
+                <span className="muted">{r.mine ? r.added : `${r.added}, ${r.changed}`}</span>
+                {r.mine ? null : <RevealButton tenantKey={r.key} />}
               </li>
             ))}
           </ul>
         )}
+      </div>
+      <div className="card">
+        <h2>Accounts you already have</h2>
+        <MarkMineForm />
       </div>
       <div className="card">
         <h2>When a job site asks you to agree to its terms</h2>

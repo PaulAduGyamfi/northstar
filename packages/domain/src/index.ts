@@ -2,6 +2,8 @@
 // policies, circuit breakers (NS-126), domain events and ids, and since NS-125 the health
 // model and feed lines.
 // Pure code with no I/O; packages/db stores what this package defines.
+
+export * from "./account-tenant.js";
 export * from "./application-status.js";
 export * from "./apply-package.js";
 export * from "./approval.js";

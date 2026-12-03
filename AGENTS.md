@@ -1660,11 +1660,11 @@ Exists now:
   - Since NS-322 (slice 2a, ADR-0039) Paul's "I already have an account here" mark:
     `markAccountPaulOwned` registers the tenant under his own address (by `user`) and moves it
     `none` → `needs_human` with reason `paul_owned` (`PAUL_OWNED_REASON`, `packages/domain`).
-    A tenant registered earlier under another address is refused (`RegisteredWithOtherAddress`).
     `moveAccount` allows that move only by `user` with that reason, refuses the reason on any
     other move, and refuses every later move
     to `none` for a tenant that ever carried it (`PaulOwned`), so no account starts beside his.
-    No caller yet.
+    Since slice 5 its one caller is Settings → Job site accounts (below); a boundary test
+    (`paul-owned-boundary.test.ts`) fails on any other file naming it or the reason.
   - Since NS-322 slice 2b a generic package may carry an `account` part (`PackageAccount`,
     `packages/domain`: tenant key, `create` or `sign_in`, the account email, a notice hash),
     covered by its hash. `requestGenericPackageApproval` checks it with `deriveAccount` inside the
@@ -1694,6 +1694,15 @@ Exists now:
     "tenant", "consent" or "ATS" on screen; a test holds it); `/settings` groups its pages under
     "Your details" and "How Northstar works" (`src/settings-index.ts`), and Settings → Search reads
     "Fresh-job alerts" (clock times as "10 PM", "You chose this" or "Northstar's starting setting").
+    Since NS-322 slice 5 "Accounts you already have" there: Paul pastes a link to a Workday site
+    where he has his own account, and the API's `POST /accounts/mine` (session only) reads its
+    tenant with `accountTenantOf` (`packages/domain`: `workday:<tenant>` from
+    `<tenant>.wd<N>.myworkdayjobs.com`, any data centre or site; the root URL only; never fetched)
+    and calls `markAccountPaulOwned` under his stored contact address (a tenant registered earlier
+    under another address is marked all the same; its stored address never changes). Answers:
+    `marked`, `already_marked`, `400 not_an_account_site`, `409 no_contact` or `already_started`,
+    `503 unavailable`. `GET /accounts` gives each tenant `paulOwned` (`listTenants`), and the page reads
+    it "Your own account. Northstar won't make one here." with no Reveal password.
 
   No account creation, sign-in or Workday adapter yet: they need the browser driver (NS-142).
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
