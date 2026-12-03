@@ -41,7 +41,7 @@ describe("send applications for me", () => {
       previewLine({ looked: 1, wouldSend: 1, days: 30 }),
       previewLine({ looked: 0, wouldSend: 0, days: 30 }),
     ]).toEqual([
-      "Of 7 applications in the last 30 days, 4 would have gone out by itself.",
+      "Of 7 applications in the last 30 days, 4 would have gone out by themselves.",
       "Of 1 application in the last 30 days, 1 would have gone out by itself.",
       "No applications were ready in the last 30 days, so there is nothing to check.",
     ]);

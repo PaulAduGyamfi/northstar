@@ -78,9 +78,12 @@ export function otherRulesLine(n: number): string | null {
 export function previewLine(p: z.infer<typeof PreviewBody>): string {
   if (p.looked === 0)
     return `No applications were ready in the last ${p.days} days, so there is nothing to check.`;
-  const sent = p.wouldSend === 1 ? "1 would have gone out" : `${p.wouldSend} would have gone out`;
+  const sent =
+    p.wouldSend === 1
+      ? "1 would have gone out by itself"
+      : `${p.wouldSend} would have gone out by themselves`;
   const of = p.looked === 1 ? "Of 1 application" : `Of ${p.looked} applications`;
-  return `${of} in the last ${p.days} days, ${sent} by itself.`;
+  return `${of} in the last ${p.days} days, ${sent}.`;
 }
 
 // What a save answered, in words. The server names a refused field; the form's pickers only offer

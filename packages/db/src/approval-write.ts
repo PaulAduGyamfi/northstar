@@ -158,12 +158,14 @@ function traceIdOf(span: Span): string | null {
   return isSpanContextValid(context) ? context.traceId : null;
 }
 
-// The Gate's clock (northstar_gate_now(), migration 0016). Both drivers return { rows }.
 // Today's live policy approvals for the candidate (NS-326): decided by a policy, not undone, on
 // today's UTC date by the Gate's clock. Locks the candidate's row first, so concurrent filings
-// count one after another.
-async function policyApprovalsToday(tx: Tx, candidateId: CandidateId): Promise<number> {
-  await tx.execute(sql`select 1 from candidate where id = ${candidateId} for update`);
+// count one after another. NO KEY UPDATE, not UPDATE: the filing's own request and event rows
+// already hold a key-share lock on the candidate (their foreign keys), which UPDATE would wait on
+// across two filings and deadlock; NO KEY UPDATE still waits on another filing's same lock.
+// Exported for its own test only (not from the package's index).
+export async function policyApprovalsToday(tx: Tx, candidateId: CandidateId): Promise<number> {
+  await tx.execute(sql`select 1 from candidate where id = ${candidateId} for no key update`);
   const result = (await tx.execute(sql`
     select count(*)::int as n from ${approvalDecision} d
     where d.candidate_id = ${candidateId}
@@ -174,6 +176,7 @@ async function policyApprovalsToday(tx: Tx, candidateId: CandidateId): Promise<n
   return result.rows[0]?.n ?? 0;
 }
 
+// The Gate's clock (northstar_gate_now(), migration 0016). Both drivers return { rows }.
 async function gateNow(tx: Tx): Promise<Date> {
   const result = (await tx.execute(sql`select northstar_gate_now() as now`)) as unknown as {
     rows: { now: Date | string }[];

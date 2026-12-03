@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CandidateId, type PolicyRule } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { setApprovalPolicies, undoDecision } from "./approval-write.js";
+import { policyApprovalsToday, setApprovalPolicies, undoDecision } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { candidate } from "./schema.js";
 import { packageFixture } from "./test/package-fixture.js";
@@ -53,26 +53,28 @@ describe("a rule's daily limit at the Gate (NS-326)", () => {
     ]);
   });
 
-  it("doesn't count an approval Paul undid, nor yesterday's", async () => {
+  it("doesn't count yesterday's approvals toward today's limit", async () => {
     await setApprovalPolicies(db, { candidateId, rules: [rule] });
     const fx = await packageFixture(db, candidateId, { now: NOW });
-    // Yesterday: two policy approvals.
+    // Yesterday: two policy approvals, the whole limit.
     await setGateClock(db, new Date(NOW.getTime() - 24 * 3_600_000));
     await fx.file({ packageId: randomUUID() });
     await fx.file({ packageId: randomUUID() });
-    // Today: one approved, then undone by Paul inside its window.
     await setGateClock(db, NOW);
+    const next = await fx.file({ packageId: randomUUID() });
+    expect(next.ok && next.value.outcome).toEqual({ auto: true, rule: "Strong matches" });
+  });
+
+  it("doesn't count an approval Paul undid", async () => {
+    await setApprovalPolicies(db, { candidateId, rules: [rule] });
+    const fx = await packageFixture(db, candidateId, { now: NOW });
+    await fx.file({ packageId: randomUUID() });
     const undone = await fx.file({ packageId: randomUUID() });
     const decisionId = undone.ok ? (undone.value.decision?.decisionId ?? "") : "";
     const undo = await undoDecision(db, { candidateId, decisionId });
-    // The undo leaves this application waiting for Paul for good, but the Gate asks that only
-    // after a rule passes. So `declined_before` here means the rule passed: neither yesterday's
-    // two nor today's undone approval counted toward the limit of two.
-    const next = await fx.file({ packageId: randomUUID() });
-    expect([undo.ok, next.ok && next.value.outcome]).toEqual([
-      true,
-      { auto: false, why: "declined_before" },
-    ]);
+    // Two approved today, one undone: one counts.
+    const count = await db.transaction((tx) => policyApprovalsToday(tx, candidateId));
+    expect([undo.ok, count]).toEqual([true, 1]);
   });
 
   it("never counts for a rule with no daily limit", async () => {

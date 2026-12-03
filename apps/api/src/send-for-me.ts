@@ -118,7 +118,9 @@ export function sendForMeEndpoints(ports: SendForMePorts): AnyEndpoint[] {
       try {
         // A whole set, as the Gate stores rules: Paul's one rule, or none for off.
         await ports.save(rules);
-        return { ok: true, body: view(await ports.read()) };
+        // The saved set is the whole set now, so it is what the page shows; no read that could
+        // fail after the save and say it didn't save.
+        return { ok: true, body: view(rules) };
       } catch {
         return unavailable;
       }
