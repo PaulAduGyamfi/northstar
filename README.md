@@ -110,11 +110,12 @@ interviews` (Google consent each run, no stored token) and wait for you on the I
 detection doesn't run on its own yet. New job mail is linked to your applications and sorted when
 you run `pnpm --filter @northstar/funnel funnel inbox` (Gmail consent each run, no stored token);
 it shows on the Inbox page. Recruiter emails are graded A–F (nudged by what your regrades taught
-it, at most two points) in the same run once you turn on
-`RECRUITER_EXTRACT` (off by default). With `RECRUITER_REPLIES` on (off by default), the same run
+it, at most two points) in the same run once you turn grading on (Settings → "What Northstar does
+for you", or `RECRUITER_EXTRACT`; off by default). With replies on (the same page, or
+`RECRUITER_REPLIES`; off by default), the same run
 also drafts a short reply to each graded recruiter email you haven't answered (interested,
 asking for more, or a polite no; nothing for an F) and puts it in your Queue: nothing is sent.
-With `FOLLOW_UP_NUDGES` on (off by default), the same run also puts a short follow-up in your
+With follow-ups on (the same page, or `FOLLOW_UP_NUDGES`; off by default), the same run also puts a short follow-up in your
 Queue for each application that has gone quiet (7 days after applying, 5 in interviews, when the
 company's newest email left the next move to them); nothing is sent.
 Replies you approve in the Queue go into your Gmail drafts when you run

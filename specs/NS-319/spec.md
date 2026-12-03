@@ -54,8 +54,15 @@ Slice 3 (answer drafts):
   can be built while the file says off; no key means nothing is drafted.
 - `pnpm beta:check` reports drafting from the app and says when it can't run without a key.
 
-Later slices: the `funnel inbox` settings (recruiter grading, replies, follow-ups) and the `jobs`
-embeddings and threshold.
+Slice 4 (the `funnel inbox` steps):
+- `recruiter_extract`, `recruiter_replies` and `follow_up_nudges` join `LIVE_FEATURES`; the page
+  shows "Grade emails from recruiters" (paid AI, up to 10 a check), "Draft replies to recruiters"
+  and "Follow up when a company goes quiet", each saying it never sends or changes Gmail.
+- `inboxSteps` (`packages/funnel`, `config.ts`) reads Paul's stored settings at the start of each
+  `funnel inbox` run, before Gmail consent: stored wins, else the file's value, else off. A bad file
+  value still stops the run naming the setting, and a failed read stops it too (never on).
+
+Later slice: the `jobs` embeddings and threshold.
 
 ## Acceptance criteria
 - [ ] A catalog test: every key has an environment name, a kind and a default; the db CHECK's key
@@ -92,6 +99,11 @@ Slice 3:
 - [x] The key and caps are read while the file says off; unset or the placeholder is no key
       (`config.test.ts`).
 - [x] `pnpm beta:check` reports it from the app and names the missing key (`check.test.ts`).
+- [x] The page's words and save messages pass the plain-words and readability tests.
+
+Slice 4:
+- [x] Each inbox step follows the stored setting over the file's; a bad file value still stops the
+      run, and a failed read stops it before Gmail (`packages/funnel` `config.test.ts`).
 - [x] The page's words and save messages pass the plain-words and readability tests.
 
 ## Failure modes

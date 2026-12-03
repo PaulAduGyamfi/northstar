@@ -148,9 +148,10 @@ Each one is a line in `.env.app` (remove the `#` at the start and set it to `on`
 
 **To stop sending at once**, pause **Sending applications** on the Status page: nothing is sent
 from the next step on, with no restart. The Status page can also pause new jobs from each kind of
-job board you watch. To stop anything else (for example preparing applications, or checking job
-boards), set its line in `.env.app` back to `off` and restart; work already under way finishes,
-but nothing is sent while Sending applications is paused.
+job board you watch. To stop anything you turned on in **Settings** → **What Northstar does for
+you**, turn it off on that same page: what you choose there wins over `.env.app`. To stop anything
+else (for example checking job boards), set its line in `.env.app` back to `off` and restart; work
+already under way finishes, but nothing is sent while Sending applications is paused.
 
 ## Steps you run yourself
 
@@ -174,6 +175,25 @@ pnpm --filter @northstar/funnel funnel inbox
 
 It prints how many emails it found and sorted. Then open the **Inbox** tab. The first check reads
 the last 7 days.
+
+Three more steps can run in the same check, each off until you turn it on in **Settings** → **What
+Northstar does for you** (no restart; the next check uses it): "Grade emails from recruiters"
+(paid AI, up to 10 a check), "Draft replies to recruiters" and "Follow up when a company goes
+quiet". Replies and follow-ups only wait under **To approve**; nothing is sent. To put the ones
+you approve in your Gmail drafts, see the next step.
+
+### Put approved replies in Gmail drafts
+
+Takes each reply and follow-up you approved under **To approve** and puts it in your Gmail drafts,
+once each. It never sends anything: you open Gmail and send each draft yourself.
+
+```bash
+pnpm --filter @northstar/funnel funnel drafts
+```
+
+It asks Google to let it write drafts (a browser window opens), only when one is waiting. That
+needs Gmail drafts allowed on Northstar's Google sign-in, and **Gmail drafts** not paused on the
+Status page. Ask for help with that the first time.
 
 ### Check your calendar for interviews
 
