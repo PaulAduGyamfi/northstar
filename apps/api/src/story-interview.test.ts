@@ -47,6 +47,10 @@ let rounds: (DraftRound | Error)[];
 let nextAtom: AtomView | null;
 let refreshed: boolean;
 let waitDraft: Promise<void> | null;
+// Resolved when the fake model is called, so a test waits for the call itself, never a sleep.
+let entered: () => void;
+let clock: number;
+let refreshThrows: boolean;
 
 beforeEach(async () => {
   interviews = new Map();
@@ -57,6 +61,9 @@ beforeEach(async () => {
   nextAtom = ATOM;
   refreshed = true;
   waitDraft = null;
+  entered = () => {};
+  clock = 0;
+  refreshThrows = false;
   let ids = 0;
   const ports: StoryInterviewPorts = {
     nextAtom: async (atomId) => (atomId === undefined || atomId === ATOM.id ? nextAtom : null),
@@ -77,6 +84,7 @@ beforeEach(async () => {
       answers.set(interviewId, list);
     },
     draft: async () => {
+      entered();
       if (waitDraft !== null) await waitDraft;
       const next = rounds.shift();
       if (next === undefined) throw new Error("no round left");
@@ -100,8 +108,11 @@ beforeEach(async () => {
     stories: async () => [{ title: "An earlier story", competencies: ["leadership"] }],
     script: SCRIPT,
     required: 4,
-    refreshCareerDna: async () => refreshed,
-    now: () => 0,
+    refreshCareerDna: async () => {
+      if (refreshThrows) throw new Error("rebuild failed");
+      return refreshed;
+    },
+    now: () => clock,
     newId: () => `draft-${++ids}`,
   };
   const sessions = createSessions(() => 0);
@@ -332,12 +343,15 @@ describe("POST /profile/interview/draft", () => {
     waitDraft = new Promise((done) => {
       release = done;
     });
+    const called = new Promise<void>((done) => {
+      entered = done;
+    });
     rounds.push(
       { kind: "drafted", draft: STORY, record: RECORD },
       { kind: "drafted", draft: STORY, record: RECORD },
     );
     const first = post("/profile/interview/draft", { interviewId });
-    await new Promise((done) => setTimeout(done, 20));
+    await called;
     // The second is refused; it must not clear the first's flag, so the third is refused too.
     const second = await json(post("/profile/interview/draft", { interviewId }));
     const third = await json(post("/profile/interview/draft", { interviewId }));
@@ -384,9 +398,12 @@ describe("POST /profile/interview/draft", () => {
     waitDraft = new Promise((done) => {
       release = done;
     });
+    const called = new Promise<void>((done) => {
+      entered = done;
+    });
     rounds.push({ kind: "drafted", draft: STORY, record: RECORD });
     const first = post("/profile/interview/draft", { interviewId });
-    await new Promise((done) => setTimeout(done, 20));
+    await called;
     const second = await json(post("/profile/interview/draft", { interviewId }));
     release();
     expect([second, (await first).status]).toEqual([[409, { error: "busy" }], 200]);
@@ -426,6 +443,88 @@ describe("POST /profile/interview/approve", () => {
       ),
     ).toEqual([200, { status: "saved", careerDnaLater: true }]);
     expect(approved).toHaveLength(1);
+  });
+});
+
+describe("held drafts", () => {
+  it("keeps a new draft for an hour from when it was drafted", async () => {
+    const interviewId = await answered();
+    rounds.push(
+      { kind: "rejected", reason: "Refused", failures: [], record: RECORD },
+      { kind: "drafted", draft: STORY, record: RECORD },
+    );
+    await post("/profile/interview/draft", { interviewId });
+    clock = 55 * 60 * 1000;
+    const [, drafted] = await json(post("/profile/interview/draft", { interviewId }));
+    clock = 100 * 60 * 1000;
+    expect(
+      await json(
+        post("/profile/interview/approve", { interviewId, draftId: drafted.draft.draftId }),
+      ),
+    ).toEqual([200, { status: "saved" }]);
+  });
+
+  it("forgets a draft after an hour, keeping the answers", async () => {
+    const interviewId = await answered();
+    rounds.push({ kind: "drafted", draft: STORY, record: RECORD });
+    const [, drafted] = await json(post("/profile/interview/draft", { interviewId }));
+    clock = 61 * 60 * 1000;
+    expect([
+      await json(
+        post("/profile/interview/approve", { interviewId, draftId: drafted.draft.draftId }),
+      ),
+      answers.get(interviewId)?.length,
+    ]).toEqual([[409, { error: "expired" }], 5]);
+  });
+});
+
+describe("more steps", () => {
+  it("shows follow-ups still waiting, not ones already answered, and takes an empty one", async () => {
+    const interviewId = await answered();
+    rounds.push({
+      kind: "drafted",
+      draft: { ...STORY, followUps: ["How many trucks?", "How long did it take?"] },
+      record: RECORD,
+    });
+    await post("/profile/interview/draft", { interviewId });
+    await post("/profile/interview/answer", { interviewId, position: 5, answer: "" });
+    const [, body] = await json(get("/profile/interview"));
+    expect([body.followUps, body.questions.at(-1)]).toEqual([
+      [{ position: 6, question: "How long did it take?" }],
+      { position: 5, question: "How many trucks?", required: false, answer: "" },
+    ]);
+  });
+
+  it("stores an optional script answer empty", async () => {
+    const { interviewId } = JSON.parse(
+      (await post("/profile/interview/start", { atomId: ATOM.id })).body,
+    );
+    expect(
+      await json(post("/profile/interview/answer", { interviewId, position: 4, answer: " " })),
+    ).toEqual([200, { status: "saved" }]);
+    expect(answers.get(interviewId)).toEqual([
+      { position: 4, question: "Anything else?", answer: "" },
+    ]);
+  });
+
+  it("refuses to start on a line that isn't one of Paul's", async () => {
+    expect(await json(post("/profile/interview/start", { atomId: OTHER_INTERVIEW }))).toEqual([
+      404,
+      { error: "not_found" },
+    ]);
+    expect(interviews.size).toBe(0);
+  });
+
+  it("says Career DNA will update later when its rebuild throws", async () => {
+    refreshThrows = true;
+    const interviewId = await answered();
+    rounds.push({ kind: "drafted", draft: STORY, record: RECORD });
+    const [, drafted] = await json(post("/profile/interview/draft", { interviewId }));
+    expect(
+      await json(
+        post("/profile/interview/approve", { interviewId, draftId: drafted.draft.draftId }),
+      ),
+    ).toEqual([200, { status: "saved", careerDnaLater: true }]);
   });
 });
 

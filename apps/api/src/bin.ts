@@ -542,6 +542,8 @@ try {
   // The story interview in the app (NS-324 slice 4): the same script, story-draft route, check and
   // write path as `profile interview`, through the same gateway as capture, so the
   // agent:story-draft switch, the anthropic breaker and the spend cap hold it the same way.
+  // Built once: the prompt file is read at start, as for capture's route.
+  const storyRoute = storyDraftRoute();
   const storyInterview = storyInterviewEndpoints({
     nextAtom: async (atomId) => nextAtomForInterview(db, await candidateId(), atomId),
     openInterviewFor: async (atomId) => readOpenInterviewFor(db, await candidateId(), atomId),
@@ -552,12 +554,11 @@ try {
     record: async (input) => {
       await recordAnswer(db, { candidateId: await candidateId(), ...input });
     },
-    draft: (evidence) =>
-      draftStoryOnce({ gateway: lazyGateway, route: storyDraftRoute() }, evidence),
+    draft: (evidence) => draftStoryOnce({ gateway: lazyGateway, route: storyRoute }, evidence),
     draftOutcome: async (input) =>
       recordDraftOutcome(db, { candidateId: await candidateId(), ...input }),
     // The route's own version, as `profile interview` stores it.
-    promptVersion: storyDraftRoute().prompt.version,
+    promptVersion: storyRoute.prompt.version,
     approve: async ({ interviewId, draft, promptVersion, model, traceId }) =>
       saveApprovedStory(db, {
         candidateId: await candidateId(),

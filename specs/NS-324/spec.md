@@ -311,7 +311,8 @@ one step per request, with the command's own pieces:
   32 KiB body):
   `recordAnswer` with **the server's question**: the script's own (`SCRIPT`), or for a position
   after it the follow-up the model asked, held on the server; never text from the browser. A
-  required script answer and a follow-up answer may not be empty (`400 empty`); a follow-up the
+  required script answer may not be empty (`400 empty`); an optional one and a follow-up may, as
+  the command allows; a follow-up the
   server no longer holds is `409 expired` (Paul drafts again; his answers are stored). The first
   answer at a position stays.
 - `POST /profile/interview/draft` `{ interviewId }`: once every script question is answered
@@ -334,7 +335,8 @@ one step per request, with the command's own pieces:
   `careerDnaLater: true`; the story stands).
 - `POST /profile/interview/skip` `{ interviewId }`: `abandonInterview`.
 - An interview not Paul's is `404 not_found`; one already approved or skipped is `409 closed`.
-- Held drafts and follow-ups live in this server's memory for an hour, at most 20 interviews; a
+- Held drafts and follow-ups live in this server's memory for an hour from when each was made, at
+  most 20 interviews (one still drafting is never pushed out); a
   restart forgets them and Paul drafts again. Answers and stories never go into an error or span:
   a failure is `503 unavailable` with the error's class on the span.
 

@@ -324,7 +324,7 @@ export function storyInterviewEndpoints(ports: StoryInterviewPorts): AnyEndpoint
           question = live(interviewId)?.followUps?.[position - ports.script.length];
           // The follow-ups were forgotten (a restart, or an hour passed): Paul drafts again.
           if (question === undefined) return { ok: false, status: 409 as const, error: "expired" };
-          if (text === "") return { ok: false, status: 400 as const, error: "empty" };
+          // A follow-up may be left empty, as the command allows: Paul can move on to the draft.
         }
         if (question === undefined)
           return { ok: false, status: 400 as const, error: "bad_position" };
@@ -414,6 +414,8 @@ export function storyInterviewEndpoints(ports: StoryInterviewPorts): AnyEndpoint
         const followUpsDone = given.some((a) => a.position >= ports.script.length);
         if (!followUpsDone && round.draft.followUps.length > 0) {
           h.followUps = round.draft.followUps;
+          // An hour from now, so new questions get the whole hour.
+          h.expiresAt = ports.now() + HOLD_MS;
           h.draft = undefined;
           span.setAttribute("interview.outcome", "follow_ups");
           return {
@@ -423,6 +425,8 @@ export function storyInterviewEndpoints(ports: StoryInterviewPorts): AnyEndpoint
         }
         h.followUps = undefined;
         h.draft = { id: ports.newId(), story: round.draft, model: round.record.modelServed };
+        // An hour from now, so a new draft gets the whole hour.
+        h.expiresAt = ports.now() + HOLD_MS;
         span.setAttribute("interview.outcome", "drafted");
         return { ok: true, body: { kind: "draft" as const, draft: draftView(h.draft) } };
       } catch (error) {
