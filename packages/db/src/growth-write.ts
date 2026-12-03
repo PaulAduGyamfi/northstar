@@ -178,6 +178,24 @@ export async function readGrowthTracks(
   return guarded("growth.read", () => readTracks(db, candidateId));
 }
 
+// Every track key the candidate has ever used: in any version of the tracks, a touch or a
+// check-in (NS-324). The app gives a new track a key no earlier track had, so it never inherits a
+// removed track's time. Read-only; keys only.
+export async function readGrowthKeysEverUsed(db: Db, candidateId: CandidateId): Promise<string[]> {
+  return guarded("growth.read_keys", async () => {
+    const result = (await db.execute(sql`
+      SELECT ${growthTrack.key} AS key FROM ${growthTrack}
+        WHERE ${growthTrack.candidateId} = ${candidateId}
+      UNION
+      SELECT ${growthTouch.trackKey} FROM ${growthTouch}
+        WHERE ${growthTouch.candidateId} = ${candidateId}
+      UNION
+      SELECT ${growthCheckIn.trackKey} FROM ${growthCheckIn}
+        WHERE ${growthCheckIn.candidateId} = ${candidateId}`)) as { rows: { key: string }[] };
+    return result.rows.map((r) => r.key);
+  });
+}
+
 async function readTracks(
   db: Db,
   candidateId: CandidateId,

@@ -93,6 +93,15 @@ export {
   type Setting,
   type SettingValueError,
 } from "./factual.js";
+// Growth tracks as the file the command reads (NS-324): the app writes its form in this format
+// and reads it back with the command's parser.
+export {
+  formatGrowthTracks,
+  parseGrowthTracks,
+  type TrackLine,
+  trackAtLine,
+  unwritableTrack,
+} from "./growth-file.js";
 export { type ImportDeps, type ImportResult, importResume } from "./import.js";
 // Gap-to-proof (NS-196, DX-010): Paul's independent work, its resume section and the 20-second
 // answer, plain code over his own file.

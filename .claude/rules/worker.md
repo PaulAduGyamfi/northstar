@@ -55,7 +55,10 @@ pipeline run per queued (or `package_ready`) application and UTC day, and starts
 new runs only: runs already started finish, and `auto_apply` is the immediate stop. Never default
 it on.
 Since NS-281 slice 3c-2 the `preparePackage` activity banks Paul's approved answer drafts before it
-builds a package, and while `WORKER_ANSWER_DRAFTS=on` (default off; never default it on) drafts
+builds a package, and while answer drafts are on (since NS-319 slice 3 Paul's stored
+`answer_drafts`, read by `answerDraftsOn` each time a package stops, else `WORKER_ANSWER_DRAFTS=on`;
+default off; never default it on; a failed read fails the step, never counts as on; nothing without
+a Claude key, `config.draftingLlm`) drafts
 answers for the questions a stopped package left, in its own `draftAnswers` activity (one attempt,
 20 minutes, behind `patched("ns-281-answer-drafts")`; a failure is the run's letter, never a failed
 run, though a timed-out attempt may still file its draft, which a later run counts as drafted; `src/activities/answers.ts`, `answerDraftPorts` in `wiring.ts`): about
@@ -89,6 +92,13 @@ Since NS-224 `src/temporal.test.ts` runs the real workflow bundle on Temporal's 
 test server (worker restarts, a retry after a mid-submit crash, not-found over both clients), in
 the normal `test` script so CI runs it; its test-only workflow lives in `src/test/` (excluded from
 the build).
+Since NS-332 `src/beta-e2e.test.ts` is the beta acceptance test: one synthetic job from a found
+board posting to a submitted application through the real paths (only the ATS and Temporal are
+fakes; the browser reaches the 127.0.0.1 stub through a route that aborts every other host). It
+fails rather than skips in CI without Chromium. Never loosen its assertions to get green: a change
+that breaks it breaks the loop Paul tests. `playwright-core` is a test-only dev dependency here:
+`src/` code other than tests never imports it, and the pool's browser comes only from
+`launchFormDriver`.
 Other domains' workflows arrive with their tickets.
 
 Rules:

@@ -1,3 +1,6 @@
+import type { StoredFeatures } from "@northstar/db";
+import { effectiveFeature } from "@northstar/domain";
+
 // The funnel commands' own settings, read in one place (AGENTS.md: app code never reads
 // process.env directly; bin.ts passes it here). Today only the recruiter-extract switch.
 
@@ -37,6 +40,43 @@ export function loadFollowUpNudges(env: Readonly<Record<string, string | undefin
   if (raw === undefined || raw === "" || raw === "off") return false;
   if (raw === "on") return true;
   throw new FunnelConfigError("FOLLOW_UP_NUDGES must be on or off");
+}
+
+// The three `funnel inbox` steps in effect for one run (NS-319 slice 4, ADR-0035): Paul's stored
+// setting from Settings → "What Northstar does for you" wins, else the settings file's starting
+// value, else off. A bad file value still stops the run first, naming the setting (the loaders
+// above); a stored value is one the API checked.
+export type InboxSteps = {
+  recruiterExtract: boolean;
+  recruiterReplies: boolean;
+  followUpNudges: boolean;
+};
+
+export function inboxSteps(
+  env: Readonly<Record<string, string | undefined>>,
+  stored: StoredFeatures,
+): InboxSteps {
+  const fromFile = {
+    recruiter_extract: loadFunnelConfig(env).recruiterExtract,
+    recruiter_replies: loadRecruiterReplies(env),
+    follow_up_nudges: loadFollowUpNudges(env),
+  };
+  const on = (key: keyof typeof fromFile): boolean =>
+    effectiveFeature(key, stored[key], fromFile[key] ? "on" : "off").value === true;
+  return {
+    recruiterExtract: on("recruiter_extract"),
+    recruiterReplies: on("recruiter_replies"),
+    followUpNudges: on("follow_up_nudges"),
+  };
+}
+
+// The steps for one run, with Paul's stored settings read first: a read that fails rejects, so
+// the run stops before Gmail is asked anything and no step ever counts as on by error.
+export async function loadInboxSteps(
+  env: Readonly<Record<string, string | undefined>>,
+  read: () => Promise<StoredFeatures>,
+): Promise<InboxSteps> {
+  return inboxSteps(env, await read());
 }
 
 // `funnel prep`'s settings (NS-241 slice 5): where Paul's working day is, for the prep planner.

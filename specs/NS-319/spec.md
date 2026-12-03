@@ -44,8 +44,25 @@ Slice 2 (sending applications, Paul's ask through the orchestrator):
 - `pnpm beta:check` reports sending from the app's setting and says when it can't run without
   Chromium.
 
-Later slices: answer drafts, the `funnel inbox` settings (recruiter grading, replies, follow-ups)
-and the `jobs` embeddings and threshold.
+Slice 3 (answer drafts):
+- `answer_drafts` joins `LIVE_FEATURES`; the page shows "Draft answers to new questions" with what
+  it does, that it uses paid AI (about 10 a day, the spend cap applies) and never sends or makes up
+  anything, and one plain line that the Claude key stays in the settings file.
+- The worker reads the effective `answer_drafts` (`answerDraftsOn`) each time a package stops,
+  before reading any question; a failed read fails the step (the run's letter), never counts as on.
+- The Claude key and caps are read whenever a real key is set (`config.draftingLlm`), so the step
+  can be built while the file says off; no key means nothing is drafted.
+- `pnpm beta:check` reports drafting from the app and says when it can't run without a key.
+
+Slice 4 (the `funnel inbox` steps):
+- `recruiter_extract`, `recruiter_replies` and `follow_up_nudges` join `LIVE_FEATURES`; the page
+  shows "Grade emails from recruiters" (paid AI, up to 10 a check), "Draft replies to recruiters"
+  and "Follow up when a company goes quiet", each saying it never sends or changes Gmail.
+- `inboxSteps` (`packages/funnel`, `config.ts`) reads Paul's stored settings at the start of each
+  `funnel inbox` run, before Gmail consent: stored wins, else the file's value, else off. A bad file
+  value still stops the run naming the setting, and a failed read stops it too (never on).
+
+Later slice: the `jobs` embeddings and threshold.
 
 ## Acceptance criteria
 - [ ] A catalog test: every key has an environment name, a kind and a default; the db CHECK's key
@@ -74,6 +91,20 @@ Slice 2:
 - [x] The page says what sending does, costs and never does, and that the browser is set up in
       the settings file; the plain-words and readability tests pass.
 - [x] The Gate's checks, `auto_apply` and the submit activity are unchanged.
+
+Slice 3:
+- [x] Drafting follows the stored setting over the file's, read each time (`features.test.ts`).
+- [x] No key: nothing is drafted and nothing is read; a failed setting read fails the step
+      (`wiring.test.ts`).
+- [x] The key and caps are read while the file says off; unset or the placeholder is no key
+      (`config.test.ts`).
+- [x] `pnpm beta:check` reports it from the app and names the missing key (`check.test.ts`).
+- [x] The page's words and save messages pass the plain-words and readability tests.
+
+Slice 4:
+- [x] Each inbox step follows the stored setting over the file's; a bad file value still stops the
+      run, and a failed read stops it before Gmail (`packages/funnel` `config.test.ts`).
+- [x] The page's words and save messages pass the plain-words and readability tests.
 
 ## Failure modes
 - The settings read fails in a starter pass: the attempt fails and retries (3 attempts, then the

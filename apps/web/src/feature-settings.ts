@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inGuide } from "./setup-guide";
 
 // Settings → "What Northstar does for you" (NS-319, ADR-0035): the features Paul turns on and off
 // in the app, as the server answers them, in everyday words (#574: short sentences, what it does,
@@ -7,7 +8,15 @@ import { z } from "zod";
 
 // The settings this page can change: a copy of LIVE_FEATURES in packages/domain (the web app holds
 // no server package). A key the server sends that isn't here is left off the page.
-export const FEATURE_KEYS = ["job_pipeline", "queue_daily_cap", "apply_browser"] as const;
+export const FEATURE_KEYS = [
+  "job_pipeline",
+  "queue_daily_cap",
+  "apply_browser",
+  "answer_drafts",
+  "recruiter_extract",
+  "recruiter_replies",
+  "follow_up_nudges",
+] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 const Feature = z.discriminatedUnion("kind", [
@@ -60,6 +69,37 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
     needs:
       "It also needs a web browser set up for Northstar. That step is in your settings file, not on this page. Ask for help with it.",
   },
+  answer_drafts: {
+    title: "Draft answers to new questions",
+    does: "Some forms ask things you have not answered yet. Northstar writes a draft from your own stories and resume, and you check it under To approve.",
+    costs:
+      "It uses paid AI, for about 10 drafts a day. Your daily AI spending limit applies if you set one.",
+    never: "It never sends an answer you did not approve. It never makes up facts about you.",
+    needs:
+      "It also needs your Claude key in your settings file, not on this page. Ask for help with it.",
+  },
+  recruiter_extract: {
+    title: "Grade emails from recruiters",
+    does: "Northstar reads emails from recruiters and grades each one from A to F. The grade says how well it fits what you want.",
+    costs:
+      "It uses paid AI, for up to 10 emails each time. Your daily AI spending limit applies if you set one.",
+    never: "It never replies, deletes or moves an email. It never changes anything in Gmail.",
+    needs: `It runs only when you check your inbox with Northstar: ${inGuide("inbox")} shows how.`,
+  },
+  recruiter_replies: {
+    title: "Draft replies to recruiters",
+    does: "For recruiter emails you have not answered, Northstar writes a short reply that fits the grade. It writes none for an F. You check each one under To approve.",
+    costs: "It costs nothing. It does not use paid AI.",
+    never: `It never sends a reply. To put the ones you approve in Gmail drafts, see ${inGuide("drafts")}. You send them yourself.`,
+    needs: `It needs emails that have a grade, and runs only when you check your inbox with Northstar: ${inGuide("inbox")} shows how.`,
+  },
+  follow_up_nudges: {
+    title: "Follow up when a company goes quiet",
+    does: "Sometimes a company owes you a reply and stays quiet for a week. Then Northstar writes a short, polite follow up. Once you are interviewing, it waits 5 days. You check each one under To approve.",
+    costs: "It costs nothing. It does not use paid AI.",
+    never: `It never sends a follow up. To put the ones you approve in Gmail drafts, see ${inGuide("drafts")}. You send them yourself.`,
+    needs: `It runs only when you check your inbox with Northstar: ${inGuide("inbox")} shows how.`,
+  },
 };
 
 const isKey = (k: string): k is FeatureKey => (FEATURE_KEYS as readonly string[]).includes(k);
@@ -105,6 +145,22 @@ export function featureSaveWords(
     }
     if (after?.key === "job_pipeline" && after.on === false) {
       return "Saved. Northstar will not get new applications ready. Ones already started will still finish.";
+    }
+    if (after?.key === "answer_drafts" && after.on === true) {
+      return "Saved. The next time a form asks something new, Northstar will draft an answer for you to check.";
+    }
+    if (after?.key === "answer_drafts" && after.on === false) {
+      return "Saved. Northstar will not draft new answers. Drafts already waiting stay under To approve.";
+    }
+    if (after?.key === "recruiter_extract" || after?.key === "recruiter_replies") {
+      return after.on === true
+        ? "Saved. It starts the next time you check your inbox with Northstar."
+        : "Saved. It stops the next time you check your inbox with Northstar.";
+    }
+    if (after?.key === "follow_up_nudges") {
+      return after.on === true
+        ? "Saved. Follow ups start the next time you check your inbox with Northstar."
+        : "Saved. Northstar will not write new follow ups. Ones already waiting stay under To approve.";
     }
     if (after?.key === "apply_browser" && after.on === true) {
       return "Saved. While Northstar is running, it starts sending within a minute. It sends only what you approved.";

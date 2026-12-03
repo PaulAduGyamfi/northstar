@@ -31,7 +31,7 @@ describe("featureRows", () => {
   it("leaves out a setting this page doesn't know yet, never showing its code", () => {
     expect(
       featureRows({
-        features: [{ key: "answer_drafts", kind: "switch", on: false, setByYou: false }],
+        features: [{ key: "job_embeddings", kind: "switch", on: false, setByYou: false }],
       }),
     ).toEqual([]);
   });
@@ -96,6 +96,55 @@ describe("featureSaveWords", () => {
     expect(featureSaveWords(200, true, { key: "apply_browser", on: false })).toBe(
       "Saved. Northstar stops sending within a minute. One being sent now will finish first.",
     );
+  });
+
+  it("says when answer drafts start, and where they wait (NS-319 slice 3)", () => {
+    expect([
+      featureSaveWords(200, true, { key: "answer_drafts", on: true }),
+      featureSaveWords(200, true, { key: "answer_drafts", on: false }),
+    ]).toEqual([
+      "Saved. The next time a form asks something new, Northstar will draft an answer for you to check.",
+      "Saved. Northstar will not draft new answers. Drafts already waiting stay under To approve.",
+    ]);
+  });
+
+  it("says plainly that answer drafts cost money and need the Claude key outside this page", () => {
+    expect([FEATURE_WORDS.answer_drafts.costs, FEATURE_WORDS.answer_drafts.needs]).toEqual([
+      "It uses paid AI, for about 10 drafts a day. Your daily AI spending limit applies if you set one.",
+      "It also needs your Claude key in your settings file, not on this page. Ask for help with it.",
+    ]);
+  });
+
+  it("says the inbox steps start or stop the next time Paul checks his inbox (NS-319 slice 4)", () => {
+    expect([
+      featureSaveWords(200, true, { key: "recruiter_extract", on: true }),
+      featureSaveWords(200, true, { key: "recruiter_replies", on: false }),
+      featureSaveWords(200, true, { key: "follow_up_nudges", on: true }),
+      featureSaveWords(200, true, { key: "follow_up_nudges", on: false }),
+    ]).toEqual([
+      "Saved. It starts the next time you check your inbox with Northstar.",
+      "Saved. It stops the next time you check your inbox with Northstar.",
+      "Saved. Follow ups start the next time you check your inbox with Northstar.",
+      "Saved. Northstar will not write new follow ups. Ones already waiting stay under To approve.",
+    ]);
+  });
+
+  it("says replies and follow ups are never sent, and points to the step that puts them in Gmail drafts", () => {
+    expect([FEATURE_WORDS.recruiter_replies.never, FEATURE_WORDS.follow_up_nudges.never]).toEqual([
+      'It never sends a reply. To put the ones you approve in Gmail drafts, see "Put approved replies in Gmail drafts" in the setup guide. You send them yourself.',
+      'It never sends a follow up. To put the ones you approve in Gmail drafts, see "Put approved replies in Gmail drafts" in the setup guide. You send them yourself.',
+    ]);
+  });
+
+  it("says each inbox step runs only when Paul checks his inbox with Northstar", () => {
+    const where = '"Check your inbox" in the setup guide shows how.';
+    expect(
+      [
+        FEATURE_WORDS.recruiter_extract.needs,
+        FEATURE_WORDS.recruiter_replies.needs,
+        FEATURE_WORDS.follow_up_nudges.needs,
+      ].map((line) => line?.endsWith(where)),
+    ).toEqual([true, true, true]);
   });
 
   it("says plainly that sending needs a browser set up outside this page", () => {

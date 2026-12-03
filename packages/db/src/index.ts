@@ -306,6 +306,7 @@ export {
   type GrowthTrackInput,
   type GrowthTrackView,
   readCheckIns,
+  readGrowthKeysEverUsed,
   readGrowthSettings,
   readGrowthTracks,
   readWeekPlan,

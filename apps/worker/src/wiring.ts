@@ -105,8 +105,8 @@ import { createRelayActivities, dbReadSignals } from "./activities/relay.js";
 import { createStarterActivities, type StarterPorts, starterLetter } from "./activities/starter.js";
 import { createSweepActivities } from "./activities/sweep.js";
 import { startJobPipeline, startSubmission, type TemporalPort, temporalPort } from "./client.js";
-import type { WorkerConfig } from "./config.js";
-import { jobPipelineSetting } from "./features.js";
+import type { DraftingLlm, WorkerConfig } from "./config.js";
+import { answerDraftsOn, jobPipelineSetting } from "./features.js";
 import { dbNotifyPorts } from "./notify-ports.js";
 
 // The activities each pool runs, bound to the real write paths (NS-225). Plain code with no
@@ -134,7 +134,7 @@ export type PoolActivities = {
 export function workerActivities(
   db: Db,
   config: Pick<WorkerConfig, "chromiumPath" | "applyLimits" | "push"> &
-    Partial<Pick<WorkerConfig, "answerDrafts" | "boardPoll" | "featureEnv">>,
+    Partial<Pick<WorkerConfig, "draftingLlm" | "boardPoll" | "featureEnv">>,
   launch: typeof launchFormDriver = launchFormDriver,
   beat: (step: BeatStep) => void = (step) => Context.current().heartbeat(step),
   temporal: () => TemporalPort = () => temporalPort(Context.current().client),
@@ -148,7 +148,7 @@ export function workerActivities(
     ...createNotifyActivities(dbNotifyPorts(db, config.push)),
     // The job pipeline (NS-280 slice 2): registered always; nothing starts a run yet (slice 3).
     ...createPipelineActivities(
-      pipelinePorts(db, temporal, fetchDeps, config.answerDrafts ?? { on: false }),
+      pipelinePorts(db, temporal, fetchDeps, config.draftingLlm ?? null, config.featureEnv ?? {}),
     ),
     // Its starter (slice 3): registered always, and does nothing while the job pipeline is off
     // (Paul's stored setting, else WORKER_JOB_PIPELINE; read on every pass since NS-319).
@@ -220,10 +220,21 @@ export function pipelinePorts(
   db: Db,
   temporal: () => TemporalPort,
   deps: FetchDeps = fetchDeps,
-  answers: WorkerConfig["answerDrafts"] = { on: false },
+  drafting: DraftingLlm | null = null,
+  featureEnv: WorkerConfig["featureEnv"] = {},
+  // Test seams: the step and the question read, so a test sees what drafting touched.
+  seams: {
+    step?: AnswerDraftStepPorts;
+    draftable?: typeof draftableForApplication;
+    warn?: (line: string) => void;
+  } = {},
 ): PipelinePorts {
-  // Off, a stopped package files no drafts; banking still runs, so approved ones are used.
-  const step = answers.on ? answerDraftPorts(db, answers) : null;
+  // Without a Claude key nothing is drafted; banking still runs, so approved ones are used.
+  const step = seams.step ?? (drafting === null ? null : answerDraftPorts(db, drafting));
+  const draftable = seams.draftable ?? draftableForApplication;
+  const warn = seams.warn ?? ((line: string) => console.error(line));
+  // Said once per process: drafting is on but there is no Claude key to draft with.
+  let warnedNoKey = false;
   return {
     state: (candidateId, applicationId) => readPipelineState(db, candidateId, applicationId),
     tailor: async (candidateId, jobId) => {
@@ -269,10 +280,27 @@ export function pipelinePorts(
         return report;
       }),
     draftAnswers: async (candidateId, applicationId) => {
-      if (step === null) return;
+      // The setting in effect each time (NS-319 slice 3): off, a stopped package files no drafts
+      // and no question is read. A failed read throws, so the run's letter says so; it never
+      // counts as on.
+      if (!answerDraftsOn(await readFeatureSettings(db, candidateId), featureEnv)) return;
+      if (step === null) {
+        // On, but no Claude key: nothing can be drafted. One line in the worker's log (no value);
+        // `pnpm beta:check` and the settings page say what to set.
+        if (!warnedNoKey) {
+          warnedNoKey = true;
+          warn(
+            JSON.stringify({
+              level: "warn",
+              msg: "answer drafts are on but ANTHROPIC_API_KEY is not set",
+            }),
+          );
+        }
+        return;
+      }
       await spanned("pipeline.answers_draft", async (span) => {
         span.setAttribute("northstar.application_id", applicationId);
-        const questions = await draftableForApplication(db, { candidateId, applicationId });
+        const questions = await draftable(db, { candidateId, applicationId });
         span.setAttribute("northstar.answers.questions", questions.length);
         if (questions.length === 0) return;
         const result = await runAnswerDrafts(step, { candidateId, applicationId, questions });
@@ -315,7 +343,7 @@ async function spanned<T>(name: string, body: (span: Span) => Promise<T>): Promi
 // and his resume's imported atoms as evidence, his reviewed voice, and the Gate's answer filing.
 export function answerDraftPorts(
   db: Db,
-  answers: Extract<WorkerConfig["answerDrafts"], { on: true }>,
+  answers: DraftingLlm,
   // Test seams: a fake Anthropic client, or a fake model call, so no test calls the Claude API.
   seams: {
     client?: MessagesClient;

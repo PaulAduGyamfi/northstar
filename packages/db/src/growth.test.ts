@@ -6,6 +6,7 @@ import { growthCheckIn, growthPlan, growthReview, growthTrackSet } from "./growt
 import {
   type GrowthTrackInput,
   readCheckIns,
+  readGrowthKeysEverUsed,
   readGrowthSettings,
   readGrowthTracks,
   readWeekPlan,
@@ -378,5 +379,21 @@ describe("readWeekPlan", () => {
       await readWeekPlan(db, candidateId, "2026-11-23"),
       await readWeekPlan(db, candidateId, "2026-11-16"),
     ]).toEqual([{ trackSetVersion: 1, plan: PLAN }, null]);
+  });
+});
+
+describe("readGrowthKeysEverUsed (NS-324)", () => {
+  it("lists every key any version used, so a removed track's key is never handed out again", async () => {
+    await setGrowthTracks(db, { candidateId, tracks: TRACKS });
+    // A later version drops one track.
+    await setGrowthTracks(db, { candidateId, tracks: TRACKS.slice(0, 1) });
+    expect((await readGrowthKeysEverUsed(db, candidateId)).sort()).toEqual([
+      "cloud-cert",
+      "side-app",
+    ]);
+  });
+
+  it("lists nothing for a candidate with no tracks", async () => {
+    expect(await readGrowthKeysEverUsed(db, candidateId)).toEqual([]);
   });
 });

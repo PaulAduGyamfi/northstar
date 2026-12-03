@@ -40,6 +40,7 @@ import {
   readFeedNames,
   readFitWhy,
   readGoogleGrantStatus,
+  readGrowthKeysEverUsed,
   readGrowthSettings,
   readGrowthTracks,
   readHandoffPackage,
@@ -82,11 +83,14 @@ import {
   saveIngestedJob,
   savePasskey,
   savePreferences,
+  saveWeekPlan,
   saveWeekReview,
   setAlertSettings,
   setConsentPolicy,
   setContact,
   setFeatureSetting,
+  setGrowthSettings,
+  setGrowthTracks,
   setKillSwitch,
   setProfileSetting,
   soleCandidate,
@@ -146,6 +150,7 @@ import { deadLetterEndpoints } from "./dead-letters.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
 import { CALLBACK_PATH, createPendingConsents, googleConnectEndpoints } from "./google-connect.js";
 import { growthEndpoints } from "./growth.js";
+import { growthTrackEndpoints } from "./growth-tracks.js";
 import { markHandoffSubmitted } from "./handoff-ports.js";
 import { handoffEndpoints } from "./handoffs.js";
 import { inboxEndpoints } from "./inbox.js";
@@ -477,6 +482,18 @@ try {
       recordCheckIn(db, { candidateId: await candidateId(), ...input }),
     saveReview: async (input) => saveWeekReview(db, { candidateId: await candidateId(), ...input }),
   });
+  // Building growth tracks in the app (NS-324 slice 1): the commands' own checks, the same write
+  // path as `profile growth tracks set`, `growth settings set` and `growth plan`.
+  const growthTracks = growthTrackEndpoints({
+    now: () => new Date(),
+    tracks: async () => readGrowthTracks(db, await candidateId()),
+    usedKeys: async () => readGrowthKeysEverUsed(db, await candidateId()),
+    setTracks: async (tracks) => setGrowthTracks(db, { candidateId: await candidateId(), tracks }),
+    settings: async () => readGrowthSettings(db, await candidateId()),
+    setSettings: async (settings) =>
+      setGrowthSettings(db, { candidateId: await candidateId(), settings }),
+    savePlan: async (input) => saveWeekPlan(db, { candidateId: await candidateId(), ...input }),
+  });
   // What's set up, for the first-run checklist (NS-297): booleans only.
   const setup = setupEndpoints({ read: async () => readSetupFacts(db, await candidateId()) });
   // "Add your resume" in Settings (NS-299): the same reader and import as `profile import-resume`,
@@ -664,6 +681,7 @@ try {
       ...pipeline,
       ...inbox,
       ...growth,
+      ...growthTracks,
       ...careerDna,
       ...careerDirections,
       ...jobsPage,

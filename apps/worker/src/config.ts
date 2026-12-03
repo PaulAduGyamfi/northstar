@@ -37,6 +37,11 @@ export type WorkerConfig = {
   // Gate for him (never auto-approved), through the Claude API with the spend cap. Approved drafts
   // are banked either way.
   answerDrafts: { on: false } | { on: true; llm: LlmConfig; budget: LlmBudget };
+  // Since NS-319 slice 3 `answerDrafts` is only the settings file's starting value: each package
+  // that stops reads the setting in effect (Paul's stored `answer_drafts`, else this). The Claude
+  // key and spend caps drafting runs with are read whenever a real key is set, so Paul can turn
+  // drafting on in the app; null without one, and then nothing is drafted whatever the setting.
+  draftingLlm: DraftingLlm | null;
   // Board polling in the worker (NS-294): off until Paul turns it on. On, it reads each watched
   // board when its tier says it is due, as `jobs run` does, then scores and runs the fresh-job
   // alert pass with these ALERT_* defaults (Paul's stored alert settings still win, field by field).
@@ -137,7 +142,27 @@ function boardPoll(
   return { on: true, alerts: alerts.value };
 }
 
-// Read only while drafting is on: the key and the caps stay unread otherwise.
+export type DraftingLlm = { llm: LlmConfig; budget: LlmBudget };
+
+// The key and caps for drafting: always when the file turns drafting on (a missing key stops the
+// worker, as before); otherwise only when a real key is set (unset or the placeholder is null).
+function draftingLlm(
+  env: Record<string, string | undefined>,
+  answers: WorkerConfig["answerDrafts"],
+): DraftingLlm | null {
+  if (answers.on) return { llm: answers.llm, budget: answers.budget };
+  const key = raw(env, "ANTHROPIC_API_KEY");
+  if (key === undefined || key === "change-me") return null;
+  return {
+    llm: loadLlmConfig({ ANTHROPIC_API_KEY: key }),
+    budget: loadLlmBudget({
+      LLM_DAILY_CAP_USD: env.LLM_DAILY_CAP_USD,
+      LLM_MONTHLY_CAP_USD: env.LLM_MONTHLY_CAP_USD,
+    }),
+  };
+}
+
+// Read only while drafting is on in the file: the key and the caps stay unread otherwise.
 function answerDrafts(env: Record<string, string | undefined>): WorkerConfig["answerDrafts"] {
   const value = raw(env, "WORKER_ANSWER_DRAFTS") ?? "off";
   if (value === "off") return { on: false };
@@ -156,6 +181,7 @@ export function loadWorkerConfig(
   env: Record<string, string | undefined>,
   machineZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
 ): WorkerConfig {
+  const drafts = answerDrafts(env);
   return {
     temporalAddress: address(env),
     temporalNamespace: namespace(env),
@@ -165,7 +191,8 @@ export function loadWorkerConfig(
     applyLimits: loadApplyLimits(env),
     push: loadVapidConfig(env),
     jobPipeline: jobPipeline(env),
-    answerDrafts: answerDrafts(env),
+    answerDrafts: drafts,
+    draftingLlm: draftingLlm(env, drafts),
     boardPoll: boardPoll(env, machineZone),
     featureEnv: featureEnvText(env),
   };

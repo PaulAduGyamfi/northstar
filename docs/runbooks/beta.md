@@ -132,8 +132,12 @@ Each one is a line in `.env.app` (remove the `#` at the start and set it to `on`
    resume, fills in the application and puts it in **To approve** for your OK. Nothing is sent at
    this step. The same page sets the most new applications in a day. (`WORKER_JOB_PIPELINE=on` in
    `.env.app` still works as the starting setting; what you choose on the page wins.)
-3. `WORKER_ANSWER_DRAFTS=on`: when an application asks a question you haven't answered before,
-   Northstar drafts an answer from your own stories and puts it in **To approve** for your OK.
+3. Answer drafts: on the same page, tap **Turn it on** under "Draft answers to new questions". No
+   restart (NS-319). When an application asks a question you haven't answered before, Northstar
+   drafts an answer from your own stories and puts it in **To approve** for your OK. It uses paid
+   AI (about 10 drafts a day) and needs your Claude key in `ANTHROPIC_API_KEY` in `.env.app`
+   (if you add the key now, stop Northstar with Ctrl-C and run `pnpm start` again).
+   (`WORKER_ANSWER_DRAFTS=on` still works as the starting setting.)
 4. Sending applications: on the same page, tap **Turn it on** under "Send applications you
    approved". No restart: it starts within a minute (NS-319). Approved applications (by you, or by
    a rule you set to approve some for you) can now be sent, but only while **Sending
@@ -144,9 +148,10 @@ Each one is a line in `.env.app` (remove the `#` at the start and set it to `on`
 
 **To stop sending at once**, pause **Sending applications** on the Status page: nothing is sent
 from the next step on, with no restart. The Status page can also pause new jobs from each kind of
-job board you watch. To stop anything else (for example preparing applications, or checking job
-boards), set its line in `.env.app` back to `off` and restart; work already under way finishes,
-but nothing is sent while Sending applications is paused.
+job board you watch. To stop anything you turned on in **Settings** → **What Northstar does for
+you**, turn it off on that same page: what you choose there wins over `.env.app`. To stop anything
+else (for example checking job boards), set its line in `.env.app` back to `off` and restart; work
+already under way finishes, but nothing is sent while Sending applications is paused.
 
 ## Steps you run yourself
 
@@ -171,6 +176,25 @@ pnpm --filter @northstar/funnel funnel inbox
 It prints how many emails it found and sorted. Then open the **Inbox** tab. The first check reads
 the last 7 days.
 
+Three more steps can run in the same check, each off until you turn it on in **Settings** → **What
+Northstar does for you** (no restart; the next check uses it): "Grade emails from recruiters"
+(paid AI, up to 10 a check), "Draft replies to recruiters" and "Follow up when a company goes
+quiet". Replies and follow-ups only wait under **To approve**; nothing is sent. To put the ones
+you approve in your Gmail drafts, see the next step.
+
+### Put approved replies in Gmail drafts
+
+Takes each reply and follow-up you approved under **To approve** and puts it in your Gmail drafts,
+once each. It never sends anything: you open Gmail and send each draft yourself.
+
+```bash
+pnpm --filter @northstar/funnel funnel drafts
+```
+
+It asks Google to let it write drafts (a browser window opens), only when one is waiting. That
+needs Gmail drafts allowed on Northstar's Google sign-in, and **Gmail drafts** not paused on the
+Status page. Ask for help with that the first time.
+
 ### Check your calendar for interviews
 
 Looks at the next 30 days of your Google Calendar for interviews with companies you've applied to,
@@ -192,26 +216,19 @@ pnpm --filter @northstar/funnel funnel interviews
 
 ### Add the skills you're building
 
-**Grow** (under **More**) tracks time on the skills you're building. Make a folder called `data` inside the
-`northstar` folder if there isn't one (`mkdir -p data`; it's never shared), and write your skills
-in a file there, one per line: a short name in lowercase letters, numbers and dashes (no spaces),
-the name you'll see, the kind (`skill`, `course`, `cert` or `project`), `active`, and how much it
-matters from 1 to 5. For example, `data/growth.txt`:
+**Grow** (under **More**) tracks time on the skills you're building. Open **Grow**, then **Add
+your skills and projects** (or **Change your skills and projects** once you have some). Give each
+one a name, say what it is and how much it matters, and add a next step, a goal and steps along
+the way if you like. Press **Save**. Below the list, **How much time you have** sets the hours you
+can spend each week.
 
-```text
-cloud-cert | Cloud certification | cert | active | 4
-side-app | Budget app | project | active | 3
-```
+Each Monday, press **Plan my week** on Grow, so Grow has a plan to count against and last week has
+a review.
 
-Then add them, and plan the week. Plan each Monday, so Grow has a plan to count against and last
-week has a review:
-
-```bash
-pnpm --filter @northstar/profile profile growth tracks set data/growth.txt
-pnpm --filter @northstar/profile profile growth plan
-```
-
-To change your skills later, edit the file and run the first command again.
+If you prefer the terminal, the same lists still work from a file (`data/growth.txt`, one skill per
+line, as `profile growth tracks set` describes) with
+`pnpm --filter @northstar/profile profile growth tracks set data/growth.txt` and
+`pnpm --filter @northstar/profile profile growth plan`.
 
 ### Turn on notifications
 

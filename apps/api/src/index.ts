@@ -1,4 +1,9 @@
 // @northstar/api: the BFF the web app and the extension talk to (NS-156, system-design §2).
+
+// The endpoints the beta acceptance test mounts beside the worker (NS-332): the Queue, the resume
+// it sends, My applications and the feed, built the same way bin.ts builds them.
+export { dbApprovalPorts } from "./approval-ports.js";
+export { approvalEndpoints } from "./approvals.js";
 export { authEndpoints, SESSION_COOKIE } from "./auth.js";
 export { type ApiConfig, loadApiConfig } from "./config.js";
 export {
@@ -8,6 +13,8 @@ export {
   endpoint,
   type Result,
 } from "./endpoint.js";
+export { packageResumeEndpoints } from "./package-resume.js";
+export { pipelineEndpoints } from "./pipeline.js";
 export { createApi, MAX_BODY_BYTES } from "./server.js";
 export {
   createSessions,
@@ -17,3 +24,4 @@ export {
   THROTTLE_LIMIT,
   THROTTLE_WINDOW_MS,
 } from "./sessions.js";
+export { systemEndpoints } from "./system.js";

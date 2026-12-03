@@ -197,3 +197,56 @@ export function parseGrowthTracks(
     problems.push({ line: 1, problem: `at most ${MAX_TRACKS} tracks` });
   return problems.length > 0 ? { ok: false, error: problems } : { ok: true, value: tracks };
 }
+
+// Characters a track's text may not hold when written as a file: the field separator, a line
+// break or any other control character. The app's form refuses them before formatting, so writing
+// the list and reading it back can never turn Paul's words into an option (NS-324).
+const UNWRITABLE = /[|\p{Cc}\u2028\u2029]/u;
+
+// Whether any of a track's texts holds a character the file format can't carry.
+export function unwritableTrack(track: TrackLine): boolean {
+  const texts = [
+    track.key,
+    track.name,
+    track.next?.title ?? "",
+    track.goal ?? "",
+    track.doneWhen ?? "",
+    ...(track.milestones ?? []).map((m) => m.title),
+  ];
+  return texts.some((t) => UNWRITABLE.test(t));
+}
+
+// Paul's tracks written as the file `parseGrowthTracks` reads (NS-324), so the app's form is
+// checked by the command's own parser. Callers refuse `unwritableTrack` first. Returns the text
+// and, per track, its first line number, so a parser problem can name the track.
+export function formatGrowthTracks(tracks: readonly TrackLine[]): {
+  text: string;
+  firstLines: number[];
+} {
+  const lines: string[] = [];
+  const firstLines: number[] = [];
+  for (const t of tracks) {
+    firstLines.push(lines.length + 1);
+    const options = [
+      ...(t.target !== null ? [`target ${t.target}`] : []),
+      `untouched ${t.untouchedDays}`,
+      ...(t.next !== null ? [`next ${t.next.minutes} ${t.next.title}`] : []),
+    ];
+    lines.push([t.key, t.name, t.type, t.status, String(t.priority), ...options].join(" | "));
+    if (t.goal !== undefined) lines.push(`  goal: ${t.goal}`);
+    if (t.doneWhen !== undefined) lines.push(`  done when: ${t.doneWhen}`);
+    for (const m of t.milestones ?? []) {
+      lines.push(m.doneOn === null ? `  - ${m.title}` : `  - ${m.title} | done ${m.doneOn}`);
+    }
+  }
+  return { text: lines.join("\n"), firstLines };
+}
+
+// Which track (0-based) a parser problem's line belongs to: the last one starting at or before it.
+export function trackAtLine(firstLines: readonly number[], line: number): number {
+  let index = 0;
+  firstLines.forEach((first, i) => {
+    if (first <= line) index = i;
+  });
+  return index;
+}

@@ -85,6 +85,12 @@ const OFF_VIEW = [
   { key: "queue_daily_cap", kind: "count", value: 3, min: 1, max: 25, setByYou: false },
   // NS-319 slice 2: sending applications, changed in the app too.
   { key: "apply_browser", kind: "switch", on: false, setByYou: false },
+  // Slice 3: answer drafts.
+  { key: "answer_drafts", kind: "switch", on: false, setByYou: false },
+  // Slice 4: the inbox steps.
+  { key: "recruiter_extract", kind: "switch", on: false, setByYou: false },
+  { key: "recruiter_replies", kind: "switch", on: false, setByYou: false },
+  { key: "follow_up_nudges", kind: "switch", on: false, setByYou: false },
 ];
 
 describe("who may call them", () => {
@@ -121,7 +127,7 @@ describe("changing a setting", () => {
         features: [
           { key: "job_pipeline", kind: "switch", on: true, setByYou: true },
           OFF_VIEW[1],
-          OFF_VIEW[2],
+          ...OFF_VIEW.slice(2),
         ],
       },
     ]);
@@ -149,7 +155,7 @@ describe("changing a setting", () => {
   });
 
   it("refuses a setting that isn't changed in the app yet, and stores nothing", async () => {
-    const res = await post({ key: "answer_drafts", value: true });
+    const res = await post({ key: "job_embeddings", value: true });
     expect(res.status).toBe(400);
     expect(saves).toEqual([]);
   });
