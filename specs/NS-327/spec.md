@@ -37,7 +37,7 @@ resume, when, and whether the job site confirmed it. The Apply Gateway already s
 - [x] The endpoint builds its answer field by field: no contact details, files, apply URL, HTML or
       screenshot; the confirmation is plain text at most 200 characters (tests).
 - [x] 401, 400, 404 and 503 as above (tests).
-- [ ] Slice 2: the page's words pass the plain-words and readability tests; screenshots.
+- [x] Slice 2: the page's words pass the plain-words and readability tests; screenshots.
 
 ## Failure modes
 A failed read answers 503; the page shows `Unreadable` for that part only.

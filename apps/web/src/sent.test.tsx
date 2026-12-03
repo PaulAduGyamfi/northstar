@@ -1,0 +1,122 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { WhatWasSent } from "../app/pipeline/[id]/what-was-sent";
+import {
+  approvedLine,
+  confirmationLead,
+  NO_ANSWERS,
+  NO_COPY,
+  noCopyLine,
+  resumeWarning,
+  type SentBody,
+  sentLine,
+} from "./sent";
+
+// "What was sent" in words (NS-327 slice 2). Invented answers only.
+const BODY: SentBody = {
+  sentAt: "2026-12-03T10:00:00Z",
+  ats: "greenhouse",
+  approvedBy: "you",
+  confirmation: "Thanks for applying!",
+  answers: [{ label: "Would you relocate?", value: "Yes" }],
+  requestId: "5b2e9c40-1a3d-4f6e-8b72-9c0d1e2f3a41",
+  sameResume: true,
+};
+
+describe("sentLine", () => {
+  it("says the site and how long ago it went out today", () => {
+    expect(sentLine(BODY, new Date("2026-12-03T12:30:00Z"))).toBe(
+      "Northstar sent it on Greenhouse 2 hours ago.",
+    );
+  });
+
+  it("puts an older day into the sentence with on", () => {
+    const line = sentLine(
+      { ...BODY, sentAt: "2026-10-01T15:00:00Z" },
+      new Date("2026-12-03T12:00:00Z"),
+    );
+    expect(line.startsWith("Northstar sent it on Greenhouse on Oct 1 at ")).toBe(true);
+  });
+
+  it("names an unknown site as a job site, never its code", () => {
+    expect(sentLine({ ...BODY, ats: "mystery" }, new Date("2026-12-03T10:00:20Z"))).toBe(
+      "Northstar sent it on a job site just now.",
+    );
+  });
+});
+
+describe("approvedLine", () => {
+  it("says whose OK it went out on", () => {
+    expect([approvedLine(BODY), approvedLine({ ...BODY, approvedBy: "rule" })]).toEqual([
+      "It went out with your OK.",
+      "It went out with an OK from one of your rules.",
+    ]);
+  });
+});
+
+describe("confirmationLead", () => {
+  it("says when the site's last page had no words", () => {
+    expect(confirmationLead({ ...BODY, confirmation: null })).toBe(
+      "The job site's last page had no words to show.",
+    );
+  });
+});
+
+describe("resumeWarning", () => {
+  it("warns only when another resume went out than the one approved", () => {
+    expect([
+      resumeWarning({ ...BODY, sameResume: false }),
+      resumeWarning(BODY),
+      resumeWarning({ ...BODY, sameResume: null }),
+    ]).toEqual(["The resume that went out isn't the one you approved.", null, null]);
+  });
+});
+
+describe("noCopyLine", () => {
+  it("says Paul sent it himself only for a status reached once it went out", () => {
+    expect([
+      noCopyLine("submitted"),
+      noCopyLine("in_process"),
+      noCopyLine("rejected"),
+      noCopyLine("queued"),
+    ]).toEqual([NO_COPY, NO_COPY, null, null]);
+  });
+});
+
+describe("WhatWasSent", () => {
+  // React writes an apostrophe as &#x27; in markup.
+  const inHtml = (text: string) => text.replaceAll("'", "&#x27;");
+  const render = (body: SentBody) =>
+    renderToStaticMarkup(<WhatWasSent body={body} now={new Date("2026-12-03T12:30:00Z")} />);
+
+  it("shows the site's words and each answer as text, never as markup", () => {
+    const html = render({
+      ...BODY,
+      confirmation: "<b>Thanks</b>",
+      answers: [{ label: "Q <i>1</i>", value: "A & B" }],
+    });
+    expect([
+      html.includes("&lt;b&gt;Thanks&lt;/b&gt;"),
+      html.includes("Q &lt;i&gt;1&lt;/i&gt;"),
+      html.includes("A &amp; B"),
+      html.includes("<b>"),
+    ]).toEqual([true, true, true, false]);
+  });
+
+  it("says there were no questions when nothing was answered", () => {
+    expect(render({ ...BODY, answers: [] }).includes(NO_ANSWERS)).toBe(true);
+  });
+
+  it("warns under Your resume only when another resume went out", () => {
+    const warn = inHtml("The resume that went out isn't the one you approved.");
+    expect([
+      render({ ...BODY, sameResume: false }).includes(warn),
+      render(BODY).includes(warn),
+    ]).toEqual([true, false]);
+  });
+
+  it("offers the resume behind a button, not in the page", () => {
+    const html = render(BODY);
+    expect([html.includes("Show the resume"), html.includes("<iframe")]).toEqual([true, false]);
+  });
+});
