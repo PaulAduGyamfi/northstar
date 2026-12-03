@@ -1,5 +1,6 @@
 import type { SaveTailoredInput } from "@northstar/db";
 import { describe, expect, it, vi } from "vitest";
+import { pdfToText } from "../text.js";
 import { renderResumePdf } from "./pdf.js";
 import { type TailorRunDeps, tailorForJob } from "./run.js";
 import { sampleJob, sampleMaster } from "./test/master.js";
@@ -79,6 +80,47 @@ describe("tailorForJob", () => {
       true,
       last?.bytes.byteLength,
     ]);
+  });
+
+  it("saves a PDF that starts with Paul's stored name and email (NS-333)", async () => {
+    const { deps, saved } = fake();
+    deps.readContact = async () => ({
+      firstName: "Test",
+      lastName: "Person",
+      email: "test@example.com",
+      phone: null,
+    });
+    const run = await tailorForJob(deps, JOB_ID, []);
+    const text = await pdfToText(saved[0]?.pdf ?? new Uint8Array());
+    const lines = text
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l !== "");
+    expect([run.kind === "tailored" && run.score.ats.pass, lines.slice(0, 2)]).toEqual([
+      true,
+      ["Test Person", "test@example.com"],
+    ]);
+  });
+
+  it("hashes the contact block into the save, so a new email stores a new PDF (NS-333)", async () => {
+    const { deps, saved } = fake();
+    let email = "test@example.com";
+    deps.readContact = async () => ({ firstName: "Test", lastName: "Person", email, phone: null });
+    await tailorForJob(deps, JOB_ID, []);
+    email = "new@example.com";
+    await tailorForJob(deps, JOB_ID, []);
+    const second = await pdfToText(saved[1]?.pdf ?? new Uint8Array());
+    expect([
+      saved.map((s) => s.contactSha256?.length),
+      saved[0]?.contactSha256 === saved[1]?.contactSha256,
+      second.includes("new@example.com"),
+    ]).toEqual([[64, 64], false, true]);
+  });
+
+  it("passes no contact hash when Paul has no stored contact", async () => {
+    const { deps, saved } = fake();
+    await tailorForJob(deps, JOB_ID, []);
+    expect("contactSha256" in (saved[0] ?? {})).toBe(false);
   });
 
   it("counts a skill dropped twice in different case once", async () => {

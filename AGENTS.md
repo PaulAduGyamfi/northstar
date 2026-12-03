@@ -256,6 +256,11 @@ Exists now:
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and
   `preSendScoreFromPdf` runs the ATS check on what `pdfToText` reads back from the PDF.
+  Since NS-333 every render starts with Paul's name, then his email and phone (`contactLines`),
+  when the master has his stored contact (`MasterResume.contact`, TypeScript type only, read by
+  `tailorForJob`'s `readContact` port from `readContact` in `packages/db`). The name is bold in the
+  PDF and DOCX, the block counts toward the page budget and the ATS check, no atom cites it (it is
+  his own data, not a claim), and `resumeTailorInput` never sends it to the model.
   Since NS-146 also storage and a command: `tailorForJob` (`tailor/run.ts`) reads the current
   resume import and a ready job (`readTailorInput`, `packages/db`), fits one page, applies Paul's
   `--drop` toggles (added skills only), validates, scores on the PDF and diffs, then stores a
