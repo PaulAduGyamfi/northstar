@@ -1235,3 +1235,19 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
 .sent-warning {
   color: var(--coral-text);
 }
+
+/* An application's "needs you" links (NS-328 slice 4e): each stands alone as an action, so each is a
+   full tap tall, in a list that wraps on a phone. */
+.need-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.need-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
