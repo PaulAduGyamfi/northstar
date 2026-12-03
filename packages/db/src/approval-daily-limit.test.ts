@@ -79,11 +79,12 @@ describe("a rule's daily limit at the Gate (NS-326)", () => {
     const { maxPerDay: _limit, ...unlimited } = rule;
     await setApprovalPolicies(db, { candidateId, rules: [unlimited] });
     const fx = await packageFixture(db, candidateId, { now: NOW });
-    const outcomes = [];
+    const outcomes: unknown[] = [];
     for (let i = 0; i < 3; i++) {
       const filed = await fx.file({ packageId: randomUUID() });
-      outcomes.push(filed.ok && filed.value.outcome);
+      outcomes.push(filed.ok ? filed.value.outcome : filed.error.kind);
     }
-    expect(outcomes.every((o) => o !== false && o.auto)).toBe(true);
+    const approved = { auto: true, rule: "Strong matches" };
+    expect(outcomes).toEqual([approved, approved, approved]);
   });
 });
