@@ -49,7 +49,13 @@ describe("needsWords", () => {
 describe("needsLinks", () => {
   it("links each need to the page that fixes it, once each, in a fixed order", () => {
     expect(
-      needsLinks({ no_setting: 1, no_phone: 1, no_contact: 1, no_resume_file: 1, no_qualifier: 2 }),
+      needsLinks({
+        form_mismatch: 1,
+        no_phone: 1,
+        no_contact: 1,
+        no_resume_file: 1,
+        no_qualifier: 2,
+      }),
     ).toEqual([
       { href: "/settings/contact", label: "Add your contact details" },
       { href: "/settings/resume", label: "Add your resume" },

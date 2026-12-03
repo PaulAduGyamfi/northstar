@@ -93,7 +93,7 @@ const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
   },
   { codes: ["no_resume_file"], href: "/settings/resume", label: "Add your resume" },
   {
-    codes: ["no_setting", "no_qualifier"],
+    codes: ["no_setting", "no_qualifier", "form_mismatch"],
     href: "/settings/answers",
     label: "Answer common form questions",
   },

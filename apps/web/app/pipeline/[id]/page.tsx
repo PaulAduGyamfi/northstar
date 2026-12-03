@@ -66,16 +66,19 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <p>{progressLine(found.body.application.progress)}</p>
             ) : null}
             {/* Each thing it needs links to the page that fixes it (NS-328 slice 4e). */}
-            {found.body.application.progress?.step === "needs_you" &&
-            needsLinks(found.body.application.progress.needs).length > 0 ? (
-              <ul className="need-links">
-                {needsLinks(found.body.application.progress.needs).map((l) => (
-                  <li key={l.href}>
-                    <Link href={l.href}>{l.label}</Link>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+            {(() => {
+              const progress = found.body.application.progress;
+              const links = progress?.step === "needs_you" ? needsLinks(progress.needs) : [];
+              return links.length > 0 ? (
+                <ul className="need-links">
+                  {links.map((l) => (
+                    <li key={l.href}>
+                      <Link href={l.href}>{l.label}</Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : null;
+            })()}
             {(() => {
               // A turned-down application isn't waiting for an OK: its sentence above says so,
               // and a journey marking "Waiting for your OK" would contradict it.
