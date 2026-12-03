@@ -142,7 +142,18 @@ Exists now:
     letters), a hidden or unnamed radio, a multi-select, or a method or action it can't trust. It
     also refuses an answer over its size budget.
   - The 7b driver judges the same form with `collectPage`'s facts and never picks its own.
-  - No driver uses it yet.
+
+  Since slice 7b the browser driver exists (`src/apply/browser/generic-browser.ts`,
+  `createGenericDriver`), bound to the apply host alone.
+  - **Before loading:** the host must pass `genericHost`, not be prohibited, and resolve to public
+    addresses only. These checks are required ports, and each main-frame navigation is checked
+    again.
+  - **Every request** the page makes to `localhost` or a non-public IP literal is aborted, from
+    any frame.
+  - **Filling:** it fills by name or id, a choice by its approved place, and reads every value
+    back before and right before the click.
+  - **Refused forms:** a form needing a place locator reads as another page.
+  - Nothing binds it yet (7c).
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.

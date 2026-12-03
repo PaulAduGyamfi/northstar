@@ -348,6 +348,17 @@ Known limits:
   confirmation is recognized yet.
 - DNS rebinding stays the accepted risk of ADR-0034 item 7.
 
+As built, 7b is `createGenericDriver` (`src/apply/browser/generic-browser.ts`):
+- **Address checks** are required ports (`AddressChecks`: `isPublicAddress`, `resolvesPublic`,
+  `prohibited`). `packages/gateways` doesn't depend on `packages/sources`, so the worker binds them
+  to its rules in 7c.
+- **Place locators:** a form whose fields need one is reported as another page (`unnamed_fields`).
+  Filling by place is a later slice, so the reader's `@<index>` path stays unused for now.
+- **Reading values:** two self-contained in-page helpers read what a control holds
+  (`genericValueOf`) and pick a group member by place (`genericChoose`). Each value is read back
+  after filling and again right before the click.
+- **After submit** the page is reported as it is: a challenge, or another page.
+
 **7c: the worker binds it.** `openGenericDriver` in the `apply-browser` pool, launched only on
 first open, as `deferredFormDriver` does. Nothing files a generic package yet, so it is still
 unreachable from the Queue.
