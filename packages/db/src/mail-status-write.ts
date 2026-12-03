@@ -5,7 +5,9 @@ import {
   isApplicationStatus,
   isMailKind,
   MAIL_MOVABLE_FROM,
+  MAIL_PROPOSAL_REASONS,
   type MailKind,
+  type MailProposalReason,
   nextStatus,
   type Result,
 } from "@northstar/domain";
@@ -157,16 +159,10 @@ export async function readMailStatusCandidates(
   });
 }
 
-export type MailStatusProposalReason =
-  | "link_not_deterministic"
-  | "sender_not_verified"
-  | "model_classified";
+// The reasons a proposal may carry: packages/domain's list (NS-335 added `sender_is_job_site`).
+export type MailStatusProposalReason = MailProposalReason;
 
-const PROPOSAL_REASONS: ReadonlySet<string> = new Set([
-  "link_not_deterministic",
-  "sender_not_verified",
-  "model_classified",
-]);
+const PROPOSAL_REASONS: ReadonlySet<string> = new Set(MAIL_PROPOSAL_REASONS);
 const UNIQUE_VIOLATION = "23505";
 
 // Whether a driver error is a unique violation (node-postgres puts the SQLSTATE on the error,
