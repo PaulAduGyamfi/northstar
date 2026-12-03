@@ -22,6 +22,7 @@ import {
   readFeatureSettings,
   readIndependentWork,
   readJobAtsSources,
+  readMissedRounds,
   readPipelineState,
   readPipelineWork,
   readPreferences,
@@ -37,6 +38,7 @@ import {
   recordCallOutcome,
   recordDeadLetter,
   recordFreshAlert,
+  recordRoundStart,
   saveFitScore,
   saveIngestedJob,
   saveJobForm,
@@ -116,7 +118,12 @@ import {
 import { createNotifyActivities } from "./activities/notify.js";
 import { createPipelineActivities, type PipelinePorts } from "./activities/pipeline.js";
 import { createRelayActivities, dbReadSignals } from "./activities/relay.js";
-import { createStarterActivities, type StarterPorts, starterLetter } from "./activities/starter.js";
+import {
+  createStarterActivities,
+  missedRoundLetter,
+  type StarterPorts,
+  starterLetter,
+} from "./activities/starter.js";
 import { createSweepActivities } from "./activities/sweep.js";
 import { startJobPipeline, startSubmission, type TemporalPort, temporalPort } from "./client.js";
 import type { DraftingLlm, WorkerConfig } from "./config.js";
@@ -471,6 +478,11 @@ export function starterPorts(
     startSubmission: (input) => startSubmission(temporal(), input),
     today,
     recordLetter: ({ candidateId, key }) => recordDeadLetter(db, starterLetter(candidateId, key)),
+    // NS-286: the record of started rounds, and a letter per approved round never started.
+    recordStart: (candidateId, round) => recordRoundStart(db, candidateId, round),
+    missedRounds: (candidateId) => readMissedRounds(db, candidateId),
+    recordMissed: (candidateId, round) =>
+      recordDeadLetter(db, missedRoundLetter(candidateId, round)),
   };
 }
 

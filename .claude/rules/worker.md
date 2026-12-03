@@ -51,7 +51,7 @@ pass reads the setting in effect (`jobPipelineSetting`, `src/features.ts`: Paul'
 `WORKER_QUEUE_DAILY_CAP`, the starting settings in `config.featureEnv`); a failed read retries the
 pass and never counts as on. A setting read once at start can't follow the app: a new one is read
 per pass the same way. On, it queues ready jobs at the daily cap (never over 25), starts one
-pipeline run per queued (or `package_ready`) application and UTC day, and starts each open round's submission run (pending, or approved within the hour: never restart an older approval's round, whose run may have ended). Off stops
+pipeline run per queued (or `package_ready`) application and UTC day, and starts each open round's submission run (pending, or approved within the hour: never restart an older approval's round, whose run may have ended). The hour (`OPEN_ROUND_APPROVED_HOURS`) must stay shorter than how long the Temporal namespace keeps closed runs (the dev server keeps them about a day): inside the window a repeated start is refused only because Temporal still knows the closed run. Never lengthen the window past that retention, and never shorten the retention below it. Since NS-286 each round started (or found already started) is recorded once (`submission_run_start`), and an approved round that left the window with no record is one `pipeline.round` dead letter (`round_never_started`), checked on every pass whether the pipeline is on or off; nothing starts it later. Off stops
 new runs only: runs already started finish, and `auto_apply` is the immediate stop. Never default
 it on.
 Since NS-281 slice 3c-2 the `preparePackage` activity banks Paul's approved answer drafts before it

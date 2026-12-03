@@ -588,6 +588,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   or a live approval that took effect within `OPEN_ROUND_APPROVED_HOURS`, by the Gate's clock: an
   older approval's round may have a run that already ended, which must never be started again),
   ids and hashes only, at most 50 of each.
+  The starter's record of started rounds (NS-286, migrations 0129–0130) is `submission_run_start`,
+  one row per candidate, application and package SHA-256, append-only (a trigger), the application
+  the candidate's own (a composite foreign key), written only through
+  `submission-run-start-write.ts` (`recordRoundStart`; a repeat stores nothing). Ids, a hash and a
+  time only, no event. `readMissedRounds` (read-only) gives the approved rounds that left that
+  window with no record: the open rounds' rule with a live approval that took effect over
+  `OPEN_ROUND_APPROVED_HOURS` and under `MISSED_ROUND_DAYS` (7) ago, at most 50; each is one
+  `pipeline.round` dead letter, never a fresh start.
   `readApplicationProgress` (`progress-read.ts`, NS-318 slice 2b) is live progress's read-only
   reader: per candidate's own application, whether its job has a tailored resume stored since the
   application began and the

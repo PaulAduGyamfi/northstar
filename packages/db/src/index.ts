@@ -792,6 +792,14 @@ export {
   saveApprovedStory,
   startInterview,
 } from "./story-write.js";
+export * as submissionRunStartSchema from "./submission-run-start-schema.js";
+// Rounds whose submission run the starter started, and approved ones it never reached (NS-286).
+export {
+  MISSED_ROUND_DAYS,
+  type Round,
+  readMissedRounds,
+  recordRoundStart,
+} from "./submission-run-start-write.js";
 export * as tailorSchema from "./tailor-schema.js";
 // Tailored resumes (NS-146, TLR-001/003/005).
 export {

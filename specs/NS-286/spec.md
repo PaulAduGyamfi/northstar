@@ -1,6 +1,6 @@
 # NS-286: Make an approved round that never started visible, and write down the starter's one-hour window
 
-Status: draft
+Status: built
 Requirements: RES-007 (dead letters), RES-006 (safe to repeat), APPLY-004
 Rules that apply: ADR-0007 (fail small), ADR-0016, ADR-0017, `.claude/rules/db.md`,
 `.claude/rules/worker.md`
@@ -32,8 +32,9 @@ window is refused.
    `round_never_started`, key `pipeline.round:<applicationId>:<sha>`. So a round gets exactly one
    letter, however many passes see it. At most 50 a pass.
 3. **Words.** "Needs your attention" names it ("Sending an application you approved") and says
-   what happens next. Northstar never starts it by itself any more, so Try again explains that
-   ("Prepare it again" on the application, or apply yourself).
+   what happens next. Northstar never starts it by itself any more, so Try again says so and
+   points to applying on the job's own page ("Prepare it again" is offered only for a turned-down
+   package, so it isn't named).
 4. **The window's assumption** is written into `.claude/rules/worker.md` and AGENTS.md: the
    window must stay shorter than the Temporal namespace's retention of closed runs (one hour against
    the dev server's default of about a day), so a repeated start inside it is refused.
@@ -54,7 +55,8 @@ window is refused.
 ## Failure modes
 - The record write fails after a start: the next pass gets `AlreadyStarted` and records it then,
   while the round is still in the window. A start whose record never lands within the hour would
-  get a letter although its run exists. The letter's words say to check the application first.
+  get a letter although its run exists; that run still goes ahead on its own, and the letter only
+  over-warns.
 - The missed-round read or a letter fails: the pass's existing failure path (retried, then the
   `pipeline.start` letter).
 - Rounds approved in the week before this ships have no record. Only those still at
