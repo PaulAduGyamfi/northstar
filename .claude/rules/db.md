@@ -248,8 +248,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   an application's newest round look in both tables: `readPipelineWork` skips an application
   whose newest is generic, and `requeueTurnedDown` / `canPrepareAgain` read across both. Posting
   closure (`withdrawClosedApplications`) also closes a generic row's request. `missingPackages`
-  lists the package requests with no `application_package` row, so the Queue never approves one
-  Paul can't see.
+  lists the package requests with neither an `application_package` nor (since NS-336) a
+  `generic_application_package` row, so the Queue never approves one Paul can't see. A generic
+  package is read for the Queue only through `readGenericPackageView` (`generic-package-read.ts`),
+  which names a contact detail or the resume instead of giving its value and never gives the apply
+  URL, locators, the form's host or the account part, and `readPackageResume` finds its resume.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
   transaction; today only `saveTailoredResume`). CHECKs make the hash the bytes' own

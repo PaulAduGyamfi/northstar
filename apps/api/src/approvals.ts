@@ -2,6 +2,7 @@ import type {
   BatchOutcome,
   EditError,
   EditResult,
+  GenericPackageView,
   PackageAnswer,
   PendingApproval,
   ReasonRequired,
@@ -46,8 +47,8 @@ export type ApprovalPorts = {
   // are answers with no draft. Required for the same reason.
   readAnswer: (requestId: string) => Promise<AnswerDraftView | null>;
   missingAnswers: (requestIds: string[]) => Promise<string[]>;
-  // Which of a batch's requests are application packages with no stored deterministic package
-  // (NS-316): a general filler's package has no Queue view yet, so it is never approved here.
+  // Which of a batch's requests are application packages with no stored package of either kind
+  // (NS-316, NS-336): Paul couldn't see what he approves, so it is never approved here.
   missingPackages: (requestIds: string[]) => Promise<string[]>;
   // Paul's edit of a waiting reply's body (NS-203): the Gate withdraws the old request and files
   // one pinning the edited body.
@@ -55,6 +56,9 @@ export type ApprovalPorts = {
   // A waiting package's answers and Paul's edit of them (NS-203 slice 5): the Gate withdraws the
   // old request and files the edited package, every field counting as new.
   readPackage: (requestId: string) => Promise<PackageAnswer[] | null>;
+  // A waiting general filler package's view (NS-336): its fields' labels and what fills each,
+  // never the contact values, files, apply URL or locators. Required, so it can't be left unwired.
+  readGenericPackage: (requestId: string) => Promise<GenericPackageView | null>;
   editPackage: (input: {
     requestId: string;
     fields: Record<string, string>;
@@ -70,6 +74,24 @@ const PackageAnswers = z.object({
       editable: z.boolean(),
     }),
   ),
+});
+
+// What fills a field of a general filler package: a contact detail or the resume by name only,
+// or the value Paul approves.
+const GenericFill = z.discriminatedUnion("from", [
+  z.object({
+    from: z.literal("contact"),
+    field: z.enum(["firstName", "lastName", "email", "phone"]),
+  }),
+  z.object({ from: z.literal("resume") }),
+  z.object({ from: z.literal("value"), value: z.string() }),
+]);
+
+const GenericPackageBody = z.object({
+  fields: z.array(
+    z.object({ label: z.string().nullable(), required: z.boolean(), fill: GenericFill }),
+  ),
+  laterPages: z.array(z.object({ fill: GenericFill, maxUses: z.number() })),
 });
 
 // An edit names at most this many fields (a form's own bound, job-form-write.ts) and each value at
@@ -256,8 +278,8 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       const missing = new Set(approving ? await ports.missingReplies(requestIds) : []);
       // The same for an answer: nothing behind it to show Paul or to bank (NS-281 slice 3b).
       const missingAnswer = new Set(approving ? await ports.missingAnswers(requestIds) : []);
-      // And for a package with no stored deterministic package: the general filler's packages
-      // have no Queue view yet, so Paul couldn't see what he approves (NS-316).
+      // And for a package with no stored package, deterministic or general filler: Paul couldn't
+      // see what he approves (NS-316, NS-336).
       const missingPackage = new Set(approving ? await ports.missingPackages(requestIds) : []);
       // A reply to another domain than the sender's is approved only on its own, so Paul has its
       // warning in front of him; a batch never carries one through (NS-237 slice 2).
@@ -425,6 +447,38 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
     },
   });
 
+  // A waiting general filler package (NS-336, ADR-0034 item 5): each mapped field's label and what
+  // fills it, then the values later pages may use. Labels are the employer's text, cleaned by
+  // postingText; a contact detail or the resume is named, never its value.
+  const genericPackage = endpoint({
+    method: "GET",
+    path: "/approvals/generic-package",
+    auth: "session",
+    input: z.object({ requestId: z.uuid() }),
+    output: GenericPackageBody,
+    handler: async ({ requestId }) => {
+      const found = await ports.readGenericPackage(requestId);
+      if (found === null) return { ok: false, status: 404, error: "not_found" };
+      const fill = (f: (typeof found.fields)[number]["fill"]) =>
+        f.from === "contact"
+          ? { from: "contact" as const, field: f.field }
+          : f.from === "resume"
+            ? { from: "resume" as const }
+            : { from: "value" as const, value: f.value };
+      // Field by field: nothing else from the stored package reaches the page.
+      return {
+        ok: true,
+        body: {
+          fields: found.fields.map((f) => {
+            const label = f.label === null ? "" : postingText(f.label);
+            return { label: label === "" ? null : label, required: f.required, fill: fill(f.fill) };
+          }),
+          laterPages: found.laterPages.map((v) => ({ fill: fill(v.fill), maxUses: v.maxUses })),
+        },
+      };
+    },
+  });
+
   // Paul edits a waiting package's text answers before approving it (NS-203 slice 5, APR-002).
   const editPackage = endpoint({
     method: "POST",
@@ -443,5 +497,15 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
     },
   });
 
-  return [list, decide, undo, reply, answer, editReply, packageAnswers, editPackage];
+  return [
+    list,
+    decide,
+    undo,
+    reply,
+    answer,
+    editReply,
+    packageAnswers,
+    genericPackage,
+    editPackage,
+  ];
 }

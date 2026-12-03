@@ -92,6 +92,8 @@ beforeEach(async () => {
     },
     // NS-203 slice 5: no stored packages unless a test sets them; an edit of R1 files R2.
     readPackage: async () => null,
+    // NS-336: no stored general filler packages unless a test sets them.
+    readGenericPackage: async () => null,
     editPackage: async (input) => {
       calls.push(["editPackage", input]);
       if (input.requestId === R1) {
@@ -124,6 +126,7 @@ beforeEach(async () => {
         missingPackages: (ids) => ports.missingPackages(ids),
         editReply: (input) => ports.editReply(input),
         readPackage: (id) => ports.readPackage(id),
+        readGenericPackage: (id) => ports.readGenericPackage(id),
         editPackage: (input) => ports.editPackage(input),
       }),
     }),
@@ -467,6 +470,53 @@ describe("POST /approvals/edit-reply (NS-203)", () => {
       (await post("/approvals/edit-reply", { requestId: R1, body: "" })).status,
     ]).toEqual([401, 400]);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("any-career-site packages in the queue (NS-336)", () => {
+  const VIEW = {
+    fields: [
+      {
+        label: "First name",
+        required: true,
+        fill: { from: "contact" as const, field: "firstName" as const },
+      },
+      {
+        label: "Why\u202e us?",
+        required: false,
+        fill: { from: "value" as const, value: "I like what you build." },
+      },
+      { label: null, required: true, fill: { from: "resume" as const } },
+    ],
+    laterPages: [{ fill: { from: "contact" as const, field: "email" as const }, maxUses: 2 }],
+  };
+
+  it("shows a waiting generic package field by field, with labels cleaned, and 404 for none", async () => {
+    ports.readGenericPackage = async (id) => (id === R1 ? VIEW : null);
+    const found = await get(`/approvals/generic-package?requestId=${R1}`);
+    const none = await get(`/approvals/generic-package?requestId=${R2}`);
+    expect([found.status, JSON.parse(found.body), none.status]).toEqual([
+      200,
+      {
+        fields: [
+          { label: "First name", required: true, fill: { from: "contact", field: "firstName" } },
+          // The employer's label loses its hidden character before it reaches the page.
+          {
+            label: "Why us?",
+            required: false,
+            fill: { from: "value", value: "I like what you build." },
+          },
+          { label: null, required: true, fill: { from: "resume" } },
+        ],
+        laterPages: [{ fill: { from: "contact", field: "email" }, maxUses: 2 }],
+      },
+      404,
+    ]);
+  });
+
+  it("refuses to show a generic package without a session", async () => {
+    ports.readGenericPackage = async () => VIEW;
+    expect((await get(`/approvals/generic-package?requestId=${R1}`, {})).status).toBe(401);
   });
 });
 

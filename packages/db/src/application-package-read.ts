@@ -15,6 +15,7 @@ import { inSpan } from "./apply-write.js";
 import { approvalDecision, approvalRequest } from "./approval-schema.js";
 import { verifyApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
 
 // The approved package behind one open handoff (NS-192, APPLY-006), for the extension's pre-fill
@@ -179,10 +180,9 @@ async function readForDecision(
   return ok(parsed.value);
 }
 
-// The `application_package` requests among these ids that have no deterministic package stored
-// behind them (NS-316, the safety slice): the Queue never approves one, since there is nothing Paul can
-// read for it. That covers a general filler package (stored in generic_application_package) until
-// the Queue has its own view of one, and any request filed with no package at all. Ids only.
+// The `application_package` requests among these ids that have no package stored behind them,
+// deterministic or (since NS-336) general filler (NS-316, the safety slice): the Queue never
+// approves one, since there is nothing Paul can read for it. Ids only.
 export async function missingPackages(
   db: Db,
   candidateId: CandidateId,
@@ -202,6 +202,13 @@ export async function missingPackages(
             .select({ one: applicationPackage.id })
             .from(applicationPackage)
             .where(eq(applicationPackage.requestId, approvalRequest.id)),
+        ),
+        // A general filler package has its own Queue view since NS-336.
+        notExists(
+          db
+            .select({ one: genericApplicationPackage.id })
+            .from(genericApplicationPackage)
+            .where(eq(genericApplicationPackage.requestId, approvalRequest.id)),
         ),
       ),
     );

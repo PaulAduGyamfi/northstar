@@ -27,7 +27,7 @@ filler can never send.
   refuses a request with neither (`missing_package`).
 - **API** (`GET /approvals/generic-package?requestId=`, session only, `apps/api/src/approvals.ts`):
   labels go through `postingText`, the employer's untrusted text. A contact field reads as which
-  detail (`first_name`, `last_name`, `email`, `phone`), the resume as `resume`, and a value as
+  detail (`firstName`, `lastName`, `email`, `phone`), the resume as `resume`, and a value as
   text. `404 not_found` when no generic package is stored.
 - **Web** (To approve): "Show the answers" on an application reads `GET /approvals/package`, and
   on its 404 reads the generic view instead. It is shown as plain text through `genericLines`

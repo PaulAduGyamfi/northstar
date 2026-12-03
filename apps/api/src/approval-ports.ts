@@ -9,6 +9,7 @@ import {
   missingReplyDrafts,
   otherDomainReplies,
   readAnswerDraft,
+  readGenericPackageView,
   readPackageAnswers,
   readQueueNames,
   readReplyDraft,
@@ -61,6 +62,8 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     // The server's candidate comes last here too.
     editReply: async (input) => editReplyDraft(db, { ...input, candidateId: await candidateId() }),
     readPackage: async (requestId) => readPackageAnswers(db, await candidateId(), requestId),
+    readGenericPackage: async (requestId) =>
+      readGenericPackageView(db, await candidateId(), requestId),
     // The server's candidate comes last here too.
     editPackage: async (input) => editPackage(db, { ...input, candidateId: await candidateId() }),
   };
