@@ -9,6 +9,7 @@ import {
   reviewWords,
   samplesProblem,
   type VoiceView,
+  wordCount,
 } from "./voice-settings";
 
 // "How you write" (NS-324 slice 3). Invented phrases and numbers only.
@@ -40,6 +41,14 @@ describe("samplesProblem", () => {
     expect(samplesProblem(["a", "", "b", "c", "d", long])).toBe(
       "Piece 6 is too long. Use at most 5000 words.",
     );
+  });
+
+  it("counts words as the command does, so a piece of 4,000 short forms isn't refused", () => {
+    const shortForms = Array.from({ length: 4000 }, () => "don't").join(" ");
+    expect([
+      wordCount("We\u2019re done, aren't we? ok"),
+      samplesProblem(["a", "b", "c", "d", shortForms]),
+    ]).toEqual([5, null]);
   });
 
   it("accepts five to ten filled pieces", () => {

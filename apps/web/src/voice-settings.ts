@@ -35,8 +35,18 @@ export const MAX_SAMPLE_WORDS = 5000;
 // The API's cap on one box, so a pasted file can't fill the request.
 export const MAX_SAMPLE_CHARS = 60_000;
 
-// A rough word count for the page's own check; the API counts again with the command's rule.
-const wordCount = (text: string): number => (text.match(/[\p{L}\p{N}]+/gu) ?? []).length;
+// The command's own word count (`words` in packages/profile's voice/words.ts, copied: the web app
+// doesn't import it), so the page refuses exactly what the command refuses: look-alike letters
+// read as plain ones, hidden format characters dropped, and "don't" one word.
+export const wordCount = (text: string): number =>
+  (
+    text
+      .normalize("NFKC")
+      .replace(/\p{Cf}/gu, "")
+      .toLowerCase()
+      .replace(/[’ʼ]/g, "'")
+      .match(/[\p{L}\p{N}]+(?:'[\p{L}]+)*/gu) ?? []
+  ).length;
 
 // What to fix before sending, or null. Empty boxes are left out, not refused.
 export function samplesProblem(samples: readonly string[]): string | null {

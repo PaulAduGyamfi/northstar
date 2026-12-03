@@ -287,3 +287,7 @@ Logging time and the weekly review (already on Grow), calendar blocks, the other
   doesn't want.
 - **`readNewestVoice` gives more fields** (the measurements and the kept phrases). A read change,
   no migration.
+- **Diff size:** about 1,100 lines with tests and docs, over the ~300 guideline. The API, page,
+  shared measuring rule and tests belong together.
+- **Measuring is linear in the phrases found** (the security review): ten copies of one long text
+  took about 9 s with the old pairwise filter and 128 ms now, with the same result.
