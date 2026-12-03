@@ -1,6 +1,6 @@
 # ADR-0041 — Approve an application from its notification
 
-**Status:** Proposed · **Date:** 2026-12-03
+**Status:** Accepted (Paul, 2026-12-03, with the answers under "Paul's answers") · **Date:** 2026-12-03
 
 ## Context
 S1 (`docs/00-vision.md`) says applying takes at most one click per submitted application.
@@ -177,3 +177,10 @@ only, the endpoint allowlist, at most one push per item and the `push` switch.
   approving from a phone needs its own decision (remote access, a new origin, its own passkey).
 - Should answers (`answer`) join application packages later? They can be banked and reused, so
   they are left out until Paul opts in.
+
+## Paul's answers (2026-12-03)
+Paul accepted this record in chat on 2026-12-03 and answered the open questions:
+- **Passkey only when signed out.** Where this record picks a passkey every time, Paul chose otherwise: if he is already signed in to Northstar on that device, the Approve button approves that one request in his session, with no passkey. When there is no live session, the page first asks him to sign in with his passkey (the existing sign-in ceremony), then shows the job and the same one-press button. The assertion only signs him in and approves nothing itself, so no unauthenticated route shows a job's name and no request-bound ceremony is needed (agent 1's design, agreed before this record merged). The page still never acts on load (he presses the button naming the job), and the 2-minute undo window still applies. Slice 1 sets this rule.
+- **The Queue's own Approve stays one tap.** No passkey in To approve.
+- **Computer only for now.** Phone access waits for Paul's hosting decision. Notifications and Approve work in the computer's own browser.
+- The browser check and `answer` requests stay as written above: not now.

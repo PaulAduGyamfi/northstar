@@ -34,3 +34,6 @@ evals/**/private/
 *.log
 .DS_Store
 Thumbs.db
+
+# Next.js dev writes its own agent notes here; our AGENTS.md at the root is the only rulebook (Paul, 2026-12-03).
+apps/web/AGENTS.md

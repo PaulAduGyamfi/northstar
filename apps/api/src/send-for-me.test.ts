@@ -1,0 +1,158 @@
+import { createServer, type Server } from "node:http";
+import type { PolicyRule } from "@northstar/domain";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ApiConfig } from "./config.js";
+import { RULE_NAME, type SendForMePorts, sendForMeEndpoints } from "./send-for-me.js";
+import { createApi } from "./server.js";
+import { createSessions } from "./sessions.js";
+import { portOf, type Sent, send } from "./test/http.js";
+
+// Settings → "Send applications for me" (NS-326) over a real http server, the rules store faked.
+const HASH = "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef"; // sha256("test-key")
+const WEB = "http://northstar.localhost:3100";
+
+let server: Server;
+let cookie: string;
+let stored: PolicyRule[];
+let saves: PolicyRule[][];
+let previewed: PolicyRule[];
+
+const RULE = { minFit: 85, allowHighConfidenceAnswers: false, maxFreeTextWords: 100, maxPerDay: 3 };
+
+beforeEach(async () => {
+  stored = [];
+  saves = [];
+  previewed = [];
+  const ports: SendForMePorts = {
+    read: async () => stored,
+    save: async (rules) => {
+      saves.push(rules);
+      stored = rules;
+    },
+    preview: async (rule) => {
+      previewed.push(rule);
+      return { looked: 7, wouldSend: 4, days: 30 };
+    },
+  };
+  const sessions = createSessions(() => 0);
+  cookie = `ns_session=${sessions.open().token}`;
+  server = createServer();
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const config: ApiConfig = { signinKeySha256: HASH, port: portOf(server), webOrigin: WEB };
+  server.on("request", createApi({ config, sessions, extra: sendForMeEndpoints(ports) }));
+});
+
+afterEach(async () => {
+  await new Promise<void>((done) => server.close(() => done()));
+});
+
+const get = (withCookie = true): Promise<Sent> =>
+  send(server, {
+    method: "GET",
+    path: "/settings/send-for-me",
+    headers: withCookie ? { cookie } : {},
+  });
+
+const post = (path: string, body: unknown, withCookie = true): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path,
+    headers: { "content-type": "application/json", origin: WEB, ...(withCookie ? { cookie } : {}) },
+    body: JSON.stringify(body),
+  });
+
+describe("Send applications for me (NS-326)", () => {
+  it("refuses every route without Paul's session and stores nothing", async () => {
+    const results = [
+      (await get(false)).status,
+      (await post("/settings/send-for-me", { on: true, rule: RULE }, false)).status,
+      (await post("/settings/send-for-me/preview", { rule: RULE }, false)).status,
+    ];
+    expect([results, saves]).toEqual([[401, 401, 401], []]);
+  });
+
+  it("shows off with no rule before Paul saves one", async () => {
+    const res = await get();
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      { on: false, rule: null, otherRules: 0 },
+    ]);
+  });
+
+  it("stores Paul's rule as a whole set of one named rule and shows it back", async () => {
+    const res = await post("/settings/send-for-me", { on: true, rule: RULE });
+    expect([res.status, JSON.parse(res.body), saves]).toEqual([
+      200,
+      { on: true, rule: RULE, otherRules: 0 },
+      [
+        [
+          {
+            name: RULE_NAME,
+            kind: "application_package",
+            minFit: 85,
+            allowHighConfidenceAnswers: false,
+            maxFreeTextWords: 100,
+            maxPerDay: 3,
+          },
+        ],
+      ],
+    ]);
+  });
+
+  it("stores a rule with no daily limit without the field", async () => {
+    await post("/settings/send-for-me", { on: true, rule: { ...RULE, maxPerDay: null } });
+    expect(["maxPerDay" in (saves[0]?.[0] ?? {}), JSON.parse((await get()).body).rule]).toEqual([
+      false,
+      { ...RULE, maxPerDay: null },
+    ]);
+  });
+
+  it("turns it off by storing an empty set", async () => {
+    await post("/settings/send-for-me", { on: true, rule: RULE });
+    const res = await post("/settings/send-for-me", { on: false, rule: null });
+    expect([JSON.parse(res.body), saves.at(-1)]).toEqual([
+      { on: false, rule: null, otherRules: 0 },
+      [],
+    ]);
+  });
+
+  it("refuses a rule out of bounds by its field names only, and stores nothing", async () => {
+    const res = await post("/settings/send-for-me", {
+      on: true,
+      rule: { ...RULE, minFit: 101, maxPerDay: 30 },
+    });
+    expect([res.status, JSON.parse(res.body), saves]).toEqual([
+      400,
+      { error: "invalid:minFit,maxPerDay" },
+      [],
+    ]);
+  });
+
+  it("refuses on without a rule", async () => {
+    const res = await post("/settings/send-for-me", { on: true, rule: null });
+    expect([res.status, JSON.parse(res.body), saves]).toEqual([400, { error: "invalid:rule" }, []]);
+  });
+
+  it("answers what the rule would have sent, without saving it", async () => {
+    const res = await post("/settings/send-for-me/preview", { rule: RULE });
+    expect([res.status, JSON.parse(res.body), previewed.length, saves]).toEqual([
+      200,
+      { looked: 7, wouldSend: 4, days: 30 },
+      1,
+      [],
+    ]);
+  });
+
+  it("counts stored rules the page doesn't edit", async () => {
+    stored = [
+      {
+        name: "Older rule",
+        kind: "application_package",
+        minFit: 90,
+        allowHighConfidenceAnswers: false,
+        maxFreeTextWords: 50,
+      },
+    ];
+    expect(JSON.parse((await get()).body)).toEqual({ on: false, rule: null, otherRules: 1 });
+  });
+});

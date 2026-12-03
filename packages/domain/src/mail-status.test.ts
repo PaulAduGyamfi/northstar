@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type MailLink, mailStatusChange } from "./mail-status.js";
+import { type MailLink, mailStatusChange, mailStatusDecision } from "./mail-status.js";
 
 const verified: MailLink = { source: "match", senderVerified: true };
 const unverified: MailLink = { source: "match", senderVerified: false };
@@ -72,6 +72,41 @@ describe("mailStatusChange", () => {
   it("revives a ghosted application on an interview request", () => {
     expect(
       mailStatusChange({ kind: "interview_request", current: "ghosted", link: verified }),
+    ).toEqual({ action: "apply", to: "in_process" });
+  });
+});
+
+describe("mailStatusDecision (NS-321)", () => {
+  it("closes an application by itself only when the rules sorted the email", () => {
+    const base = { kind: "rejection" as const, current: "submitted" as const, link: verified };
+    expect([
+      mailStatusDecision({ ...base, classifiedBy: "rules" }),
+      mailStatusDecision({ ...base, classifiedBy: "model" }),
+    ]).toEqual([
+      { action: "apply", to: "rejected" },
+      { action: "propose", to: "rejected", reason: "model_classified" },
+    ]);
+  });
+
+  it("asks Paul about an offer the model read", () => {
+    expect(
+      mailStatusDecision({
+        kind: "offer",
+        current: "in_process",
+        link: verified,
+        classifiedBy: "model",
+      }),
+    ).toEqual({ action: "propose", to: "offer", reason: "model_classified" });
+  });
+
+  it("still moves an interview request the model read, since the application can move on", () => {
+    expect(
+      mailStatusDecision({
+        kind: "interview_request",
+        current: "submitted",
+        link: verified,
+        classifiedBy: "model",
+      }),
     ).toEqual({ action: "apply", to: "in_process" });
   });
 });

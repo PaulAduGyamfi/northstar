@@ -103,6 +103,11 @@ are CSS variables in `apps/web/app/globals.css`.
   answers as text only (never HTML), a warning only when another resume went out, and the resume
   behind "Show the resume" (the Queue's `ResumePreview`). A `404` reads "Northstar has no copy"
   only for a status reached once it went out (`noCopyLine`), never who sent it; before that, nothing.
+- Settings → "Send applications for me" (NS-326, `/settings/send-for-me`, `src/send-for-me.ts`)
+  changes Paul's auto-approve rule only through the API's `/settings/send-for-me` session routes,
+  which check it with the Gate's own parser. The page says what always holds (a known job site, a
+  form sent before, the two-minute stop) and that settings answers still wait; it never offers to
+  loosen those. "Check what it would have sent" saves nothing.
 - Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google
@@ -231,6 +236,11 @@ are CSS variables in `apps/web/app/globals.css`.
   writing in the form only while it is sent (never storage), clears it after a measure, shows the
   guide as sentences from the numbers (`guideLines`) and the phrases as ticks, and names a refused
   piece by the box Paul sees (`boxOf`).
+  Since slice 4b "Your stories" (`/settings/stories`, `src/stories.ts`) runs the story interview
+  over the API's `/profile/interview/*` steps: it sends only Paul's answers and ids, never story
+  text (the API saves only the draft it checked), asks the script in its own words
+  (`SCRIPT_WORDS`), shows a draft's quotes under each part, and words every refusal
+  (`stepProblem`, `rejectedLines`), never a code or the check's own text.
 - "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
   in words (`letterLine`), never its subject, and after Try again, Stop trying or I'll do it myself (NS-328) says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.
