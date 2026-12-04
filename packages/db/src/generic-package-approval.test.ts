@@ -63,6 +63,11 @@ const CONTACT = { firstName: "Test", lastName: "Person", email: "test@example.co
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
+  // PGlite starts on the first query. Finish startup before the fixture writes begin.
+  await db.execute(sql`select 1`);
+});
+
+beforeEach(async () => {
   const seeded = await seedApplication(db, "queued");
   candidateId = CandidateId.parse(seeded.candidateId);
   applicationId = seeded.applicationId;
