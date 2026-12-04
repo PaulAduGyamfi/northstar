@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ProgressBar } from "../app/progress-bar";
+import { MAX_REFRESHES, refreshTick } from "../app/refresh-while-working";
 import { WORKING_WORD } from "./progress";
 
 // The bar you can see (NS-337), rendered without a browser. Its motion is CSS only, so what this
@@ -40,5 +41,23 @@ describe("ProgressBar", () => {
 
   it("draws nothing for a closed application or a step it can't read", () => {
     expect([html("closed"), html(null)]).toEqual(["", ""]);
+  });
+});
+
+// The application's page asking for itself again while Northstar works (NS-337).
+describe("refreshTick", () => {
+  it("asks only while the tab shows and no refresh is still out", () => {
+    expect([
+      refreshTick(0, false, false),
+      refreshTick(0, true, false),
+      refreshTick(0, false, true),
+    ]).toEqual(["ask", "skip", "skip"]);
+  });
+
+  it("stops for good after half an hour of asking, so a stuck step can't ask forever", () => {
+    expect([
+      refreshTick(MAX_REFRESHES - 1, false, false),
+      refreshTick(MAX_REFRESHES, false, false),
+    ]).toEqual(["ask", "stop"]);
   });
 });
