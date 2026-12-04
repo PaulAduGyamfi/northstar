@@ -17,6 +17,7 @@ import {
   tracksSaveWords,
 } from "../../../src/grow-tracks";
 import { REACH_FAILED } from "../../../src/plain-words";
+import styles from "../grow.module.css";
 
 // "Your skills and projects" (NS-324 slice 1): one card per skill or project, Add and Remove,
 // and one Save for the whole list. It goes only through the API's session endpoint, which checks
@@ -71,6 +72,7 @@ export function TracksForm({ tracks }: { tracks: StoredTrack[] }) {
 
   return (
     <form
+      className={styles.editor}
       onSubmit={(e) => {
         e.preventDefault();
         void save();
@@ -81,101 +83,105 @@ export function TracksForm({ tracks }: { tracks: StoredTrack[] }) {
         return (
           // A card's place is its key: keys are hidden, and a new card has none yet.
           // biome-ignore lint/suspicious/noArrayIndexKey: cards are only added at the end or removed.
-          <fieldset key={i} className="card">
+          <fieldset key={i} className={`card ${styles.editorCard}`}>
             <legend>{c.name.trim() === "" ? `Card ${i + 1}` : c.name}</legend>
-            <label htmlFor={id("name")}>Name</label>
-            <input
-              id={id("name")}
-              className="field"
-              value={c.name}
-              onChange={text(i, "name")}
-              required
-            />
-            <label htmlFor={id("type")}>What it is</label>
-            <select
-              id={id("type")}
-              className="field"
-              value={c.type}
-              onChange={(e) => update(i, { type: e.target.value as TrackForm["type"] })}
-            >
-              {TYPE_CHOICES.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-            <label htmlFor={id("status")}>Right now</label>
-            <select
-              id={id("status")}
-              className="field"
-              value={c.status}
-              onChange={(e) => update(i, { status: e.target.value as TrackForm["status"] })}
-            >
-              {STATUS_CHOICES.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-            <label htmlFor={id("priority")}>How much it matters, from 1 to 5</label>
-            <input
-              id={id("priority")}
-              className="field"
-              type="number"
-              min={1}
-              max={5}
-              step={1}
-              value={c.priority}
-              onChange={text(i, "priority")}
-            />
-            <label htmlFor={id("target")}>Day you want it done by (you can leave this empty)</label>
-            <input
-              id={id("target")}
-              className="field"
-              type="date"
-              value={c.target}
-              onChange={text(i, "target")}
-            />
-            <label htmlFor={id("untouched")}>
-              Mark it as needing time after this many days without any
-            </label>
-            <input
-              id={id("untouched")}
-              className="field"
-              type="number"
-              min={1}
-              max={365}
-              step={1}
-              value={c.untouchedDays}
-              onChange={text(i, "untouchedDays")}
-            />
-            <label htmlFor={id("next")}>Your next step (you can leave this empty)</label>
-            <input
-              id={id("next")}
-              className="field"
-              value={c.nextTitle}
-              onChange={text(i, "nextTitle")}
-            />
-            <label htmlFor={id("next-minutes")}>Minutes the next step takes</label>
-            <input
-              id={id("next-minutes")}
-              className="field"
-              type="number"
-              min={1}
-              step={1}
-              value={c.nextMinutes}
-              onChange={text(i, "nextMinutes")}
-            />
-            <label htmlFor={id("goal")}>Your goal (you can leave this empty)</label>
-            <input id={id("goal")} className="field" value={c.goal} onChange={text(i, "goal")} />
-            <label htmlFor={id("done-when")}>You're done when (you can leave this empty)</label>
-            <input
-              id={id("done-when")}
-              className="field"
-              value={c.doneWhen}
-              onChange={text(i, "doneWhen")}
-            />
-            <fieldset>
+            <div className={styles.editorFields}>
+              <label htmlFor={id("name")}>Name</label>
+              <input
+                id={id("name")}
+                className="field"
+                value={c.name}
+                onChange={text(i, "name")}
+                required
+              />
+              <label htmlFor={id("type")}>What it is</label>
+              <select
+                id={id("type")}
+                className="field"
+                value={c.type}
+                onChange={(e) => update(i, { type: e.target.value as TrackForm["type"] })}
+              >
+                {TYPE_CHOICES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+              <label htmlFor={id("status")}>Right now</label>
+              <select
+                id={id("status")}
+                className="field"
+                value={c.status}
+                onChange={(e) => update(i, { status: e.target.value as TrackForm["status"] })}
+              >
+                {STATUS_CHOICES.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+              <label htmlFor={id("priority")}>How much it matters, from 1 to 5</label>
+              <input
+                id={id("priority")}
+                className="field"
+                type="number"
+                min={1}
+                max={5}
+                step={1}
+                value={c.priority}
+                onChange={text(i, "priority")}
+              />
+              <label htmlFor={id("target")}>
+                Day you want it done by (you can leave this empty)
+              </label>
+              <input
+                id={id("target")}
+                className="field"
+                type="date"
+                value={c.target}
+                onChange={text(i, "target")}
+              />
+              <label htmlFor={id("untouched")}>
+                Mark it as needing time after this many days without any
+              </label>
+              <input
+                id={id("untouched")}
+                className="field"
+                type="number"
+                min={1}
+                max={365}
+                step={1}
+                value={c.untouchedDays}
+                onChange={text(i, "untouchedDays")}
+              />
+              <label htmlFor={id("next")}>Your next step (you can leave this empty)</label>
+              <input
+                id={id("next")}
+                className="field"
+                value={c.nextTitle}
+                onChange={text(i, "nextTitle")}
+              />
+              <label htmlFor={id("next-minutes")}>Minutes the next step takes</label>
+              <input
+                id={id("next-minutes")}
+                className="field"
+                type="number"
+                min={1}
+                step={1}
+                value={c.nextMinutes}
+                onChange={text(i, "nextMinutes")}
+              />
+              <label htmlFor={id("goal")}>Your goal (you can leave this empty)</label>
+              <input id={id("goal")} className="field" value={c.goal} onChange={text(i, "goal")} />
+              <label htmlFor={id("done-when")}>You're done when (you can leave this empty)</label>
+              <input
+                id={id("done-when")}
+                className="field"
+                value={c.doneWhen}
+                onChange={text(i, "doneWhen")}
+              />
+            </div>
+            <fieldset className={styles.milestones}>
               <legend>Steps along the way</legend>
               {c.milestones.map((m, s) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: steps are only added at the end or removed.
