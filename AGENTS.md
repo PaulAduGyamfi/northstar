@@ -562,6 +562,10 @@ Exists now:
   (`invalid:unbacked_number,…`), never the word that failed; `resume_changed` when a cited line left
   the import. No drafting in the app. The web app's "Your one-line summary" (`/settings/thesis`,
   `src/thesis-settings.ts`), listed on `/settings`: Paul writes the sentence and ticks the lines.
+  Since NS-231, the CLI and worker tailor use an approved thesis verbatim for the resume summary
+  when its atom citations and wording pass the current master resume's thesis and resume checks.
+  The summary counts against the PDF page budget. If it cannot fit, the tailor fits the resume
+  without it.
 - Gap-to-proof (NS-196, DX-010), plain code, no model: Paul's independent work since his last role
   from his own file (`independent-work.ts`: `parseIndependentWork`, one `Title | YYYY-MM | YYYY-MM
   or present [| https link]` header and 1–6 `- ` lines per entry; any bad line stores nothing,
