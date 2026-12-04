@@ -33,7 +33,7 @@ export function AppShell({
   );
 }
 
-// Northstar's mark: a four-pointed star in lime on the ink tile (NS-340). The word beside it says
+// Northstar's mark: a four-pointed star on a violet tile (NS-340). The word beside it says
 // the name, so the picture is hidden from screen readers.
 function BrandMark() {
   return (
