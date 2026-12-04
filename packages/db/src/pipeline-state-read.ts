@@ -2,6 +2,7 @@ import type { CandidateId } from "@northstar/domain";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { applicationPackage } from "./application-package-schema.js";
 import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { readPackageRounds } from "./package-read.js";
 import { application } from "./schema.js";
 
@@ -15,6 +16,9 @@ export type PipelineState = {
   jobId: string;
   // The newest round's stored package (packageSha256), or null before any round was filed.
   packageSha256: string | null;
+  // Which table that package is in (NS-316 slice 8b): a general filler round is `generic`, whose
+  // submission the job pipeline doesn't start yet. Null with no stored package.
+  packageKind: "deterministic" | "generic" | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -33,7 +37,8 @@ export async function readPipelineState(
   // The newest round's package id comes from its own round-opening move (readPackageRounds); a
   // round that crashed before filing has no stored package yet.
   const { lastPackageId } = await readPackageRounds(db, candidateId, applicationId);
-  if (lastPackageId === null) return { status: app.status, jobId: app.jobId, packageSha256: null };
+  const none = { status: app.status, jobId: app.jobId, packageSha256: null, packageKind: null };
+  if (lastPackageId === null) return none;
   const [stored] = await db
     .select({ sha256: applicationPackage.contentSha256 })
     .from(applicationPackage)
@@ -48,7 +53,35 @@ export async function readPipelineState(
     // row is the one the Gate's live request pins.
     .orderBy(desc(applicationPackage.createdAt), desc(applicationPackage.id))
     .limit(1);
-  return { status: app.status, jobId: app.jobId, packageSha256: stored?.sha256 ?? null };
+  if (stored) {
+    return {
+      status: app.status,
+      jobId: app.jobId,
+      packageSha256: stored.sha256,
+      packageKind: "deterministic",
+    };
+  }
+  // A general filler round (NS-316 slice 8b) is stored apart, never edited: one row per round.
+  const [generic] = await db
+    .select({ sha256: genericApplicationPackage.contentSha256 })
+    .from(genericApplicationPackage)
+    .where(
+      and(
+        eq(genericApplicationPackage.candidateId, candidateId),
+        eq(genericApplicationPackage.applicationId, applicationId),
+        sql`${genericApplicationPackage.package} ->> 'packageId' = ${lastPackageId}`,
+      ),
+    )
+    .orderBy(desc(genericApplicationPackage.createdAt), desc(genericApplicationPackage.id))
+    .limit(1);
+  return generic
+    ? {
+        status: app.status,
+        jobId: app.jobId,
+        packageSha256: generic.sha256,
+        packageKind: "generic",
+      }
+    : none;
 }
 
 // What the job pipeline's starter picks up each pass (NS-280 slice 3), read-only, ids and hashes

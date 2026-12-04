@@ -50,6 +50,12 @@ export type PipelinePorts = {
     questions: JobFormQuestion[],
   ) => Promise<SaveJobFormResult>;
   prepare: (candidateId: CandidateId, applicationId: string) => Promise<PrepareResult>;
+  // Whether the general filler's browser can run now (NS-316 slice 8b): sending applications is on
+  // (Paul's stored apply_browser, else WORKER_APPLY_BROWSER) and WORKER_CHROMIUM_PATH names one.
+  genericReady: (candidateId: CandidateId) => Promise<boolean>;
+  // The general filler's producer with a read that answers "off", for when no browser can run:
+  // it records the `browser_off` needs-you line (after the same input checks), opening nothing.
+  genericOff: (candidateId: CandidateId, applicationId: string) => Promise<PrepareResult>;
   // Banks the answer drafts Paul approved (bankApprovedDrafts), before a package is built, so
   // the package reuses them (NS-281 slice 3c-2). Runs whether drafting is on or off.
   bankAnswers: (candidateId: CandidateId) => Promise<BankReport>;
@@ -145,7 +151,9 @@ export function createPipelineActivities(ports: PipelinePorts) {
       const state = await ports.state(candidateId, applicationId);
       if (state === null) return { kind: "skipped", reason: "not_found" };
       // An earlier run filed this round and stopped before starting its submission: start it.
+      // A general filler round waits for Paul: its run comes with slice 8c.
       if (state.status === "awaiting_approval") {
+        if (state.packageKind === "generic") return { kind: "generic_filed" };
         return state.packageSha256 === null
           ? { kind: "stopped", reasonCode: "stored_package_missing" }
           : { kind: "filed", packageSha256: state.packageSha256 };
@@ -153,17 +161,12 @@ export function createPipelineActivities(ports: PipelinePorts) {
       // Answers Paul approved since the last run go into the bank first, so this package uses them.
       await ports.bankAnswers(candidateId);
       const prepared = await ports.prepare(candidateId, applicationId);
-      switch (prepared.kind) {
-        case "filed":
-          return { kind: "filed", packageSha256: prepared.packageSha256 };
-        case "needs_human":
-          return { kind: "needs_human" };
-        case "refused":
-          return { kind: "skipped", reason: prepared.reason };
-        case "file_refused":
-        case "move_refused":
-          return { kind: "stopped", reasonCode: refusalCode(prepared.kind, prepared.reason) };
+      if (prepared.kind !== "generic") return packageStep(prepared, "filed");
+      // No browser can run now: Paul's visible needs-you line instead of a task no pool takes.
+      if (!(await ports.genericReady(candidateId))) {
+        return packageStep(await ports.genericOff(candidateId, applicationId), "filed");
       }
+      return { kind: "generic" };
     },
 
     // NS-281 slice 3c-2: after a package stopped for Paul, draft answers for the questions it
@@ -219,12 +222,39 @@ export function createPipelineActivities(ports: PipelinePorts) {
   };
 }
 
+// A producer's answer as the workflow's step: ids and codes only. `filedAs` says which kind of
+// round a filed package is (the general filler's is "generic_filed": no submission run yet).
+export function packageStep(
+  prepared: PrepareResult,
+  filedAs: "filed" | "generic_filed",
+): PackageStep {
+  switch (prepared.kind) {
+    case "filed":
+      return filedAs === "filed"
+        ? { kind: "filed", packageSha256: prepared.packageSha256 }
+        : { kind: "generic_filed" };
+    case "needs_human":
+      return { kind: "needs_human" };
+    case "refused":
+      return { kind: "skipped", reason: prepared.reason };
+    case "file_refused":
+    case "move_refused":
+      return { kind: "stopped", reasonCode: refusalCode(prepared.kind, prepared.reason) };
+    case "generic":
+      return { kind: "generic" };
+    // The apply host's breaker held the read back: the attempt fails and is retried later (the
+    // workflow's retry policy), then becomes a dead letter.
+    case "held":
+      throw ApplicationFailure.retryable("the apply host's breaker is open", "HeldBack");
+  }
+}
+
 // Temporal keeps an activity's failure (message, stack and cause) in its history, so a raw error
 // must never leave: a database error's message quotes its parameters (Paul's resume lines,
 // contact details and answers), and a fetch error names hosts and addresses. Our own
 // ApplicationFailures (fixed words only) pass; anything else becomes a retryable failure that
 // holds the error's class name only, with no cause.
-function scrubbed<A extends unknown[], R>(
+export function scrubbed<A extends unknown[], R>(
   step: (...args: A) => Promise<R>,
 ): (...args: A) => Promise<R> {
   return async (...args) => {

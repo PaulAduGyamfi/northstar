@@ -43,7 +43,14 @@ takes one application from queued to a filed package and its submission run: ids
 history, tailor and form only while `queued`, the form read behind `source:greenhouse`, and a
 rerun at `awaiting_approval` starts the stored round instead of filing again
 (`readPipelineState`). Paul being needed is `package.needs_human`; any other stop is a
-`pipeline.job` dead letter. Since slice 3 its starter (`src/workflows/starter.ts`,
+`pipeline.job` dead letter. Since NS-316 slice 8b a job with no job-site source goes to the general
+filler: `preparePackage` answers `generic`, and the workflow runs `prepareGenericPackage` on the
+`apply-browser` queue (`src/activities/generic-prepare.ts`, behind
+`patched("ns-316-generic-producer")`). The page, its map and Paul's values stay in that activity:
+only ids and codes cross Temporal. Hand it over only while a browser can run (`genericReady`);
+otherwise the `pipeline` pool records `browser_off` itself, so no task waits on a stopped pool. A
+filed generic round (`packageKind: "generic"`) starts no submission run until slice 8c.
+Since NS-280 slice 3 its starter (`src/workflows/starter.ts`,
 `src/activities/starter.ts`) acts only while the job pipeline is on (default off; its pass does
 nothing while off). Since NS-319 (ADR-0035) the starter runs whenever the worker does, and each
 pass reads the setting in effect (`jobPipelineSetting`, `src/features.ts`: Paul's stored

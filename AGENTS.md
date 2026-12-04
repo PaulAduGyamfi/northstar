@@ -265,6 +265,31 @@ Exists now:
     field with no value counts under a `package.needs_human` code (`GENERIC_NEEDS_CODES`):
     `file_upload`, `cover_letter` (a file or a text box), `no_phone` or `unmapped_required`. An
     optional one stays blank. A test files a built package through `requestGenericPackageApproval`: every value `new`.
+
+  Since slice 8b the job pipeline uses it for a job none of whose sources has an ATS
+  (`genericApplyUrl`, `packages/pipeline`: the first source URL `genericHost` accepts).
+  - **The read.** `readGenericPage` (`packages/gateways`, `src/apply/generic-read.ts`) opens that
+    page once and closes it, typing and pressing nothing. It sits behind the same `auto_apply` and
+    `adapter:generic` switches and the apply host's breaker as a submission (only a timeout counts
+    against it). It answers a form, a challenge, no form (another host, or a form posting
+    elsewhere), a URL it may not open (the driver's own refusal included), sending off (no browser,
+    or one that can't hold WebRTC to the proxy) or held back. Its `apply.generic_read` span holds
+    the outcome only.
+  - **The producer.** `prepareGenericPackage` (`packages/pipeline`, `prepare-generic.ts`) opens
+    nothing until Paul's contact and the tailored PDF are stored, then maps the read page with 8a
+    and files through `requestGenericPackageApproval` in the deterministic producer's own round
+    (`fileRound`, now shared: the same package ids, moves and crash resume). Anything else is
+    `package.needs_human` with `no_apply_page`, `browser_off`, `page_challenge`, `not_a_form` or
+    8a's codes, recorded again when the page's fields change.
+  - **The worker.** `preparePackage` answers `generic` for such a job. The `preparePackage`
+    activity hands it to `prepareGenericPackage` on the `apply-browser` pool (the visit opens an
+    untrusted page) only while a browser can run (`genericReady`: sending on and
+    `WORKER_CHROMIUM_PATH` set); otherwise it records `browser_off` itself, so no task waits on a
+    stopped pool. The workflow's step is behind `patched("ns-316-generic-producer")`. Only ids and
+    codes cross Temporal.
+  - **Waiting for Paul.** A filed generic round waits in To approve. Its submission run isn't
+    started yet (8c): `readPipelineState` gives `packageKind`, and a rerun at
+    `awaiting_approval` reports a generic round as filed without starting one.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.

@@ -1,0 +1,348 @@
+import {
+  type Db,
+  genericPackageSchema,
+  listPendingApprovals,
+  profileSchema,
+  readEventsAfter,
+  readPackageInputs,
+  readPipelineState,
+  saveTailoredResume,
+  schema,
+  setContact,
+  setProfileSetting,
+  transitionApplication,
+  writeProfileImport,
+} from "@northstar/db";
+import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
+import { ApplicationId, CandidateId, type GenericFormPage } from "@northstar/domain";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { preparePackage } from "./prepare.js";
+import { type GenericPageRead, prepareGenericPackage } from "./prepare-generic.js";
+
+// The general filler's producer (NS-316 slice 8b) on the real write paths (PGlite), with a
+// scripted page read in place of the browser. Synthetic data only.
+
+const HOST = "careers.example.com";
+const POSTING = `https://${HOST}/jobs/42`;
+const CONTACT = { firstName: "Test", lastName: "Person", email: "test@example.com", phone: null };
+const AUTH = "Are you legally authorized to work in the United States?";
+
+const PAGE: GenericFormPage = {
+  actionHost: HOST,
+  method: "post",
+  fields: [
+    {
+      locator: "fn",
+      kind: "text",
+      required: true,
+      label: "First name",
+      options: [],
+      maxLength: 80,
+    },
+    { locator: "ln", kind: "text", required: true, label: "Last name", options: [], maxLength: 80 },
+    { locator: "em", kind: "text", required: true, label: "Email", options: [], maxLength: 200 },
+    { locator: "cv", kind: "file", required: true, label: "Resume", options: [], maxLength: null },
+    {
+      locator: "auth",
+      kind: "select",
+      required: true,
+      label: AUTH,
+      options: ["Yes", "No"],
+      maxLength: null,
+    },
+  ],
+};
+
+let db: Db;
+let close: () => Promise<void>;
+let candidateId: CandidateId;
+let applicationId: string;
+let jobId: string;
+
+beforeEach(async () => {
+  ({ db, close } = await createTestDb());
+  const seeded = await seedApplication(db, "queued");
+  candidateId = CandidateId.parse(seeded.candidateId);
+  applicationId = seeded.applicationId;
+  jobId = seeded.jobId;
+  await setGateClock(db, new Date("2026-12-04T12:00:00Z"));
+  // The job's own career site: no job-site source, so the general filler's path.
+  await db.insert(schema.jobSource).values({
+    candidateId,
+    jobId,
+    url: POSTING,
+    method: "jsonld",
+    ats: null,
+    atsPostingId: null,
+  });
+});
+afterEach(() => close());
+
+// Paul's contact, one setting and a tailored PDF: what a package is built from.
+async function storeProfile(): Promise<void> {
+  await setContact(db, { candidateId, contact: CONTACT });
+  await setProfileSetting(db, {
+    candidateId,
+    field: "work_authorization",
+    qualifier: "United States",
+    value: "yes",
+  });
+  await writeProfileImport(db, {
+    candidateId,
+    fileName: "resume.txt",
+    textSha256: "e".repeat(64),
+    promptVersion: 1,
+    model: "claude-opus-5-5",
+    traceId: null,
+    call: {},
+    extract: { roles: [], education: [], atoms: [], skills: [], certifications: [], links: [] },
+  });
+  const [source] = await db
+    .select({ id: profileSchema.profileSource.id })
+    .from(profileSchema.profileSource);
+  await saveTailoredResume(db, {
+    candidateId,
+    jobId,
+    profileSourceId: source?.id ?? "",
+    resume: {},
+    validation: {},
+    score: {},
+    droppedSkills: [],
+    summary: {
+      lines: 0,
+      atoms: 0,
+      addedSkills: 0,
+      droppedSkills: 0,
+      notClaimed: 0,
+      keywordsCovered: 0,
+      keywordsTotal: 0,
+      titleMatch: "none",
+      atsPass: true,
+      valid: true,
+      failures: 0,
+    },
+    pdf: new TextEncoder().encode("%PDF-1.7 synthetic"),
+  });
+}
+
+// A scripted read that also counts what it was asked for.
+function reader(answer: GenericPageRead) {
+  const urls: string[] = [];
+  const read = async (url: string) => {
+    urls.push(url);
+    return answer;
+  };
+  return { read, urls };
+}
+
+const prepare = (read: (url: string) => Promise<GenericPageRead>) =>
+  prepareGenericPackage(db, { candidateId, applicationId }, read);
+
+const status = async () =>
+  (await readPackageInputs(db, candidateId, applicationId))?.application.status;
+
+async function needsHumanEvents() {
+  const events = await readEventsAfter(db, candidateId, 0n, 200);
+  return events.filter((e) => e.event.type === "package.needs_human").map((e) => e.event.payload);
+}
+
+describe("prepareGenericPackage", () => {
+  it("files the package read from the job's own apply page and waits for Paul", async () => {
+    await storeProfile();
+    const page = reader({ kind: "form", page: PAGE });
+    const result = await prepare(page.read);
+    const pending = await listPendingApprovals(db, candidateId);
+    const stored = await db.select().from(genericPackageSchema.genericApplicationPackage);
+    expect([
+      result.kind,
+      result.kind === "filed" && result.autoApproved,
+      page.urls,
+      await status(),
+      pending.length,
+      stored.length,
+      stored[0]?.package.firstPage.fields.map((f: { locator: string }) => f.locator),
+    ]).toEqual([
+      "filed",
+      false,
+      [POSTING],
+      "awaiting_approval",
+      1,
+      1,
+      ["fn", "ln", "em", "cv", "auth"],
+    ]);
+  });
+
+  it("names the filed round's package so the pipeline can find it again", async () => {
+    await storeProfile();
+    const result = await prepare(reader({ kind: "form", page: PAGE }).read);
+    const state = await readPipelineState(db, candidateId, applicationId);
+    if (result.kind !== "filed") throw new Error(result.kind);
+    expect([state?.packageSha256, state?.packageKind]).toEqual([result.packageSha256, "generic"]);
+  });
+
+  it("finishes a run that crashed after filing, replaying the same Gate request", async () => {
+    await storeProfile();
+    // A run that filed its package and then died before awaiting_approval: a trigger refuses that
+    // one move, the run throws, and the trigger is dropped again (prepare.test.ts's way).
+    const pg = (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
+    await pg.exec(`
+      create function test_crash() returns trigger language plpgsql as $$
+      begin raise exception 'test crash'; end $$;
+      create trigger test_crash before update on application for each row
+        when (new.status = 'awaiting_approval') execute function test_crash();`);
+    const crashed = await prepare(reader({ kind: "form", page: PAGE }).read).then(
+      () => false,
+      () => true,
+    );
+    await pg.exec("drop trigger test_crash on application; drop function test_crash();");
+    if (!crashed || (await status()) !== "package_ready") throw new Error("no crash");
+    const again = await prepare(reader({ kind: "form", page: PAGE }).read);
+    expect([
+      again.kind === "filed" && again.replayed,
+      await status(),
+      (await listPendingApprovals(db, candidateId)).length,
+      (await db.select().from(genericPackageSchema.genericApplicationPackage)).length,
+    ]).toEqual([true, "awaiting_approval", 1, 1]);
+  });
+
+  it("files nothing beside a crashed round's package when the page changed since", async () => {
+    await storeProfile();
+    const pg = (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
+    await pg.exec(`
+      create function test_crash() returns trigger language plpgsql as $$
+      begin raise exception 'test crash'; end $$;
+      create trigger test_crash before update on application for each row
+        when (new.status = 'awaiting_approval') execute function test_crash();`);
+    await prepare(reader({ kind: "form", page: PAGE }).read).catch(() => undefined);
+    await pg.exec("drop trigger test_crash on application; drop function test_crash();");
+    const fewer = { ...PAGE, fields: PAGE.fields.slice(0, 4) };
+    const again = await prepare(reader({ kind: "form", page: fewer }).read);
+    expect([
+      again.kind === "needs_human" && again.reasons,
+      (await listPendingApprovals(db, candidateId)).length,
+    ]).toEqual([{ inputs_changed: 1 }, 1]);
+  });
+
+  it("opens no page until the package could be built from what Paul stored", async () => {
+    const page = reader({ kind: "form", page: PAGE });
+    const result = await prepare(page.read);
+    expect([result, page.urls, await status()]).toEqual([
+      { kind: "needs_human", reasons: { no_contact: 1, no_resume_file: 1 }, recorded: true },
+      [],
+      "queued",
+    ]);
+  });
+
+  it("says why for every read that needs Paul, and files nothing", async () => {
+    await storeProfile();
+    const answers: [GenericPageRead, string][] = [
+      [{ kind: "off", what: "auto_apply" }, "browser_off"],
+      [{ kind: "challenge" }, "page_challenge"],
+      [{ kind: "not_a_form" }, "not_a_form"],
+      [{ kind: "bad_url" }, "no_apply_page"],
+    ];
+    const results = [];
+    for (const [answer] of answers) results.push(await prepare(reader(answer).read));
+    expect([
+      results.map((r) => (r.kind === "needs_human" ? Object.keys(r.reasons) : r.kind)),
+      (await listPendingApprovals(db, candidateId)).length,
+      await status(),
+    ]).toEqual([answers.map(([, code]) => [code]), 0, "queued"]);
+  });
+
+  it("records nothing and files nothing while the host's breaker holds the read back", async () => {
+    await storeProfile();
+    const retryAt = new Date("2026-12-04T13:00:00Z");
+    const result = await prepare(reader({ kind: "held", retryAt }).read);
+    expect([result, await needsHumanEvents(), await status()]).toEqual([
+      { kind: "held", retryAt },
+      [],
+      "queued",
+    ]);
+  });
+
+  it("counts each required field it can't fill under its code", async () => {
+    await storeProfile();
+    const page: GenericFormPage = {
+      ...PAGE,
+      fields: [
+        ...PAGE.fields,
+        {
+          locator: "q",
+          kind: "text",
+          required: true,
+          label: "Favourite colour?",
+          options: [],
+          maxLength: 50,
+        },
+        {
+          locator: "pf",
+          kind: "file",
+          required: true,
+          label: "Portfolio",
+          options: [],
+          maxLength: null,
+        },
+      ],
+    };
+    const result = await prepare(reader({ kind: "form", page }).read);
+    expect([result, (await listPendingApprovals(db, candidateId)).length]).toEqual([
+      {
+        kind: "needs_human",
+        reasons: { unmapped_required: 1, file_upload: 1 },
+        recorded: true,
+      },
+      0,
+    ]);
+  });
+
+  it("records the same needs-you line once for the same page, and again when the page changes", async () => {
+    await storeProfile();
+    const unfillable = (label: string): GenericPageRead => ({
+      kind: "form",
+      page: {
+        ...PAGE,
+        fields: [
+          ...PAGE.fields,
+          { locator: "q", kind: "text", required: true, label, options: [], maxLength: 50 },
+        ],
+      },
+    });
+    const first = await prepare(reader(unfillable("Favourite colour?")).read);
+    const repeat = await prepare(reader(unfillable("Favourite colour?")).read);
+    const changed = await prepare(reader(unfillable("Favourite animal?")).read);
+    expect([first, repeat, changed].map((r) => r.kind === "needs_human" && r.recorded)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
+
+  it("refuses an application that isn't queued, opening nothing", async () => {
+    await storeProfile();
+    await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "queued",
+      to: "withdrawn",
+      actor: "user",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: `test:${applicationId}:withdrawn`,
+    });
+    const page = reader({ kind: "form", page: PAGE });
+    expect([await prepare(page.read), page.urls]).toEqual([
+      { kind: "refused", reason: "not_queued" },
+      [],
+    ]);
+  });
+});
+
+describe("preparePackage for a job with no job-site source", () => {
+  it("hands it to the general filler, recording nothing", async () => {
+    await storeProfile();
+    const result = await preparePackage(db, { candidateId, applicationId });
+    expect([result, await needsHumanEvents()]).toEqual([{ kind: "generic" }, []]);
+  });
+});

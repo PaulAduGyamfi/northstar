@@ -27,6 +27,12 @@ export type FormStep = {
 // code that becomes the run's dead letter.
 export type PackageStep =
   | { kind: "filed"; packageSha256: string }
+  // A job with no job-site source (NS-316 slice 8b): the general filler prepares it next, in the
+  // browser pool.
+  | { kind: "generic" }
+  // A general filler package filed with the Gate (or found filed). Its submission run isn't
+  // started yet: the Queue's approval of it and its run come with slice 8c.
+  | { kind: "generic_filed" }
   | { kind: "needs_human" }
   | { kind: "skipped"; reason: "not_found" | "not_queued" }
   | { kind: "stopped"; reasonCode: string };
@@ -38,11 +44,13 @@ export type StartStep = { kind: "started" | "exists" };
 // dead letter (pipelineKey) and fails the run instead.
 export type PipelineResult =
   | { kind: "submission_started" | "submission_exists"; packageSha256: string }
+  // A general filler package waits for Paul in To approve (NS-316 slice 8b).
+  | { kind: "generic_filed" }
   | { kind: "needs_human" }
   | { kind: "skipped"; reason: "not_found" | "not_queued" };
 
 // The step whose activity failed all its attempts: its dead letter's reason code.
-export type PipelineStepName = "tailor" | "form" | "prepare" | "start";
+export type PipelineStepName = "tailor" | "form" | "prepare" | "generic" | "start";
 export const stepFailedCode = (step: PipelineStepName): string => `${step}_failed`;
 
 // The reason code of a refusal from preparePackage (`file_refused` or `move_refused`) and its
