@@ -2171,7 +2171,12 @@ Exists now:
   answer says `draft: true` for a job saved without its title or company. `GET /jobs` answers
   `added`: the jobs he added (`readJobsAddedByUser`, newest first, at most 50) whatever their
   status, score or place in the ranking, each with `state` (`ready`, `draft` or `closed`), its fit
-  or null, its application and link (null when the list can't be read).
+  or null, its application and link (null when the list can't be read). Since slice 2 Jobs shows
+  them first under "Added by you" (`addedRow`, `addedStateWords`, `src/jobs.ts`: its score, "Not
+  scored yet", "Northstar couldn't read its title or company" or "The job posting has closed"),
+  each row anchored `job-<id>` (`jobAnchor`, safe characters only) and outlined when opened on it
+  (`.added-job:target`), and the add form's answer links there ("See it in Jobs", `jobHref`); a
+  draft's answer says it is under Added by you instead of promising a score.
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;

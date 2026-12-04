@@ -313,6 +313,9 @@ are CSS variables in `apps/web/app/globals.css`.
   (`app/jobs/add-job-form.tsx`, `src/add-job.ts`): it saves only through `POST /jobs/add`, words
   each answer with `addedView`, and its button is the page's main one only when no other is.
   Never fetch the pasted link from the browser or show the server's ingest reason.
+  Since NS-338 Jobs lists every job Paul added first, under "Added by you" (`addedRow`), whatever
+  its state, each row anchored by `jobAnchor` (the id's safe characters only), and the add form's
+  answer links to that row ("See it in Jobs", `jobHref`); a job he added never vanishes from Jobs.
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not

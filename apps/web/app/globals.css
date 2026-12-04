@@ -1376,6 +1376,13 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   color: var(--coral-text);
 }
 
+/* NS-338: the job "See it in Jobs" opened, outlined in the action color (no motion). */
+.added-job:target {
+  outline: 2px solid var(--action);
+  outline-offset: 4px;
+  border-radius: var(--radius-tile);
+}
+
 /* ===================================================================================================
    A finished look (NS-340, issue 661, Paul: "Why is there a plain dropdown? Why are there plain
    hyperlinks? There have to be some moving parts"). The component set every page uses. Only
