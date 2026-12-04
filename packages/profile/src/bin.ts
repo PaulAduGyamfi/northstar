@@ -251,6 +251,7 @@ try {
           },
           // Paul's stored contact heads the resume (NS-333), so an employer knows whose it is.
           readContact: () => readContact(db, candidateId),
+          readThesis: () => readCurrentThesis(db, candidateId),
         },
         jobId,
         drop,

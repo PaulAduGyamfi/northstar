@@ -49,6 +49,54 @@ describe("tailorForJob", () => {
     ]);
   });
 
+  it("saves the supported approved thesis verbatim as the one-page resume's summary", async () => {
+    const { deps, saved } = fake();
+    const thesis = {
+      text: "Engineer who made payment retries idempotent in Go.",
+      atomIds: ["atom-1"],
+    };
+    deps.readThesis = async () => thesis;
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    const text = await pdfToText(saved[0]?.pdf ?? new Uint8Array());
+    expect(saved[0]?.resume).toMatchObject({ summary: [thesis] });
+    expect([run.resume.summary, run.pages, run.validation.ok, text.includes(thesis.text)]).toEqual([
+      [thesis],
+      1,
+      true,
+      true,
+    ]);
+  });
+
+  it.each([
+    ["cites a superseded atom", { text: "Software engineer.", atomIds: ["superseded-atom"] }],
+    ["names an unsupported employer", { text: "Engineer at Elsewhere.", atomIds: ["atom-1"] }],
+    ["fails resume number provenance", { text: "Engineer with 1 year.", atomIds: ["atom-1"] }],
+  ])("keeps the ordinary resume when the thesis %s", async (_why, thesis) => {
+    const { deps } = fake();
+    deps.readThesis = async () => thesis;
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.resume.summary, run.validation.ok, run.pages]).toEqual([[], true, 1]);
+  });
+
+  it("fits without the approved thesis when it makes the minimum resume overflow", async () => {
+    const { deps } = fake();
+    deps.readThesis = async () => ({
+      text: "Engineer who made payment retries idempotent in Go.",
+      atomIds: ["atom-1"],
+    });
+    const actual = await vi.importActual<typeof import("./pdf.js")>("./pdf.js");
+    const overflow: typeof renderResumePdf = async (resume, master) => {
+      expect(resume.summary).toHaveLength(1);
+      return { ...(await actual.renderResumePdf(resume, master)), pages: 2 };
+    };
+    vi.mocked(renderResumePdf).mockImplementationOnce(overflow).mockImplementationOnce(overflow);
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.resume.summary, run.pages]).toEqual([[], 1]);
+  });
+
   it("turns an added skill off before scoring and saving", async () => {
     const { deps, saved } = fake();
     const run = await tailorForJob(deps, JOB_ID, ["terraform"]);
