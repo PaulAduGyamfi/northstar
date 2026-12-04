@@ -45,18 +45,9 @@ type Row = Record<string, unknown>;
 const rows = async (query: ReturnType<typeof sql>): Promise<Row[]> =>
   ((await db.execute(query)) as unknown as { rows: Row[] }).rows;
 
-// Every table in public: whether a *_reject_change trigger guards its updates or deletes, whether
-// it refuses updates, its first column, and the table and column privileges northstar_app holds.
-async function tablesAndGrants(): Promise<
-  {
-    name: string;
-    appendOnly: boolean;
-    updateRefused: boolean;
-    firstColumn: string;
-    privileges: string[];
-    columnUpdates: string[];
-  }[]
-> {
+// Every public table's name, append-only triggers and first column. The lock and append-only
+// tests read these facts without querying privilege views they don't use.
+async function tableRules() {
   const tables = await rows(sql`
     select c.relname as name,
       exists (
@@ -75,6 +66,16 @@ async function tablesAndGrants(): Promise<
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind in ('r', 'p')
     order by c.relname`);
+  return tables.map((table) => ({
+    name: String(table.name),
+    appendOnly: table.append_only === true,
+    updateRefused: table.update_refused === true,
+    firstColumn: String(table.first_column),
+  }));
+}
+
+async function tablesAndGrants() {
+  const tables = await tableRules();
   const grants = await rows(sql`
     select table_name, privilege_type from information_schema.role_table_grants
     where grantee = 'northstar_app' and table_schema = 'public'`);
@@ -89,10 +90,7 @@ async function tablesAndGrants(): Promise<
           and g.table_name = cp.table_name and g.privilege_type = 'UPDATE'
       )`);
   return tables.map((t) => ({
-    name: String(t.name),
-    appendOnly: t.append_only === true,
-    updateRefused: t.update_refused === true,
-    firstColumn: String(t.first_column),
+    ...t,
     privileges: grants
       .filter((g) => g.table_name === t.name)
       .map((g) => String(g.privilege_type))
@@ -119,7 +117,7 @@ describe("northstar_app's grants", () => {
   });
 
   it("treats the event log, the Gate and the answer bank as append-only, and applications as not", async () => {
-    const byName = new Map((await tablesAndGrants()).map((t) => [t.name, t.appendOnly]));
+    const byName = new Map((await tableRules()).map((t) => [t.name, t.appendOnly]));
     expect(
       ["domain_event", "approval_decision", "approval_request", "bank_answer", "application"].map(
         (name) => byName.get(name),
@@ -231,7 +229,7 @@ describe("acting as northstar_app", () => {
   });
 
   it("can lock rows of every table, as the write paths do", async () => {
-    const tables = await tablesAndGrants();
+    const tables = await tableRules();
     const refused: string[] = [];
     for (const t of tables) {
       const state = await sqlState(
