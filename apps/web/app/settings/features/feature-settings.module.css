@@ -1,0 +1,29 @@
+.list {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+
+.list > .item {
+  margin: 0;
+  padding: var(--space-5);
+}
+
+.item h2 {
+  margin-top: 0;
+}
+
+.item :global(.feature-state) {
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+}
+
+.item :global(.feature-actions) label,
+.item :global(.feature-actions) select {
+  min-width: 0;
+  max-width: 100%;
+}
