@@ -154,7 +154,8 @@ are CSS variables in `apps/web/app/globals.css`.
   and `n` "Not this one" only with focus on the card on a request Paul opened, `u` undo, `j`/`k`
   between rows (the arrows only once focus is on a row, so they still scroll the page); nothing
   while typing, held, with a modifier, mid-composition, busy, in the reason form or inside "Decide
-  several at once". A notification's request waits behind "Show it" like any other. Every "Show
+  several at once". The key hint is hidden on a small screen that can't hover (NS-328 slice 4g): a phone has no keys, a zoomed computer does.
+  A notification's request waits behind "Show it" like any other. Every "Show
   the …" view puts its buttons in one `.preview-actions` row (Show or Hide, then Edit), and none of
   them is a `.primary`: Approve stays the card's one main button.
 - Application statuses are shown only through `STATUS_WORDS` (`src/pipeline.ts`, UX-020): every
@@ -224,7 +225,14 @@ are CSS variables in `apps/web/app/globals.css`.
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,
   whether it is reused, and counts of what it cites, never an id. An approve of an answer with no
-  draft comes back `missing_answer` and stays in the queue. It has no Edit yet.
+  draft comes back `missing_answer` and stays in the queue. It has no Edit yet. An answer Paul
+  typed himself (NS-341, `writtenByYou`) reads "You wrote this answer yourself." in place of the
+  cites line: never claim it cites anything.
+- Typing an answer (NS-341, `/pipeline/<id>/answers`, `src/typed-answer.ts`): the questions come
+  only from `GET /applications/questions`, in the known question's own wording (never the
+  employer's label), and an answer is saved only through `POST /applications/answer`, which files
+  it for Paul's OK in To approve. The page says so; nothing is saved for later forms until he
+  approves it. The application page links to it from "answer N questions" (`needsLinks`).
 - The run inspector (NS-154) fetches a feed line's run (`GET /feed/run`) only when Paul asks, and
   shows it as plain text through `src/run.ts` (`callLine`, `totalsLine`).
 - Pipeline filters (NS-207) live in the URL (`parseFilters`, `filterQuery` in `src/pipeline.ts`)
@@ -276,7 +284,8 @@ are CSS variables in `apps/web/app/globals.css`.
   A thread whose newest decided message was verification mail left alone (NS-271, kind
   `verification`) reads "Email with a code or sign-in link, left alone".
   A thread's recruiter grade (NS-238) shows as words through `gradeWords`, with every reason
-  (UX-014); an unknown reason code is left out, never shown raw.
+  (UX-014); an unknown reason code is left out, never shown raw. A letter always comes with its
+  meaning (`letterWords`: "Good fit (B)", NS-328 slice 4g), in the grade, Paul's own and the picker.
 - "AI help costs" (NS-219 as Model spend, renamed in NS-292; on `/health`, `src/spend.ts`) shows spend against each cap and every
   paused kind of work in words (`spendView`), from the API's `GET /system/spend`, whose paused
   list comes from `pausedPriorities`, the gateway's own rule. Unreadable spend says so, never

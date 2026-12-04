@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { type Db, fileAnswerDraft, fileReplyDraft, requestApproval } from "@northstar/db";
+import {
+  type Db,
+  fileAnswerDraft,
+  fileReplyDraft,
+  fileTypedAnswer,
+  requestApproval,
+} from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -143,6 +149,21 @@ describe("dbApprovalPorts", () => {
       [bare],
       null,
     ]);
+  });
+
+  it("says an answer Paul typed is his own (NS-341)", async () => {
+    const ports = dbApprovalPorts(db, async () => candidateId);
+    const filed = await fileTypedAnswer(db, {
+      candidateId,
+      applicationId,
+      fieldName: "question_7",
+      canonicalId: "why-this-company",
+      kind: "company_specific",
+      confidence: 0.8,
+      text: "I want to build billing tools here.",
+    });
+    const found = await ports.readAnswer(filed.ok ? filed.value.requestId : "");
+    expect([found?.writtenByYou, found?.storyCount, found?.atomCount]).toEqual([true, 0, 0]);
   });
 
   it("edits a reply as the server's candidate, never another's (NS-203)", async () => {

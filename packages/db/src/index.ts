@@ -32,11 +32,14 @@ export {
   bankApprovedAnswer,
   type FiledAnswer,
   fileAnswerDraft,
+  fileTypedAnswer,
   missingAnswerDrafts,
   readAnswerDraft,
   readAnswerDraftKeys,
   readApprovedAnswerDrafts,
   type StoredAnswerDraft,
+  type TypedAnswerError,
+  type TypedAnswerInput,
 } from "./answer-draft-write.js";
 export * as answerSchema from "./answer-schema.js";
 export { BANK_KINDS, type BankKind } from "./answer-schema.js";
@@ -384,6 +387,13 @@ export {
   recordInterviewDetection,
   type StoredInterview,
 } from "./interview-write.js";
+// Jobs Paul added himself (NS-338).
+export {
+  JOB_ADDED_BY_YOU,
+  MAX_ADDED_BY_YOU,
+  readJobsAddedByUser,
+  recordJobAddedByUser,
+} from "./job-added-write.js";
 // Job embeddings and duplicate suggestions (NS-129 slice 2, ADR-0033): vectors of employer text
 // only, and suggestions that never merge a job.
 export {

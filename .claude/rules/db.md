@@ -95,6 +95,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   never a title, company or URL. `readAlertCandidates` (NS-199) reads only jobs that could still
   alert, fresh after the caller's `freshSince` (`coalesce(posted_at, first_seen_at)`, the age
   rule) or held and not yet sent; the window's length stays in `packages/sources`.
+  Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
+  (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
+  line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
+  job only) and read by `readJobsAddedByUser` (newest first, at most 50, ids and times).
   Paul's alert settings (NS-199 slice 2) are `alert_setting`, append-only (a trigger), written
   only through `alert-setting-write.ts`; the newest row is current, a null field means the
   `ALERT_*` default, and the same values store nothing. Its CHECKs are NULL-safe (a CHECK that
@@ -139,6 +143,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`answerContentSha256`), and the application is the candidate's own. The texts are drafted from
   Paul's stories and atoms: never in an event, span or error. Bank one only through
   `bankApprovedAnswer`, which calls `saveApprovedAnswer` (the approval verified again).
+  Since NS-341 a row may also hold an answer Paul typed himself (`fileTypedAnswer`): no cites,
+  a fresh bank id, and its request filed as `user` by `requestTypedAnswer`, the only path besides
+  `editRequest` that files a request as `user` (answers only, never facts; `requestApproval` still
+  refuses that actor). `readAnswerDraft` reports it as `writtenByPaul`.
 - Resilience state (NS-126, ADR-0007) is `dependency_breaker` (one row per dependency, written
   only through `breaker-write.ts`) and `kill_switch` (append-only, written only through
   `kill-switch-write.ts`; the newest row per subsystem is its state, no row means on). Breaker

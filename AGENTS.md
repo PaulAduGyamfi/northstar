@@ -531,6 +531,20 @@ Exists now:
   `pipeline.answers_draft`: outcome, counts and reason codes only; `@northstar/worker` depends on
   `@opentelemetry/api` for them). Labels stay in the process: nothing about a question enters
   Temporal's history.
+  Since NS-341 (#663) Paul can type the answer himself: the application page's "answer N
+  questions" links to `/pipeline/<id>/answers` (`app/pipeline/[id]/answers/`, words in
+  `src/typed-answer.ts`), which lists `draftableForApplication`'s questions in the known
+  question's wording through the API's `GET /applications/questions` and saves one through
+  `POST /applications/answer` (session only, `apps/api/src/typed-answers.ts`; `@northstar/api`
+  now depends on `@northstar/pipeline`). The server reads the question again by field name,
+  refuses one not waiting, one with an open answer already (`already_waiting`, checked again under
+  the application's row lock), an answer over the form's limit and one naming the application's
+  company (`names_company`: a banked answer is reused on later applications, so the name is
+  written `{company}`), then files it with `fileTypedAnswer` (`packages/db`): the same `answer_draft`
+  row and Gate `answer` request under a fresh bank id, citing nothing, the request filed as `user`
+  through `requestTypedAnswer` (`approval-write.ts`, exported from that file only: answers only,
+  no facts). It waits in To approve, which says "You wrote this answer yourself." (`writtenByYou`
+  on `GET /approvals/answer`), and only Paul's approval there banks it. No migration.
 - The positioning thesis check (NS-127, DX-009): `checkThesis` in `packages/profile`
   (`thesis.ts`, plain code: one sentence, cites atoms, every number and capitalised name backed by
   the cited quotes, roles or skills, a plain "N years" by the roles' locked dates). Since NS-155
@@ -2151,6 +2165,13 @@ Exists now:
   (`app/jobs/add-job-form.tsx`, words in `src/add-job.ts`) is on Jobs and on Today while the feed
   is empty; it asks for the description when told to and offers "Prepare an application" for a
   strong match while preparing is off.
+  Since NS-338 (slice 1) a saved or already saved job is remembered as Paul's own: one
+  `job.added_by_you` event per job (`recordJobAddedByUser`, `packages/db`, `job-added-write.ts`;
+  ids only, keyed per job, feed "You added a job"; a failed record never fails the save), and the
+  answer says `draft: true` for a job saved without its title or company. `GET /jobs` answers
+  `added`: the jobs he added (`readJobsAddedByUser`, newest first, at most 50) whatever their
+  status, score or place in the ranking, each with `state` (`ready`, `draft` or `closed`), its fit
+  or null, its application and link (null when the list can't be read).
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;

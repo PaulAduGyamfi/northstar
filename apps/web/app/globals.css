@@ -933,10 +933,17 @@ samp {
   background: var(--surface);
 }
 
-/* The Queue's keys, said once under the card. */
+/* The Queue's keys, said once under the card. A phone has no keyboard to press them on, so a small
+   screen that can't hover doesn't show them (NS-328 slice 4g, Paul's answer on the slice 4e pull
+   request). A computer zoomed in still has its keys, so width alone never hides them. */
 .queue-keys {
   margin-top: var(--space-2);
   font-size: var(--text-sm);
+}
+@media (max-width: 640px) and (hover: none) {
+  .queue-keys {
+    display: none;
+  }
 }
 
 /* "What Northstar does for you" (NS-319): its cards' layout. Text sizes and the 48px tap height

@@ -51,6 +51,7 @@ let applied: Awaited<ReturnType<NonNullable<JobsPorts["applications"]>>>;
 let appliedFail: boolean;
 let queueAnswer: QueueAnswer | "throw";
 let queued: string[];
+let added: { jobId: string; addedAt: Date }[] | "throw";
 
 beforeEach(async () => {
   jobs = [];
@@ -64,7 +65,12 @@ beforeEach(async () => {
   appliedFail = false;
   queueAnswer = { kind: "added", applicationId: APP };
   queued = [];
+  added = [];
   const ports: JobsPorts = {
+    added: async () => {
+      if (added === "throw") throw new Error("connection refused (secret detail)");
+      return added;
+    },
     applications: async () => {
       if (appliedFail) throw new Error("connection refused (secret detail)");
       return applied;
@@ -121,6 +127,7 @@ describe("GET /jobs", () => {
     expect(await body()).toEqual({
       role: null,
       more: false,
+      added: [],
       jobs: [
         {
           rank: 1,
@@ -421,5 +428,74 @@ describe("POST /jobs/queue (NS-293)", () => {
     queueAnswer = "throw";
     const r = await queue({ jobId: JOB });
     expect([r.status, r.body.includes("secret")]).toEqual([503, false]);
+  });
+});
+
+describe("jobs Paul added (NS-338)", () => {
+  const mine = (...ids: string[]) => ids.map((jobId) => ({ jobId, addedAt: NOW }));
+
+  it("lists a ready, scored job he added with its score", async () => {
+    jobs = [job("1")];
+    open = [{ id: "1", remote: null }];
+    added = mine("1");
+    expect((await body()).added).toEqual([
+      {
+        id: "1",
+        state: "ready",
+        application: null,
+        title: "Backend Engineer",
+        company: "Initech",
+        fit: { score: 80, band: "queue" },
+        url: "https://boards.greenhouse.io/initech/jobs/1",
+      },
+    ]);
+  });
+
+  it("lists a ready job not scored yet with no score", async () => {
+    jobs = [job("1", { fit: null })];
+    open = [{ id: "1", remote: null }];
+    added = mine("1");
+    const [row] = (await body()).added;
+    expect([row.state, row.fit]).toEqual(["ready", null]);
+  });
+
+  it("lists a draft, which the ranked list never shows", async () => {
+    jobs = [job("1", { status: "draft", title: null, fit: null })];
+    added = mine("1");
+    const b = await body();
+    expect([
+      b.jobs,
+      b.added.map((a: { state: string; title: string | null }) => [a.state, a.title]),
+    ]).toEqual([[], [["draft", null]]]);
+  });
+
+  it("lists a job whose posting closed", async () => {
+    jobs = [job("1")];
+    open = [];
+    added = mine("1");
+    expect((await body()).added.map((a: { state: string }) => a.state)).toEqual(["closed"]);
+  });
+
+  it("lists a job he added that ranks past the page's cut", async () => {
+    jobs = Array.from({ length: JOBS_PAGE_MAX + 1 }, (_, i) =>
+      job(String(i), { postedAt: hoursAgo(i), firstSeenAt: hoursAgo(i) }),
+    );
+    open = jobs.map((j) => ({ id: j.id, remote: null }));
+    const last = String(JOBS_PAGE_MAX);
+    added = mine(last);
+    const b = await body();
+    expect([
+      b.jobs.some((j: { id: string }) => j.id === last),
+      b.added.map((a: { id: string }) => a.id),
+    ]).toEqual([false, [last]]);
+  });
+
+  it("leaves the ranked list as it is when the added jobs can't be read", async () => {
+    jobs = [job("1")];
+    open = [{ id: "1", remote: null }];
+    added = "throw";
+    const res = await get();
+    const b = JSON.parse(res.body);
+    expect([b.added, b.jobs.length, res.body.includes("secret")]).toEqual([null, 1, false]);
   });
 });
