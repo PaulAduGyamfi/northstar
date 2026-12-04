@@ -34,8 +34,9 @@ are CSS variables in `apps/web/app/globals.css`.
 - A status is always shown in words as well as color (`.status-label`), never color alone.
 - Fonts are never downloaded at build time: the build runs offline in CI.
 
-- Every signed-in page renders through `AppShell` (`src/app-shell.tsx`, NS-292): the nav, its
-  health dot and `main.page`. Never render `PillNav` or a page's own `<main>` directly.
+- Every signed-in page renders through `AppShell` (`src/app-shell.tsx`, NS-292): since NS-340 a
+  `header.top-bar` with the brand, the nav and its health dot, and the account menu (`AccountMenu`:
+  Add a passkey, Sign out), then `main.page` (`wide` for a dashboard page). Never render `PillNav` or a page's own `<main>` directly.
 - Use the tokens and components in `docs/design/tokens.md`. No ad hoc colors, fonts or radii:
   every color is a `var(--…)` from `globals.css`, whose token blocks are the only place a hex
   color appears, and new spacing, type and motion use its `--space-*`, `--text-*` and motion
@@ -106,10 +107,11 @@ are CSS variables in `apps/web/app/globals.css`.
   `role="progressbar"` whose value and words come only from `progressPercent` (the reached step's
   place on the journey; never a made-up or creeping number), with a spinner and `WORKING_WORD` only
   while `isWorking`. A stop for Paul or a wait for his OK never spins. The fill's width is one of
-  the fixed `data-at` steps in CSS, never an inline style; every animation sits in a
+  the fixed `data-at` steps in CSS, never an inline style; every animation sits in NS-340's one
   `prefers-reduced-motion: no-preference` block, so reduced motion shows the same words, still.
-  An application's page asks for itself again every 5 s only while working (`RefreshWhileWorking`,
-  never while the tab is hidden).
+  It is also the bar in Today's `.work-rows`. An application's page asks for itself again every
+  5 s only while working (`RefreshWhileWorking`: `refreshTick` skips while the tab is hidden or a
+  refresh is still out, and stops after half an hour).
 - An application's page shows "What was sent" (NS-327 slice 2, `app/pipeline/[id]/what-was-sent.tsx`,
   words in `src/sent.ts`) from the API's `GET /applications/sent`, read apart so it fails alone:
   when and on which site (`sentLine`), whose OK (`approvedLine`), the job site's last page and the
@@ -137,6 +139,11 @@ are CSS variables in `apps/web/app/globals.css`.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).
 - Celebrations follow the ladder in tokens.md only. Respect `prefers-reduced-motion`.
+- The finished look (NS-340, #661): use the classes and pieces in tokens.md's "The finished look"
+  (`.badge`, `.skeleton*`, `.toast`/`Toast`, `Icon`, `.icon-chip`, `.lift`, `.enter`,
+  `.link-arrow`, `.live-dot`, `CountUp`) before writing a new one. Every transition and animation
+  goes in the one `prefers-reduced-motion: no-preference` block; an icon is decoration only (its
+  words say the same), and a counting number keeps the real one in the server's page.
 - Rejections render as neutral "Closed" (`--closed`), never red. No guilt or loss copy (UX-045).
 - One status vocabulary everywhere, from the application state machine (UX-020).
 - Every score, skip and grade has a "why" (UX-014).

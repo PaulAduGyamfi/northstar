@@ -240,6 +240,31 @@ Exists now:
 
   Nothing files a generic package yet, and the Queue still can't approve one (`missing_package`),
   so nothing reaches this browser.
+
+  Since slice 8a the package's map exists as plain code in `packages/pipeline` (`generic.ts`, no
+  model or I/O; no caller yet, 8b wires it).
+  - `codePicks` reads each label by code alone:
+    - a contact field only by its whole label ("Email address", never "Referrer's email");
+    - the resume only into a file field labelled as the resume or CV;
+    - a factual question that `answerFactual` answers from Paul's settings;
+    - a narrative question `matchQuestion` matches, with a banked answer.
+  - `checkFieldMap` (ADR-0034 item 4) checks any picks, code's or later the `form-map` route's,
+    and resolves each value from the stored context only:
+    - a negated or disguised label takes nothing;
+    - a pick stands only where code's own reading of the label is that key, and a setting or
+      banked answer only where every word of the label is the canonical question's own wording,
+      a filler word, the company's or the setting's whole name (`isKnownWording`, NS-277), so
+      "Will your spouse require visa sponsorship?" gets nothing;
+    - a choice takes the one option equal to the value (NFKC, spacing and case aside, and as the
+      Gate compares them; never containment; a disguised or negated option other than "No"
+      never);
+    - a setting whose rendered answer the Gate wouldn't accept ("onsite" as "On-site") is left
+      out;
+    - a value over `maxLength` stops, never cut.
+  - `buildGenericPackage` builds the first page's package with no later-page values. Each required
+    field with no value counts under a `package.needs_human` code (`GENERIC_NEEDS_CODES`):
+    `file_upload`, `cover_letter` (a file or a text box), `no_phone` or `unmapped_required`. An
+    optional one stays blank. A test files a built package through `requestGenericPackageApproval`: every value `new`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
@@ -1576,10 +1601,12 @@ Exists now:
   inside a step) as a bar with an accessible value and the same in words ("About 50% of the way"),
   and, only while Northstar itself is moving it (`isWorking`: tailoring, filling, sending), a small
   spinner, "Working…", a sheen on the bar and the journey's current step pulsing. It shows on each
-  "Working on now" item, on My applications cards with a working step, and on the application's
-  page, which asks for itself again every 5 seconds while working (`RefreshWhileWorking`). All
-  motion is in a `prefers-reduced-motion: no-preference` block: with reduced motion the same
-  words show, still. No time estimate yet (slice 2).
+  "Working on now" row (in place of NS-340's plain bar, beside its avatar and badge), on My
+  applications cards with a working step, and on the application's
+  page, which asks for itself again every 5 seconds while working (`RefreshWhileWorking`: never
+  while hidden or while a refresh is out, and at most half an hour, `refreshTick`). All motion is in
+  NS-340's one `prefers-reduced-motion: no-preference` block: with reduced motion the same words
+  show, still. No time estimate yet (slice 2).
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its
   offset and its LLM call record copied field by field, plus totals; the API's `GET /feed/run`

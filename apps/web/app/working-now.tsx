@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Unreadable } from "../src/cant-reach";
 import { apiFetch } from "../src/client-fetch";
+import { initialOf } from "../src/dashboard";
 import { type ApplicationView, cardTitle } from "../src/pipeline";
 import { NOTHING_WORKING, type WorkingItem, workingNow } from "../src/progress";
 import { workingNowPoller } from "../src/working-now-poll";
@@ -45,13 +46,23 @@ export function WorkingList({ shown }: { shown: WorkingItem[] | null }) {
     return <Unreadable what="Your applications" note="It fills in once it can." />;
   if (shown.length === 0) return <p className="muted">{NOTHING_WORKING}</p>;
   return (
-    <ul className="switch-list">
+    <ul className="work-rows">
       {shown.map((w) => (
-        <li key={w.applicationId}>
-          <Link href={`/pipeline/${w.applicationId}`}>{w.title}</Link>
-          <span className="progress-now">{w.label}</span>
-          {/* How far along, moving while it works (NS-337); the 5-second poll moves it on. */}
-          <ProgressBar progress={w.progress} />
+        <li key={w.applicationId} className="work-row">
+          <span className="avatar" aria-hidden="true">
+            {initialOf(w.title)}
+          </span>
+          <span className="work-main">
+            <Link href={`/pipeline/${w.applicationId}`} className="work-title">
+              {w.title}
+            </Link>
+            {/* How far along, moving while it works (NS-337, in place of NS-340's plain bar);
+                the 5-second poll moves it on. */}
+            <ProgressBar progress={w.progress} />
+          </span>
+          <span className="badge progress-now" data-tone="info">
+            {w.label}
+          </span>
         </li>
       ))}
     </ul>

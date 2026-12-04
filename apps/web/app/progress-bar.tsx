@@ -38,7 +38,8 @@ export function ProgressBar({ progress }: { progress: ProgressView | null | unde
             <span className="progress-working-word">{WORKING_WORD}</span>{" "}
           </>
         ) : null}
-        <span>{words}</span>
+        {/* The bar already reads these words out (aria-valuetext), so they aren't read twice. */}
+        <span aria-hidden="true">{words}</span>
       </p>
     </div>
   );

@@ -1,3 +1,6 @@
+import { funnelBars } from "./dashboard";
+import type { IconName } from "./icons";
+import { STAGE_WORDS } from "./metrics";
 import type { ApiResult } from "./system";
 
 // Today's counts of what needs Paul (NS-207, DSH-003; the first two tiles since NS-328 4d): each
@@ -94,9 +97,51 @@ export function upNextLine(main: TodayMain, firstWaiting: string | null): string
 // page always agree), then the applications sent from the metrics report My applications shows,
 // each with what it counts in words (UX-014). One that can't be read says so, never 0. Replies get
 // a tile only once something records them (#224): a tile that can only say 0 would mislead.
-export type TodayTile = { label: string; value: string; about: string; href: string | null };
+export type TodayTile = {
+  label: string;
+  value: string;
+  about: string;
+  href: string | null;
+  // The tile's picture and color (NS-340): decoration only, its label says the same.
+  icon: IconName;
+  accent: TileAccent;
+  // A small funnel picture, a bar per stage with its words and count, or empty (NS-340).
+  bars: FunnelBar[];
+};
+
+export type TileAccent = "action" | "hands" | "success";
+
+// One stage of the funnel picture: its height out of 100 and what it shows ("Applied: 2").
+export type FunnelBar = { height: number; label: string };
+
+// Each tile's color by its label (NS-340).
+const TILE_ACCENTS: Record<string, TileAccent> = {
+  "Waiting for your OK": "action",
+  "Needs your hands": "hands",
+  "Applications sent": "success",
+};
+
+// Each tile's picture by its label (NS-340).
+const TILE_ICONS: Record<string, IconName> = {
+  "Waiting for your OK": "check",
+  "Needs your hands": "hand",
+  "Applications sent": "send",
+};
 
 type Funnel = { funnel: { stage: string; count: number }[] };
+
+// Found, applied, heard back, interviewing, offer: each stage's bar with its words (NS-340).
+export function funnelPicture(stages: Funnel["funnel"]): FunnelBar[] {
+  const heights = funnelBars(stages.map((s) => s.count));
+  return heights.map((height, i) => {
+    const stage = stages[i];
+    const words =
+      stage && Object.hasOwn(STAGE_WORDS, stage.stage)
+        ? STAGE_WORDS[stage.stage as keyof typeof STAGE_WORDS]
+        : "Other";
+    return { height, label: `${words}: ${stage?.count ?? 0}` };
+  });
+}
 
 const ABOUT: Record<string, string> = {
   "Waiting for your OK": "Northstar made these. They wait for your yes.",
@@ -109,7 +154,13 @@ export function todayTiles(
   metrics: ApiResult<Funnel>,
 ): TodayTile[] {
   return [
-    ...todayCounts(approvals, handoffs).map((c) => ({ ...c, about: ABOUT[c.label] ?? "" })),
+    ...todayCounts(approvals, handoffs).map((c) => ({
+      ...c,
+      about: ABOUT[c.label] ?? "",
+      icon: TILE_ICONS[c.label] ?? "sparkle",
+      accent: TILE_ACCENTS[c.label] ?? "action",
+      bars: [],
+    })),
     {
       label: "Applications sent",
       value:
@@ -118,6 +169,10 @@ export function todayTiles(
           : UNREADABLE,
       about: "Every application that went out.",
       href: "/pipeline",
+      icon: "send",
+      accent: "success",
+      // Found, applied, heard back, interviewing, offer: how far applications got (NS-340).
+      bars: metrics.kind === "ok" ? funnelPicture(metrics.body.funnel) : [],
     },
   ];
 }
