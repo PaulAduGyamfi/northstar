@@ -1,6 +1,6 @@
 # NS-350: Separate database startup from the approval test fixture
 
-Status: draft
+Status: implemented
 Issue #698 (parent #493) · ADR-0011 and ADR-0016
 
 ## Why
