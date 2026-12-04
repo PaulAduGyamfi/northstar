@@ -119,3 +119,53 @@
     justify-self: start;
   }
 }
+
+.resumeLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  gap: var(--space-1);
+  font-weight: 600;
+}
+
+.answer > p {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+}
+
+.thesis fieldset,
+.work fieldset {
+  min-width: 0;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+  box-shadow: none;
+}
+
+.thesis legend,
+.work legend {
+  max-width: 100%;
+  padding-inline: var(--space-2);
+  font-weight: 700;
+}
+
+.thesis fieldset label {
+  font-weight: 400;
+}
+
+.work fieldset fieldset,
+.work fieldset input:global(.field) {
+  background: var(--surface);
+}
+
+.work form > button + button {
+  margin-inline-start: var(--space-2);
+}
+
+.work form > p:empty {
+  margin: 0;
+}
