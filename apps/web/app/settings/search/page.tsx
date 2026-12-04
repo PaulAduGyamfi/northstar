@@ -3,9 +3,12 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { CantReach, Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
+import { Icon } from "../../../src/icons";
 import { AlertSettingsBody, alertRows } from "../../../src/search-settings";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import styles from "../profile-settings.module.css";
+import watchStyles from "../watch-settings.module.css";
 import { AlertSettingForm } from "./alert-setting-form";
 
 // Asked for on every request: it needs Paul's session, and a save must show at once.
@@ -25,19 +28,28 @@ export default async function SearchSettingsPage() {
   if (alerts.kind === "signed_out") redirect("/sign-in");
   return (
     <AppShell current="/settings/search" health={dotStatus(health)}>
-      <div className="card">
-        <h1>Fresh-job alerts</h1>
-        {alerts.kind === "unreachable" ? (
-          // The API is down: say so and show nothing else (web.md).
-          <CantReach />
-        ) : alerts.kind !== "ok" ? (
-          <Unreadable what="Your alert settings" />
-        ) : (
-          <>
+      <div className={styles.layout}>
+        <div className={`card ${styles.hero}`}>
+          <div className={styles.heading}>
+            <span className="icon-chip">
+              <Icon name="clock" />
+            </span>
+            <h1>Fresh-job alerts</h1>
+          </div>
+          {alerts.kind === "unreachable" ? (
+            // The API is down: say so and show nothing else (web.md).
+            <CantReach />
+          ) : alerts.kind !== "ok" ? (
+            <Unreadable what="Your alert settings" />
+          ) : (
             <p className="muted">
               When Northstar finds a fresh job that fits, it tells you. During your quiet hours it
               waits and tells you when they end.
             </p>
+          )}
+        </div>
+        {alerts.kind === "ok" ? (
+          <div className={`card ${styles.panel} ${watchStyles.alerts}`}>
             <ul className="switch-list">
               {alertRows(alerts.body).map((r) => (
                 <li key={r.field}>
@@ -51,8 +63,8 @@ export default async function SearchSettingsPage() {
                 </li>
               ))}
             </ul>
-          </>
-        )}
+          </div>
+        ) : null}
       </div>
     </AppShell>
   );
