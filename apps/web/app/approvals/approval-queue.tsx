@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { hasAnswerPreview } from "../../src/answer-draft";
+import { Icon } from "../../src/icons";
 import {
   APPROVE_MEANS,
   alsoWaiting,
@@ -16,6 +17,7 @@ import {
   editedRequestId,
   editProblem,
   editResultWords,
+  KIND_ICONS,
   KIND_WORDS,
   MAX_ANSWER,
   MAX_BATCH,
@@ -376,16 +378,26 @@ export function ApprovalQueue({
       ) : null}
       {live.length === 0 ? (
         // Nothing waits (or Paul just decided the last one): calm, and focusable after a decision.
-        <p className="muted" role="status" id="queue-empty" tabIndex={-1}>
-          {decidedLast ? QUEUE_EMPTY : emptyLine}
-        </p>
+        <div className="empty-state">
+          <span className="icon-chip" data-tone="good">
+            <Icon name="check" />
+          </span>
+          <p className="muted" role="status" id="queue-empty" tabIndex={-1}>
+            {decidedLast ? QUEUE_EMPTY : emptyLine}
+          </p>
+        </div>
       ) : null}
       {current && card?.kind === "next" ? (
         <section className="decision-card" aria-labelledby="decision-title">
           {card.line ? <p className="muted">{card.line}</p> : null}
-          <h2 id="decision-title" tabIndex={-1}>
-            Next up: {KIND_WORDS[current.kind]}
-          </h2>
+          <div className="decision-head">
+            <span className="icon-chip">
+              <Icon name={KIND_ICONS[current.kind]} />
+            </span>
+            <h2 id="decision-title" tabIndex={-1}>
+              Next up: {KIND_WORDS[current.kind]}
+            </h2>
+          </div>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
           <div className="decision-actions">
             <button
@@ -405,14 +417,21 @@ export function ApprovalQueue({
           aria-current={current.requestId === focusId ? "true" : undefined}
           aria-labelledby="decision-title"
         >
-          <p className="muted">
-            {current.requestId === focusId ? "From your notification · " : ""}Waiting{" "}
-            {waitedFor(current.requestedAt, now)}
-            {current.edited ? ` · ${EDITED_MARK}` : ""}
-          </p>
-          <h2 id="decision-title" tabIndex={-1}>
-            {KIND_WORDS[current.kind]}
-          </h2>
+          <div className="decision-head">
+            <span className="icon-chip">
+              <Icon name={KIND_ICONS[current.kind]} />
+            </span>
+            <div>
+              <p className="muted decision-wait">
+                {current.requestId === focusId ? "From your notification · " : ""}Waiting{" "}
+                {waitedFor(current.requestedAt, now)}
+                {current.edited ? ` · ${EDITED_MARK}` : ""}
+              </p>
+              <h2 id="decision-title" tabIndex={-1}>
+                {KIND_WORDS[current.kind]}
+              </h2>
+            </div>
+          </div>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
           {current.site
             ? siteLines(current.site).map((line) => (
@@ -421,7 +440,7 @@ export function ApprovalQueue({
                 </p>
               ))
             : null}
-          <p>{APPROVE_MEANS[current.kind]}</p>
+          <p className="approve-means">{APPROVE_MEANS[current.kind]}</p>
           <RequestDetails
             item={current}
             onEdited={(newId, words) => {
@@ -463,6 +482,7 @@ export function ApprovalQueue({
                 disabled={busy}
                 onClick={() => void decide([current.requestId], "approve")}
               >
+                <Icon name="check" />
                 Approve
               </button>
               <button type="button" className="secondary" disabled={busy} onClick={decline}>
@@ -480,13 +500,16 @@ export function ApprovalQueue({
           <ul className="queue-rest">
             {rest.map((item) => (
               <li key={item.requestId}>
-                <span>
+                <span className="icon-chip">
+                  <Icon name={KIND_ICONS[item.kind]} />
+                </span>
+                <span className="queue-rest-text">
                   <strong>{KIND_WORDS[item.kind]}</strong>
                   {whoFor(item) ? <> for {whoFor(item)}</> : null}{" "}
                   <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
                   {item.edited ? <span className="muted"> · {EDITED_MARK}</span> : null}
                 </span>
-                <button type="button" className="secondary" onClick={() => open_(item.requestId)}>
+                <button type="button" className="quiet" onClick={() => open_(item.requestId)}>
                   Look at this one
                 </button>
               </li>
