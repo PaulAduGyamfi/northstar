@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
+import { Icon } from "../../../src/icons";
 import {
   keyWords,
   METRICS_EMPTY,
@@ -16,6 +17,7 @@ import {
 } from "../../../src/metrics";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import styles from "./metrics.module.css";
 
 // Asked for on every request: the numbers move as applications do, and it needs Paul's session.
 export const dynamic = "force-dynamic";
@@ -34,8 +36,8 @@ export default async function MetricsPage() {
   if (metrics.kind !== "ok") {
     return (
       <AppShell current="/pipeline" health={dotStatus(health)}>
-        <div className="card">
-          <h1>How your applications are doing</h1>
+        <div className={`card ${styles.hero}`}>
+          <MetricsHeading />
           <Unreadable what="These numbers" unreachable={metrics.kind === "unreachable"} />
         </div>
       </AppShell>
@@ -46,8 +48,8 @@ export default async function MetricsPage() {
   if (metricsEmpty(m)) {
     return (
       <AppShell current="/pipeline" health={dotStatus(health)}>
-        <div className="card">
-          <h1>How your applications are doing</h1>
+        <div className={`card ${styles.hero}`}>
+          <MetricsHeading />
           <p>{METRICS_EMPTY}</p>
           <p>
             <Link href="/jobs" className="primary">
@@ -55,7 +57,9 @@ export default async function MetricsPage() {
             </Link>
           </p>
           <p>
-            <Link href="/pipeline">Back to My applications</Link>
+            <Link href="/pipeline" className={styles.back}>
+              Back to My applications
+            </Link>
           </p>
         </div>
       </AppShell>
@@ -68,62 +72,77 @@ export default async function MetricsPage() {
   ];
   return (
     <AppShell current="/pipeline" health={dotStatus(health)}>
-      <div className="card">
-        <h1>How your applications are doing</h1>
-        <p>
-          <Link href="/pipeline">Back to My applications</Link>
-        </p>
-        <h2>From found to offer</h2>
-        <ul className="switch-list">
-          {m.funnel.map((f) => (
-            <li key={f.stage}>
-              {/* The step and its count together, so the number reads with its name. */}
-              <span>
-                {STAGE_WORDS[f.stage]}: <strong>{f.count}</strong>
-              </span>
-              {f.fromPrevious ? <span className="muted">{stepText(f.fromPrevious)}</span> : null}
+      <div className={styles.layout}>
+        <div className={`card ${styles.hero}`}>
+          <MetricsHeading />
+          <Link href="/pipeline" className={styles.back}>
+            Back to My applications
+          </Link>
+        </div>
+        <section className={`card ${styles.panel}`} aria-labelledby="metrics-funnel">
+          <h2 id="metrics-funnel">From found to offer</h2>
+          <ul className={`switch-list ${styles.rows}`}>
+            {m.funnel.map((f) => (
+              <li key={f.stage}>
+                {/* The step and its count together, so the number reads with its name. */}
+                <span>
+                  {STAGE_WORDS[f.stage]}: <strong>{f.count}</strong>
+                </span>
+                {f.fromPrevious ? <span className="muted">{stepText(f.fromPrevious)}</span> : null}
+              </li>
+            ))}
+          </ul>
+          <p className="muted">
+            Screens and onsites aren't told apart yet: both count as interviewing.
+          </p>
+        </section>
+        <section className={`card ${styles.panel}`} aria-labelledby="metrics-timing">
+          <h2 id="metrics-timing">How long things take</h2>
+          <p className="muted">The typical time, from your own applications.</p>
+          <ul className={`switch-list ${styles.rows}`}>
+            <li>
+              <span>Found to applied</span>
+              <span>{medianText(m.timeInStage.toApply)}</span>
             </li>
+            <li>
+              <span>Applied to first reply</span>
+              <span>{medianText(m.timeInStage.toResponse)}</span>
+            </li>
+          </ul>
+        </section>
+        <section className={`card ${styles.panel}`} aria-labelledby="metrics-replies">
+          <h2 id="metrics-replies">Who replies</h2>
+          <p className="muted">Replies (good or bad) out of applications sent.</p>
+          {breakdowns.map(([title, groups]) => (
+            <div key={title} className={styles.breakdown}>
+              <h3>{title}</h3>
+              {groups.length === 0 ? (
+                <p className="muted">No applications sent yet.</p>
+              ) : (
+                <ul className={`switch-list ${styles.rows}`}>
+                  {groups.map((g) => (
+                    <li key={g.key}>
+                      <span>{keyWords(g.key)}</span>
+                      <span>{rateText(g.rate)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           ))}
-        </ul>
-        <p className="muted">
-          Screens and onsites aren't told apart yet: both count as interviewing.
-        </p>
-      </div>
-      <div className="card">
-        <h2>How long things take</h2>
-        <p className="muted">The typical time, from your own applications.</p>
-        <ul className="switch-list">
-          <li>
-            <span>Found to applied</span>
-            <span>{medianText(m.timeInStage.toApply)}</span>
-          </li>
-          <li>
-            <span>Applied to first reply</span>
-            <span>{medianText(m.timeInStage.toResponse)}</span>
-          </li>
-        </ul>
-      </div>
-      <div className="card">
-        <h2>Who replies</h2>
-        <p className="muted">Replies (good or bad) out of applications sent.</p>
-        {breakdowns.map(([title, groups]) => (
-          <div key={title}>
-            <h3>{title}</h3>
-            {groups.length === 0 ? (
-              <p className="muted">No applications sent yet.</p>
-            ) : (
-              <ul className="switch-list">
-                {groups.map((g) => (
-                  <li key={g.key}>
-                    <span>{keyWords(g.key)}</span>
-                    <span>{rateText(g.rate)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        ))}
+        </section>
       </div>
     </AppShell>
+  );
+}
+
+function MetricsHeading() {
+  return (
+    <div className={styles.heading}>
+      <span className="icon-chip">
+        <Icon name="briefcase" />
+      </span>
+      <h1>How your applications are doing</h1>
+    </div>
   );
 }
