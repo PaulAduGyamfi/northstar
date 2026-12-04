@@ -859,16 +859,71 @@ samp {
   margin-top: var(--space-4);
 }
 
+/* A page's title with a pill beside it (NS-340), wrapping under it on a narrow screen. */
+.page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.page-title h1 {
+  margin: 0;
+}
+
+/* The Queue's page: its title and the request's card straight on the page (NS-340). */
+.queue-page {
+  padding-top: var(--space-2);
+}
+
 /* The Queue (NS-296 slice 2): one request on a card, its two choices side by side. */
 .decision-card {
   margin-top: var(--space-4);
-  padding: var(--space-5);
-  border: 1px solid var(--line);
+  padding: var(--space-6);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-top: 4px solid var(--action);
+  border-radius: var(--radius-card);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--action) 6%, var(--surface)),
+    var(--surface) 55%
+  );
+  box-shadow: var(--shadow-lift);
+}
+/* The card's picture beside its kind and how long it has waited (NS-340). */
+.decision-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.decision-head h2 {
+  margin: 0;
+}
+.decision-wait {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+/* What approving does, as a soft callout. */
+.approve-means {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-tile);
   background: var(--surface-2);
+  border-left: 4px solid var(--sky);
+}
+/* Nothing waits: a calm check and one line. */
+.empty-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-6) 0;
+}
+.empty-line {
+  margin: 0;
 }
 .decision-card h2 {
   margin: var(--space-1) 0 var(--space-2);
+  font-size: var(--text-xl);
 }
 .decision-actions {
   display: flex;
@@ -890,11 +945,23 @@ samp {
 .queue-rest li {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-3);
   align-items: center;
-  justify-content: space-between;
-  padding: var(--space-2) 0;
+  padding: var(--space-3);
+  margin: 0 calc(-1 * var(--space-3));
+  border-radius: var(--radius-tile);
+}
+.queue-row + .queue-row {
   border-top: 1px solid var(--line);
+}
+.queue-row:hover {
+  background: var(--surface-2);
+}
+/* The row's words take the room; the button sits at the end. */
+.queue-rest-text {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* "Decide several at once" (a `.fold`): the batch choices, folded away until asked for. */
@@ -908,6 +975,11 @@ samp {
   font-weight: 500;
   /* A job site's host can be 253 characters with no break (NS-336): it wraps, never scrolls. */
   overflow-wrap: anywhere;
+}
+/* Who the request is for, as the card's headline. */
+.decision-card .who-for {
+  font-size: var(--text-lg);
+  font-weight: 700;
 }
 
 /* Every "Show the …" view on a Queue card (NS-296 slice 3): its buttons in one row, in the same
