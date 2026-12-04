@@ -79,6 +79,10 @@ and everyday English throughout.
    picker show the meaning too, and "Regrade" is "Change my grade". The Queue's key hint reads
    "Keys you can press: …" and is hidden on a small screen that can't hover (a phone), never on a
    zoomed-in computer.
+4h. **Time zone as a place (Paul's answer on #656, 2026-12-03):** Fresh-job alerts' time zone is a
+   dropdown of places ("Chicago, United States", `ZONE_PLACES`, `zoneChoices`) instead of a code to
+   type, and the setting reads as a place (`zoneWords`); a zone not on the list keeps its city's
+   name. The API's check is unchanged.
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.
 

@@ -14,7 +14,8 @@ watch", `/settings/companies`, and "Answers for application forms", `/settings/a
 NS-298, all listed on `/settings` in two groups, "Your details" and "How Northstar works"
 (`SETTINGS_GROUPS`, `src/settings-index.ts`, NS-303: a test fails on a Settings page it doesn't
 list). Since NS-303 Accounts reads "Job site accounts" and Search "Fresh-job alerts", in everyday
-words. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
+words; since NS-328 slice 4h its time zone is picked from a fixed list of places (`ZONE_PLACES`,
+`src/search-settings.ts`) and shown as a place (`zoneWords`), never a zone code to type. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
 a big switch or picker per feature the server lists, each saying what it does, what it costs and
 what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off). A setup page saves
 only through its API session endpoint, which uses the CLI's own write path and checks, and says
@@ -313,6 +314,9 @@ are CSS variables in `apps/web/app/globals.css`.
   (`app/jobs/add-job-form.tsx`, `src/add-job.ts`): it saves only through `POST /jobs/add`, words
   each answer with `addedView`, and its button is the page's main one only when no other is.
   Never fetch the pasted link from the browser or show the server's ingest reason.
+  Since NS-338 Jobs lists every job Paul added first, under "Added by you" (`addedRow`), whatever
+  its state, each row anchored by `jobAnchor` (the id's safe characters only), and the add form's
+  answer links to that row ("See it in Jobs", `jobHref`); a job he added never vanishes from Jobs.
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not

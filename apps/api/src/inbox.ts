@@ -105,7 +105,9 @@ const Thread = z.object({
   lastReceivedAt: z.string(),
   // `paul`: he linked it from the confirm queue (NS-262).
   step: z.enum(["tag", "thread", "sender", "paul"]),
-  senderVerified: z.boolean(),
+  // Who vouched for the thread's senders (INB-011, NS-345): the company's own domain, a shared
+  // job-site mail domain, or no one.
+  vouchedBy: z.enum(["company", "ats"]).nullable(),
   kind: z.string().nullable(),
   recruiterGrade: Grade.optional(),
 });
@@ -197,7 +199,7 @@ export function inboxEndpoints(ports: InboxPorts): AnyEndpoint[] {
             messages: t.messages,
             lastReceivedAt: t.lastReceivedAt.toISOString(),
             step: t.step,
-            senderVerified: t.senderVerified,
+            vouchedBy: t.vouchedBy,
             kind: t.kind,
             ...gradeOf(t.recruiterGrade),
           })),

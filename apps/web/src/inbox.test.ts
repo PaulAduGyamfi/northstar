@@ -35,7 +35,7 @@ const APP: InboxApplicationView = {
       messages: 2,
       lastReceivedAt: "2026-11-25T12:00:00Z",
       step: "tag",
-      senderVerified: false,
+      vouchedBy: null,
       kind: null,
     },
     {
@@ -44,7 +44,7 @@ const APP: InboxApplicationView = {
       messages: 1,
       lastReceivedAt: "2026-11-25T13:59:30Z",
       step: "sender",
-      senderVerified: true,
+      vouchedBy: "company",
       kind: "interview_request",
     },
   ],
@@ -73,6 +73,14 @@ describe("threadRows", () => {
         kind: "They want to interview you",
       },
     ]);
+  });
+
+  it("warns when only the job site's mail vouched for the sender, never calling it the company (NS-345)", () => {
+    const thread = { ...(APP.threads[1] as InboxApplicationView["threads"][number]) };
+    const [row] = threadRows({ ...APP, threads: [{ ...thread, vouchedBy: "ats" }] }, NOW);
+    expect(row?.unverified).toBe(
+      "It came through the job site's mail, so Northstar can't be sure who sent it",
+    );
   });
 
   it("says a thread whose newest message was verification mail was left alone (NS-271)", () => {

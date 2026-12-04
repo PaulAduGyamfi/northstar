@@ -5,23 +5,24 @@ Source of truth for the UI. Implemented as CSS variables plus a Tailwind theme i
 ## Color
 | Token | Light | Dark (night mode) | Use |
 |---|---|---|---|
-| `--bg` | `#FFF8F0` | `#121018` | App canvas |
-| `--surface` | `#FFFFFF` | `#1C1926` | Cards |
-| `--surface-2` | `#FAF6F0` | `#252134` | Inset tiles, stat boxes |
-| `--line` | `#F0E9DF` | `#2F2A40` | Dividers, ring tracks |
-| `--ink` | `#1B1530` | `#F3F0FA` | Primary text, nav pill |
-| `--muted` | `#6C6580` | `#A49DB8` | Secondary text |
-| `--coral` | `#FF5A4E` | `#FF6F64` | Warnings, apply ring, fresh highlights (fills only); not the main action since ADR-0038 |
-| `--action` | `#2148B8` | `#9DB9FF` | The page's one main button (ADR-0038), with `--on-action` text (`#FFFFFF` / `#121018`, 7:1 or more) |
-| `--coral-text` | `#C8302A` | `#FF8A80` | Coral used as text (AA-safe on `--surface-2`; darkened from `#E0362B` by NS-292) |
-| `--lime` | `#B6F24A` | `#B6F24A` | Active nav, completed quests. **Never as text on light backgrounds** |
-| `--iris` | `#5B5BF7` | `#8B8BFF` | Agent voice, growth ring, links |
-| `--sky` | `#3CC8F0` | `#5ED3F5` | Replies / inbox accents |
+| `--bg` | `#F7F6FB` | `#14111D` | App canvas |
+| `--surface` | `#FFFFFF` | `#1D182A` | Cards |
+| `--surface-2` | `#F0EDF7` | `#282137` | Inset tiles, stat boxes |
+| `--line` | `#E5E0EF` | `#383047` | Dividers, ring tracks |
+| `--ink` | `#201832` | `#F6F2FC` | Primary text, nav pill |
+| `--muted` | `#625970` | `#B7ADC7` | Secondary text |
+| `--coral` | `#F26688` | `#F57D9D` | Rose for warnings, apply ring, and fresh highlights (fills only); not the main action since ADR-0038 |
+| `--action` | `#2148B8` | `#9DB9FF` | The page's one main button (ADR-0038), with `--on-action` text (`#FFFFFF` / `#14111D`, 7:1 or more) |
+| `--coral-text` | `#A9274C` | `#FF9EB5` | Rose warning text (AA-safe on `--surface-2`) |
+| `--lime` | `#B6F24A` | `#B6F24A` | Completed quests. **Never as text on light backgrounds** |
+| `--nav-active` | `#E8DBFF` | `#E8DBFF` | Active navigation and the account avatar, with `--on-accent` text |
+| `--iris` | `#6940B2` | `#C2A5FF` | Agent voice, growth ring, links |
+| `--sky` | `#54B8E4` | `#5ED3F5` | Replies / inbox accents |
 | `--success` | `#3D8A00` | `#8FD14F` | Interviews, offers, ✓ (fills and glyphs) |
 | `--success-text` | `#357A00` | `#8FD14F` | Success used as text (AA-safe on `--surface-2`, NS-292) |
 | `--closed` | `#8C86A0` | `#7D7690` | Closed or rejected. Neutral, **never red** |
-| `--handoff` | `#7B4FE0` | `#B18CFF` | "Needs your hands" |
-| `--on-accent` | `#1B1530` | `#1B1530` | Text on a lime or coral fill (active tab) |
+| `--handoff` | `#7242BD` | `#C6A3FF` | "Needs your hands" |
+| `--on-accent` | `#201832` | `#201832` | Text on lavender, lime, or rose fills |
 
 Application states use one color + icon + label everywhere (UX-020): found (ink) · getting ready (iris) · waiting for your OK (coral) · sending now (sky, animated) · submitted (iris solid) · replied (sky) · screen/interview (success) · offer (success + lime) · closed (closed gray) · needs hands (handoff).
 
@@ -38,7 +39,7 @@ Application states use one color + icon + label everywhere (UX-020): found (ink)
 - Spacing scale: 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40 (`--space-1` … `--space-8`).
 - Type scale: 14 · 16 · 18 · 22 · 30 · 36 (`--text-xs` … `--text-display`; NS-328 raised it so body text is 18px).
 - Tap size: 48px (`--tap`), the least height of every button, field, menu item and nav tab (NS-328).
-- Shadow: `0 1px 0 #1B153010, 0 12px 30px #1B15300D` (card); `0 20px 50px #1B153022` (hero card).
+- Depth: thin borders and soft shadows for cards, with a broader shadow for the hero and menus.
 
 ## Motion
 - Default spring: 250–400 ms, slight overshoot (`cubic-bezier(.34,1.56,.64,1)`); exits 180 ms ease-in.
@@ -97,14 +98,14 @@ inline SVG in `apps/web` (no dependency), in tokens only, both themes:
 - **React pieces:** `Icon` (`src/icons.tsx`: check, clock, alert, arrow, send, hand, inbox,
   calendar, briefcase, sparkle; hidden from screen readers), `CountUp` (`src/count-up.tsx`: the
   real number in the server's page), `Toast` (`src/toast.tsx`: a status message that leaves after
-  4 s), and `NavSlide` (`src/nav-slide.tsx`: the nav's lime pill slides from the last tab).
+  4 s), and `NavSlide` (`src/nav-slide.tsx`: the active lavender pill slides from the last tab).
 - **Loading:** skeletons in the page's shape, never a spinner (`app/loading.tsx`).
 - **Shell:** every page has a top bar (`.top-bar`) with Northstar's mark and name (`.brand`) and
-  the nav; on a wide screen it stays at the top, frosted. The page has a soft wash of sky and iris
-  over `--bg`. A dashboard page passes `wide` to `AppShell` (`.page-wide`, 1200px).
-- **Today's pieces:** a full-width hero (`.up-next`: a mesh of sky, lime and iris, a big sentence,
+  the nav. It stays at the top on desktop with a translucent surface. The nav sits at the bottom
+  on narrow screens. A dashboard page passes `wide` to `AppShell` (`.page-wide`, 1200px).
+- **Today's pieces:** a full-width hero (`.up-next`: a lavender gradient with a rose glow, a large headline,
   `.hero-button` with a glow, and a star picture); tiles with `data-accent` `action | hands |
-  success` (a colored top edge, tinted picture, and a small funnel on "Applications sent");
+  success` (a tinted icon, and a small funnel on "Applications sent");
   `.work-rows` (the company's letter in an `.avatar`, a `.journey-bar` with `data-place` 1–7 that
   fills and shimmers, a `.badge`); the activity as a `.timeline` (`.tl-item`, `.tl-icon` by kind
   through `kindIcon`); `button.quiet` (words and a chevron, no box); `.date-chip` on This week; and
