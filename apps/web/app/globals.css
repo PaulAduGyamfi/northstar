@@ -54,6 +54,21 @@
   --ease-exit: ease-in;
   --duration-spring: 300ms;
   --duration-exit: 180ms;
+  /* A finished look (NS-340, issue 661): depth, a hover lift, a soft glow round a focused field,
+     a calm wash behind the hero card and the shimmer of a loading skeleton. */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 150ms;
+  --duration-enter: 280ms;
+  --line-strong: #e2d7c8;
+  --action-hover: #1a3a96;
+  --shadow-lift: 0 2px 0 #1b153008, 0 18px 40px #1b15301f;
+  --shadow-press: 0 1px 2px #1b153024;
+  --shadow-action: 0 8px 20px #2148b840;
+  --glow-focus: 0 0 0 4px #2148b829;
+  --hero-from: #ffffff;
+  --hero-to: #e6f2ff;
+  --hero-glow: #b6f24a33;
+  --shimmer: #ffffffb3;
   /* The token fonts when installed; nothing is downloaded at build time. */
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --font-body: "DM Sans", ui-sans-serif, system-ui, sans-serif;
@@ -79,6 +94,17 @@
     --success-text: #8fd14f;
     --closed: #7d7690;
     --handoff: #b18cff;
+    --line-strong: #3d3652;
+    --action-hover: #b8cbff;
+    --shadow-card: 0 1px 0 #00000040, 0 12px 30px #00000059;
+    --shadow-lift: 0 2px 0 #00000040, 0 18px 40px #00000080;
+    --shadow-press: 0 1px 2px #00000066;
+    --shadow-action: 0 8px 20px #9db9ff33;
+    --glow-focus: 0 0 0 4px #9db9ff3d;
+    --hero-from: #1c1926;
+    --hero-to: #1d2a44;
+    --hero-glow: #b6f24a1f;
+    --shimmer: #ffffff14;
   }
 }
 
@@ -96,8 +122,18 @@ body {
   line-height: 1.6;
 }
 
+/* Links in the calm action color, with a soft underline that turns solid on hover and focus
+   (NS-340). */
 a {
-  color: var(--iris);
+  color: var(--action);
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.22em;
+  text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
+}
+a:hover,
+a:focus-visible {
+  text-decoration-color: currentColor;
 }
 
 /* One visible focus ring for keyboard users on every control (UX-019, WCAG 2.4.7). */
@@ -141,6 +177,8 @@ h2 {
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   padding: 24px;
+  /* A hairline edge keeps a card crisp on the night background (NS-340). */
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
 }
 
 .muted {
@@ -201,6 +239,23 @@ a.primary,
 .pill-nav summary[data-active="true"] {
   background: var(--lime);
   color: var(--on-accent);
+}
+
+/* The nav's active tab is a lime pill that slides from the tab it was on (`NavSlide`): the pill is
+   drawn under the tab's words, so the words never move. */
+.pill-nav[data-slide] > a[aria-current="page"] {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+}
+.pill-nav[data-slide] > a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--lime);
+  transform-origin: left center;
 }
 
 /* An application's "needs you" links (NS-328 slice 4e): each stands alone as an action, so each is a
@@ -371,6 +426,45 @@ textarea {
   padding: var(--space-2) var(--space-3);
 }
 
+/* Fields and dropdowns: one look, a stronger edge on hover and a soft glow when focused. A
+   dropdown draws its own arrow from two slanted gradients, in the theme's own color. */
+input:where(:not([type="checkbox"], [type="radio"], [type="file"])),
+textarea,
+select {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-tile);
+  background-color: var(--surface);
+  color: var(--ink);
+  padding: var(--space-2) var(--space-3);
+}
+input:where(:not([type="checkbox"], [type="radio"], [type="file"])):hover,
+textarea:hover,
+select:hover {
+  border-color: var(--muted);
+}
+input:where(:not([type="checkbox"], [type="radio"], [type="file"])):focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  border-color: var(--action);
+  box-shadow: var(--glow-focus);
+}
+select:disabled {
+  cursor: not-allowed;
+}
+select {
+  appearance: none;
+  padding-right: var(--space-8);
+  cursor: pointer;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    right 20px center,
+    right 14px center;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;
@@ -539,8 +633,13 @@ a.primary {
   padding: 10px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-tile);
-  background: var(--surface-2);
+  /* The color only: a shorthand would wipe a dropdown's drawn arrow (NS-340 review). */
+  background-color: var(--surface-2);
   color: var(--ink);
+}
+/* A dropdown keeps room for its drawn arrow. */
+select.field {
+  padding-right: var(--space-8);
 }
 
 .error {
@@ -621,9 +720,23 @@ samp {
 .status-label {
   font-family: inherit;
   font-size: var(--text-sm);
-  padding: 2px 8px;
+  padding: 2px 10px;
   border-radius: var(--radius-pill);
   background: var(--surface-2);
+  /* A small pill with a dot of its own color before the words (NS-340). */
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.status-label::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
 }
 [data-health="down"] .status-label,
 .status-label[data-on="false"] {
@@ -792,6 +905,8 @@ samp {
 .who-for {
   margin: 0 0 var(--space-2);
   font-weight: 500;
+  /* A job site's host can be 253 characters with no break (NS-336): it wraps, never scrolls. */
+  overflow-wrap: anywhere;
 }
 
 /* Every "Show the …" view on a Queue card (NS-296 slice 3): its buttons in one row, in the same
@@ -818,10 +933,17 @@ samp {
   background: var(--surface);
 }
 
-/* The Queue's keys, said once under the card. */
+/* The Queue's keys, said once under the card. A phone has no keyboard to press them on, so a small
+   screen that can't hover doesn't show them (NS-328 slice 4g, Paul's answer on the slice 4e pull
+   request). A computer zoomed in still has its keys, so width alone never hides them. */
 .queue-keys {
   margin-top: var(--space-2);
   font-size: var(--text-sm);
+}
+@media (max-width: 640px) and (hover: none) {
+  .queue-keys {
+    display: none;
+  }
 }
 
 /* "What Northstar does for you" (NS-319): its cards' layout. Text sizes and the 48px tap height
@@ -918,7 +1040,8 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
 }
 
 /* The grid spaces the cards, so the stacked-card margin isn't added on top. */
-.today-grid .card + .card {
+.today-grid .card + .card,
+.tiles .card + .card {
   margin-top: 0;
 }
 
@@ -1008,6 +1131,7 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
 .schedule li {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-tile);
@@ -1257,4 +1381,735 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   outline: 2px solid var(--action);
   outline-offset: 4px;
   border-radius: var(--radius-tile);
+}
+
+/* ===================================================================================================
+   A finished look (NS-340, issue 661, Paul: "Why is there a plain dropdown? Why are there plain
+   hyperlinks? There have to be some moving parts"). The component set every page uses. Only
+   tokens; every transition and animation sits inside one `prefers-reduced-motion: no-preference`
+   block at the end, so nothing moves for someone who asked for less motion.
+   =================================================================================================== */
+
+/* Text links: the calm action color with a soft underline that turns solid on hover and focus, so
+   a link never relies on color alone (WCAG 1.4.1). */
+/* A link that leads somewhere next ends in an arrow that nudges forward on hover. */
+.link-arrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+.link-arrow::after {
+  content: "→";
+  display: inline-block;
+}
+
+/* Buttons: the main one carries a soft colored shadow and lifts on hover; the others fill in. */
+.primary {
+  box-shadow: var(--shadow-action);
+}
+.primary:hover:not(:disabled) {
+  background: var(--action-hover);
+}
+button:not([class]):hover:not(:disabled),
+button.secondary:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+button.secondary,
+button:not([class]) {
+  border-color: var(--line-strong);
+  font-weight: 600;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--action);
+}
+
+/* A card that is itself a way in lifts under the pointer. */
+.lift:hover {
+  box-shadow: var(--shadow-lift);
+}
+
+/* Badges: a status as a small pill, its words in color with a dot before them. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.badge[data-tone="good"] {
+  color: var(--success-text);
+}
+.badge[data-tone="warn"] {
+  color: var(--coral-text);
+}
+.badge[data-tone="info"] {
+  color: var(--action);
+}
+.badge[data-tone="quiet"] {
+  color: var(--muted);
+}
+
+/* A live dot that breathes while Northstar runs (it holds still for reduced motion). */
+.live-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 20%, transparent);
+  flex: none;
+}
+
+/* Icons: inline SVG in the text's own color, sized to the line. */
+.icon {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+  vertical-align: -0.2em;
+}
+.icon-chip {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-tile);
+  background: color-mix(in srgb, var(--action) 10%, var(--surface));
+  color: var(--action);
+}
+.icon-chip[data-tone="warn"] {
+  background: color-mix(in srgb, var(--coral) 12%, var(--surface));
+  color: var(--coral-text);
+}
+.icon-chip[data-tone="good"] {
+  background: color-mix(in srgb, var(--success) 14%, var(--surface));
+  color: var(--success-text);
+}
+
+/* Skeletons: grey bars where words will be, in place of a "Loading…" line. */
+.skeleton {
+  display: block;
+  border-radius: var(--radius-tile);
+  background-color: var(--surface-2);
+  background-image: linear-gradient(90deg, transparent 0%, var(--shimmer) 50%, transparent 100%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  background-position: -100% 0;
+}
+.skeleton-line {
+  height: 16px;
+  margin: var(--space-3) 0;
+}
+.skeleton-line[data-size="title"] {
+  height: 30px;
+  width: 55%;
+}
+.skeleton-line[data-size="short"] {
+  width: 40%;
+}
+.skeleton-block {
+  height: 120px;
+}
+
+/* A toast: one short line after a save, floating above the page (and above the phone's tab bar). */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-6);
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: calc(100% - 32px);
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 600;
+  box-shadow: var(--shadow-hero);
+}
+/* With no message the region stays for screen readers but shows nothing. */
+.toast:empty {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+@media (max-width: 640px) {
+  .toast {
+    bottom: calc(var(--tap) + var(--space-6));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  .card,
+  .link-arrow::after,
+  .pill-nav a,
+  .pill-nav summary {
+    transition:
+      color var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      text-decoration-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-spring) var(--ease-out),
+      transform var(--duration-spring) var(--ease-out);
+  }
+  /* The sliding tab's own fill goes at once, so two lime pills never show together. */
+  .pill-nav[data-slide] > a[aria-current="page"] {
+    transition: none;
+  }
+  .link-arrow:hover::after {
+    transform: translateX(3px);
+  }
+  .primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  button:active:not(:disabled),
+  a.primary:active {
+    transform: scale(0.97);
+  }
+  .lift:hover {
+    transform: translateY(-3px);
+  }
+  /* Cards come in with a short rise, one after another. */
+  .enter > * {
+    animation: rise var(--duration-enter) var(--ease-out) backwards;
+  }
+  .enter > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .enter > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .enter > :nth-child(4) {
+    animation-delay: 120ms;
+  }
+  .enter > :nth-child(n + 5) {
+    animation-delay: 160ms;
+  }
+  .skeleton {
+    animation: shimmer 1.4s linear infinite;
+  }
+  .live-dot {
+    /* A few breaths when the page opens, then still (WCAG 2.2.2). */
+    animation: breathe 2.4s ease-in-out 3;
+  }
+  .toast {
+    animation: toast-in var(--duration-enter) var(--ease-spring) both;
+  }
+  .pill-nav[data-slide] > a[aria-current="page"]::before {
+    animation: tab-slide var(--duration-spring) var(--ease-out) both;
+  }
+  .fold[open] > :not(summary) {
+    animation: rise var(--duration-enter) var(--ease-out) backwards;
+  }
+  /* Today (NS-340): the progress bars fill and shimmer, the hero's star twinkles in. */
+  .journey-fill {
+    animation:
+      grow 700ms var(--ease-out) backwards,
+      shimmer 1.8s linear infinite;
+  }
+  .hero-art-star {
+    transform-origin: 132px 62px;
+    animation: twinkle 900ms var(--ease-spring) backwards;
+  }
+  .work-row,
+  .tl-icon {
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      transform var(--duration-spring) var(--ease-out);
+  }
+  .work-row:hover {
+    transform: translateX(2px);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes shimmer {
+  to {
+    background-position: 200% 0;
+  }
+}
+@keyframes breathe {
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--success) 8%, transparent);
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+/* From the last tab's place (set by `NavSlide` as --slide-from) to this one's. */
+@keyframes tab-slide {
+  from {
+    transform: translateX(var(--slide-from, 0px)) scaleX(var(--slide-scale, 1));
+  }
+}
+
+/* The app shell (NS-340): a top bar with Northstar's mark and the nav. On a wide screen it stays
+   at the top, frosted over the page; on a phone the mark sits at the top and the tabs at the
+   bottom. The page itself gets a soft wash of color instead of flat cream. */
+body {
+  background-image:
+    radial-gradient(
+      60rem 30rem at 10% -10%,
+      color-mix(in srgb, var(--sky) 14%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      50rem 28rem at 95% 0%,
+      color-mix(in srgb, var(--iris) 10%, transparent),
+      transparent
+    );
+  background-repeat: no-repeat;
+}
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-6);
+}
+.top-bar .pill-nav {
+  margin: 0;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 800;
+  text-decoration: none;
+}
+.brand-mark {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+.brand-tile {
+  fill: var(--on-accent);
+}
+.brand-star {
+  fill: var(--lime);
+}
+@media (min-width: 641px) {
+  .top-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: color-mix(in srgb, var(--bg) 78%, transparent);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  }
+}
+.page-wide {
+  max-width: 1200px;
+}
+
+/* Today, finished (NS-340): a greeting beside the account menu, a full-width hero, colored
+   tiles, then the work. */
+.today-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.today-hello {
+  min-width: 0;
+}
+.running-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* The account menu: a round picture that opens Add a passkey and Sign out. */
+.account-menu {
+  position: relative;
+  flex: none;
+}
+details.account-menu:not(.fold) > summary {
+  justify-content: center;
+  min-width: var(--tap);
+  border-radius: var(--radius-pill);
+}
+/* The picture is the whole button: no open or closed arrow. */
+details.account-menu:not(.fold):not([open]) > summary::before,
+details[open].account-menu:not(.fold) > summary::before {
+  content: none;
+}
+.account-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  z-index: 15;
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 32px));
+  box-shadow: var(--shadow-hero);
+}
+.account-menu-panel .account-actions {
+  margin-top: var(--space-2);
+}
+
+/* Round pictures: a company's first letter, or the account. */
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-weight: 800;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--iris) 18%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--iris) 30%, transparent);
+}
+.avatar-me {
+  background: var(--on-accent);
+  color: var(--lime);
+  box-shadow: var(--shadow-press);
+}
+
+/* The hero: the one next step on a mesh of the brand's colors, with its picture beside it. */
+.up-next {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0 0 var(--space-6);
+  padding: var(--space-8);
+  border-radius: var(--radius-hero);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background:
+    radial-gradient(
+      28rem 18rem at 0% 0%,
+      color-mix(in srgb, var(--sky) 30%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      26rem 18rem at 100% 0%,
+      color-mix(in srgb, var(--lime) 38%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      30rem 20rem at 70% 120%,
+      color-mix(in srgb, var(--iris) 26%, transparent),
+      transparent
+    ),
+    var(--surface);
+  box-shadow: var(--shadow-lift);
+}
+.up-next .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
+  color: var(--ink);
+}
+.up-next .up-next-line {
+  font-size: var(--text-display);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  max-width: 22ch;
+  margin: var(--space-4) 0 var(--space-6);
+}
+.hero-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-6);
+}
+.hero-button:hover,
+.hero-button:focus-visible {
+  box-shadow:
+    var(--shadow-action),
+    0 0 0 6px color-mix(in srgb, var(--action) 18%, transparent);
+}
+.hero-art {
+  width: 220px;
+  height: auto;
+}
+.hero-art-halo {
+  fill: var(--on-accent);
+  stroke: color-mix(in srgb, var(--lime) 45%, transparent);
+  stroke-width: 6;
+}
+.hero-art-path {
+  fill: none;
+  stroke: var(--action);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 6 8;
+}
+.hero-art-path-2 {
+  stroke: var(--iris);
+  opacity: 0.6;
+}
+.hero-art-star {
+  fill: var(--lime);
+}
+.hero-art-dot {
+  fill: var(--iris);
+}
+
+/* Tiles: each with its own color along the top, a tinted picture and a big number. */
+.tiles {
+  margin-bottom: var(--space-6);
+}
+.tile {
+  --accent: var(--action);
+  border-top: 4px solid var(--accent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 8%, var(--surface)),
+    var(--surface) 70%
+  );
+  box-shadow: var(--shadow-press);
+}
+.tile[data-accent="hands"] {
+  --accent: var(--handoff);
+}
+.tile[data-accent="success"] {
+  --accent: var(--success-text);
+}
+.tile .icon-chip {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--accent);
+}
+.tile-icon {
+  align-self: flex-start;
+  margin-bottom: var(--space-3);
+}
+.tile .tile-value {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.funnel-bars {
+  display: block;
+  width: 100%;
+  height: 40px;
+  margin: var(--space-2) 0;
+}
+.funnel-bars rect {
+  fill: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* A card's heading with a picture or the live dot before it. */
+.card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Working on now: a row per application with the company's letter, how far along it is and
+   where it stands. */
+.work-rows {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+}
+.work-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-3);
+  margin: 0 calc(-1 * var(--space-3));
+  border-radius: var(--radius-tile);
+}
+.work-row:hover {
+  background: var(--surface-2);
+}
+.work-main {
+  flex: 1 1 14rem;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.work-title {
+  font-weight: 600;
+}
+.journey-bar {
+  display: block;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.journey-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transform-origin: left center;
+  background-color: var(--action);
+  background-image: linear-gradient(90deg, transparent 0%, var(--shimmer) 50%, transparent 100%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  background-position: -100% 0;
+}
+.journey-bar[data-place="1"] > span {
+  width: 14%;
+}
+.journey-bar[data-place="2"] > span {
+  width: 29%;
+}
+.journey-bar[data-place="3"] > span {
+  width: 43%;
+}
+.journey-bar[data-place="4"] > span {
+  width: 57%;
+}
+.journey-bar[data-place="5"] > span {
+  width: 71%;
+}
+.journey-bar[data-place="6"] > span {
+  width: 86%;
+}
+.journey-bar[data-place="7"] > span {
+  width: 100%;
+}
+
+/* The activity as a timeline: a picture per kind of thing, joined by a line. */
+.feed.timeline > li.tl-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) 0 var(--space-4);
+  border-top: none;
+}
+.feed.timeline > li.tl-item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 19px;
+  top: 52px;
+  bottom: 0;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+}
+.tl-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--action) 10%, var(--surface));
+  color: var(--action);
+  box-shadow: 0 0 0 4px var(--surface);
+}
+.tl-body {
+  min-width: 0;
+}
+.tl-body .feed-title {
+  font-weight: 600;
+}
+
+/* A quiet button: words and a chevron, no box (Show details in the activity). */
+button.quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+button.quiet::after {
+  content: "›";
+  font-size: var(--text-lg);
+  line-height: 1;
+}
+button.quiet:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+/* This week: each day as a calendar chip. */
+.date-chip {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  padding: var(--space-1) 0;
+  border-radius: var(--radius-tile);
+  background: var(--surface);
+  box-shadow: var(--shadow-press);
+  line-height: 1.1;
+  flex: none;
+}
+.date-chip-day {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 800;
+}
+.date-chip-weekday {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .top-bar {
+    padding: var(--space-2) var(--space-4) 0;
+  }
+  .up-next {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-6);
+  }
+  .up-next .up-next-line {
+    font-size: var(--text-xl);
+  }
+  .hero-art,
+  .funnel-bars {
+    display: none;
+  }
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes twinkle {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-30deg);
+  }
 }

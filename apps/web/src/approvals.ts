@@ -41,6 +41,19 @@ const Item = z.object({
   // a page served before the API has them still reads the queue.
   jobTitle: z.string().nullable().optional(),
   company: z.string().nullable().optional(),
+  // An application for any career site (NS-336, ADR-0034 item 5): the site that gets Paul's
+  // details and any account step, shown on the card without a click.
+  site: z
+    .object({
+      // The API's own check: a whole hostname, or null when the site can't be shown.
+      host: z
+        .string()
+        .regex(/^[a-z0-9.-]{1,253}$/)
+        .nullable(),
+      account: z.enum(["create", "sign_in"]).nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 export type QueueItem = z.infer<typeof Item>;
 export const QueueBody = z.object({ items: z.array(Item) });
@@ -65,6 +78,8 @@ export const Outcome = z.union([
       "approve_alone",
       "missing_answer",
       "missing_package",
+      // approve_alone_site: an application for any career site is approved only on its own card.
+      "approve_alone_site",
     ]),
   }),
 ]);
@@ -129,6 +144,7 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   const alone = outcomes.filter((o) => o.outcome === "approve_alone").length;
   const noAnswer = outcomes.filter((o) => o.outcome === "missing_answer").length;
   const unseen = outcomes.filter((o) => o.outcome === "missing_package").length;
+  const site = outcomes.filter((o) => o.outcome === "approve_alone_site").length;
   const parts: string[] = [];
   if (approved > 0) parts.push(`Approved ${approved}.`);
   if (rejected > 0) parts.push(`Turned down ${rejected}.`);
@@ -142,6 +158,11 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   if (alone > 0) {
     parts.push(
       `${alone} ${alone === 1 ? "reply goes" : "replies go"} to another domain than the sender's: show ${alone === 1 ? "it" : "each"} and approve ${alone === 1 ? "it" : "each"} on its own.`,
+    );
+  }
+  if (site > 0) {
+    parts.push(
+      `${site} ${site === 1 ? "application goes" : "applications go"} to a site's own form: open ${site === 1 ? "it" : "each"} and approve ${site === 1 ? "it" : "each"} on its own.`,
     );
   }
   if (noAnswer > 0) {
@@ -393,7 +414,7 @@ export function cardState(
 
 // The Queue's keys (NS-296 slice 3, UX-043): each does what a visible button does. Enter on a row
 // is the row's own "Look at this one" button, so it needs no key of its own here.
-export const QUEUE_KEYS_HINT = "Keys: a approve, n not this one, u undo";
+export const QUEUE_KEYS_HINT = "Keys you can press: A to approve, N for not this one, U to undo.";
 
 export type QueueKeyAction = "approve" | "decline" | "undo" | "next_row" | "previous_row";
 

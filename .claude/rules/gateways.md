@@ -237,7 +237,9 @@ For every gateway (the Apply Gateway now, the others when they land):
     connections only), service workers blocked, then `webRtcHeld` before any site is opened. Never
     start its browser another way, drop any of these, skip the WebRTC check, let a failed proxy
     start fall back to a browser without one, or take a replacement proxy from a caller (only
-    `proxyPorts` for tests). The worker binds
+    `proxyPorts` for tests). Don't switch it to `launchServer` unless Paul decides so on #678: its
+    endpoint path is served at `GET /json`, so any local process could drive the submission
+    browser (NS-343). The worker binds
     `genericAddressChecks` (`packages/sources`' real rules); never a looser stand-in.
   - **The proxy** (`browser/checking-proxy.ts`) takes only `CONNECT` to port 443, resolves once,
     through c-ares (never `dns.lookup`), requires every answer public and dials only checked

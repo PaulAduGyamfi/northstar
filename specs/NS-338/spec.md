@@ -1,6 +1,6 @@
 # NS-338: Show where a job you added went
 
-Status: slice 1 in review (#677); slice 2 in progress
+Status: slice 1 merged (#677); slice 2 in review
 Issue: #659 (agent-filed, Parent: #493)
 Requirements: SRC-001, UX-014, OBS-001
 Rules that apply: `.claude/rules/db.md`, `.claude/rules/web.md`, AGENTS.md product rules
