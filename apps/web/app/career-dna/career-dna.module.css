@@ -1,0 +1,101 @@
+.page {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.page > :global(.card) + :global(.card) {
+  margin-top: 0;
+}
+
+.hero {
+  min-width: 0;
+  background: linear-gradient(120deg, var(--hero-from), var(--hero-to));
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.heading > :global(.icon-chip) {
+  flex-shrink: 0;
+}
+
+.heading h1,
+.heading h2 {
+  margin: 0;
+}
+
+.summary p {
+  margin: var(--space-3) 0;
+}
+
+.summary .archetype {
+  margin-bottom: 0;
+  color: var(--action);
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.summary .updated {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.strengths {
+  margin-top: var(--space-4);
+}
+
+.changes {
+  margin: var(--space-3) 0 0;
+  padding-inline-start: var(--space-5);
+}
+
+.changes li + li {
+  margin-top: var(--space-1);
+}
+
+.rows {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: "";
+}
+
+.row {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-tile);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.row p {
+  margin: var(--space-1) 0 0;
+}
+
+.roleLink {
+  min-height: var(--tap);
+}
+
+@media (min-width: 1100px) {
+  .rows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hero:has(> :global(.dna-chart)) {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 540px);
+    gap: var(--space-4);
+  }
+
+  .hero > :global(.dna-chart) {
+    width: 100%;
+    margin: 0;
+  }
+}
