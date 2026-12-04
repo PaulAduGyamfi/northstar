@@ -194,7 +194,6 @@ export function tracksBody(tracks: TrackForm[]): string {
   });
 }
 
-// The words for a save of the list.
 // The card the server refused, by its place from 0, so the page can open it (NS-328 slice 4i); null
 // for any other answer. The server counts cards from 1, as the words "card 2" do.
 export function refusedCard(status: number, body: { error?: unknown }): number | null {
@@ -202,6 +201,30 @@ export function refusedCard(status: number, body: { error?: unknown }): number |
   return status === 400 && place ? Number(place[1]) - 1 : null;
 }
 
+// The open cards with one card opened or closed (NS-328 slice 4i), unchanged when it already is.
+export function withCardOpen(
+  open: ReadonlySet<number>,
+  place: number,
+  isOpen: boolean,
+): ReadonlySet<number> {
+  if (open.has(place) === isOpen) return open;
+  const next = new Set(open);
+  if (isOpen) next.add(place);
+  else next.delete(place);
+  return next;
+}
+
+// The first card Save can't send yet, by its place from 0, with what to fix in the words the page
+// shows; null when every card is ready.
+export function firstProblem(cards: TrackForm[]): { place: number; words: string } | null {
+  for (const [place, card] of cards.entries()) {
+    const problem = trackProblem(card);
+    if (problem !== null) return { place, words: `Card ${place + 1}: ${problem}` };
+  }
+  return null;
+}
+
+// The words for a save of the list.
 export function tracksSaveWords(
   status: number,
   body: { status?: unknown; error?: unknown },

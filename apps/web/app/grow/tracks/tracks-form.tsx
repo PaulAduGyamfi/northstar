@@ -5,6 +5,7 @@ import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 import {
   blankTrack,
+  firstProblem,
   MAX_MILESTONES,
   MAX_TRACKS,
   refusedCard,
@@ -13,10 +14,10 @@ import {
   type TrackForm,
   TYPE_CHOICES,
   trackForm,
-  trackProblem,
   trackSummary,
   tracksBody,
   tracksSaveWords,
+  withCardOpen,
 } from "../../../src/grow-tracks";
 import { REACH_FAILED } from "../../../src/plain-words";
 
@@ -33,13 +34,7 @@ export function TracksForm({ tracks }: { tracks: StoredTrack[] }) {
   // the wrong card.
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
   const setCardOpen = (i: number, isOpen: boolean) =>
-    setOpen((now) => {
-      if (now.has(i) === isOpen) return now;
-      const next = new Set(now);
-      if (isOpen) next.add(i);
-      else next.delete(i);
-      return next;
-    });
+    setOpen((now) => withCardOpen(now, i, isOpen));
 
   const update = (i: number, change: Partial<TrackForm>) =>
     setCards(cards.map((c, j) => (j === i ? { ...c, ...change } : c)));
@@ -54,13 +49,11 @@ export function TracksForm({ tracks }: { tracks: StoredTrack[] }) {
 
   async function save() {
     // The first card to fix, in plain words; nothing is sent until every card is ready.
-    for (const [i, c] of cards.entries()) {
-      const problem = trackProblem(c);
-      if (problem !== null) {
-        setCardOpen(i, true);
-        setMessage(`Card ${i + 1}: ${problem}`);
-        return;
-      }
+    const problem = firstProblem(cards);
+    if (problem !== null) {
+      setCardOpen(problem.place, true);
+      setMessage(problem.words);
+      return;
     }
     if (cards.length === 0) {
       setMessage("Add at least one skill or project, then save.");
@@ -249,6 +242,8 @@ export function TracksForm({ tracks }: { tracks: StoredTrack[] }) {
                 onClick={() => {
                   setCards(cards.filter((_, j) => j !== i));
                   setOpen(new Set());
+                  // A message about "card 3" could now point at another card.
+                  setMessage(null);
                 }}
               >
                 Remove {c.name.trim() === "" ? `card ${i + 1}` : c.name}

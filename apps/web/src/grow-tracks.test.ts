@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   blankTrack,
+  firstProblem,
   planWords,
   refusedCard,
   type StoredTrack,
@@ -12,6 +13,7 @@ import {
   trackSummary,
   tracksBody,
   tracksSaveWords,
+  withCardOpen,
 } from "./grow-tracks";
 
 // "Your skills and projects" (NS-324 slice 1): the form's state, checks and words. Invented
@@ -172,6 +174,27 @@ describe("planWords", () => {
       "Planned your week.",
       "This week is already planned.",
       "Add a skill or project first. Then Northstar can plan your week.",
+    ]);
+  });
+});
+
+describe("which cards are open (NS-328 slice 4i)", () => {
+  it("opens and closes one card and leaves the set alone when nothing changes", () => {
+    const none: ReadonlySet<number> = new Set();
+    const opened = withCardOpen(none, 2, true);
+    expect([
+      [...opened],
+      [...withCardOpen(opened, 2, false)],
+      withCardOpen(opened, 2, true) === opened,
+    ]).toEqual([[2], [], true]);
+  });
+
+  it("names the first card Save can't send by its place and number", () => {
+    const ready = { ...blankTrack(), name: "Rust" };
+    const empty = blankTrack();
+    expect([firstProblem([ready, empty, empty]), firstProblem([ready])]).toEqual([
+      { place: 1, words: "Card 2: Give it a name." },
+      null,
     ]);
   });
 });
