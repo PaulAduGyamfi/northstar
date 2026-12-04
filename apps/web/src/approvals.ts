@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { IconName } from "./icons";
 import { feedSubject } from "./system";
 
 // The approval queue page (NS-139, APR-001…003): the API's answers and the plain decisions made
@@ -28,6 +29,18 @@ export const KIND_WORDS: Record<ApprovalKind, string> = {
   growth_plan: "Growth plan",
   prep_plan: "Prep plan",
   vault_reveal: "Password reveal",
+};
+
+// Each kind's picture on its card and row (NS-340): decoration only, the kind's words say it.
+export const KIND_ICONS: Record<ApprovalKind, IconName> = {
+  application_package: "send",
+  answer: "sparkle",
+  email_reply: "inbox",
+  outreach: "inbox",
+  profile_fix: "user",
+  growth_plan: "sparkle",
+  prep_plan: "calendar",
+  vault_reveal: "gear",
 };
 
 const Item = z.object({
@@ -414,7 +427,7 @@ export function cardState(
 
 // The Queue's keys (NS-296 slice 3, UX-043): each does what a visible button does. Enter on a row
 // is the row's own "Look at this one" button, so it needs no key of its own here.
-export const QUEUE_KEYS_HINT = "Keys: a approve, n not this one, u undo";
+export const QUEUE_KEYS_HINT = "Keys you can press: A to approve, N for not this one, U to undo.";
 
 export type QueueKeyAction = "approve" | "decline" | "undo" | "next_row" | "previous_row";
 

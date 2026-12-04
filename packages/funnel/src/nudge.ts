@@ -12,7 +12,7 @@ import { paulAnswered } from "./reply.js";
 
 // Follow-up nudges in `funnel inbox` (NS-281 slice 2, RPL-004, RPL-002). After the recruiter
 // replies, each application `nudgesDue` picks (gone quiet in the applied or interview stage, the
-// company's turn, no reply filed on its newest verified message) gets one nudge package from
+// company's turn, no reply filed on its newest company-vouched message) gets one nudge package from
 // `nudgePackage`, built from that message's own headers, filed with the Approval Gate through
 // `fileReplyDraft`. Nothing is sent or written to Gmail: Paul approves each nudge in his Queue, and
 // `funnel drafts` puts an approved one in his Gmail drafts. Off unless he turns on
@@ -44,7 +44,7 @@ export type NudgeDeps = {
   days?: NudgeDays;
   // Every `mail.nudge` letter with Paul's resolution (readDeadLetterKeys).
   nudgeLetters: () => Promise<readonly LetterRow[]>;
-  // readNudgeCandidates: applications in a nudge stage with their newest verified linked message.
+  // readNudgeCandidates: applications in a nudge stage with their newest linked message the company's own domain vouched for.
   candidates: () => Promise<readonly NudgeCandidate[]>;
   // Headers only, for "has Paul already followed up": the thread's ids and each one's labels.
   threadMessageIds: (threadId: string) => Promise<readonly { id: string }[]>;

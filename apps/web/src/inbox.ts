@@ -25,7 +25,7 @@ const Thread = z.object({
   messages: z.number(),
   lastReceivedAt: z.string(),
   step: z.enum(["tag", "thread", "sender", "paul"]),
-  senderVerified: z.boolean(),
+  vouchedBy: z.enum(["company", "ats"]).nullable(),
   kind: z.string().nullable(),
   recruiterGrade: Grade.optional(),
 });
@@ -98,8 +98,8 @@ export const GRADE_REASON_WORDS: Record<string, string> = {
   "title:none": "the title doesn't match",
   "title:unknown": "no title given",
   "title:level_mismatch": "a different level",
-  "pay:ok": "pay meets your floor",
-  "pay:below": "pay below your floor",
+  "pay:ok": "pay meets the least you'd take",
+  "pay:below": "pay under the least you'd take",
   "pay:unknown": "no pay given",
   "place:ok": "the place fits",
   "place:mismatch": "the place doesn't fit",
@@ -118,17 +118,32 @@ export const GRADE_REASON_WORDS: Record<string, string> = {
   "red_flag:unpaid_work": "asks for unpaid work",
 };
 
-// "Recruiter grade B: the title matches, no pay given", plus "(little to go on)" when two or more
+// "Good fit (B): the title matches, no pay given", plus "(not much detail)" when two or more
 // of title, pay and place were unknown (UX-014: every grade has a why).
 export function gradeWords(g: GradeView): string {
   // Own keys only, so "constructor" or "toString" can't read the prototype.
   const why = g.reasons
     .flatMap((r) => (Object.hasOwn(GRADE_REASON_WORDS, r) ? [GRADE_REASON_WORDS[r] as string] : []))
     .join(", ");
-  const low = g.confidence === "low" ? " (little to go on)" : "";
+  const low = g.confidence === "low" ? " (not much detail)" : "";
   // Weights learned from his regrades moved it: say from what, so the letter has its why (UX-014).
-  const adjusted = g.systemGrade ? ` (adjusted from ${g.systemGrade} by your regrades)` : "";
-  return `Recruiter grade ${g.grade}${adjusted}${why ? `: ${why}` : ""}${low}`;
+  const adjusted = g.systemGrade ? `, changed from ${g.systemGrade} by your own grades` : "";
+  return `${letterWords(g.grade)}${adjusted}${why ? `: ${why}` : ""}${low}`;
+}
+
+// A letter with what it means (NS-328 slice 4g, Paul on #656): a bare "C" means nothing without
+// a key. An unknown letter is shown as it is, with no meaning guessed.
+const LETTER_MEANING: Record<string, string> = {
+  A: "Great fit",
+  B: "Good fit",
+  C: "Fair fit",
+  D: "Poor fit",
+  F: "Not for you",
+};
+export function letterWords(letter: string): string {
+  return Object.hasOwn(LETTER_MEANING, letter)
+    ? `${LETTER_MEANING[letter] as string} (${letter})`
+    : letter;
 }
 
 export type ThreadRow = {
@@ -138,7 +153,8 @@ export type ThreadRow = {
   messages: string;
   received: string;
   linked: string;
-  // "sender not verified" when no message's sender was verified (INB-011), else "".
+  // Why Northstar can't vouch for the sender (INB-011, NS-345): "" only when the company's own
+  // domain vouched for a message; a job site's shared mail domain vouches for every company on it.
   unverified: string;
   kind: string;
   // The recruiter grade in words (NS-238); absent when the thread has none.
@@ -146,6 +162,14 @@ export type ThreadRow = {
   // Paul's own letter in words (NS-238 item 3); absent until he regrades.
   paulGrade?: string;
 };
+
+// Only the company's own domain is trusted (NS-345, the rule status moves follow), so only it
+// shows no warning.
+const UNVERIFIED_WORDS = {
+  company: "",
+  ats: "It came through the job site's mail, so Northstar can't be sure who sent it",
+  none: "Northstar couldn't confirm who sent it",
+} as const;
 
 const messages = (n: number) => `${n} ${n === 1 ? "message" : "messages"}`;
 const received = (at: string, nowMs: number) => {
@@ -165,7 +189,7 @@ export function threadRows(a: InboxApplicationView, nowMs: number): ThreadRow[] 
     messages: messages(t.messages),
     received: received(t.lastReceivedAt, nowMs),
     linked: `Linked ${STEP_WORDS[t.step]}`,
-    unverified: t.senderVerified ? "" : "Northstar couldn't confirm who sent it",
+    unverified: UNVERIFIED_WORDS[t.vouchedBy ?? "none"],
     // Classification arrives with the mail-link loop (#224).
     kind: kindWords(t.kind),
     ...(t.recruiterGrade ? { grade: gradeWords(t.recruiterGrade) } : {}),
@@ -196,9 +220,9 @@ export function kindWords(kind: string | null): string {
   return Object.hasOwn(KIND_WORDS, kind) ? (KIND_WORDS[kind] as string) : "Other news about it";
 }
 
-// "You graded it D", only when Paul regraded the thread's graded message.
+// "Your grade: Poor fit (D)", only when Paul regraded the thread's graded message.
 function paulWords(g: GradeView | undefined): { paulGrade?: string } {
-  return g?.paulGrade ? { paulGrade: `You graded it ${g.paulGrade}` } : {};
+  return g?.paulGrade ? { paulGrade: `Your grade: ${letterWords(g.paulGrade)}` } : {};
 }
 
 export type QueuedRow = {
@@ -272,12 +296,12 @@ export type RegradeLetter = (typeof REGRADE_LETTERS)[number];
 
 export function regradedMessage(grade: RegradeLetter, recorded: boolean): string {
   return recorded
-    ? `Saved your grade: ${grade}. Nothing is sent.`
-    : `Your grade was already ${grade}.`;
+    ? `Saved your grade: ${letterWords(grade)}. Nothing is sent.`
+    : `Your grade was already ${letterWords(grade)}.`;
 }
 
 export function regradeProblem(code: unknown): string {
-  if (code === "not_graded") return "That conversation has no graded email to regrade.";
+  if (code === "not_graded") return "That conversation has no graded email to grade.";
   if (code === "unavailable") return "Northstar couldn't save that right now. Try again.";
   return "That didn't go through. Try again.";
 }

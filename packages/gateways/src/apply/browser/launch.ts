@@ -1,4 +1,5 @@
 import { createSocket } from "node:dgram";
+import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { chromium } from "playwright-core";
 import type { FormDriver } from "../driver.js";
 import type { GenericFormDriver } from "../generic-driver.js";
@@ -136,17 +137,29 @@ export async function webRtcHeld(page: DriverPage): Promise<boolean> {
 }
 
 // How long closing the browser may take before the proxy is closed regardless.
-const BROWSER_CLOSE_MS = 10_000;
+export const BROWSER_CLOSE_MS = 10_000;
+
+// A browser that didn't close within its limit. Its class is all a span records.
+export class BrowserCloseTimeout extends Error {
+  override name = "BrowserCloseTimeout";
+}
 
 function withinMs<T>(ms: number, work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     work,
     new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error("timed out")), ms);
+      timer = setTimeout(() => reject(new BrowserCloseTimeout(`no answer in ${ms} ms`)), ms);
     }),
   ]).finally(() => clearTimeout(timer));
 }
+
+// An error's class name only: never its message, which could hold a URL or page text.
+function errorClass(error: unknown): string {
+  return error instanceof Error ? error.name : "UnknownError";
+}
+
+const tracer = trace.getTracer("@northstar/gateways");
 export const GENERIC_BROWSER_ARGS: readonly string[] = [
   "--webrtc-ip-handling-policy=disable_non_proxied_udp",
 ];
@@ -228,21 +241,42 @@ export async function launchSession(
       async close() {
         if (closed) return;
         closed = true;
-        try {
-          // Closing the browser closes its context and pages at once; then nothing needs the
-          // proxy. A browser that won't close within the limit can't keep the proxy open.
-          await withinMs(BROWSER_CLOSE_MS, started.close()).catch(() => {});
-        } finally {
-          await proxy.close();
-        }
+        await closeSession(started, proxy);
       },
     };
   } catch (error) {
-    // Nothing is left running: a browser that started, and the proxy, are both closed.
-    await browser?.close().catch(() => {});
-    await proxy.close().catch(() => {});
+    // Nothing is left running: a browser that started, and the proxy, are both closed, through the
+    // session's own close (the same limit, and a browser left running shows on its span).
+    if (browser !== null) await closeSession(browser, proxy).catch(() => {});
+    else await proxy.close().catch(() => {});
     throw error;
   }
+}
+
+// Closes one session: the browser, then the proxy, whatever happened. A browser that won't close
+// within BROWSER_CLOSE_MS (or whose close fails) is left behind, cut off from the network since its
+// only way out was the proxy. Playwright's `launch()` gives no process handle to kill it, and a
+// browser server's endpoint can be found and driven by any local process (NS-343, #667), so it is
+// recorded instead: the `apply.browser_close` span holds the outcome and error classes only, never
+// a URL or page data, and is marked an error so it shows in the dashboards.
+async function closeSession(browser: { close(): Promise<void> }, proxy: CheckingProxy) {
+  await tracer.startActiveSpan("apply.browser_close", async (span) => {
+    let outcome: "closed" | "left_running" = "closed";
+    try {
+      await withinMs(BROWSER_CLOSE_MS, browser.close());
+    } catch (error) {
+      outcome = "left_running";
+      span.setAttribute("northstar.browser_close.error", errorClass(error));
+      span.setStatus({ code: SpanStatusCode.ERROR, message: errorClass(error) });
+    } finally {
+      span.setAttribute("northstar.browser_close.outcome", outcome);
+      try {
+        await proxy.close();
+      } finally {
+        span.end();
+      }
+    }
+  });
 }
 
 export type GenericLaunchOptions = Omit<GenericBrowserOptions, "isPublicAddress"> & {

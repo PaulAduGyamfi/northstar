@@ -36,7 +36,13 @@ const link = (id: string, day: number) =>
   recordMailLink(db, {
     candidateId,
     message: { id, threadId: THREAD, receivedAt: new Date(Date.UTC(2026, 10, day, 12)) },
-    decision: { kind: "linked", applicationId, step: "tag", senderVerified: true },
+    decision: {
+      kind: "linked",
+      applicationId,
+      step: "tag",
+      senderVerified: true,
+      verifiedBy: "company",
+    },
   });
 
 const RULES = {

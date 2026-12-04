@@ -83,8 +83,9 @@ export function needsWords(needs: Record<string, number> | null): string[] {
 }
 
 // Where Paul fixes each need himself, so a stop is never a dead end (NS-328 slice 4e). Only needs
-// a page of Northstar's own fixes: a question with no saved answer, or a form to fill in on the job
-// site, has no page here yet, so it gets no link rather than a guess.
+// a page of Northstar's own fixes: a form to fill in on the job site has no page here, so it gets
+// no link rather than a guess. A question with no saved answer links to the application's own
+// answers page (NS-341, below), which needs the application's id.
 const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
   {
     codes: ["no_contact", "no_phone"],
@@ -101,11 +102,21 @@ const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
 
 export function needsLinks(
   needs: Record<string, number> | null,
+  // NS-341: the application's own id, for its page of questions with no saved answer.
+  applicationId?: string,
 ): { href: string; label: string }[] {
   if (needs === null) return [];
-  return NEED_LINKS.filter((l) => l.codes.some((c) => Object.hasOwn(needs, c))).map(
+  const links = NEED_LINKS.filter((l) => l.codes.some((c) => Object.hasOwn(needs, c))).map(
     ({ href, label }) => ({ href, label }),
   );
+  // A question with no saved answer: Paul types it on the application's own page (NS-341).
+  if (applicationId !== undefined && Object.hasOwn(needs, "no_bank_answer")) {
+    links.push({
+      href: `/pipeline/${encodeURIComponent(applicationId)}/answers`,
+      label: "Type the answers it needs",
+    });
+  }
+  return links;
 }
 
 const joined = (phrases: string[]) =>

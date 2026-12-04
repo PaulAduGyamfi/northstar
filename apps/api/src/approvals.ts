@@ -148,6 +148,8 @@ export type AnswerDraftView = {
   longText: string | null;
   storyCount: number;
   atomCount: number;
+  // NS-341: Paul typed it himself (its request was filed as his), so it cites nothing.
+  writtenByYou?: boolean;
 };
 
 const Answer = z.object({
@@ -158,6 +160,8 @@ const Answer = z.object({
   longText: z.string().nullable(),
   storyCount: z.number().int().nonnegative(),
   atomCount: z.number().int().nonnegative(),
+  // Sent only when true (NS-341): a drafted answer's view is unchanged.
+  writtenByYou: z.literal(true).optional(),
 });
 
 // A canon wording's slots ({company}, {skill}…) read as "the company", "the skill" on the page.
@@ -429,6 +433,7 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
           longText: found.longText,
           storyCount: found.storyCount,
           atomCount: found.atomCount,
+          ...(found.writtenByYou === true ? { writtenByYou: true as const } : {}),
         },
       };
     },

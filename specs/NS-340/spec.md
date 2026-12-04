@@ -46,6 +46,17 @@ Rules every slice keeps:
       sideways at 320 or 390.
 - [ ] Later slices: each page restyled with before and after screenshots at 390 and 1280.
 
+## Progress
+
+- Slice 1 landed in PR #680. PR #687 refreshed the shared palette, navigation, and motion.
+- The To approve slice gives the current request its own card, shows how many requests are waiting,
+  and uses icons and a callout to explain approvals. The paired screenshots in `shots/` use the
+  same synthetic queue on main at `a908c06f` and on the updated slice at 390 and 1280 pixels.
+  Chromium also checked 320 pixels, both themes, reduced motion, and focus after selecting another
+  request.
+- Jobs, My applications, Inbox, Grow, Interviews, Career DNA, Status, and Settings still need
+  their page-specific design passes and paired screenshots.
+
 ## Failure modes
 None at run time: CSS and markup only. A browser without a CSS feature falls back to the
 plain control, still usable.

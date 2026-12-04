@@ -115,6 +115,8 @@ describe("filing a reply by grade", () => {
   let db: Db;
   let close: () => Promise<void>;
   let candidateId: CandidateId;
+  let expectedBody: string;
+  let filed: Awaited<ReturnType<typeof fileReplyDraft>>;
   // One database per file (NS-287): opening a PGlite copy per test passed Vitest's hook limit
   // under CI's parallel load. Each test makes its own candidate.
   beforeAll(async () => {
@@ -124,18 +126,20 @@ describe("filing a reply by grade", () => {
     const [c] = await db.insert(schema.candidate).values({ displayName: "Test" }).returning();
     if (!c) throw new Error("no candidate");
     candidateId = CandidateId.parse(c.id);
+    const pkg = reply({ grade: "C" });
+    if (!pkg.ok) throw new Error(pkg.error.kind);
+    expectedBody = pkg.value.body;
+    // A fresh PGlite copy can take longer to file its first Gate request under CI load.
+    filed = await fileReplyDraft(db, { candidateId, reply: pkg.value });
   });
   afterAll(() => close());
 
   it("files with the Gate like any reply, and stores the fixed body Paul approves", async () => {
-    const pkg = reply({ grade: "C" });
-    if (!pkg.ok) throw new Error(pkg.error.kind);
-    const filed = await fileReplyDraft(db, { candidateId, reply: pkg.value });
     if (!filed.ok) throw new Error(filed.error.kind);
     const stored = await readReplyDraft(db, candidateId, filed.value.requestId);
     expect([filed.value.stored, stored?.body, stored?.envelope.to]).toEqual([
       true,
-      pkg.value.body,
+      expectedBody,
       "jo@acme.example",
     ]);
   });

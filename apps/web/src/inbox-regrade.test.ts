@@ -12,9 +12,9 @@ describe("regradedMessage and regradeProblem", () => {
       regradeProblem("unavailable"),
       regradeProblem("odd"),
     ]).toEqual([
-      "Saved your grade: D. Nothing is sent.",
-      "Your grade was already D.",
-      "That conversation has no graded email to regrade.",
+      "Saved your grade: Poor fit (D). Nothing is sent.",
+      "Your grade was already Poor fit (D).",
+      "That conversation has no graded email to grade.",
       "Northstar couldn't save that right now. Try again.",
       "That didn't go through. Try again.",
     ]);
@@ -22,7 +22,7 @@ describe("regradedMessage and regradeProblem", () => {
 });
 
 describe("a regraded thread", () => {
-  it("reads 'You graded it D' beside the system's grade, and nothing when not regraded", () => {
+  it("reads 'Your grade: Poor fit (D)' beside the system's grade, and nothing when not regraded", () => {
     const at = "2026-11-25T12:00:00Z";
     const rows = queuedRows(
       [
@@ -45,6 +45,6 @@ describe("a regraded thread", () => {
       ],
       Date.parse("2026-11-25T14:00:00Z"),
     );
-    expect(rows.map((r) => r.paulGrade ?? null)).toEqual(["You graded it D", null]);
+    expect(rows.map((r) => r.paulGrade ?? null)).toEqual(["Your grade: Poor fit (D)", null]);
   });
 });
