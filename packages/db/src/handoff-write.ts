@@ -243,7 +243,7 @@ export async function resolveHandoff(
 // It never names the job site's software (NS-328 slice 4j), so every site reads the same; the ATS
 // stays in the event's payload.
 export function prefillReason(_ats: ApplyAts): string {
-  return "Pre-filled the company's job site form for you to finish";
+  return "Pre-filled the form on the company's job site for you to finish";
 }
 
 // A grant's key: 16 lowercase hex characters (the first of its SHA-256, from apps/api).

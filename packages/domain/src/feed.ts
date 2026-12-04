@@ -72,20 +72,19 @@ function board(p: Payload): string {
 }
 
 // Where a job or application came from, without the site's software name (NS-328 slice 4j): a
-// known job site is "a company's job list" for a posting and "the company's job site" for a form;
-// null when the site is missing or unknown. The two watch kinds that aren't job sites read as what
+// known job site is "the company's job site"; null when the site is missing or unknown. The two watch kinds that aren't job sites read as what
 // they are (only `job.ingested` can carry them: a handoff's site is always an apply ATS).
-function siteThing(p: Payload, noun: "form" | "posting"): string | null {
+function siteThing(p: Payload): string | null {
   const ats = name(p, "ats");
   if (!ats) return null;
   if (ats === "hn_hiring") return "a Hacker News hiring post";
   if (ats === "feed") return "a job feed";
   if (siteName(ats) === UNKNOWN_SITE) return null;
-  return noun === "form" ? "the company's job site" : "a company's job list";
+  return "the company's job site";
 }
 
 // "the company's job site", or "a form" when the site is unknown (human handoffs, NS-121).
-const form = (p: Payload): string => siteThing(p, "form") ?? "a form";
+const form = (p: Payload): string => siteThing(p) ?? "a form";
 
 // The challenge a handoff stopped at, in plain words (NEEDS_HUMAN_REASONS' challenge codes).
 const CHALLENGE_WORDS: Record<string, string> = {
@@ -280,10 +279,9 @@ const TEMPLATES: Record<string, Template> = {
     `Northstar found ${board(p)} ${p.via === "crawl" ? "in a public web index" : "in a job posting"} and started checking it every hour`,
 
   "job.ingested": (p) => {
-    // A board read found it in a company's job list; a pasted link came from one posting on the
-    // company's job site (NS-328 slice 4j).
-    const noun = p.method === "board" ? "posting" : "form";
-    const from = name(p, "ats") === undefined ? "a link" : (siteThing(p, noun) ?? "a posting");
+    // From the company's job site (NS-328 slice 4j). A board read and a pasted link both store
+    // `ats_api`, so the line can't tell them apart.
+    const from = name(p, "ats") === undefined ? "a link" : (siteThing(p) ?? "a posting");
     const draft = p.draft === true ? " as a draft: some fields are missing" : "";
     return `Added a job from ${from}${draft}`;
   },

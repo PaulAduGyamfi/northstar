@@ -264,10 +264,10 @@ describe("feedLine: sourcing and scoring", () => {
     );
     expect(
       ["smartrecruiters", "hn_hiring", "feed", "brand_new"].map((ats) =>
-        feedLine(ev("job.ingested", { method: "board", ats })),
+        feedLine(ev("job.ingested", { method: "ats_api", ats })),
       ),
     ).toEqual([
-      "Added a job from a company's job list",
+      "Added a job from the company's job site",
       "Added a job from a Hacker News hiring post",
       "Added a job from a job feed",
       "Added a job from a posting",
