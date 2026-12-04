@@ -992,6 +992,23 @@ samp {
   margin: var(--space-2) 0;
 }
 
+/* An interview's brief (NS-283 slice 3b), shown under its row on /interviews: each part a short
+   heading and a list, each line's source on its own line under it. */
+.brief h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-md);
+}
+
+.brief ul {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.brief-source {
+  display: block;
+  font-size: var(--text-sm);
+}
+
 /* The resume an application sends (NS-318), shown on its Queue card before Paul approves: a
    page-shaped frame as wide as the card, never wider than the screen or taller than it. */
 .resume-frame {
