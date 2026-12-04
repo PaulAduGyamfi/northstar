@@ -59,6 +59,7 @@ import {
   readInterview,
   readInterviewAnswers,
   readJobApplications,
+  readJobsAddedByUser,
   readLinkTargets,
   readNewestVoice,
   readOpenInterviewFor,
@@ -88,6 +89,7 @@ import {
   recordCheckIn,
   recordDraftOutcome,
   recordHandoffPrefill,
+  recordJobAddedByUser,
   recordPasskeyUse,
   recordRescore,
   regradeThread,
@@ -330,8 +332,11 @@ try {
         applied: applications.some((a) => a.jobId === jobId),
         // Ready and its posting not known closed: the jobs the queueing rule can still take.
         open: open.some((j) => j.id === jobId),
+        draft: found.status === "draft",
       };
     },
+    recordAdded: async (jobId) =>
+      recordJobAddedByUser(db, { candidateId: await candidateId(), jobId }),
     pipelineOn: async () =>
       effectiveFeature(
         "job_pipeline",
@@ -751,6 +756,8 @@ try {
     open: async () => readScorableJobs(db, await candidateId()),
     why: async (jobIds) => readFitWhy(db, { candidateId: await candidateId(), jobIds }),
     now: () => new Date(),
+    // The jobs Paul added on "Add a job you found" (NS-338), whatever their status or score.
+    added: async () => readJobsAddedByUser(db, await candidateId()),
     // "Apply to this job" (NS-293): only Paul's signed-in path reaches it, so the event is his.
     applications: async () => readJobApplications(db, await candidateId()),
     queue: async (jobId) => {
