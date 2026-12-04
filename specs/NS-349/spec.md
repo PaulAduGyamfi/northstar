@@ -1,6 +1,6 @@
 # NS-349: Skip unused grant queries in database role tests
 
-Status: draft
+Status: implemented
 Issue #694 (parent #493) · ADR-0011 and ADR-0016
 
 ## Why
