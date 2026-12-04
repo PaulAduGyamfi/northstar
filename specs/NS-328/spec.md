@@ -74,6 +74,11 @@ and everyday English throughout.
 4f. **Status words (Paul's answer on #656, 2026-12-03):** "Queued" becomes "Getting ready",
    "Awaiting you" "Waiting for your OK" and "Submitting" "Sending now", in `STATUS_WORDS`, the
    feed's move line, `tokens.md` and UX-020 (`docs/requirements/12-ui-ux.md`).
+4g. **Grades and keys (Paul's answers on #656, 2026-12-03):** a recruiter grade says what its
+   letter means ("Good fit (B)", `letterWords`), "floor" reads "lowest", Paul's own grade and the
+   picker show the meaning too, and "Regrade" is "Change my grade". The Queue's key hint reads
+   "Keys you can press: …" and is hidden on a small screen that can't hover (a phone), never on a
+   zoomed-in computer.
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.
 
