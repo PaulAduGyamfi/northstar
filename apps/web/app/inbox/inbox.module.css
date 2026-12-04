@@ -1,0 +1,132 @@
+.inbox {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.inbox > :global(.card) + :global(.card) {
+  margin-top: 0;
+}
+
+.intro {
+  background: linear-gradient(120deg, var(--hero-from), var(--hero-to));
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.heading > :global(.icon-chip) {
+  flex-shrink: 0;
+}
+
+.heading h1,
+.heading h2 {
+  margin: 0;
+}
+
+.intro p,
+.section > p {
+  margin: var(--space-3) 0 0;
+}
+
+.section {
+  min-width: 0;
+}
+
+.rows {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: var(--space-3) var(--space-5);
+  min-width: 0;
+  padding: var(--space-3);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+}
+
+.message {
+  display: grid;
+  flex: 1 1 22rem;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.actions > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.actions details {
+  max-width: 100%;
+  margin: 0;
+}
+
+.actions select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.metadata {
+  font-size: var(--text-sm);
+}
+
+.senderNote {
+  color: var(--coral-text);
+}
+
+.gmail,
+.direction {
+  display: inline-flex;
+  min-height: var(--tap);
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.gmail {
+  flex: none;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  padding: var(--space-2) var(--space-3);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.gmail:hover,
+.gmail:focus-visible {
+  text-decoration: underline;
+}

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
+import { Icon } from "../../src/icons";
 import {
   applicationTitle,
   type GradeView,
@@ -22,6 +23,7 @@ import {
 } from "../../src/inbox";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import styles from "./inbox.module.css";
 import { ProposalActions } from "./proposal-actions";
 import { QueueActions } from "./queue-actions";
 import { RegradeControl } from "./regrade-control";
@@ -52,118 +54,157 @@ export default async function InboxPage() {
     inbox.kind === "ok" && inbox.body.applications.length === 0 && inbox.body.queued.length === 0;
   return (
     <AppShell current="/inbox" health={dotStatus(health)}>
-      <div className="card">
-        <h1>Inbox</h1>
-        {inbox.kind !== "ok" ? (
-          <Unreadable what="Your inbox" unreachable={inbox.kind === "unreachable"} />
-        ) : empty ? (
-          <>
-            <p>{INBOX_EMPTY}</p>
-            <p>
-              <Link href="/pipeline">See your applications</Link>
-            </p>
-          </>
-        ) : (
-          <p className="muted">{INBOX_INTRO}</p>
-        )}
-      </div>
-      {proposals.kind === "ok" && proposals.body.items.length > 0 ? (
-        <section className="card" aria-labelledby="status-proposals">
-          <h2 id="status-proposals">{PROPOSALS_TITLE}</h2>
-          <p className="muted">{PROPOSALS_INTRO}</p>
-          <ul className="mail-list">
-            {proposalRows(proposals.body.items, now).map((p) => (
-              <li key={p.key}>
-                <strong>{p.title}</strong>
-                <span>
-                  {p.kind}. {p.means}
-                </span>
-                {p.movedOn ? <span>{p.movedOn}</span> : null}
-                {p.why ? <span className="muted">{p.why}</span> : null}
-                <span className="muted">{p.received}</span>
-                <GmailLink href={p.href} />
-                <ProposalActions gmailMessageId={p.key} status={p.status} label={p.title} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : proposals.kind === "error" || proposals.kind === "unreachable" ? (
-        <section className="card">
-          <Unreadable
-            what="Emails that may change an application"
-            unreachable={proposals.kind === "unreachable"}
-          />
-        </section>
-      ) : null}
-      {inbox.kind === "ok" && inbox.body.queued.length > 0 ? (
-        <section className="card" aria-labelledby="needs-link">
-          <h2 id="needs-link">Which job is this about?</h2>
-          <p className="muted">
-            Northstar couldn't tell which application these emails belong to. Pick the job and
-            choose Link, or Dismiss one that isn't about a job. Linking doesn't change where an
-            application stands.
-          </p>
-          <ul className="mail-list">
-            {queuedRows(inbox.body.queued, now).map((q, i) => (
-              <li key={q.key}>
-                <strong>{q.why}</strong>
-                <span className="muted">
-                  {q.messages}, {q.received}
-                </span>
-                {q.grade ? <span>{q.grade}</span> : null}
-                {q.paulGrade ? <span>{q.paulGrade}</span> : null}
-                <GmailLink href={q.href} />
-                <span>
-                  <QueueActions gmailThreadId={q.key} targets={linkTargets} label={q.why} />
-                  <Regrade
-                    gmailThreadId={q.key}
-                    grade={inbox.body.queued[i]?.recruiterGrade}
-                    label={q.why}
-                  />
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {inbox.kind === "ok"
-        ? inbox.body.applications.map((a) => (
-            <section key={a.applicationId} className="card">
-              <h2>
-                <Link href={`/pipeline/${a.applicationId}`}>{applicationTitle(a)}</Link>
-              </h2>
-              <p>
-                <span className="status-label status-word">{statusWord(a)}</span> · {originBadge(a)}
-              </p>
-              <ul className="mail-list">
-                {threadRows(a, now).map((t, i) => (
-                  <li key={t.key}>
-                    <strong>{t.kind}</strong>
-                    <span className="muted">
-                      {t.messages}, {t.received}
+      <div className={styles.inbox}>
+        <div className={`card ${styles.intro}`}>
+          <div className={styles.heading}>
+            <span className="icon-chip">
+              <Icon name="inbox" />
+            </span>
+            <h1>Inbox</h1>
+          </div>
+          {inbox.kind !== "ok" ? (
+            <Unreadable what="Your inbox" unreachable={inbox.kind === "unreachable"} />
+          ) : empty ? (
+            <>
+              <p>{INBOX_EMPTY}</p>
+              <Link href="/pipeline" className={`link-arrow ${styles.direction}`}>
+                See your applications
+              </Link>
+            </>
+          ) : (
+            <p className="muted">{INBOX_INTRO}</p>
+          )}
+        </div>
+        {proposals.kind === "ok" && proposals.body.items.length > 0 ? (
+          <section className={`card ${styles.section}`} aria-labelledby="status-proposals">
+            <div className={styles.heading}>
+              <span className="icon-chip">
+                <Icon name="check" />
+              </span>
+              <h2 id="status-proposals">{PROPOSALS_TITLE}</h2>
+            </div>
+            <p className="muted">{PROPOSALS_INTRO}</p>
+            <ul className={styles.rows}>
+              {proposalRows(proposals.body.items, now).map((p) => (
+                <li key={p.key} className={styles.row}>
+                  <div className={styles.message}>
+                    <strong>{p.title}</strong>
+                    <span>
+                      {p.kind}. {p.means}
                     </span>
-                    {t.grade ? <span>{t.grade}</span> : null}
-                    {t.paulGrade ? <span>{t.paulGrade}</span> : null}
-                    {/* Who sent it is Paul's to judge (INB-011), so it stays in view. */}
-                    {t.unverified ? <span>{t.unverified}.</span> : null}
-                    <GmailLink href={t.href} />
-                    {/* How it was matched matters only when something looks wrong (NS-301). */}
-                    <details>
-                      <summary>Show details</summary>
-                      <span className="muted">{t.linked}.</span>
-                    </details>
+                    {p.movedOn ? <span>{p.movedOn}</span> : null}
+                    {p.why ? <span className="muted">{p.why}</span> : null}
+                    <span className={`muted ${styles.metadata}`}>{p.received}</span>
+                  </div>
+                  <div className={styles.actions}>
+                    <GmailLink href={p.href} />
+                    <ProposalActions gmailMessageId={p.key} status={p.status} label={p.title} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : proposals.kind === "error" || proposals.kind === "unreachable" ? (
+          <section className="card">
+            <Unreadable
+              what="Emails that may change an application"
+              unreachable={proposals.kind === "unreachable"}
+            />
+          </section>
+        ) : null}
+        {inbox.kind === "ok" && inbox.body.queued.length > 0 ? (
+          <section className={`card ${styles.section}`} aria-labelledby="needs-link">
+            <div className={styles.heading}>
+              <span className="icon-chip">
+                <Icon name="briefcase" />
+              </span>
+              <h2 id="needs-link">Which job is this about?</h2>
+            </div>
+            <p className="muted">
+              Northstar couldn't tell which application these emails belong to. Pick the job and
+              choose Link, or Dismiss one that isn't about a job. Linking doesn't change where an
+              application stands.
+            </p>
+            <ul className={styles.rows}>
+              {queuedRows(inbox.body.queued, now).map((q, i) => (
+                <li key={q.key} className={styles.row}>
+                  <div className={styles.message}>
+                    <strong>{q.why}</strong>
+                    <span className={`muted ${styles.metadata}`}>
+                      {q.messages}, {q.received}
+                    </span>
+                    {q.grade ? <span>{q.grade}</span> : null}
+                    {q.paulGrade ? <span>{q.paulGrade}</span> : null}
+                  </div>
+                  <div className={styles.actions}>
+                    <GmailLink href={q.href} />
+                    <QueueActions gmailThreadId={q.key} targets={linkTargets} label={q.why} />
                     <Regrade
-                      gmailThreadId={t.key}
-                      applicationId={a.applicationId}
-                      grade={a.threads[i]?.recruiterGrade}
-                      label={t.kind}
+                      gmailThreadId={q.key}
+                      grade={inbox.body.queued[i]?.recruiterGrade}
+                      label={q.why}
                     />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))
-        : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        {inbox.kind === "ok"
+          ? inbox.body.applications.map((a) => (
+              <section key={a.applicationId} className={`card ${styles.section}`}>
+                <div className={styles.heading}>
+                  <span className="icon-chip">
+                    <Icon name="inbox" />
+                  </span>
+                  <h2>
+                    <Link href={`/pipeline/${a.applicationId}`} className="link-arrow">
+                      {applicationTitle(a)}
+                    </Link>
+                  </h2>
+                </div>
+                <p className={styles.status}>
+                  <span className="badge" data-tone="info">
+                    {statusWord(a)}
+                  </span>
+                  <span className="muted">{originBadge(a)}</span>
+                </p>
+                <ul className={styles.rows}>
+                  {threadRows(a, now).map((t, i) => (
+                    <li key={t.key} className={styles.row}>
+                      <div className={styles.message}>
+                        <strong>{t.kind}</strong>
+                        <span className={`muted ${styles.metadata}`}>
+                          {t.messages}, {t.received}
+                        </span>
+                        {t.grade ? <span>{t.grade}</span> : null}
+                        {t.paulGrade ? <span>{t.paulGrade}</span> : null}
+                        {/* Who sent it is Paul's to judge (INB-011), so it stays in view. */}
+                        {t.unverified ? (
+                          <span className={styles.senderNote}>{t.unverified}.</span>
+                        ) : null}
+                      </div>
+                      <div className={styles.actions}>
+                        <GmailLink href={t.href} />
+                        {/* How it was matched matters only when something looks wrong (NS-301). */}
+                        <details className="fold">
+                          <summary>Show details</summary>
+                          <span className="muted">{t.linked}.</span>
+                        </details>
+                        <Regrade
+                          gmailThreadId={t.key}
+                          applicationId={a.applicationId}
+                          grade={a.threads[i]?.recruiterGrade}
+                          label={t.kind}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))
+          : null}
+      </div>
     </AppShell>
   );
 }
@@ -171,8 +212,8 @@ export default async function InboxPage() {
 // "Open in Gmail", only for a link gmailHref accepted (https, mail.google.com).
 function GmailLink({ href }: { href: string | null }) {
   return href ? (
-    <a href={href} target="_blank" rel="noopener noreferrer">
-      Open in Gmail
+    <a className={styles.gmail} href={href} target="_blank" rel="noopener noreferrer">
+      Open in Gmail <Icon name="arrow" />
     </a>
   ) : null;
 }
