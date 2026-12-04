@@ -27,7 +27,7 @@ export type SettingRow = { field: AlertField; label: string; value: string; sour
 const from = (s: "stored" | "default") =>
   s === "stored" ? "You chose this." : "Northstar's starting setting.";
 
-// The time zone as a place to pick (NS-328 slice 4h, Paul on the slice 4e pull request), never a
+// The time zone as a place to pick (NS-328 slice 4h, Paul's answer on #656, 2026-12-03), never a
 // code to type. A fixed list, so the server's page and the browser show the same choices; the API
 // still checks the zone it gets with `jobs alerts set`'s own check.
 export const ZONE_PLACES: Readonly<Record<string, string>> = {
@@ -41,6 +41,7 @@ export const ZONE_PLACES: Readonly<Record<string, string>> = {
   "America/Toronto": "Toronto, Canada",
   "America/Vancouver": "Vancouver, Canada",
   "America/Halifax": "Halifax, Canada",
+  "America/St_Johns": "St. John's, Canada",
   "America/Mexico_City": "Mexico City, Mexico",
   "America/Bogota": "Bogotá, Colombia",
   "America/Lima": "Lima, Peru",
@@ -64,8 +65,11 @@ export const ZONE_PLACES: Readonly<Record<string, string>> = {
   "Africa/Nairobi": "Nairobi, Kenya",
   "Africa/Johannesburg": "Johannesburg, South Africa",
   "Asia/Dubai": "Dubai, United Arab Emirates",
+  "Asia/Tehran": "Tehran, Iran",
   "Asia/Karachi": "Karachi, Pakistan",
   "Asia/Kolkata": "India",
+  "Asia/Kathmandu": "Kathmandu, Nepal",
+  "Asia/Dhaka": "Dhaka, Bangladesh",
   "Asia/Singapore": "Singapore",
   "Asia/Shanghai": "China",
   "Asia/Hong_Kong": "Hong Kong",
@@ -74,6 +78,8 @@ export const ZONE_PLACES: Readonly<Record<string, string>> = {
   "Asia/Seoul": "Seoul, South Korea",
   "Asia/Tokyo": "Tokyo, Japan",
   "Australia/Perth": "Perth, Australia",
+  "Australia/Adelaide": "Adelaide, Australia",
+  "Australia/Brisbane": "Brisbane, Australia",
   "Australia/Sydney": "Sydney, Australia",
   "Pacific/Auckland": "Auckland, New Zealand",
   UTC: "UTC",
@@ -81,15 +87,27 @@ export const ZONE_PLACES: Readonly<Record<string, string>> = {
 
 // A zone as its place: the list's words, else the zone's own city ("America/Detroit" reads
 // "Detroit"), so a zone stored before this list, or set with `jobs alerts`, still reads as a place.
+// Zone names are read without regard to case, as the zone check itself does: a zone set with the
+// command can be stored as "america/chicago" or "etc/gmt+5" (review of slice 4h).
+const PLACE_BY_LOWER = new Map(
+  Object.entries(ZONE_PLACES).map(([zone, place]) => [zone.toLowerCase(), place]),
+);
+
 export function zoneWords(zone: string): string {
-  if (Object.hasOwn(ZONE_PLACES, zone)) return ZONE_PLACES[zone] as string;
+  const listed = PLACE_BY_LOWER.get(zone.toLowerCase());
+  if (listed !== undefined) return listed;
   // Other names for UTC read as UTC.
-  if (/^(Etc\/)?(UTC|UCT|GMT|Universal|Zulu|Greenwich)(0|[+-]0)?$/.test(zone)) return "UTC";
+  if (/^(Etc\/)?(UTC|UCT|GMT|Universal|Zulu|Greenwich)(0|[+-]0)?$/i.test(zone)) return "UTC";
   // "Etc/GMT+5" means five hours behind UTC: its sign is the reverse of what people expect.
-  const offset = /^Etc\/GMT([+-])(\d{1,2})$/.exec(zone);
+  const offset = /^Etc\/GMT([+-])(\d{1,2})$/i.exec(zone);
   if (offset) return `UTC${offset[1] === "+" ? "−" : "+"}${offset[2]}`;
-  const city = zone.split("/").at(-1) ?? zone;
-  return city.replaceAll("_", " ");
+  const city = (zone.split("/").at(-1) ?? zone).replaceAll("_", " ");
+  // A name stored all in small letters gets its capitals back ("america/detroit" reads "Detroit").
+  if (city !== city.toLowerCase()) return city;
+  return city.replace(
+    /(^|\s)(\p{Ll})/gu,
+    (_, gap: string, letter: string) => gap + letter.toUpperCase(),
+  );
 }
 
 // The picker's choices, by place name, with the current zone kept even when it isn't on the list
@@ -99,14 +117,18 @@ export function zoneChoices(current: string): { zone: string; label: string }[] 
     ? Object.keys(ZONE_PLACES)
     : [current, ...Object.keys(ZONE_PLACES)];
   const listedLabels = new Set(Object.values(ZONE_PLACES));
-  return zones
-    .map((zone) => {
-      const label = zoneWords(zone);
-      // A stored zone that reads like a listed place is marked, so no two choices look the same.
-      const mine = zone === current && !Object.hasOwn(ZONE_PLACES, zone) && listedLabels.has(label);
-      return { zone, label: mine ? `${label} (your setting)` : label };
-    })
-    .sort((a, b) => a.label.localeCompare(b.label, "en"));
+  return (
+    zones
+      .map((zone) => {
+        const label = zoneWords(zone);
+        // A stored zone that reads like a listed place is marked, so no two choices look the same.
+        const mine =
+          zone === current && !Object.hasOwn(ZONE_PLACES, zone) && listedLabels.has(label);
+        return { zone, label: mine ? `${label} (your setting)` : label };
+      })
+      // A plain comparison, so the server and the browser always order the list the same way.
+      .sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0))
+  );
 }
 
 // "22:00" as "10 PM", "07:30" as "7:30 AM": a clock time as people say it.

@@ -75,7 +75,8 @@ describe("the time zone as a place (NS-328 slice 4h)", () => {
     expect([
       listed.length,
       listed.map((c) => c.label).join("|") ===
-        [...listed.map((c) => c.label)].sort((a, b) => a.localeCompare(b, "en")).join("|"),
+        // A plain comparison, the same on the server and in the browser.
+        [...listed.map((c) => c.label)].sort().join("|"),
       kept.length,
       kept.some((c) => c.zone === "America/Detroit" && c.label === "Detroit"),
     ]).toEqual([Object.keys(ZONE_PLACES).length, true, Object.keys(ZONE_PLACES).length + 1, true]);
@@ -144,5 +145,40 @@ describe("changeBody and saveWords", () => {
     expect(saveWords(200, false)).toBe("Nothing changed.");
     expect(saveWords(400, null)).toBe("Not saved: check the value and try again.");
     expect(saveWords(503, null)).toBe("Not saved. Try again in a moment.");
+  });
+});
+
+describe("a time zone stored in small letters", () => {
+  it("reads as its place, with the right sign and its capitals", () => {
+    expect([
+      zoneWords("america/chicago"),
+      zoneWords("etc/gmt+5"),
+      zoneWords("utc"),
+      zoneWords("america/detroit"),
+    ]).toEqual(["Chicago, United States", "UTC−5", "UTC", "Detroit"]);
+  });
+
+  it("is kept in the picker and marked as your setting beside the listed place", () => {
+    const mine = zoneChoices("america/chicago").filter((c) => c.label.startsWith("Chicago"));
+    expect(mine).toEqual([
+      { zone: "America/Chicago", label: "Chicago, United States" },
+      { zone: "america/chicago", label: "Chicago, United States (your setting)" },
+    ]);
+  });
+});
+
+describe("the places to pick", () => {
+  it("include the zones whose offsets are a half or quarter hour, or have no summer time", () => {
+    const zones = zoneChoices("UTC").map((c) => c.zone);
+    expect(
+      [
+        "Asia/Dhaka",
+        "Asia/Tehran",
+        "Asia/Kathmandu",
+        "Australia/Adelaide",
+        "Australia/Brisbane",
+        "America/St_Johns",
+      ].filter((z) => !zones.includes(z)),
+    ).toEqual([]);
   });
 });
