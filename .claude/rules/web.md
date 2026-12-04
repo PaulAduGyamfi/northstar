@@ -104,6 +104,15 @@ are CSS variables in `apps/web/app/globals.css`.
   (`src/working-now-poll.ts`: never while hidden or with a read still out; a 401 stops it), and says
   the list can't be read until it has read it, so "not working on anything" is never said without
   knowing. A card or row shows a step only where it says more than the status word (`cardStep`).
+  Since NS-337 an application's progress also shows as `ProgressBar` (`app/progress-bar.tsx`): a
+  `role="progressbar"` whose value and words come only from `progressPercent` (the reached step's
+  place on the journey; never a made-up or creeping number), with a spinner and `WORKING_WORD` only
+  while `isWorking`. A stop for Paul or a wait for his OK never spins. The fill's width is one of
+  the fixed `data-at` steps in CSS, never an inline style; every animation sits in NS-340's one
+  `prefers-reduced-motion: no-preference` block, so reduced motion shows the same words, still.
+  It is also the bar in Today's `.work-rows`. An application's page asks for itself again every
+  5 s only while working (`RefreshWhileWorking`: `refreshTick` skips while the tab is hidden or a
+  refresh is still out, and stops after half an hour).
 - An application's page shows "What was sent" (NS-327 slice 2, `app/pipeline/[id]/what-was-sent.tsx`,
   words in `src/sent.ts`) from the API's `GET /applications/sent`, read apart so it fails alone:
   when and on which site (`sentLine`), whose OK (`approvedLine`), the job site's last page and the

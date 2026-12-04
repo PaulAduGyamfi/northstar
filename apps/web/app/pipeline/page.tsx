@@ -22,9 +22,10 @@ import {
   sourceWords,
   tableRows,
 } from "../../src/pipeline";
-import { cardStep } from "../../src/progress";
+import { cardStep, isWorking } from "../../src/progress";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { ProgressBar } from "../progress-bar";
 
 // Asked for on every request: statuses change as the pipeline runs, and it depends on Paul's session.
 export const dynamic = "force-dynamic";
@@ -192,6 +193,8 @@ export default async function PipelinePage({
                     {cardStep(a.progress) ? (
                       <span className="progress-now">{cardStep(a.progress)}</span>
                     ) : null}
+                    {/* Moving while Northstar works on it (NS-337); a still card has no bar. */}
+                    {isWorking(a.progress) ? <ProgressBar progress={a.progress} /> : null}
                     <span className="muted">{changedAgo(a.updatedAt, now)}</span>
                   </li>
                 ))}

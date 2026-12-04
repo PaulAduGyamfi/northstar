@@ -179,11 +179,38 @@ export function journeySteps(progress: ProgressView | null | undefined): Journey
   }));
 }
 
+// How far along the journey an application is (NS-337), as a whole percentage: the place of the
+// step it has reached, so it never moves inside a step and never runs ahead of what happened.
+// Null when it has no place on the journey (closed, or a step this page doesn't know).
+export function progressPercent(progress: ProgressView | null | undefined): number | null {
+  const steps = journeySteps(progress);
+  if (steps === null) return null;
+  const now = steps.findIndex((s) => s.state === "now");
+  // No step is "now" at the end of the journey: every one is done.
+  if (now < 0) return 100;
+  return Math.round((now / (steps.length - 1)) * 100);
+}
+
+export const percentWords = (percent: number): string =>
+  percent >= 100 ? "All the way" : `About ${percent}% of the way`;
+
 // What "Working on now" lists: applications Northstar itself is moving right now.
 const WORKING = new Set(["tailoring", "filling", "sending"]);
 export const WORKING_MAX = 5;
 
-export type WorkingItem = { applicationId: string; title: string; label: string };
+// Whether Northstar itself is moving this application right now (NS-337): only then does the page
+// show motion. A stop for Paul, or a wait for his OK, is still: nothing is happening.
+export const isWorking = (progress: ProgressView | null | undefined): boolean =>
+  progress !== null && progress !== undefined && WORKING.has(progress.step);
+
+export const WORKING_WORD = "Working…";
+
+export type WorkingItem = {
+  applicationId: string;
+  title: string;
+  label: string;
+  progress: ProgressView | null;
+};
 
 // Newest status change first (a step within a status doesn't reorder it), at most WORKING_MAX.
 export function workingNow(
@@ -202,6 +229,7 @@ export function workingNow(
       applicationId: a.applicationId,
       title: a.title,
       label: stepLabel(a.progress) ?? "",
+      progress: a.progress ?? null,
     }));
 }
 

@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import { ApplicationsBody, tableRows } from "./pipeline";
 import {
   cardStep,
+  isWorking,
   journeySteps,
   NOTHING_WORKING,
   needsLinks,
   needsWords,
+  percentWords,
   progressLine,
+  progressPercent,
   stepLabel,
   WORKING_MAX,
   workingNow,
@@ -139,6 +142,59 @@ describe("journeySteps", () => {
 
   it("has no journey for a closed application or an unknown step", () => {
     expect([journeySteps(at("closed")), journeySteps(at("brand_new"))]).toEqual([null, null]);
+  });
+});
+
+// How far along an application is (NS-337): only ever the place of the step it has reached.
+describe("progressPercent", () => {
+  it("gives each step on the journey its share, from found to sent", () => {
+    expect(
+      ["found", "matched", "tailoring", "filling", "waiting", "sending", "sent"].map((s) =>
+        progressPercent(at(s)),
+      ),
+    ).toEqual([0, 17, 33, 50, 67, 83, 100]);
+  });
+
+  it("puts a stop for Paul where the journey puts it", () => {
+    expect(["not_started", "needs_you", "your_hands"].map((s) => progressPercent(at(s)))).toEqual([
+      33, 50, 83,
+    ]);
+  });
+
+  it("counts interviewing and an offer as the whole way", () => {
+    expect([progressPercent(at("interviewing")), progressPercent(at("offer"))]).toEqual([100, 100]);
+  });
+
+  it("has no percentage for a closed application, an unknown step or none at all", () => {
+    expect([
+      progressPercent(at("closed")),
+      progressPercent(at("brand_new")),
+      progressPercent(null),
+    ]).toEqual([null, null, null]);
+  });
+});
+
+describe("percentWords", () => {
+  it("says the share in words, and the whole way at the end", () => {
+    expect([percentWords(0), percentWords(50), percentWords(100)]).toEqual([
+      "About 0% of the way",
+      "About 50% of the way",
+      "All the way",
+    ]);
+  });
+});
+
+describe("isWorking", () => {
+  it("is true only while Northstar itself is moving the application", () => {
+    expect(
+      ["tailoring", "filling", "sending", "waiting", "needs_you", "your_hands", "sent"].map((s) =>
+        isWorking(at(s)),
+      ),
+    ).toEqual([true, true, true, false, false, false, false]);
+  });
+
+  it("is false when the step couldn't be read", () => {
+    expect([isWorking(null), isWorking(undefined)]).toEqual([false, false]);
   });
 });
 

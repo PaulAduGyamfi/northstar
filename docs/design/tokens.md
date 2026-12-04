@@ -106,8 +106,8 @@ inline SVG in `apps/web` (no dependency), in tokens only, both themes:
 - **Today's pieces:** a full-width hero (`.up-next`: a lavender gradient with a rose glow, a large headline,
   `.hero-button` with a glow, and a star picture); tiles with `data-accent` `action | hands |
   success` (a tinted icon, and a small funnel on "Applications sent");
-  `.work-rows` (the company's letter in an `.avatar`, a `.journey-bar` with `data-place` 1–7 that
-  fills and shimmers, a `.badge`); the activity as a `.timeline` (`.tl-item`, `.tl-icon` by kind
+  `.work-rows` (the company's letter in an `.avatar`, a `.progress` bar at the current step that
+  shimmers while Northstar works, and a `.badge`); the activity as a `.timeline` (`.tl-item`, `.tl-icon` by kind
   through `kindIcon`); `button.quiet` (words and a chevron, no box); `.date-chip` on This week; and
   the account in an `.account-menu` behind a round picture. Helpers are in `src/dashboard.ts`.
 - **To approve (slice 2):** the request's card stands on the page (no outer card), lifted, with a

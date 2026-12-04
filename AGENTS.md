@@ -1619,6 +1619,17 @@ Exists now:
   or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
   its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,
   `workingNow`, `src/working-now-poll.ts`) that asks again every 5 seconds.
+  Since NS-337 (slice 1) it moves: `ProgressBar` (`app/progress-bar.tsx`) shows how far along the
+  journey an application is (`progressPercent`: the reached step's place, 0 to 100, never moving
+  inside a step) as a bar with an accessible value and the same in words ("About 50% of the way"),
+  and, only while Northstar itself is moving it (`isWorking`: tailoring, filling, sending), a small
+  spinner, "Working…", a sheen on the bar and the journey's current step pulsing. It shows on each
+  "Working on now" row (in place of NS-340's plain bar, beside its avatar and badge), on My
+  applications cards with a working step, and on the application's
+  page, which asks for itself again every 5 seconds while working (`RefreshWhileWorking`: never
+  while hidden or while a refresh is out, and at most half an hour, `refreshTick`). All motion is in
+  NS-340's one `prefers-reduced-motion: no-preference` block: with reduced motion the same words
+  show, still. No time estimate yet (slice 2).
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its
   offset and its LLM call record copied field by field, plus totals; the API's `GET /feed/run`

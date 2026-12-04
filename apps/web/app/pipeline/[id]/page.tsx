@@ -12,10 +12,12 @@ import {
   STATUS_WORDS,
   TimelineBody,
 } from "../../../src/pipeline";
-import { journeySteps, needsLinks, progressLine } from "../../../src/progress";
+import { isWorking, journeySteps, needsLinks, progressLine } from "../../../src/progress";
 import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import { ProgressBar } from "../../progress-bar";
+import { RefreshWhileWorking } from "../../refresh-while-working";
 import { PrepareAgain } from "./prepare-again";
 import { WhatWasSent } from "./what-was-sent";
 
@@ -86,19 +88,31 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 found.body.canPrepareAgain === true
                   ? null
                   : journeySteps(found.body.application.progress);
+              const progress = found.body.application.progress;
               return steps ? (
-                <ol className="journey" aria-label="Where this application is">
-                  {steps.map((s) => (
-                    <li
-                      key={s.label}
-                      className={`journey-step journey-${s.state}`}
-                      aria-current={s.state === "now" ? "step" : undefined}
-                    >
-                      {s.label}
-                      {s.state === "done" ? <span className="visually-hidden"> (done)</span> : null}
-                    </li>
-                  ))}
-                </ol>
+                <>
+                  {/* How far along, moving while Northstar works on it (NS-337), and the page
+                      asked for again every 5 seconds meanwhile so the next step shows. */}
+                  <ProgressBar progress={progress} />
+                  {isWorking(progress) ? <RefreshWhileWorking /> : null}
+                  <ol
+                    className={isWorking(progress) ? "journey journey-working" : "journey"}
+                    aria-label="Where this application is"
+                  >
+                    {steps.map((s) => (
+                      <li
+                        key={s.label}
+                        className={`journey-step journey-${s.state}`}
+                        aria-current={s.state === "now" ? "step" : undefined}
+                      >
+                        {s.label}
+                        {s.state === "done" ? (
+                          <span className="visually-hidden"> (done)</span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ol>
+                </>
               ) : null;
             })()}
             {(() => {

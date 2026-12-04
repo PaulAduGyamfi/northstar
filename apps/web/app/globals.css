@@ -1406,6 +1406,78 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   font-weight: 600;
 }
 
+/* Live progress you can see (NS-337): a bar whose fill is the step's place on the journey (one of
+   seven fixed widths, set by `data-at`), the same in words beside it, and a small ring and
+   "Working…" only while Northstar itself is moving the application. The motion is in the
+   no-preference block below; with reduced motion everything shows, still. */
+.progress {
+  margin: var(--space-2) 0 var(--space-3);
+  max-width: 100%;
+}
+.progress-track {
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--line);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  width: 0;
+  border-radius: var(--radius-pill);
+  background: var(--action);
+}
+.progress-fill[data-at="17"] {
+  width: 17%;
+}
+.progress-fill[data-at="33"] {
+  width: 33%;
+}
+.progress-fill[data-at="50"] {
+  width: 50%;
+}
+.progress-fill[data-at="67"] {
+  width: 67%;
+}
+.progress-fill[data-at="83"] {
+  width: 83%;
+}
+.progress-fill[data-at="100"] {
+  width: 100%;
+}
+.progress-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.progress-working-word {
+  color: var(--ink);
+  font-weight: 600;
+}
+.progress-spinner {
+  display: inline-block;
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--line);
+  border-top-color: var(--action);
+}
+/* While working, the fill carries NS-340's sheen; it only moves inside the no-preference block. */
+.progress-working .progress-fill {
+  background-image: linear-gradient(90deg, transparent 0%, var(--shimmer) 50%, transparent 100%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  background-position: -100% 0;
+}
+/* On a My applications card the bar takes its own line, the card's full width. */
+.switch-list .progress {
+  flex-basis: 100%;
+}
+
 /* "What was sent" on an application's page (NS-327): the job site's own words set apart, then
    each question over its answer. Text only. */
 .sent {
@@ -1696,14 +1768,24 @@ input[type="radio"] {
   .account-menu[open] .account-menu-panel {
     animation: fade-in var(--duration-fast) var(--ease-out);
   }
-  /* Draw actual progress once, then let the numbers hold attention. */
-  .journey-fill {
-    animation: grow var(--duration-spring) var(--ease-out) backwards;
-  }
   .funnel-bars rect {
     transform-origin: center bottom;
     animation: grow-up var(--duration-enter) var(--ease-out) backwards;
   }
+  /* The fill moves to the current step, with extra motion only while Northstar is working. */
+  .progress-fill {
+    transition: width var(--duration-enter) var(--ease-out);
+  }
+  .progress-working .progress-fill {
+    animation: shimmer 1.8s linear infinite;
+  }
+  .progress-spinner {
+    animation: progress-spin 0.9s linear infinite;
+  }
+  .journey-working .journey-now {
+    animation: progress-pulse 1.6s ease-in-out infinite;
+  }
+  /* The hero's star twinkles in. */
   .hero-art-star {
     transform-origin: 132px 62px;
     animation: twinkle 900ms var(--ease-spring) backwards;
@@ -1738,6 +1820,16 @@ input[type="radio"] {
 @keyframes shimmer {
   to {
     background-position: 200% 0;
+  }
+}
+@keyframes progress-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes progress-pulse {
+  50% {
+    border-left-color: var(--line);
   }
 }
 @keyframes breathe {
@@ -2009,44 +2101,9 @@ details[open].account-menu:not(.fold) > summary::before {
 .work-title {
   font-weight: 600;
 }
-.journey-bar {
-  display: block;
-  height: 8px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
-  overflow: hidden;
-}
-.journey-fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  transform-origin: left center;
-  background-color: var(--action);
-  background-image: linear-gradient(90deg, transparent 0%, var(--shimmer) 50%, transparent 100%);
-  background-size: 200% 100%;
-  background-repeat: no-repeat;
-  background-position: -100% 0;
-}
-.journey-bar[data-place="1"] > span {
-  width: 14%;
-}
-.journey-bar[data-place="2"] > span {
-  width: 29%;
-}
-.journey-bar[data-place="3"] > span {
-  width: 43%;
-}
-.journey-bar[data-place="4"] > span {
-  width: 57%;
-}
-.journey-bar[data-place="5"] > span {
-  width: 71%;
-}
-.journey-bar[data-place="6"] > span {
-  width: 86%;
-}
-.journey-bar[data-place="7"] > span {
-  width: 100%;
+/* The bar in a row sits under the title, the row's full width (NS-337). */
+.work-main .progress {
+  margin: 0;
 }
 
 /* The activity as a timeline: a picture per kind of thing, joined by a line. */
@@ -2149,11 +2206,6 @@ button.quiet:hover:not(:disabled) {
   }
 }
 
-@keyframes grow {
-  from {
-    transform: scaleX(0);
-  }
-}
 @keyframes twinkle {
   from {
     opacity: 0;
