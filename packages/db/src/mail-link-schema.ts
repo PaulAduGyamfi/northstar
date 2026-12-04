@@ -74,6 +74,10 @@ export const mailLink = pgTable(
     queueReason: text("queue_reason"),
     // An authenticated domain is under the application's company or ATS domains (INB-011).
     senderVerified: boolean("sender_verified").notNull(),
+    // Which domain vouched (NS-335): `company` (the company's own) or `ats` (only a shared ATS
+    // sender domain). Null when none did, and on every link stored before NS-335, whose reader
+    // then never lets it move a status by itself.
+    verifiedBy: text("verified_by"),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
     linkedAt: timestamp("linked_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -96,6 +100,12 @@ export const mailLink = pgTable(
       sql`(${t.applicationId} is not null and ${t.step} in ('tag', 'thread', 'sender') and ${t.queueReason} is null)
         or (${t.applicationId} is null and ${t.step} is null and ${t.senderVerified} = false
             and ${t.queueReason} in ('unknown_tag', 'ambiguous', 'no_match'))`,
+    ),
+    // Who vouched is one of two codes, and only a verified sender has one (NS-335). A verified
+    // link may still have none: one stored before the column existed.
+    check(
+      "mail_link_verified_by",
+      sql`${t.verifiedBy} is null or (${t.verifiedBy} in ('company', 'ats') and ${t.senderVerified})`,
     ),
   ],
 );

@@ -1,6 +1,5 @@
 import {
   assignTag,
-  type LinkDecision as DbLinkDecision,
   dbWindowStore,
   listConfirmQueue,
   readLinkCandidates,
@@ -100,7 +99,7 @@ describe("the mail poller on the database", () => {
         recordMailLink(test.db, {
           candidateId,
           ...input,
-          decision: input.decision as DbLinkDecision,
+          decision: input.decision,
         }),
     };
     const first = await pollNewMail(deps, { since: SINCE });

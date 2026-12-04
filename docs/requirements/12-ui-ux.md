@@ -24,7 +24,7 @@ Product owner (2026-11-24): the UI must be **easy to read, understand, navigate 
 | UX-017 | M | P1 | **Settings anywhere:** target roles, comp, locations, autonomy dial and caps are editable from Settings and inline where they matter (SRC-017). |
 | UX-018 | M | P1 | **Responsive PWA:** approve, edit an answer, and check status fully on mobile. |
 | UX-019 | M | P1 | **Accessibility:** WCAG 2.2 AA contrast, full keyboard support, visible focus, screen-reader labels, light and dark themes. |
-| UX-020 | M | P1 | **Status vocabulary** is consistent everywhere (one color and label per application state, matching the state machine in 03). |
+| UX-020 | M | P1 | **Status vocabulary** is consistent everywhere (one color and label per application state, matching the state machine in 03). The labels, in everyday words: Found, Getting ready, Waiting for your OK, Sending now, Submitted, Needs your hands, Interviewing, Offer, Closed (Paul, 2026-12-03, on #656: "Queued", "Awaiting you" and "Submitting" read as system words). |
 
 ## Engagement and motivation requirements (not boring)
 | ID | Pri | Phase | Requirement |

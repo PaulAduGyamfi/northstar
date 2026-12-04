@@ -1,4 +1,9 @@
-import type { ApplicationStatus, MailKind } from "@northstar/domain";
+import type {
+  ApplicationStatus,
+  MailKind,
+  MailProposalReason,
+  MailVerifiedBy,
+} from "@northstar/domain";
 import { MAIL_MOVABLE_FROM, mailStatusDecision } from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
 import { errorName } from "./inbox.js";
@@ -23,7 +28,8 @@ export type StatusCandidate = {
   applicationId: string;
   kind: MailKind;
   source: "match" | "other";
-  senderVerified: boolean;
+  // Which domain vouched for the sender (NS-335); only `company` moves a status by itself.
+  verifiedBy: MailVerifiedBy;
   classifiedBy: "rules" | "model";
   status: ApplicationStatus;
 };
@@ -46,7 +52,7 @@ export type StatusDeps = {
   propose: (
     c: StatusCandidate,
     to: ApplicationStatus,
-    reason: "link_not_deterministic" | "sender_not_verified" | "model_classified",
+    reason: MailProposalReason,
   ) => Promise<Outcome>;
 };
 
@@ -92,7 +98,7 @@ export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
         const change = mailStatusDecision({
           kind: c.kind,
           current,
-          link: { source: c.source, senderVerified: c.senderVerified },
+          link: { source: c.source, verifiedBy: c.verifiedBy },
           classifiedBy: c.classifiedBy,
         });
         if (change.action === "none") continue;

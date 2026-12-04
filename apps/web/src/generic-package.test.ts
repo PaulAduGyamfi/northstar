@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { fillWords, GenericPackageBody, genericLines, siteLines } from "./generic-package";
+
+// A synthetic any-career-site application as the API answers it.
+const body: GenericPackageBody = {
+  host: "careers.example.com",
+  account: null,
+  fields: [
+    { label: "First name", required: true, fill: { from: "contact", field: "firstName" } },
+    {
+      label: "Are you authorized to work in the United States?",
+      required: true,
+      fill: { from: "value", value: "Yes" },
+    },
+    { label: null, required: true, fill: { from: "resume" } },
+  ],
+  laterPages: [
+    { fill: { from: "contact", field: "email" }, maxUses: 1 },
+    { fill: { from: "value", value: "I like what you build." }, maxUses: 3 },
+  ],
+};
+
+describe("genericLines", () => {
+  it("names the site on its own line, then each box in the form's order, then later pages", () => {
+    expect(genericLines(body)).toEqual([
+      "Job site: careers.example.com",
+      "Northstar read this site's own form. Approving gives the details below to this site.",
+      '"First name": your first name',
+      '"Are you authorized to work in the United States?": Yes',
+      "A box with no label: your resume",
+      "May also be used on later pages:",
+      "your email address (once)",
+      "I like what you build. (up to 3 times)",
+    ]);
+  });
+
+  it("says when it would also make or sign in to an account there, which can't be approved yet", () => {
+    expect(genericLines({ ...body, account: "create" })[2]).toBe(
+      "It would also make an account for you on this site. That can't be approved here yet.",
+    );
+    expect(genericLines({ ...body, account: "sign_in" })[2]).toBe(
+      "It would also sign in to your account on this site. That can't be approved here yet.",
+    );
+  });
+
+  it("says when the first page gets nothing, and adds no later-pages part when there is none", () => {
+    expect(genericLines({ ...body, fields: [], laterPages: [] }).slice(2)).toEqual([
+      "It fills nothing on the form's first page.",
+    ]);
+  });
+});
+
+describe("siteLines", () => {
+  it("says a site that can't be shown can't be approved here", () => {
+    expect(siteLines({ host: null, account: null })).toEqual([
+      "Northstar can't show which job site this goes to, so it can't be approved here.",
+    ]);
+  });
+
+  it("names a long host whole, so its owner at the end is never cut off", () => {
+    const host = `careers.globex.com.${"a".repeat(220)}.example`;
+    expect(siteLines({ host, account: null })[0]).toBe(`Job site: ${host}`);
+  });
+});
+
+describe("fillWords", () => {
+  it("names each contact detail and the resume, never a value", () => {
+    expect(
+      (["firstName", "lastName", "email", "phone"] as const).map((field) =>
+        fillWords({ from: "contact", field }),
+      ),
+    ).toEqual(["your first name", "your last name", "your email address", "your phone number"]);
+    expect(fillWords({ from: "resume" })).toBe("your resume");
+  });
+});
+
+describe("GenericPackageBody", () => {
+  it("refuses an answer that carries a contact value the API never sends", () => {
+    const withValue = {
+      host: "careers.example.com",
+      account: null,
+      fields: [{ label: "Email", required: true, fill: { from: "contact", field: "address" } }],
+      laterPages: [],
+    };
+    expect(GenericPackageBody.safeParse(withValue).success).toBe(false);
+  });
+});
