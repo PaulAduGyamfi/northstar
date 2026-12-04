@@ -1,6 +1,6 @@
 # NS-348: Separate database startup from package approval test fixtures
 
-Status: draft
+Status: implemented
 Issue #691 (parent #493) · ADR-0011 and ADR-0016
 
 ## Why
@@ -18,9 +18,8 @@ runner's budget.
 
 ## Acceptance criteria
 
-- [ ] Both test files keep every test and assertion.
-- [ ] The focused suites and the full database suite pass.
-- [ ] The required GitHub checks pass.
+- Both test files keep every test and assertion.
+- The focused suites, full database suite, and required GitHub checks pass.
 
 ## Out of scope
 

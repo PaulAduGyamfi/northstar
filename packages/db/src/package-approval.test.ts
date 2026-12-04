@@ -45,6 +45,11 @@ let companyId: string;
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
+  // PGlite starts on the first query. Finish startup before the fixture writes begin.
+  await db.execute(sql`select 1`);
+});
+
+beforeEach(async () => {
   const seeded = await seedApplication(db, "awaiting_approval");
   candidateId = CandidateId.parse(seeded.candidateId);
   applicationId = seeded.applicationId;
