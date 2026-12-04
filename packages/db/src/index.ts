@@ -32,11 +32,14 @@ export {
   bankApprovedAnswer,
   type FiledAnswer,
   fileAnswerDraft,
+  fileTypedAnswer,
   missingAnswerDrafts,
   readAnswerDraft,
   readAnswerDraftKeys,
   readApprovedAnswerDrafts,
   type StoredAnswerDraft,
+  type TypedAnswerError,
+  type TypedAnswerInput,
 } from "./answer-draft-write.js";
 export * as answerSchema from "./answer-schema.js";
 export { BANK_KINDS, type BankKind } from "./answer-schema.js";

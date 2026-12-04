@@ -63,6 +63,13 @@ describe("needsLinks", () => {
     ]);
   });
 
+  it("links a question with no saved answer to the application's own answers page (NS-341)", () => {
+    expect(needsLinks({ no_bank_answer: 2, no_phone: 1 }, "app-1")).toEqual([
+      { href: "/settings/contact", label: "Add your contact details" },
+      { href: "/pipeline/app-1/answers", label: "Type the answers it needs" },
+    ]);
+  });
+
   it("gives no link for a need no page fixes, or for no stop", () => {
     expect([needsLinks({ no_bank_answer: 2, no_form: 1, brand_new: 1 }), needsLinks(null)]).toEqual(
       [[], []],

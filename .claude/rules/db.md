@@ -143,6 +143,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`answerContentSha256`), and the application is the candidate's own. The texts are drafted from
   Paul's stories and atoms: never in an event, span or error. Bank one only through
   `bankApprovedAnswer`, which calls `saveApprovedAnswer` (the approval verified again).
+  Since NS-341 a row may also hold an answer Paul typed himself (`fileTypedAnswer`): no cites,
+  a fresh bank id, and its request filed as `user` by `requestTypedAnswer`, the only path besides
+  `editRequest` that files a request as `user` (answers only, never facts; `requestApproval` still
+  refuses that actor). `readAnswerDraft` reports it as `writtenByPaul`.
 - Resilience state (NS-126, ADR-0007) is `dependency_breaker` (one row per dependency, written
   only through `breaker-write.ts`) and `kill_switch` (append-only, written only through
   `kill-switch-write.ts`; the newest row per subsystem is its state, no row means on). Breaker

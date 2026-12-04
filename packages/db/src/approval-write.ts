@@ -443,6 +443,23 @@ export function requestApprovalWithFacts(
   return fileRequest(db, input, true, applicationId);
 }
 
+// An answer Paul typed himself (NS-341): the one way besides his own edit (editRequest) that a
+// request is filed as `user`, so the Queue can say the words are his. Only an `answer`, never with
+// facts, and it waits for him like any answer. Exported from this module for
+// answer-draft-write.ts only, never from the package's index.
+export function requestTypedAnswer(
+  db: Db,
+  input: Omit<RequestInputs, "facts" | "actor" | "kind">,
+): Promise<Result<RequestResult, RequestError>> {
+  return fileRequest(
+    db,
+    { ...input, kind: "answer", facts: null, actor: "system" },
+    false,
+    null,
+    true,
+  );
+}
+
 // `allowFacts` is true only for requestApprovalWithFacts. The check runs on the parsed copy, the
 // one stored and evaluated: a caller outside TypeScript, a cast, or an object whose `facts` reads
 // differently the second time can't get facts past it.
@@ -451,13 +468,21 @@ async function fileRequest(
   input: Omit<RequestInputs, "facts"> & { facts: PackageFacts | null },
   allowFacts: boolean,
   applicationId: string | null = null,
+  // True only for requestTypedAnswer: Paul's own answer, filed as `user`.
+  byPaul = false,
 ): Promise<Result<RequestResult, RequestError>> {
   return inSpan("approval.request", { "northstar.approval.kind": input.kind }, async (span) => {
-    const parsed = RequestInput.safeParse(input);
-    if (!parsed.success) {
-      const fields = [...new Set(parsed.error.issues.map((i) => i.path.join(".")))];
+    const checked = RequestInput.safeParse(input);
+    if (!checked.success) {
+      const fields = [...new Set(checked.error.issues.map((i) => i.path.join(".")))];
       return err({ kind: "InvalidRequest", fields });
     }
+    // RequestInput's actors describe producers; only this path sets Paul's, after the checks, and
+    // only on an answer (its parsed kind, not the caller's).
+    if (byPaul && checked.data.kind !== "answer") {
+      return err({ kind: "InvalidRequest", fields: ["kind"] });
+    }
+    const parsed = byPaul ? { ...checked, data: { ...checked.data, actor: "user" } } : checked;
     if (parsed.data.facts !== null && (!allowFacts || parsed.data.kind !== "application_package")) {
       return err({ kind: "InvalidRequest", fields: ["facts"] });
     }
