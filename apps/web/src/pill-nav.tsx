@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NavSlide } from "./nav-slide";
 import type { DotStatus } from "./system";
 
 // The PillNav (tokens.md, UX-013): five primary tabs, then "More" for every other page, so each
@@ -83,6 +84,7 @@ export function PillNav({ current, health }: { current: string; health?: DotStat
           <span aria-hidden="true">●</span>
         </Link>
       ) : null}
+      <NavSlide />
     </nav>
   );
 }

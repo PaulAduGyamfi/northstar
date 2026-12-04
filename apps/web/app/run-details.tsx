@@ -56,7 +56,7 @@ export function RunDetails({ position }: { position: string }) {
   return (
     <span>
       {" "}
-      <button type="button" onClick={() => void show()} disabled={busy}>
+      <button type="button" className="quiet" onClick={() => void show()} disabled={busy}>
         Show details
       </button>
       {error ? <span role="status"> {error}</span> : null}
