@@ -25,6 +25,11 @@ const render = (focusId: string | null = null) =>
   renderToStaticMarkup(<ApprovalQueue items={items} focusId={focusId} />);
 
 describe("the Queue's card (NS-296 slice 2)", () => {
+  it("shows the number of waiting requests beside the heading and hides it for an empty queue", () => {
+    expect(render()).toContain('<span class="badge" data-tone="info">3 waiting</span>');
+    expect(renderToStaticMarkup(<ApprovalQueue items={[]} />)).not.toContain('class="badge"');
+  });
+
   it("shows the oldest request with what approving does, and one main button", () => {
     const html = render();
     expect([

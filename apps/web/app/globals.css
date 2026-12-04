@@ -961,6 +961,7 @@ samp {
 .queue-rest-text {
   flex: 1 1 14rem;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* "Decide several at once" (a `.fold`): the batch choices, folded away until asked for. */

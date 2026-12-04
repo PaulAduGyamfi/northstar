@@ -79,6 +79,12 @@ describe("the Queue's keys on a phone", () => {
   });
 });
 
+describe("the Queue's rows on a phone", () => {
+  it("wraps job titles and companies even when they have no spaces", () => {
+    expect(CSS.match(/\.queue-rest-text \{([^}]+)\}/)?.[1]).toContain("overflow-wrap: anywhere");
+  });
+});
+
 describe("tables on a phone", () => {
   it("every table under app/ is a stack-table, which turns its rows into cards", () => {
     const plain = TSX.filter(({ text }) => /<table(?![^>]*stack-table)/.test(text)).map(

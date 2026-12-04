@@ -16,6 +16,7 @@ import {
   editedRequestId,
   editProblem,
   editResultWords,
+  focusLine,
   KIND_ICONS,
   KIND_WORDS,
   MAX_ANSWER,
@@ -72,13 +73,10 @@ type Batch = {
 export function ApprovalQueue({
   items,
   focusId = null,
-  emptyLine = QUEUE_EMPTY,
 }: {
   items: QueueItem[];
   // A request a notification opened (NS-204): shown on the card behind "Show it", never decided.
   focusId?: string | null;
-  // What to say when nothing is waiting (the page's notification line, else the calm empty line).
-  emptyLine?: string;
 }) {
   const router = useRouter();
   // "Decide several at once" starts with nothing ticked: a notification never pre-selects (NS-296).
@@ -263,6 +261,7 @@ export function ApprovalQueue({
 
   // What still waits: the list less what Paul just decided here.
   const live = items.filter((i) => !decidedIds.has(i.requestId));
+  const notificationLine = focusLine(live, focusId);
   const ids = live.map((i) => i.requestId);
   const chosen = ids.filter((id) => selected.has(id));
   // One decision at a time (NS-296 slice 2): the card, then the rest as compact rows.
@@ -355,6 +354,24 @@ export function ApprovalQueue({
 
   return (
     <>
+      <div className="page-title">
+        <h1>Waiting for your OK</h1>
+        {live.length > 0 ? (
+          <span className="badge" data-tone="info">
+            {live.length} waiting
+          </span>
+        ) : null}
+      </div>
+      {live.length > 0 ? (
+        <p className="muted">
+          Nothing goes out until you approve it, and you can undo a choice for two minutes.
+        </p>
+      ) : null}
+      {live.length > 0 && notificationLine !== null ? (
+        <p className="muted" role="status">
+          {notificationLine}
+        </p>
+      ) : null}
       {message ? <p role="status">{message}</p> : null}
       {error ? (
         <p className="error" role="alert">
@@ -383,7 +400,7 @@ export function ApprovalQueue({
             <Icon name="check" />
           </span>
           <p className="muted empty-line" role="status" id="queue-empty" tabIndex={-1}>
-            {decidedLast ? QUEUE_EMPTY : emptyLine}
+            {decidedLast ? QUEUE_EMPTY : (notificationLine ?? QUEUE_EMPTY)}
           </p>
         </div>
       ) : null}
