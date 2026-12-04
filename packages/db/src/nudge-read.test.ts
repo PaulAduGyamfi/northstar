@@ -176,7 +176,7 @@ describe("readNudgeCandidates", () => {
     expect([row?.lastMail?.gmailMessageId, row?.replyFiled]).toEqual(["18c3f0a2b4d6e802", false]);
   });
 
-  it("counts only mail from a verified sender: unverified mail neither replies nor resets", async () => {
+  it("counts only mail from a vouched-for sender: unvouched mail neither replies nor resets", async () => {
     const acme = await newApplication(candidateId, "acme", "submitted");
     await link(candidateId, acme, "18c3f0a2b4d6e801", 2);
     await link(candidateId, acme, "18c3f0a2b4d6e809", 9, null);

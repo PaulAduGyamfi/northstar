@@ -14,8 +14,8 @@ import { application } from "./schema.js";
 
 // What the follow-up nudge check needs (RPL-004, NS-237 slice 3), read-only: each of the
 // candidate's applications in a nudge stage with its status, when it last moved, its newest linked
-// message from a verified sender and whether a reply draft is already filed for that message. Ids and times only, never
-// a subject, sender or body.
+// message the company's own domain vouched for (NS-345) and whether a reply draft is already filed
+// for that message. Ids and times only, never a subject, sender or body.
 
 const NUDGE_STATUSES: ApplicationStatus[] = Object.values(NUDGE_STAGES).flat();
 

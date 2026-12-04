@@ -32,6 +32,11 @@ trust the old yes/no `sender_verified`, which a shared job-site mail domain (`gr
 ## Out of scope
 - Backfilling `verified_by` for links stored before 0131 (their headers aren't kept).
 - Anything that sends mail: nudges still only wait in the Queue.
+- The `mail.linked` feed line still words only the yes/no flag its event carries, so a link only a
+  job site's mail vouched for reads without "(sender not verified)". Wording only (a link by sender
+  needs the company's own domain); a follow-up adds `verifiedBy` to the event.
+- The Inbox's warning is per thread: one company-vouched message clears it for the thread, as the
+  old any-message rule did. Status moves and nudges decide per message.
 
 ## Plan
 1. `packages/db`: `inbox-read.ts` (`vouchedBy` by `bool_or` over `verified_by`), `nudge-read.ts`

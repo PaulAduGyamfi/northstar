@@ -97,6 +97,7 @@ export async function readInboxThreads(db: Db, candidateId: CandidateId): Promis
         messages: sql<number>`count(*)::int`,
         lastReceivedAt: lastReceived,
         step: sql<string>`(array_agg(coalesce(${mailLink.step}, 'paul') order by ${mailLink.receivedAt} desc))[1]`,
+        // No `else`: null when no message names a domain (no one vouched, or links before 0131).
         vouchedBy: sql<
           "company" | "ats" | null
         >`case when bool_or(${mailLink.verifiedBy} = 'company') then 'company' when bool_or(${mailLink.verifiedBy} = 'ats') then 'ats' end`,
