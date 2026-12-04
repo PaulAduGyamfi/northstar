@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { hasAnswerPreview } from "../../src/answer-draft";
-import { Icon } from "../../src/icons";
 import {
   APPROVE_MEANS,
   alsoWaiting,
@@ -44,6 +43,7 @@ import {
 } from "../../src/approvals";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import { GenericPackageBody, genericLines, siteLines } from "../../src/generic-package";
+import { Icon } from "../../src/icons";
 import { REACH_FAILED } from "../../src/plain-words";
 import { hasPlanPreview } from "../../src/prep-plan";
 import { AnswerPreview } from "./answer-preview";
@@ -382,7 +382,7 @@ export function ApprovalQueue({
           <span className="icon-chip" data-tone="good">
             <Icon name="check" />
           </span>
-          <p className="muted" role="status" id="queue-empty" tabIndex={-1}>
+          <p className="muted empty-line" role="status" id="queue-empty" tabIndex={-1}>
             {decidedLast ? QUEUE_EMPTY : emptyLine}
           </p>
         </div>
@@ -499,7 +499,7 @@ export function ApprovalQueue({
           <h2 className="queue-rest-title">{alsoWaiting(rest.length)}</h2>
           <ul className="queue-rest">
             {rest.map((item) => (
-              <li key={item.requestId}>
+              <li key={item.requestId} className="queue-row">
                 <span className="icon-chip">
                   <Icon name={KIND_ICONS[item.kind]} />
                 </span>

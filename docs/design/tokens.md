@@ -109,3 +109,9 @@ inline SVG in `apps/web` (no dependency), in tokens only, both themes:
   fills and shimmers, a `.badge`); the activity as a `.timeline` (`.tl-item`, `.tl-icon` by kind
   through `kindIcon`); `button.quiet` (words and a chevron, no box); `.date-chip` on This week; and
   the account in an `.account-menu` behind a round picture. Helpers are in `src/dashboard.ts`.
+- **To approve (slice 2):** the request's card stands on the page (no outer card), lifted, with a
+  colored top edge, the kind's picture (`KIND_ICONS`, `src/approvals.ts`) beside its kind and wait,
+  who it is for as the headline, what approving does in a soft callout (`.approve-means`), and an
+  Approve button with a check. The title has a count pill (`.page-title`); the other requests are
+  rows with a picture and a quiet "Look at this one" (`.queue-row`); nothing waiting shows a calm
+  check (`.empty-state`).

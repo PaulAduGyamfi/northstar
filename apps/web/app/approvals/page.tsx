@@ -31,8 +31,17 @@ export default async function ApprovalsPage({
   const focus = queue.kind === "ok" ? focusLine(queue.body.items, focusId) : null;
   return (
     <AppShell current="/approvals" health={dotStatus(health)}>
-      <div className="card">
-        <h1>Waiting for your OK</h1>
+      {/* No outer card: the request's own card stands on the page (NS-340). */}
+      <div className="queue-page">
+        {/* The title with how many wait, as a pill (NS-340). */}
+        <div className="page-title">
+          <h1>Waiting for your OK</h1>
+          {queue.kind === "ok" && queue.body.items.length > 0 ? (
+            <span className="badge" data-tone="info">
+              {queue.body.items.length} waiting
+            </span>
+          ) : null}
+        </div>
         {queue.kind !== "ok" ? (
           <Unreadable
             what="This list"

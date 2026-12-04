@@ -59,3 +59,11 @@ describe("a toast", () => {
     );
   });
 });
+
+describe("the Queue's pictures", () => {
+  it("give every kind of request a picture from the icon set", async () => {
+    const { KIND_ICONS, KIND_WORDS } = await import("./approvals");
+    const kinds = Object.keys(KIND_WORDS) as (keyof typeof KIND_ICONS)[];
+    expect(kinds.filter((k) => !ICON_NAMES.includes(KIND_ICONS[k]))).toEqual([]);
+  });
+});
