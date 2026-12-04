@@ -36,8 +36,6 @@
 .summary .archetype {
   margin-bottom: 0;
   color: var(--action);
-  font-size: var(--text-lg);
-  font-weight: 700;
 }
 
 .summary .updated {

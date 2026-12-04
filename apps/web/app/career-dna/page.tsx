@@ -82,7 +82,9 @@ export default async function CareerDnaPage() {
             ) : (
               <>
                 <p className="muted">{CAREER_DNA_INTRO}</p>
-                {report.label === null ? null : <p className={styles.archetype}>{report.label}</p>}
+                {report.label === null ? null : (
+                  <p className={`dna-archetype ${styles.archetype}`}>{report.label}</p>
+                )}
                 <p className={`muted ${styles.updated}`}>{versionLine(report)}</p>
               </>
             )}
