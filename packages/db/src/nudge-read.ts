@@ -45,10 +45,12 @@ export async function readNudgeCandidates(
         and(
           eq(mailLink.candidateId, candidateId),
           isNotNull(mailLink.applicationId),
-          // Only mail from a verified sender (INB-011) counts: it is the one a nudge replies to and
-          // the one that resets the silence. A tag can be written to by anyone, so unverified mail
-          // could pick the recipient or hold nudges off.
-          eq(mailLink.senderVerified, true),
+          // Only mail the company's own domain vouched for (INB-011, NS-345, the rule status moves
+          // follow) counts: it is the one a nudge replies to and the one that resets the silence.
+          // A tag can be written to by anyone, and a shared job-site mail domain vouches for every
+          // company on it, so other mail could pick the recipient or hold nudges off. A link
+          // stored before migration 0131 has no `verified_by`, so it doesn't count.
+          eq(mailLink.verifiedBy, "company"),
           inArray(
             mailLink.applicationId,
             apps.map((a) => a.id),

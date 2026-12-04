@@ -34,12 +34,19 @@ beforeEach(async () => {
 });
 afterEach(() => close());
 
-// A verified message the mail loop linked to the application, received on the given day.
+// A message the mail loop linked to the application, its sender vouched for by the company's own
+// domain (the only kind a nudge counts, NS-345), received on the given day.
 const link = (id: string, day: number) =>
   recordMailLink(db, {
     candidateId,
     message: { id, threadId: THREAD, receivedAt: new Date(Date.UTC(2026, 10, day, 12)) },
-    decision: { kind: "linked", applicationId, step: "tag", senderVerified: true },
+    decision: {
+      kind: "linked",
+      applicationId,
+      step: "tag",
+      senderVerified: true,
+      verifiedBy: "company",
+    },
   });
 
 const record = (gmailMessageId: string, result: unknown) =>

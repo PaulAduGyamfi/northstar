@@ -64,12 +64,19 @@ async function link(
   applicationId: string,
   id: string,
   day: number,
-  senderVerified = true,
+  // Who vouched for the sender: the company's own domain by default.
+  by: "company" | "ats" | null = "company",
 ) {
   await recordMailLink(db, {
     candidateId: owner,
     message: { id, threadId: "18c3f0a2b4d6e8aa", receivedAt: at(day) },
-    decision: { kind: "linked", applicationId, step: "tag", senderVerified },
+    decision: {
+      kind: "linked",
+      applicationId,
+      step: "tag",
+      senderVerified: by !== null,
+      verifiedBy: by,
+    },
   });
 }
 
@@ -172,7 +179,7 @@ describe("readNudgeCandidates", () => {
   it("counts only mail from a verified sender: unverified mail neither replies nor resets", async () => {
     const acme = await newApplication(candidateId, "acme", "submitted");
     await link(candidateId, acme, "18c3f0a2b4d6e801", 2);
-    await link(candidateId, acme, "18c3f0a2b4d6e809", 9, false);
+    await link(candidateId, acme, "18c3f0a2b4d6e809", 9, null);
     const [row] = await readNudgeCandidates(db, candidateId);
     expect(row?.lastMail).toEqual({
       gmailMessageId: "18c3f0a2b4d6e801",
@@ -180,5 +187,25 @@ describe("readNudgeCandidates", () => {
       receivedAt: at(2),
       kind: null,
     });
+  });
+
+  it("counts only mail the company's own domain vouched for, never a job site's pass alone (NS-345)", async () => {
+    const acme = await newApplication(candidateId, "acme", "submitted");
+    await link(candidateId, acme, "18c3f0a2b4d6e801", 2);
+    // Newer mail only the job site's shared mail domain vouched for: it neither replies nor resets.
+    await link(candidateId, acme, "18c3f0a2b4d6e809", 9, "ats");
+    const [row] = await readNudgeCandidates(db, candidateId);
+    expect(row?.lastMail?.gmailMessageId).toBe("18c3f0a2b4d6e801");
+  });
+
+  it("leaves out a verified link stored before the vouching domain was recorded", async () => {
+    const acme = await newApplication(candidateId, "acme", "submitted");
+    await recordMailLink(db, {
+      candidateId,
+      message: { id: "18c3f0a2b4d6e801", threadId: "18c3f0a2b4d6e8aa", receivedAt: at(2) },
+      decision: { kind: "linked", applicationId: acme, step: "tag", senderVerified: true },
+    });
+    const [row] = await readNudgeCandidates(db, candidateId);
+    expect(row?.lastMail).toBeNull();
   });
 });

@@ -161,9 +161,9 @@ describe("the reads after a decision", () => {
       inbox.queued.map((q) => q.gmailThreadId),
       inbox.applications.map((a) => [
         a.applicationId,
-        a.threads.map((t) => [t.gmailThreadId, t.step, t.senderVerified, t.messages]),
+        a.threads.map((t) => [t.gmailThreadId, t.step, t.vouchedBy, t.messages]),
       ]),
-    ]).toEqual([[M3], ["18c3f0a2b4d6e8cc"], [[applicationId, [[THREAD, "paul", false, 1]]]]]);
+    ]).toEqual([[M3], ["18c3f0a2b4d6e8cc"], [[applicationId, [[THREAD, "paul", null, 1]]]]]);
   });
 
   it("never counts a thread Paul linked for later mail's thread step", async () => {

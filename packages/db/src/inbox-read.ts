@@ -25,8 +25,11 @@ export type InboxThread = {
   // How the newest message was linked: a matching step, or `paul` when he linked it from the
   // confirm queue (NS-262).
   step: (typeof MATCH_STEPS)[number] | "paul";
-  // Any message's sender was verified for this application (INB-011).
-  senderVerified: boolean;
+  // Who vouched for the thread's senders (INB-011, NS-345): `company` when any message's sender
+  // passed on the company's own domain, else `ats` when one passed only on a shared job-site mail
+  // domain, else null (no one, or a link stored before migration 0131). Only `company` is trusted
+  // to move a status (NS-335), and the Inbox says which it is.
+  vouchedBy: "company" | "ats" | null;
   // The newest classified message's kind (NS-261); null until one is classified.
   kind: string | null;
   // The newest graded message's recruiter grade (NS-238); absent when none is graded.
@@ -94,7 +97,9 @@ export async function readInboxThreads(db: Db, candidateId: CandidateId): Promis
         messages: sql<number>`count(*)::int`,
         lastReceivedAt: lastReceived,
         step: sql<string>`(array_agg(coalesce(${mailLink.step}, 'paul') order by ${mailLink.receivedAt} desc))[1]`,
-        senderVerified: sql<boolean>`bool_or(${mailLink.senderVerified})`,
+        vouchedBy: sql<
+          "company" | "ats" | null
+        >`case when bool_or(${mailLink.verifiedBy} = 'company') then 'company' when bool_or(${mailLink.verifiedBy} = 'ats') then 'ats' end`,
         jobTitle: job.title,
         company: company.name,
         status: application.status,
@@ -250,7 +255,7 @@ export async function readInboxThreads(db: Db, candidateId: CandidateId): Promis
         messages: r.messages,
         lastReceivedAt: new Date(r.lastReceivedAt),
         step: r.step as InboxThread["step"],
-        senderVerified: r.senderVerified,
+        vouchedBy: r.vouchedBy,
         kind: kinds.get(`${r.gmailThreadId}:${id}`) ?? null,
         ...gradeOf(`${r.gmailThreadId}:${id}`),
       });
