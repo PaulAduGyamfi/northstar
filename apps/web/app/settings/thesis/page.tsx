@@ -4,9 +4,11 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
+import { Icon } from "../../../src/icons";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { ThesisBody } from "../../../src/thesis-settings";
+import styles from "../profile-settings.module.css";
 import { ThesisForm } from "./thesis-form";
 
 // Asked for on every request: it needs Paul's session, and a save must show at once.
@@ -24,25 +26,36 @@ export default async function ThesisSettingsPage() {
   if (thesis.kind === "signed_out") redirect("/sign-in");
   return (
     <AppShell current="/settings/thesis" health={dotStatus(health)}>
-      <div className="card">
-        <h1>Your one-line summary</h1>
-        {thesis.kind !== "ok" ? (
-          <Unreadable what="Your summary" unreachable={thesis.kind === "unreachable"} />
-        ) : !thesis.body.hasResume ? (
-          <p>
-            Add your resume first. Then you can pick the lines that back up your summary.{" "}
-            <Link href="/settings/resume">Add your resume</Link>
-          </p>
-        ) : (
-          <>
+      <div className={styles.layout}>
+        <div className={`card ${styles.hero}`}>
+          <div className={styles.heading}>
+            <span className="icon-chip">
+              <Icon name="sparkle" />
+            </span>
+            <h1>Your one-line summary</h1>
+          </div>
+          {thesis.kind !== "ok" ? (
+            <Unreadable what="Your summary" unreachable={thesis.kind === "unreachable"} />
+          ) : !thesis.body.hasResume ? (
+            <p>
+              Add your resume first. Then you can pick the lines that back up your summary.{" "}
+              <Link href="/settings/resume" className={styles.resumeLink}>
+                Add your resume <Icon name="arrow" />
+              </Link>
+            </p>
+          ) : (
             <p className="muted">
               Say who you are and what you're best at in one sentence. Every number and name in it
               must come from a line you tick.
             </p>
+          )}
+        </div>
+        {thesis.kind === "ok" && thesis.body.hasResume ? (
+          <div className={`card ${styles.panel} ${styles.thesis}`}>
             {/* Keyed on the resume's lines, so a refresh after a re-import starts the form afresh. */}
             <ThesisForm key={thesis.body.lines.map((l) => l.id).join(",")} view={thesis.body} />
-          </>
-        )}
+          </div>
+        ) : null}
       </div>
     </AppShell>
   );
