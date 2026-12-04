@@ -1,0 +1,83 @@
+.discovery > p:first-child,
+.watches > p:first-child,
+.discovery p:empty,
+.addCompany p:empty,
+.watches p:empty,
+.alerts p:empty {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.addCompany fieldset,
+.alerts fieldset {
+  min-width: 0;
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+  box-shadow: none;
+}
+
+.addCompany legend,
+.alerts legend {
+  max-width: 100%;
+  padding-inline: var(--space-2);
+  font-weight: 700;
+}
+
+.addCompany fieldset label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  font-weight: 400;
+}
+
+.addCompany input[type="radio"] {
+  flex-shrink: 0;
+}
+
+.watches > :global(.status-list),
+.alerts > :global(.switch-list) {
+  margin: 0;
+}
+
+.watches :global(.status-list) > li,
+.alerts :global(.switch-list) > li {
+  min-width: 0;
+}
+
+.alerts form > label {
+  display: block;
+  margin-bottom: var(--space-3);
+}
+
+.alerts input[type="time"],
+.alerts select {
+  max-width: 100%;
+  margin-block: var(--space-1);
+  font: inherit;
+}
+
+.alerts button {
+  margin: 0 var(--space-1) var(--space-2) 0;
+}
+
+.alerts fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.alerts fieldset label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-height: var(--tap);
+}
+
+.alerts fieldset label:first-of-type {
+  width: 100%;
+}
