@@ -690,8 +690,9 @@ Exists now:
   claimed, before "Show the answers".
   Since slice 3 also follow-up nudges (RPL-004), plain code:
   - `nudgesDue` (`packages/domain`, `follow-up.ts`) picks the applications in `applied`
-    (`submitted`, `confirmed`) or `interview` (`in_process`) whose newest verified-sender linked
-    message is a `confirmation` or `info_other` (`NUDGE_AFTER_KINDS`: the company's turn), with no
+    (`submitted`, `confirmed`) or `interview` (`in_process`) whose newest linked message the
+    company's own domain vouched for (since NS-345 `verified_by = 'company'`; a job site's shared
+    mail domain or a link stored before migration 0131 doesn't count) is a `confirmation` or `info_other` (`NUDGE_AFTER_KINDS`: the company's turn), with no
     reply draft filed on it and no status move or such mail for the stage's days
     (`DEFAULT_NUDGE_DAYS` 7 and 5, `parseNudgeDays` 1–60).
   - `readNudgeCandidates` (`packages/db`, `nudge-read.ts`) reads ids and times for it, and since
@@ -2214,7 +2215,9 @@ Exists now:
   over `readApplicationHistories`; the API's `GET /pipeline/metrics`). `wilson` lives in
   `packages/domain` (`stats.ts`); `packages/funnel` re-exports it. Since NS-165 also the Inbox tab
   (`/inbox`, INB-006): linked job-mail threads grouped by application with each one's origin badge
-  (INB-008), how each thread was linked, "sender not verified" and an "Open in Gmail" link, plus
+  (INB-008), how each thread was linked, a warning unless the company's own domain vouched for a
+  sender (since NS-345 `vouchedBy`: `company`, `ats` with its own words, or null) and an "Open in
+  Gmail" link, plus
   a "Needs you to link it" group (`readInboxThreads` in `packages/db`, the API's `GET /inbox`,
   `src/inbox.ts`). Each thread shows its newest classified kind (NS-261), or "Not classified yet".
   Since NS-262 Paul links a queued thread to one of his open applications, or dismisses it:

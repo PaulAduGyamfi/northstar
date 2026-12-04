@@ -81,13 +81,14 @@ describe("readInboxThreads", () => {
   it("groups linked threads by application, newest first, with counts, steps and origin", async () => {
     const globex = await newApplication(candidateId, "Globex", "Platform Engineer", "northstar");
     const initech = await newApplication(candidateId, "Initech", "Data Engineer", "outside");
-    // The older message's sender was verified, the newest one's wasn't: the thread still counts
-    // as verified (any message), while its step is the newest message's.
+    // The older message's sender was vouched for by the company's own domain, the newest one's by
+    // no one: the thread still says the company (any message), while its step is the newest one's.
     await link(candidateId, "a1", "aa01", 1, {
       kind: "linked",
       applicationId: globex,
       step: "sender",
       senderVerified: true,
+      verifiedBy: "company",
     });
     await link(candidateId, "a2", "aa01", 5, {
       kind: "linked",
@@ -95,11 +96,13 @@ describe("readInboxThreads", () => {
       step: "thread",
       senderVerified: false,
     });
+    // Only the job site's shared mail domain vouched for this one (NS-345).
     await link(candidateId, "b1", "bb01", 9, {
       kind: "linked",
       applicationId: initech,
       step: "sender",
       senderVerified: true,
+      verifiedBy: "ats",
     });
     await link(candidateId, "a3", "aa02", 3, {
       kind: "linked",
@@ -121,7 +124,7 @@ describe("readInboxThreads", () => {
             messages: 1,
             lastReceivedAt: at(9),
             step: "sender",
-            senderVerified: true,
+            vouchedBy: "ats",
             kind: null,
           },
         ],
@@ -138,7 +141,7 @@ describe("readInboxThreads", () => {
             messages: 2,
             lastReceivedAt: at(5),
             step: "thread",
-            senderVerified: true,
+            vouchedBy: "company",
             kind: null,
           },
           {
@@ -146,11 +149,37 @@ describe("readInboxThreads", () => {
             messages: 1,
             lastReceivedAt: at(3),
             step: "tag",
-            senderVerified: false,
+            vouchedBy: null,
             kind: null,
           },
         ],
       },
+    ]);
+  });
+
+  it("says the company vouched for a thread only when its own domain did, never for a job site's pass alone (NS-345)", async () => {
+    const globex = await newApplication(candidateId, "Globex", "Platform Engineer", "northstar");
+    const linked = (by: "company" | "ats" | null) => ({
+      kind: "linked" as const,
+      applicationId: globex,
+      step: "sender" as const,
+      senderVerified: by !== null,
+      verifiedBy: by,
+    });
+    // A thread the job site's mail service vouched for twice, and one with an older link stored
+    // before migration 0131 (verified, but by no recorded domain).
+    await link(candidateId, "f1", "ff01", 1, linked("ats"));
+    await link(candidateId, "f2", "ff01", 2, linked("ats"));
+    await link(candidateId, "c1", "cc01", 3, {
+      kind: "linked",
+      applicationId: globex,
+      step: "sender",
+      senderVerified: true,
+    });
+    const threads = (await readInboxThreads(db, candidateId)).applications[0]?.threads ?? [];
+    expect(threads.map((t) => [t.gmailThreadId, t.vouchedBy])).toEqual([
+      ["cc01", null],
+      ["ff01", "ats"],
     ]);
   });
 
