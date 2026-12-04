@@ -13,6 +13,8 @@ export const AnswerBody = z.object({
   longText: z.string().nullable(),
   storyCount: z.number().int().nonnegative(),
   atomCount: z.number().int().nonnegative(),
+  // NS-341: Paul typed it himself; sent only when true.
+  writtenByYou: z.literal(true).optional(),
 });
 export type AnswerBody = z.infer<typeof AnswerBody>;
 
@@ -36,6 +38,11 @@ export function answerLines(answer: AnswerBody): string[] {
   lines.push(`Answer: ${answer.shortText}`);
   if (answer.longText !== null) lines.push(`Longer version: ${answer.longText}`);
   lines.push(KIND_WORDS[answer.kind]);
+  // His own words cite nothing, and never claim to (NS-341).
+  if (answer.writtenByYou === true) {
+    lines.push("You wrote this answer yourself.");
+    return lines;
+  }
   const { storyCount: s, atomCount: a } = answer;
   lines.push(
     s + a === 0

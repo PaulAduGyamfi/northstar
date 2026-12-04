@@ -33,6 +33,8 @@ let byUrl: AddJobPorts["byUrl"];
 let byText: AddJobPorts["byText"];
 let score: AddJobPorts["score"];
 let job: AddJobPorts["job"];
+let recordAdded: (jobId: string) => Promise<unknown>;
+let addedIds: string[];
 let pipelineOn: boolean;
 
 const goodJob = (jobId: string) => ({
@@ -41,6 +43,7 @@ const goodJob = (jobId: string) => ({
   fit: { score: 88, band: "queue" as const },
   applied: false,
   open: true,
+  draft: false,
 });
 
 beforeEach(async () => {
@@ -49,6 +52,10 @@ beforeEach(async () => {
   byText = async () => saved("created", "job-2");
   score = async () => {};
   job = async (jobId) => goodJob(jobId);
+  addedIds = [];
+  recordAdded = async (jobId) => {
+    addedIds.push(jobId);
+  };
   pipelineOn = true;
   const ports: AddJobPorts = {
     byUrl: (url) => {
@@ -64,6 +71,7 @@ beforeEach(async () => {
       return score();
     },
     job: (jobId) => job(jobId),
+    recordAdded: (jobId) => recordAdded(jobId),
     pipelineOn: async () => pipelineOn,
   };
   const sessions = createSessions(() => 0);
@@ -95,6 +103,7 @@ const EMPTY = {
   applied: false,
   prepares: false,
   canPrepare: false,
+  draft: false,
 };
 const body = (res: Sent) => JSON.parse(res.body);
 
@@ -122,6 +131,33 @@ describe("a job site's link", () => {
       },
       [`url ${ATS_LINK}`, "score"],
     ]);
+  });
+
+  it("remembers that Paul added it, on a save and on a second paste (NS-338)", async () => {
+    await post({ url: ATS_LINK });
+    byUrl = async () => saved("unchanged", "job-1");
+    await post({ url: ATS_LINK });
+    expect(addedIds).toEqual(["job-1", "job-1"]);
+  });
+
+  it("says a job saved without its title or company is a draft (NS-338)", async () => {
+    job = async () => ({ ...goodJob("job-1"), title: null, fit: null, open: false, draft: true });
+    const b = body(await post({ url: ATS_LINK }));
+    expect([b.status, b.draft, b.title, b.fit]).toEqual(["saved", true, null, null]);
+  });
+
+  it("still answers saved when remembering who added it fails", async () => {
+    recordAdded = async () => {
+      throw new TypeError("no database");
+    };
+    const res = await post({ url: ATS_LINK });
+    expect([res.status, body(res).status]).toEqual([200, "saved"]);
+  });
+
+  it("remembers nothing when nothing was saved", async () => {
+    byUrl = async () => ({ status: "not_a_job" }) as Awaited<ReturnType<AddJobPorts["byUrl"]>>;
+    await post({ url: ATS_LINK });
+    expect(addedIds).toEqual([]);
   });
 
   it("says a second paste was already saved", async () => {

@@ -38,6 +38,9 @@ importers:
       '@northstar/llm':
         specifier: workspace:*
         version: link:../../packages/llm
+      '@northstar/pipeline':
+        specifier: workspace:*
+        version: link:../../packages/pipeline
       '@northstar/profile':
         specifier: workspace:*
         version: link:../../packages/profile

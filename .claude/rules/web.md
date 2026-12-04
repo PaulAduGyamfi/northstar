@@ -224,7 +224,14 @@ are CSS variables in `apps/web/app/globals.css`.
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,
   whether it is reused, and counts of what it cites, never an id. An approve of an answer with no
-  draft comes back `missing_answer` and stays in the queue. It has no Edit yet.
+  draft comes back `missing_answer` and stays in the queue. It has no Edit yet. An answer Paul
+  typed himself (NS-341, `writtenByYou`) reads "You wrote this answer yourself." in place of the
+  cites line: never claim it cites anything.
+- Typing an answer (NS-341, `/pipeline/<id>/answers`, `src/typed-answer.ts`): the questions come
+  only from `GET /applications/questions`, in the known question's own wording (never the
+  employer's label), and an answer is saved only through `POST /applications/answer`, which files
+  it for Paul's OK in To approve. The page says so; nothing is saved for later forms until he
+  approves it. The application page links to it from "answer N questions" (`needsLinks`).
 - The run inspector (NS-154) fetches a feed line's run (`GET /feed/run`) only when Paul asks, and
   shows it as plain text through `src/run.ts` (`callLine`, `totalsLine`).
 - Pipeline filters (NS-207) live in the URL (`parseFilters`, `filterQuery` in `src/pipeline.ts`)

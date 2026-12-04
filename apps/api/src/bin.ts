@@ -15,6 +15,7 @@ import {
   decideMailStatusProposal,
   decideQueuedThread,
   deleteGoogleGrant,
+  fileTypedAnswer,
   isSubsystemOn,
   listApplications,
   listConsentRecords,
@@ -31,6 +32,7 @@ import {
   previewPolicy,
   queueJobForUser,
   readAlertSettings,
+  readAnswerDraftKeys,
   readApplicationHistories,
   readApplicationProgress,
   readApplicationTimeline,
@@ -59,11 +61,13 @@ import {
   readInterview,
   readInterviewAnswers,
   readJobApplications,
+  readJobsAddedByUser,
   readLinkTargets,
   readNewestVoice,
   readOpenInterviewFor,
   readOpenStatusProposals,
   readPackageAnswers,
+  readPackageInputs,
   readPackageResume,
   readPasskey,
   readPreferences,
@@ -88,6 +92,7 @@ import {
   recordCheckIn,
   recordDraftOutcome,
   recordHandoffPrefill,
+  recordJobAddedByUser,
   recordPasskeyUse,
   recordRescore,
   regradeThread,
@@ -140,9 +145,11 @@ import {
   loadLlmBudget,
   loadLlmConfig,
 } from "@northstar/llm";
+import { draftableForApplication } from "@northstar/pipeline";
 import {
   draftStoryOnce,
   importResume,
+  narrativeKindOf,
   profileExtractRoute,
   REQUIRED,
   refreshCareerDna,
@@ -210,6 +217,7 @@ import { spendEndpoints } from "./spend.js";
 import { storyInterviewEndpoints } from "./story-interview.js";
 import { systemEndpoints } from "./system.js";
 import { thesisEndpoints } from "./thesis.js";
+import { typedAnswerEndpoints } from "./typed-answers.js";
 import { vaultRevealEndpoints } from "./vault-reveal.js";
 import { voiceEndpoints } from "./voice.js";
 import { watchEndpoints } from "./watches.js";
@@ -330,8 +338,11 @@ try {
         applied: applications.some((a) => a.jobId === jobId),
         // Ready and its posting not known closed: the jobs the queueing rule can still take.
         open: open.some((j) => j.id === jobId),
+        draft: found.status === "draft",
       };
     },
+    recordAdded: async (jobId) =>
+      recordJobAddedByUser(db, { candidateId: await candidateId(), jobId }),
     pipelineOn: async () =>
       effectiveFeature(
         "job_pipeline",
@@ -435,6 +446,29 @@ try {
       if (!saved.ok) throw new Error("InvalidPolicySet");
     },
     preview: async (rule) => previewPolicy(db, await candidateId(), rule),
+  });
+  // Answers Paul types for the questions an application stopped at (NS-341): the pipeline's own
+  // reader of those questions, and the Gate's `answer` request filed as his. Behind his session.
+  const typedAnswers = typedAnswerEndpoints({
+    questions: async (applicationId) => {
+      const qs = await draftableForApplication(db, {
+        candidateId: await candidateId(),
+        applicationId,
+      });
+      return qs.map((q) => ({ ...q, kind: narrativeKindOf(q.canonicalId) }));
+    },
+    waiting: async (applicationId) => {
+      const keys = await readAnswerDraftKeys(db, await candidateId());
+      return new Set(
+        keys.filter((k) => k.applicationId === applicationId && k.open).map((k) => k.canonicalId),
+      );
+    },
+    company: async (applicationId) =>
+      (await readPackageInputs(db, await candidateId(), applicationId))?.companyName ?? null,
+    file: async (input) => {
+      const filed = await fileTypedAnswer(db, { ...input, candidateId: await candidateId() });
+      return filed.ok ? { ok: true } : { ok: false, code: filed.error.kind };
+    },
   });
   // "Your contact details" on Settings (NS-298 slice 1): read and saved through the same
   // `setContact` as `profile contact set`, behind Paul's session.
@@ -751,6 +785,8 @@ try {
     open: async () => readScorableJobs(db, await candidateId()),
     why: async (jobIds) => readFitWhy(db, { candidateId: await candidateId(), jobIds }),
     now: () => new Date(),
+    // The jobs Paul added on "Add a job you found" (NS-338), whatever their status or score.
+    added: async () => readJobsAddedByUser(db, await candidateId()),
     // "Apply to this job" (NS-293): only Paul's signed-in path reaches it, so the event is his.
     applications: async () => readJobApplications(db, await candidateId()),
     queue: async (jobId) => {
@@ -856,6 +892,7 @@ try {
       ...alertSettings,
       ...featureSettings,
       ...sendForMe,
+      ...typedAnswers,
       ...contact,
       ...jobPreferences,
       ...watches,

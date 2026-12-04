@@ -68,7 +68,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {/* Each thing it needs links to the page that fixes it (NS-328 slice 4e). */}
             {(() => {
               const progress = found.body.application.progress;
-              const links = progress?.step === "needs_you" ? needsLinks(progress.needs) : [];
+              const links = progress?.step === "needs_you" ? needsLinks(progress.needs, id) : [];
               return links.length > 0 ? (
                 <ul className="need-links">
                   {links.map((l) => (
