@@ -1,0 +1,576 @@
+import { randomUUID } from "node:crypto";
+import {
+  answerContentSha256,
+  approvalSchema,
+  type Db,
+  decideApprovals,
+  profileSchema,
+  readPackageInputs,
+  requestApproval,
+  requestGenericPackageApproval,
+  saveApprovedAnswer,
+  saveTailoredResume,
+  schema,
+  setContact,
+  setProfileSetting,
+  writeProfileImport,
+} from "@northstar/db";
+import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
+import {
+  CandidateId,
+  type ContactDetails,
+  type GenericField,
+  type GenericFormPage,
+  UNDO_WINDOW_MS,
+} from "@northstar/domain";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { BankEntry } from "./assemble.js";
+import {
+  buildGenericPackage,
+  checkFieldMap,
+  codePicks,
+  type GenericBuildInput,
+  type MapContext,
+} from "./generic.js";
+
+// The general filler's map and package (NS-316 slice 8a): code's own picks, checkFieldMap's rules,
+// and a built package the Gate files. Synthetic data only.
+
+const CONTACT: ContactDetails = {
+  firstName: "Test",
+  lastName: "Person",
+  email: "test@example.com",
+  phone: "+1 555 0100",
+};
+const RESUME = { fileName: "Test-Person-resume.pdf", sha256: "a".repeat(64) };
+
+const field = (over: Partial<GenericField> & Pick<GenericField, "locator">): GenericField => ({
+  kind: "text",
+  required: true,
+  label: null,
+  options: [],
+  maxLength: null,
+  ...over,
+});
+const page = (...fields: GenericField[]): GenericFormPage => ({
+  actionHost: "careers.example.com",
+  method: "post",
+  fields,
+});
+
+const bankEntry = (shortText: string, longText: string | null = null): BankEntry => ({
+  answerId: randomUUID(),
+  version: 1,
+  shortText,
+  longText,
+});
+
+function ctx(over: Partial<MapContext> = {}): MapContext {
+  return {
+    contact: CONTACT,
+    resume: RESUME,
+    settings: [{ field: "work_authorization", qualifier: "United States", value: "yes" }],
+    bank: new Map(),
+    company: "Example Corp",
+    ...over,
+  };
+}
+
+function build(p: GenericFormPage, over: Partial<GenericBuildInput> = {}) {
+  return buildGenericPackage({
+    packageId: "0193a3b4-0000-8000-8000-000000000001",
+    applicationId: "0193a3b4-0000-8000-8000-000000000002",
+    applyUrl: "https://careers.example.com/jobs/42/apply",
+    page: p,
+    ...ctx(),
+    ...over,
+  });
+}
+
+const AUTH_LABEL = "Are you legally authorized to work in the United States?";
+
+describe("codePicks with checkFieldMap", () => {
+  it("fills contact fields only when the whole label names them", () => {
+    const p = page(
+      field({ locator: "fn", label: "First name *" }),
+      field({ locator: "ln", label: "Last Name" }),
+      field({ locator: "em", label: "Email address:" }),
+      field({ locator: "ph", label: "Phone number" }),
+      field({ locator: "ref", label: "Referrer's email", required: false }),
+    );
+    const checked = checkFieldMap(p, codePicks(p, ctx()), ctx());
+    expect(checked.fields.map((f) => [f.locator, f.value])).toEqual([
+      ["fn", "Test"],
+      ["ln", "Person"],
+      ["em", "test@example.com"],
+      ["ph", "+1 555 0100"],
+    ]);
+    expect(checked.unmapped).toEqual([{ locator: "ref", required: false, reason: "no_pick" }]);
+  });
+
+  it("uploads the resume only to a field labelled as the resume", () => {
+    const p = page(
+      field({ locator: "cv", kind: "file", label: "Resume/CV" }),
+      field({ locator: "other", kind: "file", label: "Portfolio", required: false }),
+    );
+    const checked = checkFieldMap(p, codePicks(p, ctx()), ctx());
+    expect(checked.fields).toEqual([
+      {
+        locator: "cv",
+        key: { source: "file", file: "resume" },
+        optionIndex: null,
+        value: RESUME.fileName,
+      },
+    ]);
+  });
+
+  it("picks the one option equal to a setting's answer, by its index", () => {
+    const p = page(
+      field({
+        locator: "auth",
+        kind: "select",
+        label: AUTH_LABEL,
+        options: ["Select…", "No, I am not authorized", "Yes"],
+      }),
+    );
+    const checked = checkFieldMap(p, codePicks(p, ctx()), ctx());
+    expect(checked.fields).toEqual([
+      {
+        locator: "auth",
+        key: { source: "setting", field: "work_authorization", qualifier: "United States" },
+        optionIndex: 2,
+        value: "Yes",
+      },
+    ]);
+  });
+
+  it("never picks an option that only contains the answer", () => {
+    const p = page(
+      field({
+        locator: "auth",
+        kind: "radio_group",
+        label: AUTH_LABEL,
+        options: ["Yes, I am authorized", "No"],
+      }),
+    );
+    expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).unmapped).toEqual([
+      { locator: "auth", required: true, reason: "no_option" },
+    ]);
+  });
+
+  it("stops when two options equal the answer", () => {
+    const p = page(
+      field({ locator: "auth", kind: "select", label: AUTH_LABEL, options: ["Yes", "yes "] }),
+    );
+    expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).unmapped[0]?.reason).toBe("no_option");
+  });
+
+  it("fills a narrative question from the bank with the company named", () => {
+    const bank = new Map([["why-this-company", bankEntry("I like how {company} ships.")]]);
+    const p = page(
+      field({
+        locator: "why",
+        kind: "textarea",
+        label: "Why do you want to work at Example Corp?",
+      }),
+    );
+    const checked = checkFieldMap(p, codePicks(p, ctx({ bank })), ctx({ bank }));
+    expect(checked.fields).toEqual([
+      {
+        locator: "why",
+        key: { source: "answer", code: "why-this-company" },
+        optionIndex: null,
+        value: "I like how Example Corp ships.",
+      },
+    ]);
+  });
+
+  it("never cuts a banked answer that is too long for its field", () => {
+    const bank = new Map([["why-this-company", bankEntry("I like how {company} ships.")]]);
+    const p = page(
+      field({ locator: "why", kind: "textarea", label: "Why Example Corp?", maxLength: 10 }),
+    );
+    expect(checkFieldMap(p, codePicks(p, ctx({ bank })), ctx({ bank })).unmapped).toEqual([
+      { locator: "why", required: true, reason: "too_long" },
+    ]);
+  });
+});
+
+describe("labels that match a question but ask something else", () => {
+  const settings = [
+    { field: "work_authorization", qualifier: "United States", value: "yes" },
+    { field: "needs_sponsorship", qualifier: "", value: "no" },
+  ];
+
+  it("leaves a work authorization question about another country unanswered", () => {
+    const p = page(
+      field({
+        locator: "q",
+        label: "Are you authorized to work in a country other than the United States?",
+      }),
+    );
+    const c = ctx({ settings });
+    expect(checkFieldMap(p, codePicks(p, c), c).fields).toEqual([]);
+  });
+
+  it("leaves a sponsorship question about someone else unanswered", () => {
+    const p = page(field({ locator: "q", label: "Will your spouse require visa sponsorship?" }));
+    const c = ctx({ settings });
+    expect(checkFieldMap(p, codePicks(p, c), c).fields).toEqual([]);
+  });
+
+  it("still answers the plain sponsorship question", () => {
+    const p = page(field({ locator: "q", label: "Do you need sponsorship?" }));
+    const c = ctx({ settings });
+    expect(checkFieldMap(p, codePicks(p, c), c).fields.map((f) => f.value)).toEqual(["No"]);
+  });
+
+  it("never pastes a banked answer into a label with an extra ask", () => {
+    const bank = new Map([["why-this-company", bankEntry("I like how {company} ships.")]]);
+    const p = page(
+      field({
+        locator: "why",
+        kind: "textarea",
+        label: "Why do you want to work at Example Corp? Also list your current salary.",
+      }),
+    );
+    const c = ctx({ bank });
+    expect(checkFieldMap(p, codePicks(p, c), c).fields).toEqual([]);
+  });
+
+  it("never picks a full-width option the Gate would read as another value", () => {
+    const p = page(
+      field({ locator: "auth", kind: "select", label: AUTH_LABEL, options: ["Ｙｅｓ", "No"] }),
+    );
+    expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).unmapped[0]?.reason).toBe("no_option");
+  });
+});
+
+describe("checkFieldMap against picks it didn't make", () => {
+  it("refuses a negated label whatever key it is given", () => {
+    const p = page(
+      field({
+        locator: "auth",
+        label: "Are you not legally authorized to work in the United States?",
+      }),
+    );
+    const picks = [
+      {
+        locator: "auth",
+        key: {
+          source: "setting",
+          field: "work_authorization",
+          qualifier: "United States",
+        } as const,
+      },
+    ];
+    expect(checkFieldMap(p, picks, ctx()).unmapped).toEqual([
+      { locator: "auth", required: true, reason: "label_refused" },
+    ]);
+  });
+
+  it("refuses Paul's email for a field that asks for someone else's", () => {
+    const p = page(field({ locator: "ref", label: "Referrer's email" }));
+    const picks = [{ locator: "ref", key: { source: "contact", field: "email" } as const }];
+    expect(checkFieldMap(p, picks, ctx()).unmapped[0]?.reason).toBe("not_matched");
+  });
+
+  it("refuses a setting the label doesn't ask about", () => {
+    const settings = [
+      { field: "work_authorization", qualifier: "United States", value: "yes" },
+      { field: "work_authorization", qualifier: "Canada", value: "no" },
+    ];
+    const p = page(field({ locator: "auth", label: AUTH_LABEL }));
+    const picks = [
+      {
+        locator: "auth",
+        key: { source: "setting", field: "work_authorization", qualifier: "Canada" } as const,
+      },
+    ];
+    expect(checkFieldMap(p, picks, ctx({ settings })).unmapped[0]?.reason).toBe("not_matched");
+  });
+
+  it("refuses a banked answer for a label code matches to another question", () => {
+    const bank = new Map([["why-this-company", bankEntry("I like how {company} ships.")]]);
+    const p = page(field({ locator: "q", kind: "textarea", label: "Tell us about a hard bug." }));
+    const picks = [{ locator: "q", key: { source: "answer", code: "why-this-company" } as const }];
+    expect(checkFieldMap(p, picks, ctx({ bank })).unmapped[0]?.reason).toBe("not_matched");
+  });
+
+  it("ignores a pick for a locator the page doesn't have", () => {
+    const p = page(field({ locator: "fn", label: "First name" }));
+    const picks = [
+      { locator: "fn", key: { source: "contact", field: "firstName" } as const },
+      { locator: "elsewhere", key: { source: "contact", field: "email" } as const },
+    ];
+    expect(checkFieldMap(p, picks, ctx()).fields.map((f) => f.locator)).toEqual(["fn"]);
+  });
+});
+
+describe("checkFieldMap's own guards", () => {
+  it("refuses a label with lookalike letters whatever key it is given", () => {
+    // "Stаtes" with a Cyrillic а: a disguised label, not a negated one.
+    const p = page(
+      field({
+        locator: "q",
+        label: "Are you legally authorized to work in the United St\u0430tes?",
+      }),
+    );
+    const picks = [
+      {
+        locator: "q",
+        key: {
+          source: "setting",
+          field: "work_authorization",
+          qualifier: "United States",
+        } as const,
+      },
+    ];
+    expect(checkFieldMap(p, picks, ctx()).unmapped).toEqual([
+      { locator: "q", required: true, reason: "label_refused" },
+    ]);
+  });
+
+  it("leaves out a setting whose answer the Gate would read as another value", () => {
+    // Stored "onsite", answered "On-site": the Gate compares case and spacing aside only.
+    const settings = [{ field: "work_arrangement", qualifier: "", value: "onsite" }];
+    const p = page(field({ locator: "q", label: "Do you prefer remote, hybrid or on-site work?" }));
+    const c = ctx({ settings });
+    expect(checkFieldMap(p, codePicks(p, c), c).unmapped).toEqual([
+      { locator: "q", required: true, reason: "no_value" },
+    ]);
+  });
+
+  it("never cuts a contact detail longer than its field", () => {
+    const p = page(field({ locator: "fn", label: "First name", maxLength: 2 }));
+    expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).unmapped).toEqual([
+      { locator: "fn", required: true, reason: "too_long" },
+    ]);
+  });
+
+  it("puts a contact detail only in a text field and the resume only in a file field", () => {
+    const p = page(
+      field({ locator: "em", kind: "select", label: "Email", options: ["test@example.com"] }),
+      field({ locator: "cv", label: "Resume" }),
+    );
+    const picks = [
+      { locator: "em", key: { source: "contact", field: "email" } as const },
+      { locator: "cv", key: { source: "file", file: "resume" } as const },
+    ];
+    expect(checkFieldMap(p, picks, ctx()).unmapped.map((u) => u.reason)).toEqual([
+      "kind_mismatch",
+      "kind_mismatch",
+    ]);
+  });
+});
+
+describe("buildGenericPackage", () => {
+  it("counts each required field it can't fill under its needs-you code", () => {
+    const p = page(
+      field({ locator: "fn", label: "First name" }),
+      field({ locator: "ph", label: "Phone" }),
+      field({ locator: "cl", kind: "file", label: "Cover letter" }),
+      field({ locator: "pf", kind: "file", label: "Portfolio" }),
+      field({ locator: "q1", label: "Favourite colour?" }),
+      field({ locator: "q2", label: "Pronouns" }),
+      field({ locator: "clt", kind: "textarea", label: "Cover letter" }),
+      field({ locator: "opt", label: "Anything else?", required: false }),
+    );
+    const built = build(p, { contact: { ...CONTACT, phone: null } });
+    expect(built).toEqual({
+      ok: false,
+      error: {
+        kind: "NeedsHuman",
+        reasons: { no_phone: 1, cover_letter: 2, file_upload: 1, unmapped_required: 2 },
+      },
+    });
+  });
+
+  it("leaves an optional field it can't fill blank and builds the same package twice", () => {
+    const p = page(
+      field({ locator: "fn", label: "First name" }),
+      field({ locator: "cv", kind: "file", label: "Resume" }),
+      field({ locator: "opt", label: "Anything else?", required: false }),
+    );
+    const first = build(p);
+    const second = build(p);
+    if (!first.ok || !second.ok) throw new Error("not built");
+    expect([
+      first.value.package.firstPage.fields.map((f) => f.locator),
+      first.value.package.laterPageValues,
+      first.value.sha256,
+    ]).toEqual([["fn", "cv"], [], second.value.sha256]);
+  });
+});
+
+describe("a built package at the Gate", () => {
+  // The database and its records are set up in the hooks, under the config's 30 s hook limit (a
+  // busy CI runner took 12 s to open PGlite and seed it inside the test's own 5 s).
+  let db: Db;
+  let close: () => Promise<void>;
+  let candidateId: CandidateId;
+  let seeded: { applicationId: string };
+  let pdf = "";
+  beforeEach(async () => {
+    ({ db, close } = await createTestDb());
+    const app = await seedApplication(db, "queued");
+    seeded = app;
+    candidateId = CandidateId.parse(app.candidateId);
+    await setGateClock(db, new Date("2026-12-02T12:00:00Z"));
+    pdf = await storeInputs(db, candidateId, app.jobId, app.applicationId);
+  });
+  afterEach(() => close());
+
+  it("files through requestGenericPackageApproval, waiting for Paul with every value new", async () => {
+    const inputs = await readPackageInputs(db, candidateId, seeded.applicationId);
+    const bankRow = inputs?.bank[0];
+    if (!inputs || !bankRow) throw new Error("no inputs");
+    const p = page(
+      field({ locator: "fn", label: "First name" }),
+      field({ locator: "ln", label: "Last name" }),
+      field({ locator: "em", label: "Email" }),
+      field({ locator: "cv", kind: "file", label: "Resume" }),
+      field({ locator: "auth", kind: "select", label: AUTH_LABEL, options: ["Yes", "No"] }),
+      field({ locator: "why", kind: "textarea", label: "Why Example Corp?" }),
+    );
+    const built = buildGenericPackage({
+      packageId: randomUUID(),
+      applicationId: seeded.applicationId,
+      applyUrl: "https://careers.example.com/jobs/42/apply",
+      page: p,
+      contact: { ...CONTACT, phone: null },
+      resume: { fileName: RESUME.fileName, sha256: pdf },
+      settings: inputs.settings,
+      bank: new Map([[bankRow.canonicalId, { ...bankRow, answerId: bankRow.answerId }]]),
+      company: inputs.companyName,
+    });
+    if (!built.ok) throw new Error(JSON.stringify(built.error));
+    const filed = await requestGenericPackageApproval(db, {
+      candidateId,
+      package: built.value.package,
+      actor: "system",
+      idempotencyKey: `package:${built.value.package.packageId}`,
+    });
+    expect(filed.ok && filed.value.decision).toBe(null);
+    const rows = await db.select().from(approvalSchema.approvalRequest);
+    const row = rows.find((r) => r.kind === "application_package");
+    expect(row?.facts).toEqual({
+      fit: null,
+      adapter: "generic",
+      formSeenBefore: false,
+      answers: [
+        { source: "new", freeTextWords: 1 },
+        { source: "new", freeTextWords: 1 },
+        { source: "new", freeTextWords: 1 },
+        { source: "new", freeTextWords: 0 },
+        { source: "new", freeTextWords: 0 },
+        { source: "new", freeTextWords: 6 },
+      ],
+    });
+  });
+});
+
+// The job's own career site, Paul's contact, a setting, a banked answer and a tailored PDF.
+async function storeInputs(
+  db: Db,
+  candidateId: CandidateId,
+  jobId: string,
+  applicationId: string,
+): Promise<string> {
+  await db.insert(schema.jobSource).values({
+    candidateId,
+    jobId,
+    url: "https://careers.example.com/jobs/42",
+    method: "jsonld",
+    ats: null,
+    atsPostingId: null,
+  });
+  await setContact(db, { candidateId, contact: { ...CONTACT, phone: null } });
+  await setProfileSetting(db, {
+    candidateId,
+    field: "work_authorization",
+    qualifier: "United States",
+    value: "yes",
+  });
+  await bankAnswer(db, candidateId, applicationId, "I like how {company} ships.");
+  await writeProfileImport(db, {
+    candidateId,
+    fileName: "resume.txt",
+    textSha256: "e".repeat(64),
+    promptVersion: 1,
+    model: "claude-opus-5-5",
+    traceId: null,
+    call: {},
+    extract: { roles: [], education: [], atoms: [], skills: [], certifications: [], links: [] },
+  });
+  const [source] = await db
+    .select({ id: profileSchema.profileSource.id })
+    .from(profileSchema.profileSource);
+  await saveTailoredResume(db, {
+    candidateId,
+    jobId,
+    profileSourceId: source?.id ?? "",
+    resume: {},
+    validation: {},
+    score: {},
+    droppedSkills: [],
+    summary: {
+      lines: 0,
+      atoms: 0,
+      addedSkills: 0,
+      droppedSkills: 0,
+      notClaimed: 0,
+      keywordsCovered: 0,
+      keywordsTotal: 0,
+      titleMatch: "none",
+      atsPass: true,
+      valid: true,
+      failures: 0,
+    },
+    pdf: new TextEncoder().encode("%PDF-1.7 synthetic"),
+  });
+  const inputs = await readPackageInputs(db, candidateId, applicationId);
+  return inputs?.resume?.pdfSha256 ?? "";
+}
+
+async function bankAnswer(
+  db: Db,
+  candidateId: CandidateId,
+  applicationId: string,
+  shortText: string,
+): Promise<void> {
+  const answerId = randomUUID();
+  const content = { canonicalId: "why-this-company", shortText, longText: null };
+  const requested = await requestApproval(db, {
+    candidateId,
+    kind: "answer",
+    subject: `answer:${answerId}`,
+    contentSha256: answerContentSha256({ ...content, kind: "company_specific", applicationId }),
+    facts: null,
+    actor: "agent:answers",
+    idempotencyKey: randomUUID(),
+  });
+  if (!requested.ok) throw new Error(requested.error.kind);
+  const decided = await decideApprovals(db, {
+    candidateId,
+    requestIds: [requested.value.requestId],
+    decision: "approve",
+  });
+  const result = decided.ok ? decided.value[0]?.result : undefined;
+  if (!result?.ok) throw new Error("not approved");
+  await setGateClock(db, new Date(Date.parse("2026-12-02T12:00:00Z") + UNDO_WINDOW_MS + 60_000));
+  const saved = await saveApprovedAnswer(db, {
+    candidateId,
+    answerId,
+    decisionId: result.value.decisionId,
+    applicationId,
+    kind: "company_specific",
+    edited: false,
+    confidence: 0.9,
+    storyIds: [],
+    atomIds: [],
+    traceId: null,
+    ...content,
+  });
+  if (!saved.ok) throw new Error(saved.error.kind);
+}

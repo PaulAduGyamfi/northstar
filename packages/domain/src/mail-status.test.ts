@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { type MailLink, mailStatusChange, mailStatusDecision } from "./mail-status.js";
 
-const verified: MailLink = { source: "match", senderVerified: true };
-const unverified: MailLink = { source: "match", senderVerified: false };
+const verified: MailLink = { source: "match", verifiedBy: "company" };
+const unverified: MailLink = { source: "match", verifiedBy: null };
 
 describe("mailStatusChange", () => {
   it("applies a rejection from a verified sender on a deterministic link", () => {
@@ -18,8 +18,33 @@ describe("mailStatusChange", () => {
     );
   });
 
+  it("proposes a rejection that only the job site's mail domain vouched for (NS-335)", () => {
+    const link: MailLink = { source: "match", verifiedBy: "ats" };
+    expect(mailStatusChange({ kind: "rejection", current: "submitted", link })).toEqual({
+      action: "propose",
+      to: "rejected",
+      reason: "sender_is_job_site",
+    });
+  });
+
+  it("proposes even an interview request that only the job site's mail domain vouched for", () => {
+    const link: MailLink = { source: "match", verifiedBy: "ats" };
+    expect(
+      mailStatusDecision({
+        kind: "interview_request",
+        current: "submitted",
+        link,
+        classifiedBy: "rules",
+      }),
+    ).toEqual({
+      action: "propose",
+      to: "in_process",
+      reason: "sender_is_job_site",
+    });
+  });
+
   it("proposes a change when the link isn't deterministic, even from a verified sender", () => {
-    const link: MailLink = { source: "other", senderVerified: true };
+    const link: MailLink = { source: "other", verifiedBy: "company" };
     expect(mailStatusChange({ kind: "offer", current: "in_process", link })).toEqual({
       action: "propose",
       to: "offer",

@@ -112,8 +112,13 @@ Exists now:
   says it is paused, and the worker's reads record it on the `mail.status_moves` span. The Status
   page offers it from the start, beside
   `auto_apply` and `push`. `matchMail` also says which domain vouched for a linked sender
-  (`verifiedBy`: `company`, `ats` or null; `senderVerified` is still either). Until slice 2 stores
-  it (a migration), ATS-signed mail still counts as verified for a move.
+  (`verifiedBy`: `company`, `ats` or null; `senderVerified` is still either). Since slice 2
+  (migration 0131) `recordMailLink` stores it (`mail_link.verified_by`, a CHECK keeps it to the two
+  codes and to verified senders), `readMailStatusCandidates` gives it, and `mailStatusChange` moves
+  a status by itself only for `company`: a pass only by a shared ATS domain is a proposal
+  (`sender_is_job_site`, "It came through the job site's mail…"), and a link stored before 0131
+  has none, so it is a proposal too. `MAIL_PROPOSAL_REASONS` (`packages/domain`) lists the reasons
+  once for the db, API and funnel.
   Since NS-316 (slices 3–4, ADR-0034) also `adapterKindOf` (`apply-package.ts`: `known` only for
   `DETERMINISTIC_ADAPTER_ATS`, its own list pinned against the gateway's adapters; the Gate's and
   the producer's `adapter` fact) and the general filler's package shape (`generic-package.ts`):
@@ -140,8 +145,19 @@ Exists now:
   recognized yet: after submit every ending is a handoff (`no_confirmation` unless a challenge). No
   real generic driver and no caller yet.
   Since its safety slice the readers can't miss a generic package. The Queue never approves an
-  `application_package` request with no stored deterministic package (`missing_package`,
-  `missingPackages`), so a generic one can only be turned down until its own view exists. Posting
+  `application_package` request with no stored package of either kind (`missing_package`,
+  `missingPackages`). Since NS-336 it shows a generic one: `readGenericPackageView` (`packages/db`,
+  read-only) gives the site the details go to (the apply URL's host only, ADR-0034 item 5), whether
+  approving also makes or signs in to an account there, each mapped first-page field's label and
+  what fills it (a contact detail or the resume by name only, else the value) and the later-page
+  values, never the contact values, files, full apply URL, locators or the account's email. A generic
+  request is approved only on its own card, never in a batch (`approve_alone_site`), and the card
+  names its site and any account step without a click (`GET /approvals`' `site`, through
+  `genericPackageSites`; the host whole, never cut). A package whose site can't be shown, or (until
+  ADR-0039's wording is built) one with an account step, can only be turned down. The API's `GET /approvals/generic-package` (session only,
+  labels through `postingText`) serves it, and the Queue's "Show the answers" falls back to it
+  (`genericLines`, `apps/web/src/generic-package.ts`; no Edit). `readPackageResume` reads a generic
+  package's resume too, so Paul approves one himself like any other (every value `new`). Posting
   closure also closes a generic request. The starter skips an application whose newest stored
   package is generic, and "Prepare it again" reads the newest package across both tables. The
   worker names `PolicyNotAllowed`, and "Needs your hands" offers no Pre-fill on a generic handoff.
@@ -172,7 +188,7 @@ Exists now:
     it reads the form again and reads every value back.
   - **Refused forms:** a form with a combobox, or one needing a place locator, reads as another
     page.
-  - Nothing binds it yet: 7c binds it with the checking proxy.
+  - Since slice 7c the worker binds it (below).
 
   Since its proxy slice (ADR-0042, Proposed, amending ADR-0034 item 7) the checking proxy exists
   (`src/apply/browser/checking-proxy.ts`, `startCheckingProxy`, Node built-ins only). It listens
@@ -186,9 +202,73 @@ Exists now:
   - A connect that fails, or a port that throws, gets a 502; neither can crash the worker.
   - Limits: 64 open tunnels, 500 names, 10 s to resolve and to connect, 60 s idle.
   - Its `apply.proxy` span holds counts and refusal codes only.
-  - Its tests use local sockets and a fake lookup. Nothing starts it yet: 7c launches Chromium
-    through it with `<-loopback>` in its bypass list (Playwright adds it) and WebRTC limited to
-    proxied connections (`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`).
+  - Its tests use local sockets and a fake lookup.
+
+  Since slice 7c the worker binds the general filler. `launchGenericBrowser`
+  (`src/apply/browser/launch.ts`) does it in this order:
+  - It starts the session's proxy first; no proxy, no browser.
+  - It launches Chromium through it with `<-loopback>` named in the bypass list itself
+    (`GENERIC_PROXY_BYPASS`, not left to Playwright's default, which an environment variable can
+    turn off) and WebRTC held to proxied connections (`GENERIC_BROWSER_ARGS`:
+    `--webrtc-ip-handling-policy=disable_non_proxied_udp`). Downloads are off and service workers
+    blocked.
+  - Before any site is opened, `webRtcHeld` makes the page gather ICE candidates against a STUN
+    server on a local UDP port. One packet closes the session with `UnsafeBrowser`. Full Chromium
+    honours the switch; Playwright's headless shell doesn't, so it is never used for this.
+  - Its options take only a test's proxy `lookup` and `connect` (`proxyPorts`), never another
+    proxy.
+  - Closing it closes the browser (waiting at most 10 s), then the proxy, and a failed start
+    leaves neither running. Since NS-343 a browser that won't close in time is recorded on an
+    `apply.browser_close` span (outcome `left_running`, the error's class only, marked an error)
+    and the proxy closes anyway, so it has no network; a failed start's close has the same limit.
+    Killing it waits on Paul (#678): `launch()` gives no process handle, and a browser
+    server's endpoint is disclosed at its own `GET /json`, so any local process could drive it.
+
+  `launchGenericDriver` puts `createGenericDriver` on that session; its `AddressChecks.isPublicAddress`
+  is also the proxy's rule. `deferredGenericDriver` (`browser/deferred.ts`) starts both only on
+  the first open, like `deferredFormDriver`.
+  - The worker's `browserPorts` (`apps/worker/src/wiring.ts`) binds `openGenericDriver` whenever
+    `WORKER_CHROMIUM_PATH` is set.
+  - Its address checks are `genericAddressChecks`: `packages/sources`' `isPublicAddress`,
+    `safeFetch`'s rule for a name (every answer public, within `DNS_TIMEOUT_MS`, looked up
+    through c-ares, never `dns.lookup`) and `termsFor`.
+  - `WORKER_CHROMIUM_PATH` must name full Chromium: a headless shell fails the WebRTC check.
+  - `apps/worker/src/generic-browser-e2e.test.ts` runs a real Chromium (as the beta test finds
+    it) behind a proxy that resolves and dials nothing, counting at the socket. It shows that
+    none of these reach a local listener, each refused at the proxy for its own reason:
+    - a direct request to loopback, `[::1]` or `169.254.169.254`;
+    - a site's 302 or 307 hop to loopback;
+    - a page's WebRTC.
+
+    Where a headless shell is installed, it also shows the launch is refused.
+
+  Nothing files a generic package yet, and the Queue still can't approve one (`missing_package`),
+  so nothing reaches this browser.
+
+  Since slice 8a the package's map exists as plain code in `packages/pipeline` (`generic.ts`, no
+  model or I/O; no caller yet, 8b wires it).
+  - `codePicks` reads each label by code alone:
+    - a contact field only by its whole label ("Email address", never "Referrer's email");
+    - the resume only into a file field labelled as the resume or CV;
+    - a factual question that `answerFactual` answers from Paul's settings;
+    - a narrative question `matchQuestion` matches, with a banked answer.
+  - `checkFieldMap` (ADR-0034 item 4) checks any picks, code's or later the `form-map` route's,
+    and resolves each value from the stored context only:
+    - a negated or disguised label takes nothing;
+    - a pick stands only where code's own reading of the label is that key, and a setting or
+      banked answer only where every word of the label is the canonical question's own wording,
+      a filler word, the company's or the setting's whole name (`isKnownWording`, NS-277), so
+      "Will your spouse require visa sponsorship?" gets nothing;
+    - a choice takes the one option equal to the value (NFKC, spacing and case aside, and as the
+      Gate compares them; never containment; a disguised or negated option other than "No"
+      never);
+    - a setting whose rendered answer the Gate wouldn't accept ("onsite" as "On-site") is left
+      out;
+    - a value over `maxLength` stops, never cut.
+  - `buildGenericPackage` builds the first page's package with no later-page values. Each required
+    field with no value counts under a `package.needs_human` code (`GENERIC_NEEDS_CODES`):
+    `file_upload`, `cover_letter` (a file or a text box), `no_phone` or `unmapped_required`. An
+    optional one stays blank. A test files a built package through `requestGenericPackageApproval`: every value `new`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
@@ -810,7 +890,11 @@ Exists now:
   window's sender domains since it opened every 5 s (read-only, in-memory token; no Gmail push,
   decided on #89), offers only new messages to the catcher (10 a tick) and stops on `verified`,
   `needs_human` or the window's end (`timed_out`, then `catcher.timeout`). A failed tick, or an
-  open `gmail` breaker, just waits for the next. No caller yet (the gateway session, NS-151).
+  open `gmail` breaker, just waits for the next. Since NS-322 slice 5b its one binding is the
+  account steps' verification wait (`createVerificationPort`, below), with a token swapped from the
+  stored grant.
+  Since NS-322 (slice 5b) it awaits every offer, so it works over the stored catcher too (its
+  `catcher` is a `PollCatcher`: an offer may answer at once or through a promise).
   Since NS-151 also `createStoredCatcher` (`src/verify/stored-catcher.ts`): the same rules, async
   over a `WindowStore`, so the mail reader and the gateway share windows and survive a restart.
   The store settles every race: a message is claimed before it is read, and a result is handed out
@@ -1951,6 +2035,24 @@ Exists now:
 
   A boundary test (`src/vault/boundary.test.ts`) keeps the opening in `src/google/`, the table in
   `packages/db`'s grant files, and any fetch-shaped port out of `src/google/`.
+
+  Since NS-322 (slice 5b, ADR-0040 item 6's proposed third use, relayed from Paul on 2026-12-03 for
+  him to confirm) the grant also serves
+  verification-email reads during account steps. The Apply Gateway's port is `VerificationPort`
+  (`packages/gateways`, `src/apply/accounts/verification.ts`): `open` before the step that makes the
+  site send the email, `wait` after it, for `sign_up`, `sign_in` and `password_reset` only. The
+  worker's `createVerificationPort` (`apps/worker/src/verification-port.ts`) binds it:
+  - `open` swaps the grant first (`googleReadAccess`, behind `google_reads` and the `google`
+    breaker); when reads are paused, not connected, broken or held back it opens no window and
+    says why.
+  - `wait` runs `pollWindow` over the stored catcher with a Gmail reader the port builds itself
+    for that token (each read through `pausableReads` and the `gmail` breaker), and answers `verified` (the catcher's secret),
+    `needs_human` (with `no_email` after the one resend), `resend`, `closed` or `unavailable` (also when reads were paused or held back during the wait:
+    never a resend nobody could read).
+  - The token is held in memory per window and dropped when the window ends, asks for a resend or
+    a wait fails, or its end passes with no wait; at most `MAX_HELD_TOKENS` (8) are held;
+    a `verification.wait` span carries the window id, outcome and reason only.
+  No caller yet: the Workday account steps bind it.
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
   settings and their numbers are stored in the database and win over the settings file's values,
   which stay the starting settings; secrets stay in the environment. The catalog is
@@ -2376,7 +2478,10 @@ Exists now:
   `northstar_applied_migrations()`, a count only). Since NS-313 its safety switches follow the
   Status page: a switch for a feature Northstar doesn't have shows only while it is still paused
   (`showsSwitch`, `NOT_BUILT_SWITCHES` in `packages/domain`, `unbuilt-switches.ts`; the web app's
-  copy is held equal by `unbuilt-switches-parity.test.ts`).
+  copy is held equal by `unbuilt-switches-parity.test.ts`). Since NS-344 it also says, as a line to
+  set up and never a failure, when `WORKER_CHROMIUM_PATH` names Playwright's headless shell
+  (`isHeadlessShell`: the path's text only, never run), which the general filler can't use
+  (ADR-0042).
   Since NS-295 slice 2 also `pnpm start` and `pnpm stop` (`bin.ts launch|stop` → `src/launch/`):
   `launch` (`run.ts`, plain code over ports) runs the check's settings stage (`check --settings`,
   no database or Temporal, problems only), `docker compose -f docker-compose.yml up -d --wait`,

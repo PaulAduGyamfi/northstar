@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "../src/client-fetch";
+import { kindIcon } from "../src/dashboard";
 import { type FeedItem, feedDays, whenWords } from "../src/feed-cards";
+import { Icon } from "../src/icons";
 import { FeedBody, type FeedLine, feedSubject, mergeFeed } from "../src/system";
 import { RunDetails } from "./run-details";
 
@@ -92,47 +94,53 @@ export function LiveFeed({ initial }: { initial: FeedLine[] }) {
       {feedDays(items, now, undefined, { byJob: true }).map((day) => (
         <section key={day.key} className="feed-day">
           <h3>{day.label}</h3>
-          <ul className="feed">
+          {/* A timeline (NS-340): a picture per kind of thing, joined by a line. */}
+          <ul className="feed timeline">
             {day.cards.map((card) => (
-              <li key={card.key}>
-                {card.group !== undefined ? (
-                  // One job's day or Paul's settings: what it adds up to,
-                  // with each step behind a tap (NS-318 slice 2a).
-                  <>
-                    <p className="feed-title">{card.title}</p>
-                    <p className="muted feed-when">
-                      <time dateTime={card.items[0]?.occurredAt}>
-                        {card.items[0] ? whenWords(card.items[0].occurredAt, now) : null}
-                      </time>
-                    </p>
-                    <details>
-                      <summary>{showAllLabel(card.group, card.items.length)}</summary>
-                      <ul className="feed">
-                        {card.items.map((item) => (
-                          <li key={item.position}>
-                            <FeedEntry item={item} now={now} />
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  </>
-                ) : card.items.length === 1 && card.items[0] ? (
-                  <FeedEntry item={card.items[0]} now={now} />
-                ) : (
-                  <>
-                    <p className="feed-title">{card.title}</p>
-                    <details>
-                      <summary>Show all {card.items.length}</summary>
-                      <ul className="feed">
-                        {card.items.map((item) => (
-                          <li key={item.position}>
-                            <FeedEntry item={item} now={now} />
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  </>
-                )}
+              <li key={card.key} className="tl-item">
+                <span className="tl-icon" aria-hidden="true">
+                  <Icon name={kindIcon(card.items[0]?.type ?? "", card.group)} />
+                </span>
+                <div className="tl-body">
+                  {card.group !== undefined ? (
+                    // One job's day or Paul's settings: what it adds up to,
+                    // with each step behind a tap (NS-318 slice 2a).
+                    <>
+                      <p className="feed-title">{card.title}</p>
+                      <p className="muted feed-when">
+                        <time dateTime={card.items[0]?.occurredAt}>
+                          {card.items[0] ? whenWords(card.items[0].occurredAt, now) : null}
+                        </time>
+                      </p>
+                      <details>
+                        <summary>{showAllLabel(card.group, card.items.length)}</summary>
+                        <ul className="feed">
+                          {card.items.map((item) => (
+                            <li key={item.position}>
+                              <FeedEntry item={item} now={now} />
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    </>
+                  ) : card.items.length === 1 && card.items[0] ? (
+                    <FeedEntry item={card.items[0]} now={now} />
+                  ) : (
+                    <>
+                      <p className="feed-title">{card.title}</p>
+                      <details>
+                        <summary>Show all {card.items.length}</summary>
+                        <ul className="feed">
+                          {card.items.map((item) => (
+                            <li key={item.position}>
+                              <FeedEntry item={item} now={now} />
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    </>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

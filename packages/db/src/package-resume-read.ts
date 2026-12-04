@@ -3,6 +3,7 @@ import { and, count, desc, eq } from "drizzle-orm";
 import { applicationPackage } from "./application-package-schema.js";
 import type { Db } from "./db.js";
 import { readStoredFile } from "./file-write.js";
+import { readGenericPackage } from "./generic-package-read.js";
 import { experienceAtom } from "./profile-schema.js";
 import { application } from "./schema.js";
 import { tailoredResume } from "./tailor-schema.js";
@@ -33,26 +34,9 @@ export async function readPackageResume(
   requestId: string,
 ): Promise<PackageResume | null> {
   if (!UUID.test(requestId)) return null;
-  const [row] = await db
-    .select({ package: applicationPackage.package, jobId: application.jobId })
-    .from(applicationPackage)
-    .innerJoin(
-      application,
-      and(
-        eq(application.id, applicationPackage.applicationId),
-        eq(application.candidateId, candidateId),
-      ),
-    )
-    .where(
-      and(
-        eq(applicationPackage.candidateId, candidateId),
-        eq(applicationPackage.requestId, requestId),
-      ),
-    );
-  if (!row) return null;
-  const parsed = parsePackage(row.package);
-  if (!parsed.ok) throw new Error("stored application package does not parse");
-  const sha256 = parsed.value.resume.sha256;
+  const found = await packageResumeOf(db, candidateId, requestId);
+  if (found === null) return null;
+  const { sha256, jobId } = found;
 
   const pdf = await readStoredFile(db, candidateId, sha256);
   // The newest version of this job's tailored resume whose PDF is the one the package sends: an
@@ -63,7 +47,7 @@ export async function readPackageResume(
     .where(
       and(
         eq(tailoredResume.candidateId, candidateId),
-        eq(tailoredResume.jobId, row.jobId),
+        eq(tailoredResume.jobId, jobId),
         eq(tailoredResume.pdfSha256, sha256),
       ),
     )
@@ -81,4 +65,44 @@ export async function readPackageResume(
       ),
     );
   return { pdf, resume: version.resume, importLines: lines?.n ?? 0 };
+}
+
+// The resume file a stored package names and its application's job: the deterministic package
+// first, else (NS-336) the general filler's, which names its resume the same way.
+async function packageResumeOf(
+  db: Db,
+  candidateId: CandidateId,
+  requestId: string,
+): Promise<{ sha256: string; jobId: string } | null> {
+  const [row] = await db
+    .select({ package: applicationPackage.package, jobId: application.jobId })
+    .from(applicationPackage)
+    .innerJoin(
+      application,
+      and(
+        eq(application.id, applicationPackage.applicationId),
+        eq(application.candidateId, candidateId),
+      ),
+    )
+    .where(
+      and(
+        eq(applicationPackage.candidateId, candidateId),
+        eq(applicationPackage.requestId, requestId),
+      ),
+    );
+  if (row) {
+    const parsed = parsePackage(row.package);
+    if (!parsed.ok) throw new Error("stored application package does not parse");
+    return { sha256: parsed.value.resume.sha256, jobId: row.jobId };
+  }
+  const generic = await readGenericPackage(db, candidateId, requestId);
+  if (generic === null) return null;
+  // The job is read through the candidate's own application, as above.
+  const [app] = await db
+    .select({ jobId: application.jobId })
+    .from(application)
+    .where(
+      and(eq(application.id, generic.applicationId), eq(application.candidateId, candidateId)),
+    );
+  return app ? { sha256: generic.resume.sha256, jobId: app.jobId } : null;
 }

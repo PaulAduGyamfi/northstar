@@ -31,11 +31,17 @@ let close: () => Promise<void>;
 let candidateId: CandidateId;
 let applicationId: string;
 
-async function linked(id: string, day: number, senderVerified: boolean) {
+// A verified sender is the company's own domain unless `by` says otherwise (NS-335).
+async function linked(
+  id: string,
+  day: number,
+  senderVerified: boolean,
+  by: "company" | "ats" | null = senderVerified ? "company" : null,
+) {
   await recordMailLink(db, {
     candidateId,
     message: { id, threadId: id, receivedAt: new Date(Date.UTC(2026, 10, day, 12)) },
-    decision: { kind: "linked", applicationId, step: "tag", senderVerified },
+    decision: { kind: "linked", applicationId, step: "tag", senderVerified, verifiedBy: by },
   });
 }
 
@@ -102,15 +108,35 @@ describe("readMailStatusCandidates", () => {
         c.gmailMessageId,
         c.kind,
         c.source,
-        c.senderVerified,
+        c.verifiedBy,
         c.classifiedBy,
         c.status,
       ]),
     ).toEqual([
-      [M1, "confirmation", "match", false, "rules", "submitted"],
-      [M2, "rejection", "match", true, "rules", "submitted"],
-      [M3, "interview_request", "other", false, "rules", "submitted"],
+      [M1, "confirmation", "match", null, "rules", "submitted"],
+      [M2, "rejection", "match", "company", "rules", "submitted"],
+      [M3, "interview_request", "other", null, "rules", "submitted"],
     ]);
+  });
+
+  it("says which domain vouched, and none for a link stored without it (NS-335)", async () => {
+    await linked(M1, 2, true, "ats");
+    // A link stored before NS-335: verified, but with no record of who vouched.
+    await recordMailLink(db, {
+      candidateId,
+      message: { id: M2, threadId: M2, receivedAt: new Date(Date.UTC(2026, 10, 3, 12)) },
+      decision: { kind: "linked", applicationId, step: "tag", senderVerified: true },
+    });
+    await classify(M1, "rejection");
+    await classify(M2, "rejection");
+    expect((await read()).map((c) => [c.gmailMessageId, c.verifiedBy])).toEqual([
+      [M1, "ats"],
+      [M2, null],
+    ]);
+  });
+
+  it("refuses to store who vouched for a sender that isn't verified", async () => {
+    await expect(linked(M1, 2, false, "company")).rejects.toThrow();
   });
 
   it("leaves out kinds with no status, old mail, dismissed mail and mail already handled", async () => {
@@ -319,6 +345,22 @@ describe("Paul's confirm queue (slice 2)", () => {
     ).toEqual([
       [M1, M1, applicationId, "rejection", "submitted", "rejected", "sender_not_verified"],
     ]);
+  });
+
+  it("lists a proposal only the job site's mail domain vouched for, with that reason (NS-335)", async () => {
+    await linked(M1, 2, true, "ats");
+    await recordMailStatusProposal(db, {
+      candidateId,
+      applicationId,
+      gmailMessageId: M1,
+      kind: "rejection",
+      from: "submitted",
+      to: "rejected",
+      reason: "sender_is_job_site",
+    });
+    expect(
+      (await readOpenStatusProposals(db, candidateId)).map((p) => [p.gmailMessageId, p.reason]),
+    ).toEqual([[M1, "sender_is_job_site"]]);
   });
 
   it("a confirm moves the application once, by Paul, and the proposal leaves the queue", async () => {

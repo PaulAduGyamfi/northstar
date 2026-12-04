@@ -28,6 +28,23 @@ export {
 export { filePackage } from "./file.js";
 // A stored form as the questions a package answers (NS-227).
 export { type FormQuestions, formQuestions } from "./form.js";
+// The general form filler's code-only map and package (NS-316 slice 8a, ADR-0034).
+export {
+  buildGenericPackage,
+  type CheckedMap,
+  checkFieldMap,
+  codePicks,
+  type FieldPick,
+  GENERIC_NEEDS_CODES,
+  type GenericBuildInput,
+  type GenericBuilt,
+  type GenericNeedsCode,
+  type GenericNeedsHuman,
+  type MapContext,
+  needsCodes,
+  type Unmapped,
+  type UnmappedReason,
+} from "./generic.js";
 // The caller that assembles and files a package (NS-227).
 export {
   draftableForApplication,

@@ -220,6 +220,9 @@ export type LinkDecision =
       applicationId: string;
       step: (typeof MATCH_STEPS)[number];
       senderVerified: boolean;
+      // Which domain vouched (NS-335). Left out, it is stored as none: such a link never moves a
+      // status by itself.
+      verifiedBy?: "company" | "ats" | null;
     }
   | { kind: "queued"; reason: (typeof QUEUE_REASONS)[number] };
 
@@ -251,6 +254,7 @@ export async function recordMailLink(
             step: d.kind === "linked" ? d.step : null,
             queueReason: d.kind === "queued" ? d.reason : null,
             senderVerified: d.kind === "linked" ? d.senderVerified : false,
+            verifiedBy: d.kind === "linked" ? (d.verifiedBy ?? null) : null,
             receivedAt: input.message.receivedAt,
           })
           .onConflictDoNothing({ target: [mailLink.candidateId, mailLink.gmailMessageId] })

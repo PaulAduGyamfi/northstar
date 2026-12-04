@@ -1,6 +1,6 @@
 # NS-335: Emails move a status by themselves only when the company's own domain signed them, with a pause switch
 
-Status: slice 1 in progress (no migration); slice 2 waits for the migration lane
+Status: slice 1 merged (#657); slice 2 in progress (migration 0131)
 Issue: #636 (agent-filed, Parent: #567)
 Requirements: INB-011, INB-004, RES-008, OBS-001
 Rules that apply: `.claude/rules/db.md`, `.claude/rules/web.md`, AGENTS.md product rules
@@ -56,9 +56,9 @@ found two gaps:
       was paused (fakes and PGlite).
 - [x] Slice 1: the Status page lists "Moving applications from your email" before it was ever
       flipped.
-- [ ] Slice 2: an email verified only by a shared ATS domain files a proposal and moves nothing
+- [x] Slice 2: an email verified only by a shared ATS domain files a proposal and moves nothing
       (PGlite).
-- [ ] Slice 2: a link stored before the migration never moves a status by itself.
+- [x] Slice 2: a link stored before the migration never moves a status by itself.
 
 ## Out of scope
 - Learning company domains from mail (Paul enters them; NS-252).

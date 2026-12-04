@@ -385,10 +385,45 @@ picks, one per session.
 - Its `apply.proxy` span holds counts and codes only.
 - Its tests run on local sockets with a fake lookup.
 
-7c launches Chromium through it with `<-loopback>` in the bypass list (Playwright adds it; no
-second list may replace it) and `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`, since
-WebRTC ignores the proxy. A 302 hop to loopback and a direct loopback request are tested through
-the browser there, and the real `isPublicAddress` is bound with a test.
+7c launches Chromium through it with `<-loopback>` in the bypass list and
+`--webrtc-ip-handling-policy=disable_non_proxied_udp`, since WebRTC ignores the proxy. A 302
+hop to loopback and a direct loopback request are tested through the browser there, and the real
+`isPublicAddress` is bound with a test.
+
+**As built, 7c:**
+- `launchGenericBrowser` starts the proxy first, then Chromium through it. It names `<-loopback>`
+  itself (`GENERIC_PROXY_BYPASS`), since Playwright's own entry can be switched off by an
+  environment variable. It also passes the WebRTC switch (`GENERIC_BROWSER_ARGS`), turns downloads
+  off and blocks service workers. A failed start leaves neither the browser nor the proxy running.
+- **Measured in review:** the `--force-` spelling ADR-0042 first named sent STUN packets to
+  loopback in both binaries. `--webrtc-ip-handling-policy` stops them in full Chromium but not in
+  Playwright's headless shell. So each session runs `webRtcHeld` before any site is opened: the
+  page gathers ICE candidates against a STUN server on a local UDP port. One packet closes the
+  session with `UnsafeBrowser` (a `driver_error` handoff, since `deferredGenericDriver` keeps only
+  the class name). `WORKER_CHROMIUM_PATH` must name full Chromium for the general filler.
+- Launch options take only a test's `lookup` and `connect` for the proxy (`proxyPorts`), never a
+  replacement proxy. Only the package-internal `launchSession` takes one, for ordering tests.
+- Closing waits at most 10 s for the browser, then closes the proxy whatever happened.
+- `launchGenericDriver` puts the 7b driver on that session; the driver's `isPublicAddress` is the
+  proxy's rule too.
+- `deferredGenericDriver` starts both only on the first open.
+- The worker's `browserPorts` binds `openGenericDriver` with `genericAddressChecks`:
+  `isPublicAddress`, `safeFetch`'s rule for names within `DNS_TIMEOUT_MS`, and `termsFor`'s
+  prohibited sites. A test covers mapped IPv6, `::1`, `0.0.0.0`, `169.254.169.254` and a public
+  address.
+- `generic-browser-e2e.test.ts` (worker) runs a real Chromium behind a proxy that resolves and
+  dials nothing. Local listeners count every connection or UDP packet at the socket, and each case
+  must meet its own refusal code at the proxy:
+  - a direct request (http and https to `127.0.0.1`, `localhost`, `[::1]` where the machine has
+    it, and `169.254.169.254`);
+  - a route-answered 302 or 307 hop to loopback;
+  - a page's WebRTC against a local STUN server;
+  - and, where a headless shell is installed, the launch refused with `UnsafeBrowser`.
+
+  With the bypass list changed to send loopback around the proxy, the request and hop tests fail;
+  with the old flag, the WebRTC one did.
+- Still unreachable: nothing files a generic package, and the Queue refuses to approve one
+  (`missing_package`) until agent 5's view lands.
 
 The guard asks what a name resolves to once per name per session (at most 500 names, then it
 blocks), and `open` asks for the apply host itself. 7c must also:
@@ -411,6 +446,45 @@ As built, 7b is `createGenericDriver` (`src/apply/browser/generic-browser.ts`):
 **7c: the worker binds it.** `openGenericDriver` in the `apply-browser` pool, launched only on
 first open, as `deferredFormDriver` does. Nothing files a generic package yet, so it is still
 unreachable from the Queue.
+
+**Slice 8: the producer.** A job Paul added by link on a site with no deterministic adapter today
+stops at "needs you" with nothing to do (`no_ats_source`). Slice 8 makes the job pipeline read its
+apply page with the generic reader, build the package from stored values and file it with
+`requestGenericPackageApproval`, so it waits in To approve.
+- **8a (plain code, `packages/pipeline/src/generic.ts`):** `codePicks`, `checkFieldMap` and
+  `buildGenericPackage`, described under "As built, 8a" below. No caller.
+- **8b (worker):** a read-only `prepareGenericForm` step on the `apply-browser` pool while sending
+  is on, and the pipeline's branch for a job with no deterministic source: read, map, build, file,
+  or stop with a code (`no_apply_page`, `browser_off`, `page_challenge`, `not_a_form`, or 8a's).
+- **8c:** the starter starts generic rounds' submission runs, with a test that no policy approves
+  one.
+- **8d:** the `form-map` route and its eval, off by default until Paul's recordings.
+
+As built, 8a:
+- A contact field is matched by its whole label after NFKC, lowercasing and dropping `*`, `:`,
+  "(required)" and a leading "your", "legal" or "preferred". Only a text field takes one.
+- The resume goes only to a file field whose label says resume, résumé, CV or curriculum vitae and
+  not "cover letter".
+- A setting stands only when `answerFactual` on the label used exactly that setting (field and
+  qualifier), every word of the label is the canonical wording's, a filler word or the setting's
+  whole qualifier (`isKnownWording`), and its rendered answer equals the stored value as the Gate
+  compares them.
+- A contact label may lose one leading "your", "legal" or "preferred"; "Your legal first name"
+  matches nothing and fails closed.
+- A required cover letter, as a file or a text box, is `cover_letter`.
+- A banked answer stands only in a text field whose label `matchQuestion` matches to that narrative
+  question (never a model's pick) with every word known, through `adaptAnswer` (the `{company}`
+  slot, never cut).
+- A choice option must equal the value both after NFKC and as the Gate compares (no NFKC there),
+  so a full-width "Ｙｅｓ" is never picked.
+- Optional fields Paul's records answer are filled too (contact, settings): Paul's decision
+  ("Fill them", relayed 2026-12-03). He reviews every value in To approve.
+- The approval view (#651) must show each field's label next to its value: it is Paul's check that
+  a label asks what code read it as.
+- The value of a choice is the picked option's own text, so the driver picks it by place and Paul
+  sees what the page shows.
+- No later-page values yet: a form with a second page stops there as a handoff.
+- Country aliases and EEO fields aren't handled: they fail closed (ADR-0034 item 4's open question).
 
 ### Later slices
 - Later pages (item 6): each later-page key used at most `maxUses` times and once a page; at most
