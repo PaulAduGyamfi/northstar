@@ -575,6 +575,7 @@ export {
   listApplications,
   MAX_APPLICATIONS,
   readApplicationHistories,
+  readApplicationJobLink,
   readApplicationTimeline,
   type TimelineItem,
 } from "./pipeline-read.js";

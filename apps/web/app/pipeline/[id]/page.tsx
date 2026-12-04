@@ -5,6 +5,7 @@ import { AppShell } from "../../../src/app-shell";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { feedDays, whenWords } from "../../../src/feed-cards";
+import { safeHref } from "../../../src/handoffs";
 import {
   cardTitle,
   detailAction,
@@ -12,7 +13,7 @@ import {
   STATUS_WORDS,
   TimelineBody,
 } from "../../../src/pipeline";
-import { journeySteps, needsLinks, progressLine } from "../../../src/progress";
+import { journeySteps, needsActions, progressLine } from "../../../src/progress";
 import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
@@ -65,19 +66,29 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {progressLine(found.body.application.progress) ? (
               <p>{progressLine(found.body.application.progress)}</p>
             ) : null}
-            {/* Each thing it needs links to the page that fixes it (NS-328 slice 4e). */}
+            {/* Each thing it needs, in a sentence with a button to where Paul gives it (NS-339). */}
             {(() => {
               const progress = found.body.application.progress;
-              const links = progress?.step === "needs_you" ? needsLinks(progress.needs, id) : [];
-              return links.length > 0 ? (
-                <ul className="need-links">
-                  {links.map((l) => (
-                    <li key={l.href}>
-                      <Link href={l.href}>{l.label}</Link>
+              if (progress?.step !== "needs_you") return null;
+              // The browser checks the link again: https only, or no button.
+              const link = found.body.jobLink ? safeHref(found.body.jobLink) : null;
+              const actions = needsActions(progress.needs, id, link);
+              return (
+                <ul className="need-actions">
+                  {actions.map((a) => (
+                    <li key={a.sentence}>
+                      <p>{a.sentence}</p>
+                      {a.link === null ? null : a.link.external ? (
+                        <a href={a.link.href} target="_blank" rel="noopener noreferrer">
+                          {a.link.label}
+                        </a>
+                      ) : (
+                        <Link href={a.link.href}>{a.link.label}</Link>
+                      )}
                     </li>
                   ))}
                 </ul>
-              ) : null;
+              );
             })()}
             {(() => {
               // A turned-down application isn't waiting for an OK: its sentence above says so,

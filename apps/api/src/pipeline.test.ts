@@ -35,6 +35,8 @@ let cookie: string;
 let ports: PipelinePorts;
 let calls: unknown[];
 let again: boolean | "throw";
+// The job's link for applying by hand (NS-339), as the fake read gives it.
+let link: string | null | "throw";
 let requeueAnswer: "queued" | "not_found" | "not_turned_down" | "throw";
 // Live progress (NS-318 slice 2b): the stored facts and the job pipeline's setting, or a failure.
 let facts: Map<string, ApplicationProgressFacts> | "throw";
@@ -45,6 +47,7 @@ let progressCalls: string[][];
 beforeEach(async () => {
   calls = [];
   again = false;
+  link = null;
   requeueAnswer = "queued";
   facts = new Map();
   preparing = true;
@@ -93,6 +96,10 @@ beforeEach(async () => {
         canPrepareAgain: async () => {
           if (again === "throw") throw new Error("connection refused (secret detail)");
           return again;
+        },
+        jobLink: async () => {
+          if (link === "throw") throw new Error("connection refused (secret detail)");
+          return link;
         },
         requeue: async (id) => {
           calls.push(["requeue", id]);
@@ -218,8 +225,27 @@ describe("GET /applications/timeline", () => {
           },
         ],
         canPrepareAgain: false,
+        jobLink: null,
       },
     ]);
+  });
+
+  it("gives the job's https link for applying by hand (NS-339)", async () => {
+    link = "https://boards.example.com/acme/jobs/1";
+    const res = await get(`/applications/timeline?id=${A1}`);
+    expect(JSON.parse(res.body).jobLink).toBe("https://boards.example.com/acme/jobs/1");
+  });
+
+  it("never gives a link that isn't https", async () => {
+    link = "http://boards.example.com/acme/jobs/1";
+    const res = await get(`/applications/timeline?id=${A1}`);
+    expect([res.status, JSON.parse(res.body).jobLink]).toEqual([200, null]);
+  });
+
+  it("still answers the timeline, with no link, when the link can't be read", async () => {
+    link = "throw";
+    const res = await get(`/applications/timeline?id=${A1}`);
+    expect([res.status, JSON.parse(res.body).jobLink]).toEqual([200, null]);
   });
 
   it("says when a turned-down application can be prepared again (NS-293)", async () => {

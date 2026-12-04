@@ -1614,6 +1614,15 @@ Exists now:
   or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
   its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,
   `workingNow`, `src/working-now-poll.ts`) that asks again every 5 seconds.
+  Since NS-339 (#660, slice 1) every "needs you" stop on an application's page says what it needs
+  in a sentence with a button (`needsActions`, `src/progress.ts`): Northstar's own pages for
+  contact, resume and common answers, the typed-answers page (NS-341) for a question with no saved
+  answer, "Apply on the job site yourself" for what Northstar can't fill (the job's own link,
+  `jobLink` on `GET /applications/timeline` from `readApplicationJobLink`, `packages/db`: the apply
+  link, else the posting link, https only; checked again by `safeHref`), a line that a changed
+  round goes again by itself, and Status for a code it doesn't know. `unmapped_required` (the
+  general filler's unfilled box) joins the API's `NEEDS_CODES`. Today and To approve don't count
+  these yet, and an application still being prepared can't be marked "I applied".
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its
   offset and its LLM call record copied field by field, plus totals; the API's `GET /feed/run`

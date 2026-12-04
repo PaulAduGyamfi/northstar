@@ -34,6 +34,7 @@ import {
   readAlertSettings,
   readAnswerDraftKeys,
   readApplicationHistories,
+  readApplicationJobLink,
   readApplicationProgress,
   readApplicationTimeline,
   readApprovalPolicies,
@@ -539,6 +540,7 @@ try {
     metrics: async () => pipelineMetrics(await readApplicationHistories(db, await candidateId())),
     // "Prepare it again" (NS-293): only Paul's signed-in path reaches it, so the move is his.
     canPrepareAgain: async (id) => canPrepareAgain(db, await candidateId(), id),
+    jobLink: async (id) => readApplicationJobLink(db, await candidateId(), id),
     requeue: async (id) => {
       const r = await requeueTurnedDown(db, await candidateId(), id);
       if (r.ok) return "queued";

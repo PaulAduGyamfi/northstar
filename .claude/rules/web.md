@@ -55,7 +55,9 @@ are CSS variables in `apps/web/app/globals.css`.
   `min-width: 0` so they can shrink (NS-328 slice 4e). A form drawn once per item (a feature, an
   alert setting) never uses `.primary` (`page-actions.test.ts`). Times and dates show in words
   ("3 hours", "Nov 23, 2026", `calendarDay` in `src/day-words.ts`), never "h" or a raw date.
-  An application that needs Paul links each need to the page that fixes it (`needsLinks`).
+  An application that needs Paul gives each need a sentence and a button (`needsActions`, NS-339):
+  a page of Northstar's that fixes it, else the job's own link (`jobLink`, through `safeHref`, a new
+  tab), else Status; an unknown code is never shown raw and never left without a way forward.
 - Plain words (NS-292 slice 4, #493): every visible string makes sense to someone who has never
   seen a terminal. No engineering word (package, gate, kill switch, breaker, dead letter, worker,
   atom, tenant, ATS, API, pnpm and the rest of `BANNED` in `src/plain-words.test.ts`, which fails

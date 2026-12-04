@@ -23,6 +23,9 @@ export type PipelinePorts = {
   // Whether a turned-down application can be prepared again now (NS-293, canPrepareAgain).
   // Absent: the timeline never offers it.
   canPrepareAgain?: (applicationId: string) => Promise<boolean>;
+  // Where Paul applies by hand (NS-339): the job's apply link, else its posting link, https only.
+  // Absent or failing: `jobLink` is null and the timeline still answers.
+  jobLink?: (applicationId: string) => Promise<string | null>;
   // Paul's "Prepare it again" (NS-293, requeueTurnedDown). Absent: the route answers 503.
   requeue?: (applicationId: string) => Promise<"queued" | "not_found" | "not_turned_down">;
   // Live progress (NS-318 slice 2b): the stored facts per application, and whether the job
@@ -172,6 +175,8 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
       items: z.array(Item),
       // Paul turned its package down and can send it back to be prepared (NS-293).
       canPrepareAgain: z.boolean(),
+      // The job's own https link for applying by hand (NS-339), or null.
+      jobLink: z.string().max(2048).startsWith("https://").nullable(),
     }),
     handler: async ({ id }) => {
       let found: Awaited<ReturnType<PipelinePorts["timeline"]>>;
@@ -185,6 +190,7 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
       const again = await (ports.canPrepareAgain?.(id) ?? Promise.resolve(false)).catch(
         () => false,
       );
+      const link = await (ports.jobLink?.(id) ?? Promise.resolve(null)).catch(() => null);
       const progress = await progressFor([found.application]);
       return {
         ok: true,
@@ -197,6 +203,9 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
             line: i.line,
           })),
           canPrepareAgain: again,
+          // Only an https link no longer than the output allows; anything else is null.
+          jobLink:
+            link !== null && link.startsWith("https://") && link.length <= 2048 ? link : null,
         },
       };
     },

@@ -65,6 +65,8 @@ const NEED_WORDS: Record<string, string> = {
   no_form: "fill in this job's form yourself",
   file_upload: "add a file the form asks for",
   cover_letter: "write a cover letter",
+  // A required box the general form filler couldn't fill (NS-339).
+  unmapped_required: "fill in this job's form yourself",
 };
 
 // The phrases for a stop, in a fixed order, each once; questions are counted together.
@@ -117,6 +119,103 @@ export function needsLinks(
     });
   }
   return links;
+}
+
+// Every need in one sentence with a way forward (NS-339, #660): what Northstar needs, and a
+// button to where Paul gives it. A need with no page here sends him to the job site itself (the
+// job's own https link, a new tab); one that fixes itself says so; codes it doesn't know still
+// get a sentence and a link to Status, so a stop is never a dead end.
+export type NeedAction = {
+  sentence: string;
+  link: { href: string; label: string; external: boolean } | null;
+};
+
+// The needs Paul gives on the job site, because Northstar can't fill that part of the form.
+const ON_THE_SITE: { codes: string[]; sentence: string }[] = [
+  {
+    codes: ["no_ats_source", "no_form"],
+    sentence: "Northstar can't fill in this job site's form yet.",
+  },
+  {
+    codes: ["unmapped_required"],
+    sentence: "The form has a box Northstar can't fill in.",
+  },
+  {
+    codes: ["not_matched", "too_long", "missing_slot", "unsafe_company", "not_a_choice"],
+    sentence: "The form asks a question only you can answer on the job site.",
+  },
+  { codes: ["file_upload"], sentence: "The form asks for a file Northstar can't add." },
+  { codes: ["cover_letter"], sentence: "The form asks for a cover letter." },
+];
+
+// The needs one of Northstar's own pages fixes, in the same order as their links.
+const IN_THE_APP: { codes: string[]; sentence: string }[] = [
+  { codes: ["no_contact"], sentence: "Northstar needs your name and email for the form." },
+  { codes: ["no_phone"], sentence: "The form asks for a phone number, and none is saved." },
+  { codes: ["no_resume_file"], sentence: "Northstar needs your resume to send with it." },
+  {
+    codes: ["no_setting", "no_qualifier", "form_mismatch"],
+    sentence: "The form asks a common question you haven't answered yet.",
+  },
+];
+
+export const APPLY_YOURSELF = "Apply on the job site yourself";
+export const NO_LINK_LINE = "Find this job on the company's own site to apply there.";
+export const SOMETHING_ELSE = "Northstar needs something from you before it can go on.";
+
+export function needsActions(
+  needs: Record<string, number> | null,
+  applicationId: string,
+  // The job's own link from the API (https only); null when it has none.
+  jobLink: string | null,
+): NeedAction[] {
+  const has = (codes: string[]) => needs !== null && codes.some((c) => Object.hasOwn(needs, c));
+  const actions: NeedAction[] = [];
+  // Northstar's own pages first: each fixes the need for every application after this one too.
+  const links = needsLinks(needs, applicationId);
+  for (const need of IN_THE_APP) {
+    if (!has(need.codes)) continue;
+    const link = NEED_LINKS.find((l) => l.codes.some((c) => need.codes.includes(c)));
+    actions.push({
+      sentence: need.sentence,
+      link: link ? { href: link.href, label: link.label, external: false } : null,
+    });
+  }
+  if (needs !== null && Object.hasOwn(needs, "no_bank_answer")) {
+    const n = needs.no_bank_answer ?? 1;
+    const typed = links.find((l) => l.href.endsWith("/answers"));
+    actions.push({
+      sentence:
+        n === 1
+          ? "The form asks 1 question with no saved answer."
+          : `The form asks ${n} questions with no saved answer.`,
+      link: typed ? { ...typed, external: false } : null,
+    });
+  }
+  // Then the job site: one button for all of them, on the last sentence.
+  const onSite = ON_THE_SITE.filter((need) => has(need.codes));
+  onSite.forEach((need, i) => {
+    const last = i === onSite.length - 1;
+    actions.push({
+      sentence: last && jobLink === null ? `${need.sentence} ${NO_LINK_LINE}` : need.sentence,
+      link:
+        last && jobLink !== null ? { href: jobLink, label: APPLY_YOURSELF, external: true } : null,
+    });
+  });
+  if (has(["inputs_changed"])) {
+    actions.push({
+      sentence: "Something changed while Northstar was working. It will try again by itself.",
+      link: null,
+    });
+  }
+  // Nothing it knows: still a sentence and somewhere to look.
+  if (actions.length === 0) {
+    actions.push({
+      sentence: SOMETHING_ELSE,
+      link: { href: "/health", label: "See what needs a look", external: false },
+    });
+  }
+  return actions;
 }
 
 const joined = (phrases: string[]) =>

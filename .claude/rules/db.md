@@ -579,7 +579,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `reviewVoiceProfile`; `readNewestVoice` also gives the newest version's measurements and its
   newest review's kept phrases.
 - The pipeline reads (NS-168, `pipeline-read.ts`) are read-only: `listApplications` and
-  `readApplicationTimeline`. A timeline is the application's own events plus events whose payload
+  `readApplicationTimeline`, and (NS-339) `readApplicationJobLink`: the job's apply link, else its
+  posting link, https only, for applying by hand (Paul opens it; nothing fetches it). A timeline is the application's own events plus events whose payload
   names it (`applicationId`); its lines come only from `feedLine`. So an event about an
   application should carry `applicationId` in its payload.
   Since NS-207 `listApplications` takes an optional filter (company part, fit band, the job's

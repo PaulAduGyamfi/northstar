@@ -116,6 +116,8 @@ export const TimelineBody = z.object({
   // Paul turned its package down and can send it back to be prepared (NS-293). Optional so a
   // page served before the API's NS-293 still reads (no button then).
   canPrepareAgain: z.boolean().optional(),
+  // The job's own https link for applying by hand (NS-339); absent from an older API.
+  jobLink: z.string().nullable().optional(),
 });
 
 // "Prepare it again" (NS-293): the button, the line above it, and what the page says after a

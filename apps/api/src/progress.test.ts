@@ -63,6 +63,12 @@ describe("progressOf", () => {
     });
   });
 
+  it("passes on the general filler's unfilled required box (NS-339)", () => {
+    expect(
+      progressOf("queued", { tailored: true, needs: { unmapped_required: 2 } }, true)?.needs,
+    ).toEqual({ unmapped_required: 2 });
+  });
+
   it("gives a queued application with no facts no step", () => {
     expect(progressOf("queued", undefined, true)).toBe(null);
   });

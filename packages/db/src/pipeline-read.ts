@@ -167,6 +167,29 @@ export async function readApplicationTimeline(
   });
 }
 
+// Where Paul applies by hand for one application (NS-339): the job's apply link, else its posting
+// link, https only; null when neither is https or the application isn't this candidate's. Paul
+// opens it himself; nothing here fetches it.
+export async function readApplicationJobLink(
+  db: Db,
+  candidateId: CandidateId,
+  applicationId: string,
+): Promise<string | null> {
+  return inSpan("db.pipeline.job_link", {}, async () => {
+    const [row] = await db
+      .select({ url: job.url, applyUrl: job.applyUrl })
+      .from(application)
+      .innerJoin(job, and(eq(job.id, application.jobId), eq(job.candidateId, candidateId)))
+      .where(and(eq(application.id, applicationId), eq(application.candidateId, candidateId)));
+    if (!row) return null;
+    // The apply link first: it is the form itself. A plain http link is never offered.
+    for (const link of [row.applyUrl, row.url]) {
+      if (link?.startsWith("https://")) return link;
+    }
+    return null;
+  });
+}
+
 // The metrics read at most this many applications: years of applying.
 const MAX_HISTORIES = 5000;
 const STATUS_SET: ReadonlySet<string> = new Set(APPLICATION_STATUSES);

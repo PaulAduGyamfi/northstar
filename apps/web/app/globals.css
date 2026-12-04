@@ -258,17 +258,18 @@ a.primary,
   transform-origin: left center;
 }
 
-/* An application's "needs you" links (NS-328 slice 4e): each stands alone as an action, so each is a
-   full tap tall, in a list that wraps on a phone. */
-.need-links {
-  display: flex;
-  flex-wrap: wrap;
+/* What each "needs you" stop needs (NS-339): a sentence, then its button a full tap tall. */
+.need-actions {
+  display: grid;
   gap: var(--space-3);
   list-style: none;
   padding: 0;
   margin: 0;
 }
-.need-links a {
+.need-actions p {
+  margin: 0;
+}
+.need-actions a {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
