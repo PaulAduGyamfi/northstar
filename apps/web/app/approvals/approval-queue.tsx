@@ -41,6 +41,7 @@ import {
   whoFor,
 } from "../../src/approvals";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
+import { GenericPackageBody, genericLines, siteLines } from "../../src/generic-package";
 import { REACH_FAILED } from "../../src/plain-words";
 import { hasPlanPreview } from "../../src/prep-plan";
 import { AnswerPreview } from "./answer-preview";
@@ -413,6 +414,13 @@ export function ApprovalQueue({
             {KIND_WORDS[current.kind]}
           </h2>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
+          {current.site
+            ? siteLines(current.site).map((line) => (
+                <p key={line} className="who-for">
+                  {line}
+                </p>
+              ))
+            : null}
           <p>{APPROVE_MEANS[current.kind]}</p>
           <RequestDetails
             item={current}
@@ -750,6 +758,9 @@ function ReplyPreview({ requestId, isEdited, onEdited }: PreviewProps) {
 function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
   const router = useRouter();
   const [answers, setAnswers] = useState<PackageAnswer[] | null>(null);
+  // An any-career-site application's view (NS-336): read when the request has no ready-made
+  // package. It has no Edit.
+  const [generic, setGeneric] = useState<GenericPackageBody | null>(null);
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string> | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -760,7 +771,7 @@ function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
         `/api/approvals/package?requestId=${encodeURIComponent(requestId)}`,
       );
       if (res.status === 404) {
-        setError("This application's answers weren't saved. Reject it to clear it.");
+        await showGeneric();
         return;
       }
       const parsed = res.ok ? PackageBody.safeParse(await res.json()) : null;
@@ -772,6 +783,22 @@ function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
     } catch (e) {
       setError(isTimeout(e) ? "No answer in time. Try again." : "Couldn't reach Northstar.");
     }
+  }
+  // No ready-made package: an any-career-site application's view, or nothing saved at all.
+  async function showGeneric() {
+    const res = await apiFetch(
+      `/api/approvals/generic-package?requestId=${encodeURIComponent(requestId)}`,
+    );
+    if (res.status === 404) {
+      setError("This application's answers weren't saved. Reject it to clear it.");
+      return;
+    }
+    const parsed = res.ok ? GenericPackageBody.safeParse(await res.json()) : null;
+    if (!parsed?.success) {
+      setError("The answers couldn't be read. Try again.");
+      return;
+    }
+    setGeneric(parsed.data);
   }
   async function save(original: PackageAnswer[], edited: ReadonlyMap<string, string>) {
     // Checked here first, so an empty or unchanged edit never reaches the Gate.
@@ -814,6 +841,24 @@ function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
     } finally {
       setSaving(false);
     }
+  }
+  if (generic !== null) {
+    return (
+      <div className="muted">
+        {genericLines(generic).map((line, i) => (
+          // Lines are in a fixed order and never reorder, so the index is a stable key.
+          // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
+          <p key={i} className="pre-wrap">
+            {line}
+          </p>
+        ))}
+        <div className="preview-actions">
+          <button type="button" className="secondary" onClick={() => setGeneric(null)}>
+            Hide the answers
+          </button>
+        </div>
+      </div>
+    );
   }
   if (answers !== null && drafts !== null) {
     return (

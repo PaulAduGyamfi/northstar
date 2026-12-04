@@ -73,7 +73,7 @@ describe("feedLine: the Apply Gateway (NS-120, NS-160)", () => {
       feedLine(ev("apply_submission.claimed", { ats: "greenhouse" })),
       feedLine(ev("apply_submission.submitted", { ats: "ashby" })),
     ]).toEqual([
-      "Submitting an application through the company's job site",
+      "Sending an application through the company's job site",
       "Submitted an application through the company's job site",
     ]);
   });
@@ -302,7 +302,7 @@ describe("feedLine: applications and approvals", () => {
     expect(APPLICATION_STATUSES.map(moved)).toEqual([
       "Found a job to apply to",
       "Checked how well the job fits you",
-      "Queued: Northstar will prepare the application",
+      "Getting ready: Northstar will prepare the application",
       "Prepared the application",
       "The application is waiting for your OK",
       "Sending the application",
@@ -362,7 +362,7 @@ describe("feedLine: applications and approvals", () => {
       feedLine(ev("application.created", { to: "queued", jobId: "j" }, { actor: "user" })),
     ).toBe("You chose a job to apply to: Northstar will prepare the application");
     expect(feedLine(ev("application.created", { to: "queued", jobId: "j" }))).toBe(
-      "Queued: Northstar will prepare the application",
+      "Getting ready: Northstar will prepare the application",
     );
   });
 

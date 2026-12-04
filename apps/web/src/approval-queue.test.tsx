@@ -82,6 +82,17 @@ describe("who each request is for (NS-296 slice 2b)", () => {
     ]).toEqual([true, true, false]);
   });
 
+  it("names an any-career-site application's site and account step on the card, without a click (NS-336)", () => {
+    const withSite = items.map((i, n) =>
+      n === 0 ? { ...i, site: { host: "careers.example.com", account: "create" as const } } : i,
+    );
+    const html = renderToStaticMarkup(<ApprovalQueue items={withSite} focusId={null} />);
+    expect([
+      html.includes("Job site: careers.example.com"),
+      html.includes("It would also make an account for you on this site."),
+    ]).toEqual([true, true]);
+  });
+
   it("shows no line at all when the names aren't known", () => {
     expect(render().includes("who-for")).toBe(false);
   });
@@ -89,10 +100,10 @@ describe("who each request is for (NS-296 slice 2b)", () => {
 
 describe("the Queue's keys and focus (NS-296 slice 3)", () => {
   it("says the keys once, under an open card, and not on a Next up card", () => {
-    const hint = /Keys: a approve, n not this one, u undo/g;
+    const hint = /Keys you can press: A to approve, N for not this one, U to undo\./g;
     expect([
       render().match(hint)?.length,
-      render("22222222-2222-4222-8222-222222222222").includes("Keys:"),
+      render("22222222-2222-4222-8222-222222222222").includes("Keys you can press"),
     ]).toEqual([1, false]);
   });
 
@@ -109,7 +120,7 @@ describe("the Queue's keys and focus (NS-296 slice 3)", () => {
     expect([
       html.includes('id="queue-empty" tabindex="-1"'),
       html.includes("Nothing is waiting for you."),
-      html.includes("Keys:"),
+      html.includes("Keys you can press"),
     ]).toEqual([true, true, false]);
   });
 

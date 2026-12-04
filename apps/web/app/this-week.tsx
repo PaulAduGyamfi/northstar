@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { dayChip } from "../src/dashboard";
 import { type InterviewItem, interviewRow } from "../src/interviews";
 import { scheduleDay } from "../src/today";
 
@@ -36,8 +37,14 @@ export function ThisWeek({ items }: { items: InterviewItem[] }) {
           hour: "numeric",
           minute: "2-digit",
         });
+        const chip = dayChip(item.start);
         return (
           <li key={item.detectionId} data-waiting={item.decision === null ? "yes" : "no"}>
+            {/* The day as a calendar chip (NS-340); the words beside it say the same. */}
+            <span className="date-chip" aria-hidden="true">
+              <span className="date-chip-day">{chip.day}</span>
+              <span className="date-chip-weekday">{chip.weekday}</span>
+            </span>
             <span className="schedule-when">
               <strong>{scheduleDay(item.start, now)}</strong>
               <span className="muted">{time}</span>

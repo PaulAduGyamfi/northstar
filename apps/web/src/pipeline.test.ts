@@ -53,7 +53,7 @@ describe("STATUS_WORDS", () => {
       STATUS_WORDS.awaiting_approval,
       STATUS_WORDS.needs_human,
       STATUS_WORDS.in_process,
-    ]).toEqual(["Found", "Awaiting you", "Needs your hands", "Interviewing"]);
+    ]).toEqual(["Found", "Waiting for your OK", "Needs your hands", "Interviewing"]);
   });
 });
 
@@ -104,7 +104,7 @@ describe("boardColumns", () => {
       app({ applicationId: "d", status: "ghosted" }),
     ]);
     expect(columns.map((c) => [c.word, c.items.map((i) => i.applicationId)])).toEqual([
-      ["Queued", ["b", "c"]],
+      ["Getting ready", ["b", "c"]],
       ["Closed", ["a", "d"]],
     ]);
   });
@@ -202,7 +202,7 @@ describe("tableRows (NS-207)", () => {
       ).map((r) => [r.title, r.company, r.status, r.fit, r.changed]),
     ).toEqual([
       ["Backend Engineer", "Example Corp", "Closed", "88 · Strong match", "changed 3 hours ago"],
-      ["Untitled job", "Unknown company", "Queued", "No match score", "changed 3 hours ago"],
+      ["Untitled job", "Unknown company", "Getting ready", "No match score", "changed 3 hours ago"],
     ]);
   });
 });

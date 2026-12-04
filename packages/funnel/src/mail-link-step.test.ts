@@ -1,16 +1,18 @@
 import {
   assignTag,
-  type LinkDecision as DbLinkDecision,
   dbWindowStore,
   listConfirmQueue,
   readLinkCandidates,
   readLinkedThreads,
+  readMailStatusCandidates,
   readTags,
+  recordMailClassification,
   recordMailLink,
   schema,
+  setCompanyDomain,
 } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, MAIL_MOVABLE_FROM } from "@northstar/domain";
 import {
   createGmailClient,
   GmailAccess,
@@ -26,7 +28,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 const AT = new Date("2026-11-25T12:00:00Z");
 
 // One Gmail message as the metadata API returns it.
-const gmailMessage = (id: string, deliveredTo: string, labelIds: string[]) => ({
+const gmailMessage = (
+  id: string,
+  deliveredTo: string,
+  labelIds: string[],
+  from = "Globex Recruiting <talent@globex.example>",
+  dmarcDomain = "globex.example.com",
+) => ({
   id,
   threadId: "18c2a1f0e3b4d500",
   internalDate: String(AT.getTime()),
@@ -35,11 +43,11 @@ const gmailMessage = (id: string, deliveredTo: string, labelIds: string[]) => ({
     mimeType: "text/plain",
     headers: [
       { name: "Delivered-To", value: deliveredTo },
-      { name: "From", value: "Globex Recruiting <talent@globex.example>" },
+      { name: "From", value: from },
       { name: "Subject", value: "Next steps for your application" },
       {
         name: "Authentication-Results",
-        value: "mx.google.com; dmarc=pass header.from=globex.example.com",
+        value: `mx.google.com; dmarc=pass header.from=${dmarcDomain}`,
       },
     ],
   },
@@ -59,12 +67,14 @@ const fakeFetch = (messages: ReturnType<typeof gmailMessage>[]) =>
 let test: Awaited<ReturnType<typeof createTestDb>>;
 let candidateId: CandidateId;
 let applicationId: string;
+let companyId: string;
 
 beforeEach(async () => {
   test = await createTestDb();
   const seeded = await seedApplication(test.db, "submitted");
   candidateId = CandidateId.parse(seeded.candidateId);
   applicationId = seeded.applicationId;
+  companyId = seeded.companyId;
 });
 
 afterEach(async () => {
@@ -83,12 +93,56 @@ const stepDeps = async (mailbox: string): Promise<LinkStepDeps> => {
       recordMailLink(test.db, {
         candidateId,
         ...input,
-        decision: input.decision as DbLinkDecision,
+        decision: input.decision,
       }),
   };
 };
 
 describe("the mail-link step on the database", () => {
+  it("stores which domain vouched: the company's own domain Paul entered (NS-335)", async () => {
+    const added = await setCompanyDomain(test.db, {
+      candidateId,
+      companyId,
+      domain: "globex.example",
+      action: "add",
+    });
+    expect(added.ok).toBe(true);
+    const { tag } = await assignTag(test.db, {
+      candidateId,
+      target: { applicationId },
+      newTag: () => "k3q2m6",
+    });
+    const gmail = createGmailClient({
+      access: new GmailAccess("ya29.test-access-token"),
+      fetch: fakeFetch([
+        // From the domain DMARC passed for, so the sender is verified.
+        gmailMessage(
+          "18c2a1f0e3b4d5a3",
+          `candidate+ns-${tag}@example.com`,
+          ["INBOX"],
+          "Globex <talent@globex.example>",
+          "globex.example",
+        ),
+      ]),
+      sleep: async () => {},
+      random: () => 0,
+    });
+    const deps = await stepDeps(await gmail.profileAddress());
+    await linkNewMessage(deps, await gmail.getHeaders("18c2a1f0e3b4d5a3"));
+    // Read back through the status step's own reader, once the email is sorted.
+    await recordMailClassification(test.db, {
+      candidateId,
+      gmailMessageId: "18c2a1f0e3b4d5a3",
+      result: { outcome: "classified", kind: "rejection", stageSignal: "none", decidedBy: "rules" },
+    });
+    const read = await readMailStatusCandidates(test.db, candidateId, {
+      since: new Date("2026-11-01T00:00:00Z"),
+      movable: MAIL_MOVABLE_FROM,
+      limit: 5,
+    });
+    expect(read.map((c) => [c.source, c.verifiedBy])).toEqual([["match", "company"]]);
+  });
+
   it("links tagged mail from Gmail to its application once, and skips Paul's sent copy", async () => {
     const { tag } = await assignTag(test.db, {
       candidateId,

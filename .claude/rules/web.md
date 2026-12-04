@@ -34,8 +34,9 @@ are CSS variables in `apps/web/app/globals.css`.
 - A status is always shown in words as well as color (`.status-label`), never color alone.
 - Fonts are never downloaded at build time: the build runs offline in CI.
 
-- Every signed-in page renders through `AppShell` (`src/app-shell.tsx`, NS-292): the nav, its
-  health dot and `main.page`. Never render `PillNav` or a page's own `<main>` directly.
+- Every signed-in page renders through `AppShell` (`src/app-shell.tsx`, NS-292): since NS-340 a
+  `header.top-bar` with the brand, the nav and its health dot, and the account menu (`AccountMenu`:
+  Add a passkey, Sign out), then `main.page` (`wide` for a dashboard page). Never render `PillNav` or a page's own `<main>` directly.
 - Use the tokens and components in `docs/design/tokens.md`. No ad hoc colors, fonts or radii:
   every color is a `var(--…)` from `globals.css`, whose token blocks are the only place a hex
   color appears, and new spacing, type and motion use its `--space-*`, `--text-*` and motion
@@ -131,6 +132,11 @@ are CSS variables in `apps/web/app/globals.css`.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).
 - Celebrations follow the ladder in tokens.md only. Respect `prefers-reduced-motion`.
+- The finished look (NS-340, #661): use the classes and pieces in tokens.md's "The finished look"
+  (`.badge`, `.skeleton*`, `.toast`/`Toast`, `Icon`, `.icon-chip`, `.lift`, `.enter`,
+  `.link-arrow`, `.live-dot`, `CountUp`) before writing a new one. Every transition and animation
+  goes in the one `prefers-reduced-motion: no-preference` block; an icon is decoration only (its
+  words say the same), and a counting number keeps the real one in the server's page.
 - Rejections render as neutral "Closed" (`--closed`), never red. No guilt or loss copy (UX-045).
 - One status vocabulary everywhere, from the application state machine (UX-020).
 - Every score, skip and grade has a "why" (UX-014).
@@ -149,7 +155,8 @@ are CSS variables in `apps/web/app/globals.css`.
   and `n` "Not this one" only with focus on the card on a request Paul opened, `u` undo, `j`/`k`
   between rows (the arrows only once focus is on a row, so they still scroll the page); nothing
   while typing, held, with a modifier, mid-composition, busy, in the reason form or inside "Decide
-  several at once". A notification's request waits behind "Show it" like any other. Every "Show
+  several at once". The key hint is hidden on a small screen that can't hover (NS-328 slice 4g): a phone has no keys, a zoomed computer does.
+  A notification's request waits behind "Show it" like any other. Every "Show
   the …" view puts its buttons in one `.preview-actions` row (Show or Hide, then Edit), and none of
   them is a `.primary`: Approve stays the card's one main button.
 - Application statuses are shown only through `STATUS_WORDS` (`src/pipeline.ts`, UX-020): every
@@ -199,11 +206,22 @@ are CSS variables in `apps/web/app/globals.css`.
   or unmount, never a `data:` URL, storage or the page URL; a link to open it in a new tab; and
   `changeLines` and `notClaimedLead` (`src/resume-preview.ts`) in words. Requirements are the API's
   `postingText` output, shown as text, never as HTML.
+  Since NS-336 an any-career-site application (a general filler package) shows through the same
+  "Show the answers": on the package read's 404 it reads `GET /approvals/generic-package` and words
+  it with `genericLines` (`src/generic-package.ts`): the job site's host on its own line and that
+  approving gives these details to it (ADR-0034 item 5), any account step, each box's label in
+  quotes and what fills it, a contact detail or the resume named ("your email address"), never its
+  value, then what later pages may use. It has no Edit, and it is approved only on its own card
+  (`approve_alone_site`). The card itself names the site and any account step without a click
+  (`siteLines`, from `GET /approvals`' `site`), the host whole, never cut, and wrapped on a phone
+  (`.who-for`). A site that can't be shown, or an account step, says it can't be approved here.
 - The approve page (NS-325, ADR-0041 as Paul accepted it; `app/approvals/approve/`, words in
   `src/approve-one.ts`) never acts on load: any link can open it. It shows the job, what approving
   does and "Show the resume", then one `.primary` naming the job, which approves only through
   `POST /approvals/approve`. Signed out it asks for the existing passkey sign-in, which approves
   nothing. Only an `application_package` push gets "Approve" and "See it" (`pushActions`).
+  An any-career-site application (NS-336) is never approved there: the page doesn't name its site,
+  so the API answers `409 approve_in_queue` and the page sends Paul to To approve.
 - An "Answer" in the Queue (NS-281 slice 3b) shows its stored draft only when Paul asks ("Show
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,
@@ -260,7 +278,8 @@ are CSS variables in `apps/web/app/globals.css`.
   A thread whose newest decided message was verification mail left alone (NS-271, kind
   `verification`) reads "Email with a code or sign-in link, left alone".
   A thread's recruiter grade (NS-238) shows as words through `gradeWords`, with every reason
-  (UX-014); an unknown reason code is left out, never shown raw.
+  (UX-014); an unknown reason code is left out, never shown raw. A letter always comes with its
+  meaning (`letterWords`: "Good fit (B)", NS-328 slice 4g), in the grade, Paul's own and the picker.
 - "AI help costs" (NS-219 as Model spend, renamed in NS-292; on `/health`, `src/spend.ts`) shows spend against each cap and every
   paused kind of work in words (`spendView`), from the API's `GET /system/spend`, whose paused
   list comes from `pausedPriorities`, the gateway's own rule. Unreadable spend says so, never
