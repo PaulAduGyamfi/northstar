@@ -27,6 +27,12 @@ export type TypedAnswerPorts = {
   // The known questions an answer for this application already waits on (not rejected or
   // withdrawn), by canonical id.
   waiting: (applicationId: string) => Promise<Set<string>>;
+  drafts?: (
+    id: string,
+  ) => Promise<{ canonicalId: string; requestId: string; text: string; approved: boolean }[]>;
+  review?: (
+    input: Parameters<TypedAnswerPorts["file"]>[0] & { requestId?: string | undefined },
+  ) => Promise<boolean>;
   // The application's company name as stored, or null.
   company: (applicationId: string) => Promise<string | null>;
   file: (input: {
@@ -47,6 +53,7 @@ const Question = z.object({
   question: z.string(),
   maxLength: z.number().int().nullable(),
   waiting: z.boolean(),
+  draft: z.object({ requestId: z.uuid(), text: z.string() }).optional(),
 });
 
 const unavailable = { ok: false, status: 503, error: "unavailable" } as const;
@@ -81,16 +88,27 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
     output: z.object({ questions: z.array(Question) }),
     handler: async ({ id }) => {
       try {
-        const [qs, waiting] = await Promise.all([ports.questions(id), ports.waiting(id)]);
+        const [qs, waiting, drafts] = await Promise.all([
+          ports.questions(id),
+          ports.waiting(id),
+          ports.drafts?.(id) ?? [],
+        ]);
+        const byQuestion = new Map(drafts.map((draft) => [draft.canonicalId, draft]));
         return {
           ok: true,
           body: {
-            questions: answerable(qs).map((q) => ({
-              fieldName: q.fieldName,
-              question: q.question,
-              maxLength: q.maxLength,
-              waiting: waiting.has(q.canonicalId),
-            })),
+            questions: answerable(qs).map((q) => {
+              const draft = byQuestion.get(q.canonicalId);
+              return {
+                fieldName: q.fieldName,
+                question: q.question,
+                maxLength: q.maxLength,
+                waiting: draft?.approved ?? waiting.has(q.canonicalId),
+                ...(draft && !draft.approved
+                  ? { draft: { requestId: draft.requestId, text: draft.text } }
+                  : {}),
+              };
+            }),
           },
         };
       } catch {
@@ -99,17 +117,21 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
     },
   });
 
+  const answerInput = z.object({
+    applicationId: z.uuid(),
+    fieldName: z.string().min(1).max(200),
+    text: z.string().max(MAX_ANSWER_CHARS * 2),
+  });
   const save = endpoint({
     method: "POST",
     path: "/applications/answer",
     auth: "session",
-    input: z.object({
-      applicationId: z.uuid(),
-      fieldName: z.string().min(1).max(200),
-      text: z.string().max(MAX_ANSWER_CHARS * 2),
+    input: answerInput.extend({
+      approve: z.literal(true).optional(),
+      requestId: z.uuid().optional(),
     }),
     output: z.object({ status: z.literal("filed") }),
-    handler: async ({ applicationId, fieldName, text }) => {
+    handler: async ({ applicationId, fieldName, text, approve, requestId }) => {
       try {
         const question = answerable(await ports.questions(applicationId)).find(
           (q) => q.fieldName === fieldName,
@@ -122,20 +144,32 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
         if (trimmed.length > answerLimit(question.maxLength)) {
           return { ok: false, status: 400, error: "invalid:too_long" };
         }
-        if (namesCompany(trimmed, await ports.company(applicationId))) {
+        const draft =
+          requestId && approve
+            ? (await ports.drafts?.(applicationId))?.find(
+                (d) => d.requestId === requestId && d.canonicalId === question.canonicalId,
+              )
+            : undefined;
+        if (draft?.text !== trimmed && namesCompany(trimmed, await ports.company(applicationId))) {
           return { ok: false, status: 400, error: "invalid:names_company" };
         }
-        if ((await ports.waiting(applicationId)).has(question.canonicalId)) {
-          return { ok: false, status: 409, error: "already_waiting" };
-        }
-        const filed = await ports.file({
+        const input = {
           applicationId,
           fieldName,
           canonicalId: question.canonicalId,
           kind: question.kind,
           confidence: question.confidence,
           text: trimmed,
-        });
+        };
+        if (approve) {
+          if (!ports.review || !(await ports.review({ ...input, requestId })))
+            return { ok: false, status: 409, error: "answer_changed" };
+          return { ok: true, body: { status: "filed" as const } };
+        }
+        if ((await ports.waiting(applicationId)).has(question.canonicalId)) {
+          return { ok: false, status: 409, error: "already_waiting" };
+        }
+        const filed = await ports.file(input);
         // Another save for the question landed first (checked again under the application's lock);
         // any other refusal is the Gate's, by code only, never the text.
         if (!filed.ok) {

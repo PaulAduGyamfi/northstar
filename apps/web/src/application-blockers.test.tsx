@@ -37,6 +37,18 @@ async function page(status: string, progress: unknown, items: unknown[] = []) {
             items: [],
             postingUrl,
           });
+        case "/applications/questions":
+          return Response.json({
+            questions: [
+              {
+                fieldName: "question_1",
+                question: "Why do you want this job?",
+                maxLength: 300,
+                waiting: false,
+                draft: { requestId: id, text: "I build tools that help teams work together." },
+              },
+            ],
+          });
         case "/handoffs":
           return Response.json({ items });
         default:
@@ -53,10 +65,12 @@ it("shows fixes for missing details and required fields on the same application"
     needs: { no_phone: 1, no_bank_answer: 1, unmapped_required: 1 },
   });
   expect(html).toContain("add your phone number");
-  expect(html).toContain("fill in required fields on the job site");
+  expect(html).toContain("review a field Northstar cannot fill");
   expect(html).toContain('href="/settings/contact"');
-  expect(html).toContain(`href="/pipeline/${id}/answers"`);
-  expect(html).toContain(`href="${postingUrl}"`);
+  expect(html).toContain("Why do you want this job?");
+  expect(html).toContain("I build tools that help teams work together.");
+  expect(html).toContain("Approve this answer");
+  expect(html).not.toContain(`href="${postingUrl}"`);
 });
 
 it("shows only this application's handoff and asks the user to check an uncertain send", async () => {

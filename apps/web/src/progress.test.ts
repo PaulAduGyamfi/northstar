@@ -41,7 +41,7 @@ describe("needsWords", () => {
   it("names each known need once and counts the questions together", () => {
     expect(
       needsWords({ no_phone: 1, no_form: 1, no_ats_source: 1, no_bank_answer: 2, no_setting: 1 }),
-    ).toEqual(["add your phone number", "fill in this job's form yourself", "answer 3 questions"]);
+    ).toEqual(["add your phone number", "answer 3 questions"]);
   });
 
   it("leaves out a code it has no words for", () => {

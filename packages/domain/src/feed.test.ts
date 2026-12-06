@@ -574,6 +574,7 @@ describe("feedLine: fallbacks and bad payloads", () => {
       "mail.linked",
       "mail.status_proposal_dismissed",
       "mail.status_proposed",
+      "package.needs_human",
       "preferences.changed",
       "preferences.rescored",
       "profile.facts_checked",

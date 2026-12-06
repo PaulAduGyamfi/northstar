@@ -33,6 +33,7 @@ import {
   queueJobForUser,
   readAlertSettings,
   readAnswerDraftKeys,
+  readApplicationAnswerDrafts,
   readApplicationHistories,
   readApplicationProgress,
   readApplicationTimeline,
@@ -102,6 +103,7 @@ import {
   resolveDeadLetter,
   resolveHandoff,
   retryWatch,
+  reviewApplicationAnswer,
   reviewVoiceProfile,
   saveApprovedStory,
   saveApprovedThesis,
@@ -450,6 +452,9 @@ try {
   // Answers Paul types for the questions an application stopped at (NS-341): the pipeline's own
   // reader of those questions, and the Gate's `answer` request filed as his. Behind his session.
   const typedAnswers = typedAnswerEndpoints({
+    drafts: async (id) => readApplicationAnswerDrafts(db, await candidateId(), id),
+    review: async (input) =>
+      reviewApplicationAnswer(db, { ...input, candidateId: await candidateId() }),
     questions: async (applicationId) => {
       const qs = await draftableForApplication(db, {
         candidateId: await candidateId(),
