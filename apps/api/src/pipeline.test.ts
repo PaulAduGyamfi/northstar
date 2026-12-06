@@ -203,6 +203,13 @@ describe("GET /applications", () => {
 });
 
 describe("GET /applications/timeline", () => {
+  it("passes the posting link through for the application detail", async () => {
+    const postingUrl = "https://jobs.example.com/backend-engineer";
+    ports.timeline = async () => ({ application: ROW, items: [], postingUrl });
+    const res = await get(`/applications/timeline?id=${A1}`);
+    expect([res.status, JSON.parse(res.body).postingUrl]).toEqual([200, postingUrl]);
+  });
+
   it("returns the application and its timeline", async () => {
     const res = await get(`/applications/timeline?id=${A1}`);
     expect([res.status, JSON.parse(res.body)]).toEqual([
