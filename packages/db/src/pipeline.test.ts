@@ -97,6 +97,11 @@ describe("listApplications", () => {
 });
 
 describe("readApplicationTimeline", () => {
+  it("returns the job's posting link on its application timeline", async () => {
+    const timeline = await readApplicationTimeline(db, candidateId, applicationId);
+    expect(timeline?.postingUrl).toBe("https://jobs.example.com/backend-engineer");
+  });
+
   it("collects the application's own events and events naming it, oldest first, as feed lines", async () => {
     await move(applicationId, "queued", "package_ready");
     await eventNaming(applicationId, "handoff.opened");

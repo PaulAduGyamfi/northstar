@@ -5,6 +5,7 @@ import { AppShell } from "../../../src/app-shell";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { feedDays, whenWords } from "../../../src/feed-cards";
+import { HandoffsBody, handoffCards, safeHref } from "../../../src/handoffs";
 import {
   cardTitle,
   detailAction,
@@ -12,10 +13,17 @@ import {
   STATUS_WORDS,
   TimelineBody,
 } from "../../../src/pipeline";
-import { isWorking, journeySteps, needsLinks, progressLine } from "../../../src/progress";
+import {
+  isWorking,
+  journeySteps,
+  needsJobSite,
+  needsLinks,
+  progressLine,
+} from "../../../src/progress";
 import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import { NeedsYourHands } from "../../needs-your-hands";
 import { ProgressBar } from "../../progress-bar";
 import { RefreshWhileWorking } from "../../refresh-while-working";
 import { PrepareAgain } from "./prepare-again";
@@ -46,6 +54,14 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       : Promise.resolve({ kind: "error" as const, status: 404 }),
   ]);
   if (found.kind === "signed_out") redirect("/sign-in");
+  const application = found.kind === "ok" ? found.body.application : null;
+  const handoffs =
+    application?.status === "needs_human" ? await readApi(deps, "/handoffs", HandoffsBody) : null;
+  const cards =
+    handoffs?.kind === "ok"
+      ? handoffCards(handoffs.body.items.filter((item) => item.applicationId === id))
+      : [];
+  const postingHref = found.kind === "ok" ? safeHref(found.body.postingUrl ?? "") : null;
   return (
     <AppShell current="/pipeline" health={dotStatus(health)}>
       <p>
@@ -60,27 +76,51 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <span className="status-label status-word">
                 {STATUS_WORDS[found.body.application.status]}
               </span>{" "}
-              {nextStep(found.body.application.status, found.body.canPrepareAgain)}
+              {handoffs
+                ? null
+                : nextStep(found.body.application.status, found.body.canPrepareAgain)}
             </p>
             {/* Where it is right now (NS-318 slice 2b): a sentence, then the steps it goes
                 through with this one marked. Nothing when the API couldn't say. */}
-            {progressLine(found.body.application.progress) ? (
+            {!handoffs && progressLine(found.body.application.progress) ? (
               <p>{progressLine(found.body.application.progress)}</p>
             ) : null}
             {/* Each thing it needs links to the page that fixes it (NS-328 slice 4e). */}
             {(() => {
               const progress = found.body.application.progress;
               const links = progress?.step === "needs_you" ? needsLinks(progress.needs, id) : [];
-              return links.length > 0 ? (
+              const needsPosting = progress?.step === "needs_you" && needsJobSite(progress.needs);
+              return links.length > 0 || needsPosting ? (
                 <ul className="need-links">
                   {links.map((l) => (
                     <li key={l.href}>
                       <Link href={l.href}>{l.label}</Link>
                     </li>
                   ))}
+                  {needsPosting ? (
+                    <li>
+                      {postingHref ? (
+                        <a href={postingHref} target="_blank" rel="noopener noreferrer">
+                          Open the job post
+                        </a>
+                      ) : (
+                        <Link href="/jobs">Find the post in Jobs</Link>
+                      )}
+                    </li>
+                  ) : null}
                 </ul>
               ) : null;
             })()}
+            {handoffs && handoffs.kind !== "ok" ? (
+              <Unreadable
+                what="The steps for this job"
+                unreachable={handoffs.kind === "unreachable"}
+              />
+            ) : cards.length > 0 ? (
+              <NeedsYourHands cards={cards} />
+            ) : handoffs ? (
+              <p className="muted">There are no open steps for this job.</p>
+            ) : null}
             {(() => {
               // A turned-down application isn't waiting for an OK: its sentence above says so,
               // and a journey marking "Waiting for your OK" would contradict it.

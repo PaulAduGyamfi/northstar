@@ -61,6 +61,11 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
           <li key={card.handoffId}>
             <span>
               <strong>{card.title}</strong>{" "}
+              {card.checkSubmission ? (
+                <span className="muted">
+                  Check the site or your email before you send it again.{" "}
+                </span>
+              ) : null}
               <span className="status-label" data-on={false}>
                 Needs your hands
               </span>

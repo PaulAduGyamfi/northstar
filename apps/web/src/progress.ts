@@ -34,6 +34,9 @@ const STEP_WORDS: Record<string, string> = {
 const ADDS_TO_STATUS = new Set(["not_started", "tailoring", "filling", "needs_you"]);
 
 export function cardStep(progress: ProgressView | null | undefined): string | null {
+  if (progress?.step === "needs_you" && needsWords(progress.needs).length > 0) {
+    return progressLine(progress);
+  }
   return progress && ADDS_TO_STATUS.has(progress.step) ? stepLabel(progress) : null;
 }
 
@@ -65,6 +68,7 @@ const NEED_WORDS: Record<string, string> = {
   no_form: "fill in this job's form yourself",
   file_upload: "add a file the form asks for",
   cover_letter: "write a cover letter",
+  unmapped_required: "fill in required fields on the job site",
 };
 
 // The phrases for a stop, in a fixed order, each once; questions are counted together.
@@ -80,6 +84,17 @@ export function needsWords(needs: Record<string, number> | null): string[] {
   if (questions > 0)
     phrases.push(questions === 1 ? "answer 1 question" : `answer ${questions} questions`);
   return phrases;
+}
+
+// A few stops can only be resolved on the posting. Keep in-app fixes available alongside it.
+export function needsJobSite(needs: ProgressView["needs"]): boolean {
+  if (!needs || Object.keys(needs).every((code) => code === "inputs_changed")) return false;
+  return Object.keys(needs).some(
+    (code) =>
+      code !== "inputs_changed" &&
+      code !== "no_bank_answer" &&
+      !NEED_LINKS.some((link) => link.codes.includes(code)),
+  );
 }
 
 // Where Paul fixes each need himself, so a stop is never a dead end (NS-328 slice 4e). Only needs
@@ -136,6 +151,14 @@ export function progressLine(progress: ProgressView | null | undefined): string 
       return "Northstar is filling in the job's form.";
     case "needs_you": {
       const phrases = needsWords(progress.needs);
+      if (
+        phrases.length === 0 &&
+        progress.needs &&
+        Object.hasOwn(progress.needs, "invalid_package")
+      )
+        return "Northstar could not finish the form. Open the job post to apply yourself.";
+      if (phrases.length === 0 && progress.needs && Object.hasOwn(progress.needs, "inputs_changed"))
+        return "Your details changed while Northstar worked. It can try again on its next pass.";
       return phrases.length === 0
         ? "Northstar needs something from you before it can go on."
         : `Northstar needs you to ${joined(phrases)}.`;

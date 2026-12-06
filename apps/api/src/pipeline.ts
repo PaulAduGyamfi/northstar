@@ -15,9 +15,11 @@ import { Progress, type ProgressView, progressOf } from "./progress.js";
 
 export type PipelinePorts = {
   list: (filter: ApplicationFilter) => Promise<ApplicationRow[]>;
-  timeline: (
-    applicationId: string,
-  ) => Promise<{ application: ApplicationRow; items: TimelineItem[] } | null>;
+  timeline: (applicationId: string) => Promise<{
+    application: ApplicationRow;
+    items: TimelineItem[];
+    postingUrl?: string | null;
+  } | null>;
   // The funnel and breakdowns (NS-208), computed from the status histories.
   metrics: () => Promise<PipelineMetrics>;
   // Whether a turned-down application can be prepared again now (NS-293, canPrepareAgain).
@@ -170,6 +172,7 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
     output: z.object({
       application: Application,
       items: z.array(Item),
+      postingUrl: z.string().nullable().optional(),
       // Paul turned its package down and can send it back to be prepared (NS-293).
       canPrepareAgain: z.boolean(),
     }),
@@ -197,6 +200,7 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
             line: i.line,
           })),
           canPrepareAgain: again,
+          postingUrl: found.postingUrl,
         },
       };
     },
