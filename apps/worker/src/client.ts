@@ -119,7 +119,7 @@ const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 export async function startJobPipeline(
   port: TemporalPort,
   input: PipelineInput,
-  at: { round: number; day: string },
+  at: { round: number; day: string; resumeKey?: string },
 ): Promise<Result<{ workflowId: string }, StartError>> {
   const problem = pipelineInputProblem(input);
   if (problem !== null) return err({ kind: "InvalidInput", problem });
@@ -127,7 +127,8 @@ export async function startJobPipeline(
     return err({ kind: "InvalidInput", problem: "round must be a whole number" });
   }
   if (!DAY.test(at.day)) return err({ kind: "InvalidInput", problem: "day must be YYYY-MM-DD" });
-  const workflowId = pipelineWorkflowId(input.applicationId, at.round, at.day);
+  const baseId = pipelineWorkflowId(input.applicationId, at.round, at.day);
+  const workflowId = at.resumeKey ? `${baseId}:resume:${at.resumeKey}` : baseId;
   const { started } = await port.start("jobPipelineWorkflow", {
     workflowId,
     // Exactly the two ids.

@@ -5,7 +5,7 @@ import { AppShell } from "../../../src/app-shell";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { feedDays, whenWords } from "../../../src/feed-cards";
-import { HandoffsBody, handoffCards, safeHref } from "../../../src/handoffs";
+import { HandoffsBody, handoffCards } from "../../../src/handoffs";
 import {
   cardTitle,
   detailAction,
@@ -14,18 +14,20 @@ import {
   TimelineBody,
 } from "../../../src/pipeline";
 import {
+  hasUnsupportedNeeds,
   isWorking,
   journeySteps,
-  needsJobSite,
   needsLinks,
   progressLine,
 } from "../../../src/progress";
 import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import { QuestionsBody } from "../../../src/typed-answer";
 import { NeedsYourHands } from "../../needs-your-hands";
 import { ProgressBar } from "../../progress-bar";
 import { RefreshWhileWorking } from "../../refresh-while-working";
+import { TypedAnswerForm } from "./answers/typed-answer-form";
 import { PrepareAgain } from "./prepare-again";
 import { WhatWasSent } from "./what-was-sent";
 
@@ -61,7 +63,12 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
     handoffs?.kind === "ok"
       ? handoffCards(handoffs.body.items.filter((item) => item.applicationId === id))
       : [];
-  const postingHref = found.kind === "ok" ? safeHref(found.body.postingUrl ?? "") : null;
+  const needs = application?.progress?.step === "needs_you" ? application.progress.needs : null;
+  const questions =
+    needs && Object.hasOwn(needs, "no_bank_answer")
+      ? await readApi(deps, `/applications/questions?id=${id}`, QuestionsBody)
+      : null;
+  const links = needsLinks(needs);
   return (
     <AppShell current="/pipeline" health={dotStatus(health)}>
       <p>
@@ -85,32 +92,41 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {!handoffs && progressLine(found.body.application.progress) ? (
               <p>{progressLine(found.body.application.progress)}</p>
             ) : null}
-            {/* Each thing it needs links to the page that fixes it (NS-328 slice 4e). */}
-            {(() => {
-              const progress = found.body.application.progress;
-              const links = progress?.step === "needs_you" ? needsLinks(progress.needs, id) : [];
-              const needsPosting = progress?.step === "needs_you" && needsJobSite(progress.needs);
-              return links.length > 0 || needsPosting ? (
-                <ul className="need-links">
-                  {links.map((l) => (
-                    <li key={l.href}>
-                      <Link href={l.href}>{l.label}</Link>
+            {links.length > 0 ? (
+              <ul className="need-links">
+                {links.map((link) => (
+                  <li key={link.href}>
+                    <Link href={link.href}>{link.label}</Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {questions?.kind === "ok" && questions.body.questions.length > 0 ? (
+              <section>
+                <h2>Answers this job needs</h2>
+                <p>
+                  Review each draft or add your own answer. Save it by choosing Approve this answer.
+                </p>
+                <p>Where the company name goes, use {"{company}"}.</p>
+                <ul className="typed-answers">
+                  {questions.body.questions.map((question) => (
+                    <li
+                      key={`${question.fieldName}:${question.draft?.requestId ?? ""}:${question.waiting}`}
+                    >
+                      <TypedAnswerForm applicationId={id} question={question} inline />
                     </li>
                   ))}
-                  {needsPosting ? (
-                    <li>
-                      {postingHref ? (
-                        <a href={postingHref} target="_blank" rel="noopener noreferrer">
-                          Open the job post
-                        </a>
-                      ) : (
-                        <Link href="/jobs">Find the post in Jobs</Link>
-                      )}
-                    </li>
-                  ) : null}
                 </ul>
-              ) : null;
-            })()}
+              </section>
+            ) : questions && questions.kind !== "ok" ? (
+              <Unreadable
+                what="The questions for this job"
+                unreachable={questions.kind === "unreachable"}
+              />
+            ) : null}
+            {hasUnsupportedNeeds(needs) ? (
+              <p>Some steps on this form are beyond what Northstar can fill.</p>
+            ) : null}
             {handoffs && handoffs.kind !== "ok" ? (
               <Unreadable
                 what="The steps for this job"

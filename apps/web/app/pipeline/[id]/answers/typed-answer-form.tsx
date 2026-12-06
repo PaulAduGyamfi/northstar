@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../../src/client-fetch";
 import {
@@ -16,11 +17,15 @@ import {
 export function TypedAnswerForm({
   applicationId,
   question,
+  inline = false,
 }: {
   applicationId: string;
   question: WaitingQuestion;
+  inline?: boolean;
 }) {
-  const [text, setText] = useState("");
+  const router = useRouter();
+  const [stale, setStale] = useState(false);
+  const [text, setText] = useState(question.draft?.text ?? "");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(question.waiting);
   const [message, setMessage] = useState<string | null>(null);
@@ -38,13 +43,25 @@ export function TypedAnswerForm({
       const res = await apiFetch("/api/applications/answer", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ applicationId, fieldName: question.fieldName, text }),
+        body: JSON.stringify({
+          applicationId,
+          fieldName: question.fieldName,
+          text,
+          ...(inline ? { approve: true, requestId: question.draft?.requestId } : {}),
+        }),
       });
       const error = res.ok
         ? null
         : (((await res.json().catch(() => ({}))) as { error?: unknown }).error ?? null);
-      setMessage(savedWords(res.status, typeof error === "string" ? error : null));
-      if (res.ok || res.status === 409) setSaved(true);
+      setMessage(
+        inline && res.status === 409
+          ? "This answer changed. Check the latest draft."
+          : inline && res.ok
+            ? null
+            : savedWords(res.status, typeof error === "string" ? error : null),
+      );
+      if (inline && res.status === 409) setStale(true);
+      if (res.ok || (!inline && res.status === 409)) setSaved(true);
     } catch (error) {
       setMessage(
         isTimeout(error)
@@ -67,7 +84,9 @@ export function TypedAnswerForm({
         <>
           {/* No box once saved, so the question isn't a label for one. */}
           <p>{question.question}</p>
-          <p>{TYPED_WORDS.waiting}</p>
+          <p>
+            {inline ? "Approved. Northstar will use it on its next check." : TYPED_WORDS.waiting}
+          </p>
         </>
       ) : (
         <>
@@ -81,13 +100,18 @@ export function TypedAnswerForm({
           />
           <p className="muted">{limitLine(question.maxLength)}</p>
           {/* Outlined: one of several saves on the page, so none is the main button (#574). */}
-          <button type="submit" className="secondary" disabled={busy}>
-            {TYPED_WORDS.save}
+          <button type="submit" className="secondary" disabled={busy || stale}>
+            {inline ? "Approve this answer" : TYPED_WORDS.save}
           </button>
         </>
       )}
       {/* One message area that stays mounted, so a save's words stay on screen. */}
       <p role="status">{message}</p>
+      {stale ? (
+        <button type="button" className="secondary" onClick={() => router.refresh()}>
+          Check for changes
+        </button>
+      ) : null}
     </form>
   );
 }

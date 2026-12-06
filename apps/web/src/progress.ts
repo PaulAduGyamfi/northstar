@@ -64,11 +64,9 @@ const NEED_WORDS: Record<string, string> = {
   no_contact: "add your contact details",
   no_phone: "add your phone number",
   no_resume_file: "add your resume",
-  no_ats_source: "fill in this job's form yourself",
-  no_form: "fill in this job's form yourself",
   file_upload: "add a file the form asks for",
   cover_letter: "write a cover letter",
-  unmapped_required: "fill in required fields on the job site",
+  unmapped_required: "review a field Northstar cannot fill",
 };
 
 // The phrases for a stop, in a fixed order, each once; questions are counted together.
@@ -86,8 +84,8 @@ export function needsWords(needs: Record<string, number> | null): string[] {
   return phrases;
 }
 
-// A few stops can only be resolved on the posting. Keep in-app fixes available alongside it.
-export function needsJobSite(needs: ProgressView["needs"]): boolean {
+// Stops the app cannot clear with one of its known inputs.
+export function hasUnsupportedNeeds(needs: ProgressView["needs"]): boolean {
   if (!needs || Object.keys(needs).every((code) => code === "inputs_changed")) return false;
   return Object.keys(needs).some(
     (code) =>
@@ -150,13 +148,18 @@ export function progressLine(progress: ProgressView | null | undefined): string 
     case "filling":
       return "Northstar is filling in the job's form.";
     case "needs_you": {
-      const phrases = needsWords(progress.needs);
+      const needs = progress.needs;
+      const phrases = needsWords(needs);
+      if (!phrases.length && needs && Object.hasOwn(needs, "no_ats_source"))
+        return "Northstar can't fill forms on this job site yet.";
+      if (!phrases.length && needs && Object.hasOwn(needs, "no_form"))
+        return "Northstar could not read this job's form.";
       if (
         phrases.length === 0 &&
         progress.needs &&
         Object.hasOwn(progress.needs, "invalid_package")
       )
-        return "Northstar could not finish the form. Open the job post to apply yourself.";
+        return "Northstar could not finish the form for this job.";
       if (phrases.length === 0 && progress.needs && Object.hasOwn(progress.needs, "inputs_changed"))
         return "Your details changed while Northstar worked. It can try again on its next pass.";
       return phrases.length === 0
