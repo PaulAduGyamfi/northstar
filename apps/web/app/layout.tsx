@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import "./workspace.css";
 
 export const metadata: Metadata = {
   title: "Northstar",
@@ -9,8 +10,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F7F6FB" },
-    { media: "(prefers-color-scheme: dark)", color: "#14111D" },
+    { media: "(prefers-color-scheme: light)", color: "#F4F6F5" },
+    { media: "(prefers-color-scheme: dark)", color: "#101816" },
   ],
 };
 

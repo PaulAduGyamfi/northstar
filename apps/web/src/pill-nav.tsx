@@ -2,21 +2,19 @@ import Link from "next/link";
 import { NavSlide } from "./nav-slide";
 import type { DotStatus } from "./system";
 
-// The PillNav (tokens.md, UX-013): five primary tabs, then "More" for every other page, so each
+// The PillNav (tokens.md, UX-013): three primary tabs, then "More" for every other page, so each
 // page can be reached from the nav and the place it lives is marked (NS-292 slice 2).
 type NavItem = { label: string; href: string; section: string };
 
 export const TABS: readonly NavItem[] = [
-  { label: "Today", href: "/", section: "/" },
-  { label: "To approve", href: "/approvals", section: "/approvals" },
+  { label: "Activity", href: "/", section: "/" },
+  { label: "Applications", href: "/pipeline", section: "/pipeline" },
   { label: "Jobs", href: "/jobs", section: "/jobs" },
-  // The pipeline's page keeps its address; on screen it is "My applications" (NS-328, Paul).
-  { label: "My applications", href: "/pipeline", section: "/pipeline" },
-  { label: "Inbox", href: "/inbox", section: "/inbox" },
 ];
 
-// Pages outside the five tabs. Each `section` owns its path and every path under it.
 export const MORE: readonly NavItem[] = [
+  { label: "To approve", href: "/approvals", section: "/approvals" },
+  { label: "Inbox", href: "/inbox", section: "/inbox" },
   { label: "Grow", href: "/grow", section: "/grow" },
   { label: "Interviews", href: "/interviews", section: "/interviews" },
   { label: "Career DNA", href: "/career-dna", section: "/career-dna" },

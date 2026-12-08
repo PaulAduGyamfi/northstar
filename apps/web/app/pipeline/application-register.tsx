@@ -1,0 +1,91 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { APPLICATION_LANES, applicationLane } from "../../src/activity";
+import { Icon } from "../../src/icons";
+import { type ApplicationView, cardTitle, changedAgo, STATUS_WORDS } from "../../src/pipeline";
+import { cardStep } from "../../src/progress";
+
+const VIEWS = [{ key: "all", label: "All" }, ...APPLICATION_LANES] as const;
+
+export function ApplicationRegister({
+  items,
+  now,
+  initialLane,
+}: {
+  items: ApplicationView[];
+  now: number;
+  initialLane: string | undefined;
+}) {
+  const [lane, setLane] = useState(VIEWS.find((view) => view.key === initialLane)?.key ?? "all");
+  const [query, setQuery] = useState("");
+  const words = query.trim().toLowerCase();
+  const results = items.filter(
+    (item) =>
+      !words || [item.company, item.jobTitle].some((part) => part?.toLowerCase().includes(words)),
+  );
+  const shown = lane === "all" ? results : results.filter((item) => applicationLane(item) === lane);
+  return (
+    <section className="application-register card" aria-label="Application history">
+      <fieldset className="register-tabs">
+        <legend className="visually-hidden">Application status</legend>
+        {VIEWS.map((view) => (
+          <button
+            key={view.key}
+            type="button"
+            aria-pressed={lane === view.key}
+            onClick={() => setLane(view.key)}
+          >
+            {view.label}
+            <span>
+              {view.key === "all"
+                ? results.length
+                : results.filter((item) => applicationLane(item) === view.key).length}
+            </span>
+          </button>
+        ))}
+      </fieldset>
+      <label className="register-search">
+        <span className="visually-hidden">Search company or role</span>
+        <input
+          type="search"
+          placeholder="Search company or role"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      <p className="visually-hidden" role="status">
+        {shown.length} applications shown
+      </p>
+      {shown.length === 0 ? (
+        <p className="muted">No applications match this view.</p>
+      ) : (
+        <ul className="register-rows">
+          {shown.map((item) => (
+            <li key={item.applicationId}>
+              <Link
+                href={`/pipeline/${encodeURIComponent(item.applicationId)}`}
+                className="register-row"
+              >
+                <span className="register-monogram" aria-hidden="true">
+                  {(item.company ?? item.jobTitle ?? "–").slice(0, 1).toUpperCase()}
+                </span>
+                <span className="register-job">
+                  <strong>{item.company ?? cardTitle(item)}</strong>
+                  {item.company && item.jobTitle ? <span>{item.jobTitle}</span> : null}
+                  {cardStep(item.progress) ? <span>{cardStep(item.progress)}</span> : null}
+                </span>
+                <span className="register-status" data-lane={applicationLane(item)}>
+                  <strong>{STATUS_WORDS[item.status]}</strong>
+                  <span>{changedAgo(item.updatedAt, now)}</span>
+                </span>
+                <Icon name="chevron" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

@@ -75,18 +75,17 @@ describe("the nav", () => {
     expect(renderToStaticMarkup(<PillNav current="/jobs" />)).not.toContain("you are on");
   });
 
-  // NS-328 slice 4a (Paul, 2026-12-02): these five tabs, in this order, and Grow first under More.
-  it("shows Today, To approve, Jobs, My applications and Inbox as the tabs, and Grow under More", () => {
+  it("puts Activity, Applications and Jobs on the main bar, with other tools under More", () => {
     expect([TABS.map((t) => t.label), MORE[0]?.label]).toEqual([
-      ["Today", "To approve", "Jobs", "My applications", "Inbox"],
-      "Grow",
+      ["Activity", "Applications", "Jobs"],
+      "To approve",
     ]);
   });
 
   it("files a path under its own section only, never one that merely starts the same way", () => {
-    expect(sectionOf("/pipeline/metrics")?.label).toBe("My applications");
+    expect(sectionOf("/pipeline/metrics")?.label).toBe("Applications");
     expect(sectionOf("/settings/accounts")?.label).toBe("Settings");
-    expect(sectionOf("/")?.label).toBe("Today");
+    expect(sectionOf("/")?.label).toBe("Activity");
     expect(sectionOf("/jobsearch")).toBeNull();
     expect(sectionOf("/sign-in")).toBeNull();
   });
