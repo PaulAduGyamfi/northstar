@@ -4,26 +4,26 @@
    only use var(--…). Colors are tokens.md's (NS-292 darkened --coral-text and added
    --success-text for AA on --surface-2, UX-019). */
 :root {
-  --bg: #f4f6f5;
+  --bg: #f4f6f9;
   --surface: #ffffff;
-  --surface-2: #e9eeec;
-  --line: #dce3e0;
-  --ink: #172522;
-  --muted: #475953;
+  --surface-2: #eef1f6;
+  --line: #dce2ec;
+  --ink: #192236;
+  --muted: #46536a;
   --coral: #ef9b76;
   --coral-text: #963b21;
   --lime: #9ce0c3;
-  --iris: #276b5b;
-  --sky: #78b9b2;
+  --iris: #3156a2;
+  --sky: #5572ab;
   --success: #137652;
   --success-text: #146546;
   --closed: #657771;
   --handoff: #356b76;
   /* Text on a lime or coral fill: ink in both themes (lime is never text on light). */
-  --on-accent: #172522;
-  --nav-active: #d1eee3;
-  --nav-surface: #172522;
-  --nav-ink: #f4f6f5;
+  --on-accent: #192236;
+  --nav-active: #dce7ff;
+  --nav-surface: #192236;
+  --nav-ink: #f4f6f9;
   /* The main action (ADR-0038, amending ADR-0009's accent): a calm deep blue with white text,
      7.8:1. Coral is kept for warnings and things that can't be undone. */
   --action: #2148b8;
@@ -32,7 +32,7 @@
   --radius-hero: 14px;
   --radius-tile: 9px;
   --radius-pill: 999px;
-  --shadow-card: 0 1px 3px #1725220e;
+  --shadow-card: none;
   --shadow-hero: 0 20px 50px #20183222;
   --space-1: 4px;
   --space-2: 8px;
@@ -49,7 +49,7 @@
   --text-md: 18px;
   --text-lg: 22px;
   --text-xl: 30px;
-  --text-display: 36px;
+  --text-display: 34px;
   /* The smallest thing a finger presses (WCAG 2.5.5's 44px, rounded up): every button, link-button,
      field and menu item is at least this tall. */
   --tap: 48px;
@@ -62,15 +62,15 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --duration-fast: 150ms;
   --duration-enter: 280ms;
-  --line-strong: #acbcb6;
+  --line-strong: #a7b3c7;
   --action-hover: #1a3a96;
   --shadow-lift: 0 3px 12px #1725221d;
   --shadow-press: 0 1px 2px #20183224;
   --shadow-action: 0 2px 4px #2148b82a;
   --glow-focus: 0 0 0 4px #2148b829;
   --hero-from: #ffffff;
-  --hero-to: #e2ebe7;
-  --hero-glow: #a4c2b340;
+  --hero-to: #f6f8fc;
+  --hero-glow: #ffffff00;
   --shimmer: #ffffffb3;
   /* The token fonts when installed; nothing is downloaded at build time. */
   --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
@@ -80,35 +80,35 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #101816;
-    --surface: #17211f;
-    --surface-2: #202d29;
-    --line: #34433e;
-    --ink: #edf5f1;
-    --muted: #b2c3bc;
+    --bg: #101521;
+    --surface: #171e2d;
+    --surface-2: #202a3c;
+    --line: #344159;
+    --ink: #edf2fb;
+    --muted: #b8c5d9;
     --coral: #f4a181;
     --action: #9db9ff;
-    --on-action: #101816;
+    --on-action: #101521;
     --coral-text: #ffb193;
     --lime: #9ce0c3;
-    --iris: #91d4be;
-    --sky: #8bcbd1;
+    --iris: #aac5ff;
+    --sky: #a9c8fa;
     --success: #8cd9b8;
     --success-text: #8cd9b8;
     --closed: #9baea6;
     --handoff: #9bd3dd;
-    --line-strong: #536960;
+    --line-strong: #647694;
     --action-hover: #b8cbff;
-    --shadow-card: 0 2px 8px #00000026;
+    --shadow-card: none;
     --shadow-lift: 0 2px 0 #00000040, 0 18px 40px #00000080;
     --shadow-press: 0 1px 2px #00000066;
     --shadow-action: 0 8px 20px #9db9ff33;
     --glow-focus: 0 0 0 4px #9db9ff3d;
-    --nav-surface: #202d29;
-    --nav-ink: #edf5f1;
-    --hero-from: #17211f;
-    --hero-to: #223730;
-    --hero-glow: #477d6b30;
+    --nav-surface: #202a3c;
+    --nav-ink: #edf2fb;
+    --hero-from: #171e2d;
+    --hero-to: #171e2d;
+    --hero-glow: #ffffff00;
     --shimmer: #ffffff14;
   }
 }
@@ -341,7 +341,10 @@ a.primary,
     margin: 0;
     gap: 0;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 0.75fr) minmax(0, 1.05fr) minmax(
+        0,
+        0.8fr
+      );
     border-radius: 0;
   }
   .pill-nav > a,

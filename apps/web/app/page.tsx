@@ -138,20 +138,14 @@ export default async function TodayPage() {
           <Icon name="chevron" />
         </Link>
       </header>
-      <section className="card operating-panel" aria-labelledby="operating-heading">
-        <span className="operating-icon">
-          <Icon name="clock" />
-        </span>
-        <div>
-          <h2 id="operating-heading">How Northstar is working</h2>
-          <p className="muted">{mode.detail}</p>
-          {problem ? (
-            <p>
-              {problem} <Link href="/health">View system status</Link>
-            </p>
-          ) : null}
-        </div>
-      </section>
+      <div className="operating-note">
+        <p className="muted">{mode.detail}</p>
+        {problem ? (
+          <p>
+            {problem} <Link href="/health">View system status</Link>
+          </p>
+        ) : null}
+      </div>
       <ul className="activity-summary card">
         <li>
           <Link href="/pipeline?lane=sent">

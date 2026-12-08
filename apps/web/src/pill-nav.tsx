@@ -1,15 +1,16 @@
 import Link from "next/link";
-import { NavSlide } from "./nav-slide";
+import { Icon, type IconName } from "./icons";
 import type { DotStatus } from "./system";
 
-// The PillNav (tokens.md, UX-013): three primary tabs, then "More" for every other page, so each
+// The PillNav (tokens.md, UX-013): four primary tabs, then "More" for every other page, so each
 // page can be reached from the nav and the place it lives is marked (NS-292 slice 2).
-type NavItem = { label: string; href: string; section: string };
+type NavItem = { label: string; href: string; section: string; icon?: IconName };
 
 export const TABS: readonly NavItem[] = [
-  { label: "Activity", href: "/", section: "/" },
-  { label: "Applications", href: "/pipeline", section: "/pipeline" },
-  { label: "Jobs", href: "/jobs", section: "/jobs" },
+  { label: "Activity", href: "/", section: "/", icon: "activity" },
+  { label: "Applications", href: "/pipeline", section: "/pipeline", icon: "briefcase" },
+  { label: "Jobs", href: "/jobs", section: "/jobs", icon: "inbox" },
+  { label: "Settings", href: "/settings", section: "/settings", icon: "gear" },
 ];
 
 export const MORE: readonly NavItem[] = [
@@ -19,7 +20,6 @@ export const MORE: readonly NavItem[] = [
   { label: "Interviews", href: "/interviews", section: "/interviews" },
   { label: "Career DNA", href: "/career-dna", section: "/career-dna" },
   { label: "Status", href: "/health", section: "/health" },
-  { label: "Settings", href: "/settings", section: "/settings" },
 ];
 
 // The nav item a page lives under: Today only for "/" itself, any other section for its path and
@@ -49,6 +49,7 @@ export function PillNav({ current, health }: { current: string; health?: DotStat
     <nav className="pill-nav" aria-label="Main">
       {TABS.map((tab) => (
         <Link key={tab.href} href={tab.href} aria-current={tab === active ? "page" : undefined}>
+          {tab.icon ? <Icon name={tab.icon} /> : null}
           {tab.label}
         </Link>
       ))}
@@ -56,6 +57,7 @@ export function PillNav({ current, health }: { current: string; health?: DotStat
           keyboard (Enter or Space on "More"). Its summary is lit when the page lives inside. */}
       <details className="more-menu">
         <summary data-active={inMore ? "true" : undefined}>
+          <Icon name="grid" />
           More
           {/* The current item sits inside a closed disclosure, out of a screen reader's reach,
               so the summary says where the page is too. */}
@@ -79,10 +81,12 @@ export function PillNav({ current, health }: { current: string; health?: DotStat
           aria-label={DOT_LABEL[health]}
           title={DOT_LABEL[health]}
         >
-          <span aria-hidden="true">●</span>
+          <span className="health-indicator" aria-hidden="true" />
+          <span className="health-name" aria-hidden="true">
+            System status
+          </span>
         </Link>
       ) : null}
-      <NavSlide />
     </nav>
   );
 }

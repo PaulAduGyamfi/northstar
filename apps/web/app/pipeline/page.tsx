@@ -70,7 +70,14 @@ export default async function PipelinePage({
   return (
     <AppShell current="/pipeline" health={dotStatus(health)} wide>
       <div className="workspace-heading">
-        <h1>Applications</h1>
+        <div className="activity-heading">
+          <h1>Applications</h1>
+          {shown !== "empty" && queue.kind === "ok" && queue.body.items.length > 0 ? (
+            <Link href={action.href} className="mode-link">
+              {action.label}
+            </Link>
+          ) : null}
+        </div>
         {apps.kind !== "ok" ? (
           <Unreadable what="Your applications" unreachable={apps.kind === "unreachable"} />
         ) : shown === "empty" ? (
@@ -82,9 +89,6 @@ export default async function PipelinePage({
           </>
         ) : (
           <>
-            {queue.kind === "ok" && queue.body.items.length > 0 ? (
-              <PrimaryLink action={action} />
-            ) : null}
             {shown === "no_match" ? (
               <p className="muted">No applications match these filters.</p>
             ) : null}

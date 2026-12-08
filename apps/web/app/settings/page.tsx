@@ -22,7 +22,7 @@ export default async function SettingsPage() {
   const health = await readApi(deps, "/system/health", HealthBody);
   if (health.kind === "signed_out") redirect("/sign-in");
   return (
-    <AppShell current="/settings" health={dotStatus(health)}>
+    <AppShell current="/settings" health={dotStatus(health)} wide>
       <div className={styles.page}>
         <div className={`card ${styles.hero}`}>
           <div className={styles.heading}>

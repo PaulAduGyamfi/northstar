@@ -3,6 +3,8 @@
 // No icon font and no dependency: each is a few strokes on a 24-unit grid.
 
 const PATHS = {
+  activity: "M3 12h4l3-7 4 14 3-7h4",
+  grid: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
   check: "M5 12.5l4.5 4.5L19 7.5",
   clock: "M12 7v5l3 2 M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18",
   alert:

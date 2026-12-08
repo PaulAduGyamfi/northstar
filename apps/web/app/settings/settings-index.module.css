@@ -5,7 +5,9 @@
 }
 
 .hero {
-  background: linear-gradient(120deg, var(--hero-from), var(--hero-to));
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
 }
 
 .heading {
@@ -41,7 +43,7 @@
 }
 
 .rows > li + li {
-  margin-top: var(--space-2);
+  border-top: 1px solid var(--line);
 }
 
 .link {
@@ -51,15 +53,14 @@
   gap: var(--space-3);
   min-height: var(--tap);
   padding: var(--space-3);
-  border: 1px solid var(--line);
   border-radius: var(--radius-tile);
-  background: var(--surface-2);
+  color: var(--ink);
   text-decoration: none;
 }
 
 .link:hover,
 .link:focus-visible {
-  border-color: var(--line-strong);
+  background: var(--surface-2);
 }
 
 .copy {

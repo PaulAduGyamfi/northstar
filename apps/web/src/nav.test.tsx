@@ -62,7 +62,8 @@ describe("the nav", () => {
     const lit = (current: string) =>
       renderToStaticMarkup(<PillNav current={current} />).includes('data-active="true"');
     expect(lit("/grow")).toBe(true);
-    expect(lit("/settings/search")).toBe(true);
+    expect(lit("/settings/search")).toBe(false);
+    expect(lit("/inbox")).toBe(true);
     expect(lit("/jobs")).toBe(false);
     expect(lit("/pipeline/metrics")).toBe(false);
     expect(lit("/")).toBe(false);
@@ -75,9 +76,9 @@ describe("the nav", () => {
     expect(renderToStaticMarkup(<PillNav current="/jobs" />)).not.toContain("you are on");
   });
 
-  it("puts Activity, Applications and Jobs on the main bar, with other tools under More", () => {
+  it("puts the four main destinations on the main bar, with other tools under More", () => {
     expect([TABS.map((t) => t.label), MORE[0]?.label]).toEqual([
-      ["Activity", "Applications", "Jobs"],
+      ["Activity", "Applications", "Jobs", "Settings"],
       "To approve",
     ]);
   });

@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Northstar",
     start_url: "/",
     display: "standalone",
-    background_color: "#F4F6F5",
-    theme_color: "#172522",
+    background_color: "#F4F6F9",
+    theme_color: "#192236",
   };
 }

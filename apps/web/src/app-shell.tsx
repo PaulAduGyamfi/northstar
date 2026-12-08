@@ -28,7 +28,14 @@ export function AppShell({
         <PillNav current={current} health={health} />
         <AccountMenu />
       </header>
-      <main className={wide ? "page page-wide" : "page"}>{children}</main>
+      <main className={wide ? "page page-wide" : "page"}>
+        {current.startsWith("/settings/") ? (
+          <Link className="settings-back" href="/settings">
+            Back to Settings
+          </Link>
+        ) : null}
+        {children}
+      </main>
     </>
   );
 }
