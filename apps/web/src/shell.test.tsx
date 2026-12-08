@@ -238,9 +238,11 @@ describe("the design tokens", () => {
 
 describe("the nav focus ring", () => {
   it("takes the tabs' text color, at least 3:1 on the nav pill in both themes", () => {
-    expect(CSS).toMatch(/\.pill-nav :focus-visible\s*\{\s*outline-color: var\(--bg\);/);
+    expect(CSS).toMatch(/\.pill-nav :focus-visible\s*\{\s*outline-color: var\(--nav-ink\);/);
     for (const theme of [LIGHT, DARK]) {
-      expect(contrast(token(theme, "--bg"), token(theme, "--ink"))).toBeGreaterThanOrEqual(3);
+      expect(
+        contrast(token(theme, "--nav-ink"), token(theme, "--nav-surface")),
+      ).toBeGreaterThanOrEqual(3);
     }
   });
 });

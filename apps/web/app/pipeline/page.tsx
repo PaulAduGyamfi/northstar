@@ -26,6 +26,8 @@ import { cardStep, isWorking } from "../../src/progress";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { ProgressBar } from "../progress-bar";
+import { RefreshWhileWorking } from "../refresh-while-working";
+import { ApplicationRegister } from "./application-register";
 
 // Asked for on every request: statuses change as the pipeline runs, and it depends on Paul's session.
 export const dynamic = "force-dynamic";
@@ -49,7 +51,9 @@ export default async function PipelinePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { filters, view } = parseFilters(await searchParams);
+  const params = await searchParams;
+  const { filters, view } = parseFilters(params);
+  const register = params.view !== "board" && params.view !== "table";
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
   const [apps, health, queue] = await Promise.all([
@@ -64,9 +68,16 @@ export default async function PipelinePage({
   const shown = apps.kind === "ok" ? pipelineView(apps.body.items.length, filtered) : null;
   const action = pipelineAction(queue.kind === "ok" ? queue.body.items.length : null);
   return (
-    <AppShell current="/pipeline" health={dotStatus(health)}>
-      <div className="card">
-        <h1>My applications</h1>
+    <AppShell current="/pipeline" health={dotStatus(health)} wide>
+      <div className="workspace-heading">
+        <div className="activity-heading">
+          <h1>Applications</h1>
+          {shown !== "empty" && queue.kind === "ok" && queue.body.items.length > 0 ? (
+            <Link href={action.href} className="mode-link">
+              {action.label}
+            </Link>
+          ) : null}
+        </div>
         {apps.kind !== "ok" ? (
           <Unreadable what="Your applications" unreachable={apps.kind === "unreachable"} />
         ) : shown === "empty" ? (
@@ -78,7 +89,6 @@ export default async function PipelinePage({
           </>
         ) : (
           <>
-            <PrimaryLink action={action} />
             {shown === "no_match" ? (
               <p className="muted">No applications match these filters.</p>
             ) : null}
@@ -121,30 +131,46 @@ export default async function PipelinePage({
                   Started on or before
                   <input type="date" name="to" defaultValue={filters.to ?? ""} />
                 </label>
-                {view === "table" ? <input type="hidden" name="view" value="table" /> : null}
+                {!register ? <input type="hidden" name="view" value={view} /> : null}
                 <button type="submit">Filter</button> <Link href="/pipeline">Clear</Link>
               </form>
             </details>
-            <p>
-              Show as:{" "}
-              {view === "board" ? (
-                <strong>Board</strong>
-              ) : (
-                <Link href={`/pipeline${filterQuery(filters)}`}>Board</Link>
-              )}{" "}
-              ·{" "}
-              {view === "table" ? (
-                <strong>List</strong>
-              ) : (
-                <Link href={`/pipeline${filterQuery(filters, "table")}`}>List</Link>
-              )}
-              {" · "}
-              <Link href="/pipeline/metrics">How your applications are doing</Link>
-            </p>
+            <div className="workspace-links">
+              <Link
+                href={`/pipeline${filterQuery(filters)}`}
+                aria-current={register ? "page" : undefined}
+              >
+                Application history
+              </Link>
+              <Link
+                href={`/pipeline${filterQuery(filters)}${filtered ? "&" : "?"}view=board`}
+                aria-current={!register && view === "board" ? "page" : undefined}
+              >
+                Board
+              </Link>
+              <Link
+                href={`/pipeline${filterQuery(filters, "table")}`}
+                aria-current={!register && view === "table" ? "page" : undefined}
+              >
+                Table
+              </Link>
+              <Link href="/pipeline/metrics">Metrics</Link>
+            </div>
           </>
         )}
       </div>
-      {apps.kind === "ok" && view === "table" && apps.body.items.length > 0 ? (
+      {apps.kind === "ok" && apps.body.items.some((item) => isWorking(item.progress)) ? (
+        <RefreshWhileWorking />
+      ) : null}
+      {register && apps.kind === "ok" && apps.body.items.length > 0 ? (
+        <ApplicationRegister
+          key={JSON.stringify(params)}
+          items={apps.body.items}
+          now={now}
+          initialLane={typeof params.lane === "string" ? params.lane : undefined}
+        />
+      ) : null}
+      {!register && apps.kind === "ok" && view === "table" && apps.body.items.length > 0 ? (
         <div className="card">
           <table className="stack-table">
             <thead>
@@ -177,7 +203,7 @@ export default async function PipelinePage({
           </table>
         </div>
       ) : null}
-      {apps.kind === "ok" && view === "board"
+      {!register && apps.kind === "ok" && view === "board"
         ? boardColumns(apps.body.items).map((column) => (
             <div className="card" key={column.word}>
               <h2>

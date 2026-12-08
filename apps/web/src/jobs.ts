@@ -185,8 +185,9 @@ export type JobRow = {
 
 // One job in words: what it is, where, how fresh and how well it fits.
 export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
-  const place = [j.company, j.location, j.remote === null ? null : REMOTE_WORDS[j.remote]].filter(
-    (p): p is string => p !== null,
+  const mode = j.remote === null ? null : REMOTE_WORDS[j.remote];
+  const place = [j.company, j.location, mode === j.location ? null : mode].filter(
+    (x): x is string => x !== null,
   );
   return {
     key: String(j.rank),
@@ -244,7 +245,7 @@ export const WATCH_COMPANIES = "Choose companies to watch";
 export const WATCH_COMPANIES_LINK = "/settings/companies";
 // The page's intro once there are jobs.
 export const JOBS_INTRO =
-  "Jobs from the companies you watch, newest and best-matching first. Pick one to have Northstar prepare an application: nothing is sent until you approve it.";
+  "Jobs from companies you watch, shown by freshness and fit. Open a job to see the posting.";
 export const NO_ROLE_JOBS = "No ready jobs in this role right now.";
 // The page's one line when no job can get a score until Paul adds something (NS-312): the
 // sentence itself is the link, so its words aren't said twice.

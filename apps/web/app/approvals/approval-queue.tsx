@@ -364,7 +364,7 @@ export function ApprovalQueue({
       </div>
       {live.length > 0 ? (
         <p className="muted">
-          Nothing goes out until you approve it, and you can undo a choice for two minutes.
+          These items wait for your OK. You can undo a choice for two minutes.
         </p>
       ) : null}
       {live.length > 0 && notificationLine !== null ? (

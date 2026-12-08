@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AddPasskey } from "../app/add-passkey";
 import { SignOutButton } from "../app/sign-out-button";
 import { Icon } from "./icons";
@@ -16,6 +17,9 @@ export function AccountMenu() {
       <div className="account-menu-panel card">
         <p className="eyebrow">Your account</p>
         <div className="account-actions">
+          <Link href="/settings" className="secondary">
+            Settings
+          </Link>
           <AddPasskey />
           <SignOutButton />
         </div>

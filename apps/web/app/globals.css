@@ -4,33 +4,35 @@
    only use var(--…). Colors are tokens.md's (NS-292 darkened --coral-text and added
    --success-text for AA on --surface-2, UX-019). */
 :root {
-  --bg: #f7f6fb;
+  --bg: #f4f6f9;
   --surface: #ffffff;
-  --surface-2: #f0edf7;
-  --line: #e5e0ef;
-  --ink: #201832;
-  --muted: #625970;
-  --coral: #f26688;
-  --coral-text: #a9274c;
-  --lime: #b6f24a;
-  --iris: #6940b2;
-  --sky: #54b8e4;
-  --success: #3d8a00;
-  --success-text: #357a00;
-  --closed: #8c86a0;
-  --handoff: #7242bd;
+  --surface-2: #eef1f6;
+  --line: #dce2ec;
+  --ink: #192236;
+  --muted: #46536a;
+  --coral: #ef9b76;
+  --coral-text: #963b21;
+  --lime: #9ce0c3;
+  --iris: #3156a2;
+  --sky: #5572ab;
+  --success: #137652;
+  --success-text: #146546;
+  --closed: #657771;
+  --handoff: #356b76;
   /* Text on a lime or coral fill: ink in both themes (lime is never text on light). */
-  --on-accent: #201832;
-  --nav-active: #e8dbff;
+  --on-accent: #192236;
+  --nav-active: #dce7ff;
+  --nav-surface: #192236;
+  --nav-ink: #f4f6f9;
   /* The main action (ADR-0038, amending ADR-0009's accent): a calm deep blue with white text,
      7.8:1. Coral is kept for warnings and things that can't be undone. */
   --action: #2148b8;
   --on-action: #ffffff;
-  --radius-card: 22px;
-  --radius-hero: 26px;
-  --radius-tile: 14px;
+  --radius-card: 12px;
+  --radius-hero: 14px;
+  --radius-tile: 9px;
   --radius-pill: 999px;
-  --shadow-card: 0 1px 0 #20183210, 0 12px 30px #2018320d;
+  --shadow-card: none;
   --shadow-hero: 0 20px 50px #20183222;
   --space-1: 4px;
   --space-2: 8px;
@@ -47,7 +49,7 @@
   --text-md: 18px;
   --text-lg: 22px;
   --text-xl: 30px;
-  --text-display: 36px;
+  --text-display: 34px;
   /* The smallest thing a finger presses (WCAG 2.5.5's 44px, rounded up): every button, link-button,
      field and menu item is at least this tall. */
   --tap: 48px;
@@ -60,51 +62,53 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --duration-fast: 150ms;
   --duration-enter: 280ms;
-  --line-strong: #cec4dc;
+  --line-strong: #a7b3c7;
   --action-hover: #1a3a96;
-  --shadow-lift: 0 2px 0 #20183208, 0 18px 40px #2018321f;
+  --shadow-lift: 0 3px 12px #1725221d;
   --shadow-press: 0 1px 2px #20183224;
-  --shadow-action: 0 8px 20px #2148b840;
+  --shadow-action: 0 2px 4px #2148b82a;
   --glow-focus: 0 0 0 4px #2148b829;
   --hero-from: #ffffff;
-  --hero-to: #ede5ff;
-  --hero-glow: #e89bc945;
+  --hero-to: #f6f8fc;
+  --hero-glow: #ffffff00;
   --shimmer: #ffffffb3;
   /* The token fonts when installed; nothing is downloaded at build time. */
-  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #14111d;
-    --surface: #1d182a;
-    --surface-2: #282137;
-    --line: #383047;
-    --ink: #f6f2fc;
-    --muted: #b7adc7;
-    --coral: #f57d9d;
+    --bg: #101521;
+    --surface: #171e2d;
+    --surface-2: #202a3c;
+    --line: #344159;
+    --ink: #edf2fb;
+    --muted: #b8c5d9;
+    --coral: #f4a181;
     --action: #9db9ff;
-    --on-action: #14111d;
-    --coral-text: #ff9eb5;
-    --lime: #b6f24a;
-    --iris: #c2a5ff;
-    --sky: #5ed3f5;
-    --success: #8fd14f;
-    --success-text: #8fd14f;
-    --closed: #7d7690;
-    --handoff: #c6a3ff;
-    --line-strong: #4b405e;
+    --on-action: #101521;
+    --coral-text: #ffb193;
+    --lime: #9ce0c3;
+    --iris: #aac5ff;
+    --sky: #a9c8fa;
+    --success: #8cd9b8;
+    --success-text: #8cd9b8;
+    --closed: #9baea6;
+    --handoff: #9bd3dd;
+    --line-strong: #647694;
     --action-hover: #b8cbff;
-    --shadow-card: 0 2px 8px #00000026;
+    --shadow-card: none;
     --shadow-lift: 0 2px 0 #00000040, 0 18px 40px #00000080;
     --shadow-press: 0 1px 2px #00000066;
     --shadow-action: 0 8px 20px #9db9ff33;
     --glow-focus: 0 0 0 4px #9db9ff3d;
-    --hero-from: #1d182a;
-    --hero-to: #33244c;
-    --hero-glow: #9b4e933b;
+    --nav-surface: #202a3c;
+    --nav-ink: #edf2fb;
+    --hero-from: #171e2d;
+    --hero-to: #171e2d;
+    --hero-glow: #ffffff00;
     --shimmer: #ffffff14;
   }
 }
@@ -145,7 +149,7 @@ a:focus-visible {
 }
 /* Match the tab text on the nav, and draw the active tab's ring inside its fill. */
 .pill-nav :focus-visible {
-  outline-color: var(--bg);
+  outline-color: var(--nav-ink);
 }
 .pill-nav [aria-current="page"]:focus-visible,
 .pill-nav summary[data-active="true"]:focus-visible {
@@ -219,8 +223,9 @@ a.primary,
   padding: var(--space-1);
   margin: var(--space-4) auto 0;
   width: fit-content;
-  background: var(--ink);
-  border-radius: var(--radius-pill);
+  background: var(--nav-surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-tile);
 }
 
 .pill-nav {
@@ -233,9 +238,9 @@ a.primary,
 .pill-nav span,
 .pill-nav summary {
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-tile);
   font-size: var(--text-sm);
-  color: var(--bg);
+  color: var(--nav-ink);
   text-decoration: none;
   font-weight: 500;
 }
@@ -336,7 +341,10 @@ a.primary,
     margin: 0;
     gap: 0;
     display: grid;
-    grid-template-columns: repeat(6, minmax(min-content, auto));
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 0.75fr) minmax(0, 1.05fr) minmax(
+        0,
+        0.8fr
+      );
     border-radius: 0;
   }
   .pill-nav > a,
@@ -653,7 +661,7 @@ select.field {
 
 /* HealthDot (tokens.md, RES-013): working, needs a look, down. Colors only, never red. */
 /* The dot sits on a surface-colored chip, so each status color keeps 3:1 against what is
-   behind it in both themes (WCAG 1.4.11): the nav pill itself is ink, light in night mode. */
+   behind it in both themes (WCAG 1.4.11): the navigation stays dark in both themes. */
 .pill-nav .health-dot {
   padding: 8px 12px;
   background: var(--surface);
