@@ -1,7 +1,7 @@
 # ADR-0046 — Answers a rule banked are read before an application sends them
 
-**Status:** Accepted (Paul, 2026-12-09: option (a), given in chat with the orchestrator, and his
-go-ahead for NS-365 in the session building it) · **Date:** 2026-12-09
+**Status:** Accepted (Paul, 2026-12-09, in chat with the orchestrator: option (a), and "Keep
+ADR-0046 accepted") · **Date:** 2026-12-09
 
 Amends ADR-0043 items 4 and 7. NS-365 builds them.
 
