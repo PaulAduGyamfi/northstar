@@ -154,7 +154,9 @@ and never hand its `gmail.modify` token to code that reads mail.
   press or keystroke: press its `click_filter`, never the hidden submit behind it, never fill the
   robots-only `beecatcher` field, never tick a box the check didn't answer (nor its agreement box
   while `consentRequired` is false, until Paul decides), and never sign in through a third party.
-  Hashing a notice takes the `richText` at the place the check answered, never the first one. A marker comes only from a recorded page; change `WORKDAY_MARKERS` only with a new
+  Hashing a notice takes the `richText` at the place the check answered, never the first one.
+  The reader's counts don't see inside shadow roots, so at action time "exactly one match" is
+  Playwright's own locator count (a strict locator), never only the reader's. A marker comes only from a recorded page; change `WORKDAY_MARKERS` only with a new
   recording, never from a live site's guess.
 
 - Every page fetch goes through `safeFetch` (https only, public addresses on every redirect,

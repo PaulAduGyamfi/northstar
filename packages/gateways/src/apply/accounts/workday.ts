@@ -62,6 +62,9 @@ const CONTROL_ROLES = new Set([
   "searchbox",
   "spinbutton",
   "slider",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "option",
 ]);
 
 // One element of the dialog, as the reader reports it. Everything is checked again in Node.
@@ -247,7 +250,9 @@ export function checkWorkdayView(answer: unknown, view: WorkdayView): ViewCheck 
     // A box or radio of any kind (a marketing box pre-ticked out of sight, ADR-0039 item 5).
     const choice =
       (i.tag === "input" && ["checkbox", "radio"].includes(i.type)) ||
-      ["checkbox", "radio", "switch"].includes(i.role);
+      ["checkbox", "radio", "switch", "menuitemcheckbox", "menuitemradio", "option"].includes(
+        i.role,
+      );
     if (choice) return { ok: false, problem: "unknown_choice" };
     if (i.required) return { ok: false, problem: "unknown_required" };
     if (i.visible) return { ok: false, problem: "unknown_control" };

@@ -177,7 +177,9 @@ describe("checkWorkdayView refuses a page that isn't what was recorded", () => {
       extra(plain("input", { type: "radio", visible: false })),
       extra(plain("div", { role: "checkbox", checked: true })),
       extra(plain("button", { role: "switch" })),
-    ]).toEqual(Array.from({ length: 4 }, () => refused("unknown_choice")));
+      extra(plain("div", { role: "menuitemcheckbox", visible: false })),
+      extra(plain("div", { role: "option", visible: false })),
+    ]).toEqual(Array.from({ length: 6 }, () => refused("unknown_choice")));
   });
 
   it("lets a hidden input or an unmarked hidden text box pass, never filling it", () => {
