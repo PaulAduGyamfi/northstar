@@ -1831,6 +1831,15 @@ Exists now:
   `GET /handoffs` and `POST /handoffs/resolve`, and Today shows a "Needs your hands" card. Paul's
   "I submitted it" moves the application `needs_human` → `submitted` once
   (`application:<id>:handoff:<handoffId>:submitted`).
+  Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`: the form asked for
+  required fields the approved package didn't fill). The gateway passes the missing fields' names
+  to `recordNeedsHuman`, and the `apply_submission.needs_human` event keeps them as
+  `missingFields`: at most 20 names, never a value; a name with a control character is dropped.
+  `readHandoffMissingFields` (`packages/db`, read-only) names each one by the job's newest stored
+  form label and counts the rest. `GET /handoffs` gives such an item `missing` (labels through
+  `postingText`, at most 10, then a count; a failed read just leaves it off). The card lists the
+  questions and links to "Answers for application forms" (`MISSING_WORDS`,
+  `apps/web/src/handoffs.ts`). Push stays challenge-only.
   Since NS-192 (slice 1) the package itself is stored: `requestPackageApproval` files the Gate
   request and stores the package in append-only `application_package` (`packages/db`,
   `application-package-schema.ts`) in one transaction. Its foreign key pins the request's id,

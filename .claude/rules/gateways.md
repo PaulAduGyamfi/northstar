@@ -222,7 +222,8 @@ For every gateway (the Apply Gateway now, the others when they land):
 - Adapters fail into quarantine and assisted apply, never into a silent drop.
 - No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. A challenge
   returns `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
-  `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121).
+  `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121) or on
+  `unmapped_required` (NS-361), passing the missing fields' names only, never a value.
 - Human pacing: one submission at a time per ATS domain, with daily caps.
 - A general filler package (NS-316 slice 6, ADR-0034) goes only through `submitGeneric`
   (`src/apply/generic.ts`), in the deterministic path's order: the apply host by `genericHost`

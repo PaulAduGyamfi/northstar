@@ -58,6 +58,8 @@ export type ApplyPorts = {
     reason: Parameters<typeof recordNeedsHuman>[3],
     // The package's apply URL: a challenge opens a handoff to it for Paul (NS-121).
     applyUrl?: string,
+    // The required fields the package didn't fill, on `unmapped_required` (NS-361).
+    missingFields?: readonly string[],
   ) => ReturnType<typeof recordNeedsHuman>;
   transitionApplication: (
     input: Parameters<typeof transitionApplication>[1],
@@ -102,7 +104,7 @@ export function dbPorts(
     withdrawApproval: (input) => withdrawApproval(db, input),
     claimSubmission: (input) => claimSubmission(db, input, limits),
     recordSubmitted: (c, s, p) => recordSubmitted(db, c, s, p),
-    recordNeedsHuman: (c, s, r, url) => recordNeedsHuman(db, c, s, r, url),
+    recordNeedsHuman: (c, s, r, url, missing) => recordNeedsHuman(db, c, s, r, url, missing),
     transitionApplication: (input) => transitionApplication(db, input),
     isPostingClosed: (c, applicationId) => isPostingClosed(db, c, applicationId),
     isSubsystemOn: (c, subsystem) => isSubsystemOn(db, c, subsystem),

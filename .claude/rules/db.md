@@ -562,6 +562,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `handoff.prefilled` (by `user`; the application id, ATS and the package's field count, never a
   value; keyed per grant, so a replay stores nothing; its feed line is a fixed-word `reason`) for
   the candidate's own handoff and that handoff's own application.
+  Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`), and that stop's
+  `apply_submission.needs_human` event keeps `missingFields` (the form's field names only, at most
+  20, `keptMissingFields`), read back with the job's stored form labels by
+  `readHandoffMissingFields`; never a value.
 - The tenant registry (NS-124) is `employer_tenant` (one per candidate and tenant key, never
   changed) and `tenant_account_status` (append-only; the newest row is the account's status, none
   means `none`), written only through `tenant-write.ts`. Start an account only with

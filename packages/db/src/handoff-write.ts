@@ -10,11 +10,13 @@ import {
   type SubmissionAts,
 } from "@northstar/domain";
 import { isSpanContextValid, type Span } from "@opentelemetry/api";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { applySubmission } from "./apply-schema.js";
 import { gateNow, inSpan } from "./apply-write.js";
 import type { Db } from "./db.js";
 import { applyHandoff, applyHandoffDone, type HandoffOutcome } from "./handoff-schema.js";
+import { readJobForm } from "./job-form-write.js";
+import { inSpan as readSpan } from "./resilience-event.js";
 import { application, domainEvent } from "./schema.js";
 
 // Human handoffs (NS-121, APPLY-006, ACC-007): the one write path for apply_handoff and
@@ -45,6 +47,13 @@ export const CHALLENGE_REASONS: readonly NeedsHumanReason[] = [
   "login",
   "mfa",
   "account",
+];
+
+// The reasons a handoff opens for (NS-361): the challenges, and required fields the approved
+// package didn't fill, which Paul answers on the site himself. Push stays challenge-only.
+export const HANDOFF_REASONS: readonly NeedsHumanReason[] = [
+  ...CHALLENGE_REASONS,
+  "unmapped_required",
 ];
 
 export type HandoffView = {
@@ -114,7 +123,7 @@ export async function openHandoff(
     now: Date;
   },
 ): Promise<void> {
-  if (input.applyUrl === undefined || !CHALLENGE_REASONS.includes(input.reason)) return;
+  if (input.applyUrl === undefined || !HANDOFF_REASONS.includes(input.reason)) return;
   // A link the table would refuse opens no handoff rather than failing needs_human itself: the
   // submission must still free its ATS lane and show up as needs_human (fail small, RES-*).
   const applyUrl = holdable(input.applyUrl);
@@ -300,4 +309,66 @@ export async function recordHandoffPrefill(
       return ok({ recorded: true as const });
     }),
   );
+}
+
+// What an open `unmapped_required` handoff still needs (NS-361): each missing field's label from
+// the job's newest stored form, and how many it couldn't name (no stored form, or a field the
+// form added since). Read-only and the candidate's own; field names never leave this function.
+export type MissingFields = { labels: string[]; unnamed: number };
+
+export async function readHandoffMissingFields(
+  db: Db,
+  candidateId: CandidateId,
+): Promise<Map<string, MissingFields>> {
+  return readSpan("db.apply.handoff_missing", {}, async (span) => {
+    const rows = await db
+      .select({
+        handoffId: applyHandoff.id,
+        jobId: application.jobId,
+        payload: domainEvent.payload,
+      })
+      .from(applyHandoff)
+      .innerJoin(applySubmission, eq(applySubmission.id, applyHandoff.submissionId))
+      .innerJoin(application, eq(application.id, applySubmission.applicationId))
+      .innerJoin(
+        domainEvent,
+        and(
+          eq(domainEvent.candidateId, applyHandoff.candidateId),
+          eq(domainEvent.aggregate, sql`'apply_submission:' || ${applySubmission.id}::text`),
+          eq(domainEvent.type, "apply_submission.needs_human"),
+        ),
+      )
+      .leftJoin(applyHandoffDone, eq(applyHandoffDone.handoffId, applyHandoff.id))
+      .where(
+        and(
+          eq(applyHandoff.candidateId, candidateId),
+          eq(applySubmission.candidateId, candidateId),
+          eq(applySubmission.reason, "unmapped_required"),
+          isNull(applyHandoffDone.id),
+        ),
+      );
+    const out = new Map<string, MissingFields>();
+    for (const row of rows) {
+      const names = fieldNames(row.payload);
+      const form = await readJobForm(db, candidateId, row.jobId);
+      const labelOf = new Map((form?.questions ?? []).map((q) => [q.fieldName, q.label]));
+      const labels: string[] = [];
+      let unnamed = 0;
+      for (const name of names) {
+        const label = labelOf.get(name);
+        if (label === undefined || label.trim() === "") unnamed += 1;
+        else if (!labels.includes(label)) labels.push(label);
+      }
+      out.set(row.handoffId, { labels, unnamed });
+    }
+    span.setAttribute("northstar.handoff.missing_reads", out.size);
+    return out;
+  });
+}
+
+// The stored names, or none when the event predates NS-361 or holds anything else.
+function fieldNames(payload: unknown): string[] {
+  if (typeof payload !== "object" || payload === null) return [];
+  const fields = (payload as { missingFields?: unknown }).missingFields;
+  return Array.isArray(fields) ? fields.filter((f): f is string => typeof f === "string") : [];
 }
