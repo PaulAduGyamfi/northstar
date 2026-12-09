@@ -47,6 +47,13 @@ export function deferredFormDriver(launch: LaunchDriver): FormDriver {
       if (driver === null) throw new DriverError("no page is open");
       return (await started()).fillAndSubmit(fills, uploads);
     },
+    // Only from a browser already started and not closed: a screenshot never launches one.
+    async screenshot(): Promise<Uint8Array | null> {
+      if (closed || driver === null) return null;
+      const d = await driver.catch(() => null);
+      if (closed || d === null || d.screenshot === undefined) return null;
+      return d.screenshot();
+    },
     async close(): Promise<void> {
       closed = true;
       // Nothing started: nothing to close. A launch that failed left nothing running.
@@ -89,6 +96,13 @@ export function deferredGenericDriver(launch: LaunchGenericDriver): GenericFormD
     ): Promise<GenericPageState> {
       if (driver === null) throw new DriverError("no page is open");
       return (await started()).fillAndSubmit(fills, uploads);
+    },
+    // Only from a browser already started and not closed: a screenshot never launches one.
+    async screenshot(): Promise<Uint8Array | null> {
+      if (closed || driver === null) return null;
+      const d = await driver.catch(() => null);
+      if (closed || d === null || d.screenshot === undefined) return null;
+      return d.screenshot();
     },
     async close(): Promise<void> {
       closed = true;

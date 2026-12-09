@@ -88,7 +88,7 @@ describe("statusView", () => {
         health: "degraded",
         label: "Stopped",
         meaning:
-          "Northstar stopped checking a job board on Greenhouse after several tries that didn't work. Choose Try again for it on Companies to watch.",
+          "Northstar stopped checking a job board on Greenhouse because its checks didn't work. Choose Try again for it on Companies to watch.",
         detail: null,
         link: { href: "/settings/companies", text: "Go to Companies to watch" },
       },

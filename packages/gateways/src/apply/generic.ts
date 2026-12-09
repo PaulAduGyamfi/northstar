@@ -3,6 +3,7 @@ import {
   ApplicationId,
   type ApplicationStatus,
   type CallOutcome,
+  type DiagnosticOutcome,
   err,
   fieldListSha256,
   type GenericApplicationPackage,
@@ -15,8 +16,10 @@ import {
   parseGenericPackage,
   type Result,
   resumeFileName,
+  traceRecorder,
 } from "@northstar/domain";
 import type { Span } from "@opentelemetry/api";
+import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
 import type { GenericFill, GenericFormDriver, GenericUpload } from "./generic-driver.js";
 import { admit, genericDependency } from "./guard.js";
 import type { ApplyPorts, ApplyStep } from "./ports.js";
@@ -142,7 +145,11 @@ export async function submitGeneric(
       // Always Paul's approval: a policy's is refused above.
       submittedVia: "approved",
     });
-  const handOff = async (reason: NeedsHumanReason, from: ApplicationStatus | null) => {
+  const handOff = async (
+    reason: NeedsHumanReason,
+    from: ApplicationStatus | null,
+    diagnostic: Diagnostic | null = null,
+  ) => {
     const recorded = await ports.recordNeedsHuman(input.candidateId, id, reason, pkg.applyUrl);
     if (!recorded.ok) throw new ApplyInvariantError(`needs_human: ${recorded.error.kind}`);
     if (from !== null) {
@@ -150,6 +157,8 @@ export async function submitGeneric(
       if (!moved.ok)
         throw new ApplyInvariantError(`move ${from} to needs_human: ${moved.error.kind}`);
     }
+    // What the browser saw (NS-358), after the ending is recorded so it can never hold it up.
+    if (diagnostic !== null) await keepDiagnostic(ports, input.candidateId, id, diagnostic, span);
     return ok({ outcome: "needs_human" as const, submissionId: id, reason, replayed: false });
   };
 
@@ -195,10 +204,14 @@ export async function submitGeneric(
     stepReporter(ports.onStep),
   );
   if (driven.ats !== "unknown") await report(driven.ats);
-  return handOff(driven.reason, "submitting");
+  return handOff(driven.reason, "submitting", driven.diagnostic);
 }
 
-type DrivenGeneric = { reason: NeedsHumanReason; ats: CallOutcome | "unknown" };
+type DrivenGeneric = {
+  reason: NeedsHumanReason;
+  ats: CallOutcome | "unknown";
+  diagnostic: Diagnostic;
+};
 
 // Opens the apply URL, checks the form is the one Paul approved (its field list's hash, item 5),
 // fills exactly the approved map and presses submit once. Every ending is a handoff in this slice:
@@ -210,21 +223,41 @@ async function driveGeneric(
   resume: Uint8Array,
   step: (s: ApplyStep) => void,
 ): Promise<DrivenGeneric> {
-  const handoff = (reason: NeedsHumanReason): DrivenGeneric => ({ reason, ats: OK });
+  // The steps reached and how each ended (NS-358): fixed codes only, never a value or page text.
+  const trace = traceRecorder();
+  // Each handoff's screenshot is taken before the browser closes (finally, below).
+  const handoff = async (
+    reason: NeedsHumanReason,
+    outcome: DiagnosticOutcome,
+  ): Promise<DrivenGeneric> => {
+    trace.end(outcome);
+    return {
+      reason,
+      ats: OK,
+      diagnostic: { trace: trace.read(reason), screenshotPng: await lastScreenshot(driver) },
+    };
+  };
   try {
     step("open");
+    trace.start("open");
     const page = await within(OPEN_TIMEOUT_MS, driver.open(pkg.applyUrl));
-    if (page.kind === "challenge") return handoff(page.challenge);
+    if (page.kind === "challenge") return await handoff(page.challenge, "challenge");
     // The page the form is on must pass the same host rule as the apply URL (https, the default
     // port, no credentials) and be on that host.
-    if (page.kind !== "form" || genericHost(page.url) !== host) return handoff("form_changed");
-    if (!sameFieldList(page.page, pkg.firstPage.page)) return handoff("form_changed");
+    if (page.kind !== "form" || genericHost(page.url) !== host) {
+      return await handoff("form_changed", "changed");
+    }
+    if (!sameFieldList(page.page, pkg.firstPage.page)) {
+      return await handoff("form_changed", "changed");
+    }
+    trace.end("done");
+    trace.start("fill");
     const fills: GenericFill[] = [];
     const uploads: GenericUpload[] = [];
     const kinds = new Map(pkg.firstPage.page.fields.map((f) => [f.locator, f.kind]));
     for (const mapped of pkg.firstPage.fields) {
       const kind = kinds.get(mapped.locator);
-      if (kind === undefined) return handoff("form_changed");
+      if (kind === undefined) return await handoff("form_changed", "changed");
       if (mapped.key.source === "file") {
         uploads.push({
           locator: mapped.locator,
@@ -240,15 +273,27 @@ async function driveGeneric(
         });
       }
     }
+    trace.end("done");
     step("submit");
+    trace.start("submit");
     const after = await within(SUBMIT_TIMEOUT_MS, driver.fillAndSubmit(fills, uploads));
-    if (after.kind === "challenge") return handoff(after.challenge);
+    if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
     // No confirmation recognizer yet: Paul checks what the page says.
-    return handoff("no_confirmation");
+    return await handoff("no_confirmation", "done");
   } catch (error) {
     const timedOut =
       error instanceof StepTimeout || (error instanceof Error && error.name === "TimeoutError");
-    return { reason: "driver_error", ats: timedOut ? { ok: false, error: "Timeout" } : "unknown" };
+    trace.end(timedOut ? "timed_out" : "failed");
+    return {
+      reason: "driver_error",
+      ats: timedOut ? { ok: false, error: "Timeout" } : "unknown",
+      diagnostic: {
+        trace: trace.read("driver_error"),
+        // No picture after a timeout: the step may still be running in the browser, and only
+        // closing it at once (finally, below) cuts that off before it can press send.
+        screenshotPng: timedOut ? null : await lastScreenshot(driver),
+      },
+    };
   } finally {
     step("close");
     await closeQuietly(driver);

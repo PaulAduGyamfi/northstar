@@ -273,3 +273,59 @@ describe("the embedding key (NS-355)", () => {
     ).toEqual({ apiKey: "test-key", budget: { dailyUsd: null, monthlyUsd: 40 } });
   });
 });
+
+describe("the prep planning settings (NS-355 slice 2)", () => {
+  it("is off by default, whatever the prep settings say", () => {
+    expect(loadWorkerConfig({ PREP_TIME_ZONE: "America/Chicago" }, "UTC").prep).toEqual({
+      config: null,
+      problem: null,
+    });
+  });
+
+  it("plans 09:00 to 17:00 in the zone Paul named, PREP_TIME_ZONE over ALERT_TIME_ZONE", () => {
+    const on = { WORKER_PREP_PLAN: "on" };
+    expect([
+      loadWorkerConfig(
+        { ...on, PREP_TIME_ZONE: "America/Chicago", ALERT_TIME_ZONE: "Asia/Tokyo" },
+        "UTC",
+      ).prep,
+      loadWorkerConfig({ ...on, ALERT_TIME_ZONE: "Asia/Tokyo" }, "UTC").prep?.config?.timeZone,
+    ]).toEqual([
+      {
+        config: {
+          timeZone: "America/Chicago",
+          workingHours: { start: 540, end: 1020 },
+          bufferMinutes: 15,
+        },
+        problem: null,
+      },
+      "Asia/Tokyo",
+    ]);
+  });
+
+  it("never plans in the machine's zone: on with no zone named starts nothing and names PREP_TIME_ZONE", () => {
+    expect(loadWorkerConfig({ WORKER_PREP_PLAN: "on" }, "Europe/London").prep).toEqual({
+      config: null,
+      problem: "PREP_TIME_ZONE",
+    });
+  });
+
+  it("names a bad setting without stopping the worker, and plans nothing", () => {
+    const on = { WORKER_PREP_PLAN: "on", PREP_TIME_ZONE: "UTC" };
+    expect([
+      loadWorkerConfig({ ...on, PREP_WORKING_HOURS: "late" }, "UTC").prep,
+      loadWorkerConfig({ WORKER_PREP_PLAN: "on", ALERT_TIME_ZONE: "Mars/Base" }, "UTC").prep,
+      loadWorkerConfig({ ...on, PREP_BUFFER_MINUTES: "500" }, "UTC").prep,
+    ]).toEqual([
+      { config: null, problem: "PREP_WORKING_HOURS" },
+      { config: null, problem: "ALERT_TIME_ZONE" },
+      { config: null, problem: "PREP_BUFFER_MINUTES" },
+    ]);
+  });
+
+  it("stops the worker at start on a WORKER_PREP_PLAN that is neither on nor off", () => {
+    expect(() => loadWorkerConfig({ WORKER_PREP_PLAN: "yes" }, "UTC")).toThrow(
+      "WORKER_PREP_PLAN: on or off",
+    );
+  });
+});

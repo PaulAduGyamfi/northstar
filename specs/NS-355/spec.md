@@ -1,6 +1,6 @@
 # NS-355: The worker plans interview prep and runs job embeddings on its own
 
-Status: in progress (slice 1: job embeddings after the board poll)
+Status: in progress (slice 1 merged: embeddings; slice 2: prep planning in the worker)
 Requirements: SRC-006, CAL-003, RES-009, OBS-001
 Rules that apply: ADR-0033, ADR-0035, ADR-0021, ADR-0031, `.claude/rules/worker.md`
 Parent: #493
@@ -25,9 +25,32 @@ with the commands.
 - The pass reports `embed` (`off`, `blocked`, `failed`, `stopped`, or counts) only when the worker
   has a key. A throw is logged by its class and never fails the poll.
 
-### Slice 2 (next): prep planning in the worker
-An hourly loop plans prep for confirmed, upcoming interviews and files each plan with the Gate,
-the same plan-and-file step `funnel prep` runs, with no calendar write. Status shows each loop.
+### Slice 2: prep planning in the worker
+- `planPrep` (`packages/funnel`, `prep.ts`) is the plan-and-file half of `runPrep`, split out with
+  no change to the command: it proposes prep for each confirmed, upcoming interview with no
+  proposal and files each plan with the Gate. `storedPrepPorts` binds it to the stored readers
+  and writers, for the command and the worker alike.
+- `prepPlanWorkflow` (on `pipeline`, hourly, continuing as new after 100 passes) runs the
+  `planPrep` activity per candidate. Busy time is what is stored (other interviews and plans); the
+  worker never reads or writes a calendar. Approved plans still go to Google through `funnel prep`.
+- Off unless `WORKER_PREP_PLAN=on` (a bad value stops the worker at start, like the other
+  `WORKER_*` switches). On, `loadWorkerConfig` reads `funnel prep`'s settings and, like the command,
+  needs a zone Paul named (`PREP_TIME_ZONE`, else `ALERT_TIME_ZONE`): a proposal is stored once per
+  interview, so it is never made in a guessed zone. A missing or bad one never stops the worker:
+  the loop isn't started, and the start log names the setting.
+- The worker plans around stored busy time only, so with it on, `funnel prep --busy-from-calendar`
+  comes too late for interviews the loop already planned. `.env.example` says so; Paul picks one.
+- A pass that fails its 3 attempts is one `calendar.prep_plan` dead letter per run. Both steps
+  are idempotent, so the loop and `funnel prep` can overlap.
+- Status showing each loop is #713 (NS-351 slice 3), not this ticket.
+
+## Acceptance criteria (slice 2)
+- [x] A confirmed, upcoming interview gets one proposal and one filed plan; a second pass files
+      nothing new.
+- [x] A pass answers counts only, never an interview's or block's time.
+- [x] Off by default; on with no zone, or a bad prep setting, starts no loop, names the setting
+      only, and never stops the worker.
+- [x] A pass failing every attempt is one letter per run, worded on Status.
 
 ## Acceptance criteria (slice 1)
 - [x] With no OpenAI key the pass has no embedding step and its result is unchanged.

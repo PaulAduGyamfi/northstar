@@ -97,6 +97,9 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
               ) : (
                 <span className="muted">No safe link to open</span>
               )}{" "}
+              <a className="link-arrow" href={card.sawHref}>
+                See what the browser saw
+              </a>{" "}
               {card.prefill ? (
                 <>
                   <PrefillCode handoffId={card.handoffId} />{" "}

@@ -10,7 +10,16 @@ export {
 } from "./backfill.js";
 // One run of `funnel inbox`'s and `funnel interviews`' steps with a token the caller holds
 // (NS-320 slice 3): the commands ask for consent each run, the worker uses the stored grant.
-export { type InboxSteps, inboxSteps, loadInboxSteps } from "./config.js";
+// Planning and filing interview prep from what is stored (NS-355 slice 2): the worker's hourly
+// loop runs it with no Google consent; `funnel prep` runs it before writing approved plans.
+export {
+  FunnelConfigError,
+  type InboxSteps,
+  inboxSteps,
+  loadInboxSteps,
+  loadPrepConfig,
+  type PrepConfig,
+} from "./config.js";
 export { parseCsv, parseTracker, type TrackerError } from "./csv.js";
 export {
   COLD_SHARE,
@@ -22,6 +31,8 @@ export {
 export { FIRST_RUN_DAYS, type InboxRunDeps, runInboxWith } from "./inbox-run.js";
 export type { InterviewsRun } from "./interviews.js";
 export { type InterviewsRunDeps, runInterviewsWith } from "./interviews-run.js";
+export { type PrepPlanDeps, type PrepPlanReport, planPrep } from "./prep.js";
+export { storedPrepPorts } from "./prep-ports.js";
 export * from "./records.js";
 export {
   Baselines,

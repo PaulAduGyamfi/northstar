@@ -32,7 +32,9 @@ type Item = { link: string | null; title: string; date: string; html: string; te
 export async function listFeed(deps: FetchDeps, board: string, now: Date): Promise<BoardPosting[]> {
   const res = await safeFetch(deps, board, { maxBytes: BOARD_MAX_BYTES });
   // safeFetch refuses a redirect onto a site whose terms forbid automated reads, on every hop.
-  if (res.status !== 200) throw new BoardUnavailable(`the feed answered ${res.status}`);
+  if (res.status !== 200) {
+    throw new BoardUnavailable(`the feed answered ${res.status}`, res.status);
+  }
   return parseFeed(res.body)
     .slice(0, MAX_POSTINGS)
     .flatMap((item) => {

@@ -249,6 +249,19 @@ describe("nextStep", () => {
     ]);
   });
 
+  it("names a browser left running and says restarting Northstar is the fix (NS-346)", () => {
+    const left = { ...ITEM, kind: "apply.browser_close", reasonCode: "left_running", attempts: 1 };
+    expect(letterLine(left)).toEqual({
+      what: "Closing the browser after an application",
+      why: "It stopped after 1 try: a browser didn't close, so it is still open but cut off from the internet.",
+    });
+    expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("apply.browser_close", a))).toEqual([
+      "Nothing to try again. Stop Northstar and start it again to clear the stuck browser.",
+      "The stuck browser stays until Northstar next restarts. It can't reach the internet.",
+      "Noted. Stop Northstar and start it again when you can. The stuck browser can't reach the internet.",
+    ]);
+  });
+
   it("names a failed prep write and says blocks already added aren't added twice", () => {
     const prep = { ...ITEM, kind: "calendar.prep_write", reasonCode: "write_failed", attempts: 5 };
     expect(letterLine(prep)).toEqual({
