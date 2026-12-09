@@ -2732,7 +2732,9 @@ Exists now:
   worker (on with no threshold is `blocked`), and embeds through one client per candidate behind
   `agent:job-embed`, the `openai` breaker and the spend cap. Its result is the pass's optional
   `embed` (`off`, `blocked`, `failed`, `stopped` or counts; the span's
-  `northstar.board_poll.embed`); a throw is logged by class and never fails the poll. Use the
+  `northstar.board_poll.embed`); a throw is logged by class and never fails the poll, and a
+  setting that blocks it is named once per process (`warnOnce`, the name only). With a real key a
+  malformed `LLM_*_CAP_USD` stops the worker at start, as for drafting. Use the
   worker's poll or `jobs run`, not both at once.
   Since NS-295 (slice 1) also the setup check, `pnpm beta:check` (`bin.ts check` → `src/check/`):
   `gatherFacts` (`facts.ts`, ports for the files, database and Temporal) reads only names, yes/no

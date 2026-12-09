@@ -759,6 +759,14 @@ export function boardPollPorts(
   // One embedding client per candidate for the worker's life, so a cost the spend meter couldn't
   // take yet stays queued in it (the client keeps it until the meter does).
   const embedClients = new Map<CandidateId, EmbedClient>();
+  // A setting that blocks embeddings is named once per worker process (its name, never its
+  // value), as the `jobs` command names it, instead of a line every minute.
+  const warned = new Set<string>();
+  const warnOnce = (setting: string) => {
+    if (warned.has(setting)) return;
+    warned.add(setting);
+    console.error(JSON.stringify({ level: "warn", msg: "job embeddings are waiting", setting }));
+  };
   const clientFor = (candidateId: CandidateId, key: EmbeddingKey): EmbedClient => {
     const known = embedClients.get(candidateId);
     if (known) return known;
@@ -778,7 +786,7 @@ export function boardPollPorts(
       ? {}
       : {
           embed: (candidateId: CandidateId) =>
-            embedForPass(db, candidateId, featureEnv, embedding, clientFor),
+            embedForPass(db, candidateId, featureEnv, embedding, clientFor, warnOnce),
           onEmbedError: (errorClass: string) =>
             console.error(
               JSON.stringify({ level: "warn", msg: "embedding pass failed", errorClass }),
@@ -854,6 +862,8 @@ export async function embedForPass(
   featureEnv: WorkerConfig["featureEnv"],
   key: EmbeddingKey,
   clientFor: (candidateId: CandidateId, key: EmbeddingKey) => EmbedClient,
+  // Told the name of the setting that blocks a pass (missing or not valid), never its value.
+  onBlocked: (setting: string) => void = () => {},
 ): Promise<EmbedStep> {
   let state: EmbeddingSettings;
   try {
@@ -866,9 +876,13 @@ export async function embedForPass(
       await readFeatureSettings(db, candidateId),
     );
   } catch (error) {
-    if (error instanceof EmbeddingSettingError) return { kind: "blocked" };
+    if (error instanceof EmbeddingSettingError) {
+      onBlocked(error.setting);
+      return { kind: "blocked" };
+    }
     throw error;
   }
+  if (state.kind === "blocked") onBlocked(state.missing);
   if (state.kind !== "on") return { kind: state.kind };
   const client = clientFor(candidateId, key);
   const threshold = state.threshold;

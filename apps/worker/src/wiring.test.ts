@@ -464,6 +464,15 @@ describe("embedForPass (NS-355)", () => {
     expect(await run({ job_embeddings: "on" })).toEqual({ kind: "blocked" });
   });
 
+  it("names the setting that blocks it, never its value", async () => {
+    const named: string[] = [];
+    const note = (setting: string) => named.push(setting);
+    await embedForPass(testDb, candidate, { job_embeddings: "yes" }, KEY, clientFor as never, note);
+    await set("job_embeddings", true);
+    await embedForPass(testDb, candidate, {}, KEY, clientFor as never, note);
+    expect(named).toEqual(["JOB_EMBEDDINGS", "JOB_DUPLICATE_THRESHOLD"]);
+  });
+
   it("embeds the saved job once Paul turns them on and picks a threshold, and only once", async () => {
     sent.length = 0;
     await set("job_embeddings", true);
