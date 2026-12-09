@@ -13,8 +13,8 @@ and make it visible to Paul, not only a span.
 
 ## Behavior
 - `GenericBrowserOptions` gains an optional `onLeftRunning(errorClass)` hook. `closeSession` calls
-  it, after a close that timed out or failed and before the proxy closes, with the error's class
-  only. A hook that throws or doesn't answer within `BROWSER_CLOSE_MS` never keeps the proxy open;
+  it, after a close that timed out or failed and only after the proxy closed (so it can never hold the
+  browser's network open), with the error's class only. A hook that throws, or doesn't answer within `BROWSER_CLOSE_MS`, is given up;
   its own class goes on the span as `northstar.browser_close.report_error`. A failed start's close
   calls it too. `launchGenericDriver` passes it through.
 - The worker binds it (`browserPorts` → `leftRunningLetter`, `wiring.ts`): one `apply.browser_close`
@@ -26,7 +26,7 @@ and make it visible to Paul, not only a span.
   has a name-pattern CHECK only).
 
 ## Acceptance criteria
-- [x] A browser that won't close tells the hook its error's class before the proxy closes.
+- [x] A browser that won't close tells the hook its error's class, only after the proxy closed.
 - [x] A browser that closes in time tells it nothing.
 - [x] A hook that throws or hangs never keeps the proxy open; a throw's class is on the span.
 - [x] One letter a worker process, however many browsers it leaves; a restart files a new one.

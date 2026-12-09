@@ -189,8 +189,8 @@ export type GenericBrowserOptions = {
   proxyPorts?: Pick<CheckingProxyOptions, "lookup" | "connect">;
   // Told when the browser was left running (it didn't close within BROWSER_CLOSE_MS, or its close
   // failed), with the error's class only (NS-346, #678): the worker makes it a "Needs your
-  // attention" item, since a worker restart is what clears it. It runs before the proxy closes,
-  // and a hook that throws or hangs can't keep the proxy open (it gets the same limit).
+  // attention" item, since a worker restart is what clears it. It runs after the proxy closed, so
+  // it can never hold the browser's network open; a hook that hangs is given up after the same limit.
   onLeftRunning?: (errorClass: string) => void | Promise<void>;
 };
 
@@ -272,29 +272,36 @@ async function closeSession(
 ) {
   await tracer.startActiveSpan("apply.browser_close", async (span) => {
     let outcome: "closed" | "left_running" = "closed";
+    let leftBy: string | null = null;
     try {
       await withinMs(BROWSER_CLOSE_MS, browser.close());
     } catch (error) {
       outcome = "left_running";
-      span.setAttribute("northstar.browser_close.error", errorClass(error));
-      span.setStatus({ code: SpanStatusCode.ERROR, message: errorClass(error) });
-      // Since NS-346 (options 1 + 4) the browser stays until the worker restarts; the hook makes
-      // that visible beyond the span. Its own failure is on the span too, and never stops the
-      // proxy from closing.
-      if (onLeftRunning !== undefined) {
-        try {
-          await withinMs(
-            BROWSER_CLOSE_MS,
-            Promise.resolve().then(() => onLeftRunning(errorClass(error))),
-          );
-        } catch (hookError) {
-          span.setAttribute("northstar.browser_close.report_error", errorClass(hookError));
-        }
-      }
+      leftBy = errorClass(error);
+      span.setAttribute("northstar.browser_close.error", leftBy);
+      span.setStatus({ code: SpanStatusCode.ERROR, message: leftBy });
+    }
+    span.setAttribute("northstar.browser_close.outcome", outcome);
+    try {
+      // The proxy first, so a browser left running loses its network at once, whatever the hook
+      // does next (NS-346 review).
+      await proxy.close();
     } finally {
-      span.setAttribute("northstar.browser_close.outcome", outcome);
       try {
-        await proxy.close();
+        // Since NS-346 (options 1 + 4) the browser stays until the worker restarts; the hook makes
+        // that visible beyond the span, with the error's class only. Its own failure goes on the
+        // span, and a hook that hangs is given up after the same limit.
+        if (leftBy !== null && onLeftRunning !== undefined) {
+          const told = leftBy;
+          try {
+            await withinMs(
+              BROWSER_CLOSE_MS,
+              Promise.resolve().then(() => onLeftRunning(told)),
+            );
+          } catch (hookError) {
+            span.setAttribute("northstar.browser_close.report_error", errorClass(hookError));
+          }
+        }
       } finally {
         span.end();
       }

@@ -440,7 +440,7 @@ describe("closing the general filler's browser (NS-343)", () => {
 
   // NS-346 (#678, options 1 + 4): the browser stays until the worker restarts, and the caller is
   // told, so it shows under "Needs your attention" and not only on a span.
-  it("tells the caller a browser was left running, by its error's class, before the proxy closes", async () => {
+  it("tells the caller a browser was left running, by its error's class, only after the proxy closed", async () => {
     traced();
     vi.useFakeTimers();
     const log: string[] = [];
@@ -455,8 +455,8 @@ describe("closing the general filler's browser (NS-343)", () => {
     await closing;
     expect(log.slice(4)).toEqual([
       "browser.close",
-      "left_running:BrowserCloseTimeout",
       "proxy.close",
+      "left_running:BrowserCloseTimeout",
     ]);
   });
 
@@ -528,7 +528,7 @@ describe("closing the general filler's browser (NS-343)", () => {
     await vi.advanceTimersByTimeAsync(BROWSER_CLOSE_MS);
     expect([await starting, log.slice(4)]).toEqual([
       "page crashed",
-      ["browser.close", "left_running:BrowserCloseTimeout", "proxy.close"],
+      ["browser.close", "proxy.close", "left_running:BrowserCloseTimeout"],
     ]);
   });
 
@@ -544,6 +544,7 @@ describe("closing the general filler's browser (NS-343)", () => {
       launcher,
     );
     await driver.close();
+    // The driver's proxy is the real checking proxy here, so it doesn't write to the log.
     expect(log.slice(3)).toEqual(["browser.close", "left_running:TypeError"]);
   });
 });

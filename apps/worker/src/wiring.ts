@@ -338,7 +338,7 @@ export function leftRunningLetter(
   return async (candidateId, errorClass) => {
     console.error(JSON.stringify({ level: "warn", msg: "a browser was left running", errorClass }));
     try {
-      await recordDeadLetter(db, {
+      const recorded = await recordDeadLetter(db, {
         candidateId,
         kind: "apply.browser_close",
         subject: `candidate:${candidateId}`,
@@ -346,6 +346,16 @@ export function leftRunningLetter(
         attempts: 1,
         idempotencyKey: `browser_close:${processRun}`,
       });
+      // A refused letter is never dropped silently: its refusal's kind is logged.
+      if (!recorded.ok) {
+        console.error(
+          JSON.stringify({
+            level: "warn",
+            msg: "the left-running browser couldn't be recorded",
+            refusal: recorded.error.kind,
+          }),
+        );
+      }
     } catch (error) {
       console.error(
         JSON.stringify({

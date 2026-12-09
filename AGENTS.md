@@ -226,8 +226,8 @@ Exists now:
     It is never killed (NS-346, #678, decided as options 1 + 4): `launch()` gives no process
     handle, and a browser server's endpoint is disclosed at its own `GET /json`, so any local
     process could drive it. It stays until the worker restarts, cut off from the network, and the
-    session's optional `onLeftRunning` hook (the error's class only; a hook that throws or hangs
-    never keeps the proxy open, its class on the span as `report_error`) lets the worker file one
+    session's optional `onLeftRunning` hook (the error's class only, called after the proxy closed; a hook
+    that throws or hangs is given up, its class on the span as `report_error`) lets the worker file one
     `apply.browser_close` dead letter (`left_running`) a candidate per worker process
     (`leftRunningLetter`, `wiring.ts`, keyed by the process's run), which says to restart.
 
