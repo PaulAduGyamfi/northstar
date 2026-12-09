@@ -183,6 +183,24 @@ describe("the daily digest card (NS-353)", () => {
     ]).toEqual([true, true, true, true, true, false, 1]);
   });
 
+  it("offers each drafted answer's text and holds Approve until it is read", () => {
+    const html = renderToStaticMarkup(
+      <ApprovalQueue
+        items={[
+          item("11111111-1111-4111-8111-111111111111", "application_package"),
+          routine("33333333-3333-4333-8333-333333333333", "answer"),
+        ]}
+      />,
+    );
+    const digest = html.slice(html.indexOf('id="digest-title"'));
+    expect([
+      digest.includes(">Show the answer</button>"),
+      digest.includes("Read the answer first"),
+      /<button type="button" class="secondary" disabled="">.*?Approve it<\/button>/.test(digest),
+      digest.includes('class="queue-rest digest-rows"'),
+    ]).toEqual([true, true, true, true]);
+  });
+
   it("shows no digest card when nothing routine waits", () => {
     expect(render()).not.toContain("digest-title");
   });

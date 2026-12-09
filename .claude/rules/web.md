@@ -188,7 +188,9 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-353 everyday items (the API's `routine`: an answer, a prep plan, a reply that is exactly
   a nudge) sit on one "Quick items" card (`DigestCard`, `splitRoutine`), decided together only
   through `POST /approvals/decide` with the same undo; an application or any other reply never
-  joins it, and one Paul opens or a notification names leaves it for the one-by-one card.
+  joins it, and one Paul opens or a notification names leaves it for the one-by-one card. Its
+  Approve waits until every drafted answer on it was shown (`digestActions`), and its list is
+  `digest-rows`, which the row keys skip.
   A notification's request waits behind "Show it" like any other. Every "Show
   the …" view puts its buttons in one `.preview-actions` row (Show or Hide, then Edit), and none of
   them is a `.primary`: Approve stays the card's one main button.

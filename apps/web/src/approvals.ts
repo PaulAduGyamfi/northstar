@@ -413,11 +413,43 @@ export function splitRoutine(
 
 export const DIGEST_TITLE = "Quick items";
 export const DIGEST_MEANS =
-  "These are saved answers, follow-up emails and prep times. Nothing here is sent by itself.";
+  "These are answers to save, follow-up emails and prep times. Nothing here is sent by itself.";
 
 // The digest's own line: how many wait.
 export function digestLine(n: number): string {
   return n === 1 ? "1 quick item is waiting." : `${n} quick items are waiting.`;
+}
+
+// The digest's buttons (NS-353): the ids they decide (exactly the card's), their words, and whether
+// "Approve" is ready. An answer Northstar drafted is banked and reused on later forms, where a
+// banked answer counts as reuse for Paul's own send rule, so it is never approved unread: Approve
+// waits until Paul has shown every answer on the card (`shown`).
+export function digestActions(
+  items: readonly QueueItem[],
+  shown: ReadonlySet<string>,
+): {
+  ids: string[];
+  approve: string;
+  decline: string;
+  confirmDecline: string;
+  approveReady: boolean;
+  readFirst: string | null;
+} {
+  const one = items.length === 1;
+  const unread = items.filter((i) => i.kind === "answer" && !shown.has(i.requestId)).length;
+  return {
+    ids: items.map((i) => i.requestId),
+    approve: one ? "Approve it" : `Approve all ${items.length}`,
+    decline: one ? "Turn it down…" : `Turn down all ${items.length}…`,
+    confirmDecline: one ? "Turn it down" : `Turn down all ${items.length}`,
+    approveReady: unread === 0,
+    readFirst:
+      unread === 0
+        ? null
+        : unread === 1
+          ? "Read the answer first: choose “Show the answer” on it."
+          : `Read each answer first: choose “Show the answer” on all ${unread}.`,
+  };
 }
 
 // The line above the rest of the list, or null when the card is the only one.

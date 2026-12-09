@@ -1584,7 +1584,9 @@ Exists now:
   item `routine` (a failed read makes none routine), and the Queue's "Quick items" card
   (`app/approvals/digest-card.tsx`, `splitRoutine` and its words in `src/approvals.ts`) lists them
   with "Look at this one" and approves or turns down all of them through `POST /approvals/decide`,
-  with the same undo; one Paul opened or a notification named goes on the one-by-one card.
+  with the same undo; one Paul opened or a notification named goes on the one-by-one card. A
+  drafted answer is banked and later counts as reuse, so "Approve" waits until Paul has shown every
+  answer on the card (`digestActions`).
   Since NS-326 (#572, APPLY-004) Paul sets his auto-approve rule in the app: a rule may carry
   `maxPerDay` (1–25, optional; `PolicyRule`, no migration), and `requestApprovalWithFacts` counts
   today's live policy approvals (not undone, by the Gate's clock, under the candidate's row lock)

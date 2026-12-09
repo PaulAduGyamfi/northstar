@@ -41,7 +41,9 @@ export async function routineRequests(
     })
     .from(replyDraft)
     .where(and(eq(replyDraft.candidateId, candidateId), inArray(replyDraft.requestId, ids)));
-  // The nudge test is plain code over the stored body, the same rule the Gate files nudges by.
+  // The nudge test is plain code over the stored body. It is deliberately looser than the Gate's
+  // policy rule (`isEligibleNudge`: the company's own domain, a nudge stage): this only groups what
+  // Paul still decides himself, so it never lets a rule approve anything.
   const nudges = replies.filter(
     (r) =>
       isNudgeBody(r.body) && r.cites.length === 0 && r.followUps.length === 0 && !r.otherDomain,

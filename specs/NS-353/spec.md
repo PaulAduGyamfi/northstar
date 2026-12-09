@@ -31,6 +31,9 @@ window. Routine items get one push a day instead of one per item.
   with a reason. Both go through the existing batch decide and show the same undo countdown.
   Routine items stay off the one-by-one card and rows unless Paul opens one, or a notification
   named it.
+- A drafted answer is banked and later counts as reuse for Paul's send rule, so it is never
+  approved unread: the card offers "Show the answer" on each, and Approve waits until every
+  answer on it was shown (`digestActions`).
 
 **Slice 2: one push a day.** Routine requests are no longer pushed one by one. Once a UTC day,
 the notifier pushes one digest push for every routine request waiting and not yet claimed:

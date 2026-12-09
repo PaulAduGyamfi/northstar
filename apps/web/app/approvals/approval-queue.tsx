@@ -321,7 +321,7 @@ export function ApprovalQueue({
           (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable),
         inBatch: target?.closest(".queue-batch") != null,
         onCard: target?.closest(".decision-card") != null,
-        onRow: target?.closest(".queue-rest") != null,
+        onRow: target?.closest(".queue-rest:not(.digest-rows)") != null,
         repeat: event.repeat,
         isComposing: event.isComposing,
         modified: event.ctrlKey || event.metaKey || event.altKey,
@@ -342,7 +342,9 @@ export function ApprovalQueue({
     else if (action === "decline") decline();
     else if (action === "undo" && open[0]) void undo(open[0]);
     else if (action === "next_row" || action === "previous_row") {
-      const rows = [...document.querySelectorAll<HTMLElement>(".queue-rest button")];
+      const rows = [
+        ...document.querySelectorAll<HTMLElement>(".queue-rest:not(.digest-rows) button"),
+      ];
       const at = rows.indexOf(document.activeElement as HTMLElement);
       const row = rows[nextRowIndex(at, rows.length, action)];
       row?.focus();
