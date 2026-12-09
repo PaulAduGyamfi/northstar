@@ -382,6 +382,9 @@ are CSS variables in `apps/web/app/globals.css`.
   `directionRow`, `gapLine`) come from `GET /career-dna/directions`, read apart from the report so
   either can fail alone. Role and requirement text comes from job postings: shown as text only,
   already cleaned by the API's `postingText`.
+  Since slice 14 each "What to build next" row has "Make it a growth track" (never `.primary`),
+  which stores only on Paul's click through `POST /growth/tracks/add` and words the answer with
+  `addTrackWords`; the API checks the name with the tracks file's own parser.
   Since slice 13 a radar chart (`app/career-dna/dna-chart.tsx`, geometry in
   `src/career-dna-chart.ts`) draws the bands, never points, with the last report as a dashed
   outline; plain SVG in tokens only, each point a link to its `stack-table` row (`rowId`), which is

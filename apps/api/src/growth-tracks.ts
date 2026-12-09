@@ -157,6 +157,17 @@ export function checkTracks(
   return { ok: true, value: parsed.value };
 }
 
+// A suggestion's track: priority 3, the middle of the file's 1–5, and the file's own default of
+// 7 days before an untouched track counts as at risk. Paul changes either on Grow.
+const NEW_TRACK_PRIORITY = 3;
+const DEFAULT_UNTOUCHED_DAYS = 7;
+
+// Two names for the same track: case and spacing aside, so a second click adds nothing.
+function sameName(a: string, b: string): boolean {
+  const plain = (s: string) => s.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+  return plain(a) === plain(b);
+}
+
 function viewOf(t: GrowthTrackView): z.infer<typeof View>["tracks"][number] {
   return {
     key: t.key,
@@ -221,6 +232,59 @@ export function growthTrackEndpoints(ports: GrowthTrackPorts): AnyEndpoint[] {
         return { ok: true, body: { status: r.status, tracks: r.tracks } };
       } catch (error) {
         // The class only: a database error's text can quote Paul's words.
+        span.setAttribute("growth.error", errorClassOf(error));
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+    },
+  });
+
+  // One track from a Career DNA "What to build next" suggestion (NS-130 slice 14, DNA-006), on
+  // Paul's click only: added to the end of his list as a planned (backlogged) track and stored
+  // through the same check and port as the whole list, so it holds what the command would accept.
+  // A track with the same name already there stores nothing. The answer never repeats the name.
+  const add = endpoint({
+    method: "POST",
+    path: "/growth/tracks/add",
+    auth: "session",
+    input: z.object({ name: Name.min(1), type: z.enum(TRACK_TYPES) }),
+    output: z.object({ status: z.enum(["added", "already"]) }),
+    handler: async ({ name, type }, { span }) => {
+      let current: GrowthTrackView[];
+      let everUsed: string[];
+      try {
+        const [stored, used] = await Promise.all([ports.tracks(), ports.usedKeys()]);
+        current = stored?.tracks ?? [];
+        everUsed = used;
+      } catch (error) {
+        span.setAttribute("growth.error", errorClassOf(error));
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      if (current.some((t) => sameName(t.name, name))) {
+        return { ok: true, body: { status: "already" } };
+      }
+      if (current.length >= MAX_TRACKS) return { ok: false, status: 400, error: "too_many" };
+      const tracks: Track[] = [
+        ...current.map(viewOf),
+        {
+          key: null,
+          name,
+          type,
+          status: "backlogged",
+          priority: NEW_TRACK_PRIORITY,
+          target: null,
+          untouchedDays: DEFAULT_UNTOUCHED_DAYS,
+          next: null,
+          goal: null,
+          doneWhen: null,
+          milestones: [],
+        },
+      ];
+      const checked = checkTracks(tracks, everUsed);
+      if (!checked.ok) return { ok: false, status: 400, error: "invalid_track" };
+      try {
+        await ports.setTracks(checked.value);
+        return { ok: true, body: { status: "added" } };
+      } catch (error) {
         span.setAttribute("growth.error", errorClassOf(error));
         return { ok: false, status: 503, error: "unavailable" };
       }
@@ -295,5 +359,5 @@ export function growthTrackEndpoints(ports: GrowthTrackPorts): AnyEndpoint[] {
     },
   });
 
-  return [read, save, settings, plan];
+  return [read, save, add, settings, plan];
 }
