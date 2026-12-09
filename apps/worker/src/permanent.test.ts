@@ -1,7 +1,7 @@
 import { LlmTransportError } from "@northstar/llm";
 import { FetchRefused } from "@northstar/sources";
 import { describe, expect, it } from "vitest";
-import { PERMANENT, permanentReason } from "./permanent.js";
+import { isRequestRefusal, PERMANENT, permanentReason } from "./permanent.js";
 import { googleRefusal } from "./test/google-refusal.js";
 
 // Permanent errors (NS-357): which upstream answers won't change on a retry. Fakes only.
@@ -38,5 +38,25 @@ describe("permanentReason", () => {
 
   it("is the type workflows list as non-retryable", () => {
     expect(PERMANENT).toBe("PermanentFailure");
+  });
+});
+
+describe("isRequestRefusal (NS-357 slice 3)", () => {
+  it("names Claude refusing the request itself, never the key, the model or a fault", () => {
+    const t = (status: number | null, retryable: boolean) =>
+      isRequestRefusal(new LlmTransportError({ status, retryable }));
+    expect([t(400, false), t(413, false), t(422, false)]).toEqual([true, true, true]);
+    expect([t(401, false), t(403, false), t(404, false), t(429, true), t(500, true)]).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect([t(null, true), isRequestRefusal(new Error("400")), isRequestRefusal(null)]).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 import {
   type Db,
   decideApprovals,
+  listOpenDeadLetters,
   listPendingApprovals,
   readAnswerDraft,
   readBankAnswer,
@@ -9,7 +10,7 @@ import {
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
-import type { MessagesClient } from "@northstar/llm";
+import { LlmTransportError, type MessagesClient } from "@northstar/llm";
 import type { DraftableQuestion } from "@northstar/pipeline";
 import { type DraftRequest, type DraftResult, draftAnswer } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -128,5 +129,21 @@ describe("the answer-draft step's real gateway", () => {
       (await listPendingApprovals(db, candidateId)).length,
       await readDeadLetterKeys(db, candidateId, "pipeline.answer_draft"),
     ]).toEqual(["held_back", 0, 0, []]);
+  });
+});
+
+describe("the answer-draft step when Claude refuses a request (NS-357)", () => {
+  it("records one model_refused letter for the question through the worker's own wiring", async () => {
+    const step = answerDraftPorts(db, config, {
+      draftWith: () => async () => {
+        throw new LlmTransportError({ status: 400, retryable: false });
+      },
+    });
+    const run = await runAnswerDrafts(step, { candidateId, applicationId, questions: [WHY] });
+    const letters = await listOpenDeadLetters(db, candidateId, "pipeline.answer_draft");
+    expect([
+      run.kind === "drafted" && run.report.stoppedBy,
+      letters.map((l) => l.reasonCode),
+    ]).toEqual(["refused", ["model_refused"]]);
   });
 });

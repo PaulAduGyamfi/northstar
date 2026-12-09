@@ -98,6 +98,9 @@ Google reads use it, for Google's refusals only (their letter names Google); add
 not named stays retryable. `permanentReason` also names a permanent `FetchRefused`
 (`fetch_refused`, slice 2), which the job pipeline's form read takes as an unreadable form, never
 a thrown failure or a letter: Greenhouse answered, and the package step's needs-you line says so.
+Answer drafts (slice 3) bind `isRequestRefusal` (400, 413 or 422 only, never the key's or the
+model's 401, 403 or 404) as the drafter's `isRefusal`: that question becomes a `model_refused`
+letter and the run stops, so a cause every question shares costs one letter a run.
 Since NS-322 slice 5b the grant also serves the account steps' verification wait
 (`src/verification-port.ts`, `createVerificationPort`, ADR-0040 item 6's third use): read-only,
 for one window, the token held in memory per window (at most 8) and dropped at its end, on a

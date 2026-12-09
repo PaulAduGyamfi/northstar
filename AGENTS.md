@@ -583,7 +583,10 @@ Exists now:
   behind `agent:answer-draft`, the `anthropic` breaker and the spend cap (`answerDraftPorts`,
   `wiring.ts`), with Paul's approved stories, his resume's imported atom quotes and his reviewed
   voice as evidence. A request already open for the question counts as drafted; a store that throws
-  is `file_failed`. A question it gave up on is a `pipeline.answer_draft` dead letter (key
+  is `file_failed`. Since NS-357 slice 3 Claude refusing the request itself (`isRequestRefusal`,
+  `src/permanent.ts`: a non-retryable 400, 413 or 422; through the drafter's optional `isRefusal`
+  port) gives up on that question as `model_refused` (a letter) and stops the run, so a shared
+  cause costs one letter a run; any other error still stops the run with no letter. A question it gave up on is a `pipeline.answer_draft` dead letter (key
   `pipeline.answer_draft:<answer id>:<n>`, subject the application), passed over until Paul
   retries it. Banking and drafting each have a span (`pipeline.answers_bank`,
   `pipeline.answers_draft`: outcome, counts and reason codes only; `@northstar/worker` depends on
