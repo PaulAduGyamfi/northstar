@@ -42,6 +42,7 @@ import {
   readBriefTarget,
   readCareerDnaHistory,
   readCheckIns,
+  readCompanyDomains,
   readConsentPolicy,
   readConsentText,
   readContact,
@@ -114,6 +115,7 @@ import {
   saveApprovedStory,
   saveApprovedThesis,
   saveCareerDnaReport,
+  saveCompanySnapshot,
   saveFitScore,
   saveGoogleGrant,
   saveIngestedJob,
@@ -179,6 +181,7 @@ import {
   ingestUrl,
   jobExtractRoute,
   loadAlertConfig,
+  readCompanySite,
   scorePending,
 } from "@northstar/sources";
 import { accountsEndpoints } from "./accounts.js";
@@ -628,6 +631,16 @@ try {
     jobs: async (companyId) => readSnapshotJobs(db, await candidateId(), companyId),
     profile: async () => readScoringProfile(db, await candidateId()),
     stories: async () => readStories(db, await candidateId()),
+    // "Read the company's website" (slice 3c): only when Paul presses it, only a domain he
+    // entered, through the same safe fetcher as captures; the page goes to the save unchanged.
+    site: {
+      domains: async (companyId) =>
+        (await readCompanyDomains(db, await candidateId())).find((c) => c.companyId === companyId)
+          ?.domains ?? [],
+      read: (domain) => readCompanySite({ resolve: ingest.resolve, fetch: ingest.fetch }, domain),
+      save: async (input) =>
+        saveCompanySnapshot(db, { candidateId: await candidateId(), ...input }),
+    },
   });
   // The Grow tab (NS-214): check-ins, the dashboard and the weekly review, on packages/db's
   // growth write path.

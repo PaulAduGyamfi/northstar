@@ -412,6 +412,10 @@ are CSS variables in `apps/web/app/globals.css`.
   `sourceWords`, `briefProblem`): never an id, the site's address or a server code.
   It is an inset panel on the NS-366 design (`.brief` in `globals.css`): each line a tile with its
   sources under it, and the short lists of names (other jobs, tools) as chips (`chips`).
+  Since slice 3c an open brief has "Read the company's website" (`REFRESH_LABEL`), which posts to
+  `POST /interviews/brief/refresh` with a 130-second limit (`SITE_REFRESH_TIMEOUT_MS`), replaces
+  the brief with the answer (`RefreshedBody`), and says in the intro whether the site was read or
+  why not (`briefIntro(brief, site)`, `siteWords`).
 - A prep plan in the Queue (NS-241 slice 6, rendered on each `prep_plan` item through
   `hasPlanPreview`) shows only when Paul asks ("Show the plan",
   `app/approvals/prep-plan-preview.tsx`, the API's `GET /approvals/prep-plan`), as plain text
