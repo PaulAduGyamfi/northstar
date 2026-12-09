@@ -358,7 +358,7 @@ describe("requestGenericPackageApproval", () => {
     ]);
   });
 
-  it("leaves the deterministic readers out of it: the submission reader finds no package", async () => {
+  it("hands the submission reader the approved generic package, checked against its hash and application (slice 8c)", async () => {
     const p = genericPkg();
     const filed = await request(p);
     if (!filed.ok) throw new Error(filed.error.kind);
@@ -369,13 +369,17 @@ describe("requestGenericPackageApproval", () => {
     });
     const decision = decided.ok ? decided.value[0]?.result : undefined;
     if (!decision?.ok) throw new Error("not approved");
-    expect(
-      await readDecisionPackage(db, candidateId, {
-        decisionId: decision.value.decisionId,
-        applicationId,
-        contentSha256: genericPackageSha256(p),
-      }),
-    ).toEqual({ ok: false, error: { kind: "NoPackage" } });
+    const read = (named: { applicationId: string; contentSha256: string }) =>
+      readDecisionPackage(db, candidateId, { decisionId: decision.value.decisionId, ...named });
+    expect([
+      await read({ applicationId, contentSha256: genericPackageSha256(p) }),
+      await read({ applicationId, contentSha256: "c".repeat(64) }),
+      await read({ applicationId: randomUUID(), contentSha256: genericPackageSha256(p) }),
+    ]).toEqual([
+      { ok: true, value: p },
+      { ok: false, error: { kind: "Mismatch" } },
+      { ok: false, error: { kind: "Mismatch" } },
+    ]);
   });
 
   it("is a package the Queue can show since NS-336, so the Queue's guard no longer names it (missing-packages.test.ts has the rest)", async () => {

@@ -1,4 +1,9 @@
-import { type ApplicationPackage, CandidateId, type Result } from "@northstar/domain";
+import {
+  type ApplicationPackage,
+  CandidateId,
+  type GenericApplicationPackage,
+  type Result,
+} from "@northstar/domain";
 import {
   type ApplyStep,
   NotApprovedError,
@@ -50,7 +55,10 @@ export type BeatStep = "load" | ApplyStep;
 export type LoadPackage = (
   candidateId: CandidateId,
   named: { decisionId: string; applicationId: string; contentSha256: string },
-) => Promise<Result<ApplicationPackage, { kind: "NoPackage" | "Mismatch" }>>;
+) => Promise<
+  // A general filler package too (NS-316 slice 8c): the gateway routes it by its `ats`.
+  Result<ApplicationPackage | GenericApplicationPackage, { kind: "NoPackage" | "Mismatch" }>
+>;
 
 // The not_approved reason for each load refusal: the run ends without retry and NS-226 records
 // it as a dead letter. Not the Gate's kinds, so nobody reads one as Paul's decision. The reader

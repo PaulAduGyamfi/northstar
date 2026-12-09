@@ -37,7 +37,14 @@ export async function readPackageSignals(
   const result = (await db.execute(sql`
     select p.application_id, p.content_sha256, d.id as decision_id, d.decision,
            w.withdrawn_at is not null as withdrawn
-    from application_package p
+    -- Both package tables (NS-316 slice 8c): a general filler round waits for its decision too.
+    from (
+      select application_id, content_sha256, request_id, candidate_id
+      from application_package where candidate_id = ${candidateId}
+      union all
+      select application_id, content_sha256, request_id, candidate_id
+      from generic_application_package where candidate_id = ${candidateId}
+    ) p
     join approval_request r
       on r.id = p.request_id and r.candidate_id = p.candidate_id
      and r.kind = 'application_package'

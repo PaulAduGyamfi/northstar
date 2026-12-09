@@ -35,6 +35,9 @@ export type PipelineSteps = {
   // NS-316 slice 8b: the general filler's producer for a job with no job-site source, on the
   // browser pool. Absent in runs started before it existed (the workflow's `patched`).
   generic?: () => Promise<PackageStep>;
+  // NS-316 slice 8c: a filed general filler round starts its submission run here too. Absent in
+  // runs started before it existed (the workflow's `patched`), which stop at generic_filed.
+  startsGeneric?: boolean;
   start: (packageSha256: string) => Promise<StartStep>;
   // NS-281 slice 3c-2: drafts answers for the questions a stopped package left. Absent in runs
   // started before it existed (the workflow's `patched`). One attempt, never retried; its failure
@@ -81,8 +84,15 @@ export async function runPipeline(steps: PipelineSteps): Promise<PipelineResult>
       return steps.stop("generic_loop");
     }
   }
-  // Waits in To approve; its submission run comes with slice 8c.
-  if (prepared.kind === "generic_filed") return { kind: "generic_filed" };
+  // Waits in To approve. Since slice 8c its submission run starts below like any round's, which
+  // waits for Paul's decision; a run from before then, or a result recorded with no hash, leaves
+  // the start to the starter's next pass.
+  if (prepared.kind === "generic_filed") {
+    if (!steps.startsGeneric || prepared.packageSha256 === undefined) {
+      return { kind: "generic_filed" };
+    }
+    prepared = { kind: "filed", packageSha256: prepared.packageSha256 };
+  }
   // Already visible: Paul's needs-you line, or nothing to do for this application.
   if (prepared.kind === "needs_human") {
     if (steps.draft) {

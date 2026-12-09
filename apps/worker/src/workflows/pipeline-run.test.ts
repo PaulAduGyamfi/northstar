@@ -234,3 +234,45 @@ describe("runPipeline's general filler step (NS-316 slice 8b)", () => {
     ]);
   });
 });
+
+describe("runPipeline starting a general filler round's submission (NS-316 slice 8c)", () => {
+  const filedGeneric = (packageSha256?: string): PackageStep =>
+    packageSha256 === undefined
+      ? { kind: "generic_filed" }
+      : { kind: "generic_filed", packageSha256 };
+  const withGeneric = (answer: PackageStep) => {
+    const f = fakeSteps({ prepared: { kind: "generic" } });
+    f.steps.startsGeneric = true;
+    f.steps.generic = async () => {
+      f.ran.push("generic");
+      return answer;
+    };
+    return f;
+  };
+
+  it("starts the filed general filler round's submission run, which waits for Paul's decision", async () => {
+    const f = withGeneric(filedGeneric(SHA));
+    expect([await runPipeline(f.steps), f.ran, f.letters]).toEqual([
+      { kind: "submission_started", packageSha256: SHA },
+      ["tailor", "form", "prepare", "generic", "start:true"],
+      [],
+    ]);
+  });
+
+  it("starts a general filler round an earlier run filed, without filing it again", async () => {
+    const f = withGeneric({ kind: "needs_human" });
+    f.steps.prepare = async () => filedGeneric(SHA);
+    expect([await runPipeline(f.steps), f.ran]).toEqual([
+      { kind: "submission_started", packageSha256: SHA },
+      ["tailor", "form", "start:true"],
+    ]);
+  });
+
+  it("leaves the start to the starter when the filed result carries no hash", async () => {
+    const f = withGeneric(filedGeneric());
+    expect([await runPipeline(f.steps), f.ran]).toEqual([
+      { kind: "generic_filed" },
+      ["tailor", "form", "prepare", "generic"],
+    ]);
+  });
+});

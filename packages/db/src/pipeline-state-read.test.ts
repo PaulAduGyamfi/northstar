@@ -73,7 +73,7 @@ describe("readPipelineState (NS-280 slice 2)", () => {
     });
   });
 
-  it("starts no older round behind a newer general filler package (NS-316)", async () => {
+  it("starts the newer general filler round, never the older round behind it (NS-316 slice 8c)", async () => {
     const [c] = await db.insert(schema.candidate).values({ displayName: "Test" }).returning();
     const candidateId = CandidateId.parse(c?.id);
     const fx = await packageFixture(db, candidateId);
@@ -102,7 +102,7 @@ describe("readPipelineState (NS-280 slice 2)", () => {
     });
     expect([before, (await readPipelineWork(db, candidateId)).openRounds]).toEqual([
       [{ applicationId: fx.applicationId, packageSha256: fx.hashOf(packageId) }],
-      [],
+      [{ applicationId: fx.applicationId, packageSha256: sha }],
     ]);
   });
 });

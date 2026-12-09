@@ -8,6 +8,7 @@ import {
   withdrawApproval,
 } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { readPackageSignals } from "./package-signal-read.js";
 import { createTestDb, seedApplication, setGateClock } from "./test/pglite.js";
 
@@ -33,7 +34,7 @@ afterEach(() => close());
 
 // One filed package round: the Gate request and its stored package, as requestPackageApproval
 // leaves them. Returns the request id.
-async function fileRound(hash: string): Promise<string> {
+async function fileRound(hash: string, generic = false): Promise<string> {
   const filed = await requestApproval(db, {
     candidateId,
     kind: "application_package",
@@ -44,12 +45,13 @@ async function fileRound(hash: string): Promise<string> {
     idempotencyKey: `package:${hash}`,
   });
   if (!filed.ok) throw new Error(filed.error.kind);
-  await db.insert(applicationPackage).values({
+  // A general filler round (NS-316) is stored in its own table.
+  await db.insert(generic ? genericApplicationPackage : applicationPackage).values({
     candidateId,
     requestId: filed.value.requestId,
     applicationId,
     contentSha256: hash,
-    package: { synthetic: true } as never,
+    package: (generic ? { ats: "generic" } : { synthetic: true }) as never,
   });
   return filed.value.requestId;
 }
@@ -152,5 +154,18 @@ describe("readPackageSignals", () => {
     await decide(reply.value.requestId, "approve");
     await setGateClock(db, minutes(3));
     expect(await readPackageSignals(db, candidateId)).toEqual([]);
+  });
+
+  it("relays a general filler round's approval and rejection, as for any round (NS-316 slice 8c)", async () => {
+    const approved = await fileRound(sha("a"), true);
+    const rejected = await fileRound(sha("b"), true);
+    const decisionId = await decide(approved, "approve");
+    await decide(rejected, "reject");
+    await setGateClock(db, minutes(3));
+    const signals = await readPackageSignals(db, candidateId);
+    expect(signals.sort((x, y) => x.packageSha256.localeCompare(y.packageSha256))).toEqual([
+      { kind: "approval", applicationId, packageSha256: sha("a"), decisionId },
+      { kind: "withdrawn", applicationId, packageSha256: sha("b") },
+    ]);
   });
 });
