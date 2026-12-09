@@ -152,7 +152,17 @@ async function groundedInCurrentEvidence(
   if (stories.some((id) => !cites.includes(id)) || atoms.some((id) => !cites.includes(id))) {
     return false;
   }
-  return validateAnswerDraft(grounding, evidence, null).ok;
+  if (!validateAnswerDraft(grounding, evidence, null).ok) return false;
+  // The database's own rule (answer_grounding_ok, migration 0137), over exactly what is stored:
+  // the commit-time check runs the same function, so a draft this code passes but the database
+  // would refuse (a trailing line break, a ligature NFKC folds) waits for Paul instead of rolling
+  // the whole filing back.
+  const held = (await db.execute(sql`
+    select answer_grounding_ok(
+      ${candidateId}, ${JSON.stringify(grounding)}::jsonb, ${JSON.stringify(stories)}::jsonb,
+      ${JSON.stringify(atoms)}::jsonb, ${d.shortText}
+    ) as ok`)) as unknown as { rows: { ok: boolean }[] };
+  return held.rows[0]?.ok === true;
 }
 
 export type TypedAnswerInput = {

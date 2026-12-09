@@ -14,7 +14,7 @@ import {
   reviewApplicationAnswer,
 } from "./answer-draft-write.js";
 import { bankAnswer } from "./answer-schema.js";
-import { readBankAnswer } from "./answer-write.js";
+import { readBankAnswer, saveApprovedAnswer } from "./answer-write.js";
 import { approvalDecision, approvalRequest } from "./approval-schema.js";
 import {
   decideApprovals,
@@ -27,12 +27,14 @@ import {
 import type { Db } from "./db.js";
 import { readPipelineWork } from "./pipeline-state-read.js";
 import { experienceAtom, profileSource } from "./profile-schema.js";
+import { domainEvent } from "./schema.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
 
 // Answer drafts filed with the Gate and banked once approved (NS-281 slice 3) on PGlite.
 // Synthetic text and invented ids only.
 
 const RESTRICT_VIOLATION = "23001";
+const CHECK_VIOLATION = "23514";
 const FOREIGN_KEY_VIOLATION = "23503";
 const T0 = new Date("2026-11-28T06:00:00.000Z");
 const AFTER_UNDO = 3 * 60 * 1000;
@@ -84,7 +86,12 @@ async function approve(requestId: string): Promise<string> {
 
 const later = () => setGateClock(db, new Date(T0.getTime() + AFTER_UNDO));
 
-async function groundedInput(): Promise<AnswerDraftInput> {
+async function groundedInput(
+  text = "I built checkout retries in Go.",
+  quote = "built checkout retries in Go",
+  sentence = text,
+  sourceQuote = text,
+): Promise<AnswerDraftInput> {
   const [existing] = await db
     .select({ id: profileSource.id })
     .from(profileSource)
@@ -96,14 +103,13 @@ async function groundedInput(): Promise<AnswerDraftInput> {
         .values({ candidateId, kind: "resume", fileName: "resume.pdf", textSha256: "a".repeat(64) })
         .returning({ id: profileSource.id });
   if (!source) throw new Error("no source");
-  const text = "I built checkout retries in Go.";
   const [atom] = await db
     .insert(experienceAtom)
     .values({
       candidateId,
       sourceId: source.id,
       what: "Built checkout retries",
-      sourceQuote: text,
+      sourceQuote,
       position: 0,
     })
     .returning({ id: experienceAtom.id });
@@ -112,7 +118,7 @@ async function groundedInput(): Promise<AnswerDraftInput> {
     shortText: text,
     atomIds: [atom.id],
     grounding: {
-      sentences: [{ text, cites: [{ id: atom.id, quote: "built checkout retries in Go" }] }],
+      sentences: [{ text: sentence, cites: [{ id: atom.id, quote }] }],
       followUps: [],
     },
   });
@@ -133,6 +139,164 @@ async function policyApproved(requestId: string): Promise<boolean> {
     .where(eq(approvalDecision.requestId, requestId));
   return decisions.some((d) => d.by === "policy");
 }
+
+// A policy decision inserted straight into the table, as no Gate path would: the commit-time
+// trigger must hold it to the stored draft's grounding by itself.
+async function directPolicyDecision(requestId: string): Promise<string | null> {
+  const saved = await setApprovalPolicies(db, {
+    candidateId,
+    rules: [{ name: "Grounded answers", kind: "answer" }],
+  });
+  if (!saved.ok) throw new Error("rule refused");
+  return sqlState(
+    db.insert(approvalDecision).values({
+      candidateId,
+      requestId,
+      decision: "approved",
+      decidedBy: "policy",
+      policySetId: saved.value.policySetId,
+      ruleName: "Grounded answers",
+      decidedAt: T0,
+      effectiveAt: T0,
+    }),
+  );
+}
+
+async function decisionCount(requestId: string): Promise<number> {
+  return (
+    await db
+      .select({ id: approvalDecision.id })
+      .from(approvalDecision)
+      .where(eq(approvalDecision.requestId, requestId))
+  ).length;
+}
+
+describe("the code's check and the database's agree (NS-365 review)", () => {
+  it("keeps a draft whose sentence ends in a line break for Paul, stored, instead of losing it", async () => {
+    await answerRule();
+    const input = await groundedInput(
+      "I built checkout retries in Go.",
+      "built checkout retries in Go",
+      "I built checkout retries in Go.\n",
+    );
+    const filed = await fileAnswerDraft(db, input);
+    if (!filed.ok) throw new Error("filing refused");
+    expect([
+      filed.value.stored,
+      await policyApproved(filed.value.requestId),
+      (await readAnswerDraft(db, candidateId, filed.value.requestId))?.shortText,
+    ]).toEqual([true, false, "I built checkout retries in Go."]);
+  });
+
+  it("keeps a draft quoting a resume line with a ligature for Paul, stored, instead of losing it", async () => {
+    await answerRule();
+    const input = await groundedInput(
+      "I built efficient checkout retries.",
+      "built efficient checkout retries",
+      "I built efficient checkout retries.",
+      "I built e\ufb03cient checkout retries.",
+    );
+    const filed = await fileAnswerDraft(db, input);
+    if (!filed.ok) throw new Error("filing refused");
+    expect([filed.value.stored, await policyApproved(filed.value.requestId)]).toEqual([
+      true,
+      false,
+    ]);
+  });
+});
+
+describe("the commit-time trigger on its own (NS-365 review)", () => {
+  it("accepts a policy decision over a stored draft the rule would pass", async () => {
+    const filed = await fileAnswerDraft(db, await groundedInput());
+    if (!filed.ok) throw new Error("filing refused");
+    expect(await directPolicyDecision(filed.value.requestId)).toBe(null);
+  });
+
+  it("refuses one whose cited resume line was superseded since filing, storing nothing", async () => {
+    const filed = await fileAnswerDraft(db, await groundedInput());
+    if (!filed.ok) throw new Error("filing refused");
+    await db
+      .update(profileSource)
+      .set({ supersededAt: T0 })
+      .where(eq(profileSource.candidateId, candidateId));
+    expect([
+      await directPolicyDecision(filed.value.requestId),
+      await decisionCount(filed.value.requestId),
+    ]).toEqual([CHECK_VIOLATION, 0]);
+  });
+
+  it("refuses one whose quote isn't in its cited line, storing nothing", async () => {
+    const filed = await fileAnswerDraft(
+      db,
+      await groundedInput("I built checkout retries in Go.", "built billing retries in Go"),
+    );
+    if (!filed.ok) throw new Error("filing refused");
+    expect([
+      await directPolicyDecision(filed.value.requestId),
+      await decisionCount(filed.value.requestId),
+    ]).toEqual([CHECK_VIOLATION, 0]);
+  });
+
+  it("refuses one over a draft with no grounding, storing nothing", async () => {
+    const filed = await fileAnswerDraft(db, draft());
+    if (!filed.ok) throw new Error("filing refused");
+    expect([
+      await directPolicyDecision(filed.value.requestId),
+      await decisionCount(filed.value.requestId),
+    ]).toEqual([CHECK_VIOLATION, 0]);
+  });
+});
+
+describe("banking a rule's approval (NS-365 review)", () => {
+  async function policyBankable() {
+    await answerRule();
+    const input = await groundedInput();
+    const filed = await fileAnswerDraft(db, input);
+    if (!filed.ok) throw new Error("filing refused");
+    await later();
+    const [approved] = await readApprovedAnswerDrafts(db, candidateId);
+    if (!approved) throw new Error("policy approval not effective");
+    const base = {
+      candidateId,
+      answerId: input.answerId,
+      kind: input.kind,
+      canonicalId: input.canonicalId,
+      shortText: input.shortText,
+      longText: input.longText,
+      decisionId: approved.decisionId,
+      applicationId: input.applicationId,
+      edited: false,
+      confidence: input.confidence,
+      storyIds: input.storyIds,
+      atomIds: input.atomIds,
+      traceId: null,
+    };
+    return { base, requestId: filed.value.requestId, decisionId: approved.decisionId };
+  }
+
+  it("refuses an edited answer under a rule's approval", async () => {
+    const { base } = await policyBankable();
+    const saved = await saveApprovedAnswer(db, { ...base, edited: true });
+    expect(saved.ok ? "saved" : saved.error.kind).toBe("DecidedByPolicy");
+  });
+
+  it("refuses citations other than the stored draft's under a rule's approval", async () => {
+    const { base } = await policyBankable();
+    const saved = await saveApprovedAnswer(db, { ...base, atomIds: [] });
+    expect(saved.ok ? "saved" : saved.error.kind).toBe("DecidedByPolicy");
+  });
+
+  it("banks the stored draft as the system, saying a rule banked it", async () => {
+    const { requestId, decisionId } = await policyBankable();
+    const banked = await bankApprovedAnswer(db, { candidateId, requestId, decisionId });
+    if (!banked.ok) throw new Error(banked.error.kind);
+    const [event] = await db
+      .select({ actor: domainEvent.actor, reason: domainEvent.reason })
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "answer.approved"));
+    expect(event).toEqual({ actor: "system", reason: "A grounded answer was banked by rule" });
+  });
+});
 
 describe("optional grounded answer rule", () => {
   it("approves a fresh, cited draft from the current resume and replays one decision", async () => {
