@@ -784,6 +784,8 @@ export {
   requeueTurnedDown,
 } from "./requeue-write.js";
 export * as resilienceSchema from "./resilience-schema.js";
+// Which waiting requests To approve gathers into its daily digest (NS-353).
+export { routineRequests } from "./routine-read.js";
 export {
   MAX_RUN_STEPS,
   type RunCall,
