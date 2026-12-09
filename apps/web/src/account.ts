@@ -6,9 +6,10 @@ import { SETTINGS_GROUPS, type SettingsPage } from "./settings-index";
 
 // Account (NS-366, issue 746): Paul's agent settings in one place, each row saying where it stands
 // now (from the API) and linking to the page that changes it, then the rest of Settings. Nothing
-// is changed here. A setting that couldn't be read says so (null in, CANT_READ out), never a guess.
+// is changed here. A setting that couldn't be read says so (null in, CANT_READ out), never a guess;
+// the page then shows the shared `Unreadable` notice with Try again (NS-328 slice 4c).
 
-export const CANT_READ = "Can't be read right now";
+export const CANT_READ = "Not known right now";
 
 type Features = z.infer<typeof FeaturesBody>;
 type SendForMe = z.infer<typeof SendForMeBody>;
@@ -50,18 +51,22 @@ export function limitSummary(features: Features | null): string {
   return cap && cap.kind === "count" ? `Up to ${cap.value} new a day` : CANT_READ;
 }
 
-// The agent rows' pages, so "Everything else" doesn't list them twice.
-export const AGENT_PAGES = [
-  "/settings/features",
-  "/settings/send-for-me",
-  "/settings/jobs",
-  "/settings/resume",
+// The agent rows, in order: the page each opens and its name. The page draws them with their
+// icons and summaries; "Everything else" leaves these pages out, so each is listed once.
+export const AGENT_ROWS = [
+  { key: "preset", href: "/settings/features", title: "How much Northstar does" },
+  { key: "send", href: "/settings/send-for-me", title: "Send applications for me" },
+  { key: "jobs", href: "/settings/jobs", title: "What jobs you want" },
+  { key: "resume", href: "/settings/resume", title: "Your resume" },
+  { key: "limit", href: "/settings/features", title: "Daily limit" },
 ] as const;
+export type AgentRowKey = (typeof AGENT_ROWS)[number]["key"];
+export const AGENT_PAGES: readonly string[] = [...new Set(AGENT_ROWS.map((r) => r.href))];
 
 // The rest of Settings, in its own groups, without the pages the agent rows already open.
 export function otherSettings(): { heading: string; pages: SettingsPage[] }[] {
   return SETTINGS_GROUPS.map((group) => ({
     heading: group.heading,
-    pages: group.pages.filter((p) => !(AGENT_PAGES as readonly string[]).includes(p.href)),
+    pages: group.pages.filter((p) => !AGENT_PAGES.includes(p.href)),
   })).filter((group) => group.pages.length > 0);
 }

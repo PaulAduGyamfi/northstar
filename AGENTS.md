@@ -1717,7 +1717,9 @@ Exists now:
   Since slice 2b-2 the web app words it (`apps/web/src/progress.ts`): a My applications card
   or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
   its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,
-  `workingNow`, `src/working-now-poll.ts`) that asks again every 5 seconds.
+  `workingNow`, `src/working-now-poll.ts`) that asks again every 5 seconds. Since NS-366 that card
+  is off Activity (the component and its tests remain); Applications' Live view takes its place
+  (below), and `applicationsPoller` is the shared poll, asking for the page's own filtered path.
   Since NS-339 (#660) the API's `NEEDS_CODES` also passes on the general form filler's stops
   (`unmapped_required`, `invalid_package`, `no_apply_page`, `browser_off`, `page_challenge`,
   `not_a_form`), each with a sentence on the application page (`STOP_SENTENCES`,
@@ -2427,7 +2429,18 @@ Exists now:
   applied in `listApplications`' SQL and kept in the URL, has a table view, and Today shows counts
   of approvals waiting and needs-your-hands items (`src/today.ts`); since NS-328 slice 4d Today reads as a dashboard (a greeting, an "Up next" card with its
   one button, three number tiles, this week's interviews, then the activity); since NS-296 nothing unbuilt
-  is listed, and the account buttons and notifications sit in a "Your account" card at the bottom;
+  is listed, and the account buttons and notifications sit in a "Your account" card at the bottom
+  (since NS-366, issue #746, Paul's Activity instead: "New jobs found for you", the newest five
+  matches from `GET /jobs` (`newestMatches`, `src/activity-feed.ts`) with a Live chip, then Sent ·
+  In queue · Needs you with counts and one row per application (`app/activity-feed.tsx`, polled
+  every 5 s); below them the next step, setup, Needs your hands (`handsIntro`), how Northstar is
+  running, What happened, This week and Notifications. Applications has Live and List views
+  (`app/pipeline/applications-view.tsx`, `src/applications.ts`: status chips and search; round
+  marks round a count of what Northstar is working on now). A row or mark opens the peek drawer
+  (`app/peek-drawer.tsx`, `src/peek.ts`: a modal dialog with the application's steps, newest
+  events, the typed-answer form, and only links the app already has). Account (`/settings`,
+  `src/account.ts`) shows the preset, sending rule, jobs wanted, resume and daily limit, then the
+  rest of Settings);
   since NS-328 it has one main button (`todayMain`: "Finish setting up", else "Finish N applications
   yourself", else "Review N waiting for your OK", else "Find jobs") and says how many things need a
   look, Status's problems plus stuck items, with a link to Status (`problemLine`). Since NS-214 also the Grow tab (`/grow`, `src/grow.ts`:

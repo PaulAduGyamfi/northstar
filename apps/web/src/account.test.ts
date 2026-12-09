@@ -74,6 +74,6 @@ describe("Account's rows", () => {
 
   it("lists the rest of Settings without the pages the agent rows open", () => {
     const hrefs = otherSettings().flatMap((g) => g.pages.map((p) => p.href));
-    expect(hrefs.filter((h) => (AGENT_PAGES as readonly string[]).includes(h))).toEqual([]);
+    expect(hrefs.filter((h) => AGENT_PAGES.includes(h))).toEqual([]);
   });
 });

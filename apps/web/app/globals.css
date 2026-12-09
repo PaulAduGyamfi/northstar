@@ -1144,29 +1144,10 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   margin: 0;
 }
 
-.today-grid {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.today-main,
-.today-side {
-  display: grid;
-  gap: var(--space-4);
-  align-content: start;
-  min-width: 0;
-}
-
 /* The grid spaces the cards, so the stacked-card margin isn't added on top. */
-.today-grid .card + .card,
+
 .tiles .card + .card {
   margin-top: 0;
-}
-
-@media (min-width: 960px) {
-  .today-grid {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
 }
 
 .eyebrow {

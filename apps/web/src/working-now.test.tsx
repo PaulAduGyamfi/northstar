@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { firstItems, WorkingList } from "../app/working-now";
 import { NOTHING_WORKING, type WorkingItem } from "./progress";
-import { workingNowPoller } from "./working-now-poll";
+import { applicationsPoller, workingNowPoller } from "./working-now-poll";
 
 // Today's "Working on now" (NS-318 slice 2b): the card's words and the poll's rules, with a fake
 // fetch and no browser. Synthetic jobs only.
@@ -131,5 +131,39 @@ describe("workingNowPoller", () => {
     t.poller.stop();
     await t.poller.tick();
     expect(t.asked).toEqual([]);
+  });
+});
+
+// NS-366: Applications polls with the page's own filters, so a poll never drops them (NS-207).
+describe("applicationsPoller", () => {
+  it("asks for the page's own filtered list when given one", async () => {
+    const asked: string[] = [];
+    const poller = applicationsPoller({
+      fetch: async (path) => {
+        asked.push(path);
+        return ok([]);
+      },
+      path: "/api/applications?company=Globex",
+      hidden: () => false,
+      show: () => {},
+      signedOut: () => {},
+    });
+    await poller.tick();
+    expect(asked).toEqual(["/api/applications?company=Globex"]);
+  });
+
+  it("asks for every application when given no path", async () => {
+    const asked: string[] = [];
+    const poller = applicationsPoller({
+      fetch: async (path) => {
+        asked.push(path);
+        return ok([]);
+      },
+      hidden: () => false,
+      show: () => {},
+      signedOut: () => {},
+    });
+    await poller.tick();
+    expect(asked).toEqual(["/api/applications"]);
   });
 });

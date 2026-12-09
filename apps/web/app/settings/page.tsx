@@ -11,6 +11,8 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
+  AGENT_ROWS,
+  type AgentRowKey,
   jobsSummary,
   limitSummary,
   otherSettings,
@@ -19,7 +21,7 @@ import {
   sendSummary,
 } from "../../src/account";
 import { AppShell } from "../../src/app-shell";
-import { CantReach } from "../../src/cant-reach";
+import { CantReach, Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { FeaturesBody } from "../../src/feature-settings";
 import { JobPreferencesBody } from "../../src/job-settings";
@@ -56,48 +58,39 @@ export default async function AccountPage() {
     );
   }
   const feats = features.kind === "ok" ? features.body : null;
-  const agentRows: { href: string; icon: LucideIcon; title: string; now: string }[] = [
-    {
-      href: "/settings/features",
-      icon: SlidersHorizontal,
-      title: "How much Northstar does",
-      now: presetSummary(feats),
-    },
-    {
-      href: "/settings/send-for-me",
-      icon: Send,
-      title: "Send applications for me",
-      now: sendSummary(sending.kind === "ok" ? sending.body : null),
-    },
-    {
-      href: "/settings/jobs",
-      icon: Target,
-      title: "What jobs you want",
-      now: jobsSummary(jobs.kind === "ok" ? jobs.body : null),
-    },
-    {
-      href: "/settings/resume",
-      icon: FileText,
-      title: "Your resume",
-      now: resumeSummary(setup.kind === "ok" ? setup.body.resume : null),
-    },
-    {
-      href: "/settings/features",
-      icon: Gauge,
-      title: "Daily limit",
-      now: limitSummary(feats),
-    },
-  ];
+  // Each row's icon (decoration) and where it stands now, by its key in AGENT_ROWS.
+  const icons: Record<AgentRowKey, LucideIcon> = {
+    preset: SlidersHorizontal,
+    send: Send,
+    jobs: Target,
+    resume: FileText,
+    limit: Gauge,
+  };
+  const now: Record<AgentRowKey, string> = {
+    preset: presetSummary(feats),
+    send: sendSummary(sending.kind === "ok" ? sending.body : null),
+    jobs: jobsSummary(jobs.kind === "ok" ? jobs.body : null),
+    resume: resumeSummary(setup.kind === "ok" ? setup.body.resume : null),
+    limit: limitSummary(feats),
+  };
+  // A read that failed: say so once, with Try again, never a dead end (NS-328 slice 4c).
+  const someUnread = [features, sending, jobs, setup].some((read) => read.kind !== "ok");
 
   return (
     <AppShell current="/settings" health={dotStatus(health)}>
       <h1>Account</h1>
       <section className="mt-6 flex flex-col gap-2" aria-labelledby="your-agent">
         <SectionHeader id="your-agent">What Northstar does for you</SectionHeader>
+        {someUnread ? <Unreadable what="Some of these settings" /> : null}
         <ul className="row-list m-0 list-none p-0">
-          {agentRows.map((row) => (
-            <li key={row.title}>
-              <SettingRow href={row.href} icon={row.icon} title={row.title} subtitle={row.now} />
+          {AGENT_ROWS.map((row) => (
+            <li key={row.key}>
+              <SettingRow
+                href={row.href}
+                icon={icons[row.key]}
+                title={row.title}
+                subtitle={now[row.key]}
+              />
             </li>
           ))}
         </ul>

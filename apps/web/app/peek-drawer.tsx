@@ -86,7 +86,12 @@ export function PeekDrawer({
             <Unreadable what="This application" />
           </div>
         ) : (
-          <PeekBody loaded={loaded} titleId={titleId} now={now} />
+          <PeekBody
+            loaded={loaded}
+            titleId={titleId}
+            now={now}
+            close={() => dialog.current?.close()}
+          />
         )}
         <button
           type="button"
@@ -104,10 +109,13 @@ function PeekBody({
   loaded,
   titleId,
   now,
+  close,
 }: {
   loaded: Extract<Loaded, { kind: "ok" }>;
   titleId: string;
   now: number | null;
+  // Closes the drawer: an action may lead to a place on the same page (Needs your hands).
+  close: () => void;
 }) {
   const { application: app, items, postingUrl, questions } = loaded;
   const fit = fitWords(app.fitScore);
@@ -192,11 +200,12 @@ function PeekBody({
               target="_blank"
               rel="noopener noreferrer"
               className="peek-action"
+              onClick={close}
             >
               {action.label}
             </a>
           ) : (
-            <Link key={action.href} href={action.href} className="peek-action">
+            <Link key={action.href} href={action.href} className="peek-action" onClick={close}>
               {action.label}
             </Link>
           ),

@@ -32,8 +32,11 @@ export function ApplicationsView({
   initial,
   initialView,
   initialChip,
+  pollPath,
   children,
 }: {
+  // The list's own path with the page's filters, so a poll never drops them (NS-207).
+  pollPath: string;
   initial: ApplicationView[];
   initialView: View;
   initialChip: ChipKey;
@@ -52,6 +55,7 @@ export function ApplicationsView({
     setNow(Date.now());
     const poller = applicationsPoller({
       fetch: (path) => apiFetch(path, { cache: "no-store" }),
+      path: pollPath,
       hidden: () => document.hidden,
       show: (items) => {
         setApps(items);
@@ -64,7 +68,7 @@ export function ApplicationsView({
       poller.stop();
       clearInterval(timer);
     };
-  }, []);
+  }, [pollPath]);
 
   const open = (id: string) => (event: React.MouseEvent) => {
     if (opensPeek(event)) setPeek(id);

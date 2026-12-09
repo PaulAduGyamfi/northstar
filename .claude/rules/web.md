@@ -117,11 +117,12 @@ are CSS variables in `apps/web/app/globals.css`.
   application's timeline stay line by line.
   Since slice 2b-2 an application's step (the API's `progress`) shows in words only through
   `src/progress.ts` (`stepLabel`, `progressLine`, `needsWords`, `journeySteps`, `workingNow`):
-  codes are read as text and an unknown one is left out, never shown raw. Today's "Working on now"
-  (`app/working-now.tsx`) polls `GET /applications` every 5 s through `workingNowPoller`
-  (`src/working-now-poll.ts`: never while hidden or with a read still out; a 401 stops it), and says
-  the list can't be read until it has read it, so "not working on anything" is never said without
-  knowing. A card or row shows a step only where it says more than the status word (`cardStep`).
+  codes are read as text and an unknown one is left out, never shown raw. Since NS-366 Activity's
+  feed and Applications' Live and List views poll `GET /applications` every 5 s through
+  `applicationsPoller` (`src/working-now-poll.ts`: never while hidden or with a read still out; a
+  401 stops it; Applications asks for its own filtered path, so a poll never drops a filter), and a
+  list that couldn't be read says so until it has read it, so "not working on anything" is never
+  said without knowing. A card or row shows a step only where it says more than the status word (`cardStep`).
   Since NS-337 an application's progress also shows as `ProgressBar` (`app/progress-bar.tsx`): a
   `role="progressbar"` whose value and words come only from `progressPercent` (the reached step's
   place on the journey; never a made-up or creeping number), with a spinner and `WORKING_WORD` only
@@ -167,7 +168,8 @@ are CSS variables in `apps/web/app/globals.css`.
 - A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
   `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
   fails on a pointer written by hand or a section the guide has no heading for.
-- Light and night themes both work. WCAG 2.2 AA contrast. Never put lime text on a light background.
+- One obsidian theme (ADR-0045): the light and night token blocks hold the same values. WCAG 2.2 AA
+  contrast.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).
 - Celebrations follow the ladder in tokens.md only. Respect `prefers-reduced-motion`.
@@ -284,11 +286,22 @@ are CSS variables in `apps/web/app/globals.css`.
   isn't built has no row (NS-296). Today opens with whether Northstar is running and, until
   everything is set up, "Get started" (`todaySetup`, `src/setup.ts`, from `GET /setup`: yes-or-no
   facts only). Notifications are one button whose words follow this browser's state
-  (`pushControl`, `pushedHere` in `src/push.ts`). Since NS-328 slice 4d Today is laid out as a dashboard: `Greeting`,
-  the "Up next" card with the page's one `.primary` (`upNextLine`), number tiles (`todayTiles`: the
-  two `todayCounts`, then applications sent; no reply tile until replies are recorded, #224), setup,
-  "This week" (`ThisWeek`: interviews in the next 7 days, worked out in the browser only), then
-  Activity; "Your account" in `.today-side`. An unreadable handoff list gets its own card.
+  (`pushControl`, `pushedHere` in `src/push.ts`). Since NS-366 Activity follows Paul's order: "New
+  jobs found for you" (`newestMatches`: scored, not weak, newest first, at most 5) with "See all your
+  jobs", then Sent · In queue · Needs you (`SEGMENTS`, `segmentCounts`, `rowPill` in
+  `src/activity-feed.ts`; a count it couldn't read is left out, never 0), then Up next with the
+  page's one `.primary`, setup, Needs your hands (`handsIntro`: answers, a check, or both), how
+  Northstar is running, What happened, "This week" (`ThisWeek`, worked out in the browser only) and
+  Notifications. An unreadable handoff list gets its own card.
+- The peek drawer (NS-366, `app/peek-drawer.tsx`, `src/peek.ts`) is a native modal `<dialog>`
+  (Escape and a Close button close it; an action closes it too). It reads only
+  `GET /applications/timeline` and, when the application waits on questions,
+  `GET /applications/questions`, and offers only what the app already has (`peekActions`): its own
+  pages, To approve, Needs your hands, the job posting through `safeHref` (new tab,
+  `noopener noreferrer`) and the typed-answer form, which files for Paul's OK in To approve. It never
+  approves or sends. A row opens it on a plain click only (`opensPeek`); a modified click follows the
+  link. Applications' Live view (`src/applications.ts`) counts only what Northstar is moving now
+  (`workingCount`) and draws at most `MAX_MARKS` marks on fixed CSS places, never inline styles.
 - Pipeline metrics (NS-208, `/pipeline/metrics`, `src/metrics.ts`): every rate shows its count,
   and one with too few data points reads "3 of 5, too few yet for a percentage", never a
   percentage (DX-003, NS-312).

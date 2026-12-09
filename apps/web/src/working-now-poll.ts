@@ -7,6 +7,9 @@ import { type WorkingItem, workingNow } from "./progress";
 // newer one), a 401 stops asking for good, and a failed or malformed answer keeps what's shown.
 export type ApplicationsPollPorts = {
   fetch: (path: string) => Promise<Response>;
+  // What it asks for: the page's own filters, which the API applies (NS-207; web.md). Default:
+  // every application.
+  path?: string;
   hidden: () => boolean;
   show: (items: ApplicationView[]) => void;
   // Called once on a 401: the page stops its timer.
@@ -20,7 +23,7 @@ export function applicationsPoller(ports: ApplicationsPollPorts) {
     if (stopped || inFlight || ports.hidden()) return;
     inFlight = true;
     try {
-      const res = await ports.fetch("/api/applications");
+      const res = await ports.fetch(ports.path ?? "/api/applications");
       if (stopped) return;
       if (res.status === 401) {
         stopped = true;

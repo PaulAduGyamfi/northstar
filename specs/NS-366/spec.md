@@ -1,6 +1,6 @@
 # NS-366: Redesign the web app: obsidian dark, mobile first, three-tab dock
 
-Status: draft
+Status: built (one PR)
 Requirements: UX-013, UX-014, UX-019, UX-020, UX-040, UX-043, UX-045 (docs/requirements/12-ui-ux.md)
 Rules that apply: ADR-0009, ADR-0038 (both amended by this ticket's ADR), ADR-0002, ADR-0018,
 ADR-0041, `.claude/rules/web.md`, `.claude/rules/tests.md`, issue #746 (Paul's spec), parent #493.
@@ -47,16 +47,16 @@ Design references: Paul's three prototype screens shared in chat on 2026-12-09 (
 Applications Live view, the peek drawer).
 
 ## Acceptance criteria
-- [ ] `src/nav.test.tsx`: every signed-in page is reachable from the dock or its menu, and each
+- [x] `src/nav.test.tsx`: every signed-in page is reachable from the dock or its menu, and each
       page marks exactly one place.
-- [ ] `src/plain-words.test.ts`, `src/readability.ts` rules and `src/phone.test.tsx` pass
+- [x] `src/plain-words.test.ts`, `src/readability.ts` rules and `src/phone.test.tsx` pass
       unchanged in strength (never loosened).
-- [ ] `src/shell.test.tsx`: tokens hold AA contrast, a visible focus ring, hex colors only in
+- [x] `src/shell.test.tsx`: tokens hold AA contrast, a visible focus ring, hex colors only in
       token blocks, no inline styles, tap targets at least 44px, Paul's type sizes (15 / 13 / 12px).
-- [ ] All motion (float, pulse, drawer slide) sits inside `prefers-reduced-motion: no-preference`.
-- [ ] Every screen reads only the real API through `readApi` / `apiFetch`; a failed read shows
+- [x] All motion (float, pulse, drawer slide) sits inside `prefers-reduced-motion: no-preference`.
+- [x] Every screen reads only the real API through `readApi` / `apiFetch`; a failed read shows
       `Unreadable` or `CantReach`.
-- [ ] `pnpm turbo run lint typecheck test build --filter=@northstar/web` passes.
+- [x] `pnpm turbo run lint typecheck test build --filter=@northstar/web` passes.
 
 ## Failure modes
 - API unreachable: `CantReach` with Try again, as today.

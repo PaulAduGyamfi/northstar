@@ -87,7 +87,7 @@ its link in "Add a job you found" on
 the Jobs page (NS-323); a sign-in site or a company's own page asks for the job description
 instead. You can also pick a job yourself: "Prepare an application" on the
 Jobs page (NS-293) adds it for the pipeline's next run (with `WORKER_JOB_PIPELINE=on`), outside the daily limit. An application whose package you turned down can be sent back with "Prepare it again" on
-its page in My applications; the new version always waits for your approval. A job that needs something from you (a missing setting, answer or
+its page in Applications; the new version always waits for your approval. A job that needs something from you (a missing setting, answer or
 file) says so on its timeline instead, and is tried again the next day. With
 answer drafts on too (Settings → "What Northstar does for you", or `WORKER_ANSWER_DRAFTS=on`; off by default; NS-281, NS-319), a required question with no answer of yours
 in the bank gets a drafted answer from your approved stories and resume lines, sent to your Queue

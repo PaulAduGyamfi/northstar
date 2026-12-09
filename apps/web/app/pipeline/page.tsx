@@ -152,7 +152,7 @@ export default async function PipelinePage({
                 href={`/pipeline${filterQuery(filters)}`}
                 aria-current={register ? "page" : undefined}
               >
-                Application history
+                Live and list
               </Link>
               <Link
                 href={`/pipeline${filterQuery(filters)}${filtered ? "&" : "?"}view=board`}
@@ -182,6 +182,7 @@ export default async function PipelinePage({
           initial={apps.body.items}
           initialView={initialView}
           initialChip={initialChip}
+          pollPath={`/api/applications${filterQuery(filters)}`}
         >
           {heading}
         </ApplicationsView>

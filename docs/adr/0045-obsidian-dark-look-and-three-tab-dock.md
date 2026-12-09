@@ -45,7 +45,8 @@ UX-040 (one shell), UX-045 (closed is neutral, never red).
   downloaded at build time or by the browser. Every number is tabular (`font-variant-numeric:
   tabular-nums` on `body`).
 - **Sizes.** Paul's own: 22 / 15 / 13 / 12px for section, row title (and body), subtitle and meta
-  (`--text-lg`, `--text-md`, `--text-sm`, `--text-xs`), page titles 32px (28px on a phone) and a
+  (`--text-lg`, `--text-md`, `--text-sm`, `--text-xs`), big counts 26px (`--text-xl`, the Live
+  view's centre), page titles 32px (28px on a phone) and a
   44px tap size. They replace NS-328's large-type floor at Paul's word (2026-12-09: "Things are too
   jumbo … let's not have stuff look jumbo"); `src/shell.test.tsx` holds the new numbers. Paul's meta
   grey `#636366` is under 3:1 on the
