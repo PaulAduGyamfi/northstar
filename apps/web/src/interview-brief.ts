@@ -70,11 +70,61 @@ export function briefSections(brief: BriefBody): BriefSection[] {
   return sections;
 }
 
-// What the brief says before its sections: whose brief it is, and anything left out.
-export function briefIntro(brief: BriefBody): string[] {
+// The API's POST /interviews/brief/refresh answer (slice 3c): whether the company's own website
+// was read, whether a new snapshot was kept, and the brief built with it.
+export const SITE_RESULTS = [
+  "read",
+  "invalid_domain",
+  "shared_domain",
+  "terms",
+  "robots_disallow",
+  "robots_unreadable",
+  "http_error",
+  "not_html",
+  "off_domain",
+  "empty",
+  "fetch_refused",
+  "unreachable",
+] as const;
+export type SiteResult = (typeof SITE_RESULTS)[number];
+
+export const RefreshedBody = z.object({
+  site: z.enum(SITE_RESULTS),
+  saved: z.boolean(),
+  brief: BriefBody,
+});
+
+// A site read can take three 15-second fetches for each of two web addresses: wait long enough.
+export const SITE_REFRESH_TIMEOUT_MS = 100_000;
+
+export const REFRESH_LABEL = "Read the company's website";
+
+// Why the company's website wasn't read, in words. The brief still shows, from postings only.
+export function siteWords(result: Exclude<SiteResult, "read">): string {
+  if (result === "robots_disallow") {
+    return "The company's website asks tools like Northstar not to read it, so it wasn't read.";
+  }
+  if (result === "terms" || result === "shared_domain" || result === "invalid_domain") {
+    return "That web address isn't one Northstar reads, so the website wasn't read.";
+  }
+  if (result === "off_domain") {
+    return "The company's website sent Northstar to another site, so nothing from it is shown.";
+  }
+  if (result === "not_html" || result === "empty") {
+    return "The company's home page had no text Northstar could quote.";
+  }
+  return "The company's website didn't answer. Try again later.";
+}
+
+// What the brief says before its sections: whose brief it is, and anything left out. `site` is
+// what the last "Read the company's website" press found, if Paul pressed it.
+export function briefIntro(brief: BriefBody, site: SiteResult | null = null): string[] {
   const lines = [
-    `Built from job postings at ${brief.company} and your own resume and stories. Nothing was looked up online.`,
+    site === "read"
+      ? `Built from job postings at ${brief.company}, its own website and your own resume and stories.`
+      : `Built from job postings at ${brief.company} and your own resume and stories. Nothing was looked up online.`,
   ];
+  if (site !== null && site !== "read") lines.push(siteWords(site));
   if (!brief.lines.some((l) => l.section === "match")) {
     lines.push("Nothing on your resume matches this job's must-haves yet.");
   }
@@ -95,7 +145,11 @@ export function briefProblem(status: number, error: unknown): string {
   if (error === "no_job")
     return "The job for this interview isn't saved as ready, so there's no brief.";
   if (error === "not_found") return "This interview isn't there anymore. Reload the page.";
-  if (error === "brief_unchecked") {
+  if (error === "no_domain") {
+    return "Northstar only reads a website you saved for this company, and none is saved yet.";
+  }
+  if (error === "busy") return "Northstar is already reading a website. Try again in a minute.";
+  if (error === "snapshot_refused" || error === "brief_unchecked") {
     return "Northstar couldn't check every line of this brief, so it isn't shown.";
   }
   return "The brief couldn't be read right now. Try again in a minute.";

@@ -1326,8 +1326,15 @@ Exists now:
   posting's title, a resume line, a story's title), never an id; labels go through `postingText`,
   and line text is shown whole since the check held it to `quotable`. Since slice 3b the web
   app's `/interviews` has "Show the brief" on each confirmed interview (`app/interviews/brief-preview.tsx`,
-  words in `src/interview-brief.ts`), fetched only when Paul asks. A site refresh (3c) and an off-by-default
-  model summary are later slices.
+  words in `src/interview-brief.ts`), fetched only when Paul asks. Since slice 3c an open brief has
+  "Read the company's website": only when Paul presses it, the API's `POST /interviews/brief/refresh`
+  (session only, one at a time, `409 busy`) reads the company's own home page through
+  `readCompanySite` (its rules unchanged) from the domains he entered (`jobs domains`; none is
+  `409 no_domain`), at most `SITE_TRIES` (2) in order, stopping at the first that reads. The page
+  goes to `saveCompanySnapshot` unchanged (a refusal is `503 snapshot_refused`), and the answer is
+  the brief built and checked with it (`site: "read"`). A site that can't be read answers the
+  postings-only brief with its reason (`siteWords`). Nothing reads a site in the background. An
+  off-by-default model summary is a later slice.
 - Recruiter grading (NS-167, REC-001/002), slice 1:
   - The `recruiter-extract` route (`packages/inbox`, `src/recruiter/`) reads a recruiter email's
     stated facts: title, seniority, company, place, remote kind, pay range, agency or in-house,

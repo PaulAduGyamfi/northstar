@@ -30,8 +30,9 @@ site is read only when Paul presses the button, once per press.
      `503 snapshot_refused` and shows nothing unchecked. Then it builds the brief with the same
      snapshot and page, checked by `checkInterviewBrief` with the page.
    - With no page, it answers the stored-postings brief, as the GET does.
-   - It answers `{ site: "read" | <SiteRefusal>, saved, brief }`. It never answers the page's
-     text, URL or domain beyond the brief's quoted lines.
+   - It answers `{ site: "read" | <SiteRefusal>, saved, brief }`. Beyond the brief's quoted lines
+     and a site line's source (the page's URL, as the GET already answers it), it never answers
+     the page's text. The web page names the source "the company's own website", never its address.
 2. **Web** (`brief-preview.tsx`, `src/interview-brief.ts`):
    - An open brief gets "Read the company's website" (`refreshLabel`). It uses a longer time
      limit (`SITE_REFRESH_TIMEOUT_MS`, 100 s).

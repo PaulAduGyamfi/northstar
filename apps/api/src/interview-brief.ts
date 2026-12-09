@@ -1,14 +1,22 @@
-import type { ScoringProfile, SnapshotJobsRead, StoredInterview, StoryView } from "@northstar/db";
+import type {
+  SaveSnapshotError,
+  ScoringProfile,
+  SnapshotJobsRead,
+  StoredInterview,
+  StoryView,
+} from "@northstar/db";
 import {
   type BriefLine,
   buildCompanySnapshot,
   buildInterviewBrief,
   type Citation,
+  type CompanySnapshot,
   checkInterviewBrief,
   quotable,
+  type SitePage,
 } from "@northstar/domain";
 import { selectEvidence, storyEvidence } from "@northstar/profile";
-import { matchRequirements } from "@northstar/sources";
+import { matchRequirements, type SiteRead, type SiteRefusal } from "@northstar/sources";
 import { z } from "zod";
 import { postingText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
@@ -20,6 +28,12 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 // checkInterviewBrief: a brief with any problem is never shown. Each line's sources are answered as
 // words (a posting by its title, a resume line by its text, a story by its title), never an id.
 // bin.ts wires packages/db, tests fake it.
+//
+// Slice 3c adds one write, only when Paul presses "Read the company's website": POST
+// /interviews/brief/refresh reads the company's own home page through readCompanySite (a domain
+// he entered, robots.txt first, safeFetch), saves the snapshot with that page passed unchanged
+// (saveCompanySnapshot checks its host and every quote again), and answers the brief built with
+// it. Nothing reads a site in the background.
 
 // Approved stories picked as proof per matched requirement, beside the matched atom.
 export const STORIES_PER_MATCH = 2;
@@ -33,7 +47,42 @@ export type BriefPorts = {
   // The current resume import's atoms; null before any import.
   profile: () => Promise<ScoringProfile | null>;
   stories: () => Promise<StoryView[]>;
+  // The site refresh (slice 3c); without it the refresh endpoint isn't served.
+  site?: SitePorts;
 };
+
+export type SitePorts = {
+  // The company's domains Paul entered, in their stored order.
+  domains: (companyId: string) => Promise<string[]>;
+  // readCompanySite for one domain: never throws for the site's own failures.
+  read: (domain: string) => Promise<SiteRead>;
+  save: (input: {
+    companyId: string;
+    snapshot: CompanySnapshot;
+    site: SitePage;
+  }) => Promise<{ ok: true; value: { stored: boolean } } | { ok: false; error: SaveSnapshotError }>;
+};
+
+// The most domains one refresh reads, in order, stopping at the first that reads. Each read can
+// take three 15-second fetches (robots.txt, the page, the www name's robots.txt), so two keep a
+// refresh under the web page's time limit.
+export const SITE_TRIES = 2;
+
+// The reasons a refresh answers for the site, beside "read". The same words as SiteRefusal.
+const SITE_RESULTS = [
+  "read",
+  "invalid_domain",
+  "shared_domain",
+  "terms",
+  "robots_disallow",
+  "robots_unreadable",
+  "http_error",
+  "not_html",
+  "off_domain",
+  "empty",
+  "fetch_refused",
+  "unreachable",
+] as const satisfies readonly ("read" | SiteRefusal)[];
 
 const SECTIONS = ["role", "about", "roles", "stack", "match", "gap"] as const;
 
@@ -53,7 +102,31 @@ const Brief = z.object({
   ),
 });
 
+const Refreshed = z.object({
+  // "read" when a page of the company's own site was read and quoted, else why not.
+  site: z.enum(SITE_RESULTS),
+  // Whether a new snapshot version was stored (false when nothing changed or nothing was read).
+  saved: z.boolean(),
+  brief: Brief,
+});
+
 type Line = z.infer<typeof Brief>["lines"][number];
+type Failure = { ok: false; status: 404 | 409; error: string };
+type Target = { read: SnapshotJobsRead; jobId: string; companyId: string };
+
+// The interview's company and job, after the checks both endpoints share.
+async function briefTarget(ports: BriefPorts, detectionId: string): Promise<Target | Failure> {
+  const interview = (await ports.interviews()).find((i) => i.detectionId === detectionId);
+  if (!interview) return { ok: false, status: 404, error: "not_found" };
+  // A detection comes from an unauthenticated invite: only one Paul confirmed gets a brief.
+  if (interview.decision !== "confirmed") return { ok: false, status: 409, error: "not_confirmed" };
+  const target = await ports.target(interview.applicationId);
+  const read = target ? await ports.jobs(target.companyId) : null;
+  const job = read?.jobs.find((j) => j.id === target?.jobId);
+  // A job no longer ready (or without a company) has nothing to brief from.
+  if (!target || !read || !job) return { ok: false, status: 404, error: "no_job" };
+  return { read, jobId: job.id, companyId: target.companyId };
+}
 
 export function interviewBriefEndpoints(ports: BriefPorts): AnyEndpoint[] {
   const brief = endpoint({
@@ -64,29 +137,74 @@ export function interviewBriefEndpoints(ports: BriefPorts): AnyEndpoint[] {
     output: Brief,
     handler: async ({ detectionId }) => {
       try {
-        const interview = (await ports.interviews()).find((i) => i.detectionId === detectionId);
-        if (!interview) return { ok: false, status: 404, error: "not_found" };
-        // A detection comes from an unauthenticated invite: only one Paul confirmed gets a brief.
-        if (interview.decision !== "confirmed") {
-          return { ok: false, status: 409, error: "not_confirmed" };
-        }
-        const target = await ports.target(interview.applicationId);
-        const read = target ? await ports.jobs(target.companyId) : null;
-        const job = read?.jobs.find((j) => j.id === target?.jobId);
-        // A job no longer ready (or without a company) has nothing to brief from.
-        if (!read || !job) return { ok: false, status: 404, error: "no_job" };
-        const profile = await ports.profile();
-        const stories = await ports.stories();
-        const built = buildBrief(read, job.id, profile, stories);
+        const t = await briefTarget(ports, detectionId);
+        if ("ok" in t) return t;
+        const built = buildBrief(t.read, t.jobId, await ports.profile(), await ports.stories());
         if (built === null) return { ok: false, status: 503, error: "brief_unchecked" };
-        return { ok: true, body: { company: postingText(read.company), ...built } };
+        return { ok: true, body: { company: postingText(t.read.company), ...built } };
       } catch {
         // An unreadable store says so; it never reads as an empty brief.
         return { ok: false, status: 503, error: "unavailable" };
       }
     },
   });
-  return [brief];
+  const site = ports.site;
+  if (!site) return [brief];
+  // One refresh at a time in this process: a double press reads the site once.
+  let running = false;
+  const refresh = endpoint({
+    method: "POST",
+    path: "/interviews/brief/refresh",
+    auth: "session",
+    input: z.object({ detectionId: z.uuid() }),
+    output: Refreshed,
+    handler: async ({ detectionId }) => {
+      if (running) return { ok: false, status: 409, error: "busy" };
+      running = true;
+      try {
+        const t = await briefTarget(ports, detectionId);
+        if ("ok" in t) return t;
+        // Only a domain Paul entered for this company is ever read.
+        const domains = (await site.domains(t.companyId)).slice(0, SITE_TRIES);
+        if (domains.length === 0) return { ok: false, status: 409, error: "no_domain" };
+        let result: SiteRead = { ok: false, reason: "invalid_domain" };
+        for (const domain of domains) {
+          result = await site.read(domain);
+          if (result.ok) break;
+        }
+        const page = result.ok ? result.page : null;
+        let saved = false;
+        if (page) {
+          const snapshot = buildCompanySnapshot({
+            company: t.read.company,
+            jobs: t.read.jobs,
+            sites: [page],
+          });
+          // The page exactly as readCompanySite read it: the save checks its host and quotes.
+          const kept = await site.save({ companyId: t.companyId, snapshot, site: page });
+          if (!kept.ok) return { ok: false, status: 503, error: "snapshot_refused" };
+          saved = kept.value.stored;
+        }
+        const profile = await ports.profile();
+        const stories = await ports.stories();
+        const built = buildBrief(t.read, t.jobId, profile, stories, page ? [page] : []);
+        if (built === null) return { ok: false, status: 503, error: "brief_unchecked" };
+        return {
+          ok: true,
+          body: {
+            site: result.ok ? "read" : result.reason,
+            saved,
+            brief: { company: postingText(t.read.company), ...built },
+          },
+        };
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      } finally {
+        running = false;
+      }
+    },
+  });
+  return [brief, refresh];
 }
 
 // The checked brief's lines in words and how many requirements were left out, or null when
@@ -96,13 +214,15 @@ export function buildBrief(
   jobId: string,
   profile: ScoringProfile | null,
   stories: readonly StoryView[],
+  // Pages of the company's own site read for this brief (slice 3c), quoted in its about lines.
+  sites: readonly SitePage[] = [],
 ): { lines: Line[]; leftOut: number } | null {
   const job = read.jobs.find((j) => j.id === jobId);
   if (!job) return null;
   // A requirement that can't be quoted (a soft hyphen from the ATS's HTML, a run-on paragraph)
   // is left out and counted, so it fails small instead of refusing the whole brief.
   const requirements = job.requirements.filter(quotable);
-  const snapshot = buildCompanySnapshot({ company: read.company, jobs: read.jobs });
+  const snapshot = buildCompanySnapshot({ company: read.company, jobs: read.jobs, sites });
   const atoms = profile?.atoms ?? [];
   const { matched, unmatched } = matchRequirements(
     requirements.map((text) => ({ text, kind: "must" as const })),
@@ -129,6 +249,7 @@ export function buildBrief(
     jobs: read.jobs,
     atomIds: new Set(atoms.map((a) => a.id)),
     storyIds: new Set(stories.map((s) => s.id)),
+    sites,
   });
   if (problems.length > 0) return null;
   const titles = new Map(read.jobs.map((j) => [j.id, j.title]));

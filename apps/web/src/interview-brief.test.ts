@@ -5,6 +5,10 @@ import {
   briefProblem,
   briefSections,
   hasBrief,
+  REFRESH_LABEL,
+  RefreshedBody,
+  SITE_RESULTS,
+  siteWords,
   sourceWords,
 } from "./interview-brief";
 
@@ -176,5 +180,48 @@ describe("hasBrief", () => {
     expect(hasBrief("confirmed")).toBe(true);
     expect(hasBrief("dismissed")).toBe(false);
     expect(hasBrief(null)).toBe(false);
+  });
+});
+
+describe("the website refresh", () => {
+  it("says the brief also used the company's own website once it was read", () => {
+    expect(briefIntro(brief, "read")[0]).toBe(
+      "Built from job postings at Example Logistics, its own website and your own resume and stories.",
+    );
+  });
+
+  it("says why the website wasn't read, and still says nothing was looked up", () => {
+    const lines = briefIntro(brief, "robots_disallow");
+    expect(lines.slice(0, 2)).toEqual([
+      "Built from job postings at Example Logistics and your own resume and stories. Nothing was looked up online.",
+      "The company's website asks tools like Northstar not to read it, so it wasn't read.",
+    ]);
+  });
+
+  it("words every reason the website wasn't read, never a code", () => {
+    for (const result of SITE_RESULTS) {
+      if (result === "read") continue;
+      const words = siteWords(result);
+      expect(words).not.toContain("_");
+      expect(words.endsWith(".")).toBe(true);
+    }
+  });
+
+  it("words the refresh's own refusals", () => {
+    expect([
+      briefProblem(409, "no_domain"),
+      briefProblem(409, "busy"),
+      briefProblem(503, "snapshot_refused"),
+    ]).toEqual([
+      "Northstar only reads a website you saved for this company, and none is saved yet.",
+      "Northstar is already reading a website. Try again in a minute.",
+      "Northstar couldn't check every line of this brief, so it isn't shown.",
+    ]);
+  });
+
+  it("reads the API's answer and refuses an unknown site result", () => {
+    expect(RefreshedBody.safeParse({ site: "read", saved: true, brief }).success).toBe(true);
+    expect(RefreshedBody.safeParse({ site: "hacked", saved: true, brief }).success).toBe(false);
+    expect(REFRESH_LABEL).toBe("Read the company's website");
   });
 });
