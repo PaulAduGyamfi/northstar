@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ANSWERS_HREF,
+  browserSawHref,
   countdown,
   grantMessage,
   type HandoffItem,
@@ -36,6 +37,15 @@ describe("safeHref", () => {
   });
 });
 
+describe("browserSawHref", () => {
+  it("opens the application's page at what the browser saw, its id encoded", () => {
+    expect([browserSawHref("5c1e2a7d"), browserSawHref("../x?y")]).toEqual([
+      "/pipeline/5c1e2a7d#browser-saw",
+      "/pipeline/..%2Fx%3Fy#browser-saw",
+    ]);
+  });
+});
+
 describe("handoffCards", () => {
   it("calls a form the general filler opened a job site's form, never by a code", () => {
     expect(
@@ -45,6 +55,7 @@ describe("handoffCards", () => {
         handoffId: "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01",
         title: "Job site form: a check that you're a person",
         href: "https://careers.example.com/a",
+        sawHref: "/pipeline/5c1e2a7d-3b4f-4e8a-9c6d-7f0a1b2c3d4e#browser-saw",
         prefill: false,
       },
     ]);
@@ -68,12 +79,14 @@ describe("handoffCards", () => {
         handoffId: "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01",
         title: "Greenhouse form: a check that you're a person",
         href: "https://boards.greenhouse.io/example/jobs/123",
+        sawHref: "/pipeline/5c1e2a7d-3b4f-4e8a-9c6d-7f0a1b2c3d4e#browser-saw",
         prefill: true,
       },
       {
         handoffId: "7a2c9e41-1d3b-4f6a-8e5c-2b9d0f1a3c55",
         title: "Ashby form: a verification code",
         href: "https://jobs.ashbyhq.com/example/456",
+        sawHref: "/pipeline/5c1e2a7d-3b4f-4e8a-9c6d-7f0a1b2c3d4e#browser-saw",
         prefill: true,
       },
     ]);

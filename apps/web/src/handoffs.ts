@@ -24,6 +24,8 @@ export type HandoffCard = {
   handoffId: string;
   title: string;
   href: string | null;
+  // The application's own page, at what the browser saw when it stopped (NS-358).
+  sawHref: string;
   prefill: boolean;
   checkSubmission?: boolean;
   // The form's questions Northstar had no answer for (NS-361), in the employer's words.
@@ -48,6 +50,14 @@ export function moreLine(named: number, others: number): string | null {
   }
   return others === 1 ? "And one more." : `And ${others} more.`;
 }
+
+// The endings where the form may already have gone out, so Paul checks before he sends it again.
+// "What the browser saw" (NS-358) reads the same list.
+export const MAY_HAVE_GONE: readonly string[] = [
+  "no_confirmation",
+  "driver_error",
+  "outcome_unknown",
+];
 
 // The challenge codes (NEEDS_HUMAN_REASONS) in plain words.
 const REASONS: Record<string, string> = {
@@ -76,6 +86,13 @@ export function safeHref(url: string): string | null {
 
 const ATS_NAME = /^[a-z][a-z0-9]*$/;
 
+// The application's page, opened at "What the browser saw" (NS-358). The id is encoded, so an odd
+// one can only ever name a path under /pipeline/.
+export const BROWSER_SAW_ID = "browser-saw";
+export function browserSawHref(applicationId: string): string {
+  return `/pipeline/${encodeURIComponent(applicationId)}#${BROWSER_SAW_ID}`;
+}
+
 export function handoffCards(items: HandoffItem[]): HandoffCard[] {
   return items.map((h) => {
     // A job site the general filler opened (NS-316 slice 6) has no product name to show.
@@ -86,13 +103,12 @@ export function handoffCards(items: HandoffItem[]): HandoffCard[] {
           ? `${h.ats[0]?.toUpperCase()}${h.ats.slice(1)}`
           : "Application";
     const why = Object.hasOwn(REASONS, h.reason) ? REASONS[h.reason] : "a check only you can pass";
-    const checkSubmission = ["no_confirmation", "driver_error", "outcome_unknown"].includes(
-      h.reason,
-    );
+    const checkSubmission = MAY_HAVE_GONE.includes(h.reason);
     return {
       handoffId: h.handoffId,
       title: `${form} form: ${why}`,
       href: safeHref(h.applyUrl),
+      sawHref: browserSawHref(h.applicationId),
       prefill: h.ats !== "generic" && !checkSubmission,
       ...(checkSubmission ? { checkSubmission } : {}),
       ...(h.reason === "unmapped_required" && h.missing

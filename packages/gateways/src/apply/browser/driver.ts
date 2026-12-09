@@ -134,6 +134,9 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   const timeout = options.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
   page.setDefaultTimeout(timeout);
   let closed = false;
+  // Set by `screenshot` (NS-358): from then on no new action starts, as after close. An action
+  // already under way runs on, so the gateway takes no picture after a timeout.
+  let stopped = false;
   let routed = false;
   // The form `open` found: its index among the page's forms and its fields by name.
   // `count` is how many forms the page had then, checked again before anything is typed.
@@ -149,9 +152,10 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   // browser's native submit putting the answers in the URL: it is aborted (NS-316).
   let blockQueryNavigation = false;
 
-  // Called before every browser action: after close, nothing more happens on the page.
+  // Called before every browser action: after close or a screenshot, nothing more happens on the
+  // page.
   const guard = (): void => {
-    if (closed) throw new DriverError("the driver was closed");
+    if (closed || stopped) throw new DriverError("the driver was closed");
   };
 
   // Aborts any main-frame navigation off the hosts. Subresources (scripts, fonts) may come
@@ -380,6 +384,17 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       // confirmation renders (a `no_confirmation` handoff). Recorded pages decide the wait (#76).
       await page.waitForLoadState("networkidle", { timeout }).catch(() => {});
       return snapshot(false);
+    },
+
+    async screenshot() {
+      if (closed) return null;
+      // Stop first: no step may act on the page once the picture is asked for.
+      stopped = true;
+      try {
+        return new Uint8Array(await page.screenshot({ fullPage: false, type: "png" }));
+      } catch {
+        return null;
+      }
     },
 
     async close() {

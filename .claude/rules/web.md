@@ -142,6 +142,12 @@ are CSS variables in `apps/web/app/globals.css`.
   answers as text only (never HTML), a warning only when another resume went out, and the resume
   behind "Show the resume" (the Queue's `ResumePreview`). A `404` reads "Northstar has no copy"
   only for a status reached once it went out (`noCopyLine`), never who sent it; before that, nothing.
+- "What the browser saw" (NS-358, `app/pipeline/[id]/browser-saw.tsx`, words in
+  `src/browser-saw.ts`) shows on an application waiting for Paul's hands, read only when he asks
+  from `GET /applications/diagnostic`: the steps in words (`stepLines`; an unknown code is left
+  out) and the last page's picture from a `blob:` URL of type `image/png` made and revoked in that
+  component, only when `pngBytes` finds a PNG; never a `data:` URL, storage or the page URL. The
+  "Needs your hands" card links to it (`browserSawHref`).
 - Settings → "Send applications for me" (NS-326, `/settings/send-for-me`, `src/send-for-me.ts`)
   changes Paul's auto-approve rule only through the API's `/settings/send-for-me` session routes,
   which check it with the Gate's own parser. The page says what always holds (a known job site, a
