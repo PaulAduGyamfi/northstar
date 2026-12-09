@@ -68,21 +68,39 @@ export type PassSummary = {
   // Boards held back by a kill switch or an open breaker; set only when there was one.
   paused?: number;
   // Found boards due but left for a later pass (FOUND_POLLS_PER_PASS); set only when there was one.
-  deferred?: number; // Another pass held the lease (NS-356): this one read nothing, or stopped before the next board.
+  deferred?: number;
+  // Another pass held the lease (NS-356): this one read nothing, or stopped before the next board.
   busy?: true;
 };
 
-export async function pollDue(deps: PollDeps, now: Date): Promise<PassSummary> {
-  const holder = randomUUID();
-  if (!(await deps.store.lease.take(holder))) {
-    return { boards: 0, added: 0, failed: 0, quarantined: 0, busy: true };
-  }
-  try {
-    return await pollHeld(deps, now, holder);
-  } finally {
-    // A release that fails leaves the lease to expire (POLL_LEASE_SECONDS): never fails the pass.
-    await deps.store.lease.release(holder).catch(() => undefined);
-  }
+export function pollDue(deps: PollDeps, now: Date): Promise<PassSummary> {
+  return trace
+    .getTracer("@northstar/sources")
+    .startActiveSpan("source.poll_pass", async (span): Promise<PassSummary> => {
+      try {
+        const holder = randomUUID();
+        // A take that throws fails the pass: nothing is ever read without the lease.
+        if (!(await deps.store.lease.take(holder))) {
+          span.setAttribute("source.lease", "busy");
+          return { boards: 0, added: 0, failed: 0, quarantined: 0, busy: true };
+        }
+        span.setAttribute("source.lease", "taken");
+        try {
+          const summary = await pollHeld(deps, now, holder);
+          if (summary.busy) span.setAttribute("source.lease", "lost");
+          span.setAttribute("source.boards", summary.boards);
+          return summary;
+        } finally {
+          // A release that fails leaves the lease to expire (POLL_LEASE_SECONDS) and never fails
+          // the pass; its error's name goes on the span.
+          await deps.store.lease.release(holder).catch((error: unknown) => {
+            span.setAttribute("source.lease_release_failed", errorName(error));
+          });
+        }
+      } finally {
+        span.end();
+      }
+    });
 }
 
 async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<PassSummary> {
@@ -107,6 +125,8 @@ async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<Pass
     // lease lapsed and was taken by another stops instead of reading beside it.
     if (i > 0 && !(await deps.store.lease.take(holder))) {
       summary.busy = true;
+      // Only the boards this pass got to; the rest are the other pass's to read.
+      summary.boards = i;
       break;
     }
     const admission = await admit(deps.guard, watch);

@@ -576,7 +576,41 @@ describe("one board poll at a time (NS-356)", () => {
     // The first take starts the pass; the renewal before the second board finds another holder.
     w.lease.lapseAfterTakes(1);
     const summary = await pollDue(w.deps, T0);
-    expect([summary.busy, w.recorded.map((r) => r.watchId)]).toEqual([true, ["w-globex"]]);
+    expect([summary.busy, summary.boards, w.recorded.map((r) => r.watchId)]).toEqual([
+      true,
+      1,
+      ["w-globex"],
+    ]);
+  });
+
+  it("fails the pass and reads nothing when the lease can't be read", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
+    w.deps.store.lease.take = async () => {
+      throw new Error("database down");
+    };
+    await expect(pollDue(w.deps, T0)).rejects.toThrow("database down");
+    expect([w.asked, w.recorded]).toEqual([[], []]);
+  });
+
+  it("records the lease on the pass's span, and a release that failed by its error's name", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
+    w.deps.store.lease.release = async () => {
+      throw new TypeError("connection reset");
+    };
+    await pollDue(w.deps, T0);
+    const pass = exporter.getFinishedSpans().find((s) => s.name === "source.poll_pass");
+    expect([
+      pass?.attributes["source.lease"],
+      pass?.attributes["source.lease_release_failed"],
+    ]).toEqual(["taken", "TypeError"]);
+  });
+
+  it("marks a pass refused at the lease busy on its span", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
+    w.lease.heldElsewhere();
+    await pollDue(w.deps, T0);
+    const pass = exporter.getFinishedSpans().find((s) => s.name === "source.poll_pass");
+    expect(pass?.attributes["source.lease"]).toBe("busy");
   });
 
   it("records a board's empty streak when it answers with no postings", async () => {
@@ -625,7 +659,8 @@ describe("source.poll span", () => {
     w.g.off.add("source:greenhouse");
     await pollDue(w.deps, T0);
     const spans = exporter.getFinishedSpans();
-    expect(spans.map((s) => s.name)).toEqual(["source.poll.paused"]);
+    // The pass's own span (NS-356) ends after it; no source.poll span for the held-back board.
+    expect(spans.map((s) => s.name)).toEqual(["source.poll.paused", "source.poll_pass"]);
     expect(spans[0]?.attributes).toEqual({
       "source.ats": "greenhouse",
       "source.watch_id": WATCH_UUID,

@@ -41,7 +41,9 @@ dies leaves a lease that expires on its own. A lease read that throws fails the 
 without it).
 
 ## Observability
-`source.poll_pass` gains `source.lease` (`taken` or `busy`). The `source.polled` event gains
+A new `source.poll_pass` span per pass holds `source.lease` (`taken`, `busy` when refused at
+the start, `lost` when another pass took it partway), `source.boards` (the boards it got to) and,
+when giving the lease back failed, `source.lease_release_failed` (the error's name). The `source.polled` event gains
 `empty` (the streak count). Health shows the empty board.
 
 ## Out of scope
@@ -50,6 +52,11 @@ Detecting a moved board automatically; quarantining empty boards.
 ## Decisions made without Paul
 - A schema change (migration): a new `board_poll_lease` table and one column on `company_watch`.
   Taken in the migration lane after the orchestrator's go-ahead.
+- A diff over ~300 lines (about 500 with tests and docs): the lease, the streak, their wiring in
+  both pollers and the tests for each don't split into smaller useful pieces.
+- The lease is renewed between boards, not during one: a single board's read and save running
+  past 5 minutes could let another pass start beside it on the other boards. Dedupe and
+  `savePollResult` already make such an overlap harmless, as before this ticket.
 - A lease row with expiry rather than a Postgres advisory lock: the apps use a connection pool,
   so a session lock would need a pinned connection held for the whole pass, and a transaction lock
   would hold a transaction open across network reads.
