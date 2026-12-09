@@ -35,3 +35,20 @@ Changes to routes, approval behavior, data, or dependencies.
 ## Open questions
 
 This draft uses the provisional directory name `ui-refresh` because the request supplied no ticket number.
+
+## Apple app redesign (December 2026)
+
+At the user's request, replace the earlier visual direction rather than polish it. DESIGN.md
+now defines neutral light and black dark surfaces, system typography, inset grouped lists,
+an inset translucent desktop sidebar and a floating phone tab bar. Remove decorative accent
+stripes, gradients and competing panel borders. Preserve the existing four primary sections
+and More, API state, approval boundaries, error recovery and all existing routes.
+
+Activity groups verified progress and actionable exceptions. Applications uses search and a
+segmented status control above its history; View options contains advanced filters and
+alternate views. Compact timestamps retain the full accessible description. Settings shares
+the grouped-list treatment. No new dependencies or backend changes.
+
+Validation: web lint/typecheck/tests/build; phone and desktop, light and dark; search, empty
+results, reset, advanced filters, alternate views, keyboard focus, navigation and tab-bar
+clearance. Synthetic preview only. Independent screenshot review follows implementation.

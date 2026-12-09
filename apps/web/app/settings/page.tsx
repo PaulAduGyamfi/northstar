@@ -24,11 +24,8 @@ export default async function SettingsPage() {
   return (
     <AppShell current="/settings" health={dotStatus(health)} wide>
       <div className={styles.page}>
-        <div className={`card ${styles.hero}`}>
+        <div className={styles.hero}>
           <div className={styles.heading}>
-            <span className="icon-chip">
-              <Icon name="gear" />
-            </span>
             <h1>Settings</h1>
           </div>
           {health.kind === "unreachable" ? <CantReach /> : null}
@@ -36,14 +33,14 @@ export default async function SettingsPage() {
         {health.kind === "unreachable" ? null : (
           <div className={styles.groups}>
             {SETTINGS_GROUPS.map((group, i) => (
-              <section key={group.heading} className={`card ${styles.group}`}>
+              <section key={group.heading} className={styles.group}>
                 <div className={styles.heading}>
                   <span className="icon-chip">
                     <Icon name={i === 0 ? "user" : "gear"} />
                   </span>
                   <h2>{group.heading}</h2>
                 </div>
-                <ul className={styles.rows}>
+                <ul className={`grouped-list ${styles.rows}`}>
                   {group.pages.map((page) => {
                     const id = `setting-${page.href.slice("/settings/".length)}`;
                     return (
