@@ -146,6 +146,7 @@ describe("watchlist", () => {
       added: 2,
       failed: 0,
       tier: 1,
+      empty: 0,
     });
     expect(JSON.stringify(event?.payload)).not.toContain("globex");
   });
