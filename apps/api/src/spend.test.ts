@@ -16,6 +16,11 @@ let cookie: string;
 let ports: SpendPorts;
 let reads: number;
 
+const ROWS = [
+  { route: "mail-classify", todayCalls: 12, todayUsd: 2, monthCalls: 40, monthUsd: 9.5 },
+  { route: "job-extract", todayCalls: 3, todayUsd: 0.3, monthCalls: 20, monthUsd: 4 },
+];
+
 beforeEach(async () => {
   reads = 0;
   ports = {
@@ -24,6 +29,7 @@ beforeEach(async () => {
       reads++;
       return { todayUsd: 4.2, monthUsd: 31.5 };
     },
+    byRoute: async () => [],
   };
   const sessions = createSessions(() => 0);
   cookie = `ns_session=${sessions.open().token}`;
@@ -42,6 +48,7 @@ beforeEach(async () => {
           return ports.caps;
         },
         spent: () => ports.spent(),
+        byRoute: () => ports.byRoute(),
       }),
     }),
   );
@@ -73,8 +80,46 @@ describe("GET /system/spend", () => {
         dailyCapUsd: 5,
         monthlyCapUsd: 100,
         paused: [{ priority: "low", cap: "daily" }],
+        routes: [],
       },
     ]);
+  });
+
+  it("lists each route's calls and spend, its own cap and whether that cap holds it (NS-362)", async () => {
+    ports = {
+      ...ports,
+      caps: {
+        dailyUsd: 5,
+        monthlyUsd: 100,
+        routeDailyUsd: { "mail-classify": 2, "answer-draft": 1 },
+      },
+      byRoute: async () => ROWS,
+    };
+    const res = await get();
+    expect(JSON.parse(res.body).routes).toEqual([
+      { ...ROWS[0], dailyCapUsd: 2, paused: true },
+      { ...ROWS[1], dailyCapUsd: null, paused: false },
+      {
+        route: "answer-draft",
+        todayCalls: 0,
+        todayUsd: 0,
+        monthCalls: 0,
+        monthUsd: 0,
+        dailyCapUsd: 1,
+        paused: false,
+      },
+    ]);
+  });
+
+  it("answers 503 when the routes' spend can't be read", async () => {
+    ports = {
+      ...ports,
+      byRoute: async () => {
+        throw new Error("database down");
+      },
+    };
+    const res = await get();
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
   });
 
   it("answers null caps and nothing paused when no cap is set", async () => {
@@ -86,6 +131,7 @@ describe("GET /system/spend", () => {
       dailyCapUsd: null,
       monthlyCapUsd: null,
       paused: [],
+      routes: [],
     });
   });
 

@@ -317,7 +317,9 @@ are CSS variables in `apps/web/app/globals.css`.
 - "AI help costs" (NS-219 as Model spend, renamed in NS-292; on `/health`, `src/spend.ts`) shows spend against each cap and every
   paused kind of work in words (`spendView`), from the API's `GET /system/spend`, whose paused
   list comes from `pausedPriorities`, the gateway's own rule. Unreadable spend says so, never
-  "nothing is paused".
+  "nothing is paused". Since NS-362 it also lists each route's spend in the route's own words
+  (`ROUTES`; an unknown route is "Other AI help", never its code), and a route its own daily limit
+  holds is a paused line.
 - The Career DNA page (NS-130 slice 8, `/career-dna`, `src/career-dna.ts`) is read-only: each
   dimension's band in words with its evidence count (`dimensionRow`) and what changed
   (`changeSummary`). The report holds scores and counts only: never fetch or show atom or story

@@ -164,6 +164,20 @@ describe("createEmbedClient (NS-129)", () => {
     ]);
   });
 
+  it("sends nothing once job-embed reaches its own daily cap (NS-362)", async () => {
+    const api = fakeFetch(okReply());
+    const client = createEmbedClient({
+      ...base(),
+      fetch: api.fetch,
+      budget: {
+        caps: { dailyUsd: null, monthlyUsd: null, routeDailyUsd: { "job-embed": 1 } },
+        meter: { ...meter(), routeSpentToday: async () => 1 },
+      },
+    });
+    const error = await client.embed(TEXTS).catch((e: unknown) => e);
+    expect([error, api.calls]).toEqual([new HeldBack("budget", "route_daily"), []]);
+  });
+
   it("records each call's cost under the job-embed route", async () => {
     const api = fakeFetch(okReply(2, 1_000_000));
     const m = meter();

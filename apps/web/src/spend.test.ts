@@ -9,7 +9,27 @@ const body = {
   dailyCapUsd: 5,
   monthlyCapUsd: 100,
   paused: [] as { priority: "low" | "normal" | "fresh"; cap: "daily" | "monthly" }[],
+  routes: [] as {
+    route: string;
+    todayCalls: number;
+    todayUsd: number;
+    monthCalls: number;
+    monthUsd: number;
+    dailyCapUsd: number | null;
+    paused: boolean;
+  }[],
 };
+
+const row = (route: string, over: Partial<(typeof body.routes)[number]> = {}) => ({
+  route,
+  todayCalls: 1,
+  todayUsd: 0.5,
+  monthCalls: 12,
+  monthUsd: 3,
+  dailyCapUsd: null,
+  paused: false,
+  ...over,
+});
 
 describe("spendView", () => {
   it("shows today's and this month's spend against each cap, and nothing paused", () => {
@@ -19,8 +39,37 @@ describe("spendView", () => {
         "This month: $31.50 of your $100.00 monthly limit",
       ],
       paused: [],
+      routes: [],
       summary: "Nothing is paused.",
     });
+  });
+
+  it("says what each kind of help cost today and this month, with its own limit (NS-362)", () => {
+    expect(
+      spendView({
+        ...body,
+        routes: [
+          row("mail-classify", { dailyCapUsd: 2 }),
+          row("brand-new-route", { todayCalls: 0, todayUsd: 0 }),
+        ],
+      }).routes,
+    ).toEqual([
+      "Sorting your email: $0.50 today in 1 use, $3.00 this month in 12 uses. Its own daily limit is $2.00.",
+      "Other AI help: $0.00 today in 0 uses, $3.00 this month in 12 uses.",
+    ]);
+  });
+
+  it("names a kind of help its own daily limit paused, and says when it resumes (NS-362)", () => {
+    const view = spendView({
+      ...body,
+      routes: [row("answer-draft", { todayUsd: 1, dailyCapUsd: 1, paused: true })],
+    });
+    expect([view.paused, view.summary]).toEqual([
+      [
+        "Drafting answers to application questions is paused: it reached its own daily limit. It starts again when the daily limit resets, or sooner if you raise it.",
+      ],
+      "Some AI help is paused because it reached your spending limit.",
+    ]);
   });
 
   it("says when there is no cap", () => {
@@ -50,6 +99,7 @@ describe("spendView", () => {
         "Drafting and other AI help is paused: today's spend reached the daily limit. It starts again when the daily limit resets, or sooner if you raise it.",
         "Reading new jobs, matching them and finding sign-in codes is paused: this month's spend reached 125% of the monthly limit. It starts again when the monthly limit resets, or sooner if you raise it.",
       ],
+      routes: [],
       summary: "Some AI help is paused because it reached your spending limit.",
     });
   });
