@@ -151,3 +151,18 @@ describe("planWords", () => {
     ]);
   });
 });
+
+describe("the track editor's labels (NS-328 slice 4j follow-up)", () => {
+  it("say which end of the scale matters most and what the day count is for", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const form = readFileSync(
+      join(import.meta.dirname, "..", "app", "grow", "tracks", "tracks-form.tsx"),
+      "utf8",
+    );
+    expect([
+      form.includes("How much it matters, from 1 to 5 (5 matters most)"),
+      form.includes("Remind me after this many days without working on it"),
+    ]).toEqual([true, true]);
+  });
+});
