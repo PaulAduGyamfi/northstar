@@ -193,6 +193,40 @@ describe("fillDraftJob (NS-338 slice 3)", () => {
     ]);
   });
 
+  it("completes a draft that had only its title, with the title Paul typed, recorded once", async () => {
+    const { jobId } = await saveIngestedJob(db, {
+      candidateId,
+      fields: { ...fields, company: null },
+      source,
+      mergeInto: null,
+    });
+    const r = await fillDraftJob(db, {
+      candidateId,
+      jobId,
+      title: "Data Engineer",
+      company: "Initech",
+    });
+    const [row] = (await listJobs(db, candidateId)).filter((j) => j.id === jobId);
+    const completed = (await events()).filter((e) => e.type === "job.draft_completed");
+    expect([r, row?.title, row?.company, completed.length]).toEqual([
+      { ok: true, value: { status: "ready" } },
+      "Data Engineer",
+      "Initech",
+      1,
+    ]);
+  });
+
+  it("leaves the company unwritten when the title is refused", async () => {
+    const jobId = await draft();
+    const r = await fillDraftJob(db, { candidateId, jobId, title: "   ", company: "Initech" });
+    const [row] = (await listJobs(db, candidateId)).filter((j) => j.id === jobId);
+    expect([r, row?.status, row?.company]).toEqual([
+      { ok: false, error: { kind: "BadValue", field: "title" } },
+      "draft",
+      null,
+    ]);
+  });
+
   it("refuses another candidate's draft as not found", async () => {
     const jobId = await draft();
     const other = CandidateId.parse("00000000-0000-4000-8000-0000000000aa");

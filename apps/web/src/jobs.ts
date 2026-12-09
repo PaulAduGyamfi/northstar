@@ -323,7 +323,7 @@ export function fillProblem(title: string, company: string): string | null {
   if (title.trim() === "" || company.trim() === "")
     return "Add both the job title and the company.";
   if (title.trim().length > FILL_MAX || company.trim().length > FILL_MAX) {
-    return "Keep each one under 200 characters.";
+    return "Use 200 characters or fewer for each.";
   }
   return null;
 }

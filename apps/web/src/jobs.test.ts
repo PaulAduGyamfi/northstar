@@ -374,7 +374,7 @@ describe("filling a draft in (NS-338 slice 3)", () => {
       fillProblem("Platform Engineer", "Globex"),
     ]).toEqual([
       "Add both the job title and the company.",
-      "Keep each one under 200 characters.",
+      "Use 200 characters or fewer for each.",
       null,
     ]);
   });

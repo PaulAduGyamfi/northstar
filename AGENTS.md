@@ -2195,9 +2195,10 @@ Exists now:
   draft's answer says it is under Added by you instead of promising a score. Since slice 3 a
   draft's row has "Add its title and company" (`app/jobs/fill-draft-form.tsx`, `fillProblem`,
   `fillResultWords`): the API's `POST /jobs/fill` (session only, `apps/api/src/jobs.ts`; each value
-  trimmed, 1–200 characters, no control, formatting or line-separator character) fills a draft only
-  through `fillDraftJob` (`packages/db`, `job-write.ts`: company then title through `setJobField`,
-  the `jobs set` write path, so a completed draft writes `job.draft_completed` once; `NotFound`,
+  trimmed, 1–200 characters, none of the hidden characters `postingText` removes) fills a draft only
+  through `fillDraftJob` (`packages/db`, `job-write.ts`: in one transaction under the job's row
+  lock, company then title through `setJobField`, the `jobs set` write path, so a completed draft
+  writes `job.draft_completed` once and a refused title leaves nothing written; `NotFound`,
   `NotDraft`), then runs one scoring pass (a failure never fails the fill).
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`

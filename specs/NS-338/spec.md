@@ -50,7 +50,7 @@ Why it can vanish today (`GET /jobs`, `apps/api/src/jobs.ts`):
    the draft's line).
 3. **Fill a draft in the app.** `POST /jobs/fill` (session only; each value trimmed, 1–200
    characters, no hidden characters) fills a draft only, through `fillDraftJob` (`packages/db`:
-   company then title through `setJobField`, so `job.draft_completed` is written once; a job
+   one transaction under the job's row lock, company then title through `setJobField`, so `job.draft_completed` is written once; a job
    that isn't a draft is refused, `409 not_draft`), then one scoring pass whose failure never
    fails the fill. The draft's row has "Add its title and company" (`FillDraftForm`), which
    checks both values first and reloads the page after a fill.

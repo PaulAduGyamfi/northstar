@@ -553,11 +553,13 @@ describe("POST /jobs/fill (NS-338 slice 3)", () => {
       { ...filling, company: "x".repeat(201) },
       { ...filling, title: "Data\u202eEngineer" },
       { ...filling, company: "Init\nech" },
+      { ...filling, title: "Data Engineer\u3164" },
+      { ...filling, company: "\u2800Initech" },
       { ...filling, jobId: "1; drop" },
     ]) {
       statuses.push((await fill(bad)).status);
     }
-    expect([statuses, filled]).toEqual([[400, 400, 400, 400, 400], []]);
+    expect([statuses, filled]).toEqual([[400, 400, 400, 400, 400, 400, 400], []]);
   });
 
   it("answers not found and not a draft with their own codes, scoring nothing", async () => {

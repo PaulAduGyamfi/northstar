@@ -1,4 +1,5 @@
 import type { FitWhy, JobListItem, ScorableJob } from "@northstar/db";
+import { INVISIBLE_IN_WORK } from "@northstar/profile";
 import { ageHours, freshness, queueScore, roleFamily } from "@northstar/sources";
 import { z } from "zod";
 import { POSTING_TEXT_MAX, postingText } from "./career-directions.js";
@@ -54,9 +55,10 @@ export type JobsPorts = {
 // What filling a draft came to (bin.ts maps setJobField onto it). Only a draft is filled here.
 export type FillAnswer = { kind: "ready" | "draft" | "not_found" | "not_draft" };
 
-// Paul's own words for a title or company: trimmed, 1–200 characters, no control, formatting or
-// line-separator character (the same hidden characters postingText removes from postings).
-const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
+// Paul's own words for a title or company: trimmed, 1–200 characters, none of the hidden characters
+// postingText removes from postings (controls, formatting characters, line separators, and the
+// blank-looking ones INVISIBLE_IN_WORK lists), so a stored title never pads or disguises a word.
+const HIDDEN = new RegExp(`[\\p{Cc}\\p{Cf}\\u2028\\u2029]|${INVISIBLE_IN_WORK.source}`, "u");
 const FieldText = z
   .string()
   .trim()
