@@ -2063,6 +2063,30 @@ Exists now:
   (2026-12-09); every other optional box stays unticked. The recorded views are synthetic
   fixtures (`accounts/test/workday-recorded.ts`). No account creation or sign-in runs yet: the
   run's account steps (slice 3) press and type.
+  Since slice 3a the account-step engine exists, as plain code over ports with no caller
+  (`accounts/run.ts`, `runAccountSteps`, ADR-0039 item 3). It answers `ready`, `wait`,
+  `held_back` or `needs_human` with a reason code:
+  - **Registry first:** a missing tenant, another email, Paul's own mark, or `needs_human` or
+    `locked` stops before anything is typed. A `sign_in` package goes on only for an `active`
+    tenant, and never creates or resets.
+  - **Create:** only while `account_create` is on and fewer than `MAX_NEW_TENANTS_PER_DAY` (3)
+    started today, through `beginAccountCreation` with the run's claim. The new password is
+    sealed before the sign-up page is filled. Each notice is decided by `decideConsent` under
+    Paul's policy (under "ask per site" only the notice whose SHA-256 the package pinned) and kept
+    by `recordConsent` before its box is ticked; marketing, unclassified and optional boxes stay
+    unticked, except one the platform allows. The verification window opens before the sign-up is
+    sent. A sign-up that stops before its email check moves the tenant to `needs_human`, so no
+    later run takes it for a crashed run's account.
+  - **Another run's account:** a live claim waits; a crashed run's sealed password signs in,
+    never creating again; one with no password continues only under its own claim.
+  - **Sign-in problems:** a wrong password resets once in a `create` run, the new password sealed
+    after the email came and before it is typed. Failing again, or a lock, goes to Paul.
+  - **Verification:** with no known sender domain (Workday's aren't recorded yet) or no reads,
+    verification is a handoff (`verify_email`).
+  - **Spans:** `apply.account_step` holds the step, outcome and reason only.
+
+  The Workday site port (3b), the vault opening bound to the package (3c) and the wiring in
+  `submitGeneric` (3d) come next.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:
