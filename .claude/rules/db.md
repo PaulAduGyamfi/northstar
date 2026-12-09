@@ -62,6 +62,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 - Queries use parameters, never string-built SQL.
 - Tests only touch databases whose name ends in `_test`. Unit tests use `createTestDb()` (in-process
   PGlite with every migration applied), never a server.
+  A file with many tests may share one through `createReusableTestDb()` (NS-368): open it in
+  `beforeAll`, call `reset` before each test (every table emptied, identity counters restarted, the
+  session's settings cleared, triggers back on) and close it in `afterAll`. Starting a PGlite per
+  test passed Vitest's 10 s hook limit on a busy CI runner.
 - Application status changes go through `transitionApplication` only, so each one writes its event.
   A move to `submitted` must pass `submittedVia` (INB-007, NS-188); new applications are created
   only through `createApplication`, which records `startedBy`. Origin lives in those events:

@@ -27,6 +27,32 @@ export async function createTestDb(): Promise<{ db: Db; close: () => Promise<voi
   return { db, close: () => client.close() };
 }
 
+// One database for a whole test file, emptied between tests (NS-368). Starting a PGlite from the
+// snapshot costs about half a second even on a quiet machine, and when CI runs every package's
+// tests at once a file whose every test started its own could pass Vitest's 10 s hook limit.
+// `reset` returns the database to the snapshot's state: every table empty, every identity counter
+// back at its start (the migrations insert no rows), and the session's settings (the Gate's test
+// clock) cleared. Triggers are held off for the reset only: the append-only guards refuse
+// TRUNCATE, and nothing here is a write path under test.
+export async function createReusableTestDb(): Promise<{
+  db: Db;
+  reset: () => Promise<void>;
+  close: () => Promise<void>;
+}> {
+  const { db, close } = await createTestDb();
+  const tables = (await db.execute(
+    sql`select quote_ident(tablename) as name from pg_tables where schemaname = 'public' order by tablename`,
+  )) as unknown as { rows: { name: string }[] };
+  const names = tables.rows.map((row) => `public.${row.name}`).join(", ");
+  const reset = async () => {
+    await db.execute(sql`set session_replication_role = replica`);
+    await db.execute(sql.raw(`truncate ${names} restart identity cascade`));
+    // RESET ALL also puts session_replication_role back, so triggers fire again in the next test.
+    await db.execute(sql`reset all`);
+  };
+  return { db, reset, close };
+}
+
 export type Seeded = {
   candidateId: string;
   companyId: string;

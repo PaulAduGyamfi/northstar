@@ -8,7 +8,7 @@ import {
   UNDO_WINDOW_MS,
 } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
 import { readDecisionPackage, readHandoffPackage } from "./application-package-read.js";
 import { applicationPackage } from "./application-package-schema.js";
@@ -29,7 +29,7 @@ import { profileSource } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
 import { application, company, job, jobSource } from "./schema.js";
 import { saveTailoredResume } from "./tailor-write.js";
-import { createTestDb, seedApplication } from "./test/pglite.js";
+import { createReusableTestDb, seedApplication } from "./test/pglite.js";
 
 // The Gate derives an application package's policy facts itself (NS-213 slice 1). Synthetic data
 // only; the seeded company is "Example Corp".
@@ -43,10 +43,16 @@ let applicationId: string;
 let jobId: string;
 let companyId: string;
 
+// One database for the file, emptied before each test (NS-368): starting a fresh one per test
+// passed the 10 s hook limit on a busy CI runner.
+let reset: () => Promise<void>;
+beforeAll(async () => {
+  ({ db, reset, close } = await createReusableTestDb());
+});
+afterAll(() => close());
+
 beforeEach(async () => {
-  ({ db, close } = await createTestDb());
-  // PGlite starts on the first query. Finish startup before the fixture writes begin.
-  await db.execute(sql`select 1`);
+  await reset();
 });
 
 beforeEach(async () => {
@@ -58,7 +64,6 @@ beforeEach(async () => {
   await setClock(NOW);
   await storeJobInputs();
 });
-afterEach(() => close());
 
 let clock = NOW;
 async function setClock(at: Date): Promise<void> {
