@@ -167,6 +167,7 @@ export async function draftMissingAnswers(
         confidence: q.confidence,
         storyIds: ofKind("story"),
         atomIds: ofKind("atom"),
+        grounding: result.draft,
       });
     } catch {
       // The model call is paid for: a letter passes this question over, so a failing store never

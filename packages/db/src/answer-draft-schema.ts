@@ -1,3 +1,4 @@
+import type { AnswerDraft } from "@northstar/domain";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -47,6 +48,9 @@ export const answerDraft = pgTable(
     // The story and atom ids the draft cites (validateAnswerDraft checked each quote).
     storyIds: jsonb("story_ids").$type<string[]>().notNull(),
     atomIds: jsonb("atom_ids").$type<string[]>().notNull(),
+    // The exact per-sentence citations checked against current evidence by the Gate. Older and
+    // manually typed drafts have no grounding and can never qualify for the optional rule.
+    grounding: jsonb("grounding").$type<AnswerDraft>(),
     // answerContentSha256: the hash the Gate request pins.
     contentSha256: text("content_sha256").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

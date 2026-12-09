@@ -14,16 +14,18 @@ import {
   reviewApplicationAnswer,
 } from "./answer-draft-write.js";
 import { readBankAnswer } from "./answer-write.js";
-import { approvalRequest } from "./approval-schema.js";
+import { approvalDecision, approvalRequest } from "./approval-schema.js";
 import {
   decideApprovals,
   listPendingApprovals,
   requestApproval,
   requestTypedAnswer,
+  setApprovalPolicies,
   withdrawApproval,
 } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { readPipelineWork } from "./pipeline-state-read.js";
+import { experienceAtom, profileSource } from "./profile-schema.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
 
 // Answer drafts filed with the Gate and banked once approved (NS-281 slice 3) on PGlite.
@@ -80,6 +82,123 @@ async function approve(requestId: string): Promise<string> {
 }
 
 const later = () => setGateClock(db, new Date(T0.getTime() + AFTER_UNDO));
+
+async function groundedInput(): Promise<AnswerDraftInput> {
+  const [existing] = await db
+    .select({ id: profileSource.id })
+    .from(profileSource)
+    .where(eq(profileSource.candidateId, candidateId));
+  const [source] = existing
+    ? [existing]
+    : await db
+        .insert(profileSource)
+        .values({ candidateId, kind: "resume", fileName: "resume.pdf", textSha256: "a".repeat(64) })
+        .returning({ id: profileSource.id });
+  if (!source) throw new Error("no source");
+  const text = "I built checkout retries in Go.";
+  const [atom] = await db
+    .insert(experienceAtom)
+    .values({
+      candidateId,
+      sourceId: source.id,
+      what: "Built checkout retries",
+      sourceQuote: text,
+      position: 0,
+    })
+    .returning({ id: experienceAtom.id });
+  if (!atom) throw new Error("no atom");
+  return draft({
+    shortText: text,
+    atomIds: [atom.id],
+    grounding: {
+      sentences: [{ text, cites: [{ id: atom.id, quote: "built checkout retries in Go" }] }],
+      followUps: [],
+    },
+  });
+}
+
+async function answerRule(maxPerDay?: number): Promise<void> {
+  const saved = await setApprovalPolicies(db, {
+    candidateId,
+    rules: [{ name: "Grounded answers", kind: "answer", ...(maxPerDay ? { maxPerDay } : {}) }],
+  });
+  if (!saved.ok) throw new Error("rule refused");
+}
+
+async function policyApproved(requestId: string): Promise<boolean> {
+  const decisions = await db
+    .select({ by: approvalDecision.decidedBy })
+    .from(approvalDecision)
+    .where(eq(approvalDecision.requestId, requestId));
+  return decisions.some((d) => d.by === "policy");
+}
+
+describe("optional grounded answer rule", () => {
+  it("approves a fresh, cited draft from the current resume and replays one decision", async () => {
+    await answerRule();
+    const input = await groundedInput();
+    const first = await fileAnswerDraft(db, input);
+    const replay = await fileAnswerDraft(db, input);
+    if (!first.ok || !replay.ok) throw new Error("filing refused");
+    expect([
+      await policyApproved(first.value.requestId),
+      replay.value.requestId,
+      replay.value.replayed,
+    ]).toEqual([true, first.value.requestId, true]);
+  });
+
+  it("keeps an unsupported quote or missing citation for Paul", async () => {
+    await answerRule();
+    const unsupported = await groundedInput();
+    const wrongQuote = unsupported.grounding?.sentences[0]?.cites[0];
+    if (!wrongQuote) throw new Error("missing test citation");
+    wrongQuote.quote = "built billing retries in Go";
+    const first = await fileAnswerDraft(db, unsupported);
+    if (!first.ok) throw new Error("filing refused");
+    expect(await policyApproved(first.value.requestId)).toBe(false);
+    const missing = await groundedInput();
+    const missingCite = missing.grounding?.sentences[0]?.cites[0];
+    if (!missingCite) throw new Error("missing test citation");
+    missingCite.id = "00000000-0000-4000-8000-000000000999";
+    const second = await fileAnswerDraft(db, missing);
+    if (!second.ok) throw new Error("filing refused");
+    expect(await policyApproved(second.value.requestId)).toBe(false);
+  });
+
+  it("keeps a draft on a superseded resume for Paul", async () => {
+    await answerRule();
+    const input = await groundedInput();
+    await db
+      .update(profileSource)
+      .set({ supersededAt: T0 })
+      .where(eq(profileSource.candidateId, candidateId));
+    const filed = await fileAnswerDraft(db, input);
+    if (!filed.ok) throw new Error("filing refused");
+    expect(await policyApproved(filed.value.requestId)).toBe(false);
+  });
+
+  it("caps policy approvals and leaves Paul-typed answers manual", async () => {
+    await answerRule(1);
+    const first = await fileAnswerDraft(db, await groundedInput());
+    const second = await fileAnswerDraft(db, await groundedInput());
+    if (!first.ok || !second.ok) throw new Error("filing refused");
+    expect([
+      await policyApproved(first.value.requestId),
+      await policyApproved(second.value.requestId),
+    ]).toEqual([true, false]);
+    const typed = await fileTypedAnswer(db, {
+      candidateId,
+      applicationId,
+      fieldName: "question_102",
+      canonicalId: "strengths",
+      kind: "reusable_narrative",
+      confidence: 1,
+      text: "I built checkout retries in Go.",
+    });
+    if (!typed.ok) throw new Error("typed answer refused");
+    expect(await policyApproved(typed.value.requestId)).toBe(false);
+  });
+});
 
 it("uses an edited approval to resume the same application after the undo window", async () => {
   const input = draft();
