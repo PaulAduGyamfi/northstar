@@ -1020,7 +1020,7 @@ Exists now:
 
   Its candidates come from `readLinkCandidates` (`packages/db`): open applications, their ATS
   names and, since NS-252, their company's own mail domains. Paul enters those himself
-  (`jobs domains`, decided on #313): append-only `company_domain` (`packages/db`,
+  (`jobs domains`, decided on #313; since NS-369 also Settings → "Company web addresses"): append-only `company_domain` (`packages/db`,
   `company-domain-schema.ts`, `company-domain-write.ts`: `setCompanyDomain`, `readCompanyDomains`;
   source `paul`, a removal is a new row, a domain another company holds is refused, and
   `company.domain_added` / `company.domain_removed` carry ids only). `matchMail` still drops shared
@@ -1337,12 +1337,18 @@ Exists now:
   words in `src/interview-brief.ts`), fetched only when Paul asks. Since slice 3c an open brief has
   "Read the company's website": only when Paul presses it, the API's `POST /interviews/brief/refresh`
   (session only, one at a time, `409 busy`) reads the company's own home page through
-  `readCompanySite` (its rules unchanged) from the domains he entered (`jobs domains`; none is
+  `readCompanySite` (its rules unchanged) from the domains he entered (`jobs domains` or Settings → "Company web addresses"; none is
   `409 no_domain`), at most `SITE_TRIES` (2) in order, stopping at the first that reads. The page
   goes to `saveCompanySnapshot` unchanged (a refusal is `503 snapshot_refused`), and the answer is
   the brief built and checked with it (`site: "read"`). A site that can't be read answers the
   postings-only brief with its reason (`siteWords`). Nothing reads a site in the background. An
-  off-by-default model summary is a later slice.
+  off-by-default model summary is a later slice. Since NS-369 (#781) Paul saves those addresses in
+  the app too: Settings → "Company web addresses" (`/settings/domains`,
+  `app/settings/domains/`, words in `src/company-domains.ts`). It is the API's
+  `GET`/`POST /settings/domains` (session only, `apps/api/src/company-domains.ts`) through
+  `readCompanyDomains` and `setCompanyDomain`, with their own checks. A refusal is a fixed code
+  (`invalid_domain`, `shared_domain`, `not_found`, `held_by_other`), never the address. The
+  brief's `no_domain` answer links there (`refreshLink`).
 - Recruiter grading (NS-167, REC-001/002), slice 1:
   - The `recruiter-extract` route (`packages/inbox`, `src/recruiter/`) reads a recruiter email's
     stated facts: title, seniority, company, place, remote kind, pay range, agency or in-house,
@@ -2985,7 +2991,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs poll` / `jobs run` | one pass over the due boards / poll once a minute until Ctrl-C. With the worker running and "Check company job lists for new jobs" on (NS-294; in Settings since NS-351, else `WORKER_BOARD_POLL=on`) the worker polls instead and `jobs run` isn't needed; running both is safe since NS-356 (one pass at a time: the other says another board poll is running). Paul only: real network and database |
 | repo root | `pnpm --filter @northstar/sources jobs form <job-id>` | read a saved Greenhouse job's application questions from its public API and store them with the job (a changed form is a new version; the same form stores nothing); prints counts and the required questions' labels. Paul only: real network and database |
 | repo root | `pnpm --filter @northstar/sources jobs alerts` / `jobs alerts set quiet <HH:MM-HH:MM\|off>` / `jobs alerts set zone <IANA zone>` / `jobs alerts set tier1 <true\|false>` / `jobs alerts reset quiet\|zone\|tier1` | show the fresh-job alert settings in effect and whether each is set here or the `ALERT_*` default / store one (checked like the env value; the next alert pass uses it, no restart) / put one back to its default. Paul only: needs `DATABASE_URL` |
-| repo root | `pnpm --filter @northstar/sources jobs domains` / `jobs domains add <company-id> <domain>` / `jobs domains remove <company-id> <domain>` | list each company with its id and mail domains / add or remove one (checked as a plain domain; one another company holds is refused; the mail-link step reads it each time; freemail, shared ATS and hosting domains and bare public suffixes are refused). Paul only: needs `DATABASE_URL` |
+| repo root | `pnpm --filter @northstar/sources jobs domains` / `jobs domains add <company-id> <domain>` / `jobs domains remove <company-id> <domain>` | list each company with its id and mail domains / add or remove one (also in the app since NS-369: Settings → "Company web addresses") (checked as a plain domain; one another company holds is refused; the mail-link step reads it each time; freemail, shared ATS and hosting domains and bare public suffixes are refused). Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs discover` | find company job boards through Common Crawl's public index (NS-330): reads the newest crawl's Greenhouse, Lever, Ashby, Workable, SmartRecruiters and Workday boards, checks each new one with one read of its public job list, and adds up to 100 a day that have a job matching your titles and places (checked hourly after that; remove any in Companies to watch). Off until `DISCOVERY_SEED=on`; prints counts only. Paul only: real network and database |
 | repo root | `pnpm --filter @northstar/sources jobs dupes` | the newest 50 pairs of saved jobs that look like the same role (from job embeddings, NS-129), each with both jobs' titles, companies and ids and how alike they are; nothing is merged. With "Spot the same job posted twice" on and "How alike two jobs must be" chosen (Settings → "What Northstar does for you", NS-319; else `JOB_EMBEDDINGS=on` and `JOB_DUPLICATE_THRESHOLD`; off by default), every `jobs` scoring pass embeds up to 64 changed jobs through OpenAI first (costs money, behind the `agent:job-embed` switch, the `openai` breaker and the spend cap). Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs check` | re-check the postings of saved jobs not tried in a day (closed ones weekly; at most 50 a pass); a job closes after two closed answers in a row and leaves scoring; prints counts only. Paul only: real network and database |
