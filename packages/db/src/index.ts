@@ -808,7 +808,10 @@ export { REQUIRED_FACTUAL_FIELDS, readSetupFacts, type SetupFacts } from "./setu
 export {
   countRouteCallsToday,
   dbSpendMeter,
+  type RouteSpend,
   readLlmSpend,
+  readLlmSpendByRoute,
+  readRouteSpendToday,
   recordLlmSpend,
 } from "./spend-write.js";
 export * as storySchema from "./story-schema.js";

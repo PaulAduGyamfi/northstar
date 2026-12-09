@@ -224,6 +224,18 @@ describe("loadWorkerConfig", () => {
     ).toEqual({ llm: { apiKey: "test-key" }, budget: { dailyUsd: null, monthlyUsd: 40 } });
   });
 
+  it("reads each route's own daily cap with the spend caps (NS-362)", () => {
+    expect(
+      loadWorkerConfig({
+        ANTHROPIC_API_KEY: "test-key",
+        LLM_ROUTE_DAILY_CAPS_USD: "answer-draft=1.50",
+      }).draftingLlm,
+    ).toEqual({
+      llm: { apiKey: "test-key" },
+      budget: { dailyUsd: null, monthlyUsd: null, routeDailyUsd: { "answer-draft": 1.5 } },
+    });
+  });
+
   it("refuses a malformed spend cap at start whenever a key is set, even while drafting is off", () => {
     expect(() =>
       loadWorkerConfig({ ANTHROPIC_API_KEY: "test-key", LLM_DAILY_CAP_USD: "lots" }),
