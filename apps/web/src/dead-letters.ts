@@ -130,10 +130,10 @@ const KINDS: Record<string, KindWords> = {
     what: "Sending you a notification",
     next: {
       retry:
-        "Nothing is sent again: each item gets at most one notification. An application that needs your hands is still on Today. A new job is still on the jobs page.",
-      skip: "Nothing more is done about this notification. What it was about is still on Today or the jobs page.",
+        "Nothing is sent again: each item gets at most one notification. An application that needs your hands is still on Activity. A new job is still on the jobs page.",
+      skip: "Nothing more is done about this notification. What it was about is still on Activity or the jobs page.",
       hand_off:
-        'Nothing is sent again. Check "Needs your hands" on Today and the jobs page yourself; check this page if notifications keep failing.',
+        'Nothing is sent again. Check "Needs your hands" on Activity and the jobs page yourself; check this page if notifications keep failing.',
     },
   },
   // NS-281 slice 1: an approved reply `funnel drafts` couldn't write as a Gmail draft. Nothing was

@@ -10,7 +10,7 @@ import {
   UNDO_WINDOW_MS,
 } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
 import { missingPackages, readDecisionPackage } from "./application-package-read.js";
 import { approvalRequest } from "./approval-schema.js";
@@ -42,7 +42,7 @@ import {
   registerTenant,
 } from "./tenant-write.js";
 import { packageFixture } from "./test/package-fixture.js";
-import { createTestDb, seedApplication } from "./test/pglite.js";
+import { createReusableTestDb, seedApplication } from "./test/pglite.js";
 import { TENANT_KEY_PATTERN } from "./vault-schema.js";
 
 // The Gate files a general form filler package (NS-316 slice 5, ADR-0034): every value resolved
@@ -61,10 +61,16 @@ let resumeSha = "";
 
 const CONTACT = { firstName: "Test", lastName: "Person", email: "test@example.com", phone: null };
 
+// One database for the file, emptied before each test (NS-368): starting a fresh one per test
+// passed the 10 s hook limit on a busy CI runner.
+let reset: () => Promise<void>;
+beforeAll(async () => {
+  ({ db, reset, close } = await createReusableTestDb());
+});
+afterAll(() => close());
+
 beforeEach(async () => {
-  ({ db, close } = await createTestDb());
-  // PGlite starts on the first query. Finish startup before the fixture writes begin.
-  await db.execute(sql`select 1`);
+  await reset();
 });
 
 beforeEach(async () => {
@@ -75,7 +81,6 @@ beforeEach(async () => {
   await setClock(NOW);
   await storeJobInputs();
 });
-afterEach(() => close());
 
 let clock = NOW;
 async function setClock(at: Date): Promise<void> {
@@ -995,11 +1000,16 @@ describe("readGenericPackageView (NS-336)", () => {
     if (!odd.ok || !fine.ok) throw new Error("not filed");
     // A stored package the Queue can't show (here, one edited by hand into an unreadable shape).
     await db.execute(sql`alter table generic_application_package disable trigger user`);
-    await db
-      .update(genericApplicationPackage)
-      .set({ package: sql`jsonb_set(package, '{applyUrl}', '"https://apply_now.example.com/x"')` })
-      .where(eq(genericApplicationPackage.requestId, odd.value.requestId));
-    await db.execute(sql`alter table generic_application_package enable trigger user`);
+    try {
+      await db
+        .update(genericApplicationPackage)
+        .set({
+          package: sql`jsonb_set(package, '{applyUrl}', '"https://apply_now.example.com/x"')`,
+        })
+        .where(eq(genericApplicationPackage.requestId, odd.value.requestId));
+    } finally {
+      await db.execute(sql`alter table generic_application_package enable trigger user`);
+    }
     const sites = await genericPackageSites(db, candidateId, [
       odd.value.requestId,
       fine.value.requestId,

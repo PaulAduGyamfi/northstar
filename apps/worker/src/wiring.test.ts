@@ -3,15 +3,17 @@ import {
   decideInterview,
   listOpenDeadLetters,
   listPendingApprovals,
+  readLoopPasses,
   recordInterviewDetection,
   setFeatureSetting,
 } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, WORKER_LOOPS } from "@northstar/domain";
 import type { AddressChecks, FormDriver, GenericFormDriver } from "@northstar/gateways";
 import type { draftableForApplication } from "@northstar/pipeline";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnswerDraftStepPorts } from "./activities/answers.js";
+import { LOOP_ACTIVITIES } from "./activities/loop-pass.js";
 import { loadWorkerConfig } from "./config.js";
 import {
   browserPorts,
@@ -645,5 +647,35 @@ describe("prepPlanPorts (NS-355 slice 2)", () => {
 
   it("has no plan port while the prep settings are bad", () => {
     expect(prepPlanPorts(real, null).plan).toBe(null);
+  });
+});
+
+describe("each loop's pass is recorded for Status (NS-351 slice 3)", () => {
+  it("names only activities the pipeline pool has, covering every loop in the catalog", () => {
+    const pools = workerActivities(db, loadWorkerConfig({}), launch);
+    const names = Object.keys(LOOP_ACTIVITIES);
+    const loops = new Set(
+      Object.values(LOOP_ACTIVITIES).flatMap((r) =>
+        ["inbox", "interviews"].map((what) => r.loop({ candidateId: "x", what })),
+      ),
+    );
+    expect([
+      names.filter((n) => typeof (pools.pipeline as Record<string, unknown>)[n] !== "function"),
+      WORKER_LOOPS.filter((l) => !loops.has(l)),
+    ]).toEqual([[], []]);
+  });
+
+  it("records a stale-claim sweep pass as ran, on the real write path", async () => {
+    const { db: real, close } = await createTestDb();
+    try {
+      const { candidateId } = await seedApplication(real, "queued");
+      const pools = workerActivities(real, loadWorkerConfig({}), launch);
+      await pools.pipeline.sweepStaleClaims({ candidateId });
+      expect(await readLoopPasses(real, CandidateId.parse(candidateId))).toEqual([
+        { loop: "stale_sweep", outcome: "ran", minutesAgo: 0 },
+      ]);
+    } finally {
+      await close();
+    }
   });
 });

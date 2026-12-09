@@ -42,6 +42,7 @@ import {
   readBriefTarget,
   readCareerDnaHistory,
   readCheckIns,
+  readCompanyDomains,
   readConsentPolicy,
   readConsentText,
   readContact,
@@ -69,6 +70,7 @@ import {
   readJobsAtAppliedCompanies,
   readLinkTargets,
   readLlmSpendByRoute,
+  readLoopPasses,
   readNewestVoice,
   readOpenInterviewFor,
   readOpenStatusProposals,
@@ -114,6 +116,7 @@ import {
   saveApprovedStory,
   saveApprovedThesis,
   saveCareerDnaReport,
+  saveCompanySnapshot,
   saveFitScore,
   saveGoogleGrant,
   saveIngestedJob,
@@ -179,6 +182,7 @@ import {
   ingestUrl,
   jobExtractRoute,
   loadAlertConfig,
+  readCompanySite,
   scorePending,
 } from "@northstar/sources";
 import { accountsEndpoints } from "./accounts.js";
@@ -216,6 +220,7 @@ import { interviewBriefEndpoints } from "./interview-brief.js";
 import { interviewEndpoints } from "./interviews.js";
 import { jobPreferenceEndpoints } from "./job-preferences.js";
 import { jobsEndpoints } from "./jobs.js";
+import { loopsEndpoints } from "./loops.js";
 import { packageResumeEndpoints } from "./package-resume.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
 import { pipelineEndpoints } from "./pipeline.js";
@@ -448,6 +453,12 @@ try {
   });
   // "What Northstar does for you" on Settings (NS-319, ADR-0035): Paul's feature settings stored
   // over the settings file's values, which stay the starting settings. Non-secret values only.
+  // What runs in the background, for Status (NS-351 slice 3).
+  const loops = loopsEndpoints({
+    envText: featureEnvText(process.env),
+    readFeatures: async () => readFeatureSettings(db, await candidateId()),
+    readPasses: async () => readLoopPasses(db, await candidateId()),
+  });
   const featureSettings = featureSettingsEndpoints({
     envText: featureEnvText(process.env),
     read: async () => readFeatureSettings(db, await candidateId()),
@@ -628,6 +639,16 @@ try {
     jobs: async (companyId) => readSnapshotJobs(db, await candidateId(), companyId),
     profile: async () => readScoringProfile(db, await candidateId()),
     stories: async () => readStories(db, await candidateId()),
+    // "Read the company's website" (slice 3c): only when Paul presses it, only a domain he
+    // entered, through the same safe fetcher as captures; the page goes to the save unchanged.
+    site: {
+      domains: async (companyId) =>
+        (await readCompanyDomains(db, await candidateId())).find((c) => c.companyId === companyId)
+          ?.domains ?? [],
+      read: (domain) => readCompanySite({ resolve: ingest.resolve, fetch: ingest.fetch }, domain),
+      save: async (input) =>
+        saveCompanySnapshot(db, { candidateId: await candidateId(), ...input }),
+    },
   });
   // The Grow tab (NS-214): check-ins, the dashboard and the weekly review, on packages/db's
   // growth write path.
@@ -942,6 +963,7 @@ try {
       ...consent,
       ...alertSettings,
       ...featureSettings,
+      ...loops,
       ...sendForMe,
       ...typedAnswers,
       ...contact,

@@ -9,7 +9,7 @@ export default function NotFound() {
         <h1>Page not found</h1>
         <p className="muted">This page doesn't exist. It may have moved.</p>
         <p>
-          <Link href="/">Go to Today</Link>
+          <Link href="/">Go to Activity</Link>
         </p>
       </div>
     </AppShell>

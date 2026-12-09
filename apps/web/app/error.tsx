@@ -12,12 +12,12 @@ export default function ErrorPage({ retry }: { error: unknown; retry: () => void
     <AppShell current="">
       <div className="card" role="alert">
         <h1>Something went wrong</h1>
-        <p className="muted">This page didn't load. Try again, or go back to Today.</p>
+        <p className="muted">This page didn't load. Try again, or go back to Activity.</p>
         <p>
           <button type="button" className="primary" onClick={() => retry()}>
             Try again
           </button>{" "}
-          <Link href="/">Go to Today</Link>
+          <Link href="/">Go to Activity</Link>
         </p>
       </div>
     </AppShell>

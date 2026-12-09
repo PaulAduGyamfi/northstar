@@ -89,7 +89,9 @@ export function ListRow({
       <div className="list-row-body flex min-w-0 flex-1 items-start gap-3 border-b border-hairline py-3">
         <div className="min-w-0 flex-1">
           <p className="m-0 line-clamp-2 break-words text-row font-semibold text-ink">{title}</p>
-          {subtitle ? <p className="m-0 truncate text-sub text-muted">{subtitle}</p> : null}
+          {subtitle ? (
+            <p className="m-0 line-clamp-2 break-words text-sub text-muted">{subtitle}</p>
+          ) : null}
         </div>
         {trailing ? (
           <div className="flex shrink-0 flex-col items-end gap-1 text-meta text-muted">

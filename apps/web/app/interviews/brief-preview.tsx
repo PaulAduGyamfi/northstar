@@ -2,15 +2,28 @@
 
 import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
-import { BriefBody, briefIntro, briefProblem, briefSections } from "../../src/interview-brief";
+import {
+  BriefBody,
+  briefIntro,
+  briefProblem,
+  briefSections,
+  REFRESH_LABEL,
+  RefreshedBody,
+  refreshProblem,
+  SITE_REFRESH_TIMEOUT_MS,
+  type SiteResult,
+} from "../../src/interview-brief";
 import { REACH_FAILED } from "../../src/plain-words";
 
 // "Show the brief" for one confirmed interview (NS-283 slice 3b): fetched only when Paul asks,
-// shown as plain text. Read-only: it changes nothing and sends nothing anywhere.
+// shown as plain text. Read-only: it changes nothing and sends nothing anywhere. Slice 3c adds
+// "Read the company's website": only when Paul presses it, the API reads the company's own home
+// page (a web address he saved), keeps what it quotes and answers the brief built with it.
 export function BriefPreview({ detectionId, what }: { detectionId: string; what: string }) {
   const [brief, setBrief] = useState<BriefBody | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [site, setSite] = useState<SiteResult | null>(null);
 
   async function show() {
     setBusy(true);
@@ -33,10 +46,39 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
     }
   }
 
+  async function readSite() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiFetch(
+        "/api/interviews/brief/refresh",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ detectionId }),
+        },
+        fetch,
+        SITE_REFRESH_TIMEOUT_MS,
+      );
+      const reply: unknown = await res.json().catch(() => null);
+      const parsed = res.ok ? RefreshedBody.safeParse(reply) : null;
+      if (!parsed?.success) {
+        setError(refreshProblem(res.status, (reply as { error?: unknown } | null)?.error));
+        return;
+      }
+      setBrief(parsed.data.brief);
+      setSite(parsed.data.site);
+    } catch (caught) {
+      setError(isTimeout(caught) ? TIMED_OUT_MESSAGE : REACH_FAILED);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (brief !== null) {
     return (
       <div className="brief">
-        {briefIntro(brief).map((line) => (
+        {briefIntro(brief, site).map((line) => (
           <p key={line} className="brief-intro muted">
             {line}
           </p>
@@ -61,9 +103,26 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
           </section>
         ))}
         <div className="preview-actions">
-          <button type="button" className="secondary" onClick={() => setBrief(null)}>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            aria-label={`${REFRESH_LABEL}: ${what}`}
+            onClick={() => void readSite()}
+          >
+            {busy ? "Reading the website…" : REFRESH_LABEL}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setBrief(null);
+              setSite(null);
+            }}
+          >
             Hide the brief
           </button>
+          {error ? <span role="status">{error}</span> : null}
         </div>
       </div>
     );

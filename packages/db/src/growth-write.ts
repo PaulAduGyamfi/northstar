@@ -334,7 +334,13 @@ export async function setGrowthSettings(
   input: { candidateId: CandidateId; settings: GrowthSettingsInput },
 ): Promise<void> {
   await guarded("growth.settings_set", () =>
-    db.insert(growthSettings).values({ candidateId: input.candidateId, ...input.settings }),
+    db.insert(growthSettings).values({
+      candidateId: input.candidateId,
+      ...input.settings,
+      // Strictly after the candidate's newest row, so "newest wins" never rests on two saves
+      // landing on the same clock tick (the reader would then fall back to a random id).
+      createdAt: sql`greatest(now(), (select max(${growthSettings.createdAt}) + interval '1 millisecond' from ${growthSettings} where ${growthSettings.candidateId} = ${input.candidateId}))`,
+    }),
   );
 }
 
