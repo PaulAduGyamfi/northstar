@@ -113,7 +113,10 @@ fails the pass; a bad `ALERT_*` default skips alerts only, named in the start lo
 the same candidate in the same process reads nothing (`busy`); since NS-356 so does a pass while
 another process (`jobs run`) holds the database board-poll lease (`pollDue`'s `busy`). It runs on `pipeline`, not a
 `sourcing` queue: that queue needs its own heartbeat row (a migration) and pool limit, and waits
-for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. `ensureLoops`
+for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. Since NS-355 a pass
+with a real OpenAI key (`config.embedding`) runs job embeddings last (`embedForPass`): Paul's
+setting read each pass, nothing sent unless it is on with a threshold, one client per candidate
+behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
 Since NS-295 `bin.ts check` runs the setup check (`src/check/`, `pnpm beta:check`): read-only,
 it connects as the app and never creates the candidate; it handles names, yes/no answers and counts
