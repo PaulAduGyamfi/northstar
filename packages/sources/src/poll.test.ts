@@ -583,7 +583,7 @@ describe("the feed's words for a tier (NS-305)", () => {
       minutes === 60 ? "checked every hour" : `checked every ${minutes} minutes`;
     expect(([1, 2, 3] as const).map(line)).toEqual(
       ([1, 2, 3] as const).map(
-        (tier) => `You started watching a board (${words(TIER_MINUTES[tier])})`,
+        (tier) => `You started watching a company's job list (${words(TIER_MINUTES[tier])})`,
       ),
     );
   });
