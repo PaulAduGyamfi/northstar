@@ -35,7 +35,8 @@ export function sourceWords(source: BriefSource): string {
 }
 
 export type BriefItem = { text: string; sources: string[] };
-export type BriefSection = { heading: string; items: BriefItem[] };
+// `chips`: a short list of names (other jobs, tools) shown side by side rather than one per row.
+export type BriefSection = { heading: string; items: BriefItem[]; chips: boolean };
 
 // Each part of the brief, in the order Paul reads it, with its heading.
 const HEADINGS: Record<(typeof SECTIONS)[number], string> = {
@@ -58,6 +59,7 @@ export function briefSections(brief: BriefBody): BriefSection[] {
     const showSources = section === "about" || section === "match";
     sections.push({
       heading: HEADINGS[section],
+      chips: section === "roles" || section === "stack",
       items: lines.map((l) => ({
         text: l.text,
         // The same words twice (two postings with one title, a story cited twice) show once.

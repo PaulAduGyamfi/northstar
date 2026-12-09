@@ -47,6 +47,17 @@ describe("briefSections", () => {
     ]);
   });
 
+  it("shows other jobs and tools side by side, and every other part one line at a time", () => {
+    expect(briefSections(brief).map((s) => [s.heading, s.chips])).toEqual([
+      ["The job", false],
+      ["About the company", false],
+      ["What you can point to", false],
+      ["What to get ready for", false],
+      ["Other open jobs there", true],
+      ["Tools their postings name", true],
+    ]);
+  });
+
   it("names the resume line and story behind each match", () => {
     const match = briefSections(brief).find((s) => s.heading === "What you can point to");
     expect(match?.items).toEqual([

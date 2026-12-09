@@ -396,6 +396,8 @@ are CSS variables in `apps/web/app/globals.css`.
   `app/interviews/brief-preview.tsx`), fetched from `GET /interviews/brief` only when Paul asks and
   shown as plain text through `src/interview-brief.ts` (`briefIntro`, `briefSections`,
   `sourceWords`, `briefProblem`): never an id, the site's address or a server code.
+  It is an inset panel on the NS-366 design (`.brief` in `globals.css`): each line a tile with its
+  sources under it, and the short lists of names (other jobs, tools) as chips (`chips`).
 - A prep plan in the Queue (NS-241 slice 6, rendered on each `prep_plan` item through
   `hasPlanPreview`) shows only when Paul asks ("Show the plan",
   `app/approvals/prep-plan-preview.tsx`, the API's `GET /approvals/prep-plan`), as plain text

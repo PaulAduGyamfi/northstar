@@ -85,6 +85,8 @@ exist. A brief must only say what a stored source or Paul's own profile backs.
        website", never its address) and each match's resume line and story titles
        (`sourceWords`). Roles, tools and gaps all come from postings.
      - Every refusal is worded by `briefProblem`, never the server's code.
+     - On the NS-366 design (2026-12-09): an inset panel, each line a tile with its sources
+       under it; other open jobs and tools are chips side by side (`chips`).
    - 3c, a "Refresh from the company's site" action: `readCompanySite` for the company's domain,
      then `saveCompanySnapshot` with that page passed through unchanged (security review of
      slice 2), and the brief built with that page.

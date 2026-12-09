@@ -37,19 +37,19 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
     return (
       <div className="brief">
         {briefIntro(brief).map((line) => (
-          <p key={line} className="muted">
+          <p key={line} className="brief-intro muted">
             {line}
           </p>
         ))}
         {briefSections(brief).map((section) => (
           <section key={section.heading}>
             <h3>{section.heading}</h3>
-            <ul>
+            <ul className={section.chips ? "brief-chips" : undefined}>
               {section.items.map((item, i) => (
                 // Lines come in the API's fixed order and never reorder, so the index is stable.
                 // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
-                <li key={i}>
-                  {item.text}
+                <li key={i} className="brief-item">
+                  <span>{item.text}</span>
                   {item.sources.map((source) => (
                     <span key={source} className="muted brief-source">
                       {source}

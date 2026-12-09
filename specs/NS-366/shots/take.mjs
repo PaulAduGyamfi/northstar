@@ -26,17 +26,27 @@ for (const width of widths) {
   ]);
   const page = await context.newPage();
   for (const entry of pages) {
-    // A path ending in "#peek" opens the first row's peek drawer before the shot.
+    // A path ending in "#peek" opens the first row's peek drawer before the shot, and "#brief"
+    // presses the first "Show the brief" (NS-283).
     const peek = entry.endsWith("#peek");
-    const path = peek ? entry.slice(0, -"#peek".length) : entry;
+    const brief = entry.endsWith("#brief");
+    const path = peek || brief ? entry.slice(0, entry.lastIndexOf("#")) : entry;
     await page.goto(origin + path, { waitUntil: "networkidle" });
     if (peek) {
       await page.locator(".row-link").first().click();
       await page.locator("dialog.peek[open] h2").waitFor();
       await page.waitForTimeout(400);
     }
+    if (brief) {
+      await page
+        .getByRole("button", { name: /^Show the brief/ })
+        .first()
+        .click();
+      await page.locator(".brief").first().waitFor();
+      await page.waitForTimeout(300);
+    }
     const base = path === "/" ? "activity" : path.slice(1).replace(/[/?=&]/g, "-");
-    const name = peek ? `${base}-peek` : base;
+    const name = peek ? `${base}-peek` : brief ? `${base}-brief` : base;
     // The screen as a phone shows it (the dock at the bottom), then the whole page.
     await page.screenshot({ path: `${out}/${label}-${name}-${width}.png` });
     await page.screenshot({ path: `${out}/${label}-${name}-${width}-full.png`, fullPage: true });
