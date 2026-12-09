@@ -1645,7 +1645,7 @@ Exists now:
   it. Since NS-219 `/health` shows it too: the API's `GET /system/spend` (session only,
   `apps/api/src/spend.ts`) gives today's and this month's spend, the caps and the priorities
   held back now (`pausedPriorities`, the gateway's own rule), and the "AI help costs" card (named so since NS-292) says it in
-  words (`src/spend.ts`). Since NS-362 (slice 2, ADR-0044, Proposed) a route may also have its own daily cap
+  words (`src/spend.ts`). Since NS-362 (slice 2, ADR-0044, Accepted) a route may also have its own daily cap
   (`LLM_ROUTE_DAILY_CAPS_USD`, `route=dollars` pairs, read by `loadLlmBudget` into
   `routeDailyUsd`): `spendHold` checks the global caps by priority, then the route's own cap at
   100 % whatever its priority (`HeldBack` by `budget`, `route_daily`), on its spend today
