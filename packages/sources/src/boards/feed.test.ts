@@ -349,7 +349,9 @@ describe("readTitle and place names (NS-364)", () => {
 describe("isKnownPlace (NS-364)", () => {
   it("matches a whole field in any case and spacing, never a word inside a name", () => {
     expect(
-      ["London", "  new   york ", "SF Bay Area", "Boston Dynamics", "Globex"].map(isKnownPlace),
-    ).toEqual([true, true, true, false, false]);
+      ["London", "  new   york ", "SF Bay Area", "Zu\u0308rich", "Boston Dynamics", "Globex"].map(
+        isKnownPlace,
+      ),
+    ).toEqual([true, true, true, true, false, false]);
   });
 });

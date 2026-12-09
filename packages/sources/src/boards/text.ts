@@ -64,7 +64,8 @@ export const HIRING_TALK = /\b(hiring|who|we|now|currently|looking)\b|:/i;
 // Places a job feed puts where a company could stand ("Backend Engineer | London | Remote",
 // "Berlin - Backend Engineer"), NS-364. A fixed, short list: major cities, countries, US states and
 // their codes, and common short forms and regions. A place it lacks reads as before; a company whose
-// whole name is on it stays a draft, the safe side.
+// whole name is on it stays a draft, the safe side. Modes, regions and lists `NOT_COMPANY`
+// (feed.ts) already refuses ("Remote", "EMEA", "UK", anything with a comma) aren't repeated here.
 const PLACES = new Set([
   // Cities
   "amsterdam",
@@ -142,7 +143,6 @@ const PLACES = new Set([
   "warsaw",
   "washington",
   "washington dc",
-  "washington, dc",
   "zurich",
   "zürich",
   // Short forms and regions
@@ -157,12 +157,9 @@ const PLACES = new Set([
   "europe",
   "north america",
   "latam",
-  "apac",
-  "emea",
   "americas",
   "asia",
   "africa",
-  "worldwide",
   "global",
   // Countries
   "argentina",
@@ -200,7 +197,6 @@ const PLACES = new Set([
   "poland",
   "portugal",
   "romania",
-  "singapore",
   "south africa",
   "south korea",
   "spain",
@@ -214,7 +210,6 @@ const PLACES = new Set([
   "usa",
   "u.s.",
   "u.s.a.",
-  "uk",
   "u.k.",
   "uae",
   "vietnam",
@@ -267,7 +262,8 @@ const PLACES = new Set([
   "west virginia",
   "wisconsin",
   "wyoming",
-  // US state codes
+  // US state codes ("me" for Maine is left out: it is an English word; "la" is under short
+  // forms, for both Los Angeles and Louisiana)
   "al",
   "ak",
   "az",
@@ -321,4 +317,4 @@ const PLACES = new Set([
 // True when the whole field (trimmed, any case, spaces folded) is a known place: never a word
 // inside it, so "Boston Dynamics" is still a company.
 export const isKnownPlace = (field: string): boolean =>
-  PLACES.has(field.trim().replace(/\s+/g, " ").toLowerCase());
+  PLACES.has(field.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase());

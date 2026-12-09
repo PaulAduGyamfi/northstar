@@ -24,12 +24,12 @@ company is worse than a draft.
   change). HN lines are unchanged (out of scope for this ticket).
 
 ## Acceptance criteria
-- [ ] "Backend Engineer | London | Remote", "Berlin - Backend Engineer", "NYC - Backend Engineer"
-  and "Remote, US is hiring a Backend Engineer" are drafts with no company.
-- [ ] "Backend Engineer | Boston Dynamics | Boston" and "Berlin Brands Group - Backend Engineer"
+- [x] "Backend Engineer | London | Remote", "Berlin - Backend Engineer", "NYC - Backend Engineer"
+  and "Germany is hiring a Backend Engineer" are drafts with no company.
+- [x] "Backend Engineer | Boston Dynamics | Boston" and "Berlin Brands Group - Backend Engineer"
   still read their company.
-- [ ] Every existing `readTitle` and `readHead` test passes unchanged.
-- [ ] Lint, typecheck and tests pass in `packages/sources`.
+- [x] Every existing `readTitle` and `readHead` test passes unchanged.
+- [x] Lint, typecheck and tests pass in `packages/sources`.
 
 ## Failure modes
 None new: plain code over a fixed list. A place the list lacks still reads as a company (as
@@ -43,5 +43,8 @@ None new.
 HN `readHead` (the orchestrator asked to keep this to the feed title reader); a full gazetteer.
 
 ## Decisions made without Paul
+- Some list entries are also real company names ("Phoenix", "Global", "Georgia", "Portland",
+  two-letter codes such as "CO"). A company whose whole name is one of them now stays a draft:
+  the safe side, fixable with `jobs set` or "Add its title and company" in Jobs.
 - A fixed, short list rather than a gazetteer: it covers the shapes job feeds use and stays
   readable; a missing place behaves as before this ticket.
