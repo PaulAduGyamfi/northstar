@@ -174,6 +174,27 @@ accounts are used up) or `needs_human` with a reason code. It follows ADR-0039 i
   test keeps the older opening under a caller's decision id (`useTenantPassword`,
   `openSealedSecret`) out of everything but the vault's own files and `dbVaultPorts`.
 
+#### Slice 3d-1: the account steps' ports on the real write paths (no migration, no caller)
+3d needs the migration lane for its handoff stage and the `account_ready` move, so its first part
+builds what needs none:
+- `readAccountTenant` (`packages/db`, `tenant-write.ts`, read-only): a tenant's status, registry
+  email, Paul's mark, the claim whose run started it (the newest `none` → `creating`) and whether
+  that claim is still live by the vault opening's rule. `countAccountsStartedToday` is the engine's
+  fast-path count; `hasTenantSecret` (`vault-write.ts`) answers yes or no, never a row or byte.
+- `dbAccountPorts(db, masterKey, run, { site, verification })` (`packages/gateways`,
+  `src/apply/accounts/ports.ts`) binds every engine port to its own write path: the registry's
+  moves and start as `agent:apply` with the run's claim, the `account_create` switch, sealing
+  through `storeTenantPassword`, opening only through `useAccountPassword` with the run's claim,
+  Paul's consent policy and `recordConsent`. The site and the verification wait stay the caller's.
+- Nothing calls it yet: `submitGeneric` still refuses an account step (`AccountStepNotBuilt`)
+  until 3d-2 adds the handoff stage and the move back to `queued`.
+
+### Slice 3d-1 acceptance
+- [x] The engine over these ports on PGlite creates an account (the start names the claim, the
+  password is sealed, the notice kept, the tenant active), signs in with the sealed password
+  opened under the claim, and holds back with nothing written while `account_create` is paused.
+- [x] The tenant read says whether the starting claim's run is live, finished or stale.
+
 ### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
 Paul approved recording one public Workday career site on 2026-12-04
 (`specs/NS-322/recorded-workday.md`: GET only, nothing typed, structure only). It answered

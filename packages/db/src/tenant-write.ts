@@ -14,8 +14,9 @@ import {
   type Result,
 } from "@northstar/domain";
 import { isSpanContextValid, type Span } from "@opentelemetry/api";
-import { and, asc, count, eq, gte, sql } from "drizzle-orm";
-import { gateNow, inSpan } from "./apply-write.js";
+import { and, asc, count, desc, eq, gte, sql } from "drizzle-orm";
+import { applySubmission } from "./apply-schema.js";
+import { CLAIM_STALE_AFTER_MS, gateNow, inSpan } from "./apply-write.js";
 import { readConsentPolicy } from "./consent-write.js";
 import type { Db } from "./db.js";
 import { domainEvent } from "./schema.js";
@@ -487,5 +488,84 @@ export async function listTenants(db: Db, candidateId: CandidateId): Promise<Ten
       changedAt: last?.at ?? null,
       paulOwned: owned.has(t.id),
     };
+  });
+}
+
+// What the account steps read about one tenant before acting (NS-322 slice 3d), with no lock:
+// every move they make is checked again by moveAccount, which refuses a stale `from`. Null when the
+// tenant isn't registered. The email is the registry's own, compared with the package's and never
+// put in an event or span.
+export type AccountTenantView = {
+  status: AccountStatus;
+  email: string;
+  paulOwned: boolean;
+  // The claim whose run moved it `none` → `creating` most recently, or null.
+  startedByClaim: string | null;
+  // That claim is still in progress, unfinished and younger than CLAIM_STALE_AFTER_MS by the
+  // Gate's clock: its run may still be creating the account (ACC-006).
+  startClaimLive: boolean;
+};
+
+export async function readAccountTenant(
+  db: Db,
+  candidateId: CandidateId,
+  tenantKey: string,
+): Promise<AccountTenantView | null> {
+  if (!TENANT_KEY.test(tenantKey)) return null;
+  return db.transaction(async (tx) => {
+    const [tenant] = await tx
+      .select({ id: employerTenant.id, email: employerTenant.accountEmail })
+      .from(employerTenant)
+      .where(
+        and(eq(employerTenant.candidateId, candidateId), eq(employerTenant.tenantKey, tenantKey)),
+      );
+    if (!tenant) return null;
+    const [start] = await tx
+      .select({ claimId: tenantAccountStatus.claimId })
+      .from(tenantAccountStatus)
+      .where(
+        and(
+          eq(tenantAccountStatus.tenantId, tenant.id),
+          eq(tenantAccountStatus.fromStatus, "none"),
+          eq(tenantAccountStatus.toStatus, "creating"),
+        ),
+      )
+      .orderBy(desc(tenantAccountStatus.position))
+      .limit(1);
+    const startedByClaim = start?.claimId ?? null;
+    return {
+      status: await currentStatus(tx, tenant.id),
+      email: tenant.email,
+      paulOwned: await everPaulOwned(tx, tenant.id),
+      startedByClaim,
+      startClaimLive: startedByClaim !== null && (await claimLive(tx, candidateId, startedByClaim)),
+    };
+  });
+}
+
+// A submission claim still under way by the Gate's clock: the same rule the vault's account
+// opening and the stale-claim sweep use.
+async function claimLive(tx: Tx, candidateId: CandidateId, claimId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: applySubmission.id })
+    .from(applySubmission)
+    .where(
+      and(
+        eq(applySubmission.id, claimId),
+        eq(applySubmission.candidateId, candidateId),
+        eq(applySubmission.status, "in_progress"),
+        sql`${applySubmission.finishedAt} is null`,
+        sql`${applySubmission.startedAt} > northstar_gate_now() - ${`${CLAIM_STALE_AFTER_MS} milliseconds`}::interval`,
+      ),
+    );
+  return row !== undefined;
+}
+
+// How many accounts this candidate started today (UTC, by the Gate's clock). The engine's fast
+// path only: beginAccountCreation counts again under a lock.
+export async function countAccountsStartedToday(db: Db, candidateId: CandidateId): Promise<number> {
+  return db.transaction(async (tx) => {
+    const now = await gateNow(tx);
+    return accountsStartedSince(tx, candidateId, utcDayStart(now));
   });
 }

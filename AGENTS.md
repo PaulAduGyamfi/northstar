@@ -2131,7 +2131,12 @@ Exists now:
   recorded under that decision, to sign in only. `beginAccountCreation` counts today's starts under
   a per-candidate lock and refuses past `MAX_NEW_TENANTS_PER_DAY` (3, `DailyLimit`), so two runs
   can't both take the last one (the lock is reasoned about; PGlite can't race it). The limit lives
-  in `packages/domain`. The wiring in `submitGeneric` (3d) comes next.
+  in `packages/domain`.
+  Since slice 3d-1 the engine's ports are bound to the real write paths: `dbAccountPorts`
+  (`accounts/ports.ts`; the site and the verification wait stay the caller's) over
+  `readAccountTenant`, `countAccountsStartedToday` and `hasTenantSecret` (`packages/db`, read-only;
+  a yes or no, never a byte). No caller yet: `submitGeneric` still refuses an account step until
+  3d-2 adds the handoff stage and the move back to `queued` (a migration).
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:

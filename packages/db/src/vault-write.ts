@@ -325,6 +325,23 @@ export async function openSealedSecret(
   );
 }
 
+// Whether a tenant has any sealed password (NS-322 slice 3d): the account steps sign in with a
+// crashed run's sealed password rather than create a second account. A yes or no only: no row,
+// version or byte leaves here.
+export async function hasTenantSecret(
+  db: Db,
+  candidateId: CandidateId,
+  tenantKey: string,
+): Promise<boolean> {
+  if (!TENANT_KEY.test(tenantKey)) return false;
+  const [row] = await db
+    .select({ id: vaultSecret.id })
+    .from(vaultSecret)
+    .where(and(eq(vaultSecret.candidateId, candidateId), eq(vaultSecret.tenantKey, tenantKey)))
+    .limit(1);
+  return row !== undefined;
+}
+
 // The purpose an account step opens a password for: signing in (NS-322 slice 3c). A reset never
 // opens the old one; it seals a new one after the email came.
 export const ACCOUNT_SIGN_IN_PURPOSE = "sign_in";
