@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  APPLIED_AT_COMPANY,
   addedRow,
   addedStateWords,
   fillProblem,
@@ -135,6 +136,7 @@ describe("jobRow", () => {
       link: "https://boards.greenhouse.io/initech/jobs/1",
       queueId: null,
       application: null,
+      sameCompany: null,
     });
   });
 
@@ -397,5 +399,50 @@ describe("filling a draft in (NS-338 slice 3)", () => {
       "Northstar couldn't save that just now. Nothing is lost. Try again.",
       "Northstar couldn't save that just now. Nothing is lost. Try again.",
     ]);
+  });
+});
+
+describe("a job at a company Paul already applied to (NS-354)", () => {
+  const ranked: JobView = {
+    rank: 1,
+    id: "4f1c2b3a-0000-4000-8000-000000000003",
+    application: null,
+    appliedAtCompany: true,
+    title: "Platform Engineer",
+    company: "Globex",
+    location: null,
+    remote: null,
+    ageHours: 2,
+    fit: { score: 88, band: "queue", reason: "ok", stretch: false },
+    url: null,
+  };
+
+  it("says so and still offers to prepare it", () => {
+    const row = jobRow(ranked);
+    expect([row.sameCompany, row.queueId]).toEqual([APPLIED_AT_COMPANY, ranked.id]);
+  });
+
+  it("says nothing for a job with its own application, or from an older answer", () => {
+    expect([
+      jobRow({ ...ranked, application: { id: "a1", open: true } }).sameCompany,
+      jobRow({ ...ranked, appliedAtCompany: undefined }).sameCompany,
+    ]).toEqual([null, null]);
+  });
+
+  it("marks a ready job Paul added, never a draft", () => {
+    const mine = {
+      id: "4f1c2b3a-0000-4000-8000-000000000003",
+      state: "ready" as const,
+      application: null,
+      appliedAtCompany: true,
+      title: "Platform Engineer",
+      company: "Globex",
+      fit: null,
+      url: null,
+    };
+    expect([
+      addedRow(mine).sameCompany,
+      addedRow({ ...mine, state: "draft", title: null }).sameCompany,
+    ]).toEqual([APPLIED_AT_COMPANY, null]);
   });
 });

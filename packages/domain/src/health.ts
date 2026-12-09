@@ -14,11 +14,14 @@ export type HealthInput = {
   // The worker process's pools (NS-225 slice 3): each queue's last heartbeat, as seconds before
   // the database's now, and whether the pool was turned on. Absent before any worker ran.
   workers?: { queue: string; enabled: boolean; secondsSinceSeen: number }[];
+  // The stored Gmail and Calendar sign-in (NS-320, NS-360): its state only, never its bytes.
+  // Absent when the caller didn't read it.
+  google?: "connected" | "broken" | "not_connected";
 };
 
 export type SubsystemHealth = {
   subsystem: string;
-  kind: "dependency" | "switch" | "board" | "worker";
+  kind: "dependency" | "switch" | "board" | "worker" | "connection";
   health: Health;
   reason: string;
   // When a paused dependency will be tried again; null otherwise.
@@ -102,6 +105,25 @@ function fromWorker(w: NonNullable<HealthInput["workers"]>[number]): SubsystemHe
   return { ...base, health: "healthy", reason: "Running" };
 }
 
+// The part's code (NS-360): one stored sign-in for both Gmail and Calendar.
+export const GOOGLE_GRANT_PART = "google:grant";
+
+// Connecting is Paul's choice (ADR-0040), so one never connected is no part at all: listing it
+// among the working parts would say it works. A broken one is down: new email and interviews wait
+// until he connects again.
+function fromGoogle(state: "connected" | "broken"): SubsystemHealth {
+  const base = { subsystem: GOOGLE_GRANT_PART, kind: "connection" as const, retryAt: null };
+  if (state === "broken") {
+    return {
+      ...base,
+      health: "down",
+      reason:
+        "Google stopped letting Northstar read your Gmail and Calendar. Connect them again in Settings",
+    };
+  }
+  return { ...base, health: "healthy", reason: "Connected" };
+}
+
 const RANK: Record<Health, number> = { down: 0, degraded: 1, healthy: 2 };
 
 export function systemHealth(input: HealthInput): SystemHealth {
@@ -110,6 +132,9 @@ export function systemHealth(input: HealthInput): SystemHealth {
     ...input.switches.map(fromSwitch),
     ...input.watches.map(fromWatch),
     ...(input.workers ?? []).map(fromWorker),
+    ...(input.google === undefined || input.google === "not_connected"
+      ? []
+      : [fromGoogle(input.google)]),
   ].sort((a, b) => RANK[a.health] - RANK[b.health] || a.subsystem.localeCompare(b.subsystem));
   // One subsystem down never makes the whole system "down" (ADR-0007: the rest keeps working).
   // Overall "down" means the state can't be read at all, which the reader reports by throwing.

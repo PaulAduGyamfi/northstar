@@ -79,7 +79,7 @@ whether Paul wants a feature at all; a kill switch pauses one that runs.
 Paul chose on #713 (Parent #493) to move the board poll into the app. This follows items 1–7, with
 one difference, recorded here:
 - `board_poll` (environment `WORKER_BOARD_POLL`, a switch, default off) joins the catalog and
-  `LIVE_FEATURES`, listed first: finding jobs is where everything else starts. Migration 0132
+  `LIVE_FEATURES`, listed first: finding jobs is where everything else starts. Migration 0133
   adds it to the table's key CHECK.
 - Per item 4, the worker's board poll runs always, and each pass reads `board_poll` first
   (`boardPollOn`). Off, a pass reads nothing; a failed read fails the attempt and never counts

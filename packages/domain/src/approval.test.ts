@@ -158,6 +158,93 @@ describe("evaluatePolicies", () => {
   });
 });
 
+describe("rules for prep plans, answers and nudges (ADR-0043)", () => {
+  const prepRule: PolicyRule = { name: "prep", kind: "prep_plan" };
+  const nudgeRule: PolicyRule = { name: "nudges", kind: "follow_up_nudge", maxPerDay: 2 };
+  const all = [rule, prepRule, nudgeRule];
+
+  it("approves each kind the Gate found eligible when its rule is set", () => {
+    expect([
+      evaluatePolicies("prep_plan", null, all, 0, "prep_plan"),
+      evaluatePolicies("email_reply", null, all, 0, "follow_up_nudge"),
+    ]).toEqual([
+      { auto: true, rule: "prep" },
+      { auto: true, rule: "nudges" },
+    ]);
+  });
+
+  it("waits for Paul when the Gate didn't find the request eligible", () => {
+    expect(
+      (["prep_plan", "email_reply"] as const).map((k) => evaluatePolicies(k, null, all)),
+    ).toEqual([
+      { auto: false, why: "never_auto" },
+      { auto: false, why: "never_auto" },
+    ]);
+  });
+
+  it("never lets eligibility for one kind approve a request of another", () => {
+    expect([
+      evaluatePolicies("email_reply", null, all, 0, "prep_plan"),
+      evaluatePolicies("answer", null, all, 0, "follow_up_nudge"),
+      evaluatePolicies("outreach", null, all, 0, "follow_up_nudge"),
+    ]).toEqual([
+      { auto: false, why: "never_auto" },
+      { auto: false, why: "never_auto" },
+      { auto: false, why: "never_auto" },
+    ]);
+  });
+
+  it("waits for Paul with no rule of the eligible kind, even with other rules set", () => {
+    expect(evaluatePolicies("prep_plan", null, [rule, nudgeRule], 0, "prep_plan")).toEqual({
+      auto: false,
+      why: "no_policies",
+    });
+  });
+
+  it("holds a rule to its daily limit", () => {
+    expect(evaluatePolicies("email_reply", null, all, 2, "follow_up_nudge")).toEqual({
+      auto: false,
+      why: [{ rule: "nudges", failed: ["daily_limit"] }],
+    });
+  });
+
+  it("never approves a package through another kind's rule", () => {
+    expect(evaluatePolicies("application_package", good, [prepRule, nudgeRule])).toEqual({
+      auto: false,
+      why: "no_policies",
+    });
+  });
+
+  it("keeps answers, vault reveals, outreach, profile fixes and growth plans waiting whatever the rules", () => {
+    for (const kind of [
+      "answer",
+      "vault_reveal",
+      "outreach",
+      "profile_fix",
+      "growth_plan",
+    ] as const) {
+      for (const eligible of ["prep_plan", "follow_up_nudge"] as const) {
+        expect(evaluatePolicies(kind, good, all, 0, eligible)).toEqual({
+          auto: false,
+          why: "never_auto",
+        });
+      }
+    }
+  });
+
+  it("parses a set mixing every kind of rule", () => {
+    expect(parsePolicySet(all)).toEqual({ ok: true, value: all });
+  });
+
+  it("refuses a kind rule with package conditions on it", () => {
+    expect(parsePolicySet([{ name: "x", kind: "prep_plan", minFit: 80 }]).ok).toBe(false);
+  });
+
+  it("refuses a rule for answers until the Gate can check an answer's quotes itself", () => {
+    expect(parsePolicySet([{ name: "x", kind: "answer" }]).ok).toBe(false);
+  });
+});
+
 describe("parsePolicySet", () => {
   it("accepts a valid set", () => {
     expect(parsePolicySet([rule])).toEqual({ ok: true, value: [rule] });

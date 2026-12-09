@@ -11,9 +11,10 @@ import type { CalendarAccess } from "./access.js";
 // a title, an address or the token.
 
 const EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
-// What detection reads (ADR-0026 item 3), and the page token. Nothing else is fetched.
+// What detection reads (ADR-0026 item 3), the page token, and since NS-359 an all-day event's
+// dates, so prep planning sees a day off as busy. Nothing else is fetched.
 export const EVENT_FIELDS =
-  "nextPageToken,items(id,summary,status,start(dateTime),end(dateTime),organizer(email),attendees(email))";
+  "nextPageToken,items(id,summary,status,start(dateTime,date),end(dateTime,date),organizer(email),attendees(email))";
 // Detection looks a few weeks ahead; a wider window would read more of Paul's calendar than it needs.
 export const MAX_WINDOW_DAYS = 60;
 export const CALENDAR_DEPENDENCY = "calendar";
@@ -43,9 +44,43 @@ export class CalendarError extends Error {
   }
 }
 
+// Busy time for prep planning (NS-359): a timed event's start and end, or an all-day event's
+// first date and the date after its last, as Google gives them (YYYY-MM-DD, in no time zone).
+export type CalendarBusy =
+  | { start: Date; end: Date }
+  | { allDay: { startDate: string; endDate: string } };
+
+type Window = { timeMin: Date; timeMax: Date };
+
 export type CalendarClient = {
-  listEvents: (window: { timeMin: Date; timeMax: Date }) => Promise<CalendarEvent[]>;
+  listEvents: (window: Window) => Promise<CalendarEvent[]>;
+  listBusy: (window: Window) => Promise<CalendarBusy[]>;
 };
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+// One item as busy time, or null: a cancelled event (no longer busy), an unknown status, or times
+// it can't read without guessing. Only times and dates leave here: never a title or an address.
+function toBusy(raw: unknown): CalendarBusy | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const item = raw as Record<string, unknown>;
+  if (typeof item.status !== "string" || !STATUSES.has(item.status)) return null;
+  if (item.status === "cancelled") return null;
+  const part = (v: unknown) => (v ?? {}) as { dateTime?: unknown; date?: unknown };
+  const start = part(item.start);
+  const end = part(item.end);
+  if (typeof start.dateTime === "string" && typeof end.dateTime === "string") {
+    const s = new Date(start.dateTime);
+    const e = new Date(end.dateTime);
+    if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e <= s) return null;
+    return { start: s, end: e };
+  }
+  if (typeof start.date === "string" && typeof end.date === "string") {
+    if (!DATE.test(start.date) || !DATE.test(end.date) || end.date <= start.date) return null;
+    return { allDay: { startDate: start.date, endDate: end.date } };
+  }
+  return null;
+}
 
 // One item as detectInterview's event, or null when it can't be read without guessing: no id, an
 // all-day event (an interview has a time), a time that isn't one, or an unknown status.
@@ -134,55 +169,65 @@ export function createCalendarClient(deps: CalendarDeps): CalendarClient {
     },
   );
 
-  return {
-    listEvents: ({ timeMin, timeMax }) =>
-      tracer.startActiveSpan("calendar.list", async (span) => {
-        try {
-          const windowMs = timeMax.getTime() - timeMin.getTime();
-          // A plain Error: a bad window is the caller's bug, not Calendar's answer.
-          if (!(windowMs > 0) || windowMs > MAX_WINDOW_DAYS * DAY_MS) {
-            throw new Error("the window must run forward and span at most 60 days");
-          }
-          const events: CalendarEvent[] = [];
-          let skipped = 0;
-          let pageToken: string | undefined;
-          let pages = 0;
-          do {
-            const url = new URL(EVENTS);
-            url.searchParams.set("timeMin", timeMin.toISOString());
-            url.searchParams.set("timeMax", timeMax.toISOString());
-            url.searchParams.set("singleEvents", "true");
-            url.searchParams.set("orderBy", "startTime");
-            url.searchParams.set("maxResults", String(PAGE_SIZE));
-            url.searchParams.set("fields", EVENT_FIELDS);
-            if (pageToken) url.searchParams.set("pageToken", pageToken);
-            const page = (await get(url.toString(), span)) as {
-              items?: unknown[];
-              nextPageToken?: unknown;
-            };
-            for (const raw of page.items ?? []) {
-              const event = toEvent(raw);
-              if (event === null) skipped++;
-              else events.push(event);
-            }
-            pageToken = typeof page.nextPageToken === "string" ? page.nextPageToken : undefined;
-            pages++;
-          } while (pageToken && pages < MAX_PAGES);
-          // Never a silent partial list: more pages than the cap is an error, not a result.
-          if (pageToken) {
-            span.setAttribute("calendar.truncated", true);
-            throw new CalendarError(`Calendar had more than ${MAX_PAGES} pages`, 200);
-          }
-          // Counts only: never a title or an address.
-          span.setAttribute("calendar.count", events.length);
-          span.setAttribute("calendar.skipped", skipped);
-          return events;
-        } catch (e) {
-          span.setStatus({ code: SpanStatusCode.ERROR, message: (e as Error).name });
-          throw e;
-        } finally {
-          span.end();
+  // Reads one window of the primary calendar, page by page, keeping what `read` makes of each item.
+  const list = <T>(
+    spanName: string,
+    { timeMin, timeMax }: Window,
+    read: (raw: unknown) => T | null,
+  ) =>
+    tracer.startActiveSpan(spanName, async (span) => {
+      try {
+        const windowMs = timeMax.getTime() - timeMin.getTime();
+        // A plain Error: a bad window is the caller's bug, not Calendar's answer.
+        if (!(windowMs > 0) || windowMs > MAX_WINDOW_DAYS * DAY_MS) {
+          throw new Error("the window must run forward and span at most 60 days");
         }
-      }),
+        const events: T[] = [];
+        let skipped = 0;
+        let pageToken: string | undefined;
+        let pages = 0;
+        do {
+          const url = new URL(EVENTS);
+          url.searchParams.set("timeMin", timeMin.toISOString());
+          url.searchParams.set("timeMax", timeMax.toISOString());
+          url.searchParams.set("singleEvents", "true");
+          url.searchParams.set("orderBy", "startTime");
+          url.searchParams.set("maxResults", String(PAGE_SIZE));
+          url.searchParams.set("fields", EVENT_FIELDS);
+          if (pageToken) url.searchParams.set("pageToken", pageToken);
+          const page = (await get(url.toString(), span)) as {
+            items?: unknown[];
+            nextPageToken?: unknown;
+          };
+          for (const raw of page.items ?? []) {
+            const event = read(raw);
+            if (event === null) skipped++;
+            else events.push(event);
+          }
+          pageToken = typeof page.nextPageToken === "string" ? page.nextPageToken : undefined;
+          pages++;
+        } while (pageToken && pages < MAX_PAGES);
+        // Never a silent partial list: more pages than the cap is an error, not a result.
+        if (pageToken) {
+          span.setAttribute("calendar.truncated", true);
+          throw new CalendarError(`Calendar had more than ${MAX_PAGES} pages`, 200);
+        }
+        // Counts only: never a title or an address.
+        span.setAttribute("calendar.count", events.length);
+        span.setAttribute("calendar.skipped", skipped);
+        return events;
+      } catch (e) {
+        span.setStatus({ code: SpanStatusCode.ERROR, message: (e as Error).name });
+        throw e;
+      } finally {
+        span.end();
+      }
+    });
+
+  return {
+    // Detection's events: timed only (an all-day event is never an interview).
+    listEvents: (window) => list("calendar.list", window, toEvent),
+    // Prep's busy time (NS-359): timed and all-day, cancelled ones left out.
+    listBusy: (window) => list("calendar.busy", window, toBusy),
   };
 }

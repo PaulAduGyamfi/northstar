@@ -146,6 +146,9 @@ are CSS variables in `apps/web/app/globals.css`.
   returns with is a fixed code worded by `resultLine`; an unknown one shows nothing.
   Since slice 4 Today's checklist puts "Reconnect Gmail and Calendar" first only when
   `GET /setup`'s `googleWorking` is false (a connected sign-in broke); never before Paul connects.
+  Since NS-360 Status lists the sign-in as "Gmail and Calendar" (kind `connection`): broken reads
+  "Needs reconnecting" with a link to `/settings/google`, and Today's main button goes there
+  ("Reconnect Gmail and Calendar") when that is the first thing left to set up.
 - Companies to watch (NS-330 slice 4) says how many companies Northstar found (`foundCountLine`)
   and has one "Stop/Start finding new companies" button (`DiscoveryToggle`), which only flips the
   `source:discovery` switch through `POST /system/kill-switches`, as the Status page does.
@@ -344,6 +347,8 @@ are CSS variables in `apps/web/app/globals.css`.
   answer links to that row ("See it in Jobs", `jobHref`); a job he added never vanishes from Jobs.
   A draft's row (slice 3) fills its title and company only through `POST /jobs/fill`, checked
   first by `fillProblem` and worded by `fillResultWords`, then reloads to show where it stands.
+  A job at a company Paul already applied to (NS-354, the API's `appliedAtCompany`) says
+  `APPLIED_AT_COMPANY` and keeps "Prepare an application": his pick is the override.
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not

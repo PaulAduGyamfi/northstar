@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   greetingFor,
+  mainNote,
   problemLine,
+  RECONNECT_WHY,
   scheduleDay,
   todayCounts,
   todayMain,
@@ -61,6 +63,30 @@ describe("todayMain (NS-328)", () => {
       { label: "Find jobs", href: "/jobs" },
       { label: "Find jobs", href: "/jobs" },
     ]);
+  });
+});
+
+describe("a broken Gmail and Calendar sign-in on Today (NS-360)", () => {
+  it("gives the button that goes straight to reconnecting when that is what's left first", () => {
+    expect(todayMain(2, 1, 3, "googleWorking")).toEqual({
+      label: "Reconnect Gmail and Calendar",
+      href: "/settings/google",
+    });
+  });
+
+  it("keeps Finish setting up when something else is left first", () => {
+    expect(todayMain(2, 0, 0, "resume")).toEqual({
+      label: "Finish setting up",
+      href: "#get-started",
+    });
+  });
+
+  it("says why reconnecting is next under the button, and who waits under Review", () => {
+    expect([
+      mainNote(todayMain(1, 0, 0, "googleWorking"), "Backend Engineer at Globex"),
+      mainNote(todayMain(0, 0, 2), "Backend Engineer at Globex"),
+      mainNote(todayMain(0, 0, 0), null),
+    ]).toEqual([RECONNECT_WHY, "Backend Engineer at Globex", null]);
   });
 });
 

@@ -241,6 +241,12 @@ Exists now:
     - a page's WebRTC.
 
     Where a headless shell is installed, it also shows the launch is refused.
+    Since NS-342 it also shows a page's WebTransport (`https://127.0.0.1:<port>`, and `[::1]`
+    where present) sends no UDP datagram to a local listener. That case turns off Chromium's own
+    `LocalNetworkAccessChecks` (a test-only launcher adds it to Playwright's own disabled
+    features, read from `chrome://version`, since Chromium keeps only the last such switch) so
+    only the proxy stands in the way. A positive control with the same args and no proxy sees
+    datagrams arrive.
 
   Nothing files a generic package yet, and the Queue still can't approve one (`missing_package`),
   so nothing reaches this browser.
@@ -1088,6 +1094,8 @@ Exists now:
   ADR-0026 (Accepted) decides `calendar.events.readonly`, on its own consent, under ADR-0014's
   token model, with fields limited to what detection reads. Writes come later through the Gate.
   Since NS-240 (slice 1) also the read-only client (`src/calendar/`):
+  - Since NS-359 also `listBusy`, the same read for prep's busy time (span `calendar.busy`): a
+    timed event's start and end, or an all-day event's two dates, cancelled ones left out.
   - `createCalendarClient(...).listEvents({ timeMin, timeMax })` reads only the primary calendar's
     `events.list`, in a window of at most 60 days, with `fields=` limited (`EVENT_FIELDS`), so
     descriptions, locations and conference links are never fetched.
@@ -1190,7 +1198,9 @@ Exists now:
   `@northstar/funnel` depends on `@northstar/gateways` for it). In one run it:
   - proposes prep for each confirmed, upcoming interview with no proposal. It uses Paul's zone
     and working hours (`loadPrepConfig`: `PREP_TIME_ZONE`, else `ALERT_TIME_ZONE`, and
-    `PREP_WORKING_HOURS`, default 09:00-17:00). Since slice 6 the planner's busy time is what is
+    `PREP_WORKING_HOURS`, default 09:00-17:00; since NS-359 also `PREP_BUFFER_MINUTES`, 0–120,
+    default 15: minutes kept clear between a prep block and busy time on both sides, passed to
+    `planPrepBlocks` as `bufferMinutes`, whose own default is none). Since slice 6 the planner's busy time is what is
     stored (`busyFor`, at most 500, soonest first): every other interview not dismissed or over,
     and every stored proposal's blocks, including ones planned earlier in the run. Since slice 7
     `funnel prep --busy-from-calendar` (opt-in) adds Paul's own calendar: only when an interview
@@ -1199,8 +1209,11 @@ Exists now:
     interview's start (at most 60 days) through the `calendar` breaker, keeping each event's start
     and end only (cancelled ones dropped). Each plan gets only the events in its own prep days
     (`calendarNear`: `PREP_DAYS` plus a day before the interview), so a long calendar can't push
-    them out of the 500. All-day events (a day off) aren't read, and an interview more than about
-    60 days out gets none. A refused consent or failed read plans with stored busy time and prints
+    them out of the 500. Since NS-359 it reads through `listBusy` (`packages/inbox`; `EVENT_FIELDS`
+    now also asks for an all-day event's `date`, still never a description or location;
+    `listEvents`, detection's read, still skips all-day events), and an all-day event (a day off)
+    is busy from local midnight to midnight in Paul's zone (`calendarBusyIntervals`, through
+    `allDayBusy` in `packages/domain`). An interview more than about 60 days out gets none. A refused consent or failed read plans with stored busy time and prints
     why by the error's class (`calendarLine`);
   - files each proposal with `requestPrepPlanApproval`. A replay counts as already sent;
   - writes the approved plans. Only then does it ask consent (`authorizeCalendarWrite`, in memory
@@ -1509,7 +1522,8 @@ Exists now:
   storage and words exist, and since slice 2 the worker pushes each alert once (under Web push,
   below).
 - The Approval Gate (NS-119, ADR-0002, ADR-0017): the auto-approve rules and their evaluator in
-  `packages/domain` (`approval.ts`; only application packages can ever be auto-approved), and
+  `packages/domain` (`approval.ts`; only application packages could be auto-approved until NS-352,
+  ADR-0043, below), and
   the append-only `approval_*` tables with the Gate's one write path in `packages/db`
   (`approval-write.ts`: `requestApproval`, `setApprovalPolicies`, `listPendingApprovals`,
   `decideApprovals` for one or a batch, `undoDecision` inside the 2-minute undo window, and
@@ -1549,6 +1563,23 @@ Exists now:
   app's "Send applications for me" (`/settings/send-for-me`, `src/send-for-me.ts`) words it. The
   APPLY-003 floor (a known job site, a form sent before), `declined_before` and the undo window are
   unchanged; factual answers still count as new (gaps 2 and 3 of `specs/NS-316/auto-policy.md`).
+  Since NS-352 (ADR-0043, Paul on 2026-12-09) a rule may also be of kind `prep_plan` or
+  `follow_up_nudge` (`KindRule`: a name and an optional `maxPerDay`, no conditions; off until Paul
+  saves one). Which requests qualify is the Gate's call from storage, inside the filing transaction,
+  through `requestApprovalIfEligible` (`approval-write.ts`, exported from that file only):
+  - a prep plan filed by `requestPrepPlanApproval`;
+  - a reply whose body is exactly a nudge (`isNudgeBody`, `NUDGE_SENTENCES` moved to
+    `packages/domain`), citing and asking nothing, no Reply-To on another domain, to an address on
+    one of the company's own domains Paul entered, answering an email that domain vouched for on an
+    application in a nudge stage (`isEligibleNudge`).
+
+  Drafted answers wait for a later slice: banking needs Paul's own approval (`saveApprovedAnswer`)
+  until the Gate can check an answer's quotes itself. `maxPerDay` counts that kind's approvals only
+  (`policyApprovalsToday`'s `kind`). Migration 0132 lets the decision trigger accept those kinds,
+  and a deferred constraint trigger (`approval_policy_nudge_check`) rolls back a policy approval of
+  a reply that isn't such a nudge at commit, with the same pattern `isNudgeBody` accepts (a test
+  holds them equal). Saving "Send applications for me" keeps the other kinds' rules. No switches
+  in the app yet (slice 2).
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per
   dependency in `packages/db` (`dependency_breaker`, `breaker-write.ts`: `acquireCall`,
@@ -2117,6 +2148,12 @@ Exists now:
   Since slice 4 Paul sees when it needs him: `readSetupFacts` gives `googleWorking` (false only
   when a stored grant is broken), `GET /setup` passes it on, and Today's checklist puts "Reconnect
   Gmail and Calendar" first (`apps/web/src/setup.ts`, a link to `/settings/google`).
+  Since NS-360 (slice 1) Status shows it too: `readSystemHealth` reads `readGoogleGrantStatus` and
+  `systemHealth` adds a `google:grant` part of kind `connection` ("Gmail and Calendar"): healthy
+  while connected, down once broken ("Needs reconnecting" on Status, linking to Settings), and no
+  part before Paul connects (connecting is his choice). Today's main button is "Reconnect Gmail and
+  Calendar" when that is the first thing left to set up (`todayMain`'s `firstSetup`), with why
+  under it (`mainNote`).
   `pnpm beta:check` says whether the reads are set up (the client and `VAULT_MASTER_KEY_FILE`, names
   only) and whether Gmail and Calendar are connected, not connected or broken
   (`readGoogleGrantStatus`), each with the page that fixes it; never a value. The runbook's
@@ -2407,7 +2444,14 @@ Exists now:
   first, at most 50 a pass), becomes a `queued` application through `createApplication`
   (`startedBy: northstar`, key `job:<jobId>:queue`, so a repeat replays the first), at most the
   caller's `dailyCap` a UTC day by the Gate's clock (`countQueuedToday`; never over APPLY-007's 25,
-  `MAX_QUEUE_DAILY_CAP`). Since NS-293 Paul can queue a job himself: `queueJobForUser`
+  `MAX_QUEUE_DAILY_CAP`). Since NS-354 it also leaves out a job at a company Paul already applied
+  to (`readJobsAtAppliedCompanies`, `packages/db`, `queue-read.ts`, read-only: no application of
+  its own, and an application not yet closed for another job at the same stored company), so
+  nothing is tailored or sent to a model for it; once that application closes, the job can be
+  queued again. A pass also queues only the freshest of several new jobs at one company
+  (`readQueuePass`), and the pass's `QueueResult.sameCompany` counts every job held back. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
+  and Jobs says "You already applied to this company…" beside "Prepare an application", which
+  still queues it (Paul's override). Since NS-293 Paul can queue a job himself: `queueJobForUser`
   (`packages/db`, `queue-write.ts`) creates the same `queued` application (`startedBy: northstar`,
   event by `user`, the rule's own key `queueKey`, so the two never make two), refusing another
   candidate's job, a draft, a closed posting and a job that already has its one application;
@@ -2581,7 +2625,7 @@ Exists now:
   is a `jobs.poll` dead letter (one per run). Since NS-351 `ensureLoops` (`src/client.ts`) always
   starts it, and the `ALERT_*` defaults are read at start whatever the setting: a bad one no longer
   stops the worker, but sends no alerts (`config.boardPoll.alertProblem`, named in the start log;
-  the pass still polls and scores). Migration 0132 adds `board_poll` to `feature_setting`'s keys.
+  the pass still polls and scores). Migration 0133 adds `board_poll` to `feature_setting`'s keys.
   Embeddings stay with the `jobs` CLI. Use the worker's poll or `jobs run`, not both at once.
   Since NS-295 (slice 1) also the setup check, `pnpm beta:check` (`bin.ts check` → `src/check/`):
   `gatherFacts` (`facts.ts`, ports for the files, database and Temporal) reads only names, yes/no

@@ -132,6 +132,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   READ COMMITTED. A rule's `maxPerDay` (NS-326) is counted in the filing transaction under the
   candidate's row lock (today's policy decisions with no undo, by `northstar_gate_now()`), so two
   filings at once can't both pass the limit; `previewPolicy` is the rule check's read-only replay.
+  Since NS-352 (ADR-0043) a rule may also approve a prep plan or a follow-up nudge, only when the
+  filing write path found it eligible from storage in its own transaction
+  (`requestApprovalIfEligible`, exported from `approval-write.ts` only; never from a producer's
+  word). Migration 0132's decision trigger refuses a policy decision on any other kind (answers
+  included), and its deferred `approval_policy_nudge_check` refuses one on an email reply that isn't
+  exactly a nudge to one of the company's own domains; keep that pattern equal to `isNudgeBody` (a
+  test reads it from the migration).
 - The answer bank (GH-59) is `bank_answer`, `bank_answer_citation` and `bank_answer_use`:
   append-only (a trigger refuses UPDATE, DELETE and TRUNCATE), written only through
   `answer-write.ts`. An answer is stored only with a live Gate approval by Paul (kind `answer`,
@@ -289,7 +296,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   renumbering migrations caused replacement PRs. Before adding a migration, merge the latest
   `main` and generate it then.
 - The feed and health views (NS-125) are read-only: `readFeed` (`feed-read.ts`) and
-  `readSystemHealth` (`health-read.ts`). Feed text comes only from `feedLine` in
+  `readSystemHealth` (`health-read.ts`). Since NS-360 `readSystemHealth` also reads the stored
+  Google grant's status (`readGoogleGrantStatus`, never its bytes). Feed text comes only from `feedLine` in
   `packages/domain`, which shows shape-checked payload fields and, for types without a template,
   the event's `reason`. So keep `reason` a plain sentence with no names, ids, URLs or secrets, and
   give a new event type a template in `feed.ts`, or (like the fresh-job alerts, NS-163) a
@@ -591,8 +599,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   domain, else `ats`, else null, NS-345) with origins from
   `readOrigins`; read-only, Gmail ids and flags only.
   `readQueueCandidates` and `countQueuedToday` (`queue-read.ts`, NS-280 slice 1) are the queueing
-  rule's read-only readers: ready jobs whose newest score is `queue`, with no application and an
-  open posting (ids only), and today's `application.created` events started by Northstar at
+  rule's read-only readers: ready jobs whose newest score is `queue`, with no application, an
+  open posting and (NS-354) no application before closed at the same company
+  (`readJobsAtAppliedCompanies`, same `company_id`, ids only), only the freshest such job per
+  company a pass (`readQueuePass` also counts those held back), and today's `application.created` events started by Northstar at
   `queued` by `system` (a count, by the Gate's clock; Paul's own picks, NS-293, don't count).
   Paul's "Prepare an application" is `queueJobForUser` (`queue-write.ts`): `createApplication`
   with actor `user` under the rule's `queueKey`, so one job never gets two applications

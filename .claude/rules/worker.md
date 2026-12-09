@@ -131,7 +131,10 @@ that breaks it breaks the loop Paul tests. `playwright-core` is a test-only dev 
 `launchFormDriver` or, for the general filler (NS-316 slice 7c), `launchGenericDriver` behind its
 checking proxy with `genericAddressChecks`. `src/generic-browser-e2e.test.ts` shows in a real
 Chromium that neither a direct loopback request nor a redirect hop reaches a local server; its
-proxy resolves and dials nothing, so it never touches the network.
+proxy resolves and dials nothing, so it never touches the network. Since NS-342 it also shows a
+page's WebTransport sends no UDP datagram to a local listener; that case turns off Chromium's
+`LocalNetworkAccessChecks` so only the proxy stands in the way, and keeps a positive control with no
+proxy. Never turn that feature off in the product's own launch.
 Other domains' workflows arrive with their tickets.
 
 Rules:

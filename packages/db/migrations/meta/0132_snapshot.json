@@ -1,5 +1,5 @@
 {
-  "id": "c09b071e-1ec0-48d2-af9c-eab9fcc066b1",
+  "id": "6d60cbca-c74b-48bd-9c58-6dd3c7555a28",
   "prevId": "2ade323e-c0f8-463f-b428-63ec1bd07488",
   "version": "7",
   "dialect": "postgresql",
@@ -53,49 +53,49 @@
         "application_candidate_id_candidate_id_fk": {
           "name": "application_candidate_id_candidate_id_fk",
           "tableFrom": "application",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "application_job_same_candidate_fk": {
           "name": "application_job_same_candidate_fk",
           "tableFrom": "application",
-          "tableTo": "job",
           "columnsFrom": [
             "job_id",
             "candidate_id"
           ],
+          "tableTo": "job",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "application_one_per_job": {
           "name": "application_one_per_job",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "job_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "application_id_candidate_unique": {
           "name": "application_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -155,27 +155,27 @@
         "board_discovery_candidate_id_candidate_id_fk": {
           "name": "board_discovery_candidate_id_candidate_id_fk",
           "tableFrom": "board_discovery",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "board_discovery_once": {
           "name": "board_discovery_once",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "ats",
             "board"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -260,26 +260,26 @@
         "company_candidate_id_candidate_id_fk": {
           "name": "company_candidate_id_candidate_id_fk",
           "tableFrom": "company",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "company_id_candidate_unique": {
           "name": "company_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -393,27 +393,27 @@
         "company_watch_candidate_id_candidate_id_fk": {
           "name": "company_watch_candidate_id_candidate_id_fk",
           "tableFrom": "company_watch",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "company_watch_board_unique": {
           "name": "company_watch_board_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "ats",
             "board"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -461,15 +461,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "domain_event_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -544,33 +544,33 @@
         "domain_event_candidate_id_candidate_id_fk": {
           "name": "domain_event_candidate_id_candidate_id_fk",
           "tableFrom": "domain_event",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "domain_event_idempotency_unique": {
           "name": "domain_event_idempotency_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "idempotency_key"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "domain_event_position_unique": {
           "name": "domain_event_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -731,41 +731,41 @@
         "job_candidate_id_candidate_id_fk": {
           "name": "job_candidate_id_candidate_id_fk",
           "tableFrom": "job",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_company_same_candidate_fk": {
           "name": "job_company_same_candidate_fk",
           "tableFrom": "job",
-          "tableTo": "company",
           "columnsFrom": [
             "company_id",
             "candidate_id"
           ],
+          "tableTo": "company",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "job_id_candidate_unique": {
           "name": "job_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -884,51 +884,51 @@
             }
           ],
           "isUnique": true,
-          "where": "\"job_source\".\"ats_posting_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"job_source\".\"ats_posting_id\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "job_source_candidate_id_candidate_id_fk": {
           "name": "job_source_candidate_id_candidate_id_fk",
           "tableFrom": "job_source",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_source_job_same_candidate_fk": {
           "name": "job_source_job_same_candidate_fk",
           "tableFrom": "job_source",
-          "tableTo": "job",
           "columnsFrom": [
             "job_id",
             "candidate_id"
           ],
+          "tableTo": "job",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "job_source_url_unique": {
           "name": "job_source_url_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "url"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -995,30 +995,30 @@
         "certification_candidate_id_candidate_id_fk": {
           "name": "certification_candidate_id_candidate_id_fk",
           "tableFrom": "certification",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "certification_source_same_candidate_fk": {
           "name": "certification_source_same_candidate_fk",
           "tableFrom": "certification",
-          "tableTo": "profile_source",
           "columnsFrom": [
             "source_id",
             "candidate_id"
           ],
+          "tableTo": "profile_source",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1105,30 +1105,30 @@
         "education_candidate_id_candidate_id_fk": {
           "name": "education_candidate_id_candidate_id_fk",
           "tableFrom": "education",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "education_source_same_candidate_fk": {
           "name": "education_source_same_candidate_fk",
           "tableFrom": "education",
-          "tableTo": "profile_source",
           "columnsFrom": [
             "source_id",
             "candidate_id"
           ],
+          "tableTo": "profile_source",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1231,25 +1231,25 @@
             }
           ],
           "isUnique": true,
-          "where": "\"employment_fact\".\"superseded_at\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"employment_fact\".\"superseded_at\" is null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "employment_fact_candidate_id_candidate_id_fk": {
           "name": "employment_fact_candidate_id_candidate_id_fk",
           "tableFrom": "employment_fact",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1372,56 +1372,56 @@
         "experience_atom_candidate_id_candidate_id_fk": {
           "name": "experience_atom_candidate_id_candidate_id_fk",
           "tableFrom": "experience_atom",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "experience_atom_source_same_candidate_fk": {
           "name": "experience_atom_source_same_candidate_fk",
           "tableFrom": "experience_atom",
-          "tableTo": "profile_source",
           "columnsFrom": [
             "source_id",
             "candidate_id"
           ],
+          "tableTo": "profile_source",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "experience_atom_role_same_candidate_fk": {
           "name": "experience_atom_role_same_candidate_fk",
           "tableFrom": "experience_atom",
-          "tableTo": "role",
           "columnsFrom": [
             "role_id",
             "candidate_id"
           ],
+          "tableTo": "role",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "experience_atom_id_candidate_unique": {
           "name": "experience_atom_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1486,30 +1486,30 @@
         "profile_link_candidate_id_candidate_id_fk": {
           "name": "profile_link_candidate_id_candidate_id_fk",
           "tableFrom": "profile_link",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "profile_link_source_same_candidate_fk": {
           "name": "profile_link_source_same_candidate_fk",
           "tableFrom": "profile_link",
-          "tableTo": "profile_source",
           "columnsFrom": [
             "source_id",
             "candidate_id"
           ],
+          "tableTo": "profile_source",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1540,15 +1540,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "profile_setting_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -1589,25 +1589,25 @@
         "profile_setting_candidate_id_candidate_id_fk": {
           "name": "profile_setting_candidate_id_candidate_id_fk",
           "tableFrom": "profile_setting",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "profile_setting_position_unique": {
           "name": "profile_setting_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1698,36 +1698,36 @@
             }
           ],
           "isUnique": true,
-          "where": "\"profile_source\".\"superseded_at\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"profile_source\".\"superseded_at\" is null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "profile_source_candidate_id_candidate_id_fk": {
           "name": "profile_source_candidate_id_candidate_id_fk",
           "tableFrom": "profile_source",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "profile_source_id_candidate_unique": {
           "name": "profile_source_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1823,41 +1823,41 @@
         "role_candidate_id_candidate_id_fk": {
           "name": "role_candidate_id_candidate_id_fk",
           "tableFrom": "role",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "role_source_same_candidate_fk": {
           "name": "role_source_same_candidate_fk",
           "tableFrom": "role",
-          "tableTo": "profile_source",
           "columnsFrom": [
             "source_id",
             "candidate_id"
           ],
+          "tableTo": "profile_source",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "role_id_candidate_unique": {
           "name": "role_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1912,42 +1912,42 @@
         "skill_candidate_id_candidate_id_fk": {
           "name": "skill_candidate_id_candidate_id_fk",
           "tableFrom": "skill",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "skill_source_same_candidate_fk": {
           "name": "skill_source_same_candidate_fk",
           "tableFrom": "skill",
-          "tableTo": "profile_source",
           "columnsFrom": [
             "source_id",
             "candidate_id"
           ],
+          "tableTo": "profile_source",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "skill_unique_per_source": {
           "name": "skill_unique_per_source",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "source_id",
             "name"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2051,41 +2051,41 @@
         "story_candidate_id_candidate_id_fk": {
           "name": "story_candidate_id_candidate_id_fk",
           "tableFrom": "story",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "story_interview_same_candidate_fk": {
           "name": "story_interview_same_candidate_fk",
           "tableFrom": "story",
-          "tableTo": "story_interview",
           "columnsFrom": [
             "interview_id",
             "candidate_id"
           ],
+          "tableTo": "story_interview",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "story_id_candidate_unique": {
           "name": "story_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2163,41 +2163,41 @@
         "story_answer_candidate_id_candidate_id_fk": {
           "name": "story_answer_candidate_id_candidate_id_fk",
           "tableFrom": "story_answer",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "story_answer_interview_same_candidate_fk": {
           "name": "story_answer_interview_same_candidate_fk",
           "tableFrom": "story_answer",
-          "tableTo": "story_interview",
           "columnsFrom": [
             "interview_id",
             "candidate_id"
           ],
+          "tableTo": "story_interview",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "story_answer_one_per_position": {
           "name": "story_answer_one_per_position",
-          "nullsNotDistinct": false,
           "columns": [
             "interview_id",
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2237,45 +2237,45 @@
         "story_atom_candidate_id_candidate_id_fk": {
           "name": "story_atom_candidate_id_candidate_id_fk",
           "tableFrom": "story_atom",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "story_atom_story_same_candidate_fk": {
           "name": "story_atom_story_same_candidate_fk",
           "tableFrom": "story_atom",
-          "tableTo": "story",
           "columnsFrom": [
             "story_id",
             "candidate_id"
           ],
+          "tableTo": "story",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "story_atom_atom_same_candidate_fk": {
           "name": "story_atom_atom_same_candidate_fk",
           "tableFrom": "story_atom",
-          "tableTo": "experience_atom",
           "columnsFrom": [
             "atom_id",
             "candidate_id"
           ],
+          "tableTo": "experience_atom",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2348,51 +2348,51 @@
             }
           ],
           "isUnique": true,
-          "where": "\"story_interview\".\"status\" = 'open'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"story_interview\".\"status\" = 'open'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "story_interview_candidate_id_candidate_id_fk": {
           "name": "story_interview_candidate_id_candidate_id_fk",
           "tableFrom": "story_interview",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "story_interview_atom_same_candidate_fk": {
           "name": "story_interview_atom_same_candidate_fk",
           "tableFrom": "story_interview",
-          "tableTo": "experience_atom",
           "columnsFrom": [
             "atom_id",
             "candidate_id"
           ],
+          "tableTo": "experience_atom",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "story_interview_id_candidate_unique": {
           "name": "story_interview_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2507,25 +2507,25 @@
             }
           ],
           "isUnique": true,
-          "where": "\"funnel_manual_row\".\"superseded_at\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"funnel_manual_row\".\"superseded_at\" is null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "funnel_manual_row_candidate_id_candidate_id_fk": {
           "name": "funnel_manual_row_candidate_id_candidate_id_fk",
           "tableFrom": "funnel_manual_row",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2693,35 +2693,35 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "funnel_message_candidate_id_candidate_id_fk": {
           "name": "funnel_message_candidate_id_candidate_id_fk",
           "tableFrom": "funnel_message",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "funnel_message_gmail_unique": {
           "name": "funnel_message_gmail_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "gmail_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2853,74 +2853,74 @@
         "fit_score_candidate_id_candidate_id_fk": {
           "name": "fit_score_candidate_id_candidate_id_fk",
           "tableFrom": "fit_score",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "fit_score_job_same_candidate_fk": {
           "name": "fit_score_job_same_candidate_fk",
           "tableFrom": "fit_score",
-          "tableTo": "job",
           "columnsFrom": [
             "job_id",
             "candidate_id"
           ],
+          "tableTo": "job",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "fit_score_preference_same_candidate_fk": {
           "name": "fit_score_preference_same_candidate_fk",
           "tableFrom": "fit_score",
-          "tableTo": "search_preference",
           "columnsFrom": [
             "preference_id",
             "candidate_id"
           ],
+          "tableTo": "search_preference",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "fit_score_profile_source_same_candidate_fk": {
           "name": "fit_score_profile_source_same_candidate_fk",
           "tableFrom": "fit_score",
-          "tableTo": "profile_source",
           "columnsFrom": [
             "profile_source_id",
             "candidate_id"
           ],
+          "tableTo": "profile_source",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "fit_score_key_unique": {
           "name": "fit_score_key_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "job_id",
             "preference_id",
             "profile_source_id",
             "job_fingerprint"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3048,34 +3048,34 @@
         "search_preference_candidate_id_candidate_id_fk": {
           "name": "search_preference_candidate_id_candidate_id_fk",
           "tableFrom": "search_preference",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "search_preference_version_unique": {
           "name": "search_preference_version_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "version"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "search_preference_id_candidate_unique": {
           "name": "search_preference_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3178,56 +3178,56 @@
         "approval_decision_candidate_id_candidate_id_fk": {
           "name": "approval_decision_candidate_id_candidate_id_fk",
           "tableFrom": "approval_decision",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "approval_decision_request_same_candidate_fk": {
           "name": "approval_decision_request_same_candidate_fk",
           "tableFrom": "approval_decision",
-          "tableTo": "approval_request",
           "columnsFrom": [
             "request_id",
             "candidate_id"
           ],
+          "tableTo": "approval_request",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "approval_decision_policy_set_same_candidate_fk": {
           "name": "approval_decision_policy_set_same_candidate_fk",
           "tableFrom": "approval_decision",
-          "tableTo": "approval_policy_set",
           "columnsFrom": [
             "policy_set_id",
             "candidate_id"
           ],
+          "tableTo": "approval_policy_set",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "approval_decision_id_candidate_unique": {
           "name": "approval_decision_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3296,62 +3296,62 @@
         "approval_edit_candidate_id_candidate_id_fk": {
           "name": "approval_edit_candidate_id_candidate_id_fk",
           "tableFrom": "approval_edit",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "approval_edit_previous_same_candidate_fk": {
           "name": "approval_edit_previous_same_candidate_fk",
           "tableFrom": "approval_edit",
-          "tableTo": "approval_request",
           "columnsFrom": [
             "previous_request_id",
             "candidate_id"
           ],
+          "tableTo": "approval_request",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "approval_edit_request_same_candidate_fk": {
           "name": "approval_edit_request_same_candidate_fk",
           "tableFrom": "approval_edit",
-          "tableTo": "approval_request",
           "columnsFrom": [
             "request_id",
             "candidate_id"
           ],
+          "tableTo": "approval_request",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "approval_edit_one_per_previous": {
           "name": "approval_edit_one_per_previous",
-          "nullsNotDistinct": false,
           "columns": [
             "previous_request_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "approval_edit_one_per_request": {
           "name": "approval_edit_one_per_request",
-          "nullsNotDistinct": false,
           "columns": [
             "request_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3380,15 +3380,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "approval_policy_set_version_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -3415,26 +3415,26 @@
         "approval_policy_set_candidate_id_candidate_id_fk": {
           "name": "approval_policy_set_candidate_id_candidate_id_fk",
           "tableFrom": "approval_policy_set",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "approval_policy_set_id_candidate_unique": {
           "name": "approval_policy_set_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3511,44 +3511,44 @@
         "approval_request_candidate_id_candidate_id_fk": {
           "name": "approval_request_candidate_id_candidate_id_fk",
           "tableFrom": "approval_request",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "approval_request_id_candidate_unique": {
           "name": "approval_request_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "approval_request_id_kind_content_unique": {
           "name": "approval_request_id_kind_content_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id",
             "kind",
             "content_sha256"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "approval_request_idempotency_unique": {
           "name": "approval_request_idempotency_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "idempotency_key"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3603,40 +3603,40 @@
         "approval_undo_candidate_id_candidate_id_fk": {
           "name": "approval_undo_candidate_id_candidate_id_fk",
           "tableFrom": "approval_undo",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "approval_undo_decision_same_candidate_fk": {
           "name": "approval_undo_decision_same_candidate_fk",
           "tableFrom": "approval_undo",
-          "tableTo": "approval_decision",
           "columnsFrom": [
             "decision_id",
             "candidate_id"
           ],
+          "tableTo": "approval_decision",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "approval_undo_one_per_decision": {
           "name": "approval_undo_one_per_decision",
-          "nullsNotDistinct": false,
           "columns": [
             "decision_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3690,40 +3690,40 @@
         "approval_withdrawal_candidate_id_candidate_id_fk": {
           "name": "approval_withdrawal_candidate_id_candidate_id_fk",
           "tableFrom": "approval_withdrawal",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "approval_withdrawal_request_same_candidate_fk": {
           "name": "approval_withdrawal_request_same_candidate_fk",
           "tableFrom": "approval_withdrawal",
-          "tableTo": "approval_request",
           "columnsFrom": [
             "request_id",
             "candidate_id"
           ],
+          "tableTo": "approval_request",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "approval_withdrawal_one_per_request": {
           "name": "approval_withdrawal_one_per_request",
-          "nullsNotDistinct": false,
           "columns": [
             "request_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3808,57 +3808,57 @@
         "bank_answer_candidate_id_candidate_id_fk": {
           "name": "bank_answer_candidate_id_candidate_id_fk",
           "tableFrom": "bank_answer",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "bank_answer_decision_same_candidate_fk": {
           "name": "bank_answer_decision_same_candidate_fk",
           "tableFrom": "bank_answer",
-          "tableTo": "approval_decision",
           "columnsFrom": [
             "approval_decision_id",
             "candidate_id"
           ],
+          "tableTo": "approval_decision",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "bank_answer_id_candidate_unique": {
           "name": "bank_answer_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "bank_answer_version_unique": {
           "name": "bank_answer_version_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "canonical_id",
             "version"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "bank_answer_one_per_approval": {
           "name": "bank_answer_one_per_approval",
-          "nullsNotDistinct": false,
           "columns": [
             "approval_decision_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3927,79 +3927,79 @@
         "bank_answer_citation_candidate_id_candidate_id_fk": {
           "name": "bank_answer_citation_candidate_id_candidate_id_fk",
           "tableFrom": "bank_answer_citation",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "bank_answer_citation_answer_same_candidate_fk": {
           "name": "bank_answer_citation_answer_same_candidate_fk",
           "tableFrom": "bank_answer_citation",
-          "tableTo": "bank_answer",
           "columnsFrom": [
             "answer_id",
             "candidate_id"
           ],
+          "tableTo": "bank_answer",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "bank_answer_citation_story_same_candidate_fk": {
           "name": "bank_answer_citation_story_same_candidate_fk",
           "tableFrom": "bank_answer_citation",
-          "tableTo": "story",
           "columnsFrom": [
             "story_id",
             "candidate_id"
           ],
+          "tableTo": "story",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "bank_answer_citation_atom_same_candidate_fk": {
           "name": "bank_answer_citation_atom_same_candidate_fk",
           "tableFrom": "bank_answer_citation",
-          "tableTo": "experience_atom",
           "columnsFrom": [
             "atom_id",
             "candidate_id"
           ],
+          "tableTo": "experience_atom",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "bank_answer_citation_story_once": {
           "name": "bank_answer_citation_story_once",
-          "nullsNotDistinct": false,
           "columns": [
             "answer_id",
             "story_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "bank_answer_citation_atom_once": {
           "name": "bank_answer_citation_atom_once",
-          "nullsNotDistinct": false,
           "columns": [
             "answer_id",
             "atom_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4065,56 +4065,56 @@
         "bank_answer_use_candidate_id_candidate_id_fk": {
           "name": "bank_answer_use_candidate_id_candidate_id_fk",
           "tableFrom": "bank_answer_use",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "bank_answer_use_answer_same_candidate_fk": {
           "name": "bank_answer_use_answer_same_candidate_fk",
           "tableFrom": "bank_answer_use",
-          "tableTo": "bank_answer",
           "columnsFrom": [
             "answer_id",
             "candidate_id"
           ],
+          "tableTo": "bank_answer",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "bank_answer_use_application_same_candidate_fk": {
           "name": "bank_answer_use_application_same_candidate_fk",
           "tableFrom": "bank_answer_use",
-          "tableTo": "application",
           "columnsFrom": [
             "application_id",
             "candidate_id"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "bank_answer_use_once": {
           "name": "bank_answer_use_once",
-          "nullsNotDistinct": false,
           "columns": [
             "answer_id",
             "application_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4190,34 +4190,34 @@
         "dead_letter_candidate_id_candidate_id_fk": {
           "name": "dead_letter_candidate_id_candidate_id_fk",
           "tableFrom": "dead_letter",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "dead_letter_id_candidate_unique": {
           "name": "dead_letter_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "dead_letter_idempotency_unique": {
           "name": "dead_letter_idempotency_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "idempotency_key"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4293,40 +4293,40 @@
         "dead_letter_resolution_candidate_id_candidate_id_fk": {
           "name": "dead_letter_resolution_candidate_id_candidate_id_fk",
           "tableFrom": "dead_letter_resolution",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "dead_letter_resolution_same_candidate_fk": {
           "name": "dead_letter_resolution_same_candidate_fk",
           "tableFrom": "dead_letter_resolution",
-          "tableTo": "dead_letter",
           "columnsFrom": [
             "dead_letter_id",
             "candidate_id"
           ],
+          "tableTo": "dead_letter",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "dead_letter_resolution_one_per_letter": {
           "name": "dead_letter_resolution_one_per_letter",
-          "nullsNotDistinct": false,
           "columns": [
             "dead_letter_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4407,26 +4407,26 @@
         "dependency_breaker_candidate_id_candidate_id_fk": {
           "name": "dependency_breaker_candidate_id_candidate_id_fk",
           "tableFrom": "dependency_breaker",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "dependency_breaker_one_per_dependency": {
           "name": "dependency_breaker_one_per_dependency",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "dependency"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4471,15 +4471,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "kill_switch_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -4525,25 +4525,25 @@
         "kill_switch_candidate_id_candidate_id_fk": {
           "name": "kill_switch_candidate_id_candidate_id_fk",
           "tableFrom": "kill_switch",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "kill_switch_position_unique": {
           "name": "kill_switch_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4605,15 +4605,15 @@
         "llm_spend_candidate_id_candidate_id_fk": {
           "name": "llm_spend_candidate_id_candidate_id_fk",
           "tableFrom": "llm_spend",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4721,101 +4721,101 @@
             }
           ],
           "isUnique": true,
-          "where": "\"apply_submission\".\"status\" = 'in_progress'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"apply_submission\".\"status\" = 'in_progress'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "apply_submission_candidate_id_candidate_id_fk": {
           "name": "apply_submission_candidate_id_candidate_id_fk",
           "tableFrom": "apply_submission",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "apply_submission_application_id_application_id_fk": {
           "name": "apply_submission_application_id_application_id_fk",
           "tableFrom": "apply_submission",
-          "tableTo": "application",
           "columnsFrom": [
             "application_id"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "apply_submission_decision_id_approval_decision_id_fk": {
           "name": "apply_submission_decision_id_approval_decision_id_fk",
           "tableFrom": "apply_submission",
-          "tableTo": "approval_decision",
           "columnsFrom": [
             "decision_id"
           ],
+          "tableTo": "approval_decision",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "apply_submission_application_same_candidate_fk": {
           "name": "apply_submission_application_same_candidate_fk",
           "tableFrom": "apply_submission",
-          "tableTo": "application",
           "columnsFrom": [
             "application_id",
             "candidate_id"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "apply_submission_idempotency_unique": {
           "name": "apply_submission_idempotency_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "idempotency_key"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "apply_submission_requisition_unique": {
           "name": "apply_submission_requisition_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "requisition_key"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "apply_submission_application_unique": {
           "name": "apply_submission_application_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "application_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "apply_submission_id_candidate_unique": {
           "name": "apply_submission_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4910,38 +4910,38 @@
         "submission_proof_candidate_id_candidate_id_fk": {
           "name": "submission_proof_candidate_id_candidate_id_fk",
           "tableFrom": "submission_proof",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "submission_proof_submission_id_apply_submission_id_fk": {
           "name": "submission_proof_submission_id_apply_submission_id_fk",
           "tableFrom": "submission_proof",
-          "tableTo": "apply_submission",
           "columnsFrom": [
             "submission_id"
           ],
+          "tableTo": "apply_submission",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "submission_proof_one_per_submission": {
           "name": "submission_proof_one_per_submission",
-          "nullsNotDistinct": false,
           "columns": [
             "submission_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5022,55 +5022,55 @@
             }
           ],
           "isUnique": true,
-          "where": "\"vault_access\".\"purpose\" = 'reveal_to_user'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"vault_access\".\"purpose\" = 'reveal_to_user'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "vault_access_candidate_id_candidate_id_fk": {
           "name": "vault_access_candidate_id_candidate_id_fk",
           "tableFrom": "vault_access",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "vault_access_secret_same_candidate_fk": {
           "name": "vault_access_secret_same_candidate_fk",
           "tableFrom": "vault_access",
-          "tableTo": "vault_secret",
           "columnsFrom": [
             "secret_id",
             "candidate_id"
           ],
+          "tableTo": "vault_secret",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "vault_access_decision_same_candidate_fk": {
           "name": "vault_access_decision_same_candidate_fk",
           "tableFrom": "vault_access",
-          "tableTo": "approval_decision",
           "columnsFrom": [
             "decision_id",
             "candidate_id"
           ],
+          "tableTo": "approval_decision",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -5172,35 +5172,35 @@
         "vault_secret_candidate_id_candidate_id_fk": {
           "name": "vault_secret_candidate_id_candidate_id_fk",
           "tableFrom": "vault_secret",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "vault_secret_version_unique": {
           "name": "vault_secret_version_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "tenant_key",
             "version"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "vault_secret_id_candidate_unique": {
           "name": "vault_secret_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5266,34 +5266,34 @@
         "positioning_thesis_candidate_id_candidate_id_fk": {
           "name": "positioning_thesis_candidate_id_candidate_id_fk",
           "tableFrom": "positioning_thesis",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "positioning_thesis_id_candidate_unique": {
           "name": "positioning_thesis_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "positioning_thesis_version_unique": {
           "name": "positioning_thesis_version_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "version"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5337,45 +5337,45 @@
         "positioning_thesis_atom_candidate_id_candidate_id_fk": {
           "name": "positioning_thesis_atom_candidate_id_candidate_id_fk",
           "tableFrom": "positioning_thesis_atom",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "positioning_thesis_atom_thesis_same_candidate_fk": {
           "name": "positioning_thesis_atom_thesis_same_candidate_fk",
           "tableFrom": "positioning_thesis_atom",
-          "tableTo": "positioning_thesis",
           "columnsFrom": [
             "thesis_id",
             "candidate_id"
           ],
+          "tableTo": "positioning_thesis",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "positioning_thesis_atom_atom_same_candidate_fk": {
           "name": "positioning_thesis_atom_atom_same_candidate_fk",
           "tableFrom": "positioning_thesis_atom",
-          "tableTo": "experience_atom",
           "columnsFrom": [
             "atom_id",
             "candidate_id"
           ],
+          "tableTo": "experience_atom",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -5470,41 +5470,41 @@
         "mail_link_candidate_id_candidate_id_fk": {
           "name": "mail_link_candidate_id_candidate_id_fk",
           "tableFrom": "mail_link",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "mail_link_application_same_candidate_fk": {
           "name": "mail_link_application_same_candidate_fk",
           "tableFrom": "mail_link",
-          "tableTo": "application",
           "columnsFrom": [
             "application_id",
             "candidate_id"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "mail_link_one_per_message": {
           "name": "mail_link_one_per_message",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "gmail_message_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5585,10 +5585,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"mail_tag\".\"application_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"mail_tag\".\"application_id\" is not null",
+          "concurrently": false
         },
         "mail_tag_one_per_tenant": {
           "name": "mail_tag_one_per_tenant",
@@ -5607,51 +5607,51 @@
             }
           ],
           "isUnique": true,
-          "where": "\"mail_tag\".\"tenant_key\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"mail_tag\".\"tenant_key\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "mail_tag_candidate_id_candidate_id_fk": {
           "name": "mail_tag_candidate_id_candidate_id_fk",
           "tableFrom": "mail_tag",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "mail_tag_application_same_candidate_fk": {
           "name": "mail_tag_application_same_candidate_fk",
           "tableFrom": "mail_tag",
-          "tableTo": "application",
           "columnsFrom": [
             "application_id",
             "candidate_id"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "mail_tag_tag_unique": {
           "name": "mail_tag_tag_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "tag"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5712,38 +5712,38 @@
         "apply_handoff_candidate_id_candidate_id_fk": {
           "name": "apply_handoff_candidate_id_candidate_id_fk",
           "tableFrom": "apply_handoff",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "apply_handoff_submission_id_apply_submission_id_fk": {
           "name": "apply_handoff_submission_id_apply_submission_id_fk",
           "tableFrom": "apply_handoff",
-          "tableTo": "apply_submission",
           "columnsFrom": [
             "submission_id"
           ],
+          "tableTo": "apply_submission",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "apply_handoff_one_per_submission": {
           "name": "apply_handoff_one_per_submission",
-          "nullsNotDistinct": false,
           "columns": [
             "submission_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5800,38 +5800,38 @@
         "apply_handoff_done_candidate_id_candidate_id_fk": {
           "name": "apply_handoff_done_candidate_id_candidate_id_fk",
           "tableFrom": "apply_handoff_done",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "apply_handoff_done_handoff_id_apply_handoff_id_fk": {
           "name": "apply_handoff_done_handoff_id_apply_handoff_id_fk",
           "tableFrom": "apply_handoff_done",
-          "tableTo": "apply_handoff",
           "columnsFrom": [
             "handoff_id"
           ],
+          "tableTo": "apply_handoff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "apply_handoff_done_once": {
           "name": "apply_handoff_done_once",
-          "nullsNotDistinct": false,
           "columns": [
             "handoff_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5896,26 +5896,26 @@
         "employer_tenant_candidate_id_candidate_id_fk": {
           "name": "employer_tenant_candidate_id_candidate_id_fk",
           "tableFrom": "employer_tenant",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "employer_tenant_one_per_key": {
           "name": "employer_tenant_one_per_key",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "tenant_key"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -5960,15 +5960,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "tenant_account_status_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -6025,53 +6025,53 @@
         "tenant_account_status_candidate_id_candidate_id_fk": {
           "name": "tenant_account_status_candidate_id_candidate_id_fk",
           "tableFrom": "tenant_account_status",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tenant_account_status_tenant_id_employer_tenant_id_fk": {
           "name": "tenant_account_status_tenant_id_employer_tenant_id_fk",
           "tableFrom": "tenant_account_status",
-          "tableTo": "employer_tenant",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "employer_tenant",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tenant_account_status_claim_same_candidate_fk": {
           "name": "tenant_account_status_claim_same_candidate_fk",
           "tableFrom": "tenant_account_status",
-          "tableTo": "apply_submission",
           "columnsFrom": [
             "claim_id",
             "candidate_id"
           ],
+          "tableTo": "apply_submission",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "tenant_account_status_position_unique": {
           "name": "tenant_account_status_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6116,15 +6116,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "consent_policy_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -6151,25 +6151,25 @@
         "consent_policy_candidate_id_candidate_id_fk": {
           "name": "consent_policy_candidate_id_candidate_id_fk",
           "tableFrom": "consent_policy",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "consent_policy_position_unique": {
           "name": "consent_policy_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6240,28 +6240,28 @@
         "consent_record_candidate_id_candidate_id_fk": {
           "name": "consent_record_candidate_id_candidate_id_fk",
           "tableFrom": "consent_record",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "consent_record_tenant_id_employer_tenant_id_fk": {
           "name": "consent_record_tenant_id_employer_tenant_id_fk",
           "tableFrom": "consent_record",
-          "tableTo": "employer_tenant",
           "columnsFrom": [
             "tenant_id"
           ],
+          "tableTo": "employer_tenant",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6379,72 +6379,72 @@
         "tailored_resume_candidate_id_candidate_id_fk": {
           "name": "tailored_resume_candidate_id_candidate_id_fk",
           "tableFrom": "tailored_resume",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tailored_resume_job_same_candidate_fk": {
           "name": "tailored_resume_job_same_candidate_fk",
           "tableFrom": "tailored_resume",
-          "tableTo": "job",
           "columnsFrom": [
             "job_id",
             "candidate_id"
           ],
+          "tableTo": "job",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tailored_resume_source_same_candidate_fk": {
           "name": "tailored_resume_source_same_candidate_fk",
           "tableFrom": "tailored_resume",
-          "tableTo": "profile_source",
           "columnsFrom": [
             "profile_source_id",
             "candidate_id"
           ],
+          "tableTo": "profile_source",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tailored_resume_pdf_same_candidate_fk": {
           "name": "tailored_resume_pdf_same_candidate_fk",
           "tableFrom": "tailored_resume",
-          "tableTo": "stored_file",
           "columnsFrom": [
             "candidate_id",
             "pdf_sha256"
           ],
+          "tableTo": "stored_file",
           "columnsTo": [
             "candidate_id",
             "sha256"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "tailored_resume_version_unique": {
           "name": "tailored_resume_version_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "job_id",
             "version"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6477,15 +6477,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "posting_check_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -6519,40 +6519,40 @@
         "posting_check_candidate_id_candidate_id_fk": {
           "name": "posting_check_candidate_id_candidate_id_fk",
           "tableFrom": "posting_check",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "posting_check_job_same_candidate_fk": {
           "name": "posting_check_job_same_candidate_fk",
           "tableFrom": "posting_check",
-          "tableTo": "job",
           "columnsFrom": [
             "job_id",
             "candidate_id"
           ],
+          "tableTo": "job",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "posting_check_position_unique": {
           "name": "posting_check_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6618,33 +6618,33 @@
         "passkey_credential_candidate_id_candidate_id_fk": {
           "name": "passkey_credential_candidate_id_candidate_id_fk",
           "tableFrom": "passkey_credential",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "passkey_credential_id_unique": {
           "name": "passkey_credential_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "credential_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "passkey_credential_id_candidate_unique": {
           "name": "passkey_credential_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6719,40 +6719,40 @@
             }
           ],
           "isUnique": true,
-          "where": "\"passkey_use\".\"sign_count\" > 0",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"passkey_use\".\"sign_count\" > 0",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "passkey_use_candidate_id_candidate_id_fk": {
           "name": "passkey_use_candidate_id_candidate_id_fk",
           "tableFrom": "passkey_use",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "passkey_use_passkey_same_candidate_fk": {
           "name": "passkey_use_passkey_same_candidate_fk",
           "tableFrom": "passkey_use",
-          "tableTo": "passkey_credential",
           "columnsFrom": [
             "passkey_id",
             "candidate_id"
           ],
+          "tableTo": "passkey_credential",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6808,26 +6808,26 @@
         "voice_edit_candidate_id_candidate_id_fk": {
           "name": "voice_edit_candidate_id_candidate_id_fk",
           "tableFrom": "voice_edit",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "voice_edit_subject_unique": {
           "name": "voice_edit_subject_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "subject"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6927,34 +6927,34 @@
         "voice_profile_candidate_id_candidate_id_fk": {
           "name": "voice_profile_candidate_id_candidate_id_fk",
           "tableFrom": "voice_profile",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "voice_profile_version_unique": {
           "name": "voice_profile_version_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "version"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "voice_profile_id_candidate_unique": {
           "name": "voice_profile_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7030,30 +7030,30 @@
         "voice_review_candidate_id_candidate_id_fk": {
           "name": "voice_review_candidate_id_candidate_id_fk",
           "tableFrom": "voice_review",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "voice_review_profile_same_candidate_fk": {
           "name": "voice_review_profile_same_candidate_fk",
           "tableFrom": "voice_review",
-          "tableTo": "voice_profile",
           "columnsFrom": [
             "profile_id",
             "candidate_id"
           ],
+          "tableTo": "voice_profile",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -7110,55 +7110,55 @@
         "atom_line_edit_candidate_id_candidate_id_fk": {
           "name": "atom_line_edit_candidate_id_candidate_id_fk",
           "tableFrom": "atom_line_edit",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "atom_line_edit_atom_same_candidate_fk": {
           "name": "atom_line_edit_atom_same_candidate_fk",
           "tableFrom": "atom_line_edit",
-          "tableTo": "experience_atom",
           "columnsFrom": [
             "atom_id",
             "candidate_id"
           ],
+          "tableTo": "experience_atom",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "atom_line_edit_decision_same_candidate_fk": {
           "name": "atom_line_edit_decision_same_candidate_fk",
           "tableFrom": "atom_line_edit",
-          "tableTo": "resume_audit_decision",
           "columnsFrom": [
             "decision_id",
             "candidate_id"
           ],
+          "tableTo": "resume_audit_decision",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "atom_line_edit_decision_unique": {
           "name": "atom_line_edit_decision_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "decision_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7234,41 +7234,41 @@
         "resume_audit_candidate_id_candidate_id_fk": {
           "name": "resume_audit_candidate_id_candidate_id_fk",
           "tableFrom": "resume_audit",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "resume_audit_source_same_candidate_fk": {
           "name": "resume_audit_source_same_candidate_fk",
           "tableFrom": "resume_audit",
-          "tableTo": "profile_source",
           "columnsFrom": [
             "profile_source_id",
             "candidate_id"
           ],
+          "tableTo": "profile_source",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "resume_audit_id_candidate_unique": {
           "name": "resume_audit_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7338,64 +7338,64 @@
         "resume_audit_decision_candidate_id_candidate_id_fk": {
           "name": "resume_audit_decision_candidate_id_candidate_id_fk",
           "tableFrom": "resume_audit_decision",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "resume_audit_decision_audit_same_candidate_fk": {
           "name": "resume_audit_decision_audit_same_candidate_fk",
           "tableFrom": "resume_audit_decision",
-          "tableTo": "resume_audit",
           "columnsFrom": [
             "audit_id",
             "candidate_id"
           ],
+          "tableTo": "resume_audit",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "resume_audit_decision_suggestion_fk": {
           "name": "resume_audit_decision_suggestion_fk",
           "tableFrom": "resume_audit_decision",
-          "tableTo": "resume_audit_suggestion",
           "columnsFrom": [
             "audit_id",
             "key"
           ],
+          "tableTo": "resume_audit_suggestion",
           "columnsTo": [
             "audit_id",
             "key"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "resume_audit_decision_once": {
           "name": "resume_audit_decision_once",
-          "nullsNotDistinct": false,
           "columns": [
             "audit_id",
             "key"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "resume_audit_decision_id_candidate_unique": {
           "name": "resume_audit_decision_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7476,49 +7476,49 @@
         "resume_audit_suggestion_candidate_id_candidate_id_fk": {
           "name": "resume_audit_suggestion_candidate_id_candidate_id_fk",
           "tableFrom": "resume_audit_suggestion",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "resume_audit_suggestion_audit_same_candidate_fk": {
           "name": "resume_audit_suggestion_audit_same_candidate_fk",
           "tableFrom": "resume_audit_suggestion",
-          "tableTo": "resume_audit",
           "columnsFrom": [
             "audit_id",
             "candidate_id"
           ],
+          "tableTo": "resume_audit",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "resume_audit_suggestion_key_unique": {
           "name": "resume_audit_suggestion_key_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "audit_id",
             "key"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "resume_audit_suggestion_position_unique": {
           "name": "resume_audit_suggestion_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "audit_id",
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7589,49 +7589,49 @@
         "independent_work_entry_candidate_id_candidate_id_fk": {
           "name": "independent_work_entry_candidate_id_candidate_id_fk",
           "tableFrom": "independent_work_entry",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "independent_work_entry_set_same_candidate_fk": {
           "name": "independent_work_entry_set_same_candidate_fk",
           "tableFrom": "independent_work_entry",
-          "tableTo": "independent_work_set",
           "columnsFrom": [
             "set_id",
             "candidate_id"
           ],
+          "tableTo": "independent_work_set",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "independent_work_entry_id_candidate_unique": {
           "name": "independent_work_entry_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "independent_work_entry_position_unique": {
           "name": "independent_work_entry_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "set_id",
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7700,41 +7700,41 @@
         "independent_work_line_candidate_id_candidate_id_fk": {
           "name": "independent_work_line_candidate_id_candidate_id_fk",
           "tableFrom": "independent_work_line",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "independent_work_line_entry_same_candidate_fk": {
           "name": "independent_work_line_entry_same_candidate_fk",
           "tableFrom": "independent_work_line",
-          "tableTo": "independent_work_entry",
           "columnsFrom": [
             "entry_id",
             "candidate_id"
           ],
+          "tableTo": "independent_work_entry",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "independent_work_line_position_unique": {
           "name": "independent_work_line_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "entry_id",
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7792,34 +7792,34 @@
         "independent_work_set_candidate_id_candidate_id_fk": {
           "name": "independent_work_set_candidate_id_candidate_id_fk",
           "tableFrom": "independent_work_set",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "independent_work_set_id_candidate_unique": {
           "name": "independent_work_set_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "independent_work_set_version_unique": {
           "name": "independent_work_set_version_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "version"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7889,26 +7889,26 @@
         "growth_check_in_candidate_id_candidate_id_fk": {
           "name": "growth_check_in_candidate_id_candidate_id_fk",
           "tableFrom": "growth_check_in",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "growth_check_in_idempotency_unique": {
           "name": "growth_check_in_idempotency_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "idempotency_key"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7979,41 +7979,41 @@
         "growth_milestone_candidate_id_candidate_id_fk": {
           "name": "growth_milestone_candidate_id_candidate_id_fk",
           "tableFrom": "growth_milestone",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "growth_milestone_track_same_candidate_fk": {
           "name": "growth_milestone_track_same_candidate_fk",
           "tableFrom": "growth_milestone",
-          "tableTo": "growth_track",
           "columnsFrom": [
             "track_id",
             "candidate_id"
           ],
+          "tableTo": "growth_track",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "growth_milestone_position_unique": {
           "name": "growth_milestone_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "track_id",
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8077,26 +8077,26 @@
         "growth_plan_candidate_id_candidate_id_fk": {
           "name": "growth_plan_candidate_id_candidate_id_fk",
           "tableFrom": "growth_plan",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "growth_plan_week_unique": {
           "name": "growth_plan_week_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "week_start"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8150,26 +8150,26 @@
         "growth_review_candidate_id_candidate_id_fk": {
           "name": "growth_review_candidate_id_candidate_id_fk",
           "tableFrom": "growth_review",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "growth_review_week_unique": {
           "name": "growth_review_week_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "week_start"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8241,15 +8241,15 @@
         "growth_settings_candidate_id_candidate_id_fk": {
           "name": "growth_settings_candidate_id_candidate_id_fk",
           "tableFrom": "growth_settings",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -8299,15 +8299,15 @@
         "growth_touch_candidate_id_candidate_id_fk": {
           "name": "growth_touch_candidate_id_candidate_id_fk",
           "tableFrom": "growth_touch",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -8422,49 +8422,49 @@
         "growth_track_candidate_id_candidate_id_fk": {
           "name": "growth_track_candidate_id_candidate_id_fk",
           "tableFrom": "growth_track",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "growth_track_set_same_candidate_fk": {
           "name": "growth_track_set_same_candidate_fk",
           "tableFrom": "growth_track",
-          "tableTo": "growth_track_set",
           "columnsFrom": [
             "set_id",
             "candidate_id"
           ],
+          "tableTo": "growth_track_set",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "growth_track_key_unique": {
           "name": "growth_track_key_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "set_id",
             "key"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "growth_track_id_candidate_unique": {
           "name": "growth_track_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8554,34 +8554,34 @@
         "growth_track_set_candidate_id_candidate_id_fk": {
           "name": "growth_track_set_candidate_id_candidate_id_fk",
           "tableFrom": "growth_track_set",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "growth_track_set_id_candidate_unique": {
           "name": "growth_track_set_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "growth_track_set_version_unique": {
           "name": "growth_track_set_version_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "version"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8645,41 +8645,41 @@
         "verification_used_message_candidate_id_candidate_id_fk": {
           "name": "verification_used_message_candidate_id_candidate_id_fk",
           "tableFrom": "verification_used_message",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "verification_used_message_window_fk": {
           "name": "verification_used_message_window_fk",
           "tableFrom": "verification_used_message",
-          "tableTo": "verification_window",
           "columnsFrom": [
             "window_id",
             "candidate_id"
           ],
+          "tableTo": "verification_window",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "verification_used_message_once": {
           "name": "verification_used_message_once",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "gmail_message_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8768,26 +8768,26 @@
         "verification_window_candidate_id_candidate_id_fk": {
           "name": "verification_window_candidate_id_candidate_id_fk",
           "tableFrom": "verification_window",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "verification_window_id_candidate_unique": {
           "name": "verification_window_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8864,40 +8864,40 @@
         "verification_window_close_candidate_id_candidate_id_fk": {
           "name": "verification_window_close_candidate_id_candidate_id_fk",
           "tableFrom": "verification_window_close",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "verification_window_close_window_fk": {
           "name": "verification_window_close_window_fk",
           "tableFrom": "verification_window_close",
-          "tableTo": "verification_window",
           "columnsFrom": [
             "window_id",
             "candidate_id"
           ],
+          "tableTo": "verification_window",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "verification_window_close_once": {
           "name": "verification_window_close_once",
-          "nullsNotDistinct": false,
           "columns": [
             "window_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8950,40 +8950,40 @@
         "verification_window_restart_candidate_id_candidate_id_fk": {
           "name": "verification_window_restart_candidate_id_candidate_id_fk",
           "tableFrom": "verification_window_restart",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "verification_window_restart_window_fk": {
           "name": "verification_window_restart_window_fk",
           "tableFrom": "verification_window_restart",
-          "tableTo": "verification_window",
           "columnsFrom": [
             "window_id",
             "candidate_id"
           ],
+          "tableTo": "verification_window",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "verification_window_restart_once": {
           "name": "verification_window_restart_once",
-          "nullsNotDistinct": false,
           "columns": [
             "window_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -9012,15 +9012,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "job_form_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -9066,40 +9066,40 @@
         "job_form_candidate_id_candidate_id_fk": {
           "name": "job_form_candidate_id_candidate_id_fk",
           "tableFrom": "job_form",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_form_job_same_candidate_fk": {
           "name": "job_form_job_same_candidate_fk",
           "tableFrom": "job_form",
-          "tableTo": "job",
           "columnsFrom": [
             "job_id",
             "candidate_id"
           ],
+          "tableTo": "job",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "job_form_position_unique": {
           "name": "job_form_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -9169,26 +9169,26 @@
         "stored_file_candidate_id_candidate_id_fk": {
           "name": "stored_file_candidate_id_candidate_id_fk",
           "tableFrom": "stored_file",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "stored_file_candidate_sha_unique": {
           "name": "stored_file_candidate_sha_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "sha256"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -9229,15 +9229,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "profile_contact_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -9283,25 +9283,25 @@
         "profile_contact_candidate_id_candidate_id_fk": {
           "name": "profile_contact_candidate_id_candidate_id_fk",
           "tableFrom": "profile_contact",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "profile_contact_position_unique": {
           "name": "profile_contact_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -9438,44 +9438,44 @@
         "reply_draft_candidate_id_candidate_id_fk": {
           "name": "reply_draft_candidate_id_candidate_id_fk",
           "tableFrom": "reply_draft",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "reply_draft_request_same_candidate_fk": {
           "name": "reply_draft_request_same_candidate_fk",
           "tableFrom": "reply_draft",
-          "tableTo": "approval_request",
           "columnsFrom": [
             "request_id",
             "candidate_id",
             "request_kind",
             "content_sha256"
           ],
+          "tableTo": "approval_request",
           "columnsTo": [
             "id",
             "candidate_id",
             "kind",
             "content_sha256"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "reply_draft_request_unique": {
           "name": "reply_draft_request_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "request_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -9620,67 +9620,67 @@
         "answer_draft_candidate_id_candidate_id_fk": {
           "name": "answer_draft_candidate_id_candidate_id_fk",
           "tableFrom": "answer_draft",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "answer_draft_request_same_candidate_fk": {
           "name": "answer_draft_request_same_candidate_fk",
           "tableFrom": "answer_draft",
-          "tableTo": "approval_request",
           "columnsFrom": [
             "request_id",
             "candidate_id",
             "request_kind",
             "content_sha256"
           ],
+          "tableTo": "approval_request",
           "columnsTo": [
             "id",
             "candidate_id",
             "kind",
             "content_sha256"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "answer_draft_application_same_candidate_fk": {
           "name": "answer_draft_application_same_candidate_fk",
           "tableFrom": "answer_draft",
-          "tableTo": "application",
           "columnsFrom": [
             "application_id",
             "candidate_id"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "answer_draft_request_unique": {
           "name": "answer_draft_request_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "request_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "answer_draft_answer_unique": {
           "name": "answer_draft_answer_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "answer_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -9762,27 +9762,27 @@
         "reply_draft_claim_candidate_id_candidate_id_fk": {
           "name": "reply_draft_claim_candidate_id_candidate_id_fk",
           "tableFrom": "reply_draft_claim",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "reply_draft_claim_one_per_attempt": {
           "name": "reply_draft_claim_one_per_attempt",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "decision_id",
             "attempt"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -9836,26 +9836,26 @@
         "reply_draft_record_candidate_id_candidate_id_fk": {
           "name": "reply_draft_record_candidate_id_candidate_id_fk",
           "tableFrom": "reply_draft_record",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "reply_draft_record_one_per_decision": {
           "name": "reply_draft_record_one_per_decision",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "decision_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -9945,26 +9945,26 @@
         "recruiter_grade_candidate_id_candidate_id_fk": {
           "name": "recruiter_grade_candidate_id_candidate_id_fk",
           "tableFrom": "recruiter_grade",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "recruiter_grade_one_per_message": {
           "name": "recruiter_grade_one_per_message",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "gmail_message_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -10042,25 +10042,25 @@
         "interview_decision_candidate_id_candidate_id_fk": {
           "name": "interview_decision_candidate_id_candidate_id_fk",
           "tableFrom": "interview_decision",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "interview_decision_once": {
           "name": "interview_decision_once",
-          "nullsNotDistinct": false,
           "columns": [
             "detection_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -10144,43 +10144,43 @@
         "interview_detection_candidate_id_candidate_id_fk": {
           "name": "interview_detection_candidate_id_candidate_id_fk",
           "tableFrom": "interview_detection",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "interview_detection_application_same_candidate_fk": {
           "name": "interview_detection_application_same_candidate_fk",
           "tableFrom": "interview_detection",
-          "tableTo": "application",
           "columnsFrom": [
             "application_id",
             "candidate_id"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "interview_detection_version_once": {
           "name": "interview_detection_version_once",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "calendar_event_id",
             "application_id",
             "version"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -10255,41 +10255,41 @@
         "interview_prep_block_candidate_id_candidate_id_fk": {
           "name": "interview_prep_block_candidate_id_candidate_id_fk",
           "tableFrom": "interview_prep_block",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "interview_prep_block_proposal_same_candidate_fk": {
           "name": "interview_prep_block_proposal_same_candidate_fk",
           "tableFrom": "interview_prep_block",
-          "tableTo": "interview_prep_proposal",
           "columnsFrom": [
             "proposal_id",
             "candidate_id"
           ],
+          "tableTo": "interview_prep_proposal",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "interview_prep_block_once": {
           "name": "interview_prep_block_once",
-          "nullsNotDistinct": false,
           "columns": [
             "proposal_id",
             "starts_at"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -10353,33 +10353,33 @@
         "interview_prep_proposal_candidate_id_candidate_id_fk": {
           "name": "interview_prep_proposal_candidate_id_candidate_id_fk",
           "tableFrom": "interview_prep_proposal",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "interview_prep_proposal_once": {
           "name": "interview_prep_proposal_once",
-          "nullsNotDistinct": false,
           "columns": [
             "detection_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "interview_prep_proposal_id_candidate_unique": {
           "name": "interview_prep_proposal_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -10463,26 +10463,26 @@
         "career_dna_report_candidate_id_candidate_id_fk": {
           "name": "career_dna_report_candidate_id_candidate_id_fk",
           "tableFrom": "career_dna_report",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "career_dna_report_version_once": {
           "name": "career_dna_report_version_once",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "version"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -10575,44 +10575,44 @@
         "application_package_candidate_id_candidate_id_fk": {
           "name": "application_package_candidate_id_candidate_id_fk",
           "tableFrom": "application_package",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "application_package_request_same_candidate_fk": {
           "name": "application_package_request_same_candidate_fk",
           "tableFrom": "application_package",
-          "tableTo": "approval_request",
           "columnsFrom": [
             "request_id",
             "candidate_id",
             "request_kind",
             "content_sha256"
           ],
+          "tableTo": "approval_request",
           "columnsTo": [
             "id",
             "candidate_id",
             "kind",
             "content_sha256"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "application_package_request_unique": {
           "name": "application_package_request_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "request_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -10649,15 +10649,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "alert_setting_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -10709,25 +10709,25 @@
         "alert_setting_candidate_id_candidate_id_fk": {
           "name": "alert_setting_candidate_id_candidate_id_fk",
           "tableFrom": "alert_setting",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "alert_setting_position_unique": {
           "name": "alert_setting_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -10760,15 +10760,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "feature_setting_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -10821,41 +10821,41 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "feature_setting_candidate_id_candidate_id_fk": {
           "name": "feature_setting_candidate_id_candidate_id_fk",
           "tableFrom": "feature_setting",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "feature_setting_position_unique": {
           "name": "feature_setting_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
       "checkConstraints": {
         "feature_setting_key_known": {
           "name": "feature_setting_key_known",
-          "value": "\"feature_setting\".\"key\" IN ('job_pipeline', 'queue_daily_cap', 'apply_browser', 'answer_drafts',\n        'recruiter_extract', 'recruiter_replies', 'follow_up_nudges', 'job_embeddings',\n        'duplicate_threshold', 'board_poll')"
+          "value": "\"feature_setting\".\"key\" IN ('job_pipeline', 'queue_daily_cap', 'apply_browser', 'answer_drafts',\n        'recruiter_extract', 'recruiter_replies', 'follow_up_nudges', 'job_embeddings',\n        'duplicate_threshold')"
         },
         "feature_setting_value_shape": {
           "name": "feature_setting_value_shape",
@@ -10936,25 +10936,25 @@
         "google_grant_candidate_id_candidate_id_fk": {
           "name": "google_grant_candidate_id_candidate_id_fk",
           "tableFrom": "google_grant",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "google_grant_one_per_candidate": {
           "name": "google_grant_one_per_candidate",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11012,15 +11012,15 @@
         "google_grant_event_candidate_id_candidate_id_fk": {
           "name": "google_grant_event_candidate_id_candidate_id_fk",
           "tableFrom": "google_grant_event",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -11051,15 +11051,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "company_domain_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -11105,40 +11105,40 @@
         "company_domain_candidate_id_candidate_id_fk": {
           "name": "company_domain_candidate_id_candidate_id_fk",
           "tableFrom": "company_domain",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "company_domain_company_same_candidate_fk": {
           "name": "company_domain_company_same_candidate_fk",
           "tableFrom": "company_domain",
-          "tableTo": "company",
           "columnsFrom": [
             "company_id",
             "candidate_id"
           ],
+          "tableTo": "company",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "company_domain_position_unique": {
           "name": "company_domain_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11175,15 +11175,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "mail_poll_cursor_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -11217,25 +11217,25 @@
         "mail_poll_cursor_candidate_id_candidate_id_fk": {
           "name": "mail_poll_cursor_candidate_id_candidate_id_fk",
           "tableFrom": "mail_poll_cursor",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "mail_poll_cursor_position_unique": {
           "name": "mail_poll_cursor_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11314,26 +11314,26 @@
         "mail_classification_candidate_id_candidate_id_fk": {
           "name": "mail_classification_candidate_id_candidate_id_fk",
           "tableFrom": "mail_classification",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "mail_classification_one_per_message": {
           "name": "mail_classification_one_per_message",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "gmail_message_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11404,26 +11404,26 @@
         "worker_heartbeat_candidate_id_candidate_id_fk": {
           "name": "worker_heartbeat_candidate_id_candidate_id_fk",
           "tableFrom": "worker_heartbeat",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "worker_heartbeat_one_per_queue": {
           "name": "worker_heartbeat_one_per_queue",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "queue"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11489,41 +11489,41 @@
         "mail_link_decision_candidate_id_candidate_id_fk": {
           "name": "mail_link_decision_candidate_id_candidate_id_fk",
           "tableFrom": "mail_link_decision",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "mail_link_decision_application_same_candidate_fk": {
           "name": "mail_link_decision_application_same_candidate_fk",
           "tableFrom": "mail_link_decision",
-          "tableTo": "application",
           "columnsFrom": [
             "application_id",
             "candidate_id"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "mail_link_decision_one_per_message": {
           "name": "mail_link_decision_one_per_message",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "gmail_message_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11556,15 +11556,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "recruiter_regrade_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -11617,34 +11617,34 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "recruiter_regrade_candidate_id_candidate_id_fk": {
           "name": "recruiter_regrade_candidate_id_candidate_id_fk",
           "tableFrom": "recruiter_regrade",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "recruiter_regrade_position_unique": {
           "name": "recruiter_regrade_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11677,15 +11677,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "recruiter_weight_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -11738,34 +11738,34 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "recruiter_weight_candidate_id_candidate_id_fk": {
           "name": "recruiter_weight_candidate_id_candidate_id_fk",
           "tableFrom": "recruiter_weight",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "recruiter_weight_position_unique": {
           "name": "recruiter_weight_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11821,25 +11821,25 @@
         "northstar_calendar_candidate_id_candidate_id_fk": {
           "name": "northstar_calendar_candidate_id_candidate_id_fk",
           "tableFrom": "northstar_calendar",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "northstar_calendar_one_per_candidate": {
           "name": "northstar_calendar_one_per_candidate",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11918,51 +11918,51 @@
         "prep_plan_request_candidate_id_candidate_id_fk": {
           "name": "prep_plan_request_candidate_id_candidate_id_fk",
           "tableFrom": "prep_plan_request",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "prep_plan_request_request_same_candidate_fk": {
           "name": "prep_plan_request_request_same_candidate_fk",
           "tableFrom": "prep_plan_request",
-          "tableTo": "approval_request",
           "columnsFrom": [
             "request_id",
             "candidate_id",
             "request_kind",
             "content_sha256"
           ],
+          "tableTo": "approval_request",
           "columnsTo": [
             "id",
             "candidate_id",
             "kind",
             "content_sha256"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "prep_plan_request_request_unique": {
           "name": "prep_plan_request_request_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "request_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "prep_plan_request_proposal_unique": {
           "name": "prep_plan_request_proposal_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "proposal_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12024,27 +12024,27 @@
         "prep_write_claim_candidate_id_candidate_id_fk": {
           "name": "prep_write_claim_candidate_id_candidate_id_fk",
           "tableFrom": "prep_write_claim",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "prep_write_claim_one_per_attempt": {
           "name": "prep_write_claim_one_per_attempt",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "decision_id",
             "attempt"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12104,26 +12104,26 @@
         "prep_write_record_candidate_id_candidate_id_fk": {
           "name": "prep_write_record_candidate_id_candidate_id_fk",
           "tableFrom": "prep_write_record",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "prep_write_record_one_per_decision": {
           "name": "prep_write_record_one_per_decision",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "decision_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12171,34 +12171,34 @@
         "push_notification_candidate_id_candidate_id_fk": {
           "name": "push_notification_candidate_id_candidate_id_fk",
           "tableFrom": "push_notification",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "push_notification_once": {
           "name": "push_notification_once",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "item_key"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "push_notification_id_candidate_unique": {
           "name": "push_notification_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12270,40 +12270,40 @@
         "push_notification_result_candidate_id_candidate_id_fk": {
           "name": "push_notification_result_candidate_id_candidate_id_fk",
           "tableFrom": "push_notification_result",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "push_notification_result_same_candidate_fk": {
           "name": "push_notification_result_same_candidate_fk",
           "tableFrom": "push_notification_result",
-          "tableTo": "push_notification",
           "columnsFrom": [
             "notification_id",
             "candidate_id"
           ],
+          "tableTo": "push_notification",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "push_notification_result_once": {
           "name": "push_notification_result_once",
-          "nullsNotDistinct": false,
           "columns": [
             "notification_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12336,15 +12336,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "push_subscription_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -12384,33 +12384,33 @@
         "push_subscription_candidate_id_candidate_id_fk": {
           "name": "push_subscription_candidate_id_candidate_id_fk",
           "tableFrom": "push_subscription",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "push_subscription_position_unique": {
           "name": "push_subscription_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "push_subscription_id_candidate_unique": {
           "name": "push_subscription_id_candidate_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "id",
             "candidate_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12472,40 +12472,40 @@
         "push_subscription_removal_candidate_id_candidate_id_fk": {
           "name": "push_subscription_removal_candidate_id_candidate_id_fk",
           "tableFrom": "push_subscription_removal",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "push_subscription_removal_same_candidate_fk": {
           "name": "push_subscription_removal_same_candidate_fk",
           "tableFrom": "push_subscription_removal",
-          "tableTo": "push_subscription",
           "columnsFrom": [
             "subscription_id",
             "candidate_id"
           ],
+          "tableTo": "push_subscription",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "push_subscription_removal_once": {
           "name": "push_subscription_removal_once",
-          "nullsNotDistinct": false,
           "columns": [
             "subscription_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12534,15 +12534,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "job_duplicate_suggestion_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -12588,65 +12588,65 @@
         "job_duplicate_suggestion_candidate_id_candidate_id_fk": {
           "name": "job_duplicate_suggestion_candidate_id_candidate_id_fk",
           "tableFrom": "job_duplicate_suggestion",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_duplicate_suggestion_job_a_same_candidate_fk": {
           "name": "job_duplicate_suggestion_job_a_same_candidate_fk",
           "tableFrom": "job_duplicate_suggestion",
-          "tableTo": "job",
           "columnsFrom": [
             "job_a",
             "candidate_id"
           ],
+          "tableTo": "job",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_duplicate_suggestion_job_b_same_candidate_fk": {
           "name": "job_duplicate_suggestion_job_b_same_candidate_fk",
           "tableFrom": "job_duplicate_suggestion",
-          "tableTo": "job",
           "columnsFrom": [
             "job_b",
             "candidate_id"
           ],
+          "tableTo": "job",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "job_duplicate_suggestion_position_unique": {
           "name": "job_duplicate_suggestion_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "job_duplicate_suggestion_pair_unique": {
           "name": "job_duplicate_suggestion_pair_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "job_a",
             "job_b",
             "model"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12683,15 +12683,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "job_embedding_position_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "candidate_id": {
@@ -12768,49 +12768,49 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "job_embedding_candidate_id_candidate_id_fk": {
           "name": "job_embedding_candidate_id_candidate_id_fk",
           "tableFrom": "job_embedding",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_embedding_job_same_candidate_fk": {
           "name": "job_embedding_job_same_candidate_fk",
           "tableFrom": "job_embedding",
-          "tableTo": "job",
           "columnsFrom": [
             "job_id",
             "candidate_id"
           ],
+          "tableTo": "job",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "job_embedding_position_unique": {
           "name": "job_embedding_position_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "position"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12912,42 +12912,42 @@
         "company_snapshot_candidate_id_candidate_id_fk": {
           "name": "company_snapshot_candidate_id_candidate_id_fk",
           "tableFrom": "company_snapshot",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "company_snapshot_company_same_candidate_fk": {
           "name": "company_snapshot_company_same_candidate_fk",
           "tableFrom": "company_snapshot",
-          "tableTo": "company",
           "columnsFrom": [
             "company_id",
             "candidate_id"
           ],
+          "tableTo": "company",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "company_snapshot_version_once": {
           "name": "company_snapshot_version_once",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "company_id",
             "version"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -13032,44 +13032,44 @@
         "generic_application_package_candidate_id_candidate_id_fk": {
           "name": "generic_application_package_candidate_id_candidate_id_fk",
           "tableFrom": "generic_application_package",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "generic_application_package_request_same_candidate_fk": {
           "name": "generic_application_package_request_same_candidate_fk",
           "tableFrom": "generic_application_package",
-          "tableTo": "approval_request",
           "columnsFrom": [
             "request_id",
             "candidate_id",
             "request_kind",
             "content_sha256"
           ],
+          "tableTo": "approval_request",
           "columnsTo": [
             "id",
             "candidate_id",
             "kind",
             "content_sha256"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "generic_application_package_request_unique": {
           "name": "generic_application_package_request_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "request_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -13131,42 +13131,42 @@
         "submission_run_start_candidate_id_candidate_id_fk": {
           "name": "submission_run_start_candidate_id_candidate_id_fk",
           "tableFrom": "submission_run_start",
-          "tableTo": "candidate",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "candidate",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "submission_run_start_application_same_candidate_fk": {
           "name": "submission_run_start_application_same_candidate_fk",
           "tableFrom": "submission_run_start",
-          "tableTo": "application",
           "columnsFrom": [
             "application_id",
             "candidate_id"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "id",
             "candidate_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "submission_run_start_round_unique": {
           "name": "submission_run_start_round_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
             "application_id",
             "package_sha256"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -13181,10 +13181,10 @@
   },
   "enums": {},
   "schemas": {},
+  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
-  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

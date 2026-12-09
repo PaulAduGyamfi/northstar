@@ -5,6 +5,7 @@
 export { CalendarAccess } from "./calendar/access.js";
 export {
   CALENDAR_DEPENDENCY,
+  type CalendarBusy,
   type CalendarClient,
   type CalendarDeps,
   CalendarError,

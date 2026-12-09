@@ -41,6 +41,8 @@ const Job = z.object({
   // one. Optional so a page served before the API's NS-293 still reads (no button then).
   id: z.string().optional(),
   application: z.object({ id: z.string(), open: z.boolean() }).nullable().optional(),
+  // An open application at the same company (NS-354). Optional: an older API sends none.
+  appliedAtCompany: z.boolean().optional(),
 });
 export type JobView = z.infer<typeof Job>;
 
@@ -49,6 +51,7 @@ const AddedJob = z.object({
   id: z.string(),
   state: z.enum(["ready", "draft", "closed"]),
   application: z.object({ id: z.string(), open: z.boolean() }).nullable(),
+  appliedAtCompany: z.boolean().optional(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   fit: z.object({ score: z.number(), band: z.enum(["queue", "suggest", "skip"]) }).nullable(),
@@ -181,7 +184,21 @@ export type JobRow = {
   queueId: string | null;
   // A line about the job's application and a link to it in My applications, when it has one.
   application: { words: string; link: string } | null;
+  // NS-354: Paul already applied to this company, so Northstar won't prepare this job by itself.
+  sameCompany: string | null;
 };
+
+// "You already applied to this company" (NS-354): Northstar won't prepare the job by itself, and
+// "Prepare an application" still does it when Paul asks.
+export const APPLIED_AT_COMPANY =
+  "You already applied to this company. Northstar won't prepare this one unless you ask.";
+const sameCompanyLine = (j: {
+  appliedAtCompany?: boolean;
+  application?: unknown;
+}): string | null =>
+  j.appliedAtCompany === true && (j.application === null || j.application === undefined)
+    ? APPLIED_AT_COMPANY
+    : null;
 
 // One job in words: what it is, where, how fresh and how well it fits.
 export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
@@ -204,6 +221,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
           link: `/pipeline/${encodeURIComponent(j.application.id)}`,
         }
       : null,
+    sameCompany: sameCompanyLine(j),
   };
 }
 
@@ -284,6 +302,7 @@ export type AddedRow = {
   link: string | null;
   queueId: string | null;
   application: { words: string; link: string } | null;
+  sameCompany: string | null;
   // A draft: Paul fills in its title and company here (NS-338 slice 3), starting from what it has.
   fill: { jobId: string; title: string; company: string } | null;
 };
@@ -305,6 +324,7 @@ export function addedRow(a: AddedJobView): AddedRow {
           link: `/pipeline/${encodeURIComponent(a.application.id)}`,
         }
       : null,
+    sameCompany: a.state === "ready" ? sameCompanyLine(a) : null,
     fill:
       a.state === "draft" ? { jobId: a.id, title: a.title ?? "", company: a.company ?? "" } : null,
   };

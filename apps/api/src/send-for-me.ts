@@ -1,5 +1,5 @@
 import type { PolicyPreview } from "@northstar/db";
-import { type PolicyRule, parsePolicySet } from "@northstar/domain";
+import { isPackageRule, type PolicyRule, parsePolicySet } from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
@@ -69,7 +69,8 @@ function toRule(input: RuleInput): { ok: true; rule: PolicyRule } | { ok: false;
 
 // What the page shows: on with its rule, or off.
 function view(rules: PolicyRule[]): z.infer<typeof View> {
-  const mine = rules.find((r) => r.name === RULE_NAME) ?? null;
+  // The page's one application rule. Rules for other kinds (ADR-0043) aren't this page's rule.
+  const mine = rules.filter(isPackageRule).find((r) => r.name === RULE_NAME) ?? null;
   return {
     on: mine !== null,
     rule:
@@ -81,7 +82,7 @@ function view(rules: PolicyRule[]): z.infer<typeof View> {
             maxFreeTextWords: mine.maxFreeTextWords,
             maxPerDay: mine.maxPerDay ?? null,
           },
-    otherRules: rules.filter((r) => r.name !== RULE_NAME).length,
+    otherRules: rules.filter((r) => isPackageRule(r) && r.name !== RULE_NAME).length,
   };
 }
 
@@ -116,7 +117,10 @@ export function sendForMeEndpoints(ports: SendForMePorts): AnyEndpoint[] {
         rules = [checked.rule];
       }
       try {
-        // A whole set, as the Gate stores rules: Paul's one rule, or none for off.
+        // A whole set, as the Gate stores rules: Paul's one application rule, or none for off,
+        // plus his rules for the other kinds (ADR-0043), which this switch never changes.
+        const kept = (await ports.read()).filter((r) => !isPackageRule(r));
+        rules = [...rules, ...kept];
         await ports.save(rules);
         // The saved set is the whole set now, so it is what the page shows; no read that could
         // fail after the save and say it didn't save.
