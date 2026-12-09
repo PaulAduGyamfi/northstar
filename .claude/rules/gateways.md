@@ -228,6 +228,8 @@ For every gateway (the Apply Gateway now, the others when they land):
   and the form's action host, `verifyApproval` for `genericPackageSha256`, the resume by its hash
   (uploaded as `resumeFileName`, never the package's name), `isPostingClosed`, the `auto_apply`
   and `adapter:generic` switches and the per-host breaker `ats:generic:<hash>` (the first 16 hex of the host's SHA-256: a punycode host's `--` breaks the name rule, and the site's name stays out of the table), then one claim.
+  A package with an account step is refused right after the Gate (`AccountStepNotBuilt`, slice
+  8c) until ADR-0039's flow is built: never drive one.
   Its browser is a `GenericFormDriver` bound to the apply host alone; the read form must hash to
   the approved first page (`fieldListSha256`) before anything is typed. Until a confirmation
   recognizer exists every ending after submit is a handoff: never record a generic submission as

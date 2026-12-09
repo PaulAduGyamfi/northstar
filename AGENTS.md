@@ -132,7 +132,8 @@ Exists now:
   filled, the resume's own name), requires an apply URL on one of the job's own source hosts,
   Paul's contact and the newest tailored PDF, derives `adapter: generic`, `formSeenBefore: false`
   and every value `new` (so no policy approves it), and stores it in its own append-only
-  `generic_application_package` (the deterministic readers never see it). No caller yet.
+  `generic_application_package` (the deterministic readers never see it). Its caller is the job
+  pipeline's producer (slice 8b, below).
   Since slice 6 the Apply Gateway takes one too (`packages/gateways`, `src/apply/generic.ts`):
   `submitApplication` sends a package whose `ats` is `generic` to `submitGeneric`, which checks
   the apply host (`genericHost`, `packages/domain`) and the form's action host, verifies the
@@ -242,8 +243,9 @@ Exists now:
 
     Where a headless shell is installed, it also shows the launch is refused.
 
-  Nothing files a generic package yet, and the Queue still can't approve one (`missing_package`),
-  so nothing reaches this browser.
+  Since slices 8b and 8c the job pipeline files generic packages and, once Paul approves one in
+  To approve, sends it here; a package with an account step is never approved
+  (`missingPackages`) and never driven (`submitGeneric` refuses it, `AccountStepNotBuilt`).
 
   Since slice 8a the package's map exists as plain code in `packages/pipeline` (`generic.ts`, no
   model or I/O; no caller yet, 8b wires it).
