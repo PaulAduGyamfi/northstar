@@ -31,13 +31,13 @@ on "Your skills and projects". One click should make it a track, and only his cl
   write path, which records its own version.
 
 ## Acceptance criteria
-- [ ] The API adds one backlogged track with a fresh key, keeps the others as they were, and stores
+- [x] The API adds one backlogged track with a fresh key, keeps the others as they were, and stores
       nothing for a name already there (tests).
-- [ ] A name the tracks file would refuse, and a 51st track, store nothing (tests).
-- [ ] `trackFromGap` names each kind and gives no track for a name over 120 characters (tests).
-- [ ] `addTrackWords` words every answer, and the words pass plain words and readability (tests).
-- [ ] No sideways scroll at 320 and 390; before and after screenshots of the section.
-- [ ] `turbo run lint typecheck test build` passes for api and web.
+- [x] A name the tracks file would refuse, and a 51st track, store nothing (tests).
+- [x] `trackFromGap` names each kind and gives no track for a name over 120 characters (tests).
+- [x] `addTrackWords` words every answer, and the words pass plain words and readability (tests).
+- [x] No sideways scroll at 320 and 390; before and after screenshots of the section.
+- [x] `turbo run lint typecheck test build` passes for api and web.
 
 ## Failure modes
 - The tracks can't be read or stored: `503`, and the page says it couldn't save, nothing lost.

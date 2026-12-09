@@ -918,6 +918,13 @@ Exists now:
   `postingText` (control, formatting and blank-looking characters removed, at most 200
   characters). The page's "Directions" and
   "Proof to build" sections word it (`src/career-directions.ts`).
+  Since slice 14 each "What to build next" row has "Make it a growth track"
+  (`app/career-dna/make-track.tsx`, `trackFromGap`, `addTrackWords`): on Paul's click only, the
+  API's `POST /growth/tracks/add` (session only, `apps/api/src/growth-tracks.ts`) adds the row's
+  own words ("Build proof for Kafka"; `project` for a strength, `skill` for a job's ask) as a
+  backlogged track with a fresh key, through `checkTracks` and the same `setTracks` port as the
+  whole list; a name already there stores nothing (`already`), a 51st is `too_many`, and a name
+  over 120 characters gets no button. `evidenceGaps` then leaves that suggestion out. No migration.
   Since slice 10 also a jobs page: the API's `GET /jobs` (session only, `apps/api/src/jobs.ts`,
   read-only) answers ready jobs whose posting isn't known closed (`readScorableJobs`), in the
   queue's freshness × fit order (`queueScore`, at most 100), each with its title, company and place
