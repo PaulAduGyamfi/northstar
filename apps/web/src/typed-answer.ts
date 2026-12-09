@@ -32,7 +32,7 @@ export const TYPED_WORDS = {
     "Write {company} where a company's name goes. Northstar puts in the right name for each job.",
   none: "This application isn't waiting on any question you can answer here.",
   waiting: "Your answer is waiting for your OK in To approve.",
-  save: "Save",
+  save: "Save my answer",
   back: "Back to the application",
 } as const;
 

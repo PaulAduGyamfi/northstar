@@ -93,6 +93,31 @@ and everyday English throughout.
    a follow-up.
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.
+4k. **The pass on the NS-366 redesign (2026-12-09, agent 7, branch `ns-328-redesign`):** NS-366
+   (#746, merged in #757) replaced Today's dashboard with Activity and added the three-tab dock,
+   Applications' Live and List views, the peek drawer and the Account page. This slice holds those
+   screens to #574's standard:
+   - Readability, plain words and no dead ends. The tests already run over every string; this
+     slice reads what they can't: labels made of a count and a word, icon-only marks, and what
+     each empty or unreadable state offers next.
+   - A fresh persona walkthrough (slice 5 again) on 390 and 1280 screenshots of the redesigned
+     screens, on the stand-in API's made-up data. Maya, 13, and Walter, 80, try five tasks: see
+     what's new, find out what needs them, answer a question in the peek drawer, check how one
+     application is going, and change what Northstar sends for them. Each finding is fixed here,
+     or listed for Paul when it needs his call.
+   - Size: Paul's own scale (2026-12-09: a 15px body and 44px taps, "let's not have stuff look
+     jumbo") replaces this issue's 18px and 48px; `src/shell.test.tsx` holds it.
+   - If nothing fails, the PR says so, and #574 can close.
+   What it changed (findings on #574, 2026-12-09): the drawer has Close at the top as well as the
+   bottom; a sent or interviewing application's drawer says what comes next (`nextAfterSent`);
+   the typed-answer button reads "Save my answer"; "Your activity can't be read" no longer sits
+   over "Nothing has happened yet" (`LiveFeed`'s `readable`); Status's unreadable note names the
+   guide's "When something gets stuck" (`inGuide("stuck")`) in place of "Restarting usually fixes
+   this"; the empty To approve page and "Needs your attention" say Activity, not Today; Activity's
+   link reads "See how Northstar is running"; Applications' review link says its whole label; a
+   row's second line wraps to two lines instead of being cut off (Account's descriptions).
+   Left for Paul (wording or order he approved): items 2, 3, 8, 9 and 11, and the feed line "The
+   application package needs you: N items", stored by `packages/db` when written.
 
 ## Rules
 - ADR-0038 (Proposed; relayed as Paul's decision of 2026-12-02, to be confirmed by him): the main

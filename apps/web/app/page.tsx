@@ -255,7 +255,7 @@ export default async function ActivityPage() {
         <p className="muted">{mode.detail}</p>
         {problem ? (
           <p>
-            {problem} <Link href="/health">View system status</Link>
+            {problem} <Link href="/health">See how Northstar is running</Link>
           </p>
         ) : null}
       </section>
@@ -273,7 +273,10 @@ export default async function ActivityPage() {
           <Unreadable what="Your activity" note="It fills in once it can." />
         )}
         {/* Always mounted, so polling picks the feed up once the API can read it again. */}
-        <LiveFeed initial={feed.kind === "ok" ? feed.body.items : []} />
+        <LiveFeed
+          initial={feed.kind === "ok" ? feed.body.items : []}
+          readable={feed.kind === "ok"}
+        />
       </section>
 
       <section className="mt-8" aria-labelledby="this-week">
