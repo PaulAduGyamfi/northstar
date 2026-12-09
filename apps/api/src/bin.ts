@@ -66,6 +66,7 @@ import {
   readJobsAddedByUser,
   readJobsAtAppliedCompanies,
   readLinkTargets,
+  readLlmSpendByRoute,
   readNewestVoice,
   readOpenInterviewFor,
   readOpenStatusProposals,
@@ -247,6 +248,7 @@ try {
   const llmBudget = loadLlmBudget({
     LLM_DAILY_CAP_USD: process.env.LLM_DAILY_CAP_USD,
     LLM_MONTHLY_CAP_USD: process.env.LLM_MONTHLY_CAP_USD,
+    LLM_ROUTE_DAILY_CAPS_USD: process.env.LLM_ROUTE_DAILY_CAPS_USD,
   });
   // Paul's candidate row, looked up on the first capture (the pool connects lazily, so sign-in
   // works while Postgres is down). A failed lookup is forgotten, so the next capture tries again.
@@ -772,6 +774,7 @@ try {
   const spend = spendEndpoints({
     caps: llmBudget,
     spent: dbSpendMeter(db, candidateId).spent,
+    byRoute: async () => readLlmSpendByRoute(db, await candidateId(), new Date()),
   });
   // The Career DNA page (NS-130 slice 8): the stored history, read-only, and the report's own
   // diff wording and dimension names from packages/profile (career-dna-wording.ts).

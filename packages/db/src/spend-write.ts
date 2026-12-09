@@ -70,6 +70,67 @@ export async function countRouteCallsToday(
   return Number(row?.n ?? 0);
 }
 
+// One route's spend so far today, in US dollars, by the UTC calendar of `now` (NS-362 slice 2):
+// what a route's own daily cap is checked against.
+export async function readRouteSpendToday(
+  db: Db,
+  candidateId: CandidateId,
+  route: string,
+  now: Date,
+): Promise<number> {
+  const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const [row] = await db
+    .select({ usd: sql<string>`coalesce(sum(${llmSpend.costMicroUsd}), 0)` })
+    .from(llmSpend)
+    .where(
+      and(
+        eq(llmSpend.candidateId, candidateId),
+        eq(llmSpend.route, route),
+        gte(llmSpend.spentAt, day),
+      ),
+    );
+  return Number(row?.usd ?? 0) / MICRO;
+}
+
+// Each route's paid calls and spend this month and today (NS-362 slice 2: Status's "AI help
+// costs" card), by the UTC calendar of `now`, the dearest this month first. Routes with no spend
+// this month aren't listed.
+export type RouteSpend = {
+  route: string;
+  todayCalls: number;
+  todayUsd: number;
+  monthCalls: number;
+  monthUsd: number;
+};
+
+export async function readLlmSpendByRoute(
+  db: Db,
+  candidateId: CandidateId,
+  now: Date,
+): Promise<RouteSpend[]> {
+  const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const rows = await db
+    .select({
+      route: llmSpend.route,
+      todayCalls: sql<string>`count(*) filter (where ${llmSpend.spentAt} >= ${day})`,
+      today: sql<string>`coalesce(sum(${llmSpend.costMicroUsd}) filter (where ${llmSpend.spentAt} >= ${day}), 0)`,
+      monthCalls: sql<string>`count(*)`,
+      month: sql<string>`coalesce(sum(${llmSpend.costMicroUsd}), 0)`,
+    })
+    .from(llmSpend)
+    .where(and(eq(llmSpend.candidateId, candidateId), gte(llmSpend.spentAt, month)))
+    .groupBy(llmSpend.route)
+    .orderBy(sql`sum(${llmSpend.costMicroUsd}) desc`, llmSpend.route);
+  return rows.map((r) => ({
+    route: r.route,
+    todayCalls: Number(r.todayCalls),
+    todayUsd: Number(r.today) / MICRO,
+    monthCalls: Number(r.monthCalls),
+    monthUsd: Number(r.month) / MICRO,
+  }));
+}
+
 // The spend meter the LLM gateway takes (packages/llm's SpendMeter, by shape: this package can't
 // import it), on the stored spend. `candidate` is a function so an entry point that finds its
 // candidate lazily (the API) can pass its lookup.
@@ -79,9 +140,11 @@ export function dbSpendMeter(
 ): {
   spent: () => Promise<{ todayUsd: number; monthUsd: number }>;
   record: (route: string, costUsd: number) => Promise<void>;
+  routeSpentToday: (route: string) => Promise<number>;
 } {
   return {
     spent: async () => readLlmSpend(db, await candidate(), new Date()),
+    routeSpentToday: async (route) => readRouteSpendToday(db, await candidate(), route, new Date()),
     record: async (route, costUsd) =>
       recordLlmSpend(db, { candidateId: await candidate(), route, costUsd }),
   };

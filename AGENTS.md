@@ -1645,7 +1645,15 @@ Exists now:
   it. Since NS-219 `/health` shows it too: the API's `GET /system/spend` (session only,
   `apps/api/src/spend.ts`) gives today's and this month's spend, the caps and the priorities
   held back now (`pausedPriorities`, the gateway's own rule), and the "AI help costs" card (named so since NS-292) says it in
-  words (`src/spend.ts`). Each worker pool also has a limit (`apps/worker/src/pools.ts`:
+  words (`src/spend.ts`). Since NS-362 (slice 2, ADR-0044, Proposed) a route may also have its own daily cap
+  (`LLM_ROUTE_DAILY_CAPS_USD`, `route=dollars` pairs, read by `loadLlmBudget` into
+  `routeDailyUsd`): `spendHold` checks the global caps by priority, then the route's own cap at
+  100 % whatever its priority (`HeldBack` by `budget`, `route_daily`), on its spend today
+  (`readRouteSpendToday`, the meter's `routeSpentToday`; a meter without it holds a capped route
+  back). The embedding client uses the same rule. `GET /system/spend` also answers each route's
+  calls and spend today and this month (`readLlmSpendByRoute`, dearest first), its own cap and
+  whether that cap holds it now, and the card lists them under "What each kind of help cost" in
+  the route's words (`ROUTES`). Each worker pool also has a limit (`apps/worker/src/pools.ts`:
   `loadPoolLimits` reads `WORKER_PIPELINE_CONCURRENCY`, default 4, at most 16, and
   `WORKER_APPLY_BROWSER_CONCURRENCY`, default 1, at most 4; `workerOptions` gives a pool's
   Temporal options: the limit on activities, at least 2 workflow tasks), for the worker process

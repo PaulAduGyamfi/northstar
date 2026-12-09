@@ -79,6 +79,7 @@ export function describeHeldBack(held: HeldBack): string {
     if (held.what === "unknown") return "LLM spend couldn't be read (is the database up?)";
     if (held.what === "unrecorded")
       return "earlier LLM spend couldn't be recorded (is the database up?)";
+    if (held.what === "route_daily") return "this route's own daily LLM spend cap is reached";
     return `the ${held.what} LLM spend cap is reached for this route`;
   }
   if (held.by === "breaker") {

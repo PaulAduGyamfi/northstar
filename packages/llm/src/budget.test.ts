@@ -7,10 +7,13 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   budgetHold,
+  isCapped,
   loadLlmBudget,
   pausedPriorities,
+  routeCap,
   type SpendMeter,
   type Spent,
+  spendHold,
 } from "./budget.js";
 import { createLlmGateway } from "./gateway.js";
 import { describeHeldBack, HeldBack } from "./guard.js";
@@ -75,6 +78,105 @@ describe("loadLlmBudget", () => {
   it("names a bad setting, never its value", () => {
     expect(() => loadLlmBudget({ LLM_DAILY_CAP_USD: "-3", LLM_MONTHLY_CAP_USD: "lots" })).toThrow(
       "LLM_DAILY_CAP_USD, LLM_MONTHLY_CAP_USD: a positive amount of US dollars, like 5 or 12.50",
+    );
+  });
+});
+
+describe("loadLlmBudget's route caps (NS-362)", () => {
+  it("reads route=dollars pairs, spaces around each pair allowed", () => {
+    expect(
+      loadLlmBudget({ LLM_ROUTE_DAILY_CAPS_USD: " mail-classify=2, answer-draft=0.50 " }),
+    ).toEqual({
+      dailyUsd: null,
+      monthlyUsd: null,
+      routeDailyUsd: { "mail-classify": 2, "answer-draft": 0.5 },
+    });
+  });
+
+  it("reads an unset or empty setting as no route caps", () => {
+    expect([loadLlmBudget({}), loadLlmBudget({ LLM_ROUTE_DAILY_CAPS_USD: "  " })]).toEqual([
+      { dailyUsd: null, monthlyUsd: null },
+      { dailyUsd: null, monthlyUsd: null },
+    ]);
+  });
+
+  it("refuses a bad pair, a repeated route, a zero cap or a bad name, naming the setting only", () => {
+    const bad = [
+      "mail-classify",
+      "mail-classify=2,mail-classify=3",
+      "mail-classify=0",
+      "Mail_Classify=2",
+      "mail-classify=2=3",
+      "mail-classify=-1",
+      "mail-classify=2,",
+      "constructor=2,constructor=2",
+    ];
+    for (const text of bad) {
+      expect(() => loadLlmBudget({ LLM_ROUTE_DAILY_CAPS_USD: text })).toThrow(
+        "LLM_ROUTE_DAILY_CAPS_USD: route=dollars pairs split by commas, each route once, like mail-classify=2,answer-draft=0.50",
+      );
+    }
+  });
+});
+
+describe("routeCap and isCapped (NS-362)", () => {
+  const caps = { dailyUsd: null, monthlyUsd: null, routeDailyUsd: { "mail-classify": 2 } };
+
+  it("gives a route its own cap and every other route none, never Object's own keys", () => {
+    expect([
+      routeCap(caps, "mail-classify"),
+      routeCap(caps, "answer-draft"),
+      routeCap(caps, "toString"),
+      routeCap({ dailyUsd: 1, monthlyUsd: null }, "mail-classify"),
+    ]).toEqual([2, null, null, null]);
+  });
+
+  it("caps a route with its own cap, and every route under a global cap", () => {
+    expect([
+      isCapped(caps, "mail-classify"),
+      isCapped(caps, "answer-draft"),
+      isCapped({ dailyUsd: null, monthlyUsd: 5 }, "answer-draft"),
+    ]).toEqual([true, false, true]);
+  });
+});
+
+describe("spendHold (NS-362)", () => {
+  const routeMeter = (today: Spent, routeUsd: number): SpendMeter & { asked: string[] } => {
+    const asked: string[] = [];
+    return {
+      asked,
+      spent: async () => today,
+      record: async () => undefined,
+      routeSpentToday: async (route) => {
+        asked.push(route);
+        return routeUsd;
+      },
+    };
+  };
+  const caps = { dailyUsd: 10, monthlyUsd: null, routeDailyUsd: { "mail-classify": 2 } };
+
+  it("holds a route at its own cap whatever its priority, and runs it below", async () => {
+    expect([
+      await spendHold(caps, routeMeter(spent(0), 1.99), "mail-classify", "fresh"),
+      await spendHold(caps, routeMeter(spent(0), 2), "mail-classify", "fresh"),
+    ]).toEqual([null, "route_daily"]);
+  });
+
+  it("names the global cap first when both hold", async () => {
+    expect(await spendHold(caps, routeMeter(spent(10), 5), "mail-classify", "normal")).toBe(
+      "daily",
+    );
+  });
+
+  it("never reads a route's spend for a route without its own cap", async () => {
+    const m = routeMeter(spent(0), 99);
+    expect([await spendHold(caps, m, "answer-draft", "normal"), m.asked]).toEqual([null, []]);
+  });
+
+  it("throws when the meter can't read a capped route's spend", async () => {
+    const m: SpendMeter = { spent: async () => spent(0), record: async () => undefined };
+    await expect(spendHold(caps, m, "mail-classify", "normal")).rejects.toThrow(
+      "spend meter can't read a route's spend",
     );
   });
 });
@@ -263,6 +365,49 @@ describe("the gateway with a budget", () => {
       "LLM spend couldn't be read (is the database up?)",
       "earlier LLM spend couldn't be recorded (is the database up?)",
     ]);
+  });
+});
+
+describe("the gateway with route caps (NS-362)", () => {
+  const routeCaps = { dailyUsd: null, monthlyUsd: null, routeDailyUsd: { "test-classify": 1 } };
+  const run = async (routeUsd: number, name = "test-classify", hasReader = true) => {
+    const client = fakeClient([okMessage()]);
+    const m: SpendMeter = {
+      spent: async () => spent(0),
+      record: async () => undefined,
+      ...(hasReader ? { routeSpentToday: async () => routeUsd } : {}),
+    };
+    const gateway = createLlmGateway({
+      client,
+      now: () => 0,
+      budget: { caps: routeCaps, meter: m },
+    });
+    const result = await gateway.call({ ...testRoute, name }, INPUT).then(
+      (o) => o.kind,
+      (e: unknown) => (e instanceof HeldBack ? `${e.by}:${e.what}` : "error"),
+    );
+    return [result, client.requests.length];
+  };
+
+  it("holds a route at its own daily cap without calling the model", async () => {
+    expect(await run(1)).toEqual(["budget:route_daily", 0]);
+  });
+
+  it("runs that route below its cap, and another route past it", async () => {
+    expect([await run(0.99), await run(5, "other-route")]).toEqual([
+      ["Ok", 1],
+      ["Ok", 1],
+    ]);
+  });
+
+  it("holds a capped route back when the meter can't read a route's spend", async () => {
+    expect(await run(0, "test-classify", false)).toEqual(["budget:unknown", 0]);
+  });
+
+  it("says plainly that a route's own cap held it back", () => {
+    expect(describeHeldBack(new HeldBack("budget", "route_daily"))).toBe(
+      "this route's own daily LLM spend cap is reached",
+    );
   });
 });
 

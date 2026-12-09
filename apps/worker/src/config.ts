@@ -173,6 +173,7 @@ function draftingLlm(
     budget: loadLlmBudget({
       LLM_DAILY_CAP_USD: env.LLM_DAILY_CAP_USD,
       LLM_MONTHLY_CAP_USD: env.LLM_MONTHLY_CAP_USD,
+      LLM_ROUTE_DAILY_CAPS_USD: env.LLM_ROUTE_DAILY_CAPS_USD,
     }),
   };
 }
@@ -188,6 +189,7 @@ function answerDrafts(env: Record<string, string | undefined>): WorkerConfig["an
     budget: loadLlmBudget({
       LLM_DAILY_CAP_USD: env.LLM_DAILY_CAP_USD,
       LLM_MONTHLY_CAP_USD: env.LLM_MONTHLY_CAP_USD,
+      LLM_ROUTE_DAILY_CAPS_USD: env.LLM_ROUTE_DAILY_CAPS_USD,
     }),
   };
 }

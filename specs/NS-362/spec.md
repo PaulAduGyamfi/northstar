@@ -1,9 +1,9 @@
 # NS-362: Per-route LLM budgets, rollups and eval cost gates
 
-Status: in progress (slice 1)
+Status: in progress (slice 2)
 Issue: #724 (agent-filed, Parent: #493)
 Requirements: RES-009 (spend caps), OBV-003 (tokens, cost and latency per call), NFR cost
-Rules that apply: ADR-0013, ADR-0021, `.claude/rules/llm.md`, `.claude/rules/web.md`,
+Rules that apply: ADR-0013, ADR-0021 (amended by ADR-0044, slice 2), `.claude/rules/llm.md`, `.claude/rules/web.md`,
 `.claude/rules/db.md`
 
 ## Why
@@ -30,6 +30,10 @@ looks only at the pass count, so a prompt change that doubles a route's tokens g
   `route=dollars` pairs, read by `loadLlmBudget`); a route at its own cap is held back like the
   global cap holds a priority. Spend per route today comes from `llm_spend`.
 - Status's "AI help costs" card lists each route's calls and cost today and this month.
+- The route's own cap holds at 100 % whatever the route's priority (it is that route's own limit,
+  not a share of everyone's), after the global caps; the embedding client uses the same check.
+  A malformed setting stops the entry point naming the setting only. A route with its own cap
+  and no spend yet still shows, so the cap Paul set is visible.
 
 **Slice 3: errors and latency per route (a migration, after the migration lane is free).**
 - Each call's outcome kind and latency are stored with its spend; the card adds them.
@@ -38,7 +42,7 @@ looks only at the pass count, so a prompt change that doubles a route's tokens g
 - [x] Slice 1: the gate fails a rise over the limit in tokens or cost, passes a drop or a rise
       within it, and ignores a baseline without them or an unknown cost (tests).
 - [x] Slice 1: `--update-baseline` writes tokens and cost (test).
-- [ ] Slice 2: a route at its own daily cap is held back, others run (tests); the card lists
+- [x] Slice 2: a route at its own daily cap is held back, others run (tests); the card lists
       routes (tests).
 - [ ] Slice 3: errors and latency are stored and shown (tests).
 - [ ] AGENTS.md and the rules describe each slice.
