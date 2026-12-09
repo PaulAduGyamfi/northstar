@@ -7,6 +7,8 @@ import { decideInterview, recordInterviewDetection } from "./interview-write.js"
 import { decideQueuedThread } from "./mail-link-decision-write.js";
 import { recordMailLink } from "./mail-link-write.js";
 import { requestPrepPlanApproval } from "./prep-plan-write.js";
+import { approvalNotifyKey, quickItemsPushedToday } from "./push-approval-write.js";
+import { pushNotification } from "./push-schema.js";
 import { fileReplyDraft } from "./reply-write.js";
 import { routineRequests } from "./routine-read.js";
 import { packageFixture } from "./test/package-fixture.js";
@@ -174,5 +176,29 @@ describe("routineRequests (NS-353)", () => {
 
   it("reads nothing for no ids", async () => {
     expect(await routineRequests(db, candidateId, [])).toEqual([]);
+  });
+});
+
+describe("quickItemsPushedToday (NS-353)", () => {
+  const claim = (requestId: string, createdAt?: Date) =>
+    db.insert(pushNotification).values({
+      candidateId,
+      itemKey: approvalNotifyKey(requestId),
+      ...(createdAt ? { createdAt } : {}),
+    });
+
+  it("is true once a routine request was claimed today, and false before", async () => {
+    const answer = await filedAnswer();
+    const before = await quickItemsPushedToday(db, candidateId);
+    await claim(answer);
+    expect([before, await quickItemsPushedToday(db, candidateId)]).toEqual([false, true]);
+  });
+
+  it("ignores yesterday's claims and today's claims on requests that aren't routine", async () => {
+    const answer = await filedAnswer();
+    const plain = await filedReply("step");
+    await claim(answer, new Date(Date.now() - 36 * 60 * 60 * 1000));
+    await claim(plain);
+    expect(await quickItemsPushedToday(db, candidateId)).toBe(false);
   });
 });

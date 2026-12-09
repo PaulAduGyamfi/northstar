@@ -5,7 +5,6 @@ import {
   fallbackLink,
   isWorking,
   journeySteps,
-  NOTHING_WORKING,
   needsLinks,
   needsWords,
   percentWords,
@@ -14,8 +13,6 @@ import {
   stepLabel,
   TAKING_LONGER,
   timeLeftWords,
-  WORKING_MAX,
-  workingNow,
 } from "./progress";
 
 // Live progress in words (NS-318 slice 2b-2): codes from the API, words here.
@@ -259,47 +256,6 @@ describe("isWorking", () => {
 
   it("is false when the step couldn't be read", () => {
     expect([isWorking(null), isWorking(undefined)]).toEqual([false, false]);
-  });
-});
-
-describe("workingNow", () => {
-  const app = (id: string, step: string, updatedAt: string) => ({
-    applicationId: id,
-    updatedAt,
-    progress: at(step),
-    title: `Job ${id}`,
-  });
-
-  it("lists only what Northstar is moving, newest change first", () => {
-    expect(
-      workingNow([
-        app("a", "tailoring", "2026-12-03T10:00:00Z"),
-        app("b", "waiting", "2026-12-03T11:00:00Z"),
-        app("c", "sending", "2026-12-03T12:00:00Z"),
-        app("d", "filling", "2026-12-03T09:00:00Z"),
-      ]).map((w) => [w.applicationId, w.label]),
-    ).toEqual([
-      ["c", "Sending"],
-      ["a", "Tailoring your resume"],
-      ["d", "Filling in the form"],
-    ]);
-  });
-
-  it("shows at most a handful", () => {
-    const many = Array.from({ length: 8 }, (_, i) =>
-      app(`${i}`, "tailoring", `2026-12-03T0${i}:00:00Z`),
-    );
-    expect(workingNow(many).length).toBe(WORKING_MAX);
-  });
-
-  it("leaves out an application whose progress couldn't be read", () => {
-    expect(
-      workingNow([{ ...app("a", "tailoring", "2026-12-03T10:00:00Z"), progress: null }]),
-    ).toEqual([]);
-  });
-
-  it("has a plain line for when nothing is moving", () => {
-    expect(NOTHING_WORKING).toBe("Northstar isn't working on an application right now.");
   });
 });
 

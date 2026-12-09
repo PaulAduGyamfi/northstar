@@ -20,6 +20,8 @@ import {
   readDeadLetterKeys,
   readDecisionPackage,
   readDedupeCandidates,
+  readEmbeddableJobs,
+  readEmbeddingHashes,
   readFeatureSettings,
   readIndependentWork,
   readJobAtsSources,
@@ -43,6 +45,7 @@ import {
   releasePollLease,
   saveFitScore,
   saveIngestedJob,
+  saveJobEmbedding,
   saveJobForm,
   savePollResult,
   saveTailoredResume,
@@ -72,7 +75,9 @@ import { CalendarAccess, GmailAccess } from "@northstar/inbox";
 import {
   type CallGuard,
   createAnthropicClient,
+  createEmbedClient,
   createLlmGateway,
+  type EmbedClient,
   type LlmGateway,
   type MessagesClient,
 } from "@northstar/llm";
@@ -97,12 +102,17 @@ import {
   dbDiscover,
   dbPollGuard,
   detectAts,
+  EmbeddingSettingError,
+  type EmbeddingSettings,
+  embeddingSettings,
+  embedPass,
   type FetchDeps,
   freshSince,
   isPublicAddress,
   pollDue,
   readGreenhouseFormResult,
   scorePending,
+  suggestDuplicates,
   termsFor,
 } from "@northstar/sources";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
@@ -119,6 +129,7 @@ import {
   type BoardPollPorts,
   boardPollLetter,
   createBoardPollActivities,
+  type EmbedStep,
 } from "./activities/board-poll.js";
 import { createEndingActivities } from "./activities/ending.js";
 import { createGenericPrepareActivities } from "./activities/generic-prepare.js";
@@ -144,9 +155,10 @@ import {
   type TemporalPort,
   temporalPort,
 } from "./client.js";
-import type { DraftingLlm, WorkerConfig } from "./config.js";
+import type { DraftingLlm, EmbeddingKey, WorkerConfig } from "./config.js";
 import { answerDraftsOn, applyBrowserOn, boardPollOn, jobPipelineSetting } from "./features.js";
 import { dbNotifyPorts } from "./notify-ports.js";
+import { isRequestRefusal } from "./permanent.js";
 
 // The activities each pool runs, bound to the real write paths (NS-225). Plain code with no
 // Temporal connection, so the wiring is tested without a server; main.ts hands these to its
@@ -176,7 +188,9 @@ export type PoolActivities = {
 export function workerActivities(
   db: Db,
   config: Pick<WorkerConfig, "chromiumPath" | "applyLimits" | "push"> &
-    Partial<Pick<WorkerConfig, "draftingLlm" | "boardPoll" | "featureEnv" | "googleReads">>,
+    Partial<
+      Pick<WorkerConfig, "draftingLlm" | "boardPoll" | "featureEnv" | "googleReads" | "embedding">
+    >,
   launch: typeof launchFormDriver = launchFormDriver,
   beat: (step: BeatStep) => void = (step) => Context.current().heartbeat(step),
   temporal: () => TemporalPort = () => temporalPort(Context.current().client),
@@ -211,6 +225,8 @@ export function workerActivities(
         db,
         config.boardPoll ?? { alerts: null, alertProblem: null },
         config.featureEnv ?? {},
+        fetchDeps,
+        config.embedding ?? null,
       ),
     ),
     // Gmail and Calendar reads with the stored grant (NS-320 slice 3): registered always; a pass
@@ -593,6 +609,8 @@ export function answerDraftPorts(
         },
         draft: draftWith(gateway),
         file: (input) => fileAnswerDraft(db, { ...input, candidateId }),
+        // Claude refusing the request itself gives up on that question with a letter (NS-357).
+        isRefusal: isRequestRefusal,
       };
     },
   };
@@ -741,8 +759,44 @@ export function boardPollPorts(
   setting: WorkerConfig["boardPoll"],
   featureEnv: WorkerConfig["featureEnv"],
   deps: FetchDeps = fetchDeps,
+  embedding: EmbeddingKey | null = null,
 ): BoardPollPorts {
+  // One embedding client per candidate for the worker's life, so a cost the spend meter couldn't
+  // take yet stays queued in it (the client keeps it until the meter does).
+  const embedClients = new Map<CandidateId, EmbedClient>();
+  // A setting that blocks embeddings is named once per worker process (its name, never its
+  // value), as the `jobs` command names it, instead of a line every minute.
+  const warned = new Set<string>();
+  const warnOnce = (setting: string) => {
+    if (warned.has(setting)) return;
+    warned.add(setting);
+    console.error(JSON.stringify({ level: "warn", msg: "job embeddings are waiting", setting }));
+  };
+  const clientFor = (candidateId: CandidateId, key: EmbeddingKey): EmbedClient => {
+    const known = embedClients.get(candidateId);
+    if (known) return known;
+    const client = createEmbedClient({
+      apiKey: key.apiKey,
+      // The `agent:job-embed` switch and the `openai` breaker, on the stored switches.
+      guard: dbPollGuard(db, candidateId),
+      // The shared spend cap: embeddings are `low`, the first work held back.
+      budget: { caps: key.budget, meter: dbSpendMeter(db, () => candidateId) },
+    });
+    embedClients.set(candidateId, client);
+    return client;
+  };
   return {
+    // Job embeddings (NS-355): only with an OpenAI key; Paul's setting is read every pass.
+    ...(embedding === null
+      ? {}
+      : {
+          embed: (candidateId: CandidateId) =>
+            embedForPass(db, candidateId, featureEnv, embedding, clientFor, warnOnce),
+          onEmbedError: (errorClass: string) =>
+            console.error(
+              JSON.stringify({ level: "warn", msg: "embedding pass failed", errorClass }),
+            ),
+        }),
     // Paul's setting in effect now (NS-351): read at the start of every pass.
     isOn: async (candidateId) =>
       boardPollOn(await readFeatureSettings(db, candidateId), featureEnv),
@@ -806,4 +860,52 @@ export function boardPollPorts(
     beat: () => Context.current().heartbeat(),
     recordLetter: ({ candidateId, key }) => recordDeadLetter(db, boardPollLetter(candidateId, key)),
   };
+}
+
+// One embedding pass for the worker's board poll (NS-355), as `jobs` runs it after scoring: the
+// setting in effect (Paul's `job_embeddings` and `duplicate_threshold`, else the file's), then
+// `embedPass` over the ready jobs whose text changed. On in the file with no threshold is
+// `blocked` here, never a stopped worker; nothing is sent unless the setting is on with both.
+export async function embedForPass(
+  db: Db,
+  candidateId: CandidateId,
+  featureEnv: WorkerConfig["featureEnv"],
+  key: EmbeddingKey,
+  clientFor: (candidateId: CandidateId, key: EmbeddingKey) => EmbedClient,
+  // Told the name of the setting that blocks a pass (missing or not valid), never its value.
+  onBlocked: (setting: string) => void = () => {},
+): Promise<EmbedStep> {
+  let state: EmbeddingSettings;
+  try {
+    state = embeddingSettings(
+      {
+        JOB_EMBEDDINGS: featureEnv.job_embeddings,
+        JOB_DUPLICATE_THRESHOLD: featureEnv.duplicate_threshold,
+        OPENAI_API_KEY: key.apiKey,
+      },
+      await readFeatureSettings(db, candidateId),
+    );
+  } catch (error) {
+    if (error instanceof EmbeddingSettingError) {
+      onBlocked(error.setting);
+      return { kind: "blocked" };
+    }
+    throw error;
+  }
+  if (state.kind === "blocked") onBlocked(state.missing);
+  if (state.kind !== "on") return { kind: state.kind };
+  const client = clientFor(candidateId, key);
+  const threshold = state.threshold;
+  const report = await embedPass({
+    jobs: () => readEmbeddableJobs(db, candidateId),
+    hashes: (ids) => readEmbeddingHashes(db, candidateId, ids),
+    embed: (texts) => client.embed(texts),
+    save: async (jobId, textSha256, embedding) => {
+      const saved = await saveJobEmbedding(db, { candidateId, jobId, textSha256, embedding });
+      return saved.ok ? saved.value.status : "refused";
+    },
+    suggest: (jobId) => suggestDuplicates(db, candidateId, jobId, { threshold }),
+  });
+  if (report.stoppedBy !== null) return { kind: "stopped" };
+  return { kind: "ran", embedded: report.embedded, suggested: report.suggested };
 }

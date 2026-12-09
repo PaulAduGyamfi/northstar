@@ -61,12 +61,25 @@ function isWaiting(data) {
   );
 }
 
+// The day's quick-items push (NS-353): a whole count in range and nothing else, else false.
+function isQuickItems(data) {
+  return (
+    data &&
+    data.v === 1 &&
+    data.kind === "quick_items" &&
+    Object.keys(data).length === 3 &&
+    Number.isInteger(data.count) &&
+    data.count >= 1 &&
+    data.count <= MAX_WAITING_MORE
+  );
+}
+
 // Where a tap opens: the Queue with that request marked, built from the checked id only, never a
 // URL from the push; the overflow push opens the Queue; every other push opens Today (pushPath in
 // push-payload.ts). A push never approves: Paul approves in the Queue himself, signed in.
 function path(data) {
   if (isApproval(data)) return `/approvals?request=${data.id}`;
-  return isWaiting(data) ? "/approvals" : "/";
+  return isWaiting(data) || isQuickItems(data) ? "/approvals" : "/";
 }
 
 // An application's notification has "Approve" and "See it" (NS-325, ADR-0041; pushActions in
@@ -133,6 +146,14 @@ function words(data) {
       title: "Waiting for your approval",
       body: `${n} more ${n === 1 ? "request is" : "requests are"} waiting in the Queue. Open it to review them.`,
       tag: "approvals_waiting",
+    };
+  }
+  if (isQuickItems(data)) {
+    const n = data.count;
+    return {
+      title: "Quick items to approve",
+      body: `${n} quick ${n === 1 ? "item is" : "items are"} waiting. Open To approve to look at them.`,
+      tag: "quick_items",
     };
   }
   if (

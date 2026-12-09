@@ -8,6 +8,7 @@ import {
   isSubsystemOn,
   listHalfClosedClaims,
   listStaleClaims,
+  openAccountSecret,
   openSealedSecret,
   recordCallOutcome,
   recordDiagnostic,
@@ -20,7 +21,7 @@ import {
   withdrawApproval,
 } from "@northstar/db";
 import type { CallDecision, CallOutcome, CandidateId, SubmissionTrace } from "@northstar/domain";
-import type { OpenPorts } from "../vault/open.js";
+import type { AccountOpenPorts, OpenPorts } from "../vault/open.js";
 import type { StorePorts } from "../vault/store.js";
 import type { FormDriver } from "./driver.js";
 import type { GenericFormDriver } from "./generic-driver.js";
@@ -139,9 +140,10 @@ export function dbSweepPorts(db: Db): SweepPorts {
 
 // The vault's ports on the real write paths (NS-122): storing sealed rows, and handing one out
 // with its access recorded. Decryption itself stays in src/vault/open.ts.
-export function dbVaultPorts(db: Db): StorePorts & OpenPorts {
+export function dbVaultPorts(db: Db): StorePorts & OpenPorts & AccountOpenPorts {
   return {
     storeSealedSecret: (input) => storeSealedSecret(db, input),
     openSealedSecret: (input) => openSealedSecret(db, input),
+    openAccountSecret: (input) => openAccountSecret(db, input),
   };
 }

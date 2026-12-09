@@ -676,6 +676,7 @@ export {
   claimApprovalNotifications,
   MAX_APPROVAL_PUSHES_PER_PASS,
   MAX_APPROVALS_READ,
+  quickItemsPushedToday,
   readApprovalsToNotify,
   recordApprovalPushResult,
 } from "./push-approval-write.js";
@@ -905,9 +906,14 @@ export {
 // outside this package can't fetch them without an audit row and the kill-switch check.
 export { vaultAccess } from "./vault-schema.js";
 export {
+  ACCOUNT_SIGN_IN_PURPOSE,
+  type AccountOpenInput,
+  type ClaimNotLive,
   type InvalidVaultInput,
   type NotApproved,
+  type NotThisAccount,
   type OpenInput,
+  openAccountSecret,
   openSealedSecret,
   REVEAL_ACTOR,
   REVEAL_PURPOSE,

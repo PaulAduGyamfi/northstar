@@ -359,6 +359,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   database pairs `user` with `reveal_to_user` only and lets a reveal decision open once. Since
   NS-246 (migration 0095) the database also ties a reveal decision to `reveal_to_user` and
   `reveal_to_user` to a reveal decision, and refuses any withdrawal of a reveal.
+  Since NS-322 slice 3c an account step opens only through `openAccountSecret`: it takes the run's
+  claim id, never a decision id, and opens only while that claim is live (in progress, unfinished,
+  younger than `CLAIM_STALE_AFTER_MS` by the Gate's clock, held `FOR SHARE`), its decision is a live
+  approval, and the decision's `generic_application_package` row is for the claim's application and
+  names the tenant; it records the access under that decision for `sign_in` only. Never let an
+  account step open under a caller's decision id. `beginAccountCreation` refuses a start past
+  `MAX_NEW_TENANTS_PER_DAY` a UTC day, counted under a per-candidate advisory lock taken after the
+  tenant's row lock (keep that order).
 - The positioning thesis (NS-127, stored since NS-155) is `positioning_thesis` and
   `positioning_thesis_atom`, append-only (a trigger), each version citing at least one atom (a
   deferred trigger), written only through `thesis-write.ts`, which also requires the atoms to be

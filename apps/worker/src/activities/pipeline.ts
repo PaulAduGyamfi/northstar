@@ -9,6 +9,7 @@ import type { BankReport, PrepareResult } from "@northstar/pipeline";
 import type { GreenhouseFormRead, PollGuard } from "@northstar/sources";
 import { ApplicationFailure } from "@temporalio/common";
 import type { StartError } from "../client.js";
+import { permanentReason } from "../permanent.js";
 import {
   type FormStep,
   type PackageStep,
@@ -128,7 +129,15 @@ export function createPipelineActivities(ports: PipelinePorts) {
       try {
         read = await ports.readForm(target);
       } catch (error) {
-        // Greenhouse didn't answer (or the safe fetcher refused): counts against its breaker.
+        // The safe fetcher refused Greenhouse's answer (too big, too many redirects) the same way
+        // every try (NS-357 slice 2): Greenhouse answered, so its breaker hears success, and the
+        // form reads as unreadable at once, so the package step's needs-you line says so now
+        // instead of after an hour and a half of retries that get the same answer.
+        if (permanentReason(error) === "fetch_refused") {
+          await guard.report(GREENHOUSE, { ok: true }, probeToken);
+          return { kind: "unreadable" };
+        }
+        // Greenhouse didn't answer (or its name didn't resolve now): counts against its breaker.
         await guard.report(GREENHOUSE, { ok: false, error: errorName(error) }, probeToken);
         throw error;
       }

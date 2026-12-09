@@ -291,6 +291,8 @@ const REASONS: Record<string, string> = {
   provenance: "the draft said something your stories and resume don't",
   voice: "the draft used a phrase you keep deleting",
   follow_ups: "the draft needed more from you first",
+  // NS-357: Claude refused the request itself, so drafting it again won't help.
+  model_refused: "the AI said no to drafting this answer, so trying again won't help",
   answer_refused: "Northstar's approval check refused the answer",
   file_failed: "the drafted answer couldn't be stored",
   answer_draft_failed: "drafting answers failed or ran out of time",
