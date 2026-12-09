@@ -1,6 +1,7 @@
 import { isAbsolute } from "node:path";
 import { type ApplyLimits, loadApplyLimits } from "@northstar/db";
 import { type FeatureKey, featureEnvText, loadGoogleReadsClient } from "@northstar/domain";
+import { loadPrepConfig, type PrepConfig } from "@northstar/funnel";
 import { loadVapidConfig, type VapidConfig } from "@northstar/gateways";
 import { type LlmBudget, type LlmConfig, loadLlmBudget, loadLlmConfig } from "@northstar/llm";
 import { type AlertConfig, loadAlertConfig } from "@northstar/sources";
@@ -63,6 +64,11 @@ export type WorkerConfig = {
   // Paul's `job_embeddings` setting, read on every pass; without a key nothing is ever sent.
   // Optional so a config built by hand (tests) needs no key.
   embedding?: EmbeddingKey | null;
+  // Interview prep planning (NS-355 slice 2): `funnel prep`'s own settings (PREP_TIME_ZONE, else
+  // ALERT_TIME_ZONE, else the machine's zone; PREP_WORKING_HOURS; PREP_BUFFER_MINUTES). A bad one
+  // never stops the worker: the loop plans nothing and `problem` names the setting, never a value.
+  // Optional so a config built by hand (tests) needs none.
+  prep?: { config: PrepConfig | null; problem: string | null };
 };
 
 export type EmbeddingKey = { apiKey: string; budget: LlmBudget };
@@ -225,6 +231,34 @@ function googleReads(settings: Record<string, string | undefined>): GoogleReads 
   return { client, vaultKeyFile: keyFile };
 }
 
+// The prep settings `funnel prep` reads, with the machine's zone when neither zone is set, as the
+// board poll's alerts do. The problem is only ever a setting's name.
+function prep(
+  settings: Record<string, string | undefined>,
+  machineZone: string,
+): NonNullable<WorkerConfig["prep"]> {
+  const own = raw(settings, "PREP_TIME_ZONE");
+  const alert = raw(settings, "ALERT_TIME_ZONE");
+  try {
+    const config = loadPrepConfig({
+      PREP_TIME_ZONE: own ?? alert ?? machineZone,
+      PREP_WORKING_HOURS: raw(settings, "PREP_WORKING_HOURS"),
+      PREP_BUFFER_MINUTES: raw(settings, "PREP_BUFFER_MINUTES"),
+    });
+    return { config, problem: null };
+  } catch (error) {
+    // The loader's message starts with the setting's name and never holds its value. A zone it
+    // refused is named where it came from (the machine's own zone is no setting: TZ).
+    const name = error instanceof Error ? /^[A-Z_]+/.exec(error.message)?.[0] : undefined;
+    const zoneName =
+      own !== undefined ? "PREP_TIME_ZONE" : alert !== undefined ? "ALERT_TIME_ZONE" : "TZ";
+    return {
+      config: null,
+      problem: name === "PREP_TIME_ZONE" ? zoneName : (name ?? "PREP_WORKING_HOURS"),
+    };
+  }
+}
+
 export function loadWorkerConfig(
   env: Record<string, string | undefined>,
   machineZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -245,5 +279,6 @@ export function loadWorkerConfig(
     featureEnv: featureEnvText(env),
     googleReads: googleReads(env),
     embedding: embeddingKey(env),
+    prep: prep(env, machineZone),
   };
 }

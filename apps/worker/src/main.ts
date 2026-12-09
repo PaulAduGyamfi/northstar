@@ -133,6 +133,17 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
           }),
         );
       }
+      // A bad PREP_* setting never stops the worker (NS-355 slice 2): prep isn't planned until it
+      // is fixed. Named as a warning, the setting's name only.
+      if (config.prep?.problem) {
+        console.error(
+          JSON.stringify({
+            level: "warn",
+            msg: "interview prep planning is off",
+            reason: config.prep.problem,
+          }),
+        );
+      }
       // Health shows each pool from these beats (NS-225 slice 3): the browser pool too while it is
       // off, as "turned off", so an earlier run's beat never reads as a pool that died.
       const startedAt = new Date();
