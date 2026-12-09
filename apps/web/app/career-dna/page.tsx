@@ -10,6 +10,7 @@ import {
   NO_GAPS,
   NO_REPORT_GAPS,
   NO_RESUME_DIRECTIONS,
+  trackFromGap,
 } from "../../src/career-directions";
 import {
   CAREER_DNA_INTRO,
@@ -31,6 +32,7 @@ import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import styles from "./career-dna.module.css";
 import { DnaChart } from "./dna-chart";
+import { MakeTrack } from "./make-track";
 
 // Asked for on every request: a rebuilt report shows at once, and it depends on Paul's session.
 export const dynamic = "force-dynamic";
@@ -195,12 +197,17 @@ export default async function CareerDnaPage() {
                   <p className="muted">{NO_GAPS}</p>
                 ) : (
                   <ul className={styles.rows}>
-                    {where.gaps.map(gapLine).map((g) => (
-                      <li key={g.key} className={styles.row}>
-                        <strong>{g.what}</strong>
-                        <p className="muted">{g.why}</p>
-                      </li>
-                    ))}
+                    {where.gaps.map((gap) => {
+                      const g = gapLine(gap);
+                      const track = trackFromGap(gap);
+                      return (
+                        <li key={g.key} className={styles.row}>
+                          <strong>{g.what}</strong>
+                          <p className="muted">{g.why}</p>
+                          {track === null ? null : <MakeTrack {...track} />}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
                 {where.hasReport ? null : <p className="muted">{NO_REPORT_GAPS}</p>}

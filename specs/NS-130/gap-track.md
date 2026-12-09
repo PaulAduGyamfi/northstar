@@ -2,7 +2,7 @@
 
 Status: draft (autonomous lane, ADR-0016; slice assigned by the orchestrator on 2026-12-09)
 Requirements: DNA-006 (`docs/requirements/07-profile-optimization.md`), GRW-001
-Rules that apply: ADR-0004, ADR-0016, `.claude/rules/web.md`, `.claude/rules/api.md`
+Rules that apply: ADR-0004, ADR-0016, `.claude/rules/web.md`, `.claude/rules/tests.md`
 
 ## Why
 DNA-006: "Dimensions or directions held back by weak proof suggest a proof-of-work track." Since

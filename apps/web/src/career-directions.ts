@@ -109,3 +109,42 @@ export const NO_DIRECTIONS =
 export const NO_GAPS =
   "Nothing to suggest right now: your resume and stories cover what most jobs ask for.";
 export const NO_REPORT_GAPS = "More suggestions appear once your Career DNA is built.";
+
+// Making a suggestion a growth track (NS-130 slice 14, DNA-006): only on Paul's click, through
+// the API's `POST /growth/tracks/add`, which checks and stores it like "Your skills and projects".
+export const MAKE_TRACK = "Make it a growth track";
+// The tracks file's longest name: a longer suggestion gets no button, never a cut name.
+const MAX_TRACK_NAME = 120;
+
+// The track a suggestion becomes, named with the row's own words: a strength to show is a project,
+// something jobs ask for is a skill. Null when the name would be too long to store.
+export function trackFromGap(g: ProofGap): { name: string; type: "project" | "skill" } | null {
+  const name = gapLine(g).what;
+  if (name.length > MAX_TRACK_NAME) return null;
+  return { name, type: g.kind === "dimension" ? "project" : "skill" };
+}
+
+// The API's answer in words. `added` and `already` come with a link to the tracks page.
+export function addTrackWords(code: unknown): { text: string; toTracks: boolean } {
+  if (code === "added") {
+    return { text: "Added to your growth tracks as one to start later.", toTracks: true };
+  }
+  if (code === "already")
+    return { text: "This is already one of your growth tracks.", toTracks: true };
+  if (code === "too_many") {
+    return {
+      text: "You have 50 growth tracks, the most there can be. Remove one first.",
+      toTracks: true,
+    };
+  }
+  if (code === "invalid_track") {
+    return {
+      text: "Northstar couldn't save this as a track. Add it by hand instead.",
+      toTracks: true,
+    };
+  }
+  return {
+    text: "Northstar couldn't save this right now. Nothing is lost. Try again soon.",
+    toTracks: false,
+  };
+}
