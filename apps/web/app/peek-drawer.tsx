@@ -122,7 +122,7 @@ function PeekBody({
   loaded: Extract<Loaded, { kind: "ok" }>;
   titleId: string;
   now: number | null;
-  // Closes the drawer: an action may lead to a place on the same page (Needs your hands).
+  // Closes the drawer: an action may lead to a place on the same page (Finish it yourself).
   close: () => void;
 }) {
   const { application: app, items, postingUrl, questions } = loaded;

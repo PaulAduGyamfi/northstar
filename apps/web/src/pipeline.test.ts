@@ -53,7 +53,7 @@ describe("STATUS_WORDS", () => {
       STATUS_WORDS.awaiting_approval,
       STATUS_WORDS.needs_human,
       STATUS_WORDS.in_process,
-    ]).toEqual(["Found", "Waiting for your OK", "Needs your hands", "Interviewing"]);
+    ]).toEqual(["Found", "Waiting for your OK", "Finish it yourself", "Interviewing"]);
   });
 });
 

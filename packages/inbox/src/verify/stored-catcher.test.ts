@@ -183,7 +183,7 @@ describe("createStoredCatcher", () => {
     expect(result).toMatchObject({
       status: "needs_human",
       reason: "link_host_not_allowed",
-      feedLine: "Couldn't verify email for Acme: needs your hands",
+      feedLine: "Couldn't verify email for Acme: finish it yourself",
     });
   });
 

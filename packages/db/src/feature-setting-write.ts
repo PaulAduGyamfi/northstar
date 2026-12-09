@@ -127,7 +127,7 @@ export async function setFeatureSetting(
 
 // Stores every setting of one autonomy preset (NS-351 slice 2) in one transaction: each changed
 // key its own row and `features.setting_changed`, then one `features.preset_chosen` (the preset's
-// key and how many settings changed; feed "You chose Assisted apply"). Choosing the preset already
+// key and how many settings changed; feed "You chose “I approve each one”"). Choosing the preset already
 // in place stores nothing. A preset never touches the auto-approve rule or any safety switch.
 export async function setFeaturePreset(
   db: Db,

@@ -45,9 +45,9 @@ describe("the autonomy presets", () => {
 
   it("have fixed feed words for each choice", () => {
     expect(AUTONOMY_PRESETS.map((p) => PRESET_CHOSEN_WORDS[p])).toEqual([
-      "You chose Observe and draft",
-      "You chose Assisted apply",
-      "You chose High throughput",
+      "You chose “Observe and draft”",
+      "You chose “I approve each one”",
+      "You chose “High throughput”",
     ]);
   });
 

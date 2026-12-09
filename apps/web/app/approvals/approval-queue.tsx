@@ -11,6 +11,7 @@ import {
   cardState,
   changedAnswers,
   currentRequest,
+  DECLINE_MEANS,
   DecideBody,
   EDITED_MARK,
   editableAnswers,
@@ -499,7 +500,17 @@ export function ApprovalQueue({
               }}
             >
               <label htmlFor="decline-reason">Why not this one? A few words is enough.</label>
-              <input id="decline-reason" name="reason" className="field" maxLength={500} required />
+              <p id="decline-reason-means" className="muted">
+                {DECLINE_MEANS}
+              </p>
+              <input
+                id="decline-reason"
+                name="reason"
+                className="field"
+                maxLength={500}
+                required
+                aria-describedby="decline-reason-means"
+              />
               <div className="decision-actions">
                 <button type="submit" className="primary" disabled={busy}>
                   Not this one
@@ -590,7 +601,17 @@ export function ApprovalQueue({
               <label htmlFor="reject-reason">
                 Why not {chosen.length === 1 ? "this one" : "these"}?
               </label>
-              <input id="reject-reason" name="reason" className="field" maxLength={500} required />
+              <p id="reject-reason-means" className="muted">
+                {DECLINE_MEANS}
+              </p>
+              <input
+                id="reject-reason"
+                name="reason"
+                className="field"
+                maxLength={500}
+                required
+                aria-describedby="reject-reason-means"
+              />
               <button type="submit" className="secondary" disabled={busy || chosen.length === 0}>
                 Turn down {chosen.length}
               </button>{" "}

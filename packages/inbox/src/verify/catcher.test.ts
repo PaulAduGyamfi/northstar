@@ -229,7 +229,7 @@ describe("offer: content (VER-003, VER-004)", () => {
     const r = catcher.offer(mail({ text: "Verify: https://evil.example/verify/abc" }));
     expect(r.status === "needs_human" && [r.reason, r.feedLine]).toEqual([
       "link_host_not_allowed",
-      "Couldn't verify email for Acme: needs your hands",
+      "Couldn't verify email for Acme: finish it yourself",
     ]);
     expect(catcher.offer(mail({ messageId: "m-2" })).status).toBe("not_verification");
   });
@@ -305,7 +305,7 @@ describe("timeout (VER-006)", () => {
         purpose: "sign_up",
         senderDomains: ["myworkday.com"],
       },
-      feedLine: "Couldn't verify email for Acme: needs your hands",
+      feedLine: "Couldn't verify email for Acme: finish it yourself",
     });
     expect(catcher.offer(mail({ receivedAt: minutes(19) })).status).toBe("not_verification");
   });
