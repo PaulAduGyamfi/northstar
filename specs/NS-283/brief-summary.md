@@ -19,12 +19,16 @@ A new route, `interview-brief-summary`, in `packages/sources/src/research/brief-
 - **Output:** at most 4 sentences, each with the numbers of the lines it rests on.
 - **Code decides** (`summaryProblems`, plain code, ADR-0004): a sentence is kept only when
   - it cites at least one line, and only lines that exist;
-  - it is quotable (no hidden or joining characters) and holds no link, email address or line break;
-  - every number in it (digits, or a number word such as "three") appears in a cited line;
+  - it is quotable (no hidden or joining characters) and holds no line break, email address or
+    link (a scheme such as "https:" or "ftp://", "www.", or a domain-shaped word no cited line holds);
+  - every number in it (digits, or a number word: "three", "forty-two", "thousands", "third",
+    "twice") appears in a cited line, and an amount with a currency or percent sign ("$200",
+    "38%") is written the same way there;
   - every name in it (a word with a capital letter, other than an ordinary sentence opener)
     appears, spelled the same way, in a cited line.
 - `summarizeBrief({ gateway, enabled })` is off unless the caller passes `enabled: true`. With no
-  lines it makes no call. It handles each gateway outcome (`Refused`, `Truncated`,
+  lines, or a line or company name a checked brief can't hold (a hidden character or a line break,
+  which could fake a numbered row in the block), it makes no call. It handles each gateway outcome (`Refused`, `Truncated`,
   `InvalidOutput`, `Ok`), keeps the sentences that pass and counts the rest as dropped. A transport
   error or `HeldBack` throws, as for every route.
 - The route goes through the gateway, so it sits behind its `agent:interview-brief-summary`
@@ -52,6 +56,15 @@ call back throws `HeldBack`, so a caller can retry later.
 
 ## Observability
 The gateway's `llm.call` span and call record, as for every route. No event: nothing is stored.
+
+## Known limit (before any caller ships)
+The check matches words, not quotes, so it proves a sentence's names and numbers come from the
+lines it cites, not that the sentence means what those lines mean. A model could join backed words
+into a new claim, a claim planted in a cited posting line passes when cited, all-lowercase names
+aren't checked, and a judgment with no name or number ("pays well") isn't caught. The prompt
+forbids these and the eval's `forbidden` words test them. The slice that adds a caller decides
+how to close this: show each sentence's cited lines beside it, or tighten the check toward
+verbatim quotes as answer drafting does.
 
 ## Out of scope
 A caller, the page, and storing a summary. Real recordings (Paul's `--record` and `--live`).

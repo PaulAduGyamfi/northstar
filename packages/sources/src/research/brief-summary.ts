@@ -65,14 +65,39 @@ export function briefSummaryRoute(): Route<BriefSummaryInput, BriefSummary> {
 const WORD = /[\p{L}\p{N}](?:[\p{L}\p{N}.,'’+#-]*[\p{L}\p{N}+#])?/gu;
 const words = (text: string): string[] => text.match(WORD) ?? [];
 
-// Numbers written as words: each must be in a cited line too, as digits must.
-const NUMBER_WORDS = new Set(
-  (
-    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen " +
-    "fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty " +
-    "ninety hundred thousand million billion dozen"
-  ).split(" "),
-);
+// Numbers written as words, counted as numbers (a claim of how many): cardinals, their plurals
+// ("thousands"), ordinals ("third") and multipliers ("twice", "half"). Each part of a hyphenated
+// word is checked on its own, so "forty-two" counts. Each must be in a cited line, as digits must.
+const CARDINALS =
+  "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen " +
+  "fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty " +
+  "ninety hundred thousand million billion trillion dozen";
+const ORDINALS =
+  "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth " +
+  "thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth " +
+  "thirtieth fortieth fiftieth hundredth thousandth millionth";
+const MULTIPLIERS = "once twice thrice half halves double triple quadruple";
+const NUMBER_WORDS = new Set([
+  ...CARDINALS.split(" "),
+  ...CARDINALS.split(" ").map((w) => `${w}s`),
+  ...ORDINALS.split(" "),
+  ...MULTIPLIERS.split(" "),
+]);
+const isNumberWord = (word: string) =>
+  word
+    .toLowerCase()
+    .split("-")
+    .some((part) => NUMBER_WORDS.has(part));
+
+// An amount written with its currency or percent sign ("$200", "38%", "€1.5"): the cited lines
+// must write it the same way, so a count can't become a salary.
+const AMOUNT = /[$€£¥]\s?\p{N}[\p{N},.]*|\p{N}[\p{N},.]*\s?%/gu;
+const compact = (text: string) => text.replace(/\s+/g, "");
+
+// A link in any form: a scheme ("https:", "ftp://"), "www." or an address with "@", or a word
+// shaped like a domain ("pay-me.example") that the cited lines don't hold.
+const SCHEME = /[\p{L}][\p{L}\p{N}+.-]*:\/\/|\b(?:https?|ftp|mailto|javascript|data|file):/iu;
+const DOMAIN = /^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}$/u;
 
 // Ordinary words a sentence may open with, capitalised only because they open it. Any other
 // capitalised first word is a name and needs its source like every other name.
@@ -108,19 +133,25 @@ export function summaryProblems(
   if (cited.some((n) => n < 1 || n > input.lines.length)) problems.push("unknown_line");
   const text = sentence.text.trim();
   if (!quotable(text) || /[\r\n]/.test(text)) problems.push("not_quotable");
-  if (/https?:|www\.|@/i.test(text)) problems.push("link");
-
-  const sourceWords = cited.flatMap((n) => words(input.lines[n - 1]?.text ?? ""));
+  const sourceText = cited.map((n) => input.lines[n - 1]?.text ?? "").join("\n");
+  const sourceWords = words(sourceText);
   const backed = new Set(sourceWords);
   const backedLower = new Set(sourceWords.map((w) => w.toLowerCase()));
   // The company's stored name may back a name, never a number.
   const company = new Set(words(input.company));
 
   const said = words(text);
-  const numberUnbacked = said.some(
-    (w) => (hasDigit(w) || NUMBER_WORDS.has(w.toLowerCase())) && !backedLower.has(w.toLowerCase()),
+  const domainUnbacked = said.some(
+    (w) => DOMAIN.test(w) && !backedLower.has(w.toLowerCase()) && !company.has(w),
   );
-  if (numberUnbacked) problems.push("unbacked_number");
+  if (SCHEME.test(text) || /www\.|@/i.test(text) || domainUnbacked) problems.push("link");
+
+  const numberUnbacked = said.some(
+    (w) => (hasDigit(w) || isNumberWord(w)) && !backedLower.has(w.toLowerCase()),
+  );
+  const amounts = text.match(AMOUNT) ?? [];
+  const amountUnbacked = amounts.some((a) => !compact(sourceText).includes(compact(a)));
+  if (numberUnbacked || amountUnbacked) problems.push("unbacked_number");
 
   const nameUnbacked = said.some((w, i) => {
     if (!hasCapital(w) || hasDigit(w)) return false;
@@ -135,8 +166,9 @@ export function summaryProblems(
 
 export type BriefSummaryResult =
   | { kind: "summarized"; sentences: SummarySentence[]; dropped: number; record: CallRecord }
-  // off: not turned on; no_lines: nothing to summarize, so no call.
-  | { kind: "skipped"; reason: "off" | "no_lines" }
+  // off: not turned on; no_lines: nothing to summarize; unchecked_lines: a line a checked brief
+  // can't hold (a hidden character or a line break, which could fake a numbered row). No call.
+  | { kind: "skipped"; reason: "off" | "no_lines" | "unchecked_lines" }
   | { kind: "failed"; reason: "refused" | "truncated" | "invalid_output"; record: CallRecord };
 
 // Summarizes a checked brief and keeps only the sentences that pass. `enabled` is false unless
@@ -147,6 +179,10 @@ export async function summarizeBrief(
 ): Promise<BriefSummaryResult> {
   if (deps.enabled !== true) return { kind: "skipped", reason: "off" };
   if (input.lines.length === 0) return { kind: "skipped", reason: "no_lines" };
+  const unchecked = [input.company, ...input.lines.map((l) => l.text)].some(
+    (t) => !quotable(t) || /[\r\n]/.test(t),
+  );
+  if (unchecked) return { kind: "skipped", reason: "unchecked_lines" };
   const outcome = await deps.gateway.call(briefSummaryRoute(), input);
   switch (outcome.kind) {
     case "Refused":

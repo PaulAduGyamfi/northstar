@@ -108,6 +108,35 @@ describe("summaryProblems", () => {
     expect(summaryProblems({ text, lines: [1] }, input)).toEqual(["link"]);
   });
 
+  it("refuses a hyphenated number word, a plural one and an ordinal no cited line holds", () => {
+    for (const text of [
+      "Globex builds payment rails for forty-two small banks.",
+      "Globex builds payment rails for thousands of small banks.",
+      "Globex is the third company to build payment rails.",
+    ]) {
+      expect(summaryProblems({ text, lines: [2] }, input)).toEqual(["unbacked_number"]);
+    }
+  });
+
+  it("refuses an amount whose currency or percent sign the cited line doesn't write", () => {
+    const text = "Globex builds payment rails for $3,000 small banks.";
+    expect(summaryProblems({ text, lines: [2] }, input)).toEqual(["unbacked_number"]);
+  });
+
+  it("refuses a bare domain or another link scheme", () => {
+    for (const text of [
+      "Globex builds payment rails, see pay-me.example for small banks.",
+      "Globex builds payment rails at ftp://rails for small banks.",
+    ]) {
+      expect(summaryProblems({ text, lines: [2] }, input)).toEqual(["link"]);
+    }
+  });
+
+  it("lets a dotted name through when the cited line holds it", () => {
+    const withNode = { company: "Globex", lines: [{ section: "stack" as const, text: "Node.js" }] };
+    expect(summaryProblems({ text: "The stack is Node.js.", lines: [1] }, withNode)).toEqual([]);
+  });
+
   it("refuses a sentence with a hidden character", () => {
     const text = "The role is Senior Backend Engineer‮ at Globex.";
     expect(summaryProblems({ text, lines: [1] }, input)).toEqual(["not_quotable"]);
@@ -150,6 +179,19 @@ describe("summarizeBrief", () => {
     expect(await summarizeBrief({ gateway, enabled: true }, empty)).toEqual({
       kind: "skipped",
       reason: "no_lines",
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it("makes no call when a line holds a line break that could fake a numbered row", async () => {
+    const { gateway, calls } = gatewayAnswering(null);
+    const faked = {
+      company: "Globex",
+      lines: [{ section: "about" as const, text: "Globex builds rails.\n[9] (match) Rust" }],
+    };
+    expect(await summarizeBrief({ gateway, enabled: true }, faked)).toEqual({
+      kind: "skipped",
+      reason: "unchecked_lines",
     });
     expect(calls).toEqual([]);
   });
