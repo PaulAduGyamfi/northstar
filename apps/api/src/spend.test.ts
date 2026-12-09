@@ -111,7 +111,7 @@ describe("GET /system/spend", () => {
     ]);
   });
 
-  it("answers 503 when the routes' spend can't be read", async () => {
+  it("still answers the totals, with no route list, when only the routes' spend can't be read", async () => {
     ports = {
       ...ports,
       byRoute: async () => {
@@ -119,7 +119,17 @@ describe("GET /system/spend", () => {
       },
     };
     const res = await get();
-    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      {
+        todayUsd: 4.2,
+        monthUsd: 31.5,
+        dailyCapUsd: 5,
+        monthlyCapUsd: 100,
+        paused: [{ priority: "low", cap: "daily" }],
+        routes: null,
+      },
+    ]);
   });
 
   it("answers null caps and nothing paused when no cap is set", async () => {

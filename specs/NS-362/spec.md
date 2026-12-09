@@ -3,7 +3,7 @@
 Status: in progress (slice 2)
 Issue: #724 (agent-filed, Parent: #493)
 Requirements: RES-009 (spend caps), OBV-003 (tokens, cost and latency per call), NFR cost
-Rules that apply: ADR-0013, ADR-0021, `.claude/rules/llm.md`, `.claude/rules/web.md`,
+Rules that apply: ADR-0013, ADR-0021 (amended by ADR-0044, slice 2), `.claude/rules/llm.md`, `.claude/rules/web.md`,
 `.claude/rules/db.md`
 
 ## Why

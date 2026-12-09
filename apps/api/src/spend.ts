@@ -66,17 +66,19 @@ export function spendEndpoints(ports: SpendPorts): AnyEndpoint[] {
       dailyCapUsd: z.number().nullable(),
       monthlyCapUsd: z.number().nullable(),
       paused: z.array(Paused),
-      routes: z.array(RouteLine),
+      // Null when the routes' spend couldn't be read: the totals still show (fail small), and the
+      // page never says a route's own limit isn't holding it.
+      routes: z.array(RouteLine).nullable(),
     }),
     handler: async () => {
       let spent: Spent;
-      let rows: RouteSpendRow[];
       try {
-        [spent, rows] = await Promise.all([ports.spent(), ports.byRoute()]);
+        spent = await ports.spent();
       } catch {
         // Postgres down: the page says spend can't be read, never that nothing is paused.
         return { ok: false, status: 503, error: "unavailable" };
       }
+      const rows = await ports.byRoute().catch(() => null);
       const caps = ports.caps;
       return {
         ok: true,
@@ -86,7 +88,7 @@ export function spendEndpoints(ports: SpendPorts): AnyEndpoint[] {
           dailyCapUsd: caps.dailyUsd,
           monthlyCapUsd: caps.monthlyUsd,
           paused: pausedPriorities(spent, caps),
-          routes: routeLines(rows, caps),
+          routes: rows === null ? null : routeLines(rows, caps),
         },
       };
     },

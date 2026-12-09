@@ -59,6 +59,15 @@ describe("spendView", () => {
     ]);
   });
 
+  it("keeps the totals but never says nothing is paused when the routes can't be read (NS-362)", () => {
+    const view = spendView({ ...body, routes: null });
+    expect([view.routes, view.summary, view.usage.length]).toEqual([
+      null,
+      "Nothing is paused by your total limits. Limits for each kind of help can't be checked now.",
+      2,
+    ]);
+  });
+
   it("names a kind of help its own daily limit paused, and says when it resumes (NS-362)", () => {
     const view = spendView({
       ...body,

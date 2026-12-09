@@ -133,7 +133,9 @@ function SpendCard({ view }: { view: ReturnType<typeof spendView> }) {
           </li>
         ))}
       </ul>
-      {view.routes.length > 0 ? (
+      {view.routes === null ? (
+        <Unreadable what="The cost of each kind of help" />
+      ) : view.routes.length > 0 ? (
         <>
           <h3>What each kind of help cost</h3>
           <ul className="status-list">
