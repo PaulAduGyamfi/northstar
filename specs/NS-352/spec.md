@@ -1,6 +1,6 @@
 # NS-352: Auto-approve rules for prep plans, banked answer drafts and follow-up nudges
 
-Status: in progress (slice 1: ADR, rules and the Gate)
+Status: in progress (slice 1 merged: ADR, rules and the Gate; slice 2: settings switches)
 Requirements: APR-001, APPLY-004, ANS-005, RPL-002, RPL-004, CAL-003
 Rules that apply: ADR-0002, ADR-0017, ADR-0043 (this ticket), `.claude/rules/db.md` (the Gate)
 
@@ -33,6 +33,13 @@ and follow-up nudges, all off by default. Only application packages can be auto-
 - [ ] The trigger refuses a policy decision on `outreach`, `profile_fix`, `growth_plan` and any
       answer.
 - [ ] An existing package rule set parses and behaves as before.
+
+## Acceptance criteria (slice 2)
+- [x] Turning one kind on or off keeps the application rule and the other kind's rule.
+- [x] A daily limit out of bounds is refused by its field name, and nothing is stored.
+- [x] Both routes need Paul's session; `GET /settings/send-for-me` answers as before.
+- [x] The page says a rule only says yes; Paul still runs the step that writes to his calendar or
+      Gmail, and still sends each follow-up.
 
 ## Failure modes
 Eligibility read fails → the transaction fails, nothing filed (the producer's retry rules apply).

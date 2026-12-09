@@ -79,9 +79,9 @@ describe("the other kinds' switches (NS-352 slice 2)", () => {
     expect(KIND_KEYS).toEqual(["prep_plan", "follow_up_nudge"]);
   });
 
-  it("says a follow-up only goes to Gmail drafts and Paul still sends it", () => {
+  it("says a rule only says yes to a follow-up and Paul still sends it", () => {
     expect(KIND_WORDS.follow_up_nudge.on).toBe(
-      "On. Follow-ups go to your Gmail drafts by themselves. You still send each one.",
+      "On. Northstar says yes to each follow-up for you. You still send each one yourself.",
     );
   });
 

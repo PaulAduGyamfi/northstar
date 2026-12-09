@@ -117,9 +117,9 @@ export const KIND_WORDS: Record<
 > = {
   prep_plan: {
     title: "Interview prep time",
-    what: "Northstar can add prep time before an interview without asking you first.",
+    what: "Northstar can say yes to prep time before an interview without asking you first.",
     limits: "It only does this for interviews you said are real, and only on its own calendar.",
-    on: "On. Prep time goes on your calendar by itself.",
+    on: "On. Northstar says yes to each prep plan for you.",
     off: "Off. Each prep plan waits for you under To approve.",
   },
   follow_up_nudge: {
@@ -127,7 +127,7 @@ export const KIND_WORDS: Record<
     what: "Northstar can say yes to a short follow-up when a company goes quiet.",
     limits:
       "It only does this for its own short note, to an email address at a company site you gave it.",
-    on: "On. Follow-ups go to your Gmail drafts by themselves. You still send each one.",
+    on: "On. Northstar says yes to each follow-up for you. You still send each one yourself.",
     off: "Off. Each follow-up waits for you under To approve.",
   },
 };

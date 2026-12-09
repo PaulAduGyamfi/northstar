@@ -221,7 +221,8 @@ export function sendForMeEndpoints(ports: SendForMePorts): AnyEndpoint[] {
       // The Gate's own parser checks the whole set: fields named, never values.
       const parsed = parsePolicySet([...kept, ...candidate]);
       if (!parsed.ok) {
-        // A set-wide refusal (two rules with one name) has no field: it names the rule.
+        // A set-wide refusal (two rules with one name) has no field: it names the rule. The app
+        // only writes RULE_NAME and these fixed names, so a clash means a rule saved another way.
         const fields = parsed.error.fields.map((f) => f.replace(/^\d+\.?/, "") || "rule").join(",");
         return { ok: false, status: 400, error: `invalid:${fields}` };
       }
