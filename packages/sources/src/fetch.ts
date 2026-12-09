@@ -65,11 +65,20 @@ export class FetchRefused extends Error {
 
 // The same link gets the same refusal on every try: the link itself is refused, or the site
 // answered with too many redirects or too big a page. A name that doesn't resolve, or resolves to
-// a private address, may not on the next try (DNS changes), so it is not permanent.
+// a private address, may not on the next try (DNS changes), so it is not permanent. An allow-list:
+// a code added later stays retryable until someone decides it can't change.
+const PERMANENT_REFUSALS: ReadonlySet<FetchRefusedCode> = new Set<FetchRefusedCode>([
+  "invalid_link",
+  "not_https",
+  "prohibited",
+  "credentials",
+  "ip_literal",
+  "too_large",
+  "too_many_redirects",
+]);
+
 export function isPermanentRefusal(error: unknown): boolean {
-  return (
-    error instanceof FetchRefused && error.code !== "not_found" && error.code !== "private_address"
-  );
+  return error instanceof FetchRefused && PERMANENT_REFUSALS.has(error.code);
 }
 
 // One `source.fetch` span per fetch (OBV-001): the host, final status, bytes and redirect count.
