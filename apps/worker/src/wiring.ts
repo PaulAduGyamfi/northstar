@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { lookup, Resolver } from "node:dns/promises";
 import { readFile } from "node:fs/promises";
 import {
@@ -211,6 +212,9 @@ export function workerActivities(
   beat: (step: BeatStep) => void = (step) => Context.current().heartbeat(step),
   temporal: () => TemporalPort = () => temporalPort(Context.current().client),
   launchGeneric: typeof launchGenericDriver = launchGenericDriver,
+  // This worker process's run, for the left-running browser's letter key (NS-346): one letter a
+  // candidate per process, since restarting the worker is what clears a stuck browser.
+  processRun: string = randomUUID(),
 ): PoolActivities {
   const pipeline = {
     ...createEndingActivities(db),
@@ -264,6 +268,7 @@ export function workerActivities(
   };
   const chromium = config.chromiumPath;
   if (chromium === null) return { pipeline, applyBrowser: null };
+  const leftRunning = leftRunningLetter(db, processRun);
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -278,6 +283,7 @@ export function workerActivities(
             launch,
             launchGeneric,
             checks: genericAddressChecks(caresResolve),
+            onLeftRunning: leftRunning,
           }),
           onStep,
         },
@@ -309,6 +315,7 @@ export function workerActivities(
                 launch,
                 launchGeneric,
                 checks: genericAddressChecks(caresResolve),
+                onLeftRunning: leftRunning,
               }),
               config.applyLimits,
             ),
@@ -318,6 +325,47 @@ export function workerActivities(
     }),
   };
   return { pipeline, applyBrowser };
+}
+
+// A general-filler browser left running (NS-346, #678, options 1 + 4): it stays until the worker
+// restarts, cut off from the network since its checking proxy closed, and Paul sees one "Needs your
+// attention" item a candidate per worker process (`browser_close:<process run>`), whose fix is
+// restarting the worker. A failed record is logged by class and never fails the submission.
+export function leftRunningLetter(
+  db: Db,
+  processRun: string,
+): (candidateId: CandidateId, errorClass: string) => Promise<void> {
+  return async (candidateId, errorClass) => {
+    console.error(JSON.stringify({ level: "warn", msg: "a browser was left running", errorClass }));
+    try {
+      const recorded = await recordDeadLetter(db, {
+        candidateId,
+        kind: "apply.browser_close",
+        subject: `candidate:${candidateId}`,
+        reasonCode: "left_running",
+        attempts: 1,
+        idempotencyKey: `browser_close:${processRun}`,
+      });
+      // A refused letter is never dropped silently: its refusal's kind is logged.
+      if (!recorded.ok) {
+        console.error(
+          JSON.stringify({
+            level: "warn",
+            msg: "the left-running browser couldn't be recorded",
+            refusal: recorded.error.kind,
+          }),
+        );
+      }
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          level: "warn",
+          msg: "the left-running browser couldn't be recorded",
+          errorClass: error instanceof Error ? error.constructor.name : "Unknown",
+        }),
+      );
+    }
+  };
 }
 
 // One submission's file and browser ports. A file read is scoped to the submission's own
@@ -333,6 +381,8 @@ export function browserPorts(
     launch: typeof launchFormDriver;
     launchGeneric: typeof launchGenericDriver;
     checks: AddressChecks;
+    // A general-filler browser that wouldn't close (NS-346), by its error's class only.
+    onLeftRunning?: (candidateId: CandidateId, errorClass: string) => Promise<void>;
   },
 ): Pick<ApplyPorts, "readFile" | "openDriver"> & Required<Pick<ApplyPorts, "openGenericDriver">> {
   return {
@@ -341,7 +391,17 @@ export function browserPorts(
       deferredFormDriver(() => deps.launch({ hosts, executablePath: chromiumPath })),
     openGenericDriver: (host) =>
       deferredGenericDriver(() =>
-        deps.launchGeneric({ host, executablePath: chromiumPath, checks: deps.checks }),
+        deps.launchGeneric({
+          host,
+          executablePath: chromiumPath,
+          checks: deps.checks,
+          ...(deps.onLeftRunning === undefined
+            ? {}
+            : {
+                onLeftRunning: (errorClass: string) =>
+                  deps.onLeftRunning?.(candidateId, errorClass),
+              }),
+        }),
       ),
   };
 }

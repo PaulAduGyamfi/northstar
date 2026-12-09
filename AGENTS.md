@@ -223,8 +223,13 @@ Exists now:
     leaves neither running. Since NS-343 a browser that won't close in time is recorded on an
     `apply.browser_close` span (outcome `left_running`, the error's class only, marked an error)
     and the proxy closes anyway, so it has no network; a failed start's close has the same limit.
-    Killing it waits on Paul (#678): `launch()` gives no process handle, and a browser
-    server's endpoint is disclosed at its own `GET /json`, so any local process could drive it.
+    It is never killed (NS-346, #678, decided as options 1 + 4): `launch()` gives no process
+    handle, and a browser server's endpoint is disclosed at its own `GET /json`, so any local
+    process could drive it. It stays until the worker restarts, cut off from the network, and the
+    session's optional `onLeftRunning` hook (the error's class only, called after the proxy closed; a hook
+    that throws or hangs is given up, its class on the span as `report_error`) lets the worker file one
+    `apply.browser_close` dead letter (`left_running`) a candidate per worker process
+    (`leftRunningLetter`, `wiring.ts`, keyed by the process's run), which says to restart.
 
   `launchGenericDriver` puts `createGenericDriver` on that session; its `AddressChecks.isPublicAddress`
   is also the proxy's rule. `deferredGenericDriver` (`browser/deferred.ts`) starts both only on
@@ -1701,8 +1706,8 @@ Exists now:
   `apply.submission`, `calendar.interview_detection`, since NS-213 slice 2
   `apply.signal_relay`, since NS-241 slice 4 `calendar.prep_write`, since NS-193 slice 3
   `push.notify`, since NS-281 `mail.draft_write`, `mail.nudge` and `pipeline.answer_draft`, and
-  since NS-280 `pipeline.job` and `pipeline.start`, since NS-294 `jobs.poll`, and since NS-355
-  `calendar.prep_plan`); a new producer adds its own.
+  since NS-280 `pipeline.job` and `pipeline.start`, since NS-294 `jobs.poll`, since NS-355
+  `calendar.prep_plan`, and since NS-346 `apply.browser_close`); a new producer adds its own.
 - Health and feed (NS-125, RES-013, OBS-002): `systemHealth` (`packages/domain`, `health.ts`)
   turns breakers, kill switches and board watches into `healthy / degraded / down` per subsystem
   with a plain reason, and `feedLine` (`feed.ts`) turns an event into one plain sentence from
