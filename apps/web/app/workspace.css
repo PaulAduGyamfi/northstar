@@ -853,8 +853,19 @@ textarea {
 .peek-steps [data-state="now"] .peek-step-dot {
   background: var(--sky);
 }
+/* The answer form in the drawer: the question over a full-width box. */
+.needs-box label {
+  display: block;
+  margin-bottom: var(--space-2);
+}
+.needs-box textarea {
+  width: 100%;
+}
 .peek-steps [data-state="next"] .peek-step-dot {
   background: var(--line-strong);
+}
+.peek-steps[data-needs="true"] [data-state="now"] .peek-step-dot {
+  background: var(--coral);
 }
 .peek-action {
   display: flex;
@@ -871,4 +882,116 @@ textarea {
 }
 .peek-action:hover {
   background: var(--hover);
+}
+
+/* The Live view (NS-366, app/pipeline/applications-view.tsx): round marks on ten fixed places
+   round a centre that counts what Northstar is working on now. */
+.live-cluster {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+.live-centre {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 38%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: 0 0 48px color-mix(in srgb, var(--success) 22%, transparent);
+  text-align: center;
+  line-height: 1.2;
+}
+.live-mark {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--hairline);
+  border-radius: 50%;
+  background: var(--surface-2);
+  box-shadow: var(--shadow-lift);
+}
+.live-mark[data-size="lg"] {
+  width: 68px;
+  height: 68px;
+}
+.live-mark[data-size="sm"] {
+  width: 48px;
+  height: 48px;
+}
+/* The status dot on the mark's shoulder, in its color: green sending, cyan preparing, amber
+   needs you. The mark's words (for screen readers) say the same. */
+.live-mark::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+}
+.live-mark[data-tone="sending"]::after,
+.live-dot-key[data-tone="sending"] {
+  background: var(--success);
+}
+.live-mark[data-tone="preparing"]::after,
+.live-dot-key[data-tone="preparing"] {
+  background: var(--sky);
+}
+.live-mark[data-tone="needs"]::after,
+.live-dot-key[data-tone="needs"] {
+  background: var(--coral);
+}
+.live-mark[data-slot="0"] {
+  left: 50.0%;
+  top: 12.0%;
+}
+.live-mark[data-slot="1"] {
+  left: 72.3%;
+  top: 19.3%;
+}
+.live-mark[data-slot="2"] {
+  left: 86.1%;
+  top: 38.3%;
+}
+.live-mark[data-slot="3"] {
+  left: 86.1%;
+  top: 61.7%;
+}
+.live-mark[data-slot="4"] {
+  left: 72.3%;
+  top: 80.7%;
+}
+.live-mark[data-slot="5"] {
+  left: 50.0%;
+  top: 88.0%;
+}
+.live-mark[data-slot="6"] {
+  left: 27.7%;
+  top: 80.7%;
+}
+.live-mark[data-slot="7"] {
+  left: 13.9%;
+  top: 61.7%;
+}
+.live-mark[data-slot="8"] {
+  left: 13.9%;
+  top: 38.3%;
+}
+.live-mark[data-slot="9"] {
+  left: 27.7%;
+  top: 19.3%;
 }

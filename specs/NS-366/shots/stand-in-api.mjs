@@ -117,6 +117,41 @@ const bodies = {
       job(5, "Software Engineer", "Cyberdyne Example", "Remote", 20, 71),
     ],
   },
+  // Any application's timeline is the Umbrella one: it stopped at a question for Paul.
+  "/applications/timeline": {
+    application: applications[2],
+    postingUrl: "https://example.com/jobs/umbrella",
+    items: [
+      {
+        occurredAt: ago(300),
+        type: "job.saved",
+        actor: "system",
+        line: "Northstar saved a new job",
+      },
+      {
+        occurredAt: ago(240),
+        type: "resume.tailored",
+        actor: "system",
+        line: "Tailored your resume for this job",
+      },
+      {
+        occurredAt: ago(120),
+        type: "package.needs_human",
+        actor: "system",
+        line: "The application package needs you: 2 items",
+      },
+    ],
+  },
+  "/applications/questions": {
+    questions: [
+      {
+        fieldName: "question_1",
+        question: "Tell us about a system you built that you're proud of.",
+        maxLength: 2000,
+        waiting: false,
+      },
+    ],
+  },
   "/handoffs": { items: [] },
   "/approvals": { items: [] },
   "/dead-letters": { items: [] },

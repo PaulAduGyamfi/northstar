@@ -25,9 +25,18 @@ for (const width of widths) {
     { name: "ns_session", value: token, domain: new URL(origin).hostname, path: "/" },
   ]);
   const page = await context.newPage();
-  for (const path of pages) {
+  for (const entry of pages) {
+    // A path ending in "#peek" opens the first row's peek drawer before the shot.
+    const peek = entry.endsWith("#peek");
+    const path = peek ? entry.slice(0, -"#peek".length) : entry;
     await page.goto(origin + path, { waitUntil: "networkidle" });
-    const name = path === "/" ? "activity" : path.slice(1).replaceAll("/", "-");
+    if (peek) {
+      await page.locator(".row-link").first().click();
+      await page.locator("dialog.peek[open] h2").waitFor();
+      await page.waitForTimeout(400);
+    }
+    const base = path === "/" ? "activity" : path.slice(1).replace(/[/?=&]/g, "-");
+    const name = peek ? `${base}-peek` : base;
     // The screen as a phone shows it (the dock at the bottom), then the whole page.
     await page.screenshot({ path: `${out}/${label}-${name}-${width}.png` });
     await page.screenshot({ path: `${out}/${label}-${name}-${width}-full.png`, fullPage: true });

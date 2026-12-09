@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { chipOf } from "../src/applications";
 import { waitedFor } from "../src/approvals";
 import { Unreadable } from "../src/cant-reach";
 import { apiFetch } from "../src/client-fetch";
@@ -130,7 +131,11 @@ function PeekBody({
 
       {steps ? (
         <section aria-label="Steps">
-          <ol className="peek-steps m-0 flex list-none flex-col gap-2 p-0">
+          <ol
+            className="peek-steps m-0 flex list-none flex-col gap-2 p-0"
+            // The step it is at is amber when it waits for Paul, cyan while Northstar works.
+            data-needs={chipOf(app) === "needs" ? "true" : "false"}
+          >
             {steps.map((step) => (
               <li
                 key={step.label}
