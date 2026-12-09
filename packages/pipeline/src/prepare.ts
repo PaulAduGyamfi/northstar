@@ -3,6 +3,8 @@ import {
   assignTag,
   type Db,
   type PackageInputs,
+  type RequestError,
+  type RequestResult,
   readPackageInputs,
   readPackageRounds,
   recordPackageNeedsHuman,
@@ -15,6 +17,7 @@ import {
   type ContactDetails,
   generateMailTag,
   isTaggableAddress,
+  type Result,
   resumeFileName,
   taggedAddress,
 } from "@northstar/domain";
@@ -27,6 +30,7 @@ import {
 } from "./assemble.js";
 import { filePackage } from "./file.js";
 import { formQuestions } from "./form.js";
+import { genericApplyUrl } from "./generic-source.js";
 
 // The caller that turns one queued application into a filed package (NS-227 slice 6,
 // APPLY-001/006, ADR-0023): plain code, no model or network. It reads every input from storage,
@@ -35,6 +39,11 @@ import { formQuestions } from "./form.js";
 
 export type PrepareResult =
   | { kind: "refused"; reason: "not_found" | "not_queued" }
+  // A job with no job-site source but a page the general filler may open (NS-316 slice 8b): the
+  // caller prepares it with prepareGenericPackage instead, in the browser pool. Nothing recorded.
+  | { kind: "generic" }
+  // The general filler's read was held back by the apply host's breaker: try again later.
+  | { kind: "held"; retryAt: Date | null }
   | { kind: "needs_human"; reasons: Record<string, number>; recorded: boolean }
   | {
       kind: "filed";
@@ -55,7 +64,7 @@ export type PrepareResult =
 
 // The package's hash covers its own id, so the id can't come from a hash that contains it: the
 // content is hashed once under this fixed stand-in (a version 4 UUID), and the id derived from that.
-const PLACEHOLDER_ID = "00000000-0000-4000-8000-000000000000";
+export const PLACEHOLDER_ID = "00000000-0000-4000-8000-000000000000";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -76,7 +85,7 @@ export function packageIdFor(applicationId: string, round: number, contentSha256
 export { resumeFileName };
 
 // Statuses the caller works from: queued, or package_ready left by a run that crashed after filing.
-const READY_TO_PREPARE: readonly string[] = ["queued", "package_ready"];
+export const READY_TO_PREPARE: readonly string[] = ["queued", "package_ready"];
 
 export async function preparePackage(
   db: Db,
@@ -89,6 +98,9 @@ export async function preparePackage(
   if (!inputs) return { kind: "refused", reason: "not_found" };
   if (!READY_TO_PREPARE.includes(inputs.application.status))
     return { kind: "refused", reason: "not_queued" };
+
+  // No job-site source but a page the general filler may open: its own producer (slice 8b).
+  if (genericApplyUrl(inputs.sources) !== null) return { kind: "generic" };
 
   const reasons: Record<string, number> = {};
   const add = (code: string, n = 1) => {
@@ -172,22 +184,53 @@ export async function preparePackage(
   }
   if (Object.keys(reasons).length > 0) return needsYou();
 
-  // Each round starts with its queued -> package_ready move, made before filing and keyed by the
-  // package id, so a run that crashed after it resumes with that round's id.
+  return fileRound(
+    db,
+    input,
+    inputs,
+    draft.value.sha256,
+    (code) => {
+      add(code);
+      return needsYou();
+    },
+    async (packageId) => {
+      // The same package under its own id: the content is unchanged, so this can't fail.
+      const finalInput = build(packageId);
+      const assembled = finalInput ? assemblePackage(finalInput) : null;
+      if (!assembled?.ok) throw new Error("package changed between its two builds");
+      const filed = await filePackage(db, input.candidateId, assembled.value);
+      return { sha256: assembled.value.sha256, filed };
+    },
+  );
+}
+
+// One package round, the same for every producer (NS-227 slice 6; NS-316 slice 8b reuses it):
+// the round opens with its queued -> package_ready move, made before filing and keyed by the
+// package id, so a run that crashed after it resumes with that round's id; then the package is
+// filed with the Gate and the application moves to awaiting_approval. `draftSha256` is the
+// package's hash under PLACEHOLDER_ID, from which the id is derived; `file` files the same package
+// under that id.
+export async function fileRound(
+  db: Db,
+  input: { candidateId: CandidateId; applicationId: string },
+  inputs: PackageInputs,
+  draftSha256: string,
+  needsYou: (code: string) => Promise<PrepareResult>,
+  file: (
+    packageId: string,
+  ) => Promise<{ sha256: string; filed: Result<RequestResult, RequestError> }>,
+): Promise<PrepareResult> {
   const rounds = await readPackageRounds(db, input.candidateId, inputs.application.id);
   const resuming = inputs.application.status === "package_ready";
   if (resuming && rounds.lastPackageId === null) return { kind: "refused", reason: "not_queued" };
   const packageId = packageIdFor(
     inputs.application.id,
     resuming ? rounds.rounds - 1 : rounds.rounds,
-    draft.value.sha256,
+    draftSha256,
   );
   // A crashed round whose inputs changed since: its package id is fixed (package_ready only moves
   // on), so a second package is never filed beside the first. Paul withdraws or restores inputs.
-  if (resuming && packageId !== rounds.lastPackageId) {
-    add("inputs_changed");
-    return needsYou();
-  }
+  if (resuming && packageId !== rounds.lastPackageId) return needsYou("inputs_changed");
   const move = (from: ApplicationStatus, to: ApplicationStatus) =>
     transitionApplication(db, {
       candidateId: input.candidateId,
@@ -205,11 +248,7 @@ export async function preparePackage(
     if (!opened.ok) return { kind: "move_refused", reason: opened.error.kind };
   }
 
-  // The same package under its own id: the content is unchanged, so this can't fail.
-  const finalInput = build(packageId);
-  const assembled = finalInput ? assemblePackage(finalInput) : null;
-  if (!assembled?.ok) throw new Error("package changed between its two builds");
-  const filed = await filePackage(db, input.candidateId, assembled.value);
+  const { sha256, filed } = await file(packageId);
   if (!filed.ok) return { kind: "file_refused", reason: filed.error.kind };
 
   const moved = await move("package_ready", "awaiting_approval");
@@ -218,7 +257,7 @@ export async function preparePackage(
   return {
     kind: "filed",
     packageId,
-    packageSha256: assembled.value.sha256,
+    packageSha256: sha256,
     requestId: filed.value.requestId,
     // Only a policy's approval made as this request was filed; a replay's decision is reported
     // as it is (Paul may have approved or rejected it while the run was down).
@@ -269,7 +308,7 @@ export async function draftableForApplication(
 }
 
 // Paul's contact details with the application's own tag on his address.
-async function withTag(
+export async function withTag(
   db: Db,
   input: { candidateId: CandidateId; applicationId: string },
   contact: ContactDetails,
@@ -284,7 +323,7 @@ async function withTag(
 }
 
 // The newest approved answer per canonical question, as assemblePackage takes it.
-function bankByCanonical(inputs: PackageInputs): Map<string, BankEntry> {
+export function bankByCanonical(inputs: PackageInputs): Map<string, BankEntry> {
   return new Map(
     inputs.bank.map((b) => [
       b.canonicalId,
@@ -295,7 +334,7 @@ function bankByCanonical(inputs: PackageInputs): Map<string, BankEntry> {
 
 // What the package was assembled from, hashed: the same inputs and reasons record the needs-you
 // line once. Only the hash leaves this function (it becomes part of an idempotency key).
-function basisOf(inputs: PackageInputs, reasons: Record<string, number>): string {
+export function basisOf(inputs: PackageInputs, reasons: Record<string, number>): string {
   return sha256(
     JSON.stringify({
       application: inputs.application.id,

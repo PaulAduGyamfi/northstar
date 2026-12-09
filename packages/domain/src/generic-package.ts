@@ -188,6 +188,16 @@ export function mapProblems(page: GenericFormPage, fields: readonly MappedField[
   return problems;
 }
 
+// Whether a map fills an application form, not just any form on the page (a newsletter box, a
+// search, a comment form): the resume goes into a file field, or Paul's first name, last name and
+// email all have their own fields. Anything else is never filed (NS-316 slice 8b review): a page's
+// one "Email address" box must not take Paul's address under an application's name.
+export function isApplicationShaped(fields: readonly MappedField[]): boolean {
+  if (fields.some((f) => f.key.source === "file")) return true;
+  const contact = new Set(fields.flatMap((f) => (f.key.source === "contact" ? [f.key.field] : [])));
+  return contact.has("firstName") && contact.has("lastName") && contact.has("email");
+}
+
 export const GenericApplicationPackage = z
   .object({
     packageId: z.uuid(),
@@ -213,6 +223,9 @@ export const GenericApplicationPackage = z
             message: problem.split(":")[0] ?? "map",
             path: ["fields"],
           });
+        }
+        if (!isApplicationShaped(first.fields)) {
+          ctx.addIssue({ code: "custom", message: "not_an_application", path: ["fields"] });
         }
       }),
     // The only values later pages may use; each key once.

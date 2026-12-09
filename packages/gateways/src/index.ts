@@ -58,6 +58,13 @@ export type {
   GenericPageState,
   GenericUpload,
 } from "./apply/generic-driver.js";
+// The general filler's one read before approval (NS-316 slice 8b): opens the apply page once,
+// behind the submission's switches and the host's breaker, and types or presses nothing.
+export {
+  type GenericRead,
+  type GenericReadPorts,
+  readGenericPage,
+} from "./apply/generic-read.js";
 export { type FieldPlan, type MapError, mapPackage } from "./apply/map.js";
 export {
   type ApplyPorts,

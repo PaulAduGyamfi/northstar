@@ -26,7 +26,7 @@ describe("readPipelineState (NS-280 slice 2)", () => {
     const seeded = await seedApplication(db, "queued");
     expect(
       await readPipelineState(db, CandidateId.parse(seeded.candidateId), seeded.applicationId),
-    ).toEqual({ status: "queued", jobId: seeded.jobId, packageSha256: null });
+    ).toEqual({ status: "queued", jobId: seeded.jobId, packageSha256: null, packageKind: null });
   });
 
   it("finds nothing for another candidate's application, an unknown id or a malformed one", async () => {

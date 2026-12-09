@@ -1,0 +1,154 @@
+import { createHash } from "node:crypto";
+import {
+  type Db,
+  readPackageInputs,
+  recordPackageNeedsHuman,
+  requestGenericPackageApproval,
+} from "@northstar/db";
+import {
+  type CandidateId,
+  fieldListSha256,
+  type GenericFormPage,
+  resumeFileName,
+} from "@northstar/domain";
+import { buildGenericPackage, type GenericBuildInput } from "./generic.js";
+import { genericApplyUrl } from "./generic-source.js";
+import {
+  bankByCanonical,
+  basisOf,
+  fileRound,
+  PLACEHOLDER_ID,
+  type PrepareResult,
+  READY_TO_PREPARE,
+  withTag,
+} from "./prepare.js";
+
+// The general filler's producer (NS-316 slice 8b, ADR-0034 items 4 and 5): for a queued
+// application whose job has no job-site source, read its apply page once through the checked
+// browser (the caller's `readPage`, the Apply Gateway's readGenericPage), map it in code
+// (codePicks, checkFieldMap) from Paul's stored records only, and file the package with the Gate's
+// requestGenericPackageApproval, which resolves every value again and lets no policy approve it.
+// Anything it can't do is Paul's visible `package.needs_human`, with codes and counts only.
+// It never types, presses or submits: the read opens and closes the page, and only the Apply
+// Gateway submits, after Paul's approval.
+
+// What the read answered, as the Apply Gateway's GenericRead gives it.
+export type GenericPageRead =
+  | { kind: "form"; page: GenericFormPage }
+  | { kind: "challenge" }
+  | { kind: "not_a_form" }
+  | { kind: "bad_url" }
+  | { kind: "off"; what: string }
+  | { kind: "held"; retryAt: Date | null };
+
+// The read's answers that go to Paul, as `package.needs_human` codes (agreed with the progress
+// words, NS-339): no page the filler may open, sending switched off or no browser on this
+// machine, a challenge on the page, and a page with no form the filler can read.
+const READ_CODES = {
+  bad_url: "no_apply_page",
+  off: "browser_off",
+  challenge: "page_challenge",
+  not_a_form: "not_a_form",
+} as const;
+
+export async function prepareGenericPackage(
+  db: Db,
+  input: { candidateId: CandidateId; applicationId: string },
+  readPage: (applyUrl: string) => Promise<GenericPageRead>,
+): Promise<PrepareResult> {
+  const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
+  if (!inputs) return { kind: "refused", reason: "not_found" };
+  if (!READY_TO_PREPARE.includes(inputs.application.status)) {
+    return { kind: "refused", reason: "not_queued" };
+  }
+
+  const reasons: Record<string, number> = {};
+  const add = (code: string, n = 1) => {
+    reasons[code] = (reasons[code] ?? 0) + n;
+  };
+  // The page's own fields join the basis, so a changed page records its needs-you line again.
+  let pageSha: string | null = null;
+  const needsYou = async (): Promise<PrepareResult> => {
+    const basis = createHash("sha256")
+      .update(`${basisOf(inputs, reasons)}:${pageSha ?? "no-page"}`)
+      .digest("hex");
+    const recorded = await recordPackageNeedsHuman(db, {
+      candidateId: input.candidateId,
+      applicationId: inputs.application.id,
+      reasons,
+      basis,
+    });
+    if (!recorded.ok) throw new Error("package needs-human event refused");
+    return { kind: "needs_human", reasons, recorded: recorded.value.recorded };
+  };
+
+  const applyUrl = genericApplyUrl(inputs.sources);
+  const contact = inputs.contact;
+  const pdf = inputs.resume?.pdfSha256 ?? null;
+  if (applyUrl === null) add("no_apply_page");
+  if (!contact) add("no_contact");
+  if (!pdf) add("no_resume_file");
+  // Nothing is opened until the package could be built from what Paul stored.
+  if (applyUrl === null || !contact || !pdf) return needsYou();
+
+  const read = await readPage(applyUrl);
+  if (read.kind === "held") return { kind: "held", retryAt: read.retryAt };
+  if (read.kind !== "form") {
+    add(READ_CODES[read.kind]);
+    return needsYou();
+  }
+  pageSha = fieldListSha256(read.page);
+
+  // The application's tagged address, kept for good once assigned, so a rerun builds the same
+  // package (NS-248), as the deterministic producer does.
+  const formContact = await withTag(
+    db,
+    { candidateId: input.candidateId, applicationId: inputs.application.id },
+    contact,
+  );
+  const build = (packageId: string) => {
+    const buildInput: GenericBuildInput = {
+      packageId,
+      applicationId: inputs.application.id,
+      applyUrl,
+      page: read.page,
+      contact: formContact,
+      resume: { fileName: resumeFileName(formContact), sha256: pdf },
+      settings: inputs.settings,
+      bank: bankByCanonical(inputs),
+      company: inputs.companyName,
+    };
+    return buildGenericPackage(buildInput);
+  };
+
+  const draft = build(PLACEHOLDER_ID);
+  if (!draft.ok) {
+    if (draft.error.kind === "NeedsHuman") {
+      for (const [code, n] of Object.entries(draft.error.reasons)) add(code, n);
+    } else add("invalid_package", Math.max(1, draft.error.fields.length));
+    return needsYou();
+  }
+
+  return fileRound(
+    db,
+    input,
+    inputs,
+    draft.value.sha256,
+    (code) => {
+      add(code);
+      return needsYou();
+    },
+    async (packageId) => {
+      // The same page and records under the package's own id: it can't stop for Paul now.
+      const built = build(packageId);
+      if (!built.ok) throw new Error("generic package changed between its two builds");
+      const filed = await requestGenericPackageApproval(db, {
+        candidateId: input.candidateId,
+        package: built.value.package,
+        actor: "system",
+        idempotencyKey: `package:${packageId}`,
+      });
+      return { sha256: built.value.sha256, filed };
+    },
+  );
+}

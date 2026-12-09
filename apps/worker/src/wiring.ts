@@ -61,6 +61,7 @@ import {
   launchFormDriver,
   launchGenericDriver,
   loadVaultKey,
+  readGenericPage,
   type SubmitInput,
   submitApplication,
   sweepStaleClaims,
@@ -77,6 +78,7 @@ import {
   type AnswerDrafterPorts,
   bankApprovedDrafts,
   draftableForApplication,
+  prepareGenericPackage,
   preparePackage,
   queueReadyJobs,
 } from "@northstar/pipeline";
@@ -117,6 +119,7 @@ import {
   createBoardPollActivities,
 } from "./activities/board-poll.js";
 import { createEndingActivities } from "./activities/ending.js";
+import { createGenericPrepareActivities } from "./activities/generic-prepare.js";
 import {
   createGoogleReadsActivities,
   type GoogleReadsPorts,
@@ -140,7 +143,7 @@ import {
   temporalPort,
 } from "./client.js";
 import type { DraftingLlm, WorkerConfig } from "./config.js";
-import { answerDraftsOn, jobPipelineSetting } from "./features.js";
+import { answerDraftsOn, applyBrowserOn, jobPipelineSetting } from "./features.js";
 import { dbNotifyPorts } from "./notify-ports.js";
 
 // The activities each pool runs, bound to the real write paths (NS-225). Plain code with no
@@ -159,7 +162,9 @@ export type PoolActivities = {
     ReturnType<typeof createGoogleReadsActivities>;
   // Null while no Chromium is named (WORKER_CHROMIUM_PATH): nothing can be submitted. Bound
   // whenever one is, and run only while sending is on (browser-pool.ts, NS-319 slice 2).
-  applyBrowser: ReturnType<typeof createApplyActivities> | null;
+  applyBrowser:
+    | (ReturnType<typeof createApplyActivities> & ReturnType<typeof createGenericPrepareActivities>)
+    | null;
 };
 
 // `launch` is launchFormDriver and `beat` Temporal's activity heartbeat (the step name is its
@@ -184,7 +189,15 @@ export function workerActivities(
     ...createNotifyActivities(dbNotifyPorts(db, config.push)),
     // The job pipeline (NS-280 slice 2): registered always; nothing starts a run yet (slice 3).
     ...createPipelineActivities(
-      pipelinePorts(db, temporal, fetchDeps, config.draftingLlm ?? null, config.featureEnv ?? {}),
+      pipelinePorts(
+        db,
+        temporal,
+        fetchDeps,
+        config.draftingLlm ?? null,
+        config.featureEnv ?? {},
+        {},
+        config.chromiumPath,
+      ),
     ),
     // Its starter (slice 3): registered always, and does nothing while the job pipeline is off
     // (Paul's stored setting, else WORKER_JOB_PIPELINE; read on every pass since NS-319).
@@ -228,16 +241,38 @@ export function workerActivities(
       ),
       input,
     );
-  const applyBrowser = createApplyActivities(
-    submit,
-    (candidateId, named) => readDecisionPackage(db, candidateId, named),
-    undefined,
-    beat,
-    (errorClass) =>
-      console.error(
-        JSON.stringify({ level: "warn", msg: "activity heartbeat failed", errorClass }),
-      ),
-  );
+  const applyBrowser = {
+    ...createApplyActivities(
+      submit,
+      (candidateId, named) => readDecisionPackage(db, candidateId, named),
+      undefined,
+      beat,
+      (errorClass) =>
+        console.error(
+          JSON.stringify({ level: "warn", msg: "activity heartbeat failed", errorClass }),
+        ),
+    ),
+    // The general filler's read and filing (NS-316 slice 8b): the gateway's readGenericPage with
+    // this candidate's switches, the apply host's breaker and the same checked browser.
+    ...createGenericPrepareActivities({
+      prepare: (candidateId, applicationId) =>
+        prepareGenericPackage(db, { candidateId, applicationId }, (applyUrl) =>
+          readGenericPage(
+            dbPorts(
+              db,
+              browserPorts(candidateId, chromium, {
+                readFile: (c, sha256) => readStoredFile(db, c, sha256),
+                launch,
+                launchGeneric,
+                checks: genericAddressChecks(caresResolve),
+              }),
+              config.applyLimits,
+            ),
+            { candidateId, applyUrl },
+          ),
+        ),
+    }),
+  };
   return { pipeline, applyBrowser };
 }
 
@@ -331,6 +366,8 @@ export function pipelinePorts(
     draftable?: typeof draftableForApplication;
     warn?: (line: string) => void;
   } = {},
+  // WORKER_CHROMIUM_PATH: without a browser the general filler can't read a page (NS-316 slice 8b).
+  chromiumPath: string | null = null,
 ): PipelinePorts {
   // Without a Claude key nothing is drafted; banking still runs, so approved ones are used.
   const step = seams.step ?? (drafting === null ? null : answerDraftPorts(db, drafting));
@@ -376,6 +413,16 @@ export function pipelinePorts(
     saveForm: (candidateId, jobId, questions) =>
       saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions, actor: "system" }),
     prepare: (candidateId, applicationId) => preparePackage(db, { candidateId, applicationId }),
+    // The browser pool runs only while sending is on and a browser is named (browser-pool.ts); a
+    // failed read of the setting throws, so the step retries and it never counts as on.
+    genericReady: async (candidateId) =>
+      chromiumPath !== null &&
+      applyBrowserOn(await readFeatureSettings(db, candidateId), featureEnv),
+    genericOff: (candidateId, applicationId) =>
+      prepareGenericPackage(db, { candidateId, applicationId }, async () => ({
+        kind: "off",
+        what: "browser",
+      })),
     bankAnswers: (candidateId) =>
       spanned("pipeline.answers_bank", async (span) => {
         const report = await bankApprovedDrafts({

@@ -407,7 +407,7 @@ describe("requestGenericPackageApproval", () => {
         genericPkg(undefined, {
           applyUrl: "https://elsewhere.example.net/apply",
           // The form posts to that same host, so only the source check refuses it.
-          firstPage: { page: { ...PAGE, actionHost: "elsewhere.example.net" }, fields: [NAME] },
+          firstPage: { page: { ...PAGE, actionHost: "elsewhere.example.net" }, fields: [NAME, CV] },
         }),
       ),
     ).toEqual({
@@ -497,15 +497,22 @@ describe("requestGenericPackageApproval", () => {
       value,
     });
     const results = [
-      await refusal(genericPkg([why("I want to build at Example Corp, for years.")])),
-      await refusal(genericPkg([why("I want to build at Example Corp, for ever.")])),
-      await refusal(genericPkg([why("I want to build at {company}.")])),
+      await refusal(genericPkg([why("I want to build at Example Corp, for years."), CV])),
+      await refusal(genericPkg([why("I want to build at Example Corp, for ever."), CV])),
+      await refusal(genericPkg([why("I want to build at {company}."), CV])),
     ];
     expect(results).toEqual([
       "filed",
       { kind: "InvalidRequest", fields: ["package.firstPage.fields.0"] },
       { kind: "InvalidRequest", fields: ["package.firstPage.fields.0"] },
     ]);
+  });
+
+  it("refuses a map that takes neither the resume nor Paul's name and email, so no newsletter box is filed", async () => {
+    expect(await refusal(genericPkg([NAME, AUTHORIZED]))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.firstPage.fields"],
+    });
   });
 
   it("refuses an answer key with no banked answer", async () => {
@@ -515,7 +522,7 @@ describe("requestGenericPackageApproval", () => {
       optionIndex: null,
       value: "Anything.",
     };
-    expect(await refusal(genericPkg([why]))).toEqual({
+    expect(await refusal(genericPkg([why, CV]))).toEqual({
       kind: "InvalidRequest",
       fields: ["package.firstPage.fields.0"],
     });
@@ -552,7 +559,7 @@ describe("requestGenericPackageApproval", () => {
   it("refuses a form that posts to another host than the apply URL's", async () => {
     const elsewhere = { ...PAGE, actionHost: "collect.example.net" };
     expect(
-      await refusal(genericPkg(undefined, { firstPage: { page: elsewhere, fields: [NAME] } })),
+      await refusal(genericPkg(undefined, { firstPage: { page: elsewhere, fields: [NAME, CV] } })),
     ).toEqual({ kind: "InvalidRequest", fields: ["package.firstPage.page.actionHost"] });
   });
 
@@ -572,7 +579,7 @@ describe("requestGenericPackageApproval", () => {
         await refusal(
           genericPkg([NAME], {
             applyUrl: `https://${host}/jobs/42/apply`,
-            firstPage: { page: { ...PAGE, actionHost: host }, fields: [NAME] },
+            firstPage: { page: { ...PAGE, actionHost: host }, fields: [NAME, CV] },
           }),
         ),
       );
@@ -599,7 +606,7 @@ describe("requestGenericPackageApproval", () => {
       await refusal(
         genericPkg([NAME], {
           applyUrl: `https://${host}/another-company/jobs/1`,
-          firstPage: { page: { ...PAGE, actionHost: host }, fields: [NAME] },
+          firstPage: { page: { ...PAGE, actionHost: host }, fields: [NAME, CV] },
         }),
       ),
     ).toEqual({ kind: "InvalidRequest", fields: ["package.applyUrl"] });
@@ -639,7 +646,7 @@ describe("requestGenericPackageApproval", () => {
         genericPkg(undefined, { firstPage: { page: negated, fields: [NAME, AUTHORIZED, CV] } }),
       ),
       await refusal(
-        genericPkg(undefined, { firstPage: { page: unlabelled, fields: [AUTHORIZED] } }),
+        genericPkg(undefined, { firstPage: { page: unlabelled, fields: [AUTHORIZED, CV] } }),
       ),
     ];
     expect(results).toEqual([
@@ -873,11 +880,11 @@ describe("a generic round Paul turned down", () => {
       atsPostingId: null,
     });
     const generic = await request(
-      genericPkg([], {
+      genericPkg([CV], {
         applicationId: fx.applicationId,
         applyUrl: `https://${host}/jobs/4012345/apply`,
         resume: { fileName: "Test-Person-resume.pdf", sha256: inputs?.resume?.pdfSha256 ?? "" },
-        firstPage: { page: { ...PAGE, actionHost: host }, fields: [] },
+        firstPage: { page: { ...PAGE, actionHost: host }, fields: [CV] },
         laterPageValues: [],
       }),
     );

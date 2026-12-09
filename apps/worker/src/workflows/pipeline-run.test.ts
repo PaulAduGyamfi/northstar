@@ -173,3 +173,64 @@ describe("runPipeline's answer-draft step (NS-281 slice 3c-2)", () => {
     expect([await outcome(runPipeline(f.steps)), f.letters]).toEqual([["Cancelled", "stop"], []]);
   });
 });
+
+describe("runPipeline's general filler step (NS-316 slice 8b)", () => {
+  // The general filler's producer, scripted.
+  const withGeneric = (answer: PackageStep | Error) => {
+    const f = fakeSteps({ prepared: { kind: "generic" } });
+    f.steps.generic = async () => {
+      f.ran.push("generic");
+      if (answer instanceof Error) throw answer;
+      return answer;
+    };
+    return f;
+  };
+
+  it("hands a job with no job-site source to the general filler and ends with its filed package, starting no submission", async () => {
+    const f = withGeneric({ kind: "generic_filed" });
+    expect([await runPipeline(f.steps), f.ran, f.letters]).toEqual([
+      { kind: "generic_filed" },
+      ["tailor", "form", "prepare", "generic"],
+      [],
+    ]);
+  });
+
+  it("ends at Paul's needs-you line when the general filler stops for him", async () => {
+    const f = withGeneric({ kind: "needs_human" });
+    expect([await runPipeline(f.steps), f.letters]).toEqual([{ kind: "needs_human" }, []]);
+  });
+
+  it("records the general filler's step that ran out of retries, and fails the run", async () => {
+    const f = withGeneric(new Exhausted("held"));
+    expect([await outcome(runPipeline(f.steps)), f.letters]).toEqual([
+      ["Exhausted", "held"],
+      [["generic_failed", PIPELINE_ATTEMPTS.generic]],
+    ]);
+  });
+
+  it("leaves the job for a later run when the run started before the general filler existed", async () => {
+    const f = fakeSteps({ prepared: { kind: "generic" } });
+    expect([await runPipeline(f.steps), f.ran, f.letters]).toEqual([
+      { kind: "skipped", reason: "not_queued" },
+      ["tailor", "form", "prepare"],
+      [],
+    ]);
+  });
+
+  it("stops with a letter if the general filler hands the job back again", async () => {
+    const f = withGeneric({ kind: "generic" });
+    expect([await outcome(runPipeline(f.steps)), f.letters]).toEqual([
+      ["Stopped", "generic_loop"],
+      [["generic_loop", 1]],
+    ]);
+  });
+
+  it("reports a general filler round an earlier run filed without running its step again", async () => {
+    const f = withGeneric({ kind: "needs_human" });
+    f.steps.prepare = async () => ({ kind: "generic_filed" });
+    expect([await runPipeline(f.steps), f.ran]).toEqual([
+      { kind: "generic_filed" },
+      ["tailor", "form"],
+    ]);
+  });
+});
