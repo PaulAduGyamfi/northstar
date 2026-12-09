@@ -15,11 +15,16 @@ function fakes(options: {
   failPoll?: boolean;
   failScore?: boolean;
   failAlerts?: boolean;
+  failSetting?: boolean;
 }) {
   const calls: string[] = [];
   const alertErrors: string[] = [];
   const ports: BoardPollPorts = {
-    setting: options.on === false ? { on: false } : { on: true, alerts: ALERTS },
+    isOn: async () => {
+      if (options.failSetting) throw new TypeError("connect refused db.example.com:5432");
+      return options.on !== false;
+    },
+    alerts: ALERTS,
     poll: async () => {
       calls.push("poll");
       // A connection error's message could name the host: only the class may leave the activity.
@@ -31,7 +36,7 @@ function fakes(options: {
       if (options.failScore) throw new RangeError("score failed");
       return { scored: 2 };
     },
-    alerts: async (_c, defaults) => {
+    alertPass: async (_c, defaults) => {
       calls.push(`alerts:${defaults.timeZone}`);
       if (options.failAlerts) throw new SyntaxError("alerts failed");
       return {};
@@ -148,6 +153,42 @@ describe("pollBoards (NS-294)", () => {
       on: true,
       added: 2,
     });
+  });
+
+  it("follows the setting on every pass, so turning it on needs no restart", async () => {
+    const { ports, calls } = fakes({});
+    let on = false;
+    ports.isOn = async () => on;
+    const activities = createBoardPollActivities(ports);
+    const first = await activities.pollBoards({ candidateId: CANDIDATE });
+    on = true;
+    const second = await activities.pollBoards({ candidateId: CANDIDATE });
+    expect([first, second.on, calls]).toEqual([
+      { on: false },
+      true,
+      ["beat", "poll", "score", "alerts:UTC"],
+    ]);
+  });
+
+  it("fails the attempt by error class when the setting can't be read, reading no board", async () => {
+    const { activities, calls } = fakes({ failSetting: true });
+    const failure = await activities.pollBoards({ candidateId: CANDIDATE }).catch((e) => e);
+    expect([failure.message, failure.type, failure.nonRetryable, calls]).toEqual([
+      "TypeError",
+      "BoardPollFailed",
+      false,
+      [],
+    ]);
+  });
+
+  it("still polls and scores but sends no alerts while an ALERT_* default is bad", async () => {
+    const { ports, calls } = fakes({});
+    ports.alerts = null;
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect([pass, calls]).toEqual([
+      { on: true, boards: 3, added: 2, failed: 1, quarantined: 0, paused: 1, alerted: false },
+      ["beat", "poll", "score"],
+    ]);
   });
 
   it("refuses a candidate id that isn't a uuid without retrying", async () => {

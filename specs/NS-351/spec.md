@@ -14,13 +14,14 @@ or when each last ran.
 
 ## Behavior
 **Slice 1: the board poll in the app.**
-- A new feature setting, `board_poll` ("Check the companies you watch"), on the
+- A new feature setting, `board_poll` ("Check company job lists for new jobs", listed first), on the
   `WORKER_BOARD_POLL` starting setting, is added to `FEATURE_SPECS` and `LIVE_FEATURES`.
 - The database's CHECK on `feature_setting.key` gains `board_poll` (a migration).
 - The worker always runs the board-poll loop and reads the effective setting on every pass, as the
   job pipeline's starter does: off, a pass reads and writes nothing. No restart is needed.
 - The `ALERT_*` defaults are read at start whatever the setting. A bad value no longer stops the
-  worker: the pass still polls and scores, skips alerts and records why on its span.
+  worker: the pass still polls and scores and skips alerts, and the worker's start log names the
+  setting (never its value).
 - `pnpm beta:check` reports the app's setting.
 
 **Slice 2: autonomy presets.**

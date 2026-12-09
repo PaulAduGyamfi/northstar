@@ -114,7 +114,9 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
           applyBrowserReady: browserActivities !== null,
           // The settings file's value only: Paul's setting in the app wins on each pass (NS-319).
           jobPipelineEnv: config.jobPipeline.on,
-          boardPoll: config.boardPoll.on,
+          boardPollEnv: config.featureEnv.board_poll === "on",
+          // A bad ALERT_* default names its setting; the poll runs without alerts (NS-351).
+          alertProblem: config.boardPoll.alertProblem,
         }),
       );
       // Health shows each pool from these beats (NS-225 slice 3): the browser pool too while it is

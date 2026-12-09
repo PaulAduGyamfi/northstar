@@ -254,6 +254,24 @@ describe("the setup check's report (NS-295)", () => {
     ]).toEqual([true, true]);
   });
 
+  it("shows the board poll by Paul's setting in the app, whatever the settings file says (NS-351)", async () => {
+    const on = await report(
+      ports({ database: async () => ({ ...READY_DB, features: { board_poll: "on" } }) }),
+    );
+    const off = await report(
+      ports({
+        env: { ...GOOD_ENV, WORKER_BOARD_POLL: "on" },
+        database: async () => ({ ...READY_DB, features: { board_poll: "off" } }),
+      }),
+    );
+    expect([
+      on.text.includes("Checking your job boards for new jobs: on (turned on in the app)."),
+      off.text.includes(
+        'Checking your job boards for new jobs: off. To turn it on, open Settings in Northstar, then "What Northstar does for you".',
+      ),
+    ]).toEqual([true, true]);
+  });
+
   it("shows the job pipeline on when Paul turned it on in the app, whatever the settings file says", async () => {
     const r = await report(
       ports({

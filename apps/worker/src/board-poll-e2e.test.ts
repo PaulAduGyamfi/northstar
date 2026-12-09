@@ -1,4 +1,12 @@
-import { addWatch, type Db, listJobs, listWatches, schema, setKillSwitch } from "@northstar/db";
+import {
+  addWatch,
+  type Db,
+  listJobs,
+  listWatches,
+  schema,
+  setFeatureSetting,
+  setKillSwitch,
+} from "@northstar/db";
 import { createTestDb } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import type { FetchDeps } from "@northstar/sources";
@@ -74,7 +82,7 @@ describe("the worker's board poll on the real write paths (NS-294)", () => {
   it("reads a due board once, saves its posting as a job, and reads nothing on the next pass", async () => {
     const web = fakeWeb();
     const poll = createBoardPollActivities(
-      boardPollPorts(db, { on: true, alerts: ALERTS }, web.deps),
+      boardPollPorts(db, { alerts: ALERTS, alertProblem: null }, { board_poll: "on" }, web.deps),
     );
     const first = await poll.pollBoards({ candidateId });
     const second = await poll.pollBoards({ candidateId });
@@ -97,7 +105,7 @@ describe("the worker's board poll on the real write paths (NS-294)", () => {
     });
     const web = fakeWeb();
     const poll = createBoardPollActivities(
-      boardPollPorts(db, { on: true, alerts: ALERTS }, web.deps),
+      boardPollPorts(db, { alerts: ALERTS, alertProblem: null }, { board_poll: "on" }, web.deps),
     );
     expect(await poll.pollBoards({ candidateId })).toEqual({
       on: true,
@@ -111,5 +119,17 @@ describe("the worker's board poll on the real write paths (NS-294)", () => {
     expect(web.requests).toEqual([]);
     const [watch] = await listWatches(db, candidateId);
     expect(watch?.lastPolledAt ?? null).toBeNull();
+  });
+
+  it("follows Paul's setting in the app over WORKER_BOARD_POLL on every pass (NS-351)", async () => {
+    const web = fakeWeb();
+    const poll = createBoardPollActivities(
+      boardPollPorts(db, { alerts: ALERTS, alertProblem: null }, { board_poll: "on" }, web.deps),
+    );
+    await setFeatureSetting(db, { candidateId, key: "board_poll", value: false });
+    const off = await poll.pollBoards({ candidateId });
+    await setFeatureSetting(db, { candidateId, key: "board_poll", value: true });
+    const on = await poll.pollBoards({ candidateId });
+    expect([off, on.on, web.requests]).toEqual([{ on: false }, true, [BOARD_URL]]);
   });
 });

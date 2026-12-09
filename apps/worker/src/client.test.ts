@@ -171,22 +171,11 @@ describe("ensureBoardPoll (NS-294)", () => {
 describe("ensureLoops (NS-294)", () => {
   const types = (t: ReturnType<typeof fakeTemporal>) =>
     t.starts.map((s) => (s as { workflowType: string }).workflowType);
-  const off = { push: null, boardPoll: { on: false } } as const;
+  const off = { push: null } as const;
 
-  it("starts the sweep, the relay and the job pipeline's starter while everything optional is off", async () => {
+  it("starts the sweep, the relay, the job pipeline's starter and the board poll while everything optional is off", async () => {
     const t = fakeTemporal();
     await ensureLoops(t.port, off, [CANDIDATE]);
-    expect(types(t)).toEqual([
-      "staleClaimSweepWorkflow",
-      "packageSignalRelayWorkflow",
-      "jobPipelineStarterWorkflow",
-    ]);
-  });
-
-  it("starts the board poll only while WORKER_BOARD_POLL is on", async () => {
-    const t = fakeTemporal();
-    const alerts = { quiet: null, timeZone: "UTC", tier1InQuietHours: true };
-    await ensureLoops(t.port, { ...off, boardPoll: { on: true, alerts } }, [CANDIDATE]);
     expect(types(t)).toEqual([
       "staleClaimSweepWorkflow",
       "packageSignalRelayWorkflow",
@@ -198,7 +187,7 @@ describe("ensureLoops (NS-294)", () => {
 describe("ensureLoops' Google reads (NS-320 slice 3)", () => {
   const types = (t: ReturnType<typeof fakeTemporal>) =>
     t.starts.map((s) => (s as { workflowType: string }).workflowType);
-  const off = { push: null, boardPoll: { on: false } } as const;
+  const off = { push: null } as const;
   const reads = {
     client: { clientId: "1-test.apps.googleusercontent.com", clientSecret: "test-secret" },
     vaultKeyFile: "/keys/test.key",

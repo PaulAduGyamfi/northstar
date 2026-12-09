@@ -271,14 +271,12 @@ export async function ensureGoogleReads(
 }
 
 // The long-running workflows a worker start ensures (NS-294 gathered them from main.ts): the
-// stale-claim sweep, the package decision relay and (NS-319) the job pipeline's starter always,
-// the handoff notifier only while push is set up, and the board poll only while Paul has turned it
-// on.
+// stale-claim sweep, the package decision relay, (NS-319) the job pipeline's starter and (NS-351)
+// the board poll always, and the handoff notifier only while push is set up.
 // Each is started once and kept when already running.
 export async function ensureLoops(
   port: TemporalPort,
-  config: Pick<WorkerConfig, "push" | "boardPoll"> &
-    Partial<Pick<WorkerConfig, "googleReads" | "draftingLlm">>,
+  config: Pick<WorkerConfig, "push"> & Partial<Pick<WorkerConfig, "googleReads" | "draftingLlm">>,
   candidateIds: string[],
 ): Promise<void> {
   await ensureStaleSweep(port, { candidateIds });
@@ -286,8 +284,9 @@ export async function ensureLoops(
   if (config.push !== null) await ensureHandoffNotifier(port, { candidateIds });
   // Always: its pass reads Paul's setting each time and does nothing while it is off (NS-319).
   await ensureJobPipelineStarter(port, { candidateIds });
-  // Off, `jobs run` in a terminal still polls the boards.
-  if (config.boardPoll.on) await ensureBoardPoll(port, { candidateIds });
+  // Always (NS-351): its pass reads Paul's `board_poll` each time and does nothing while it is off,
+  // so `jobs run` in a terminal can still poll the boards.
+  await ensureBoardPoll(port, { candidateIds });
   // Gmail and Calendar reads with the stored grant (NS-320 slice 3): only while their client and
   // the vault key are set; the inbox also needs a Claude key to sort mail. Each pass does nothing
   // until Paul connects them in Settings.

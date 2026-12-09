@@ -414,11 +414,17 @@ describe("the beta loop end to end (NS-332)", () => {
       const temporal = fakeTemporal();
       const browserRequests: string[] = [];
 
-      // 1–2. Found and scored: the worker's board poll reads the due board and scores the job.
+      // 1–2. Found and scored: the worker's board poll, turned on in the app with nothing in the
+      // environment (NS-351), reads the due board and scores the job.
+      await setFeatureSetting(db, { candidateId, key: "board_poll", value: true });
       const poll = createBoardPollActivities(
         boardPollPorts(
           db,
-          { on: true, alerts: { quiet: null, timeZone: "UTC", tier1InQuietHours: true } },
+          {
+            alerts: { quiet: null, timeZone: "UTC", tier1InQuietHours: true },
+            alertProblem: null,
+          },
+          {},
           web.deps,
         ),
       );
