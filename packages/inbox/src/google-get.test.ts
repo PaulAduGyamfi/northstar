@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { CallGuard, GuardOutcome } from "@northstar/llm";
 import { trace } from "@opentelemetry/api";
 import { describe, expect, it } from "vitest";
-import { createGoogleGet } from "./google-get.js";
+import { createGoogleGet, isGoogleRefusal } from "./google-get.js";
 
 // The shared Google GET (NS-250), run directly against a scripted fetch. Synthetic URLs only.
 
@@ -164,6 +164,42 @@ const src = fileURLToPath(new URL(".", import.meta.url));
 // Comments are left out: they say what the helper must never do.
 const code = (source: string) =>
   source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+
+describe("Google refusals (NS-357)", () => {
+  const thrown = (steps: Step[], check?: (url: string) => Error | null) =>
+    getWith(steps, undefined, check)
+      .run()
+      .then(
+        () => null,
+        (e: unknown) => e,
+      );
+
+  it("marks a 400, 404 and a plain 403 as Google refusing the read", async () => {
+    const marked = [];
+    for (const status of [400, 403, 404]) {
+      marked.push(isGoogleRefusal(await thrown([json(status, {})])));
+    }
+    expect(marked).toEqual([true, true, true]);
+  });
+
+  it("never marks a 401, 408 or 409, the service's own trouble, a dropped connection or our own check", async () => {
+    const lasting503 = Array.from({ length: 6 }, () => json(503, {}));
+    const dropped = Array.from({ length: 6 }, () => new TypeError("fetch failed"));
+    const rateLimited = Array.from({ length: 6 }, () =>
+      json(403, { error: { errors: [{ reason: "rateLimitExceeded" }] } }),
+    );
+    expect([
+      isGoogleRefusal(await thrown([json(401, {})])),
+      isGoogleRefusal(await thrown([json(408, {})])),
+      isGoogleRefusal(await thrown([json(409, {})])),
+      isGoogleRefusal(await thrown(lasting503)),
+      isGoogleRefusal(await thrown(dropped)),
+      isGoogleRefusal(await thrown(rateLimited)),
+      isGoogleRefusal(await thrown([], () => new ExampleError("not allowed", 0))),
+      isGoogleRefusal(new ExampleError("Example answered 404", 404)),
+    ]).toEqual([false, false, false, false, false, false, false, false]);
+  });
+});
 
 describe("the shared Google GET's boundary", () => {
   it("only ever reads: no write method and no request body", () => {

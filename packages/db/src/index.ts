@@ -32,11 +32,16 @@ export {
   bankApprovedAnswer,
   type FiledAnswer,
   fileAnswerDraft,
+  fileTypedAnswer,
   missingAnswerDrafts,
   readAnswerDraft,
   readAnswerDraftKeys,
+  readApplicationAnswerDrafts,
   readApprovedAnswerDrafts,
+  reviewApplicationAnswer,
   type StoredAnswerDraft,
+  type TypedAnswerError,
+  type TypedAnswerInput,
 } from "./answer-draft-write.js";
 export * as answerSchema from "./answer-schema.js";
 export { BANK_KINDS, type BankKind } from "./answer-schema.js";
@@ -146,6 +151,13 @@ export {
   type StoredSuggestion,
   saveResumeAudit,
 } from "./audit-write.js";
+// One board poll pass at a time per candidate (NS-356).
+export * as boardPollLeaseSchema from "./board-poll-lease-schema.js";
+export {
+  POLL_LEASE_SECONDS,
+  releasePollLease,
+  takePollLease,
+} from "./board-poll-lease-write.js";
 export {
   acquireCall,
   type BreakerView,
@@ -226,6 +238,7 @@ export {
   type FeatureRefusal,
   readFeatureSettings,
   type StoredFeatures,
+  setFeaturePreset,
   setFeatureSetting,
 } from "./feature-setting-write.js";
 export {
@@ -290,6 +303,14 @@ export {
 } from "./funnel-write.js";
 // The general form filler's package, filed with the Gate (NS-316 slice 5, ADR-0034).
 export { requestGenericPackageApproval } from "./generic-package-approval.js";
+export {
+  type GenericFill,
+  type GenericPackageView,
+  genericPackageRequests,
+  genericPackageSites,
+  readGenericPackageView,
+  SHOWN_HOST,
+} from "./generic-package-read.js";
 export * as genericPackageSchema from "./generic-package-schema.js";
 // The stored read-only Google grant (NS-320, ADR-0040).
 export * as googleGrantSchema from "./google-grant-schema.js";
@@ -328,10 +349,13 @@ export {
 export { HANDOFF_OUTCOMES, type HandoffOutcome } from "./handoff-schema.js";
 export {
   CHALLENGE_REASONS,
+  HANDOFF_REASONS,
   type HandoffView,
   listOpenHandoffs,
+  type MissingFields,
   type Resolved,
   type ResolveError,
+  readHandoffMissingFields,
   recordHandoffPrefill,
   resolveHandoff,
 } from "./handoff-write.js";
@@ -376,6 +400,13 @@ export {
   recordInterviewDetection,
   type StoredInterview,
 } from "./interview-write.js";
+// Jobs Paul added himself (NS-338).
+export {
+  JOB_ADDED_BY_YOU,
+  MAX_ADDED_BY_YOU,
+  readJobsAddedByUser,
+  recordJobAddedByUser,
+} from "./job-added-write.js";
 // Job embeddings and duplicate suggestions (NS-129 slice 2, ADR-0033): vectors of employer text
 // only, and suggestions that never merge a job.
 export {
@@ -410,6 +441,8 @@ export {
 export {
   type Ats,
   type DedupeCandidate,
+  type FillDraftError,
+  fillDraftJob,
   type JobFields,
   type JobListItem,
   type JobSourceInput,
@@ -497,11 +530,16 @@ export {
 } from "./mail-poll-write.js";
 // Emails that move an application's status (NS-321).
 export {
+  decideMailStatusProposal,
+  MAX_OPEN_PROPOSALS,
   type MailStatusCandidate,
   type MailStatusProposalReason,
   mailStatusKeys,
   moveByMail,
+  type OpenStatusProposal,
+  type ProposalDecisionError,
   readMailStatusCandidates,
+  readOpenStatusProposals,
   recordMailStatusProposal,
 } from "./mail-status-write.js";
 // Whether the database's updates are applied (NS-295, beta:check).
@@ -619,7 +657,11 @@ export {
   type ThesisProfile,
   writeProfileImport,
 } from "./profile-write.js";
-export { type ApplicationProgressFacts, readApplicationProgress } from "./progress-read.js";
+export {
+  type ApplicationProgressFacts,
+  readApplicationProgress,
+  readStepStartedAt,
+} from "./progress-read.js";
 export {
   APPROVAL_PUSH_WINDOW_HOURS,
   ApprovalClaimMismatch,
@@ -629,6 +671,7 @@ export {
   claimApprovalNotifications,
   MAX_APPROVAL_PUSHES_PER_PASS,
   MAX_APPROVALS_READ,
+  quickItemsPushedToday,
   readApprovalsToNotify,
   recordApprovalPushResult,
 } from "./push-approval-write.js";
@@ -672,7 +715,13 @@ export {
 // Who each waiting Queue request is for (NS-296 slice 2b): job title and company, read-only.
 export { readQueueNames } from "./queue-names-read.js";
 // The queueing rule's reads (NS-280 slice 1).
-export { countQueuedToday, MAX_QUEUE_READ, readQueueCandidates } from "./queue-read.js";
+export {
+  countQueuedToday,
+  MAX_QUEUE_READ,
+  readJobsAtAppliedCompanies,
+  readQueueCandidates,
+  readQueuePass,
+} from "./queue-read.js";
 // Paul's own "Queue it" on Jobs (NS-293).
 export {
   type Queued,
@@ -743,6 +792,8 @@ export {
   requeueTurnedDown,
 } from "./requeue-write.js";
 export * as resilienceSchema from "./resilience-schema.js";
+// Which waiting requests To approve gathers into its daily digest (NS-353).
+export { routineRequests } from "./routine-read.js";
 export {
   MAX_RUN_STEPS,
   type RunCall,
@@ -771,7 +822,10 @@ export { REQUIRED_FACTUAL_FIELDS, readSetupFacts, type SetupFacts } from "./setu
 export {
   countRouteCallsToday,
   dbSpendMeter,
+  type RouteSpend,
   readLlmSpend,
+  readLlmSpendByRoute,
+  readRouteSpendToday,
   recordLlmSpend,
 } from "./spend-write.js";
 export * as storySchema from "./story-schema.js";
@@ -792,6 +846,14 @@ export {
   saveApprovedStory,
   startInterview,
 } from "./story-write.js";
+export * as submissionRunStartSchema from "./submission-run-start-schema.js";
+// Rounds whose submission run the starter started, and approved ones it never reached (NS-286).
+export {
+  MISSED_ROUND_DAYS,
+  type Round,
+  readMissedRounds,
+  recordRoundStart,
+} from "./submission-run-start-write.js";
 export * as tailorSchema from "./tailor-schema.js";
 // Tailored resumes (NS-146, TLR-001/003/005).
 export {
@@ -839,9 +901,14 @@ export {
 // outside this package can't fetch them without an audit row and the kill-switch check.
 export { vaultAccess } from "./vault-schema.js";
 export {
+  ACCOUNT_SIGN_IN_PURPOSE,
+  type AccountOpenInput,
+  type ClaimNotLive,
   type InvalidVaultInput,
   type NotApproved,
+  type NotThisAccount,
   type OpenInput,
+  openAccountSecret,
   openSealedSecret,
   REVEAL_ACTOR,
   REVEAL_PURPOSE,

@@ -105,11 +105,18 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   give every new route a deliberate `priority` (ADR-0021; default `normal`), and pass the gateway
   a `budget` (`loadLlmBudget` and `dbSpendMeter`) in every CLI or service, like the guard. Let a
   `HeldBack` by `budget` throw: the call never went out and is retryable.
+  Since NS-362 a route may have its own daily cap (`LLM_ROUTE_DAILY_CAPS_USD`, read by
+  `loadLlmBudget`); pass the setting wherever the global caps are read, and use `spendHold` for any
+  new metered client so the route caps apply there too.
 - Tests use recorded fixtures, never a real model. Evals are the only place real model calls run,
   and only on purpose (they cost money).
 - A prompt or model change needs Paul's `eval <route> --live` run. Commit the new
   `baseline.json`, re-record the fixtures with `--record`, and paste the output in the PR. CI only
-  replays.
+  replays. Since NS-362 a baseline also holds the run's tokens and cost, and the gate fails a
+  replay that rose more than `COST_RISE_LIMIT` (25 %) above them: a prompt that costs much more is
+  a decision for Paul's re-baseline, never one to slip through. Never raise the limit to get green.
+  Re-baseline with `--record --update-baseline`, so the baseline and the replayed fixtures come
+  from one run.
 - Recorded fixtures are public. Record only synthetic inputs, and keep real-mail cases in
   `evals/**/private/`. The eval CLI has no private mode yet: it reads only
   `<route>/cases.jsonl` and writes fixtures to the public `<route>/fixtures/`. Never put a

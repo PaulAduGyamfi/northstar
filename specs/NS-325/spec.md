@@ -13,35 +13,64 @@ other application waits in To approve, and a push today only opens the app, beca
 item 7 says a push never approves. So one application takes several taps: open the notification,
 sign in if needed, find the card, then approve.
 
+## Build (after Paul accepted ADR-0041 on 2026-12-03, #646)
+Paul's answers: a passkey only when signed out; the Queue's own Approve stays one tap; computer only.
+Signed out, the page asks Paul to sign in with his passkey (the existing sign-in ceremony), then it is
+the signed-in page; no request-bound ceremony and no new unauthenticated route (#646, d0d8728).
+- **Slice 1 (API):** `POST /approvals/approve` (session only, `apps/api/src/approvals.ts`, beside
+  `/approvals/decide`): exactly one lowercase UUID; refused with nothing decided unless the stored
+  request is a pending `application_package` (`ports.list`) with a stored package
+  (`missingPackages`); decided by the Gate as Paul's, with its own undo window; `409
+  already_decided` when a decision landed meanwhile. Span `northstar.approve.via: approve_page`.
+- **Slice 2 (page and notification):** `/approvals/approve?request=<id>`, the service worker's
+  "Approve" and "See it" actions on `application_package` pushes only, words through the
+  plain-words and readability tests, screenshots.
+
 ## Behavior
-This ticket is the decision only. It writes ADR-0041 (Proposed), which amends ADR-0032 items 4
-and 7. No code changes until Paul accepts it. The build slices it lists are later tickets.
+The first PR (#640) was the decision only: ADR-0041, which amends ADR-0032 items 4 and 7. After
+Paul accepted it (#646), slices 1 and 2 above build it on this ticket.
 
 ## Acceptance criteria
-- [ ] `docs/adr/0041-approve-an-application-from-its-notification.md` exists in the house
-      format, with status Proposed. It says:
-  - which request a tap may approve;
-  - what proves it is Paul on that device;
-  - the undo window;
-  - which kinds may have the action;
-  - how the resume is reachable before approving;
-  - the threat model;
-  - the build slices.
-- [ ] ADR-0032 is not edited. It is Proposed, but this record amends it, so the record names the
-      items it changes.
-- [ ] AGENTS.md mentions the record under Web push.
+Decision PR (#640, merged):
+- [x] ADR-0041 exists in the house format and covers which request, what proves it is Paul, the
+      undo window, the kinds, the resume, the threat model and the build slices.
+- [x] ADR-0032 is not edited; ADR-0041 names the items it amends. AGENTS.md mentions it.
+
+Slice 1 (tests in `apps/api/src/approvals.test.ts`):
+- [x] `POST /approvals/approve` needs a session (401 without), takes exactly one lowercase UUID
+      (400 for an uppercase id or a list) and decides nothing on a refusal.
+- [x] It approves only a pending `application_package`, read from storage (a pending reply with the
+      same id is refused, `404 not_pending`), with a stored package (`409 missing_package`).
+- [x] It calls the Gate once for that one id as Paul's and answers the decision id and when it
+      takes effect (the undo window is the Gate's own).
+- [x] A decision that landed meanwhile is `409 already_decided`; a withdrawal is `404 not_pending`.
+- [x] A storage read that fails is `503 unavailable`, deciding nothing.
+
+Slice 2 (tests in `packages/domain/src/push-sw-parity.test.ts`, `apps/web/src/approve-one.test.tsx`):
+- [x] Only an `application_package` push gets "Approve" and "See it"; the service worker's copy
+      matches `pushActions` and `pushApprovePath` for every kind.
+- [x] Only "Approve" opens the approve page; a plain tap or "See it" opens the card; only
+      Northstar's own paths open, the approve page only with its request's id.
+- [x] The page names the job on its one button and approves nothing until it is pressed; a request
+      that no longer waits, or another kind, says it isn't waiting.
+- [x] Signed out, it asks for the passkey sign-in first; the words pass the plain-words and
+      readability tests; screenshots at 390 and 1280 (signed in, signed out, no longer waiting).
 
 ## Failure modes
-None at run time: no code changes.
+- The database can't be read: `503 unavailable`, nothing decided; the page (slice 2) says it can't
+  be read and offers Try again.
+- A decision or withdrawal (an edit, a closed posting) lands between the read and the decide: the
+  Gate's own transaction refuses it (`409 already_decided` or `404 not_pending`).
+- Signed out: `401`; the page asks for the existing passkey sign-in (slice 2).
 
 ## Observability
-None: no code changes.
+The `api.request` span gains `northstar.approve.via` (`approve_page`) and
+`northstar.approve.outcome` (`approved`, `not_pending`, `missing_package`, `already_decided`,
+`unavailable`). The decision is the Gate's own `approval.decided` event, as from the Queue.
 
 ## Out of scope
-Building it (slices in the ADR); approving replies, answers or prep plans from a notification
-(only behind Paul's opt-in, a later decision).
+Approving replies, answers or prep plans from a notification (only behind Paul's opt-in, a later
+decision); a phone reaching the app (Paul: computer only for now).
 
 ## Open questions
-Whether Paul wants a fresh session alone to be enough on a device he already signed in on, or a
-passkey every time. The ADR recommends a passkey every time and keeps the session option as an
-alternative for him to pick.
+None: Paul answered them on 2026-12-03 (#646).

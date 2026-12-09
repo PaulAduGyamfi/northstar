@@ -40,6 +40,8 @@ beforeEach(async () => {
       ];
     },
     names: async () => new Map(),
+    // NS-353: nothing is routine unless a test says so.
+    routine: async () => [],
     decide: async (input) => {
       calls.push(["decide", input]);
       if (input.decision === "reject" && !input.reason?.trim()) {
@@ -92,6 +94,9 @@ beforeEach(async () => {
     },
     // NS-203 slice 5: no stored packages unless a test sets them; an edit of R1 files R2.
     readPackage: async () => null,
+    // NS-336: no stored general filler packages unless a test sets them.
+    readGenericPackage: async () => null,
+    sites: async () => [],
     editPackage: async (input) => {
       calls.push(["editPackage", input]);
       if (input.requestId === R1) {
@@ -114,6 +119,7 @@ beforeEach(async () => {
       extra: approvalEndpoints({
         list: (k) => ports.list(k),
         names: (ids) => ports.names(ids),
+        routine: (ids) => ports.routine(ids),
         decide: (i) => ports.decide(i),
         undo: (d) => ports.undo(d),
         readReply: (id) => ports.readReply(id),
@@ -124,6 +130,8 @@ beforeEach(async () => {
         missingPackages: (ids) => ports.missingPackages(ids),
         editReply: (input) => ports.editReply(input),
         readPackage: (id) => ports.readPackage(id),
+        readGenericPackage: (id) => ports.readGenericPackage(id),
+        sites: (ids) => ports.sites(ids),
         editPackage: (input) => ports.editPackage(input),
       }),
     }),
@@ -192,11 +200,30 @@ describe("GET /approvals", () => {
             edited: false,
             jobTitle: null,
             company: null,
+            site: null,
+            routine: false,
           },
         ],
       },
     ]);
     expect(calls).toEqual([["list", undefined]]);
+  });
+
+  it("names an any-career-site application's site and account step on its card (NS-336)", async () => {
+    const long = `careers.globex.com.${"a".repeat(220)}.example`;
+    ports.sites = async (ids) =>
+      ids.includes(R1) ? [{ requestId: R1, host: long, account: "create" as const }] : [];
+    const item = JSON.parse((await get("/approvals")).body).items[0];
+    // Whole, never cut: the end of a host says who owns the site.
+    expect(item.site).toEqual({ host: long, account: "create" });
+  });
+
+  it("fails the queue rather than show an any-career-site card without its site", async () => {
+    ports.sites = async () => {
+      throw new Error("db down");
+    };
+    const res = await get("/approvals");
+    expect([res.status, res.body.includes("db down")]).toEqual([503, false]);
   });
 
   it("says who each request is for, in words cleaned like posting text (NS-296 slice 2b)", async () => {
@@ -216,6 +243,23 @@ describe("GET /approvals", () => {
       JSON.parse(res.body).items[0].jobTitle,
       res.body.includes("db down"),
     ]).toEqual([200, null, false]);
+  });
+
+  it("marks the requests the routine read names as routine (NS-353)", async () => {
+    ports.routine = async (ids) => ids.filter((id) => id === R1);
+    expect(JSON.parse((await get("/approvals")).body).items[0].routine).toBe(true);
+  });
+
+  it("lists every request one by one, never routine, when routine can't be read", async () => {
+    ports.routine = async () => {
+      throw new Error("db down: select body from reply_draft where …");
+    };
+    const res = await get("/approvals");
+    expect([
+      res.status,
+      JSON.parse(res.body).items[0].routine,
+      res.body.includes("db down"),
+    ]).toEqual([200, false, false]);
   });
 
   it("says which waiting request replaced one Paul edited (NS-203 slice 3)", async () => {
@@ -470,6 +514,90 @@ describe("POST /approvals/edit-reply (NS-203)", () => {
   });
 });
 
+describe("any-career-site packages in the queue (NS-336)", () => {
+  const VIEW = {
+    host: "careers.example.com",
+    account: "create" as const,
+    fields: [
+      {
+        label: "First name",
+        required: true,
+        fill: { from: "contact" as const, field: "firstName" as const },
+      },
+      {
+        label: "Why\u202e us?",
+        required: false,
+        fill: { from: "value" as const, value: "I like what you build." },
+      },
+      { label: null, required: true, fill: { from: "resume" as const } },
+    ],
+    laterPages: [{ fill: { from: "contact" as const, field: "email" as const }, maxUses: 2 }],
+  };
+
+  it("shows a waiting generic package field by field, with labels cleaned, and 404 for none", async () => {
+    ports.readGenericPackage = async (id) => (id === R1 ? VIEW : null);
+    const found = await get(`/approvals/generic-package?requestId=${R1}`);
+    const none = await get(`/approvals/generic-package?requestId=${R2}`);
+    expect([found.status, JSON.parse(found.body), none.status]).toEqual([
+      200,
+      {
+        host: "careers.example.com",
+        account: "create",
+        fields: [
+          { label: "First name", required: true, fill: { from: "contact", field: "firstName" } },
+          // The employer's label loses its hidden character before it reaches the page.
+          {
+            label: "Why us?",
+            required: false,
+            fill: { from: "value", value: "I like what you build." },
+          },
+          { label: null, required: true, fill: { from: "resume" } },
+        ],
+        laterPages: [{ fill: { from: "contact", field: "email" }, maxUses: 2 }],
+      },
+      404,
+    ]);
+  });
+
+  it("approves an any-career-site application only on its own, never in a batch", async () => {
+    ports.sites = async (ids) =>
+      ids.includes(R2) ? [{ requestId: R2, host: "careers.example.com", account: null }] : [];
+    const batch = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
+    const outcomes = (
+      JSON.parse(batch.body) as { outcomes: { requestId: string; outcome: string }[] }
+    ).outcomes;
+    expect(outcomes.find((o) => o.requestId === R2)?.outcome).toBe("approve_alone_site");
+    expect(calls).toContainEqual(["decide", { requestIds: [R1], decision: "approve" }]);
+    calls.length = 0;
+    const alone = await post("/approvals/decide", { requestIds: [R2], decision: "approve" });
+    expect([alone.status, calls]).toEqual([
+      200,
+      [["decide", { requestIds: [R2], decision: "approve" }]],
+    ]);
+  });
+
+  it("sends a long host whole, never cut like posting text", async () => {
+    const long = `careers.globex.com.${"a".repeat(220)}.example`;
+    ports.readGenericPackage = async () => ({ ...VIEW, host: long });
+    const found = await get(`/approvals/generic-package?requestId=${R1}`);
+    expect(JSON.parse(found.body).host).toBe(long);
+  });
+
+  it("never approves one whose site can't be shown, even on its own", async () => {
+    ports.sites = async () => [{ requestId: R1, host: null, account: null }];
+    const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect([JSON.parse(res.body).outcomes, calls]).toEqual([
+      [{ requestId: R1, outcome: "missing_package" }],
+      [],
+    ]);
+  });
+
+  it("refuses to show a generic package without a session", async () => {
+    ports.readGenericPackage = async () => VIEW;
+    expect((await get(`/approvals/generic-package?requestId=${R1}`, {})).status).toBe(401);
+  });
+});
+
 describe("application packages in the queue (NS-203 slice 5)", () => {
   const ANSWERS = [
     { fieldName: "question_1", label: "Why us?", value: "I like what you build.", editable: true },
@@ -556,6 +684,20 @@ describe("an answer draft in the queue (NS-281 slice 3b)", () => {
     ]);
   });
 
+  it("says when Paul wrote the answer himself (NS-341)", async () => {
+    ports.readAnswer = async () => ({ ...STORED, storyCount: 0, atomCount: 0, writtenByYou: true });
+    const res = await get(`/approvals/answer?requestId=${R1}`);
+    expect(JSON.parse(res.body)).toEqual({
+      question: "Why do you want to work at the company?",
+      kind: "company_specific",
+      shortText: STORED.shortText,
+      longText: null,
+      storyCount: 0,
+      atomCount: 0,
+      writtenByYou: true,
+    });
+  });
+
   it("refuses to show an answer without a session", async () => {
     ports.readAnswer = async () => STORED;
     expect((await get(`/approvals/answer?requestId=${R1}`, {})).status).toBe(401);
@@ -623,5 +765,98 @@ describe("an answer draft in the queue (NS-281 slice 3b)", () => {
       reason: "Can't see it",
     });
     expect([asked, JSON.parse(res.body).outcomes[0].outcome]).toEqual([false, "rejected"]);
+  });
+});
+
+// Approving one application from its notification's page (NS-325, ADR-0041).
+describe("POST /approvals/approve", () => {
+  const decides = () => calls.filter((c) => Array.isArray(c) && c[0] === "decide");
+
+  it("approves exactly the one pending application package and says when it takes effect", async () => {
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, JSON.parse(res.body), decides()]).toEqual([
+      200,
+      { decisionId: D1, effectiveAt: LATER.toISOString() },
+      [["decide", { requestIds: [R1], decision: "approve" }]],
+    ]);
+  });
+
+  it("refuses a request that isn't a pending application package, deciding nothing", async () => {
+    const res = await post("/approvals/approve", { requestId: R2 });
+    expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
+      404,
+      "not_pending",
+      0,
+    ]);
+  });
+
+  it("reads the kind from storage: a pending reply can't be approved here", async () => {
+    ports.list = async (kind) =>
+      kind === "application_package"
+        ? []
+        : [{ requestId: R1, kind: "email_reply", subject: "s", requestedAt: T, edited: false }];
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, decides().length]).toEqual([404, 0]);
+  });
+
+  it("refuses a package with nothing stored to show, deciding nothing", async () => {
+    ports.missingPackages = async () => [R1];
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
+      409,
+      "missing_package",
+      0,
+    ]);
+  });
+
+  it("sends an application for a site's own form to To approve, which names the site, deciding nothing", async () => {
+    ports.sites = async () => [{ requestId: R1, host: "careers.example.com", account: null }];
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
+      409,
+      "approve_in_queue",
+      0,
+    ]);
+  });
+
+  it("says already decided when a decision landed meanwhile", async () => {
+    ports.list = async () => [
+      { requestId: R2, kind: "application_package", subject: "s", requestedAt: T, edited: false },
+    ];
+    const res = await post("/approvals/approve", { requestId: R2 });
+    expect([res.status, JSON.parse(res.body).error]).toEqual([409, "already_decided"]);
+  });
+
+  it("says not pending when the request was withdrawn meanwhile, by an edit or a closed posting", async () => {
+    ports.decide = async (input) => ({
+      ok: true,
+      value: input.requestIds.map((requestId) => ({
+        requestId,
+        result: { ok: false, error: { kind: "Withdrawn" } },
+      })),
+    });
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, JSON.parse(res.body).error]).toEqual([404, "not_pending"]);
+  });
+
+  it("answers 503 and decides nothing when storage can't be read", async () => {
+    ports.list = async () => {
+      throw new Error("database down");
+    };
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
+      503,
+      "unavailable",
+      0,
+    ]);
+  });
+
+  it("needs a session, one lowercase id, and never takes a list", async () => {
+    const statuses = [
+      (await post("/approvals/approve", { requestId: R1 }, false)).status,
+      (await post("/approvals/approve", { requestId: R1.toUpperCase() })).status,
+      (await post("/approvals/approve", { requestId: [R1, R2] })).status,
+    ];
+    expect([statuses, decides().length]).toEqual([[401, 400, 400], 0]);
   });
 });

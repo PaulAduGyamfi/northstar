@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import type { Inbox, LinkTarget } from "@northstar/db";
+import type { Inbox, LinkTarget, OpenStatusProposal } from "@northstar/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { type InboxPorts, inboxEndpoints } from "./inbox.js";
@@ -27,7 +27,7 @@ const INBOX: Inbox = {
           messages: 2,
           lastReceivedAt: T,
           step: "tag",
-          senderVerified: false,
+          vouchedBy: null,
           kind: null,
         },
         // Never stored (the CHECK refuses it), but the endpoint must not trust that.
@@ -36,13 +36,27 @@ const INBOX: Inbox = {
           messages: 1,
           lastReceivedAt: T,
           step: "tag",
-          senderVerified: false,
+          vouchedBy: null,
           kind: null,
         },
       ],
     },
   ],
   queued: [{ gmailThreadId: "cc01", messages: 1, lastReceivedAt: T, reason: "no_match" }],
+};
+
+const PROPOSAL: OpenStatusProposal = {
+  gmailMessageId: "dd01",
+  gmailThreadId: "dd00",
+  applicationId: A1,
+  jobTitle: "Backend Engineer",
+  company: "Example Corp",
+  kind: "rejection",
+  status: "submitted",
+  filedStatus: "submitted",
+  to: "rejected",
+  reason: "sender_not_verified",
+  proposedAt: T,
 };
 
 let server: Server;
@@ -54,6 +68,9 @@ let decide: InboxPorts["decide"];
 let decided: Parameters<InboxPorts["decide"]>[0][];
 let regrade: NonNullable<InboxPorts["regrade"]>;
 let regraded: { gmailThreadId: string; grade: string }[];
+let proposals: () => Promise<OpenStatusProposal[]>;
+let decideProposal: NonNullable<InboxPorts["decideProposal"]>;
+let proposalDecisions: { gmailMessageId: string; decision: string }[];
 
 beforeEach(async () => {
   reads = 0;
@@ -63,6 +80,9 @@ beforeEach(async () => {
   decided = [];
   regrade = async () => ({ ok: true, value: { recorded: true } });
   regraded = [];
+  proposals = async () => [PROPOSAL];
+  decideProposal = async (input) => ({ ok: true, value: { decision: input.decision } });
+  proposalDecisions = [];
   const sessions = createSessions(() => 0);
   cookie = `ns_session=${sessions.open().token}`;
   server = createServer();
@@ -87,6 +107,11 @@ beforeEach(async () => {
         regrade: (input) => {
           regraded.push(input);
           return regrade(input);
+        },
+        proposals: () => proposals(),
+        decideProposal: (input) => {
+          proposalDecisions.push(input);
+          return decideProposal(input);
         },
       }),
     }),
@@ -126,7 +151,7 @@ describe("GET /inbox", () => {
                 messages: 2,
                 lastReceivedAt: "2026-11-25T12:00:00.000Z",
                 step: "tag",
-                senderVerified: false,
+                vouchedBy: null,
                 kind: null,
               },
             ],
@@ -165,7 +190,7 @@ describe("GET /inbox", () => {
               messages: 1,
               lastReceivedAt: T,
               step: "tag",
-              senderVerified: true,
+              vouchedBy: "company",
               kind: null,
               recruiterGrade: { ...grade, extra: "never shown" } as typeof grade,
             },
@@ -372,5 +397,110 @@ describe("POST /inbox/regrade (NS-238 item 3)", () => {
     });
     const body = JSON.parse((await get()).body);
     expect(body.queued[0].recruiterGrade).toEqual(grade);
+  });
+});
+
+describe("GET /inbox/status-proposals (NS-321 slice 2)", () => {
+  const list = (withCookie = true) =>
+    send(server, {
+      method: "GET",
+      path: "/inbox/status-proposals",
+      headers: withCookie ? { cookie } : {},
+    });
+
+  it("lists each proposal field by field with its Gmail link, behind the session", async () => {
+    const [res, signedOut] = [await list(), await list(false)];
+    expect([res.status, JSON.parse(res.body), signedOut.status]).toEqual([
+      200,
+      {
+        items: [
+          {
+            gmailMessageId: "dd01",
+            gmailUrl: "https://mail.google.com/mail/u/0/#all/dd00",
+            applicationId: A1,
+            jobTitle: "Backend Engineer",
+            company: "Example Corp",
+            kind: "rejection",
+            status: "submitted",
+            filedStatus: "submitted",
+            to: "rejected",
+            reason: "sender_not_verified",
+            proposedAt: T.toISOString(),
+          },
+        ],
+      },
+      401,
+    ]);
+  });
+
+  it("gives no link for an unknown thread, and answers 503 when the read fails", async () => {
+    proposals = async () => [{ ...PROPOSAL, gmailThreadId: null }];
+    const noThread = JSON.parse((await list()).body).items[0].gmailUrl;
+    proposals = async () => {
+      throw new Error("down");
+    };
+    expect([noThread, (await list()).status]).toEqual([null, 503]);
+  });
+});
+
+describe("POST /inbox/status-proposals/decide (NS-321 slice 2)", () => {
+  const decideIt = (body: unknown, withCookie = true) =>
+    send(server, {
+      method: "POST",
+      path: "/inbox/status-proposals/decide",
+      headers: {
+        ...(withCookie ? { cookie } : {}),
+        origin: WEB,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+
+  it("passes Paul's confirm on with the status he saw and answers his decision", async () => {
+    const res = await decideIt({
+      gmailMessageId: "dd01",
+      decision: "confirm",
+      status: "submitted",
+    });
+    expect([res.status, JSON.parse(res.body), proposalDecisions]).toEqual([
+      200,
+      { decision: "confirm" },
+      [{ gmailMessageId: "dd01", decision: "confirm", seenStatus: "submitted" }],
+    ]);
+  });
+
+  it("refuses a confirm that names no status, but a dismiss needs none", async () => {
+    const noStatus = await decideIt({ gmailMessageId: "dd01", decision: "confirm" });
+    const dismissed = await decideIt({ gmailMessageId: "dd01", decision: "dismiss" });
+    expect([noStatus.status, dismissed.status, proposalDecisions]).toEqual([
+      400,
+      200,
+      [{ gmailMessageId: "dd01", decision: "dismiss" }],
+    ]);
+  });
+
+  it("refuses no session, a bad id and an unknown decision, deciding nothing", async () => {
+    const codes = [
+      (await decideIt({ gmailMessageId: "dd01", decision: "confirm", status: "submitted" }, false))
+        .status,
+      (await decideIt({ gmailMessageId: "x/../evil", decision: "confirm", status: "submitted" }))
+        .status,
+      (await decideIt({ gmailMessageId: "dd01", decision: "approve" })).status,
+    ];
+    expect([codes, proposalDecisions]).toEqual([[401, 400, 400], []]);
+  });
+
+  it("names each refusal of the write", async () => {
+    const answers: [number, string][] = [];
+    for (const kind of ["NotFound", "AlreadyDecided", "NoLongerApplies"] as const) {
+      decideProposal = async () => ({ ok: false, error: { kind } });
+      const res = await decideIt({ gmailMessageId: "dd01", decision: "dismiss" });
+      answers.push([res.status, JSON.parse(res.body).error]);
+    }
+    expect(answers).toEqual([
+      [404, "not_found"],
+      [409, "already_decided"],
+      [409, "no_longer_applies"],
+    ]);
   });
 });

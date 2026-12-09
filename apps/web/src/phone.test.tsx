@@ -41,6 +41,50 @@ function mediaBlock(query: string, needle: string): string {
   }
 }
 
+describe("form controls on a phone", () => {
+  it("a dropdown, file picker or text field never grows wider than its column", () => {
+    const start = CSS.indexOf("/* A dropdown, file picker or text field");
+    const rule = CSS.slice(start, CSS.indexOf("}", start));
+    expect(rule.endsWith("select,\ninput {\n  max-width: 100%;\n")).toBe(true);
+  });
+
+  it("a list row's parts may shrink to the row, so a dropdown or field inside one can too", () => {
+    const start = CSS.indexOf(".mail-list > li > *,");
+    const rule = CSS.slice(start, CSS.indexOf("}", start));
+    expect([
+      rule.includes(".switch-list li > *"),
+      rule.includes("min-width: 0"),
+      rule.includes("max-width: 100%"),
+    ]).toEqual([true, true, true]);
+  });
+
+  it("a label in a row of controls may shrink to the row, so the dropdown inside it can too", () => {
+    const start = CSS.indexOf(".feature-actions > label {");
+    const rule = CSS.slice(start, CSS.indexOf("}", start));
+    expect([start >= 0, rule.includes("min-width: 0"), rule.includes("max-width: 100%")]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+});
+
+describe("the Queue's keys on a phone", () => {
+  it("hides the key hint on a small screen that can't hover, but not on a zoomed-in computer", () => {
+    expect([
+      mediaBlock("max-width: 640px) and (hover: none", ".queue-keys").includes("display: none"),
+      // No width-only block names it: its rules would end before the next block starts.
+      /@media \(max-width: 640px\) \{[^@]*\.queue-keys/.test(CSS),
+    ]).toEqual([true, false]);
+  });
+});
+
+describe("the Queue's rows on a phone", () => {
+  it("wraps job titles and companies even when they have no spaces", () => {
+    expect(CSS.match(/\.queue-rest-text \{([^}]+)\}/)?.[1]).toContain("overflow-wrap: anywhere");
+  });
+});
+
 describe("tables on a phone", () => {
   it("every table under app/ is a stack-table, which turns its rows into cards", () => {
     const plain = TSX.filter(({ text }) => /<table(?![^>]*stack-table)/.test(text)).map(

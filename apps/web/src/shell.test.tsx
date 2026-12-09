@@ -50,13 +50,24 @@ function token(theme: Map<string, string>, name: string): string {
 }
 
 describe("the page shell", () => {
-  it("renders the nav before one main element holding the page", () => {
+  it("renders the top bar with the brand, the nav and the account menu before one main element holding the page", () => {
     const html = renderToStaticMarkup(
       <AppShell current="/grow" health="healthy">
         Body
       </AppShell>,
     );
-    expect(html).toMatch(/^<nav class="pill-nav"[\s\S]*<\/nav><main class="page">Body<\/main>$/);
+    expect(html).toMatch(
+      /^<header class="top-bar"><a class="brand" href="\/">[\s\S]*<span>Northstar<\/span><\/a><nav class="pill-nav"[\s\S]*<\/nav><details class="account-menu">[\s\S]*<\/details><\/header><main class="page">Body<\/main>$/,
+    );
+  });
+
+  it("gives a dashboard page the wider content area", () => {
+    const html = renderToStaticMarkup(
+      <AppShell current="/" wide>
+        Body
+      </AppShell>,
+    );
+    expect(html).toMatch(/<main class="page page-wide">Body<\/main>$/);
   });
 
   it("is the only way a page under app/ renders the nav", () => {
@@ -86,7 +97,10 @@ describe("the design tokens", () => {
     for (const name of scales) expect(LIGHT.has(name), name).toBe(true);
   });
 
-  // NS-328 slice 3 (issue 574): big enough for an 80-year-old to read and press.
+  // NS-328 slice 3 (issue 574) set a large-type floor; NS-366 moves it to Paul's own sizes. His
+  // words, 2026-12-09: "Things are too jumbo, I think it because of that 80 year old comment let's
+  // not have stuff look jumbo". The test still holds a floor, roomy lines, bigger headings and a
+  // tap size; only the numbers changed.
   const RULES = CSS.slice(CSS.indexOf("}", darkStart) + 1).replace(/\/\*[\s\S]*?\*\//g, "");
   // Every rule as its selectors and its declarations, in file order.
   const blocks = [...RULES.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map((m) => ({
@@ -94,7 +108,7 @@ describe("the design tokens", () => {
     body: m[2] ?? "",
   }));
 
-  it("set body text at 18px with roomy lines, nothing under 14px, headings bigger, and a 48px tap size", () => {
+  it("set body text at 15px with roomy lines, nothing under 12px, headings bigger, and a 44px tap size", () => {
     const sizes = [...LIGHT]
       .filter(([k]) => k.startsWith("--text-"))
       .map(([, v]) => Number.parseFloat(v));
@@ -119,9 +133,9 @@ describe("the design tokens", () => {
       // Sizes come only from the tokens: no px or em font size, shorthand included.
       fixedFontSizes: /font(-size)?:\s*[\d.]+(px|em|rem)/.test(RULES),
     }).toEqual({
-      body: 18,
-      smallest: 14,
-      tap: 48,
+      body: 15,
+      smallest: 12,
+      tap: 44,
       bodyRule: true,
       lineHeight: true,
       h1: true,
@@ -227,9 +241,11 @@ describe("the design tokens", () => {
 
 describe("the nav focus ring", () => {
   it("takes the tabs' text color, at least 3:1 on the nav pill in both themes", () => {
-    expect(CSS).toMatch(/\.pill-nav :focus-visible\s*\{\s*outline-color: var\(--bg\);/);
+    expect(CSS).toMatch(/\.pill-nav :focus-visible\s*\{\s*outline-color: var\(--nav-ink\);/);
     for (const theme of [LIGHT, DARK]) {
-      expect(contrast(token(theme, "--bg"), token(theme, "--ink"))).toBeGreaterThanOrEqual(3);
+      expect(
+        contrast(token(theme, "--nav-ink"), token(theme, "--nav-surface")),
+      ).toBeGreaterThanOrEqual(3);
     }
   });
 });
@@ -242,5 +258,56 @@ describe("the page styles", () => {
   it("have no inline style attribute anywhere under app/", () => {
     const inline = TSX.filter((f) => readFileSync(f, "utf8").includes("style={"));
     expect(inline).toEqual([]);
+  });
+});
+
+// The finished look (NS-340, issue 661): motion only for people who haven't asked for less,
+// dropdowns that draw their own arrow, and links that show they are links.
+describe("the finished look", () => {
+  // The body of the one `prefers-reduced-motion: no-preference` block.
+  const start = CSS.indexOf("@media (prefers-reduced-motion: no-preference)");
+  const motion = CSS.slice(start, CSS.indexOf("\n}\n", start));
+
+  it("moves things only inside the no-preference block or to switch motion off", () => {
+    const outside = CSS.replace(motion, "")
+      .split("\n")
+      .filter((line) => /^\s*(animation|transition)[a-z-]*:/.test(line))
+      .map((line) => line.trim());
+    expect(outside).toEqual(["transition-duration: 150ms;", "animation: none;"]);
+  });
+
+  it("gives every animation it names a keyframes rule", () => {
+    const named = [...motion.matchAll(/animation:\s*([a-z-]+)/g)].map((m) => m[1]);
+    const missing = named.filter((n) => !CSS.includes(`@keyframes ${n} {`));
+    expect(missing).toEqual([]);
+  });
+
+  it("draws the dropdown's own arrow in place of the browser's", () => {
+    expect(CSS).toMatch(/select\s*\{[^}]*appearance:\s*none;/);
+  });
+
+  it("never wipes a dropdown's drawn arrow with a class's background shorthand", () => {
+    // A rule for `.field` (on many dropdowns) may set only the background's color.
+    const field = CSS.match(/\n\.field \{[^}]*\}/)?.[0] ?? "";
+    expect([field.includes("background-color:"), /\sbackground:/.test(field)]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it("underlines a link on hover and focus", () => {
+    expect(CSS).toMatch(/a:hover,\s*a:focus-visible\s*\{[^}]*text-decoration-color:/);
+  });
+
+  it("defines the depth and motion tokens in the light and the night theme", () => {
+    for (const name of [
+      "--shadow-lift",
+      "--shadow-press",
+      "--hero-from",
+      "--hero-to",
+      "--shimmer",
+    ]) {
+      expect([LIGHT.has(name), DARK.has(name)]).toEqual([true, true]);
+    }
   });
 });

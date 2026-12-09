@@ -50,6 +50,9 @@ export const DEAD_LETTER_KINDS = [
   // NS-280 slice 3: a pass of the job pipeline's starter (queueing and starting runs) that kept
   // failing (apps/worker starter.ts).
   "pipeline.start",
+  // NS-286: an approved round whose submission run never started before it left the starter's
+  // open window (apps/worker starter.ts), one per round.
+  "pipeline.round",
   // NS-281 slice 3c-2: a form question the job pipeline couldn't draft an answer to (the draft
   // needed Paul, or the Gate refused it). Passed over until Paul retries it.
   "pipeline.answer_draft",
@@ -59,6 +62,9 @@ export const DEAD_LETTER_KINDS = [
   // NS-320 slice 3: a pass of the worker's Gmail or Calendar reads with the stored grant that kept
   // failing (apps/worker google-reads.ts).
   "google.read_pass",
+  // NS-355 slice 2: a pass of the worker's interview prep planning that kept failing
+  // (apps/worker prep-plan.ts).
+  "calendar.prep_plan",
 ] as const;
 export type DeadLetterKind = (typeof DEAD_LETTER_KINDS)[number];
 

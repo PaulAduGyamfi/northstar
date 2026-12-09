@@ -106,3 +106,51 @@ export async function readApplicationProgress(
     },
   );
 }
+
+// When each application's current step began (NS-337 slice 2, the time-left estimate): its newest
+// status move (an `application.*` event with a `to`), else its creation. Times only.
+export async function readStepStartedAt(
+  db: Db,
+  candidateId: CandidateId,
+  applicationIds: string[],
+): Promise<Map<string, Date>> {
+  const ids = [...new Set(applicationIds.filter((id) => UUID.test(id)))].slice(0, MAX_APPLICATIONS);
+  const started = new Map<string, Date>();
+  if (ids.length === 0) return started;
+  return inSpan(
+    "db.pipeline.step_started",
+    { "northstar.pipeline.applications": ids.length },
+    async () => {
+      const apps = await db
+        .select({ id: application.id, createdAt: application.createdAt })
+        .from(application)
+        .where(and(eq(application.candidateId, candidateId), inArray(application.id, ids)));
+      for (const a of apps) started.set(a.id, a.createdAt);
+      if (started.size === 0) return started;
+      const moves = await db
+        .selectDistinctOn([domainEvent.aggregate], {
+          aggregate: domainEvent.aggregate,
+          at: domainEvent.occurredAt,
+        })
+        .from(domainEvent)
+        .where(
+          and(
+            eq(domainEvent.candidateId, candidateId),
+            inArray(
+              domainEvent.aggregate,
+              [...started.keys()].map((id) => `application:${id}`),
+            ),
+            sql`${domainEvent.type} like 'application.%'`,
+            // Only a status move counts (the same rule as readApplicationHistories).
+            sql`${domainEvent.payload}->>'to' is not null`,
+          ),
+        )
+        .orderBy(domainEvent.aggregate, desc(domainEvent.position));
+      for (const m of moves) {
+        const id = m.aggregate.slice("application:".length);
+        if (started.has(id)) started.set(id, m.at);
+      }
+      return started;
+    },
+  );
+}

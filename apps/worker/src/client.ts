@@ -13,6 +13,7 @@ import { inputProblem } from "./workflows/ending.js";
 import type { GoogleReadsInput } from "./workflows/google-reads.js";
 import type { NotifyInput } from "./workflows/notify.js";
 import { type PipelineInput, pipelineInputProblem } from "./workflows/pipeline-plan.js";
+import type { PrepPlanInput } from "./workflows/prep-plan.js";
 import type { RelayInput } from "./workflows/relay.js";
 import type { StarterInput } from "./workflows/starter.js";
 import type { SubmissionInput } from "./workflows/submission.js";
@@ -45,6 +46,9 @@ export type TemporalPort = {
   // True only while a submission workflow with this id runs and still waits for the Gate's
   // decision (its `waiting` query, NS-213 slice 2). A closed run is never queried.
   waiting(workflowId: string): Promise<boolean>;
+  // True while Temporal knows a run with this id: running (a submission held back by a pause or
+  // its pacing waits, still at awaiting_approval) or closed within retention (NS-286).
+  known(workflowId: string): Promise<boolean>;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -64,6 +68,8 @@ export const RELAY_WORKFLOW_ID = "package-signal-relay";
 export const STARTER_WORKFLOW_ID = "job-pipeline-starter";
 // The one board poll (NS-294).
 export const BOARD_POLL_WORKFLOW_ID = "board-poll";
+// The one interview prep planning loop (NS-355 slice 2).
+export const PREP_PLAN_WORKFLOW_ID = "prep-plan";
 // The Gmail and Calendar reads with the stored grant (NS-320 slice 3): one workflow per kind.
 export const googleReadsWorkflowId = (what: GoogleReadsInput["what"]): string =>
   `google-reads-${what}`;
@@ -116,7 +122,7 @@ const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 export async function startJobPipeline(
   port: TemporalPort,
   input: PipelineInput,
-  at: { round: number; day: string },
+  at: { round: number; day: string; resumeKey?: string },
 ): Promise<Result<{ workflowId: string }, StartError>> {
   const problem = pipelineInputProblem(input);
   if (problem !== null) return err({ kind: "InvalidInput", problem });
@@ -124,7 +130,8 @@ export async function startJobPipeline(
     return err({ kind: "InvalidInput", problem: "round must be a whole number" });
   }
   if (!DAY.test(at.day)) return err({ kind: "InvalidInput", problem: "day must be YYYY-MM-DD" });
-  const workflowId = pipelineWorkflowId(input.applicationId, at.round, at.day);
+  const baseId = pipelineWorkflowId(input.applicationId, at.round, at.day);
+  const workflowId = at.resumeKey ? `${baseId}:resume:${at.resumeKey}` : baseId;
   const { started } = await port.start("jobPipelineWorkflow", {
     workflowId,
     // Exactly the two ids.
@@ -251,6 +258,18 @@ export async function ensureBoardPoll(port: TemporalPort, input: BoardPollInput)
   });
 }
 
+// Starts the one interview prep planning loop (NS-355 slice 2), or keeps the one already running.
+export async function ensurePrepPlan(port: TemporalPort, input: PrepPlanInput): Promise<void> {
+  for (const id of input.candidateIds) {
+    if (!UUID.test(id)) throw new Error("candidateIds: every id must be a uuid");
+  }
+  await port.start("prepPlanWorkflow", {
+    workflowId: PREP_PLAN_WORKFLOW_ID,
+    args: [input],
+    reuse: "existing",
+  });
+}
+
 // Starts one kind of Gmail or Calendar reads (NS-320 slice 3), or keeps the one already running.
 export async function ensureGoogleReads(
   port: TemporalPort,
@@ -267,14 +286,13 @@ export async function ensureGoogleReads(
 }
 
 // The long-running workflows a worker start ensures (NS-294 gathered them from main.ts): the
-// stale-claim sweep, the package decision relay and (NS-319) the job pipeline's starter always,
-// the handoff notifier only while push is set up, and the board poll only while Paul has turned it
-// on.
+// stale-claim sweep, the package decision relay, (NS-319) the job pipeline's starter and (NS-351)
+// the board poll always, and the handoff notifier only while push is set up.
 // Each is started once and kept when already running.
 export async function ensureLoops(
   port: TemporalPort,
-  config: Pick<WorkerConfig, "push" | "boardPoll"> &
-    Partial<Pick<WorkerConfig, "googleReads" | "draftingLlm">>,
+  config: Pick<WorkerConfig, "push"> &
+    Partial<Pick<WorkerConfig, "googleReads" | "draftingLlm" | "prep">>,
   candidateIds: string[],
 ): Promise<void> {
   await ensureStaleSweep(port, { candidateIds });
@@ -282,8 +300,9 @@ export async function ensureLoops(
   if (config.push !== null) await ensureHandoffNotifier(port, { candidateIds });
   // Always: its pass reads Paul's setting each time and does nothing while it is off (NS-319).
   await ensureJobPipelineStarter(port, { candidateIds });
-  // Off, `jobs run` in a terminal still polls the boards.
-  if (config.boardPoll.on) await ensureBoardPoll(port, { candidateIds });
+  // Always (NS-351): its pass reads Paul's `board_poll` each time and does nothing while it is off,
+  // so `jobs run` in a terminal can still poll the boards.
+  await ensureBoardPoll(port, { candidateIds });
   // Gmail and Calendar reads with the stored grant (NS-320 slice 3): only while their client and
   // the vault key are set; the inbox also needs a Claude key to sort mail. Each pass does nothing
   // until Paul connects them in Settings.
@@ -291,6 +310,9 @@ export async function ensureLoops(
     await ensureGoogleReads(port, { candidateIds, what: "interviews" });
     if (config.draftingLlm) await ensureGoogleReads(port, { candidateIds, what: "inbox" });
   }
+  // Interview prep planning (NS-355 slice 2): while the prep settings read. It only plans and
+  // files plans with the Gate, from what is stored; it never writes a calendar.
+  if (config.prep?.config) await ensurePrepPlan(port, { candidateIds });
 }
 
 // Whether a package round's submission workflow still waits for its decision.
@@ -354,6 +376,16 @@ export function temporalPort(client: Client): TemporalPort {
         const described = await handle.describe();
         if (described.status.name !== "RUNNING") return false;
         return (await handle.query<boolean>("waiting")) === true;
+      } catch (error) {
+        if (isNotFound(error)) return false;
+        throw error;
+      }
+    },
+    async known(workflowId) {
+      try {
+        // Describing never queries, so a closed run's history is not replayed.
+        await client.workflow.getHandle(workflowId).describe();
+        return true;
       } catch (error) {
         if (isNotFound(error)) return false;
         throw error;

@@ -41,8 +41,9 @@ Its one caller is `funnel prep` (NS-241 slice 5, `packages/funnel`). That comman
 only when an approved plan is waiting, keeps the token in that run's closure, and passes only
 `readApprovedPrepPlans`' ids. Never hand the writer's token to the read-only Calendar client or
 store it. With `--busy-from-calendar` (slice 7) the same run may also ask the read-only
-`authorizeCalendar` for busy time: a separate token in its own call, events reduced to start and
-end before they leave it. Never pass an event's title, attendees or id onward, and never mix the
+`authorizeCalendar` for busy time: a separate token in its own call, through the client's
+`listBusy` (NS-359), which gives a timed event's start and end or an all-day event's two dates
+and nothing else. Never pass an event's title, attendees or id onward, and never mix the
 two tokens.
 The web push sender (NS-193, ADR-0032) is `src/push/`: pushes to Paul's own browsers only, never
 anyone else, and a push never acts on anything (approving from a push, #180, still needs the
@@ -144,6 +145,33 @@ and never hand its `gmail.modify` token to code that reads mail.
   have an account here" (`paul_owned`, NS-322) never goes back to `none`: never create there,
   and never route around `PaulOwned`. Decide every notice with
   `decideConsent` and keep each accepted one with `recordConsent` (ACC-008).
+  A step that makes a site send a verification email waits for it only through the
+  `VerificationPort` (NS-322 slice 5b, ADR-0040 item 6): `open` before the step, `wait` after,
+  `resend` pressed at most once (VER-006). Never read mail any other way in an account step, and
+  `reveal()` a code or link only where the browser types or opens it.
+  Workday's account pages (NS-322 slice 2d) are acted on only after `checkWorkdayView` recognizes
+  the expected view, and only through the markers it answers, scoped to the one dialog
+  (`[role="dialog"] [data-automation-id="…"]`, exactly one match) and read again right before each
+  press or keystroke: press its `click_filter`, never the hidden submit behind it, never fill the
+  robots-only `beecatcher` field, never tick a box the check didn't answer, and never sign in
+  through a third party. The answered agreement box (`createAccountCheckbox`) may be ticked though
+  Workday doesn't mark it required (Paul, 2026-12-09, `specs/NS-322/spec.md` open question 3), but
+  only after its notice is decided by `decideConsent` and kept by `recordConsent`; never any other
+  optional or marketing box.
+  Hashing a notice takes the `richText` at the place the check answered, never the first one.
+  The account steps run only through `runAccountSteps` (`accounts/run.ts`, NS-322 slice 3a), in
+  ADR-0039 item 3's order: registry first, then `beginAccountCreation` with the run's claim. A
+  password is opened only through `useAccountPassword` with the run's claim id (slice 3c), never
+  `useTenantPassword` under a decision id the caller names (a boundary test keeps
+  `useTenantPassword` and `openSealedSecret` to the vault's own files and `dbVaultPorts`). Seal a
+  new password before the sign-up page is filled, and a reset's new password after its email came
+  but before it is typed. Never create or reset for a `sign_in` package, or step on another run's
+  live claim. Never put a password, email or code in its outcome, span or error.
+  Workday's side is `createWorkdaySite` (slice 3b). Never give it a marker, a result page or a
+  sender domain no recording shows: until one is recorded, a press answers `unknown` (Paul's).
+  The reader's counts don't see inside shadow roots, so at action time "exactly one match" is
+  Playwright's own locator count (a strict locator), never only the reader's. A marker comes only from a recorded page; change `WORKDAY_MARKERS` only with a new
+  recording, never from a live site's guess.
 
 - Every page fetch goes through `safeFetch` (https only, public addresses on every redirect,
   2 MB, 15 s). Never call `fetch` on a pasted link directly. Whole-board listings (NS-115,
@@ -152,6 +180,9 @@ and never hand its `gmail.modify` token to code that reads mail.
   backs off, and after 5 failures it is quarantined until Paul retries it (RES-002/003).
   Before each read it checks the `source:<ats>` kill switch and breaker (NS-147); a board held
   back is not recorded and stays due. Only the board read reports to the breaker, never a save.
+  A pass reads only while it holds the candidate's board-poll lease (NS-356, `store.lease`):
+  taken first, renewed before each board, released in a `finally`. Never read a board without
+  it, and never take it on the caller's clock (the database's `now()` decides expiry).
   A permissive feed is a watch too (NS-282): the HN "Who is hiring?" thread is read only through
   HN's public Algolia API, and its comments are untrusted text that plain code reads by HN's own
   first-line convention (a comment that doesn't follow it stays a draft); never a login, never
@@ -204,13 +235,16 @@ For every gateway (the Apply Gateway now, the others when they land):
 - Adapters fail into quarantine and assisted apply, never into a silent drop.
 - No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. A challenge
   returns `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
-  `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121).
+  `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121) or on
+  `unmapped_required` (NS-361), passing the missing fields' names only, never a value.
 - Human pacing: one submission at a time per ATS domain, with daily caps.
 - A general filler package (NS-316 slice 6, ADR-0034) goes only through `submitGeneric`
   (`src/apply/generic.ts`), in the deterministic path's order: the apply host by `genericHost`
   and the form's action host, `verifyApproval` for `genericPackageSha256`, the resume by its hash
   (uploaded as `resumeFileName`, never the package's name), `isPostingClosed`, the `auto_apply`
   and `adapter:generic` switches and the per-host breaker `ats:generic:<hash>` (the first 16 hex of the host's SHA-256: a punycode host's `--` breaks the name rule, and the site's name stays out of the table), then one claim.
+  A package with an account step is refused right after the Gate (`AccountStepNotBuilt`, slice
+  8c) until ADR-0039's flow is built: never drive one.
   Its browser is a `GenericFormDriver` bound to the apply host alone; the read form must hash to
   the approved first page (`fieldListSha256`) before anything is typed. Until a confirmation
   recognizer exists every ending after submit is a handoff: never record a generic submission as
@@ -219,6 +253,41 @@ For every gateway (the Apply Gateway now, the others when they land):
   label with a hidden character or lookalike letters is read as none. An option it can't show
   refuses the whole form, never dropped, since options are picked by place. Comboboxes, submits
   and challenges stay `collectPage`'s to judge.
+  Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
+  - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply
+    host's address before `goto`, and every request's host name once per name per session (at
+    most 500 names).
+  - **Requests:** the guard sits on the browser context (`GuardContext`, a required port), never
+    the page alone, and covers WebSockets. It aborts any request to `localhost`, to a non-public
+    IP literal, or to a name that resolves to one.
+  - **Known gaps:** it can't see a server's redirect hops, and DNS rebinding beats it. The
+    checking proxy closes them (ADR-0042), so the driver is only ever launched through
+    `launchGenericDriver` / `launchGenericBrowser` (slice 7c): the proxy first, then Chromium
+    with `GENERIC_PROXY_BYPASS` (`<-loopback>`) and `GENERIC_BROWSER_ARGS` (WebRTC on proxied
+    connections only), service workers blocked, then `webRtcHeld` before any site is opened. Never
+    start its browser another way, drop any of these, skip the WebRTC check, let a failed proxy
+    start fall back to a browser without one, or take a replacement proxy from a caller (only
+    `proxyPorts` for tests). Don't switch it to `launchServer` unless Paul decides so on #678: its
+    endpoint path is served at `GET /json`, so any local process could drive the submission
+    browser (NS-343). The worker binds
+    `genericAddressChecks` (`packages/sources`' real rules); never a looser stand-in.
+  - **The proxy** (`browser/checking-proxy.ts`) takes only `CONNECT` to port 443, resolves once,
+    through c-ares (never `dns.lookup`), requires every answer public and dials only checked
+    addresses. A throwing port is a 502, never an uncaught error. It never terminates TLS,
+    and it never forwards plain http or ws. Never widen it to another port or scheme, and never
+    put a host, address or URL in its span.
+  - **Form choice:** it judges the generic reader's own form index with `collectPage`'s
+    `formProblem` and never calls `pickForm`.
+  - **Before the click:** it reads every value back and reads the form again, and a mismatch
+    presses nothing.
+
+  Never relax any of these to fill a form.
+  Its one read before approval (slice 8b) is `readGenericPage` (`src/apply/generic-read.ts`): one
+  open and a close, behind the same switches and the host's breaker as `submitGeneric`, typing,
+  uploading and pressing nothing. Only a timeout counts against the breaker (ours or Playwright's,
+  as for a submission). A driver refusal is `bad_url` (never retried), a navigation its guard
+  stopped off the apply host is `not_a_form`, and a browser that fails the WebRTC check is `off`. Never let it fill
+  or press, and never read a page with no browser bound through the checking proxy.
 - Job sources declare their terms status (`official-api`, `public-feed`, `user-session-capture`,
   `prohibited`). `prohibited` can't be enabled.
 - Tests run against recorded fixtures of ATS pages and APIs, never the live site.

@@ -45,6 +45,7 @@ export default defineConfig({
     "./src/mail-poll-schema.ts",
     "./src/mail-classification-schema.ts",
     "./src/worker-health-schema.ts",
+    "./src/board-poll-lease-schema.ts",
     "./src/mail-link-decision-schema.ts",
     "./src/recruiter-regrade-schema.ts",
     "./src/recruiter-weight-schema.ts",
@@ -53,6 +54,7 @@ export default defineConfig({
     "./src/job-embedding-schema.ts",
     "./src/company-snapshot-schema.ts",
     "./src/generic-package-schema.ts",
+    "./src/submission-run-start-schema.ts",
   ],
   out: "./migrations",
 });

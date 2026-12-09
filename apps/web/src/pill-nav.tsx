@@ -1,30 +1,30 @@
+import { Activity, Inbox, LayoutGrid, type LucideIcon, User } from "lucide-react";
 import Link from "next/link";
 import type { DotStatus } from "./system";
 
-// The PillNav (tokens.md, UX-013): five primary tabs, then "More" for every other page, so each
-// page can be reached from the nav and the place it lives is marked (NS-292 slice 2).
-type NavItem = { label: string; href: string; section: string };
+// The dock (NS-366, issue 746; it keeps the PillNav's name and class, UX-013): a floating glass
+// pill at the bottom of every page with Paul's three tabs, Activity, Applications and Account,
+// then "More" for every other page, so each page can be reached and the place it lives is marked.
+type NavItem = { label: string; href: string; section: string; icon?: LucideIcon };
 
 export const TABS: readonly NavItem[] = [
-  { label: "Today", href: "/", section: "/" },
+  { label: "Activity", href: "/", section: "/", icon: Activity },
+  { label: "Applications", href: "/pipeline", section: "/pipeline", icon: Inbox },
+  { label: "Account", href: "/settings", section: "/settings", icon: User },
+];
+
+export const MORE: readonly NavItem[] = [
   { label: "To approve", href: "/approvals", section: "/approvals" },
   { label: "Jobs", href: "/jobs", section: "/jobs" },
-  // The pipeline's page keeps its address; on screen it is "My applications" (NS-328, Paul).
-  { label: "My applications", href: "/pipeline", section: "/pipeline" },
   { label: "Inbox", href: "/inbox", section: "/inbox" },
-];
-
-// Pages outside the five tabs. Each `section` owns its path and every path under it.
-export const MORE: readonly NavItem[] = [
-  { label: "Grow", href: "/grow", section: "/grow" },
   { label: "Interviews", href: "/interviews", section: "/interviews" },
+  { label: "Grow", href: "/grow", section: "/grow" },
   { label: "Career DNA", href: "/career-dna", section: "/career-dna" },
   { label: "Status", href: "/health", section: "/health" },
-  { label: "Settings", href: "/settings", section: "/settings" },
 ];
 
-// The nav item a page lives under: Today only for "/" itself, any other section for its path and
-// the paths under it (/pipeline/metrics is My applications). Null when no item owns the path.
+// The nav item a page lives under: Activity only for "/" itself, any other section for its path
+// and the paths under it (/pipeline/metrics is Applications). Null when no item owns the path.
 export function sectionOf(path: string): NavItem | null {
   for (const item of [...TABS, ...MORE]) {
     if (item.section === "/") {
@@ -43,6 +43,11 @@ const DOT_LABEL: Record<DotStatus, string> = {
   down: "Status: can't be read",
 };
 
+// An icon beside a tab's word. Decoration only: the word says the same, so screen readers skip it.
+function TabIcon({ icon: Glyph }: { icon: LucideIcon }) {
+  return <Glyph className="icon" aria-hidden="true" focusable="false" strokeWidth={1.8} />;
+}
+
 export function PillNav({ current, health }: { current: string; health?: DotStatus | null }) {
   const active = sectionOf(current);
   const inMore = active !== null && MORE.includes(active);
@@ -50,6 +55,7 @@ export function PillNav({ current, health }: { current: string; health?: DotStat
     <nav className="pill-nav" aria-label="Main">
       {TABS.map((tab) => (
         <Link key={tab.href} href={tab.href} aria-current={tab === active ? "page" : undefined}>
+          {tab.icon ? <TabIcon icon={tab.icon} /> : null}
           {tab.label}
         </Link>
       ))}
@@ -57,6 +63,7 @@ export function PillNav({ current, health }: { current: string; health?: DotStat
           keyboard (Enter or Space on "More"). Its summary is lit when the page lives inside. */}
       <details className="more-menu">
         <summary data-active={inMore ? "true" : undefined}>
+          <TabIcon icon={LayoutGrid} />
           More
           {/* The current item sits inside a closed disclosure, out of a screen reader's reach,
               so the summary says where the page is too. */}
@@ -80,7 +87,10 @@ export function PillNav({ current, health }: { current: string; health?: DotStat
           aria-label={DOT_LABEL[health]}
           title={DOT_LABEL[health]}
         >
-          <span aria-hidden="true">●</span>
+          <span className="health-indicator" aria-hidden="true" />
+          <span className="health-name" aria-hidden="true">
+            System status
+          </span>
         </Link>
       ) : null}
     </nav>

@@ -77,8 +77,13 @@ async function setClock(at: Date): Promise<void> {
 }
 
 beforeEach(async () => {
-  exporter.reset();
   ({ db, close } = await createTestDb());
+  // PGlite starts on the first query. Finish startup before seeding the test candidate.
+  await db.execute(sql`select 1`);
+});
+
+beforeEach(async () => {
+  exporter.reset();
   const [c] = await db.insert(candidate).values({ displayName: "Test Candidate" }).returning();
   if (!c) throw new Error("no candidate");
   candidateId = CandidateId.parse(c.id);

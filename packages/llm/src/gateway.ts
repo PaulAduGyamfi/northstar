@@ -1,5 +1,5 @@
 import { type Attributes, SpanStatusCode, trace } from "@opentelemetry/api";
-import { budgetHold, type LlmBudget, type SpendMeter } from "./budget.js";
+import { type BudgetHold, isCapped, type LlmBudget, type SpendMeter, spendHold } from "./budget.js";
 import type { MessagesClient } from "./client.js";
 import { LlmTransportError, toTransportError } from "./errors.js";
 import { admit, type CallGuard, type GuardOutcome, HeldBack } from "./guard.js";
@@ -72,14 +72,13 @@ export function createLlmGateway(deps: {
           // (the database down) holds the call back, like the guard (fail safe).
           if (budget) {
             const priority = route.priority ?? "normal";
-            let cap: "daily" | "monthly" | "unknown" | "unrecorded" | null = null;
-            // With no cap set nothing is checked (spend is still recorded below).
-            const capped = budget.caps.dailyUsd !== null || budget.caps.monthlyUsd !== null;
-            if (capped) {
+            let cap: BudgetHold | null = null;
+            // With no cap for this route nothing is checked (spend is still recorded below).
+            if (isCapped(budget.caps, route.name)) {
               try {
                 // Spend still owed to the meter first: while it can't be written, nothing runs.
                 cap = (await flushUnrecorded(budget.meter))
-                  ? budgetHold(await budget.meter.spent(), budget.caps, priority)
+                  ? await spendHold(budget.caps, budget.meter, route.name, priority)
                   : "unrecorded";
               } catch (error) {
                 cap = "unknown";

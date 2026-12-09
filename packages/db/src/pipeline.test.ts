@@ -97,6 +97,11 @@ describe("listApplications", () => {
 });
 
 describe("readApplicationTimeline", () => {
+  it("returns the job's posting link on its application timeline", async () => {
+    const timeline = await readApplicationTimeline(db, candidateId, applicationId);
+    expect(timeline?.postingUrl).toBe("https://jobs.example.com/backend-engineer");
+  });
+
   it("collects the application's own events and events naming it, oldest first, as feed lines", async () => {
     await move(applicationId, "queued", "package_ready");
     await eventNaming(applicationId, "handoff.opened");
@@ -104,7 +109,7 @@ describe("readApplicationTimeline", () => {
     expect(timeline?.application.jobTitle).toBe("Backend Engineer");
     expect(timeline?.items.map((i) => [i.type, i.line])).toEqual([
       ["application.package_ready", "Prepared the application"],
-      ["handoff.opened", "Needs your hands: a Greenhouse form stopped at a CAPTCHA"],
+      ["handoff.opened", "Needs your hands: the company's job site stopped at a CAPTCHA"],
     ]);
   });
 

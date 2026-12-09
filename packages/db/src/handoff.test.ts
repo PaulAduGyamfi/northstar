@@ -6,7 +6,13 @@ import { claimSubmission, recordNeedsHuman } from "./apply-write.js";
 import { decideApprovals, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
-import { listOpenHandoffs, recordHandoffPrefill, resolveHandoff } from "./handoff-write.js";
+import {
+  listOpenHandoffs,
+  readHandoffMissingFields,
+  recordHandoffPrefill,
+  resolveHandoff,
+} from "./handoff-write.js";
+import { saveJobForm } from "./job-form-write.js";
 import { application, domainEvent, job } from "./schema.js";
 import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
 
@@ -34,7 +40,11 @@ afterEach(async () => {
 });
 
 // A claimed, in-progress submission for a synthetic approved application.
-async function inProgress(): Promise<{ submissionId: string; applicationId: string }> {
+async function inProgress(): Promise<{
+  submissionId: string;
+  applicationId: string;
+  jobId: string;
+}> {
   const [j] = await db
     .insert(job)
     .values({
@@ -75,7 +85,11 @@ async function inProgress(): Promise<{ submissionId: string; applicationId: stri
     postingId: randomUUID(),
   });
   if (!claimed.ok || !("claimed" in claimed.value)) throw new Error("not claimed");
-  return { submissionId: claimed.value.submission.submissionId, applicationId: a.id };
+  return {
+    submissionId: claimed.value.submission.submissionId,
+    applicationId: a.id,
+    jobId: j.id,
+  };
 }
 
 describe("recordNeedsHuman with an apply URL", () => {
@@ -285,7 +299,7 @@ describe("recordHandoffPrefill", () => {
     expect(await prefilledEvents()).toEqual([
       {
         actor: "user",
-        reason: "Pre-filled a Greenhouse form for you to finish",
+        reason: "Pre-filled the form on the company's job site for you to finish",
         payload: { applicationId, ats: "greenhouse", fieldCount: 3 },
       },
     ]);
@@ -364,5 +378,109 @@ describe("recordHandoffPrefill", () => {
       { ok: false, error: { kind: "InvalidInput" } },
       [],
     ]);
+  });
+});
+
+describe("required fields the package didn't fill (NS-361)", () => {
+  const question = (fieldName: string, label: string) => ({
+    fieldName,
+    label,
+    required: true,
+    kind: "text" as const,
+    choices: null,
+    group: 0,
+  });
+
+  it("opens a handoff for unmapped_required with an apply URL", async () => {
+    const { submissionId } = await inProgress();
+    await recordNeedsHuman(db, candidateId, submissionId, "unmapped_required", APPLY_URL, [
+      "question_1",
+    ]);
+    const open = await listOpenHandoffs(db, candidateId);
+    expect(open.map((h) => [h.submissionId, h.reason])).toEqual([
+      [submissionId, "unmapped_required"],
+    ]);
+  });
+
+  it("keeps the missing names on the needs_human event, bounded and without control characters", async () => {
+    const { submissionId } = await inProgress();
+    const many = Array.from({ length: 25 }, (_, i) => `question_${i}`);
+    await recordNeedsHuman(db, candidateId, submissionId, "unmapped_required", APPLY_URL, [
+      "bad\nname",
+      "x".repeat(201),
+      ...many,
+    ]);
+    const [e] = await db
+      .select({ payload: domainEvent.payload })
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "apply_submission.needs_human"));
+    expect((e?.payload as { missingFields?: string[] } | undefined)?.missingFields).toEqual(
+      many.slice(0, 20),
+    );
+  });
+
+  it("stores no missing names for any other reason", async () => {
+    const { submissionId } = await inProgress();
+    await recordNeedsHuman(db, candidateId, submissionId, "captcha", APPLY_URL, ["question_1"]);
+    const [e] = await db
+      .select({ payload: domainEvent.payload })
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "apply_submission.needs_human"));
+    expect(e?.payload).not.toHaveProperty("missingFields");
+  });
+
+  it("names each missing field by its stored form's label and counts the rest", async () => {
+    const { submissionId, jobId } = await inProgress();
+    await saveJobForm(db, {
+      candidateId,
+      jobId,
+      ats: "greenhouse",
+      questions: [question("question_1", "Why Globex?"), question("question_2", "Start date")],
+    });
+    await recordNeedsHuman(db, candidateId, submissionId, "unmapped_required", APPLY_URL, [
+      "question_2",
+      "question_9",
+    ]);
+    const [h] = await listOpenHandoffs(db, candidateId);
+    const missing = await readHandoffMissingFields(db, candidateId);
+    expect(missing.get(h?.handoffId ?? "")).toEqual({ labels: ["Start date"], unnamed: 1 });
+  });
+
+  it("lists the labels in the order the form asks them", async () => {
+    const { submissionId, jobId } = await inProgress();
+    await saveJobForm(db, {
+      candidateId,
+      jobId,
+      ats: "greenhouse",
+      questions: [question("question_10", "First asked"), question("question_2", "Asked next")],
+    });
+    await recordNeedsHuman(db, candidateId, submissionId, "unmapped_required", APPLY_URL, [
+      "question_10",
+      "question_2",
+    ]);
+    const [h] = await listOpenHandoffs(db, candidateId);
+    const missing = await readHandoffMissingFields(db, candidateId);
+    expect(missing.get(h?.handoffId ?? "")?.labels).toEqual(["First asked", "Asked next"]);
+  });
+
+  it("counts every field as unnamed when the job has no stored form", async () => {
+    const { submissionId } = await inProgress();
+    await recordNeedsHuman(db, candidateId, submissionId, "unmapped_required", APPLY_URL, [
+      "a",
+      "b",
+    ]);
+    const [h] = await listOpenHandoffs(db, candidateId);
+    const missing = await readHandoffMissingFields(db, candidateId);
+    expect(missing.get(h?.handoffId ?? "")).toEqual({ labels: [], unnamed: 2 });
+  });
+
+  it("gives nothing for a closed handoff or another candidate", async () => {
+    const { submissionId } = await inProgress();
+    await recordNeedsHuman(db, candidateId, submissionId, "unmapped_required", APPLY_URL, ["a"]);
+    const other = await readHandoffMissingFields(db, CandidateId.parse(randomUUID()));
+    const [h] = await listOpenHandoffs(db, candidateId);
+    await resolveHandoff(db, { candidateId, handoffId: h?.handoffId ?? "", outcome: "gave_up" });
+    const closed = await readHandoffMissingFields(db, candidateId);
+    expect([other.size, closed.size]).toEqual([0, 0]);
   });
 });

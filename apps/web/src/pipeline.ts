@@ -27,17 +27,18 @@ export const APPLICATION_STATUSES = [
 ] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
-// One status vocabulary everywhere (UX-020, tokens.md): found, queued, awaiting you, submitting,
-// submitted, needs your hands, interviewing, offer, closed. Every ending but an offer is a
-// neutral "closed", never "rejected" (tokens.md; no loss copy, UX-045). Written in sentence case,
-// as everyday labels are (NS-312), never lowercase like a code.
+// One status vocabulary everywhere (UX-020, tokens.md): found, getting ready, waiting for your OK,
+// sending now, submitted, needs your hands, interviewing, offer, closed. "Queued", "Awaiting you"
+// and "Submitting" read as system words; Paul chose these on 2026-12-03 (NS-328 slice 4f). Every
+// ending but an offer is a neutral "closed", never "rejected" (tokens.md; no loss copy, UX-045).
+// Written in sentence case, as everyday labels are (NS-312), never lowercase like a code.
 export const STATUS_WORDS: Record<ApplicationStatus, string> = {
   discovered: "Found",
   scored: "Found",
-  queued: "Queued",
-  package_ready: "Queued",
-  awaiting_approval: "Awaiting you",
-  submitting: "Submitting",
+  queued: "Getting ready",
+  package_ready: "Getting ready",
+  awaiting_approval: "Waiting for your OK",
+  submitting: "Sending now",
   needs_human: "Needs your hands",
   submitted: "Submitted",
   confirmed: "Submitted",
@@ -49,7 +50,7 @@ export const STATUS_WORDS: Record<ApplicationStatus, string> = {
 };
 
 // What happens next for an application, in one plain sentence under its title (NS-312), so its
-// page never shows a bare status word. One Paul turned down still reads "Awaiting you", but its
+// page never shows a bare status word. One Paul turned down still reads "Waiting for your OK", but its
 // next step is "Prepare it again", not the Queue.
 export function nextStep(status: ApplicationStatus, canPrepareAgain: boolean | undefined): string {
   // One case per status and no default, so a new status can't silently borrow another's sentence.
@@ -112,6 +113,7 @@ export type TimelineView = z.infer<typeof Item>;
 export const TimelineBody = z.object({
   application: Application,
   items: z.array(Item),
+  postingUrl: z.string().nullable().optional(),
   // Paul turned its package down and can send it back to be prepared (NS-293). Optional so a
   // page served before the API's NS-293 still reads (no button then).
   canPrepareAgain: z.boolean().optional(),
@@ -152,7 +154,7 @@ export function cardTitle(a: ApplicationView): string {
   return `${a.jobTitle ?? "Untitled job"} at ${a.company ?? "Unknown company"}`;
 }
 
-// "changed 3 h ago", or "changed just now".
+// "changed 3 hours ago", or "changed just now".
 export function changedAgo(updatedAt: string, nowMs: number): string {
   const waited = waitedFor(updatedAt, nowMs);
   return waited === "just now" ? "changed just now" : `changed ${waited} ago`;
@@ -161,7 +163,7 @@ export function changedAgo(updatedAt: string, nowMs: number): string {
 // The page's one main action (NS-301): what someone is most likely to do next. Anything waiting
 // for Paul's OK comes first; otherwise, finding jobs to apply to. The count is the Queue's own
 // (`GET /approvals`, as Today counts it), never the pipeline's: a filter would hide some, and a
-// turned-down application still reads "awaiting you" but isn't in the Queue. Unreadable is null.
+// turned-down application still reads "Waiting for your OK" but isn't in the Queue. Unreadable is null.
 export type PageAction = { href: string; label: string };
 export function pipelineAction(waiting: number | null): PageAction {
   if (waiting === null || waiting === 0) return { href: "/jobs", label: "Find jobs to apply to" };
@@ -172,7 +174,7 @@ export function pipelineAction(waiting: number | null): PageAction {
 }
 
 // An application's page has a main action only while it waits in the Queue (NS-301). One Paul
-// turned down still reads "awaiting you" but isn't in the Queue: its next step is "Prepare it
+// turned down still reads "Waiting for your OK" but isn't in the Queue: its next step is "Prepare it
 // again", so it gets no main action here.
 export function detailAction(
   status: ApplicationStatus,

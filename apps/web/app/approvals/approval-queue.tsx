@@ -16,6 +16,8 @@ import {
   editedRequestId,
   editProblem,
   editResultWords,
+  focusLine,
+  KIND_ICONS,
   KIND_WORDS,
   MAX_ANSWER,
   MAX_BATCH,
@@ -35,15 +37,19 @@ import {
   ReplyBody,
   replyLines,
   secondsLeft,
+  splitRoutine,
   summarizeOutcomes,
   undoErrorWords,
   waitedFor,
   whoFor,
 } from "../../src/approvals";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
+import { GenericPackageBody, genericLines, siteLines } from "../../src/generic-package";
+import { Icon } from "../../src/icons";
 import { REACH_FAILED } from "../../src/plain-words";
 import { hasPlanPreview } from "../../src/prep-plan";
 import { AnswerPreview } from "./answer-preview";
+import { DigestCard } from "./digest-card";
 import { PrepPlanPreview } from "./prep-plan-preview";
 import { ResumePreview } from "./resume-preview";
 
@@ -69,13 +75,10 @@ type Batch = {
 export function ApprovalQueue({
   items,
   focusId = null,
-  emptyLine = QUEUE_EMPTY,
 }: {
   items: QueueItem[];
   // A request a notification opened (NS-204): shown on the card behind "Show it", never decided.
   focusId?: string | null;
-  // What to say when nothing is waiting (the page's notification line, else the calm empty line).
-  emptyLine?: string;
 }) {
   const router = useRouter();
   // "Decide several at once" starts with nothing ticked: a notification never pre-selects (NS-296).
@@ -260,11 +263,14 @@ export function ApprovalQueue({
 
   // What still waits: the list less what Paul just decided here.
   const live = items.filter((i) => !decidedIds.has(i.requestId));
+  const notificationLine = focusLine(live, focusId);
   const ids = live.map((i) => i.requestId);
   const chosen = ids.filter((id) => selected.has(id));
-  // One decision at a time (NS-296 slice 2): the card, then the rest as compact rows.
-  const current = currentRequest(live, chosenId, focusId);
-  const rest = live.filter((i) => i !== current);
+  // Everyday items go on the digest card (NS-353); the rest is one decision at a time (NS-296
+  // slice 2): the card, then compact rows.
+  const { oneByOne, digest } = splitRoutine(live, chosenId, focusId);
+  const current = currentRequest(oneByOne, chosenId, focusId);
+  const rest = oneByOne.filter((i) => i !== current);
   const card = current
     ? cardState(current.requestId, seenId, decidedLast, current.requestId === focusId)
     : null;
@@ -315,7 +321,7 @@ export function ApprovalQueue({
           (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable),
         inBatch: target?.closest(".queue-batch") != null,
         onCard: target?.closest(".decision-card") != null,
-        onRow: target?.closest(".queue-rest") != null,
+        onRow: target?.closest(".queue-rest:not(.digest-rows)") != null,
         repeat: event.repeat,
         isComposing: event.isComposing,
         modified: event.ctrlKey || event.metaKey || event.altKey,
@@ -336,7 +342,9 @@ export function ApprovalQueue({
     else if (action === "decline") decline();
     else if (action === "undo" && open[0]) void undo(open[0]);
     else if (action === "next_row" || action === "previous_row") {
-      const rows = [...document.querySelectorAll<HTMLElement>(".queue-rest button")];
+      const rows = [
+        ...document.querySelectorAll<HTMLElement>(".queue-rest:not(.digest-rows) button"),
+      ];
       const at = rows.indexOf(document.activeElement as HTMLElement);
       const row = rows[nextRowIndex(at, rows.length, action)];
       row?.focus();
@@ -352,6 +360,24 @@ export function ApprovalQueue({
 
   return (
     <>
+      <div className="page-title">
+        <h1>Waiting for your OK</h1>
+        {live.length > 0 ? (
+          <span className="badge" data-tone="info">
+            {live.length} waiting
+          </span>
+        ) : null}
+      </div>
+      {live.length > 0 ? (
+        <p className="muted">
+          These items wait for your OK. You can undo a choice for two minutes.
+        </p>
+      ) : null}
+      {live.length > 0 && notificationLine !== null ? (
+        <p className="muted" role="status">
+          {notificationLine}
+        </p>
+      ) : null}
       {message ? <p role="status">{message}</p> : null}
       {error ? (
         <p className="error" role="alert">
@@ -375,16 +401,33 @@ export function ApprovalQueue({
       ) : null}
       {live.length === 0 ? (
         // Nothing waits (or Paul just decided the last one): calm, and focusable after a decision.
-        <p className="muted" role="status" id="queue-empty" tabIndex={-1}>
-          {decidedLast ? QUEUE_EMPTY : emptyLine}
-        </p>
+        <div className="empty-state">
+          <span className="icon-chip" data-tone="good">
+            <Icon name="check" />
+          </span>
+          <p className="muted empty-line" role="status" id="queue-empty" tabIndex={-1}>
+            {decidedLast ? QUEUE_EMPTY : (notificationLine ?? QUEUE_EMPTY)}
+          </p>
+        </div>
       ) : null}
+      <DigestCard
+        items={digest}
+        now={now}
+        busy={busy}
+        onOpen={open_}
+        onDecide={(ids, decision, reason) => void decide(ids, decision, reason)}
+      />
       {current && card?.kind === "next" ? (
         <section className="decision-card" aria-labelledby="decision-title">
           {card.line ? <p className="muted">{card.line}</p> : null}
-          <h2 id="decision-title" tabIndex={-1}>
-            Next up: {KIND_WORDS[current.kind]}
-          </h2>
+          <div className="decision-head">
+            <span className="icon-chip">
+              <Icon name={KIND_ICONS[current.kind]} />
+            </span>
+            <h2 id="decision-title" tabIndex={-1}>
+              Next up: {KIND_WORDS[current.kind]}
+            </h2>
+          </div>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
           <div className="decision-actions">
             <button
@@ -404,16 +447,30 @@ export function ApprovalQueue({
           aria-current={current.requestId === focusId ? "true" : undefined}
           aria-labelledby="decision-title"
         >
-          <p className="muted">
-            {current.requestId === focusId ? "From your notification · " : ""}Waiting{" "}
-            {waitedFor(current.requestedAt, now)}
-            {current.edited ? ` · ${EDITED_MARK}` : ""}
-          </p>
-          <h2 id="decision-title" tabIndex={-1}>
-            {KIND_WORDS[current.kind]}
-          </h2>
+          <div className="decision-head">
+            <span className="icon-chip">
+              <Icon name={KIND_ICONS[current.kind]} />
+            </span>
+            <div>
+              <p className="muted decision-wait">
+                {current.requestId === focusId ? "From your notification · " : ""}Waiting{" "}
+                {waitedFor(current.requestedAt, now)}
+                {current.edited ? ` · ${EDITED_MARK}` : ""}
+              </p>
+              <h2 id="decision-title" tabIndex={-1}>
+                {KIND_WORDS[current.kind]}
+              </h2>
+            </div>
+          </div>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
-          <p>{APPROVE_MEANS[current.kind]}</p>
+          {current.site
+            ? siteLines(current.site).map((line) => (
+                <p key={line} className="who-for">
+                  {line}
+                </p>
+              ))
+            : null}
+          <p className="approve-means">{APPROVE_MEANS[current.kind]}</p>
           <RequestDetails
             item={current}
             onEdited={(newId, words) => {
@@ -455,6 +512,7 @@ export function ApprovalQueue({
                 disabled={busy}
                 onClick={() => void decide([current.requestId], "approve")}
               >
+                <Icon name="check" />
                 Approve
               </button>
               <button type="button" className="secondary" disabled={busy} onClick={decline}>
@@ -471,14 +529,17 @@ export function ApprovalQueue({
           <h2 className="queue-rest-title">{alsoWaiting(rest.length)}</h2>
           <ul className="queue-rest">
             {rest.map((item) => (
-              <li key={item.requestId}>
-                <span>
+              <li key={item.requestId} className="queue-row">
+                <span className="icon-chip">
+                  <Icon name={KIND_ICONS[item.kind]} />
+                </span>
+                <span className="queue-rest-text">
                   <strong>{KIND_WORDS[item.kind]}</strong>
                   {whoFor(item) ? <> for {whoFor(item)}</> : null}{" "}
                   <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
                   {item.edited ? <span className="muted"> · {EDITED_MARK}</span> : null}
                 </span>
-                <button type="button" className="secondary" onClick={() => open_(item.requestId)}>
+                <button type="button" className="quiet" onClick={() => open_(item.requestId)}>
                   Look at this one
                 </button>
               </li>
@@ -750,6 +811,9 @@ function ReplyPreview({ requestId, isEdited, onEdited }: PreviewProps) {
 function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
   const router = useRouter();
   const [answers, setAnswers] = useState<PackageAnswer[] | null>(null);
+  // An any-career-site application's view (NS-336): read when the request has no ready-made
+  // package. It has no Edit.
+  const [generic, setGeneric] = useState<GenericPackageBody | null>(null);
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string> | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -760,7 +824,7 @@ function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
         `/api/approvals/package?requestId=${encodeURIComponent(requestId)}`,
       );
       if (res.status === 404) {
-        setError("This application's answers weren't saved. Reject it to clear it.");
+        await showGeneric();
         return;
       }
       const parsed = res.ok ? PackageBody.safeParse(await res.json()) : null;
@@ -772,6 +836,22 @@ function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
     } catch (e) {
       setError(isTimeout(e) ? "No answer in time. Try again." : "Couldn't reach Northstar.");
     }
+  }
+  // No ready-made package: an any-career-site application's view, or nothing saved at all.
+  async function showGeneric() {
+    const res = await apiFetch(
+      `/api/approvals/generic-package?requestId=${encodeURIComponent(requestId)}`,
+    );
+    if (res.status === 404) {
+      setError("This application's answers weren't saved. Reject it to clear it.");
+      return;
+    }
+    const parsed = res.ok ? GenericPackageBody.safeParse(await res.json()) : null;
+    if (!parsed?.success) {
+      setError("The answers couldn't be read. Try again.");
+      return;
+    }
+    setGeneric(parsed.data);
   }
   async function save(original: PackageAnswer[], edited: ReadonlyMap<string, string>) {
     // Checked here first, so an empty or unchanged edit never reaches the Gate.
@@ -814,6 +894,24 @@ function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
     } finally {
       setSaving(false);
     }
+  }
+  if (generic !== null) {
+    return (
+      <div className="muted">
+        {genericLines(generic).map((line, i) => (
+          // Lines are in a fixed order and never reorder, so the index is a stable key.
+          // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
+          <p key={i} className="pre-wrap">
+            {line}
+          </p>
+        ))}
+        <div className="preview-actions">
+          <button type="button" className="secondary" onClick={() => setGeneric(null)}>
+            Hide the answers
+          </button>
+        </div>
+      </div>
+    );
   }
   if (answers !== null && drafts !== null) {
     return (

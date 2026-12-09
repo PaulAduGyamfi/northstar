@@ -92,6 +92,7 @@ const gatewayWith = (guard: CallGuard, meter: SpendMeter) =>
       caps: loadLlmBudget({
         LLM_DAILY_CAP_USD: process.env.LLM_DAILY_CAP_USD,
         LLM_MONTHLY_CAP_USD: process.env.LLM_MONTHLY_CAP_USD,
+        LLM_ROUTE_DAILY_CAPS_USD: process.env.LLM_ROUTE_DAILY_CAPS_USD,
       }),
       meter,
     },
@@ -251,6 +252,7 @@ try {
           },
           // Paul's stored contact heads the resume (NS-333), so an employer knows whose it is.
           readContact: () => readContact(db, candidateId),
+          readThesis: () => readCurrentThesis(db, candidateId),
         },
         jobId,
         drop,

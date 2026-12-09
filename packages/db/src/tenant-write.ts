@@ -5,6 +5,7 @@ import {
   type CandidateId,
   err,
   type IllegalAccountMove,
+  MAX_NEW_TENANTS_PER_DAY,
   nextAccountStatus,
   ok,
   PAUL_OWNED_REASON,
@@ -13,7 +14,7 @@ import {
   type Result,
 } from "@northstar/domain";
 import { isSpanContextValid, type Span } from "@opentelemetry/api";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, count, eq, gte, sql } from "drizzle-orm";
 import { gateNow, inSpan } from "./apply-write.js";
 import { readConsentPolicy } from "./consent-write.js";
 import type { Db } from "./db.js";
@@ -40,6 +41,8 @@ export type TenantView = {
   createdAt: Date;
   // When the status last changed, or null while it has never left `none`.
   changedAt: Date | null;
+  // Paul marked it "I already have an account here" (NS-322 slice 2a): Northstar never makes one.
+  paulOwned: boolean;
 };
 
 async function appendEvent(
@@ -177,7 +180,33 @@ export type MoveError =
   // later package can't start a second account beside his.
   | { kind: "PaulOwned" }
   // A claim id belongs to `none` → `creating` alone (a CHECK says the same).
-  | { kind: "InvalidClaim" };
+  | { kind: "InvalidClaim" }
+  // MAX_NEW_TENANTS_PER_DAY accounts were already started today (ADR-0039 item 9).
+  | { kind: "DailyLimit" };
+
+// MAX_NEW_TENANTS_PER_DAY (packages/domain) is counted here by the Gate's clock, under a
+// per-candidate lock, so two runs on different tenants can't both take the last one; the engine's
+// own read of the count is only a fast path.
+
+// How many accounts this candidate started (`none` → `creating`) since `since`.
+async function accountsStartedSince(tx: Tx, candidateId: CandidateId, since: Date) {
+  const [row] = await tx
+    .select({ n: count() })
+    .from(tenantAccountStatus)
+    .where(
+      and(
+        eq(tenantAccountStatus.candidateId, candidateId),
+        eq(tenantAccountStatus.fromStatus, "none"),
+        eq(tenantAccountStatus.toStatus, "creating"),
+        gte(tenantAccountStatus.changedAt, since),
+      ),
+    );
+  return row?.n ?? 0;
+}
+
+// Midnight UTC of the day `now` falls in.
+const utcDayStart = (now: Date): Date =>
+  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 
 // Moves a tenant's account from `from` to `to`, only if `from` is still current and the state
 // machine allows it (packages/domain, tenant-account.ts).
@@ -226,6 +255,14 @@ export async function moveAccount(
             return err({ kind: "PaulOwned" });
           }
           const now = await gateNow(tx);
+          if (input.from === "none" && input.to === "creating") {
+            // Taken after the tenant's lock, always in that order, so two starts never deadlock.
+            await tx.execute(
+              sql`select pg_advisory_xact_lock(hashtext(${`account_create:${input.candidateId}`}))`,
+            );
+            const started = await accountsStartedSince(tx, input.candidateId, utcDayStart(now));
+            if (started >= MAX_NEW_TENANTS_PER_DAY) return err({ kind: "DailyLimit" });
+          }
           const [row] = await tx
             .insert(tenantAccountStatus)
             .values({
@@ -279,7 +316,9 @@ export async function beginAccountCreation(
 ): Promise<
   Result<
     { status: "creating" },
-    { kind: "NotFound" } | { kind: "AlreadyStarted"; status: AccountStatus }
+    | { kind: "NotFound" }
+    | { kind: "AlreadyStarted"; status: AccountStatus }
+    | { kind: "DailyLimit" }
   >
 > {
   const moved = await moveAccount(db, {
@@ -293,6 +332,7 @@ export async function beginAccountCreation(
     return err({ kind: "AlreadyStarted", status: moved.error.actual });
   }
   if (moved.error.kind === "NotFound") return err({ kind: "NotFound" });
+  if (moved.error.kind === "DailyLimit") return err({ kind: "DailyLimit" });
   // "started" is a valid reason and none → creating is allowed, so nothing else can happen.
   throw new Error(`beginAccountCreation: ${moved.error.kind}`);
 }
@@ -365,29 +405,22 @@ const hostOf = (url: string): string | null => {
 // under his own address, which his account uses, and moves it `none` → `needs_human` with reason
 // `paul_owned`, as Paul. Northstar never creates an account there, and applying stays a handoff.
 // Marking it again answers `alreadyMarked` with its current status; a tenant Northstar already
-// started is refused with its status, since an account of Northstar's may exist there. A tenant
-// registered earlier under another address (a tenant tag) is refused too: the registry can't be
-// changed, and his account is under the address he gives here.
+// started is refused with its status, since an account of Northstar's may exist there.
+// A tenant registered earlier under another address (its tenant tag, or his contact address before
+// he changed it) is marked all the same (NS-322 slice 5a, both reviews): refusing would leave it at
+// `none`, free for Northstar to start an account beside his. The registry's address never changes
+// and is never used for a marked tenant (the Gate refuses its packages, `deriveAccount`).
 export async function markAccountPaulOwned(
   db: Db,
   input: { candidateId: CandidateId; tenantKey: string; tenantUrl: string; accountEmail: string },
 ): Promise<
   Result<
     { status: AccountStatus; alreadyMarked: boolean },
-    | { kind: "InvalidTenant" }
-    | { kind: "AlreadyStarted"; status: AccountStatus }
-    | { kind: "RegisteredWithOtherAddress" }
+    { kind: "InvalidTenant" } | { kind: "AlreadyStarted"; status: AccountStatus }
   >
 > {
   const registered = await registerTenant(db, { ...input, actor: "user" });
   if (!registered.ok) return registered;
-  if (!registered.value.created) {
-    const [row] = await db
-      .select({ email: employerTenant.accountEmail })
-      .from(employerTenant)
-      .where(eq(employerTenant.id, registered.value.tenantId));
-    if (row?.email !== input.accountEmail) return err({ kind: "RegisteredWithOtherAddress" });
-  }
   const moved = await moveAccount(db, {
     candidateId: input.candidateId,
     tenantKey: input.tenantKey,
@@ -432,12 +465,18 @@ export async function listTenants(db: Db, candidateId: CandidateId): Promise<Ten
       tenantId: tenantAccountStatus.tenantId,
       to: tenantAccountStatus.toStatus,
       at: tenantAccountStatus.changedAt,
+      reason: tenantAccountStatus.reason,
     })
     .from(tenantAccountStatus)
     .where(eq(tenantAccountStatus.candidateId, candidateId))
     .orderBy(asc(tenantAccountStatus.position));
   const latest = new Map<string, { to: string; at: Date }>();
-  for (const m of moves) latest.set(m.tenantId, m);
+  const owned = new Set<string>();
+  for (const m of moves) {
+    latest.set(m.tenantId, m);
+    // Ever marked counts, as everPaulOwned reads it: the mark never goes away.
+    if (m.reason === PAUL_OWNED_REASON) owned.add(m.tenantId);
+  }
   return tenants.map((t) => {
     const last = latest.get(t.id);
     return {
@@ -446,6 +485,7 @@ export async function listTenants(db: Db, candidateId: CandidateId): Promise<Ten
       status: (last?.to as AccountStatus | undefined) ?? "none",
       createdAt: t.createdAt,
       changedAt: last?.at ?? null,
+      paulOwned: owned.has(t.id),
     };
   });
 }

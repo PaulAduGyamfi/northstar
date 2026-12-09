@@ -1,12 +1,26 @@
-import { type Db, setFeatureSetting } from "@northstar/db";
+import {
+  type Db,
+  decideInterview,
+  listPendingApprovals,
+  recordInterviewDetection,
+  setFeatureSetting,
+} from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
-import type { FormDriver } from "@northstar/gateways";
+import type { AddressChecks, FormDriver, GenericFormDriver } from "@northstar/gateways";
 import type { draftableForApplication } from "@northstar/pipeline";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnswerDraftStepPorts } from "./activities/answers.js";
 import { loadWorkerConfig } from "./config.js";
-import { browserPorts, pausableReads, pipelinePorts, workerActivities } from "./wiring.js";
+import {
+  browserPorts,
+  embedForPass,
+  genericAddressChecks,
+  pausableReads,
+  pipelinePorts,
+  prepPlanPorts,
+  workerActivities,
+} from "./wiring.js";
 
 // Temporal's activity context, faked: the default heartbeat binding must call it with the step.
 const heartbeats = vi.hoisted(() => [] as unknown[]);
@@ -29,6 +43,9 @@ describe("workerActivities", () => {
         // NS-281 slice 3c-2: the answer-draft step, registered always (it does nothing while off).
         "draftAnswers",
         "notifyHandoffs",
+        // NS-355 slice 2: interview prep planning, registered always (it plans nothing while its
+        // settings are bad).
+        "planPrep",
         // NS-294: the board poll, registered always (it does nothing while off).
         "pollBoards",
         "preparePackage",
@@ -39,6 +56,7 @@ describe("workerActivities", () => {
         "recordGoogleReadsFailure",
         "recordNotifyFailure",
         "recordPipelineEnding",
+        "recordPrepPlanFailure",
         "recordRelayFailure",
         "recordStarterFailure",
         "recordSubmissionEnding",
@@ -53,7 +71,7 @@ describe("workerActivities", () => {
     ]);
   });
 
-  it("gives the browser pool only the submit activity once Paul turns it on", () => {
+  it("gives the browser pool only its own activities once Paul turns it on: submitting, and the general filler's read (NS-316 slice 8b)", () => {
     const pools = workerActivities(
       db,
       loadWorkerConfig({
@@ -62,7 +80,10 @@ describe("workerActivities", () => {
       }),
       launch,
     );
-    expect(Object.keys(pools.applyBrowser ?? {})).toEqual(["submitApplication"]);
+    expect(Object.keys(pools.applyBrowser ?? {})).toEqual([
+      "submitApplication",
+      "prepareGenericPackage",
+    ]);
   });
 });
 
@@ -191,6 +212,14 @@ describe("the answer-draft step's setting (NS-319 slice 3)", () => {
 
 describe("browserPorts", () => {
   const CANDIDATE = CandidateId.parse("00000000-0000-4000-8000-0000000000c1");
+  const CHECKS: AddressChecks = {
+    isPublicAddress: () => true,
+    resolvesPublic: async () => true,
+    prohibited: () => false,
+  };
+  const launchGeneric = async (): Promise<GenericFormDriver> => {
+    throw new Error("no generic browser in this test");
+  };
 
   it("reads a file as the submission's own candidate", async () => {
     const asked: unknown[] = [];
@@ -200,6 +229,8 @@ describe("browserPorts", () => {
         return null;
       },
       launch,
+      launchGeneric,
+      checks: CHECKS,
     });
     await ports.readFile("a".repeat(64));
     expect(asked).toEqual([[CANDIDATE, "a".repeat(64)]]);
@@ -219,12 +250,92 @@ describe("browserPorts", () => {
         launches.push(options);
         return fake;
       },
+      launchGeneric,
+      checks: CHECKS,
     });
     const driver = ports.openDriver(["boards.greenhouse.io"]);
     expect(launches).toEqual([]);
     await driver.open("https://boards.greenhouse.io/example/jobs/1");
     expect(launches).toEqual([
       { hosts: ["boards.greenhouse.io"], executablePath: "/opt/chromium/chrome" },
+    ]);
+  });
+
+  it("starts the general filler's browser bound to the apply host and the address checks, only on the first open", async () => {
+    const launches: unknown[] = [];
+    const state = { kind: "page", url: "https://jobs.example.com/" } as const;
+    const fake: GenericFormDriver = {
+      open: async () => state,
+      fillAndSubmit: async () => state,
+      close: async () => {},
+    };
+    const ports = browserPorts(CANDIDATE, "/opt/chromium/chrome", {
+      readFile: async () => null,
+      launch,
+      launchGeneric: async (options) => {
+        launches.push(options);
+        return fake;
+      },
+      checks: CHECKS,
+    });
+    const driver = ports.openGenericDriver("jobs.example.com");
+    expect(launches).toEqual([]);
+    await driver.open("https://jobs.example.com/apply");
+    expect(launches).toEqual([
+      { host: "jobs.example.com", executablePath: "/opt/chromium/chrome", checks: CHECKS },
+    ]);
+  });
+});
+
+describe("genericAddressChecks (NS-316 slice 7c)", () => {
+  // The real rules from packages/sources; names resolve through a fake table, no network.
+  const names: Record<string, string[]> = {
+    "jobs.example.com": ["8.8.8.8", "2606:4700:4700::1111"],
+    "mixed.example.com": ["8.8.8.8", "10.1.2.3"],
+    "empty.example.com": [],
+  };
+  const checks = genericAddressChecks(async (host) => {
+    const found = names[host];
+    if (found === undefined) throw new Error("ENOTFOUND");
+    return found;
+  });
+
+  it("refuses loopback, unspecified, metadata and IPv4-mapped literals, and allows a public one", () => {
+    const literals = [
+      "::ffff:127.0.0.1",
+      "::1",
+      "0.0.0.0",
+      "169.254.169.254",
+      "127.0.0.1",
+      "10.0.0.1",
+      "8.8.8.8",
+    ];
+    expect(literals.map((a) => [a, checks.isPublicAddress(a)])).toEqual([
+      ["::ffff:127.0.0.1", false],
+      ["::1", false],
+      ["0.0.0.0", false],
+      ["169.254.169.254", false],
+      ["127.0.0.1", false],
+      ["10.0.0.1", false],
+      ["8.8.8.8", true],
+    ]);
+  });
+
+  it("calls a name public only when every answer is public and there is at least one", async () => {
+    const hosts = [
+      "jobs.example.com",
+      "mixed.example.com",
+      "empty.example.com",
+      "gone.example.com",
+    ];
+    const answers = await Promise.all(hosts.map((h) => checks.resolvesPublic(h)));
+    expect(answers).toEqual([true, false, false, false]);
+  });
+
+  it("names a site whose terms forbid automated reads as prohibited", () => {
+    expect(["www.linkedin.com", "jobs.example.com"].map((h) => checks.prohibited(h))).toEqual([
+      true,
+      false,
     ]);
   });
 });
@@ -284,5 +395,165 @@ describe("pausableReads (NS-320 slice 3)", () => {
       ["anthropic"],
       ["gmail"],
     ]);
+  });
+});
+
+describe("whether the general filler's browser can run (NS-316 slice 8b)", () => {
+  const temporal = () => {
+    throw new Error("no Temporal in this test");
+  };
+  let testDb: Db;
+  let close: () => Promise<void>;
+  let candidate: CandidateId;
+  beforeEach(async () => {
+    ({ db: testDb, close } = await createTestDb());
+    candidate = CandidateId.parse((await seedApplication(testDb, "queued")).candidateId);
+  });
+  afterEach(() => close());
+
+  const ready = (env: { apply_browser?: string }, chromium: string | null) =>
+    pipelinePorts(testDb, temporal, undefined, null, env, {}, chromium).genericReady(candidate);
+
+  it("needs both sending on and a named browser", async () => {
+    expect([
+      await ready({ apply_browser: "on" }, "/opt/chromium/chrome"),
+      await ready({ apply_browser: "on" }, null),
+      await ready({ apply_browser: "off" }, "/opt/chromium/chrome"),
+      await ready({}, "/opt/chromium/chrome"),
+    ]).toEqual([true, false, false, false]);
+  });
+
+  it("follows Paul's setting in the app over the settings file", async () => {
+    const saved = await setFeatureSetting(testDb, {
+      candidateId: candidate,
+      key: "apply_browser",
+      value: false,
+    });
+    if (!saved.ok) throw new Error(saved.error.kind);
+    expect(await ready({ apply_browser: "on" }, "/opt/chromium/chrome")).toBe(false);
+  });
+});
+
+describe("embedForPass (NS-355)", () => {
+  let testDb: Db;
+  let close: () => Promise<void>;
+  let candidate: CandidateId;
+  beforeEach(async () => {
+    ({ db: testDb, close } = await createTestDb());
+    candidate = CandidateId.parse((await seedApplication(testDb, "queued")).candidateId);
+  });
+  afterEach(() => close());
+
+  const KEY = { apiKey: "test-key", budget: { dailyUsd: null, monthlyUsd: null } };
+  // A client that counts what it was asked to embed; no network.
+  const sent: string[][] = [];
+  const clientFor = () => ({
+    embed: async (texts: readonly string[]) => {
+      sent.push([...texts]);
+      return texts.map(() => Array.from({ length: 512 }, () => 0.1));
+    },
+  });
+  const set = async (key: string, value: boolean | number) => {
+    const saved = await setFeatureSetting(testDb, { candidateId: candidate, key, value });
+    if (!saved.ok) throw new Error(saved.error.kind);
+  };
+  const run = (env: { job_embeddings?: string; duplicate_threshold?: string } = {}) =>
+    embedForPass(testDb, candidate, env, KEY, clientFor as never);
+
+  it("is off, and sends nothing, until Paul turns embeddings on", async () => {
+    sent.length = 0;
+    expect([await run(), sent]).toEqual([{ kind: "off" }, []]);
+  });
+
+  it("is blocked, and sends nothing, while on with no threshold chosen", async () => {
+    sent.length = 0;
+    await set("job_embeddings", true);
+    expect([await run(), sent]).toEqual([{ kind: "blocked" }, []]);
+  });
+
+  it("never stops the worker when the settings file turns them on with no threshold", async () => {
+    expect(await run({ job_embeddings: "on" })).toEqual({ kind: "blocked" });
+  });
+
+  it("names the setting that blocks it, never its value", async () => {
+    const named: string[] = [];
+    const note = (setting: string) => named.push(setting);
+    await embedForPass(testDb, candidate, { job_embeddings: "yes" }, KEY, clientFor as never, note);
+    await set("job_embeddings", true);
+    await embedForPass(testDb, candidate, {}, KEY, clientFor as never, note);
+    expect(named).toEqual(["JOB_EMBEDDINGS", "JOB_DUPLICATE_THRESHOLD"]);
+  });
+
+  it("embeds the saved job once Paul turns them on and picks a threshold, and only once", async () => {
+    sent.length = 0;
+    await set("job_embeddings", true);
+    await set("duplicate_threshold", 0.9);
+    const first = await run();
+    const second = await run();
+    expect([first, second, sent.length]).toEqual([
+      { kind: "ran", embedded: 1, suggested: 0 },
+      { kind: "ran", embedded: 0, suggested: 0 },
+      1,
+    ]);
+  });
+});
+
+describe("prepPlanPorts (NS-355 slice 2)", () => {
+  let real: Db;
+  let close: () => Promise<void>;
+  let candidateId: CandidateId;
+  let applicationId: string;
+  const config = { timeZone: "UTC", workingHours: { start: 540, end: 1020 }, bufferMinutes: 15 };
+
+  beforeEach(async () => {
+    ({ db: real, close } = await createTestDb());
+    const seeded = await seedApplication(real, "submitted");
+    candidateId = CandidateId.parse(seeded.candidateId);
+    applicationId = seeded.applicationId;
+  });
+  afterEach(() => close());
+
+  // A confirmed interview a week from now, so the planner has days before it.
+  async function confirmedInterview(): Promise<void> {
+    const start = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const stored = await recordInterviewDetection(real, {
+      candidateId,
+      detection: {
+        applicationId,
+        calendarEventId: "a1b2c3d4e5f6g7h8",
+        format: "technical",
+        start,
+        end: new Date(start.getTime() + 60 * 60 * 1000),
+        interviewerCount: 1,
+      },
+    });
+    if (!stored.ok) throw new Error("not detected");
+    const decided = await decideInterview(real, {
+      candidateId,
+      detectionId: stored.value.detectionId,
+      decision: "confirmed",
+    });
+    if (!decided.ok) throw new Error("not decided");
+  }
+
+  it("plans a confirmed interview and files its plan with the Gate once, however often it runs", async () => {
+    await confirmedInterview();
+    const plan = prepPlanPorts(real, config).plan;
+    if (plan === null) throw new Error("no plan port");
+    const first = await plan(candidateId);
+    const second = await plan(candidateId);
+    const waiting = await listPendingApprovals(real, candidateId);
+    expect([
+      first.proposed,
+      first.filed,
+      second.proposed,
+      second.filed,
+      second.waiting,
+      waiting.map((r) => r.kind),
+    ]).toEqual([1, 1, 0, 0, 1, ["prep_plan"]]);
+  });
+
+  it("has no plan port while the prep settings are bad", () => {
+    expect(prepPlanPorts(real, null).plan).toBe(null);
   });
 });

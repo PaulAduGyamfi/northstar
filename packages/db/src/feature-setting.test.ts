@@ -3,7 +3,11 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { featureSetting } from "./feature-setting-schema.js";
-import { readFeatureSettings, setFeatureSetting } from "./feature-setting-write.js";
+import {
+  readFeatureSettings,
+  setFeaturePreset,
+  setFeatureSetting,
+} from "./feature-setting-write.js";
 import { domainEvent } from "./schema.js";
 import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
 
@@ -92,6 +96,92 @@ describe("setFeatureSetting and readFeatureSettings", () => {
       });
     }
     expect((await db.select().from(featureSetting)).length).toBe(0);
+  });
+});
+
+describe("setFeaturePreset (NS-351 slice 2)", () => {
+  const events = async (type: string) =>
+    (await db.select().from(domainEvent)).filter((e) => e.type === type);
+
+  it("stores every setting of the preset and one choice with its fixed feed words", async () => {
+    const result = await setFeaturePreset(db, { candidateId, preset: "assisted" });
+    const stored = await readFeatureSettings(db, candidateId);
+    const chosen = await events("features.preset_chosen");
+    expect([
+      result,
+      stored,
+      (await events("features.setting_changed")).length,
+      chosen.map((e) => [e.reason, e.payload, e.actor]),
+    ]).toEqual([
+      { ok: true, value: { changed: 8 } },
+      {
+        board_poll: "on",
+        job_pipeline: "on",
+        queue_daily_cap: "10",
+        answer_drafts: "on",
+        recruiter_extract: "on",
+        recruiter_replies: "on",
+        follow_up_nudges: "on",
+        apply_browser: "on",
+      },
+      8,
+      [["You chose Assisted apply", { preset: "assisted", changed: 8 }, "user"]],
+    ]);
+  });
+
+  it("stores nothing when the same preset is chosen twice", async () => {
+    await setFeaturePreset(db, { candidateId, preset: "observe" });
+    const again = await setFeaturePreset(db, { candidateId, preset: "observe" });
+    expect([again, (await events("features.preset_chosen")).length]).toEqual([
+      { ok: true, value: { changed: 0 } },
+      1,
+    ]);
+  });
+
+  it("writes only the settings that change when moving to another preset", async () => {
+    await setFeaturePreset(db, { candidateId, preset: "assisted" });
+    const moved = await setFeaturePreset(db, { candidateId, preset: "throughput" });
+    expect([moved, (await readFeatureSettings(db, candidateId)).queue_daily_cap]).toEqual([
+      { ok: true, value: { changed: 1 } },
+      "25",
+    ]);
+  });
+
+  it("never touches embeddings or their threshold", async () => {
+    await setFeatureSetting(db, { candidateId, key: "job_embeddings", value: true });
+    await setFeaturePreset(db, { candidateId, preset: "observe" });
+    const stored = await readFeatureSettings(db, candidateId);
+    expect([stored.job_embeddings, stored.duplicate_threshold]).toEqual(["on", undefined]);
+  });
+
+  it("stores none of a preset's settings when its last write fails", async () => {
+    // A test-only trigger refuses the choice's own event, the transaction's last write.
+    await db.execute(sql`create function refuse_preset_event() returns trigger language plpgsql as $$
+      begin
+        if new.type = 'features.preset_chosen' then raise exception 'refused for the test'; end if;
+        return new;
+      end $$`);
+    await db.execute(
+      sql`create trigger refuse_preset_event before insert on domain_event for each row execute function refuse_preset_event()`,
+    );
+    try {
+      await expect(setFeaturePreset(db, { candidateId, preset: "assisted" })).rejects.toThrow();
+      expect([
+        await readFeatureSettings(db, candidateId),
+        (await events("features.setting_changed")).length,
+      ]).toEqual([{}, 0]);
+    } finally {
+      await db.execute(sql`drop trigger refuse_preset_event on domain_event`);
+      await db.execute(sql`drop function refuse_preset_event()`);
+    }
+  });
+
+  it("refuses a preset it doesn't know, storing nothing", async () => {
+    const result = await setFeaturePreset(db, { candidateId, preset: "everything" });
+    expect([result, await readFeatureSettings(db, candidateId)]).toEqual([
+      { ok: false, error: { kind: "InvalidPreset", preset: "everything" } },
+      {},
+    ]);
   });
 });
 

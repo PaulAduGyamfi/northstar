@@ -130,14 +130,15 @@ export function SendForMeForm({ on, rule }: { on: boolean; rule: Rule | null }) 
         <button type="button" className="secondary" disabled={busy} onClick={() => void check()}>
           {SEND_WORDS.check}
         </button>
-        {/* On, Save keeps it on with the new rule; off, the one main button turns it on. */}
-        <button type="submit" className={on ? "secondary" : "primary"} disabled={busy}>
+        {/* The submit is the one main button: Save keeps it on with the new rule, Turn on starts
+            it. Turn off stays outlined, so stopping it is never the action the eye goes to. */}
+        <button type="submit" className="primary" disabled={busy}>
           {on ? SEND_WORDS.save : SEND_WORDS.turnOn}
         </button>
         {on ? (
           <button
             type="button"
-            className="primary"
+            className="secondary"
             disabled={busy}
             onClick={() => void save(false)}
           >

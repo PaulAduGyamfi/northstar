@@ -8,6 +8,8 @@ import { z } from "zod";
 export const Progress = z.object({
   step: z.string(),
   needs: z.record(z.string(), z.number()).nullable(),
+  // How long this step usually takes (NS-337 slice 2), only while Northstar is working on it.
+  estimate: z.object({ startedAt: z.string(), usualMinutes: z.number() }).optional(),
 });
 export type ProgressView = z.infer<typeof Progress>;
 
@@ -29,11 +31,14 @@ const STEP_WORDS: Record<string, string> = {
 };
 
 // Steps that say more than an application's status word (review, NS-318 slice 2b-2): only these
-// show beside it on a card or row. The others ("Waiting for your OK" under Awaiting you, "Sent"
+// show beside it on a card or row. The others ("Waiting for your OK" under the same status, "Sent"
 // under Submitted) would say the same state twice in other words (UX-020).
 const ADDS_TO_STATUS = new Set(["not_started", "tailoring", "filling", "needs_you"]);
 
 export function cardStep(progress: ProgressView | null | undefined): string | null {
+  if (progress?.step === "needs_you" && needsWords(progress.needs).length > 0) {
+    return progressLine(progress);
+  }
   return progress && ADDS_TO_STATUS.has(progress.step) ? stepLabel(progress) : null;
 }
 
@@ -61,10 +66,9 @@ const NEED_WORDS: Record<string, string> = {
   no_contact: "add your contact details",
   no_phone: "add your phone number",
   no_resume_file: "add your resume",
-  no_ats_source: "fill in this job's form yourself",
-  no_form: "fill in this job's form yourself",
   file_upload: "add a file the form asks for",
   cover_letter: "write a cover letter",
+  unmapped_required: "review a field Northstar cannot fill",
 };
 
 // The phrases for a stop, in a fixed order, each once; questions are counted together.
@@ -80,6 +84,92 @@ export function needsWords(needs: Record<string, number> | null): string[] {
   if (questions > 0)
     phrases.push(questions === 1 ? "answer 1 question" : `answer ${questions} questions`);
   return phrases;
+}
+
+// Stops the app cannot clear with one of its known inputs.
+export function hasUnsupportedNeeds(needs: ProgressView["needs"]): boolean {
+  if (!needs || Object.keys(needs).every((code) => code === "inputs_changed")) return false;
+  return Object.keys(needs).some(
+    (code) =>
+      code !== "inputs_changed" &&
+      code !== "no_bank_answer" &&
+      !NEED_LINKS.some((link) => link.codes.includes(code)),
+  );
+}
+
+// Where Paul fixes each need himself, so a stop is never a dead end (NS-328 slice 4e). Only needs
+// a page of Northstar's own fixes: a form to fill in on the job site has no page here, so it gets
+// no link rather than a guess. A question with no saved answer links to the application's own
+// answers page (NS-341, below), which needs the application's id.
+const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
+  {
+    codes: ["no_contact", "no_phone"],
+    href: "/settings/contact",
+    label: "Add your contact details",
+  },
+  { codes: ["no_resume_file"], href: "/settings/resume", label: "Add your resume" },
+  // NS-339: sending applications is off (mostly Paul's feature setting) or paused, so the general
+  // filler can't open the job site. The settings page is where he turns sending on; nothing is
+  // switched from here.
+  { codes: ["browser_off"], href: "/settings/features", label: "Check how sending is set" },
+  {
+    codes: ["no_setting", "no_qualifier", "form_mismatch"],
+    href: "/settings/answers",
+    label: "Answer common form questions",
+  },
+];
+
+export function needsLinks(
+  needs: Record<string, number> | null,
+  // NS-341: the application's own id, for its page of questions with no saved answer.
+  applicationId?: string,
+): { href: string; label: string }[] {
+  if (needs === null) return [];
+  const links = NEED_LINKS.filter((l) => l.codes.some((c) => Object.hasOwn(needs, c))).map(
+    ({ href, label }) => ({ href, label }),
+  );
+  // A question with no saved answer: Paul types it on the application's own page (NS-341).
+  if (applicationId !== undefined && Object.hasOwn(needs, "no_bank_answer")) {
+    links.push({
+      href: `/pipeline/${encodeURIComponent(applicationId)}/answers`,
+      label: "Type the answers it needs",
+    });
+  }
+  return links;
+}
+
+// The sentence for a stop no phrase covers (NS-339). Order matters: when a stop carries several of
+// these codes, the first listed here is the one the page says.
+const STOP_SENTENCES: Record<string, string> = {
+  no_ats_source: "Northstar can't fill forms on this job site yet.",
+  no_form: "Northstar could not read this job's form.",
+  invalid_package: "Northstar could not finish the form for this job.",
+  // The general filler's stops (NS-316 slice 8b).
+  browser_off: "Sending applications is off or paused, so Northstar can't open the job site.",
+  no_apply_page: "Northstar could not find where to apply for this job.",
+  page_challenge: "The job site asked for a check only you can pass.",
+  not_a_form: "Northstar could not find a form to fill on the job site.",
+  inputs_changed: "Your details changed while Northstar worked. It can try again on its next pass.",
+};
+
+// Codes the page has words or a link for. A stop with none of these still gets a way forward: a
+// link to Status (`fallbackLink`), so "needs you" is never a dead end.
+function knownCode(code: string): boolean {
+  return (
+    Object.hasOwn(NEED_WORDS, code) ||
+    QUESTION_CODES.has(code) ||
+    Object.hasOwn(STOP_SENTENCES, code) ||
+    NEED_LINKS.some((l) => l.codes.includes(code))
+  );
+}
+
+// Where to look when a stop's reasons are all unknown, or it gave none: Status, which lists what
+// is stuck or paused. Null when the page already names a reason.
+export function fallbackLink(
+  needs: Record<string, number> | null,
+): { href: string; label: string } | null {
+  if (needs !== null && Object.keys(needs).some(knownCode)) return null;
+  return { href: "/health", label: "See what needs a look" };
 }
 
 const joined = (phrases: string[]) =>
@@ -98,7 +188,14 @@ export function progressLine(progress: ProgressView | null | undefined): string 
     case "filling":
       return "Northstar is filling in the job's form.";
     case "needs_you": {
-      const phrases = needsWords(progress.needs);
+      const needs = progress.needs;
+      const phrases = needsWords(needs);
+      // No phrase: the first stop sentence that applies, in the order they are listed.
+      if (phrases.length === 0 && needs) {
+        for (const [code, sentence] of Object.entries(STOP_SENTENCES)) {
+          if (Object.hasOwn(needs, code)) return sentence;
+        }
+      }
       return phrases.length === 0
         ? "Northstar needs something from you before it can go on."
         : `Northstar needs you to ${joined(phrases)}.`;
@@ -142,30 +239,54 @@ export function journeySteps(progress: ProgressView | null | undefined): Journey
   }));
 }
 
-// What "Working on now" lists: applications Northstar itself is moving right now.
-const WORKING = new Set(["tailoring", "filling", "sending"]);
-export const WORKING_MAX = 5;
-
-export type WorkingItem = { applicationId: string; title: string; label: string };
-
-// Newest status change first (a step within a status doesn't reorder it), at most WORKING_MAX.
-export function workingNow(
-  apps: {
-    applicationId: string;
-    updatedAt: string;
-    progress?: ProgressView | null;
-    title: string;
-  }[],
-): WorkingItem[] {
-  return apps
-    .filter((a) => a.progress && WORKING.has(a.progress.step))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, WORKING_MAX)
-    .map((a) => ({
-      applicationId: a.applicationId,
-      title: a.title,
-      label: stepLabel(a.progress) ?? "",
-    }));
+// How far along the journey an application is (NS-337), as a whole percentage: the place of the
+// step it has reached, so it never moves inside a step and never runs ahead of what happened.
+// Null when it has no place on the journey (closed, or a step this page doesn't know).
+export function progressPercent(progress: ProgressView | null | undefined): number | null {
+  const steps = journeySteps(progress);
+  if (steps === null) return null;
+  const now = steps.findIndex((s) => s.state === "now");
+  // No step is "now" at the end of the journey: every one is done.
+  if (now < 0) return 100;
+  return Math.round((now / (steps.length - 1)) * 100);
 }
 
-export const NOTHING_WORKING = "Northstar isn't working on an application right now.";
+export const percentWords = (percent: number): string =>
+  percent >= 100 ? "All the way" : `About ${percent}% of the way`;
+
+// What "Working on now" lists: applications Northstar itself is moving right now.
+const WORKING = new Set(["tailoring", "filling", "sending"]);
+
+// Whether Northstar itself is moving this application right now (NS-337): only then does the page
+// show motion. A stop for Paul, or a wait for his OK, is still: nothing is happening.
+export const isWorking = (progress: ProgressView | null | undefined): boolean =>
+  progress !== null && progress !== undefined && WORKING.has(progress.step);
+
+export const WORKING_WORD = "Working…";
+
+// How much longer a working step should take (NS-337 slice 2), from when it began and how long it
+// usually takes. Worked out in the browser only (`now` is its own clock), never on the server, so
+// the page never shows a time that was already stale when it arrived. Null when there's nothing to
+// say: no estimate, a time that can't be read, or a step that isn't working.
+export function timeLeftWords(
+  progress: ProgressView | null | undefined,
+  now: number,
+): string | null {
+  if (!isWorking(progress) || !progress?.estimate) return null;
+  const started = Date.parse(progress.estimate.startedAt);
+  const usual = progress.estimate.usualMinutes;
+  if (Number.isNaN(started) || !Number.isFinite(usual) || usual <= 0) return null;
+  // A start a little ahead of this browser's clock counts as just now.
+  const elapsed = Math.max(0, now - started) / 60_000;
+  // A step that began over 6 hours ago is mostly waiting (say it sat while preparing was off),
+  // which the usual time can't speak to: the same cutoff as the runs the median counts.
+  if (elapsed > LONGEST_STEP_MINUTES) return null;
+  const left = usual - elapsed;
+  // Past the usual time, never a negative number or a made-up new guess.
+  if (left <= 0) return TAKING_LONGER;
+  if (left < 1.5) return "About a minute left";
+  return `About ${Math.round(left)} minutes left`;
+}
+
+export const TAKING_LONGER = "Taking longer than usual";
+const LONGEST_STEP_MINUTES = 6 * 60;

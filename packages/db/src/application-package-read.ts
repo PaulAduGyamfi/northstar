@@ -2,19 +2,23 @@ import {
   type ApplicationPackage,
   type CandidateId,
   err,
+  type GenericApplicationPackage,
+  genericPackageSha256,
   ok,
   packageSha256,
   packageSubject,
+  parseGenericPackage,
   parsePackage,
   type Result,
 } from "@northstar/domain";
-import { and, eq, inArray, notExists } from "drizzle-orm";
+import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import { applicationPackage } from "./application-package-schema.js";
 import { applySubmission } from "./apply-schema.js";
 import { inSpan } from "./apply-write.js";
 import { approvalDecision, approvalRequest } from "./approval-schema.js";
 import { verifyApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
 
 // The approved package behind one open handoff (NS-192, APPLY-006), for the extension's pre-fill
@@ -141,7 +145,7 @@ export async function readDecisionPackage(
   db: Db,
   candidateId: CandidateId,
   named: { decisionId: string; applicationId: string; contentSha256: string },
-): Promise<Result<ApplicationPackage, DecisionPackageError>> {
+): Promise<Result<ApplicationPackage | GenericApplicationPackage, DecisionPackageError>> {
   // inSpan records the outcome (the kind only), never a value.
   return inSpan("db.apply.decision_package", {}, () => readForDecision(db, candidateId, named));
 }
@@ -150,9 +154,21 @@ async function readForDecision(
   db: Db,
   candidateId: CandidateId,
   named: { decisionId: string; applicationId: string; contentSha256: string },
-): Promise<Result<ApplicationPackage, DecisionPackageError>> {
+): Promise<Result<ApplicationPackage | GenericApplicationPackage, DecisionPackageError>> {
   // A decision id that isn't a uuid can't name a row (and would fail the query's cast).
   if (!UUID.test(named.decisionId)) return err({ kind: "NoPackage" });
+  const deterministic = await readDeterministic(db, candidateId, named);
+  // A general filler round (NS-316 slice 8c) is stored in its own table, never in both.
+  return deterministic.ok || deterministic.error.kind === "Mismatch"
+    ? deterministic
+    : readGeneric(db, candidateId, named);
+}
+
+async function readDeterministic(
+  db: Db,
+  candidateId: CandidateId,
+  named: { decisionId: string; applicationId: string; contentSha256: string },
+): Promise<Result<ApplicationPackage, DecisionPackageError>> {
   const [row] = await db
     .select({
       contentSha256: applicationPackage.contentSha256,
@@ -179,10 +195,42 @@ async function readForDecision(
   return ok(parsed.value);
 }
 
-// The `application_package` requests among these ids that have no deterministic package stored
-// behind them (NS-316, the safety slice): the Queue never approves one, since there is nothing Paul can
-// read for it. That covers a general filler package (stored in generic_application_package) until
-// the Queue has its own view of one, and any request filed with no package at all. Ids only.
+// The same checks for a general filler package (ADR-0034): the hash is genericPackageSha256.
+async function readGeneric(
+  db: Db,
+  candidateId: CandidateId,
+  named: { decisionId: string; applicationId: string; contentSha256: string },
+): Promise<Result<GenericApplicationPackage, DecisionPackageError>> {
+  const [row] = await db
+    .select({
+      contentSha256: genericApplicationPackage.contentSha256,
+      package: genericApplicationPackage.package,
+    })
+    .from(approvalDecision)
+    .innerJoin(
+      genericApplicationPackage,
+      eq(genericApplicationPackage.requestId, approvalDecision.requestId),
+    )
+    .where(
+      and(
+        eq(approvalDecision.id, named.decisionId),
+        eq(approvalDecision.candidateId, candidateId),
+        eq(genericApplicationPackage.candidateId, candidateId),
+      ),
+    );
+  if (!row) return err({ kind: "NoPackage" });
+  if (row.contentSha256 !== named.contentSha256) return err({ kind: "Mismatch" });
+  const parsed = parseGenericPackage(row.package);
+  if (!parsed.ok || genericPackageSha256(parsed.value) !== row.contentSha256) {
+    return err({ kind: "Mismatch" });
+  }
+  if (parsed.value.applicationId !== named.applicationId) return err({ kind: "Mismatch" });
+  return ok(parsed.value);
+}
+
+// The `application_package` requests among these ids that have no package stored behind them,
+// deterministic or (since NS-336) general filler (NS-316, the safety slice): the Queue never
+// approves one, since there is nothing Paul can read for it. Ids only.
 export async function missingPackages(
   db: Db,
   candidateId: CandidateId,
@@ -202,6 +250,19 @@ export async function missingPackages(
             .select({ one: applicationPackage.id })
             .from(applicationPackage)
             .where(eq(applicationPackage.requestId, approvalRequest.id)),
+        ),
+        // A general filler package has its own Queue view since NS-336, except one with an account
+        // step: ADR-0039 wants that worded before Paul approves it, and the view doesn't yet.
+        notExists(
+          db
+            .select({ one: genericApplicationPackage.id })
+            .from(genericApplicationPackage)
+            .where(
+              and(
+                eq(genericApplicationPackage.requestId, approvalRequest.id),
+                sql`${genericApplicationPackage.package} -> 'account' is null`,
+              ),
+            ),
         ),
       ),
     );

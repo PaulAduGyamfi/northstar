@@ -46,7 +46,7 @@ const KINDS: Record<string, KindWords> = {
   // NS-226: a submission run that ended without being sent (apps/worker ending.ts). Resolving a
   // letter only records Paul's choice: nothing restarts a submission from here yet.
   "apply.submission": {
-    what: "Submitting an application",
+    what: "Sending an application",
     next: {
       retry:
         "Nothing runs now: a submission can't be restarted from here yet. The application stays where it is in My applications.",
@@ -181,6 +181,17 @@ const KINDS: Record<string, KindWords> = {
       hand_off: `Noted. Northstar still tries again on its next round. If it keeps failing, ${inGuide("turningOn")} shows how to turn off preparing applications.`,
     },
   },
+  // NS-286: an application Paul approved whose sending never started in time. Northstar never
+  // starts it later by itself, so every choice says what Paul can do instead.
+  "pipeline.round": {
+    what: "Sending an application you approved",
+    next: {
+      retry:
+        "Northstar won't start it by itself now. Apply on the job's own page if you still want it.",
+      skip: "Nothing more is done. The application stays as it is.",
+      hand_off: "Noted. Northstar leaves it to you. Apply on the job's own page yourself.",
+    },
+  },
   // NS-294: a pass of the worker's board poll. It reads the boards again on every pass, so
   // resolving only records Paul's choice.
   "jobs.poll": {
@@ -200,6 +211,17 @@ const KINDS: Record<string, KindWords> = {
       skip: "Nothing more is done about this check. The next one still runs.",
       hand_off:
         "Noted. Northstar still reads again on its next round. To stop it, disconnect in Settings, Gmail and Calendar.",
+    },
+  },
+  // NS-355 slice 2: a pass of the worker's interview prep planning. It plans again every hour, so
+  // resolving only records Paul's choice.
+  "calendar.prep_plan": {
+    what: "Planning prep time for your interviews",
+    next: {
+      retry: "The next round, within the hour, plans them again on its own.",
+      skip: "Nothing more is done about this round. The next one still runs.",
+      hand_off:
+        "Noted. Northstar still plans again on its next round. You can also plan prep yourself in your own calendar.",
     },
   },
   // NS-281 slice 3c-2: a form question the job pipeline couldn't draft an answer to. Later runs
@@ -266,14 +288,23 @@ const REASONS: Record<string, string> = {
   start_failed: "every attempt to start the submission failed",
   stored_package_missing: "its prepared application wasn't found",
   start_pass_failed: "none of the tries worked",
+  round_never_started: "it never started sending in time",
   inbox_pass_failed: "none of the tries at reading your Gmail worked",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
+  plan_pass_failed: "none of the tries at planning prep time worked",
   grant_unreadable:
     "your saved Google sign-in can't be opened, so connect Gmail and Calendar again in Settings",
+  // NS-357: Google refused the read itself, so it was tried once.
+  inbox_refused:
+    "Google said no to reading your Gmail, so trying again won't help. Check Gmail and Calendar in Settings",
+  interviews_refused:
+    "Google said no to reading your Calendar, so trying again won't help. Check Gmail and Calendar in Settings",
   no_evidence: "none of your stories or resume lines answer the question",
   provenance: "the draft said something your stories and resume don't",
   voice: "the draft used a phrase you keep deleting",
   follow_ups: "the draft needed more from you first",
+  // NS-357: Claude refused the request itself, so drafting it again won't help.
+  model_refused: "the AI said no to drafting this answer, so trying again won't help",
   answer_refused: "Northstar's approval check refused the answer",
   file_failed: "the drafted answer couldn't be stored",
   answer_draft_failed: "drafting answers failed or ran out of time",

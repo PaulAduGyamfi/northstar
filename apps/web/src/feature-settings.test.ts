@@ -6,6 +6,9 @@ import {
   featureBody,
   featureRows,
   featureSaveWords,
+  presetInUse,
+  presetLine,
+  presetSaveWords,
   shareChoices,
   shareStateWords,
   sourceWords,
@@ -27,6 +30,21 @@ describe("featureRows", () => {
     expect(rows.map((r) => [r.key, r.words.title])).toEqual([
       ["job_pipeline", "Get applications ready for good jobs"],
       ["queue_daily_cap", "Most new applications in a day"],
+    ]);
+  });
+
+  it("words checking company job lists, which moved here from the settings file (NS-351)", () => {
+    const rows = featureRows({
+      features: [{ key: "board_poll", kind: "switch", on: false, setByYou: false }],
+    });
+    expect([
+      rows.map((r) => r.words.title),
+      featureSaveWords(200, true, { key: "board_poll", on: true }),
+      featureSaveWords(200, true, { key: "board_poll", on: false }),
+    ]).toEqual([
+      ["Check company job lists for new jobs"],
+      "Saved. While Northstar is running, it starts within a minute. New jobs will show under Jobs.",
+      "Saved. Northstar will stop checking company job lists. The jobs it saved stay under Jobs.",
     ]);
   });
 
@@ -121,7 +139,7 @@ describe("featureSaveWords", () => {
   it("says plainly that answer drafts cost money and need the Claude key outside this page", () => {
     expect([FEATURE_WORDS.answer_drafts.costs, FEATURE_WORDS.answer_drafts.needs]).toEqual([
       "It uses paid AI, for about 10 drafts a day. Your daily AI spending limit applies if you set one.",
-      "It also needs your Claude key in your settings file, not on this page. Ask for help with it.",
+      "It also needs access to Claude, the AI helper. This page can't set that up. Ask for help with it.",
     ]);
   });
 
@@ -176,7 +194,7 @@ describe("featureSaveWords", () => {
 
   it("says plainly that sending needs a browser set up outside this page", () => {
     expect(FEATURE_WORDS.apply_browser.needs).toBe(
-      "It also needs a web browser set up for Northstar. That step is in your settings file, not on this page. Ask for help with it.",
+      "It also needs a web browser set up for Northstar. This page can't do that step. Ask for help with it.",
     );
   });
 
@@ -195,6 +213,44 @@ describe("featureSaveWords", () => {
       "That did not save. Reload this page, then try again.",
       "That did not save because you are signed out. Sign in, then try again.",
       "That did not save. Wait a moment, then try again.",
+    ]);
+  });
+});
+
+describe("the autonomy presets' words (NS-351 slice 2)", () => {
+  it("names the one in use, and calls anything else your own mix", () => {
+    expect([
+      presetLine("assisted"),
+      presetLine("custom"),
+      presetLine("something_new"),
+      presetLine(undefined),
+    ]).toEqual([
+      "You are using Assisted apply.",
+      "You are using your own mix of the settings below (Custom).",
+      "You are using your own mix of the settings below (Custom).",
+      "You are using your own mix of the settings below (Custom).",
+    ]);
+  });
+
+  it("says what a choice did, and when nothing changed", () => {
+    expect([
+      presetSaveWords(200, 8, "throughput"),
+      presetSaveWords(200, 0, "observe"),
+      presetSaveWords(401, null, "observe"),
+      presetSaveWords(503, null, "observe"),
+    ]).toEqual([
+      "Saved. You are now using High throughput. It takes effect within a few minutes.",
+      "Observe and draft was already in use. Nothing changed.",
+      "That did not save because you are signed out. Sign in, then try again.",
+      "That did not save. Wait a moment, then try again.",
+    ]);
+  });
+
+  it("reads the server's preset leniently, an unknown one as no preset", () => {
+    expect([presetInUse("observe"), presetInUse("custom"), presetInUse("x")]).toEqual([
+      "observe",
+      null,
+      null,
     ]);
   });
 });

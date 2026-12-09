@@ -1,12 +1,16 @@
 import type {
   Inbox,
   LinkTarget,
+  OpenStatusProposal,
+  ProposalDecisionError,
   QueueDecision,
   QueueDecisionError,
   RegradeError,
 } from "@northstar/db";
 import {
   APPLICATION_STATUSES,
+  MAIL_PROPOSAL_REASONS,
+  MAIL_STATUS_KINDS,
   RECRUITER_GRADE_REASONS,
   STARTED_BY,
   SUBMITTED_VIA,
@@ -36,6 +40,18 @@ export type InboxPorts = {
     applicationId?: string;
     grade: string;
   }) => Promise<{ ok: true; value: { recorded: boolean } } | { ok: false; error: RegradeError }>;
+  // Emails that may change an application's status, waiting for Paul (NS-321 slice 2).
+  proposals?: () => Promise<OpenStatusProposal[]>;
+  // Paul's Confirm (moves it, as his) or Dismiss of one (decideMailStatusProposal).
+  decideProposal?: (input: {
+    gmailMessageId: string;
+    decision: "confirm" | "dismiss";
+    // The application's status Paul saw on the page; a confirm moves only from it.
+    seenStatus?: (typeof APPLICATION_STATUSES)[number];
+  }) => Promise<
+    | { ok: true; value: { decision: "confirm" | "dismiss" } }
+    | { ok: false; error: ProposalDecisionError }
+  >;
 };
 
 // Gmail thread ids are hex (mail_link's CHECK). Only such an id goes into a link: anything else
@@ -89,7 +105,9 @@ const Thread = z.object({
   lastReceivedAt: z.string(),
   // `paul`: he linked it from the confirm queue (NS-262).
   step: z.enum(["tag", "thread", "sender", "paul"]),
-  senderVerified: z.boolean(),
+  // Who vouched for the thread's senders (INB-011, NS-345): the company's own domain, a shared
+  // job-site mail domain, or no one.
+  vouchedBy: z.enum(["company", "ats"]).nullable(),
   kind: z.string().nullable(),
   recruiterGrade: Grade.optional(),
 });
@@ -132,6 +150,24 @@ const Decide = z
     path: ["applicationId"],
   });
 
+// A proposal as the Inbox shows it: ids, the kind, both statuses and the reason code. The email's
+// own text was never stored, so none can reach the page.
+const Proposal = z.object({
+  gmailMessageId: z.string().regex(GMAIL_ID),
+  // Only when its thread is known and the id is a plain Gmail id.
+  gmailUrl: z.url({ protocol: /^https$/ }).nullable(),
+  applicationId: z.uuid(),
+  jobTitle: z.string().nullable(),
+  company: z.string().nullable(),
+  kind: z.enum(MAIL_STATUS_KINDS),
+  status: z.enum(APPLICATION_STATUSES),
+  // Where it stood when the proposal was filed; differs from `status` when it moved on since.
+  filedStatus: z.enum(APPLICATION_STATUSES),
+  to: z.enum(APPLICATION_STATUSES),
+  reason: z.enum(MAIL_PROPOSAL_REASONS),
+  proposedAt: z.string(),
+});
+
 export function inboxEndpoints(ports: InboxPorts): AnyEndpoint[] {
   const read = endpoint({
     method: "GET",
@@ -163,7 +199,7 @@ export function inboxEndpoints(ports: InboxPorts): AnyEndpoint[] {
             messages: t.messages,
             lastReceivedAt: t.lastReceivedAt.toISOString(),
             step: t.step,
-            senderVerified: t.senderVerified,
+            vouchedBy: t.vouchedBy,
             kind: t.kind,
             ...gradeOf(t.recruiterGrade),
           })),
@@ -264,5 +300,77 @@ export function inboxEndpoints(ports: InboxPorts): AnyEndpoint[] {
       }
     },
   });
-  return [read, targets, decide, regrade];
+  // What an email may mean for an application, waiting for Paul (NS-321 slice 2). Session only.
+  const proposals = endpoint({
+    method: "GET",
+    path: "/inbox/status-proposals",
+    auth: "session",
+    input: z.object({}),
+    output: z.object({ items: z.array(Proposal) }),
+    handler: async () => {
+      if (!ports.proposals) return { ok: false, status: 503, error: "unavailable" };
+      let rows: OpenStatusProposal[];
+      try {
+        rows = await ports.proposals();
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      // Field by field, so nothing the read adds later leaks out.
+      const items = rows
+        .filter((r) => GMAIL_ID.test(r.gmailMessageId))
+        .map((r) => ({
+          gmailMessageId: r.gmailMessageId,
+          gmailUrl:
+            r.gmailThreadId !== null && GMAIL_ID.test(r.gmailThreadId)
+              ? gmailUrl(r.gmailThreadId)
+              : null,
+          applicationId: r.applicationId,
+          jobTitle: r.jobTitle,
+          company: r.company,
+          kind: r.kind,
+          status: r.status,
+          filedStatus: r.filedStatus,
+          to: r.to,
+          reason: r.reason,
+          proposedAt: r.proposedAt.toISOString(),
+        }));
+      return { ok: true, body: { items } };
+    },
+  });
+
+  // Paul's Confirm or Dismiss of one proposal. Only his signed-in path reaches it, so a confirmed
+  // move is his (`user`).
+  const decideProposal = endpoint({
+    method: "POST",
+    path: "/inbox/status-proposals/decide",
+    auth: "session",
+    input: z
+      .object({
+        gmailMessageId: z.string().regex(GMAIL_ID),
+        decision: z.enum(["confirm", "dismiss"]),
+        // The status the page showed next to the email: a confirm must name it.
+        status: z.enum(APPLICATION_STATUSES).optional(),
+      })
+      .refine((d) => d.decision !== "confirm" || d.status !== undefined, { path: ["status"] }),
+    output: z.object({ decision: z.enum(["confirm", "dismiss"]) }),
+    handler: async ({ gmailMessageId, decision, status }) => {
+      if (!ports.decideProposal) return { ok: false, status: 503, error: "unavailable" };
+      try {
+        const r = await ports.decideProposal({
+          gmailMessageId,
+          decision,
+          ...(status === undefined ? {} : { seenStatus: status }),
+        });
+        if (r.ok) return { ok: true, body: { decision: r.value.decision } };
+        if (r.error.kind === "NotFound") return { ok: false, status: 404, error: "not_found" };
+        if (r.error.kind === "AlreadyDecided") {
+          return { ok: false, status: 409, error: "already_decided" };
+        }
+        return { ok: false, status: 409, error: "no_longer_applies" };
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+    },
+  });
+  return [read, targets, decide, regrade, proposals, decideProposal];
 }

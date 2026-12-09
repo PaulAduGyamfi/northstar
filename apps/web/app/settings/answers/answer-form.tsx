@@ -120,7 +120,7 @@ export function AnswersForm({
       {main.map(question)}
       <h2>Asked by some forms</h2>
       {other.map(question)}
-      <button type="submit" disabled={busy}>
+      <button type="submit" className="primary" disabled={busy}>
         {busy ? "Saving…" : "Save"}
       </button>
       <p role="status">{summary}</p>

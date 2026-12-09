@@ -74,3 +74,38 @@ whether Paul wants a feature at all; a kill switch pauses one that runs.
 - **One row per version of all settings (like `alert_setting`).** Rejected: a column per setting
   and a migration for each new one. One row per change of one key keeps the table the same as
   settings move over.
+
+## Amendment: the board poll (NS-351, 2026-12-09)
+Paul chose on #713 (Parent #493) to move the board poll into the app. This follows items 1–7, with
+one difference, recorded here:
+- `board_poll` (environment `WORKER_BOARD_POLL`, a switch, default off) joins the catalog and
+  `LIVE_FEATURES`, listed first: finding jobs is where everything else starts. Migration 0133
+  adds it to the table's key CHECK.
+- Per item 4, the worker's board poll runs always, and each pass reads `board_poll` first
+  (`boardPollOn`). Off, a pass reads nothing; a failed read fails the attempt and never counts
+  as on.
+- **The difference from item 2:** the fresh-job alert defaults (`ALERT_*`) are now read at start
+  whatever the setting, so a bad one can no longer stop the worker only when the poll is on. It
+  doesn't stop the worker at all. The poll still runs and scores, sends no alerts, and says which
+  setting is bad by name only, in a warning `pnpm start` shows and in `pnpm beta:check`. Stopping
+  the worker would stop every other loop for an alerts-only problem.
+
+## Amendment: autonomy presets (NS-351 slice 2, 2026-12-09)
+Paul chose on #713 one mode picker over separate switches. A preset is a full set of values for
+the feature settings it governs, stored the same way as any change:
+- `AUTONOMY_PRESETS` (`packages/domain`, `autonomy-presets.ts`): Observe and draft, Assisted
+  apply and High throughput. Each sets `board_poll`, `job_pipeline`, `queue_daily_cap`,
+  `answer_drafts`, `recruiter_extract`, `recruiter_replies`, `follow_up_nudges` and
+  `apply_browser` (`PRESET_KEYS`, all of them live features). Observe and draft turns sending off
+  with 5 a day; Assisted apply sends what Paul approved, 10 a day; High throughput, 25 a day
+  (APPLY-007's ceiling).
+- Embeddings and their threshold are never set by a preset: they need a key and a measured number.
+- `setFeaturePreset` (`packages/db`) writes every changed key as its own `feature_setting` row
+  and `features.setting_changed` event, plus one `features.preset_chosen` (the preset and how many
+  changed; feed "You chose Assisted apply"), in one transaction under the candidate's row lock.
+  The same preset again stores nothing.
+- No preset is stored as a preset. `presetOf` names the preset whose every value is in effect,
+  else "Custom", so a change of one switch afterwards reads as Custom at once.
+- A preset never touches the auto-approve rule ("Send applications for me"), the Gate,
+  `auto_apply` or any safety switch. Even High throughput sends only what Paul, or a rule he set
+  himself, approved.

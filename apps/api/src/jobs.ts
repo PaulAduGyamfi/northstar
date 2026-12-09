@@ -1,4 +1,5 @@
 import type { FitWhy, JobListItem, ScorableJob } from "@northstar/db";
+import { INVISIBLE_IN_WORK } from "@northstar/profile";
 import { ageHours, freshness, queueScore, roleFamily } from "@northstar/sources";
 import { z } from "zod";
 import { POSTING_TEXT_MAX, postingText } from "./career-directions.js";
@@ -41,9 +42,32 @@ export type JobsPorts = {
   // Jobs that already have their one application, and whether it is still open (NS-293,
   // readJobApplications). Absent: every job shows as not applied to.
   applications?: () => Promise<{ jobId: string; applicationId: string; open: boolean }[]>;
+  // readJobsAddedByUser (NS-338): the jobs Paul added himself, newest first.
+  added?: () => Promise<{ jobId: string; addedAt: Date }[]>;
   // Paul's own "Queue it" (NS-293, queueJobForUser). Absent: POST /jobs/queue answers 503.
   queue?: (jobId: string) => Promise<QueueAnswer>;
+  // Jobs at a company with an open application for another job (NS-354, readJobsAtAppliedCompanies).
+  // Absent, or a failed read: no job is marked, and the list still shows.
+  appliedCompanies?: () => Promise<Set<string>>;
+  // Paul fills a draft's title and company (NS-338 slice 3, setJobField). Absent: 503.
+  fill?: (input: { jobId: string; title: string; company: string }) => Promise<FillAnswer>;
+  // One Fit Score pass after a fill, as after `jobs set`; a failure never fails the fill.
+  score?: () => Promise<unknown>;
 };
+
+// What filling a draft came to (bin.ts maps setJobField onto it). Only a draft is filled here.
+export type FillAnswer = { kind: "ready" | "draft" | "not_found" | "not_draft" };
+
+// Paul's own words for a title or company: trimmed, 1–200 characters, none of the hidden characters
+// postingText removes from postings (controls, formatting characters, line separators, and the
+// blank-looking ones INVISIBLE_IN_WORK lists), so a stored title never pads or disguises a word.
+const HIDDEN = new RegExp(`[\\p{Cc}\\p{Cf}\\u2028\\u2029]|${INVISIBLE_IN_WORK.source}`, "u");
+const FieldText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(POSTING_TEXT_MAX)
+  .refine((t) => !HIDDEN.test(t));
 
 // What queueing a job came to, as the route needs it (bin.ts maps queueJobForUser onto it).
 export type QueueAnswer =
@@ -70,6 +94,9 @@ const Job = z.object({
   id: z.string().min(1),
   // Its one application, if it has one: still in the pipeline (`open`) or finished.
   application: z.object({ id: z.string().min(1), open: z.boolean() }).nullable(),
+  // No application of its own, but an open one at the same company (NS-354): Northstar won't queue
+  // it, and Paul's "Prepare an application" still can.
+  appliedAtCompany: z.boolean(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   location: z.string().nullable(),
@@ -102,7 +129,26 @@ const Job = z.object({
     .nullable(),
 });
 
-const Output = z.object({ role: z.string().nullable(), jobs: z.array(Job), more: z.boolean() });
+// A job Paul added himself (NS-338), shown whatever its status, score or place in the ranking:
+// ready (with its score, or none yet), a draft missing its title or company, or a closed posting.
+const Added = z.object({
+  id: z.string().min(1),
+  state: z.enum(["ready", "draft", "closed"]),
+  application: z.object({ id: z.string().min(1), open: z.boolean() }).nullable(),
+  appliedAtCompany: z.boolean(),
+  title: z.string().nullable(),
+  company: z.string().nullable(),
+  fit: z.object({ score: z.number().int(), band: z.enum(["queue", "suggest", "skip"]) }).nullable(),
+  url: z.string().nullable(),
+});
+
+const Output = z.object({
+  role: z.string().nullable(),
+  jobs: z.array(Job),
+  more: z.boolean(),
+  // Null when the list of added jobs couldn't be read: the rest of the page still shows.
+  added: z.array(Added).nullable(),
+});
 
 // Fit reasons are codes the scorer writes (packages/sources, fit/score.ts): only that shape passes.
 const REASON = /^[a-z_]{1,40}(:[A-Za-z]{1,40})?$/;
@@ -196,12 +242,45 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       } catch {
         applied = new Map();
       }
+      let appliedAt = new Set<string>();
+      try {
+        appliedAt = (await ports.appliedCompanies?.()) ?? new Set();
+      } catch {
+        appliedAt = new Set();
+      }
       let whys = new Map<string, FitWhy>();
       try {
         whys = await ports.why(shown.filter(({ j }) => j.fit !== null).map(({ j }) => j.id));
       } catch {
         // The list still answers; each job shows its score without a why.
         whys = new Map();
+      }
+      // Jobs Paul added, read apart so a failure leaves the ranked list as it is.
+      let added: z.infer<typeof Added>[] | null = null;
+      try {
+        const mine = (await ports.added?.()) ?? [];
+        const byId = new Map(all.map((j) => [j.id, j]));
+        added = mine.flatMap(({ jobId }) => {
+          const j = byId.get(jobId);
+          if (!j) return [];
+          // A job is a draft or ready (job_status_valid); a status this list doesn't know is left out.
+          if (j.status !== "ready" && j.status !== "draft") return [];
+          const state = j.status === "draft" ? "draft" : remoteOf.has(j.id) ? "ready" : "closed";
+          return [
+            {
+              id: j.id,
+              state,
+              application: applied.get(j.id) ?? null,
+              appliedAtCompany: appliedAt.has(j.id),
+              title: text(j.title),
+              company: text(j.company),
+              fit: j.fit ? { score: Math.round(j.fit.score), band: j.fit.band } : null,
+              url: postingLink(j.url),
+            },
+          ];
+        });
+      } catch {
+        added = null;
       }
       return {
         ok: true,
@@ -211,6 +290,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
             rank: i + 1,
             id: j.id,
             application: applied.get(j.id) ?? null,
+            appliedAtCompany: appliedAt.has(j.id),
             title: text(j.title),
             company: text(j.company),
             location: text(j.location),
@@ -229,6 +309,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
             why: j.fit ? jobWhy(whys.get(j.id)) : null,
           })),
           more: ranked.length > JOBS_PAGE_MAX,
+          added,
         },
       };
     },
@@ -259,5 +340,33 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       return { ok: false, status: 409, error: answer.kind };
     },
   });
-  return [list, queue];
+  // "Fill it in" on a draft Paul added (NS-338 slice 3): its title and company through
+  // setJobField, the `jobs set` write path, then one scoring pass. Nothing is fetched or sent.
+  const fill = endpoint({
+    method: "POST",
+    path: "/jobs/fill",
+    auth: "session",
+    input: z.object({ jobId: z.uuid(), title: FieldText, company: FieldText }),
+    output: z.object({ result: z.enum(["ready", "draft"]) }),
+    handler: async (input, { span }) => {
+      if (!ports.fill) return { ok: false, status: 503, error: "unavailable" };
+      let answer: FillAnswer;
+      try {
+        answer = await ports.fill(input);
+      } catch {
+        // Never the database's message: it can quote the values.
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      if (answer.kind === "not_found") return { ok: false, status: 404, error: "not_found" };
+      if (answer.kind === "not_draft") return { ok: false, status: 409, error: "not_draft" };
+      try {
+        await ports.score?.();
+      } catch (error) {
+        // The fill stands; the next pass scores it. The error's class only.
+        span.setAttribute("jobs.fill_score_error", error instanceof Error ? error.name : "Error");
+      }
+      return { ok: true, body: { result: answer.kind } };
+    },
+  });
+  return [list, queue, fill];
 }

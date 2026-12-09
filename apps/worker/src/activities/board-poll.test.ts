@@ -15,11 +15,16 @@ function fakes(options: {
   failPoll?: boolean;
   failScore?: boolean;
   failAlerts?: boolean;
+  failSetting?: boolean;
 }) {
   const calls: string[] = [];
   const alertErrors: string[] = [];
   const ports: BoardPollPorts = {
-    setting: options.on === false ? { on: false } : { on: true, alerts: ALERTS },
+    isOn: async () => {
+      if (options.failSetting) throw new TypeError("connect refused db.example.com:5432");
+      return options.on !== false;
+    },
+    alerts: ALERTS,
     poll: async () => {
       calls.push("poll");
       // A connection error's message could name the host: only the class may leave the activity.
@@ -31,7 +36,7 @@ function fakes(options: {
       if (options.failScore) throw new RangeError("score failed");
       return { scored: 2 };
     },
-    alerts: async (_c, defaults) => {
+    alertPass: async (_c, defaults) => {
       calls.push(`alerts:${defaults.timeZone}`);
       if (options.failAlerts) throw new SyntaxError("alerts failed");
       return {};
@@ -129,6 +134,20 @@ describe("pollBoards (NS-294)", () => {
     expect(calls).toEqual(["beat", "poll", "score", "alerts:UTC"]);
   });
 
+  it("says busy and scores nothing when another process holds the board-poll lease (NS-356)", async () => {
+    const { ports, calls } = fakes({});
+    ports.poll = async () => {
+      calls.push("poll");
+      return { boards: 0, added: 0, failed: 0, quarantined: 0, busy: true };
+    };
+    const activities = createBoardPollActivities(ports);
+    expect(await activities.pollBoards({ candidateId: CANDIDATE })).toEqual({
+      on: true,
+      busy: true,
+    });
+    expect(calls).toEqual(["beat", "poll"]);
+  });
+
   it("runs the next pass once the earlier one has finished, even after it failed", async () => {
     const { ports, calls } = fakes({ failScore: true });
     const activities = createBoardPollActivities(ports);
@@ -148,6 +167,42 @@ describe("pollBoards (NS-294)", () => {
       on: true,
       added: 2,
     });
+  });
+
+  it("follows the setting on every pass, so turning it on needs no restart", async () => {
+    const { ports, calls } = fakes({});
+    let on = false;
+    ports.isOn = async () => on;
+    const activities = createBoardPollActivities(ports);
+    const first = await activities.pollBoards({ candidateId: CANDIDATE });
+    on = true;
+    const second = await activities.pollBoards({ candidateId: CANDIDATE });
+    expect([first, second.on, calls]).toEqual([
+      { on: false },
+      true,
+      ["beat", "poll", "score", "alerts:UTC"],
+    ]);
+  });
+
+  it("fails the attempt by error class when the setting can't be read, reading no board", async () => {
+    const { activities, calls } = fakes({ failSetting: true });
+    const failure = await activities.pollBoards({ candidateId: CANDIDATE }).catch((e) => e);
+    expect([failure.message, failure.type, failure.nonRetryable, calls]).toEqual([
+      "TypeError",
+      "BoardPollFailed",
+      false,
+      [],
+    ]);
+  });
+
+  it("still polls and scores but sends no alerts while an ALERT_* default is bad", async () => {
+    const { ports, calls } = fakes({});
+    ports.alerts = null;
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect([pass, calls]).toEqual([
+      { on: true, boards: 3, added: 2, failed: 1, quarantined: 0, paused: 1, alerted: false },
+      ["beat", "poll", "score"],
+    ]);
   });
 
   it("refuses a candidate id that isn't a uuid without retrying", async () => {
@@ -191,5 +246,53 @@ describe("recordBoardPollFailure (NS-294)", () => {
       .recordBoardPollFailure({ candidateId: CANDIDATE, key: "k" })
       .catch((e) => e);
     expect([failure.message, failure.nonRetryable]).toEqual(["invalid dead letter: subject", true]);
+  });
+});
+
+describe("job embeddings after scoring (NS-355)", () => {
+  it("runs embeddings last, after the alert pass, and reports what they did", async () => {
+    const { ports, calls } = fakes({});
+    ports.embed = async () => {
+      calls.push("embed");
+      return { kind: "ran", embedded: 4, suggested: 1 };
+    };
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect([calls, pass.on && "embed" in pass ? pass.embed : null]).toEqual([
+      ["beat", "poll", "score", "alerts:UTC", "embed"],
+      { kind: "ran", embedded: 4, suggested: 1 },
+    ]);
+  });
+
+  it("keeps the pass when embeddings throw, logging only the error's class", async () => {
+    const { ports } = fakes({});
+    const errors: string[] = [];
+    ports.embed = async () => {
+      throw new TypeError("connect refused api.example.com");
+    };
+    ports.onEmbedError = (errorClass) => errors.push(errorClass);
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect([pass.on && "embed" in pass ? pass.embed : null, errors]).toEqual([
+      { kind: "failed" },
+      ["TypeError"],
+    ]);
+  });
+
+  it("runs no embedding step when the poll itself fails", async () => {
+    const { ports } = fakes({ failPoll: true });
+    let embedded = false;
+    ports.embed = async () => {
+      embedded = true;
+      return { kind: "off" };
+    };
+    await expect(
+      createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE }),
+    ).rejects.toThrow();
+    expect(embedded).toBe(false);
+  });
+
+  it("says nothing about embeddings when the worker has no key to embed with", async () => {
+    const { activities } = fakes({});
+    const pass = await activities.pollBoards({ candidateId: CANDIDATE });
+    expect(pass).not.toHaveProperty("embed");
   });
 });

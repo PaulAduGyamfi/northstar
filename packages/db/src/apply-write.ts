@@ -373,15 +373,33 @@ export async function recordSubmitted(
   );
 }
 
+// The most missing field names one stop keeps, and the longest name (NS-361). Names are the
+// form's own (employer text): bounded, never a value, and a name with a control character is
+// dropped rather than failing the stop.
+export const MAX_MISSING_FIELDS = 20;
+const MAX_FIELD_NAME = 200;
+
+export function keptMissingFields(fields: readonly string[] | undefined): string[] {
+  if (fields === undefined) return [];
+  const kept = fields.filter(
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses
+    (f) => f.length > 0 && f.length <= MAX_FIELD_NAME && !/[\u0000-\u001f\u007f]/.test(f),
+  );
+  return [...new Set(kept)].slice(0, MAX_MISSING_FIELDS);
+}
+
 // Marks an in-progress submission as waiting for Paul's hands, with a reason code. For a
-// challenge (CAPTCHA, sign-in, MFA, account) with the page's URL, it also opens a handoff in the
-// same transaction (NS-121, handoff-write.ts), so Paul gets a link to finish it himself.
+// challenge (CAPTCHA, sign-in, MFA, account) or required fields the package didn't fill, with the
+// page's URL, it also opens a handoff in the same transaction (NS-121, handoff-write.ts), so Paul
+// gets a link to finish it himself. On `unmapped_required` the event keeps the missing fields'
+// names (NS-361), so the handoff can say which.
 export async function recordNeedsHuman(
   db: Db,
   candidateId: CandidateId,
   submissionId: string,
   reason: NeedsHumanReason,
   applyUrl?: string,
+  missingFields?: readonly string[],
 ): Promise<Result<SubmissionView, NotInProgress>> {
   return inSpan("db.apply.needs_human", { "northstar.apply.reason": reason }, (span) =>
     db.transaction(async (tx) => {
@@ -404,7 +422,14 @@ export async function recordNeedsHuman(
         candidateId,
         submissionId,
         "needs_human",
-        { applicationId: row.applicationId, ats: row.ats, reason },
+        {
+          applicationId: row.applicationId,
+          ats: row.ats,
+          reason,
+          ...(reason === "unmapped_required"
+            ? { missingFields: keptMissingFields(missingFields) }
+            : {}),
+        },
         now,
       );
       await openHandoff(tx, span, {

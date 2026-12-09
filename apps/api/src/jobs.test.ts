@@ -3,6 +3,7 @@ import type { FitWhy } from "@northstar/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import {
+  type FillAnswer,
   JOBS_PAGE_MAX,
   type JobsPorts,
   jobsEndpoints,
@@ -51,6 +52,12 @@ let applied: Awaited<ReturnType<NonNullable<JobsPorts["applications"]>>>;
 let appliedFail: boolean;
 let queueAnswer: QueueAnswer | "throw";
 let queued: string[];
+let appliedAt: Set<string> | "throw";
+let fillAnswer: FillAnswer | "throw";
+let filled: unknown[];
+let scored: number;
+let scoreFail: boolean;
+let added: { jobId: string; addedAt: Date }[] | "throw";
 
 beforeEach(async () => {
   jobs = [];
@@ -64,10 +71,33 @@ beforeEach(async () => {
   appliedFail = false;
   queueAnswer = { kind: "added", applicationId: APP };
   queued = [];
+  added = [];
+  appliedAt = new Set();
+  fillAnswer = { kind: "ready" };
+  filled = [];
+  scored = 0;
+  scoreFail = false;
   const ports: JobsPorts = {
+    added: async () => {
+      if (added === "throw") throw new Error("connection refused (secret detail)");
+      return added;
+    },
     applications: async () => {
       if (appliedFail) throw new Error("connection refused (secret detail)");
       return applied;
+    },
+    appliedCompanies: async () => {
+      if (appliedAt === "throw") throw new Error("connection refused (secret detail)");
+      return appliedAt;
+    },
+    fill: async (input) => {
+      filled.push(input);
+      if (fillAnswer === "throw") throw new Error("connection refused (secret detail)");
+      return fillAnswer;
+    },
+    score: async () => {
+      scored++;
+      if (scoreFail) throw new Error("scoring failed (secret detail)");
     },
     queue: async (jobId) => {
       queued.push(jobId);
@@ -121,11 +151,13 @@ describe("GET /jobs", () => {
     expect(await body()).toEqual({
       role: null,
       more: false,
+      added: [],
       jobs: [
         {
           rank: 1,
           id: "1",
           application: null,
+          appliedAtCompany: false,
           title: "Backend Engineer",
           company: "Initech",
           location: "New York, NY",
@@ -420,6 +452,188 @@ describe("POST /jobs/queue (NS-293)", () => {
   it("answers 503 without the database's message when the write fails", async () => {
     queueAnswer = "throw";
     const r = await queue({ jobId: JOB });
+    expect([r.status, r.body.includes("secret")]).toEqual([503, false]);
+  });
+});
+
+describe("jobs at a company Paul already applied to (NS-354)", () => {
+  it("marks those jobs, in the ranked list and under the jobs he added", async () => {
+    jobs = [job("1"), job("2")];
+    open = [
+      { id: "1", remote: null },
+      { id: "2", remote: null },
+    ];
+    added = [{ jobId: "2", addedAt: NOW }];
+    appliedAt = new Set(["2"]);
+    const res = await body();
+    expect([
+      res.jobs.map((j: { id: string; appliedAtCompany: boolean }) => [j.id, j.appliedAtCompany]),
+      res.added.map((a: { appliedAtCompany: boolean }) => a.appliedAtCompany),
+    ]).toEqual([
+      [
+        ["1", false],
+        ["2", true],
+      ],
+      [true],
+    ]);
+  });
+
+  it("still lists the jobs, none marked, when that read fails", async () => {
+    jobs = [job("1")];
+    open = [{ id: "1", remote: null }];
+    appliedAt = "throw";
+    const r = await get();
+    expect([
+      r.status,
+      JSON.parse(r.body).jobs.map((j: { appliedAtCompany: boolean }) => j.appliedAtCompany),
+      r.body.includes("secret"),
+    ]).toEqual([200, [false], false]);
+  });
+});
+
+describe("jobs Paul added (NS-338)", () => {
+  const mine = (...ids: string[]) => ids.map((jobId) => ({ jobId, addedAt: NOW }));
+
+  it("lists a ready, scored job he added with its score", async () => {
+    jobs = [job("1")];
+    open = [{ id: "1", remote: null }];
+    added = mine("1");
+    expect((await body()).added).toEqual([
+      {
+        id: "1",
+        state: "ready",
+        application: null,
+        appliedAtCompany: false,
+        title: "Backend Engineer",
+        company: "Initech",
+        fit: { score: 80, band: "queue" },
+        url: "https://boards.greenhouse.io/initech/jobs/1",
+      },
+    ]);
+  });
+
+  it("lists a ready job not scored yet with no score", async () => {
+    jobs = [job("1", { fit: null })];
+    open = [{ id: "1", remote: null }];
+    added = mine("1");
+    const [row] = (await body()).added;
+    expect([row.state, row.fit]).toEqual(["ready", null]);
+  });
+
+  it("lists a draft, which the ranked list never shows", async () => {
+    jobs = [job("1", { status: "draft", title: null, fit: null })];
+    added = mine("1");
+    const b = await body();
+    expect([
+      b.jobs,
+      b.added.map((a: { state: string; title: string | null }) => [a.state, a.title]),
+    ]).toEqual([[], [["draft", null]]]);
+  });
+
+  it("lists a job whose posting closed", async () => {
+    jobs = [job("1")];
+    open = [];
+    added = mine("1");
+    expect((await body()).added.map((a: { state: string }) => a.state)).toEqual(["closed"]);
+  });
+
+  it("lists a job he added that ranks past the page's cut", async () => {
+    jobs = Array.from({ length: JOBS_PAGE_MAX + 1 }, (_, i) =>
+      job(String(i), { postedAt: hoursAgo(i), firstSeenAt: hoursAgo(i) }),
+    );
+    open = jobs.map((j) => ({ id: j.id, remote: null }));
+    const last = String(JOBS_PAGE_MAX);
+    added = mine(last);
+    const b = await body();
+    expect([
+      b.jobs.some((j: { id: string }) => j.id === last),
+      b.added.map((a: { id: string }) => a.id),
+    ]).toEqual([false, [last]]);
+  });
+
+  it("leaves the ranked list as it is when the added jobs can't be read", async () => {
+    jobs = [job("1")];
+    open = [{ id: "1", remote: null }];
+    added = "throw";
+    const res = await get();
+    const b = JSON.parse(res.body);
+    expect([b.added, b.jobs.length, res.body.includes("secret")]).toEqual([null, 1, false]);
+  });
+});
+
+const fill = (input: unknown, withCookie = true): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path: "/jobs/fill",
+    headers: {
+      ...(withCookie ? { cookie } : {}),
+      origin: WEB,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(input),
+  });
+const filling = { jobId: JOB, title: "Data Engineer", company: "Initech" };
+
+describe("POST /jobs/fill (NS-338 slice 3)", () => {
+  it("refuses no session with 401, filling nothing", async () => {
+    expect([(await fill(filling, false)).status, filled]).toEqual([401, []]);
+  });
+
+  it("fills a draft with the trimmed title and company, then scores once", async () => {
+    const r = await fill({ ...filling, title: "  Data Engineer  " });
+    expect([r.status, JSON.parse(r.body), filled, scored]).toEqual([
+      200,
+      { result: "ready" },
+      [filling],
+      1,
+    ]);
+  });
+
+  it("refuses an empty, overlong or hidden-character value with 400, filling nothing", async () => {
+    const statuses: number[] = [];
+    for (const bad of [
+      { ...filling, title: "   " },
+      { ...filling, company: "x".repeat(201) },
+      { ...filling, title: "Data\u202eEngineer" },
+      { ...filling, company: "Init\nech" },
+      { ...filling, title: "Data Engineer\u3164" },
+      { ...filling, company: "\u2800Initech" },
+      { ...filling, jobId: "1; drop" },
+    ]) {
+      statuses.push((await fill(bad)).status);
+    }
+    expect([statuses, filled]).toEqual([[400, 400, 400, 400, 400, 400, 400], []]);
+  });
+
+  it("answers not found and not a draft with their own codes, scoring nothing", async () => {
+    const codes: [unknown, number][] = [];
+    for (const kind of ["not_found", "not_draft"] as const) {
+      fillAnswer = { kind };
+      const r = await fill(filling);
+      codes.push([JSON.parse(r.body).error, r.status]);
+    }
+    expect([codes, scored]).toEqual([
+      [
+        ["not_found", 404],
+        ["not_draft", 409],
+      ],
+      0,
+    ]);
+  });
+
+  it("still answers filled when scoring fails, and never the error's message", async () => {
+    scoreFail = true;
+    const r = await fill(filling);
+    expect([r.status, JSON.parse(r.body), r.body.includes("secret")]).toEqual([
+      200,
+      { result: "ready" },
+      false,
+    ]);
+  });
+
+  it("answers 503 without the database's message when the write fails", async () => {
+    fillAnswer = "throw";
+    const r = await fill(filling);
     expect([r.status, r.body.includes("secret")]).toEqual([503, false]);
   });
 });

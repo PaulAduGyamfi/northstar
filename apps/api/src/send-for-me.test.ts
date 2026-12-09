@@ -156,3 +156,101 @@ describe("Send applications for me (NS-326)", () => {
     expect(JSON.parse((await get()).body)).toEqual({ on: false, rule: null, otherRules: 1 });
   });
 });
+
+describe("rules for other kinds (ADR-0043)", () => {
+  const prep: PolicyRule = { name: "Prep plans", kind: "prep_plan" };
+
+  it("keeps a prep plan rule when the application rule is turned on", async () => {
+    stored = [prep];
+    await post("/settings/send-for-me", { on: true, rule: RULE });
+    expect(saves.at(-1)?.map((r) => r.kind)).toEqual(["application_package", "prep_plan"]);
+  });
+
+  it("keeps a prep plan rule when the application rule is turned off", async () => {
+    stored = [prep];
+    await post("/settings/send-for-me", { on: false, rule: null });
+    expect(saves.at(-1)).toEqual([prep]);
+  });
+
+  it("doesn't count another kind's rule as a rule this page doesn't show", async () => {
+    stored = [prep];
+    expect(JSON.parse((await get()).body).otherRules).toBe(0);
+  });
+});
+
+describe("each other kind's switch (NS-352 slice 2)", () => {
+  const strong: PolicyRule = {
+    name: RULE_NAME,
+    kind: "application_package",
+    minFit: 85,
+    allowHighConfidenceAnswers: false,
+    maxFreeTextWords: 100,
+  };
+  const getKinds = (withCookie = true): Promise<Sent> =>
+    send(server, {
+      method: "GET",
+      path: "/settings/send-for-me/kinds",
+      headers: withCookie ? { cookie } : {},
+    });
+  const saveKind = (body: unknown, withCookie = true) =>
+    post("/settings/send-for-me/kinds", body, withCookie);
+
+  it("refuses both routes without Paul's session and stores nothing", async () => {
+    const results = [
+      (await getKinds(false)).status,
+      (await saveKind({ kind: "prep_plan", on: true, maxPerDay: null }, false)).status,
+    ];
+    expect([results, saves]).toEqual([[401, 401], []]);
+  });
+
+  it("shows both kinds off before Paul turns one on", async () => {
+    expect(JSON.parse((await getKinds()).body)).toEqual({
+      prep_plan: { on: false, maxPerDay: null },
+      follow_up_nudge: { on: false, maxPerDay: null },
+    });
+  });
+
+  it("turns one kind on as its named rule, keeping the application rule", async () => {
+    stored = [strong];
+    const res = await saveKind({ kind: "follow_up_nudge", on: true, maxPerDay: 3 });
+    expect([res.status, saves.at(-1)]).toEqual([
+      200,
+      [strong, { name: "Follow-up emails", kind: "follow_up_nudge", maxPerDay: 3 }],
+    ]);
+  });
+
+  it("answers the switches as saved", async () => {
+    const res = await saveKind({ kind: "prep_plan", on: true, maxPerDay: null });
+    expect(JSON.parse(res.body)).toEqual({
+      prep_plan: { on: true, maxPerDay: null },
+      follow_up_nudge: { on: false, maxPerDay: null },
+    });
+  });
+
+  it("turns one kind off without touching the other kind or the application rule", async () => {
+    const nudge: PolicyRule = { name: "Follow-up emails", kind: "follow_up_nudge" };
+    stored = [strong, { name: "Prep plans", kind: "prep_plan", maxPerDay: 2 }, nudge];
+    await saveKind({ kind: "prep_plan", on: false, maxPerDay: null });
+    expect(saves.at(-1)).toEqual([strong, nudge]);
+  });
+
+  it("replaces a kind's rule saved under another name instead of adding a second", async () => {
+    stored = [{ name: "Old prep", kind: "prep_plan" }];
+    await saveKind({ kind: "prep_plan", on: true, maxPerDay: 5 });
+    expect(saves.at(-1)).toEqual([{ name: "Prep plans", kind: "prep_plan", maxPerDay: 5 }]);
+  });
+
+  it("refuses a daily limit out of bounds by its field name only, and stores nothing", async () => {
+    const res = await saveKind({ kind: "prep_plan", on: true, maxPerDay: 26 });
+    expect([res.status, JSON.parse(res.body), saves]).toEqual([
+      400,
+      { error: "invalid:maxPerDay" },
+      [],
+    ]);
+  });
+
+  it("refuses a kind with no rule yet, such as answers, and stores nothing", async () => {
+    const res = await saveKind({ kind: "answer", on: true, maxPerDay: null });
+    expect([res.status, saves]).toEqual([400, []]);
+  });
+});

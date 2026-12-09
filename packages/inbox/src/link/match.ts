@@ -30,12 +30,24 @@ export type LinkCandidate = {
   activeUntil: Date | null;
 };
 
+// Which domain vouched for a linked message's sender (NS-335): the company's own (a domain Paul
+// entered for it), only a shared ATS sender domain (which signs mail for every company on that
+// ATS, so it proves the mail came through the job site, not which company wrote it), or none.
+export type VerifiedBy = "company" | "ats" | null;
+
 export type MatchResult =
   // The Verification Catcher owns this message (INB-012): never linked, queued or stored here.
   | { kind: "skip"; reason: "verification" }
   // senderVerified: an authenticated domain (DMARC or DKIM pass) is under the application's
-  // company or ATS domains. Only such a link may ever drive a status change (INB-011, P2).
-  | { kind: "linked"; applicationId: string; step: MatchStep; senderVerified: boolean }
+  // company or ATS domains (INB-011, P2). verifiedBy says which; only `company` may move a status
+  // by itself (NS-335).
+  | {
+      kind: "linked";
+      applicationId: string;
+      step: MatchStep;
+      senderVerified: boolean;
+      verifiedBy: VerifiedBy;
+    }
   | { kind: "queued"; reason: QueueReason; candidateIds: string[] };
 
 // Shared mail domains: a DMARC or DKIM pass for one of these says nothing about which company
@@ -84,12 +96,21 @@ export function matchMail(
 ): MatchResult {
   if (isVerificationMail(mail)) return { kind: "skip", reason: "verification" };
   const verified = verifiedDomains(mail);
-  const linked = (c: LinkCandidate, step: MatchStep): MatchResult => ({
-    kind: "linked",
-    applicationId: c.applicationId,
-    step,
-    senderVerified: underAny(verified, [...ownDomains(c), ...c.atsDomains]),
-  });
+  const linked = (c: LinkCandidate, step: MatchStep): MatchResult => {
+    // The company's own domain wins when both vouch: it is the stronger proof.
+    const verifiedBy: VerifiedBy = underAny(verified, ownDomains(c))
+      ? "company"
+      : underAny(verified, c.atsDomains)
+        ? "ats"
+        : null;
+    return {
+      kind: "linked",
+      applicationId: c.applicationId,
+      step,
+      senderVerified: verifiedBy !== null,
+      verifiedBy,
+    };
+  };
 
   // Step 1: the tag Gmail delivered to.
   let pool = candidates;

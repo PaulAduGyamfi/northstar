@@ -12,8 +12,11 @@ import {
   currentResumeHash,
   dbSpendMeter,
   decideInterview,
+  decideMailStatusProposal,
   decideQueuedThread,
   deleteGoogleGrant,
+  fileTypedAnswer,
+  fillDraftJob,
   isSubsystemOn,
   listApplications,
   listConsentRecords,
@@ -25,10 +28,13 @@ import {
   listTenants,
   listWatches,
   loadDbConfig,
+  markAccountPaulOwned,
   nextAtomForInterview,
   previewPolicy,
   queueJobForUser,
   readAlertSettings,
+  readAnswerDraftKeys,
+  readApplicationAnswerDrafts,
   readApplicationHistories,
   readApplicationProgress,
   readApplicationTimeline,
@@ -51,16 +57,22 @@ import {
   readGrowthKeysEverUsed,
   readGrowthSettings,
   readGrowthTracks,
+  readHandoffMissingFields,
   readHandoffPackage,
   readInboxThreads,
   readIndependentWork,
   readInterview,
   readInterviewAnswers,
   readJobApplications,
+  readJobsAddedByUser,
+  readJobsAtAppliedCompanies,
   readLinkTargets,
+  readLlmSpendByRoute,
   readNewestVoice,
   readOpenInterviewFor,
+  readOpenStatusProposals,
   readPackageAnswers,
+  readPackageInputs,
   readPackageResume,
   readPasskey,
   readPreferences,
@@ -75,6 +87,7 @@ import {
   readSetupFacts,
   readSnapshotJobs,
   readSourceAtoms,
+  readStepStartedAt,
   readStories,
   readSystemHealth,
   readThesisProfile,
@@ -85,6 +98,7 @@ import {
   recordCheckIn,
   recordDraftOutcome,
   recordHandoffPrefill,
+  recordJobAddedByUser,
   recordPasskeyUse,
   recordRescore,
   regradeThread,
@@ -94,6 +108,7 @@ import {
   resolveDeadLetter,
   resolveHandoff,
   retryWatch,
+  reviewApplicationAnswer,
   reviewVoiceProfile,
   saveApprovedStory,
   saveApprovedThesis,
@@ -111,6 +126,7 @@ import {
   setConsentPolicy,
   setContact,
   setEmploymentFacts,
+  setFeaturePreset,
   setFeatureSetting,
   setGrowthSettings,
   setGrowthTracks,
@@ -122,7 +138,12 @@ import {
   subscribePush,
   writeProfileImport,
 } from "@northstar/db";
-import { effectiveFeature, featureEnvText, pipelineMetrics } from "@northstar/domain";
+import {
+  effectiveFeature,
+  featureEnvText,
+  pipelineMetrics,
+  usualStepMinutes,
+} from "@northstar/domain";
 import {
   finishGoogleConnect,
   googleConsentUrl,
@@ -137,9 +158,11 @@ import {
   loadLlmBudget,
   loadLlmConfig,
 } from "@northstar/llm";
+import { draftableForApplication } from "@northstar/pipeline";
 import {
   draftStoryOnce,
   importResume,
+  narrativeKindOf,
   profileExtractRoute,
   REQUIRED,
   refreshCareerDna,
@@ -163,6 +186,7 @@ import { alertSettingsEndpoints } from "./alert-settings.js";
 import { answerEndpoints } from "./answers.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { approvalEndpoints } from "./approvals.js";
+import { cachedFor } from "./cached.js";
 import { captureEndpoint } from "./capture.js";
 import { captureListEndpoint } from "./capture-list.js";
 import { careerDirectionsEndpoints, directionJobs } from "./career-directions.js";
@@ -207,6 +231,7 @@ import { spendEndpoints } from "./spend.js";
 import { storyInterviewEndpoints } from "./story-interview.js";
 import { systemEndpoints } from "./system.js";
 import { thesisEndpoints } from "./thesis.js";
+import { typedAnswerEndpoints } from "./typed-answers.js";
 import { vaultRevealEndpoints } from "./vault-reveal.js";
 import { voiceEndpoints } from "./voice.js";
 import { watchEndpoints } from "./watches.js";
@@ -225,6 +250,7 @@ try {
   const llmBudget = loadLlmBudget({
     LLM_DAILY_CAP_USD: process.env.LLM_DAILY_CAP_USD,
     LLM_MONTHLY_CAP_USD: process.env.LLM_MONTHLY_CAP_USD,
+    LLM_ROUTE_DAILY_CAPS_USD: process.env.LLM_ROUTE_DAILY_CAPS_USD,
   });
   // Paul's candidate row, looked up on the first capture (the pool connects lazily, so sign-in
   // works while Postgres is down). A failed lookup is forgotten, so the next capture tries again.
@@ -327,8 +353,11 @@ try {
         applied: applications.some((a) => a.jobId === jobId),
         // Ready and its posting not known closed: the jobs the queueing rule can still take.
         open: open.some((j) => j.id === jobId),
+        draft: found.status === "draft",
       };
     },
+    recordAdded: async (jobId) =>
+      recordJobAddedByUser(db, { candidateId: await candidateId(), jobId }),
     pipelineOn: async () =>
       effectiveFeature(
         "job_pipeline",
@@ -361,6 +390,7 @@ try {
   // the application through transitionApplication, the one write path for status changes.
   const handoffs = handoffEndpoints({
     listOpen: async () => listOpenHandoffs(db, await candidateId()),
+    missing: async () => readHandoffMissingFields(db, await candidateId()),
     resolve: async (handoffId, outcome) =>
       resolveHandoff(db, { candidateId: await candidateId(), handoffId, outcome }),
     markSubmitted: async (applicationId, idempotencyKey) =>
@@ -375,9 +405,28 @@ try {
       (await recordHandoffPrefill(db, { candidateId: await candidateId(), ...input })).ok,
     grants: createPrefillGrants(Date.now),
   });
-  // Employer accounts (NS-124), read-only from the tenant registry.
+  // Employer accounts (NS-124), read from the tenant registry; since NS-322 slice 5 also Paul's
+  // "I already have an account here", stored under his own contact address as `user`.
   const accounts = accountsEndpoints({
     listTenants: async () => listTenants(db, await candidateId()),
+    markPaulOwned: async (tenant) => {
+      const id = await candidateId();
+      const contact = await readContact(db, id);
+      if (!contact) return { kind: "no_contact" };
+      const r = await markAccountPaulOwned(db, {
+        candidateId: id,
+        ...tenant,
+        accountEmail: contact.email,
+      });
+      if (r.ok) return { kind: r.value.alreadyMarked ? "already_marked" : "marked" };
+      switch (r.error.kind) {
+        case "AlreadyStarted":
+          return { kind: "already_started" };
+        // accountTenantOf gives only a valid key and https root, so this is a bug: let it throw.
+        case "InvalidTenant":
+          throw new Error("markAccountPaulOwned: InvalidTenant");
+      }
+    },
   });
   // The consent policy and accepted notices (NS-198): a policy change is Paul's (actor `user`).
   const consent = consentEndpoints({
@@ -402,6 +451,12 @@ try {
     read: async () => readFeatureSettings(db, await candidateId()),
     save: async (key, value) =>
       setFeatureSetting(db, { candidateId: await candidateId(), key, value }),
+    choosePreset: async (preset) => {
+      const result = await setFeaturePreset(db, { candidateId: await candidateId(), preset });
+      // The route's schema already holds the preset to the known three.
+      if (!result.ok) throw new Error("unknown preset");
+      return result;
+    },
   });
   // "Send applications for me" (NS-326): Paul's auto-approve rule, stored through the Gate's own
   // `setApprovalPolicies` as a whole set, behind his session; the preview is read-only.
@@ -413,6 +468,32 @@ try {
       if (!saved.ok) throw new Error("InvalidPolicySet");
     },
     preview: async (rule) => previewPolicy(db, await candidateId(), rule),
+  });
+  // Answers Paul types for the questions an application stopped at (NS-341): the pipeline's own
+  // reader of those questions, and the Gate's `answer` request filed as his. Behind his session.
+  const typedAnswers = typedAnswerEndpoints({
+    drafts: async (id) => readApplicationAnswerDrafts(db, await candidateId(), id),
+    review: async (input) =>
+      reviewApplicationAnswer(db, { ...input, candidateId: await candidateId() }),
+    questions: async (applicationId) => {
+      const qs = await draftableForApplication(db, {
+        candidateId: await candidateId(),
+        applicationId,
+      });
+      return qs.map((q) => ({ ...q, kind: narrativeKindOf(q.canonicalId) }));
+    },
+    waiting: async (applicationId) => {
+      const keys = await readAnswerDraftKeys(db, await candidateId());
+      return new Set(
+        keys.filter((k) => k.applicationId === applicationId && k.open).map((k) => k.canonicalId),
+      );
+    },
+    company: async (applicationId) =>
+      (await readPackageInputs(db, await candidateId(), applicationId))?.companyName ?? null,
+    file: async (input) => {
+      const filed = await fileTypedAnswer(db, { ...input, candidateId: await candidateId() });
+      return filed.ok ? { ok: true } : { ok: false, code: filed.error.kind };
+    },
   });
   // "Your contact details" on Settings (NS-298 slice 1): read and saved through the same
   // `setContact` as `profile contact set`, behind Paul's session.
@@ -476,6 +557,9 @@ try {
     read: async (requestId) => readPrepPlanView(db, await candidateId(), requestId),
   });
   // The pipeline board and application timeline (NS-168), read-only.
+  const usualMinutes = cachedFor(10 * 60_000, async () =>
+    usualStepMinutes(await readApplicationHistories(db, await candidateId())),
+  );
   const pipeline = pipelineEndpoints({
     list: async (filter) => listApplications(db, await candidateId(), filter),
     timeline: async (id) => readApplicationTimeline(db, await candidateId(), id),
@@ -490,6 +574,10 @@ try {
     },
     // Live progress (NS-318 slice 2b): stored facts, and the job pipeline's effective setting.
     progress: async (ids) => readApplicationProgress(db, await candidateId(), ids),
+    // The time-left estimate (NS-337 slice 2): when each step began, and the usual step times from
+    // every application's moves, read at most every 10 minutes.
+    stepStarts: async (ids) => readStepStartedAt(db, await candidateId(), ids),
+    usualMinutes,
     preparing: async () =>
       effectiveFeature(
         "job_pipeline",
@@ -503,6 +591,10 @@ try {
     targets: async () => readLinkTargets(db, await candidateId()),
     decide: async (input) => decideQueuedThread(db, { candidateId: await candidateId(), ...input }),
     regrade: async (input) => regradeThread(db, { candidateId: await candidateId(), ...input }),
+    // Emails that may change a status, and Paul's Confirm or Dismiss (NS-321 slice 2).
+    proposals: async () => readOpenStatusProposals(db, await candidateId()),
+    decideProposal: async (input) =>
+      decideMailStatusProposal(db, { candidateId: await candidateId(), ...input }),
   });
   // Dead letters (NS-215, RES-007): stuck work, and Paul's retry, skip or hand-off.
   const deadLetters = deadLetterEndpoints({
@@ -691,6 +783,7 @@ try {
   const spend = spendEndpoints({
     caps: llmBudget,
     spent: dbSpendMeter(db, candidateId).spent,
+    byRoute: async () => readLlmSpendByRoute(db, await candidateId(), new Date()),
   });
   // The Career DNA page (NS-130 slice 8): the stored history, read-only, and the report's own
   // diff wording and dimension names from packages/profile (career-dna-wording.ts).
@@ -725,6 +818,10 @@ try {
     open: async () => readScorableJobs(db, await candidateId()),
     why: async (jobIds) => readFitWhy(db, { candidateId: await candidateId(), jobIds }),
     now: () => new Date(),
+    // The jobs Paul added on "Add a job you found" (NS-338), whatever their status or score.
+    added: async () => readJobsAddedByUser(db, await candidateId()),
+    // Jobs at a company Paul already applied to (NS-354): the queue skips them; the page says so.
+    appliedCompanies: async () => readJobsAtAppliedCompanies(db, await candidateId()),
     // "Apply to this job" (NS-293): only Paul's signed-in path reaches it, so the event is his.
     applications: async () => readJobApplications(db, await candidateId()),
     queue: async (jobId) => {
@@ -742,6 +839,16 @@ try {
       if (r.error.kind === "PostingClosed") return { kind: "posting_closed" };
       return { kind: "not_found" };
     },
+    // "Fill it in" on a draft (NS-338 slice 3): only a draft, through setJobField (fillDraftJob).
+    fill: async (input) => {
+      const r = await fillDraftJob(db, { ...input, candidateId: await candidateId() });
+      if (r.ok) return { kind: r.value.status };
+      if (r.error.kind === "NotFound") return { kind: "not_found" };
+      if (r.error.kind === "NotDraft") return { kind: "not_draft" };
+      // The route's own checks pass every value setJobField takes; anything else is a fault.
+      throw new Error(`fillDraftJob refused ${r.error.kind}`);
+    },
+    score: scoreAll,
   });
   // One set of sessions for the sign-in key and passkeys, so both open the same kind of session
   // and their failures count toward one throttle (ADR-0022).
@@ -830,6 +937,7 @@ try {
       ...alertSettings,
       ...featureSettings,
       ...sendForMe,
+      ...typedAnswers,
       ...contact,
       ...jobPreferences,
       ...watches,

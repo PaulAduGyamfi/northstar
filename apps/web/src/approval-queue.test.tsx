@@ -25,6 +25,11 @@ const render = (focusId: string | null = null) =>
   renderToStaticMarkup(<ApprovalQueue items={items} focusId={focusId} />);
 
 describe("the Queue's card (NS-296 slice 2)", () => {
+  it("shows the number of waiting requests beside the heading and hides it for an empty queue", () => {
+    expect(render()).toContain('<span class="badge" data-tone="info">3 waiting</span>');
+    expect(renderToStaticMarkup(<ApprovalQueue items={[]} />)).not.toContain('class="badge"');
+  });
+
   it("shows the oldest request with what approving does, and one main button", () => {
     const html = render();
     expect([
@@ -82,6 +87,17 @@ describe("who each request is for (NS-296 slice 2b)", () => {
     ]).toEqual([true, true, false]);
   });
 
+  it("names an any-career-site application's site and account step on the card, without a click (NS-336)", () => {
+    const withSite = items.map((i, n) =>
+      n === 0 ? { ...i, site: { host: "careers.example.com", account: "create" as const } } : i,
+    );
+    const html = renderToStaticMarkup(<ApprovalQueue items={withSite} focusId={null} />);
+    expect([
+      html.includes("Job site: careers.example.com"),
+      html.includes("It would also make an account for you on this site."),
+    ]).toEqual([true, true]);
+  });
+
   it("shows no line at all when the names aren't known", () => {
     expect(render().includes("who-for")).toBe(false);
   });
@@ -89,10 +105,10 @@ describe("who each request is for (NS-296 slice 2b)", () => {
 
 describe("the Queue's keys and focus (NS-296 slice 3)", () => {
   it("says the keys once, under an open card, and not on a Next up card", () => {
-    const hint = /Keys: a approve, n not this one, u undo/g;
+    const hint = /Keys you can press: A to approve, N for not this one, U to undo\./g;
     expect([
       render().match(hint)?.length,
-      render("22222222-2222-4222-8222-222222222222").includes("Keys:"),
+      render("22222222-2222-4222-8222-222222222222").includes("Keys you can press"),
     ]).toEqual([1, false]);
   });
 
@@ -109,7 +125,7 @@ describe("the Queue's keys and focus (NS-296 slice 3)", () => {
     expect([
       html.includes('id="queue-empty" tabindex="-1"'),
       html.includes("Nothing is waiting for you."),
-      html.includes("Keys:"),
+      html.includes("Keys you can press"),
     ]).toEqual([true, true, false]);
   });
 
@@ -139,5 +155,63 @@ describe("the Queue's keys and focus (NS-296 slice 3)", () => {
         `<div class="preview-actions"><button type="button" class="secondary">${words}</button></div>`,
       ),
     ).toBe(true);
+  });
+});
+
+describe("the daily digest card (NS-353)", () => {
+  const routine = (requestId: string, kind: QueueItem["kind"]): QueueItem => ({
+    ...item(requestId, kind),
+    routine: true,
+  });
+  const mixed = [
+    item("11111111-1111-4111-8111-111111111111", "application_package"),
+    routine("22222222-2222-4222-8222-222222222222", "email_reply"),
+    routine("33333333-3333-4333-8333-333333333333", "prep_plan"),
+  ];
+
+  it("gathers routine items on one card, off the one-by-one card and rows", () => {
+    const html = renderToStaticMarkup(<ApprovalQueue items={mixed} />);
+    expect([
+      html.includes('<h2 id="digest-title">Quick items</h2>'),
+      html.includes("2 quick items are waiting."),
+      html.includes(">Approve all 2</button>"),
+      html.includes(">Turn down all 2…</button>"),
+      html.includes('<h2 id="decision-title" tabindex="-1">Application</h2>'),
+      // The one-by-one rows hold nothing more: both others are in the digest.
+      html.includes("more is waiting") || html.includes("more are waiting"),
+      html.match(/class="primary"/g)?.length,
+    ]).toEqual([true, true, true, true, true, false, 1]);
+  });
+
+  it("offers each drafted answer's text and holds Approve until it is read", () => {
+    const html = renderToStaticMarkup(
+      <ApprovalQueue
+        items={[
+          item("11111111-1111-4111-8111-111111111111", "application_package"),
+          routine("33333333-3333-4333-8333-333333333333", "answer"),
+        ]}
+      />,
+    );
+    const digest = html.slice(html.indexOf('id="digest-title"'));
+    expect([
+      digest.includes(">Show the answer</button>"),
+      digest.includes("Read the answer first"),
+      /<button type="button" class="secondary" disabled="">.*?Approve it<\/button>/.test(digest),
+      digest.includes('class="queue-rest digest-rows"'),
+    ]).toEqual([true, true, true, true]);
+  });
+
+  it("shows no digest card when nothing routine waits", () => {
+    expect(render()).not.toContain("digest-title");
+  });
+
+  it("puts a notification's routine request on the one-by-one card, not in the digest", () => {
+    const html = renderToStaticMarkup(
+      <ApprovalQueue items={mixed} focusId="33333333-3333-4333-8333-333333333333" />,
+    );
+    expect([
+      html.includes("1 quick item is waiting."),
+      html.includes(">Approve it</button>"),
+    ]).toEqual([true, true]);
   });
 });

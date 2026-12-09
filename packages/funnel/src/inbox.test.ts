@@ -82,6 +82,7 @@ const REPLIES_OFF: ReplyReport = {
 };
 
 const STATUS_NONE: StatusReport = {
+  paused: false,
   moved: 0,
   proposed: 0,
   refused: 0,
@@ -465,6 +466,7 @@ const REPORT: InboxRunReport = {
   classifyStoppedBy: null,
   moreWaiting: false,
   recruiterWaiting: 0,
+  statusPaused: false,
   statusMoved: 0,
   statusProposed: 0,
   statusRefused: 0,
@@ -732,6 +734,14 @@ describe("inboxCommand", () => {
         "Applications moved by a verified email: 1. Waiting for you to check: 2.",
         "Link or review them on /inbox.",
       ],
+    ]);
+  });
+
+  it("says moving applications by email is paused, and still exits 0", async () => {
+    const { code, printed } = await command(async () => ({ ...REPORT, statusPaused: true }));
+    expect([code, printed.filter((l) => l.startsWith("Moving"))]).toEqual([
+      0,
+      ["Moving applications by email is paused. Resume it on /health."],
     ]);
   });
 

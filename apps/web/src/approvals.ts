@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { IconName } from "./icons";
 import { feedSubject } from "./system";
 
 // The approval queue page (NS-139, APR-001…003): the API's answers and the plain decisions made
@@ -30,6 +31,18 @@ export const KIND_WORDS: Record<ApprovalKind, string> = {
   vault_reveal: "Password reveal",
 };
 
+// Each kind's picture on its card and row (NS-340): decoration only, the kind's words say it.
+export const KIND_ICONS: Record<ApprovalKind, IconName> = {
+  application_package: "send",
+  answer: "sparkle",
+  email_reply: "inbox",
+  outreach: "inbox",
+  profile_fix: "user",
+  growth_plan: "sparkle",
+  prep_plan: "calendar",
+  vault_reveal: "gear",
+};
+
 const Item = z.object({
   requestId: z.string(),
   kind: z.enum(KINDS),
@@ -41,6 +54,22 @@ const Item = z.object({
   // a page served before the API has them still reads the queue.
   jobTitle: z.string().nullable().optional(),
   company: z.string().nullable().optional(),
+  // An application for any career site (NS-336, ADR-0034 item 5): the site that gets Paul's
+  // details and any account step, shown on the card without a click.
+  site: z
+    .object({
+      // The API's own check: a whole hostname, or null when the site can't be shown.
+      host: z
+        .string()
+        .regex(/^[a-z0-9.-]{1,253}$/)
+        .nullable(),
+      account: z.enum(["create", "sign_in"]).nullable(),
+    })
+    .nullable()
+    .optional(),
+  // A routine request (NS-353): gathered into the digest card. Optional, so a page served before
+  // the API has it still reads the queue, every item one by one.
+  routine: z.boolean().optional(),
 });
 export type QueueItem = z.infer<typeof Item>;
 export const QueueBody = z.object({ items: z.array(Item) });
@@ -65,6 +94,8 @@ export const Outcome = z.union([
       "approve_alone",
       "missing_answer",
       "missing_package",
+      // approve_alone_site: an application for any career site is approved only on its own card.
+      "approve_alone_site",
     ]),
   }),
 ]);
@@ -112,9 +143,9 @@ export function undoErrorWords(status: number, code: unknown): string {
 export function waitedFor(requestedAt: string, nowMs: number): string {
   const minutes = Math.floor((nowMs - Date.parse(requestedAt)) / 60_000);
   if (Number.isNaN(minutes) || minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return minutes === 1 ? "1 minute" : `${minutes} minutes`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h`;
+  if (hours < 24) return hours === 1 ? "1 hour" : `${hours} hours`;
   const days = Math.floor(hours / 24);
   return `${days} ${days === 1 ? "day" : "days"}`;
 }
@@ -129,6 +160,7 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   const alone = outcomes.filter((o) => o.outcome === "approve_alone").length;
   const noAnswer = outcomes.filter((o) => o.outcome === "missing_answer").length;
   const unseen = outcomes.filter((o) => o.outcome === "missing_package").length;
+  const site = outcomes.filter((o) => o.outcome === "approve_alone_site").length;
   const parts: string[] = [];
   if (approved > 0) parts.push(`Approved ${approved}.`);
   if (rejected > 0) parts.push(`Turned down ${rejected}.`);
@@ -142,6 +174,11 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   if (alone > 0) {
     parts.push(
       `${alone} ${alone === 1 ? "reply goes" : "replies go"} to another domain than the sender's: show ${alone === 1 ? "it" : "each"} and approve ${alone === 1 ? "it" : "each"} on its own.`,
+    );
+  }
+  if (site > 0) {
+    parts.push(
+      `${site} ${site === 1 ? "application goes" : "applications go"} to a site's own form: open ${site === 1 ? "it" : "each"} and approve ${site === 1 ? "it" : "each"} on its own.`,
     );
   }
   if (noAnswer > 0) {
@@ -358,6 +395,63 @@ export const APPROVE_MEANS: Record<ApprovalKind, string> = {
   vault_reveal: NOT_YET,
 };
 
+// The daily digest (NS-353): routine items (an answer, a follow-up email, prep times) go on one card
+// Paul approves or turns down together. An item he opened, or a notification named, leaves the
+// digest for the one-by-one card, so he reads it there; everything else stays one by one.
+export function splitRoutine(
+  items: readonly QueueItem[],
+  chosenId: string | null,
+  focusId: string | null,
+): { oneByOne: QueueItem[]; digest: QueueItem[] } {
+  const inDigest = (i: QueueItem) =>
+    i.routine === true && i.requestId !== chosenId && i.requestId !== focusId;
+  return {
+    oneByOne: items.filter((i) => !inDigest(i)),
+    digest: items.filter(inDigest),
+  };
+}
+
+export const DIGEST_TITLE = "Quick items";
+export const DIGEST_MEANS =
+  "These are answers to save, follow-up emails and prep times. Nothing here is sent by itself.";
+
+// The digest's own line: how many wait.
+export function digestLine(n: number): string {
+  return n === 1 ? "1 quick item is waiting." : `${n} quick items are waiting.`;
+}
+
+// The digest's buttons (NS-353): the ids they decide (exactly the card's), their words, and whether
+// "Approve" is ready. An answer Northstar drafted is banked and reused on later forms, where a
+// banked answer counts as reuse for Paul's own send rule, so it is never approved unread: Approve
+// waits until Paul has shown every answer on the card (`shown`).
+export function digestActions(
+  items: readonly QueueItem[],
+  shown: ReadonlySet<string>,
+): {
+  ids: string[];
+  approve: string;
+  decline: string;
+  confirmDecline: string;
+  approveReady: boolean;
+  readFirst: string | null;
+} {
+  const one = items.length === 1;
+  const unread = items.filter((i) => i.kind === "answer" && !shown.has(i.requestId)).length;
+  return {
+    ids: items.map((i) => i.requestId),
+    approve: one ? "Approve it" : `Approve all ${items.length}`,
+    decline: one ? "Turn it down…" : `Turn down all ${items.length}…`,
+    confirmDecline: one ? "Turn it down" : `Turn down all ${items.length}`,
+    approveReady: unread === 0,
+    readFirst:
+      unread === 0
+        ? null
+        : unread === 1
+          ? "Read the answer first: choose “Show the answer” on it."
+          : `Read each answer first: choose “Show the answer” on all ${unread}.`,
+  };
+}
+
 // The line above the rest of the list, or null when the card is the only one.
 export function alsoWaiting(n: number): string | null {
   if (n === 0) return null;
@@ -393,7 +487,7 @@ export function cardState(
 
 // The Queue's keys (NS-296 slice 3, UX-043): each does what a visible button does. Enter on a row
 // is the row's own "Look at this one" button, so it needs no key of its own here.
-export const QUEUE_KEYS_HINT = "Keys: a approve, n not this one, u undo";
+export const QUEUE_KEYS_HINT = "Keys you can press: A to approve, N for not this one, U to undo.";
 
 export type QueueKeyAction = "approve" | "decline" | "undo" | "next_row" | "previous_row";
 

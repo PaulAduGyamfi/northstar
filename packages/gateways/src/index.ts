@@ -1,7 +1,32 @@
 // Public entry of @northstar/gateways (NS-120): the Apply Gateway, its ATS adapters and the
 // browser driver contract. The only package that may act under Paul's name (ADR-0002).
+
+// The account steps' wait for a verification email (NS-322): the worker binds it.
+export {
+  ACCOUNT_PURPOSES,
+  type AccountPurpose,
+  type HeldSecret,
+  type OpenResult,
+  type ReadsUnavailable,
+  type VerificationPort,
+  type VerificationRequest,
+  type WaitResult,
+} from "./apply/accounts/verification.js";
 export { type AtsAdapter, adapterFor, hostAllowed } from "./apply/adapters/index.js";
-export { deferredFormDriver, type LaunchDriver } from "./apply/browser/deferred.js";
+// The general filler's checking proxy (NS-316, ADR-0042), started per browser session.
+export {
+  type CheckingProxy,
+  type CheckingProxyOptions,
+  PROXY_REFUSALS,
+  type ProxyRefusal,
+  startCheckingProxy,
+} from "./apply/browser/checking-proxy.js";
+export {
+  deferredFormDriver,
+  deferredGenericDriver,
+  type LaunchDriver,
+  type LaunchGenericDriver,
+} from "./apply/browser/deferred.js";
 // The Playwright form driver (NS-142, ADR-0028): the worker starts one per submission.
 export {
   createPlaywrightDriver,
@@ -9,12 +34,37 @@ export {
   type DriverOptions,
   type DriverPage,
 } from "./apply/browser/driver.js";
+export type { AddressChecks } from "./apply/browser/generic-browser.js";
 export {
   type BrowserLauncher,
+  GENERIC_BROWSER_ARGS,
+  GENERIC_PROXY_BYPASS,
+  type GenericBrowser,
+  type GenericBrowserLauncher,
+  type GenericBrowserOptions,
+  type GenericLaunchOptions,
   type LaunchOptions,
   launchFormDriver,
+  launchGenericBrowser,
+  launchGenericDriver,
+  UnsafeBrowser,
+  webRtcHeld,
 } from "./apply/browser/launch.js";
 export type { Challenge, Fill, FormDriver, FormField, PageState, Upload } from "./apply/driver.js";
+// The general filler's browser contract (NS-316 slice 6), which the worker binds in slice 7c.
+export type {
+  GenericFill,
+  GenericFormDriver,
+  GenericPageState,
+  GenericUpload,
+} from "./apply/generic-driver.js";
+// The general filler's one read before approval (NS-316 slice 8b): opens the apply page once,
+// behind the submission's switches and the host's breaker, and types or presses nothing.
+export {
+  type GenericRead,
+  type GenericReadPorts,
+  readGenericPage,
+} from "./apply/generic-read.js";
 export { type FieldPlan, type MapError, mapPackage } from "./apply/map.js";
 export {
   type ApplyPorts,

@@ -46,6 +46,9 @@ export const starterFailureKey = (runId: string): string => `pipeline_start:${ru
 // The board poll's dead-letter key for a failing pass (NS-294): one per run.
 export const boardPollFailureKey = (runId: string): string => `board_poll:${runId}`;
 
+// The prep planning loop's dead-letter key for a failing pass (NS-355 slice 2): one per run.
+export const prepPlanFailureKey = (runId: string): string => `prep_plan:${runId}`;
+
 // The Gmail and Calendar reads' dead-letter key for a failing pass (NS-320 slice 3): one per run
 // and kind.
 export const googleReadsFailureKey = (what: string, runId: string): string =>
@@ -53,3 +56,6 @@ export const googleReadsFailureKey = (what: string, runId: string): string =>
 // A stored grant the worker can't open: one letter per run, apart from a failed pass's.
 export const googleReadsUnreadableKey = (what: string, runId: string): string =>
   `google_reads:${what}:${runId}:unreadable`;
+// Google refused a read (NS-357): one letter per run, apart from the others.
+export const googleReadsRefusedKey = (what: string, runId: string): string =>
+  `google_reads:${what}:${runId}:refused`;

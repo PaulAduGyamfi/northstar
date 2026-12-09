@@ -187,7 +187,13 @@ describe("submitApplication with a general filler package", () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const p = pkg();
     const decisionId = world.approveGeneric(p);
-    const changed = { ...p, firstPage: { ...p.firstPage, fields: p.firstPage.fields.slice(0, 2) } };
+    const changed = {
+      ...p,
+      firstPage: {
+        ...p.firstPage,
+        fields: p.firstPage.fields.filter((f) => f.locator !== "authorized"),
+      },
+    };
     await expect(
       submitApplication(world.ports, { candidateId, decisionId, package: changed }),
     ).rejects.toThrow(NotApprovedError);
@@ -201,7 +207,13 @@ describe("submitApplication with a general filler package", () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const p = pkg();
     const decisionId = world.approveGeneric(p);
-    const changed = { ...p, firstPage: { ...p.firstPage, fields: p.firstPage.fields.slice(0, 2) } };
+    const changed = {
+      ...p,
+      firstPage: {
+        ...p.firstPage,
+        fields: p.firstPage.fields.filter((f) => f.locator !== "authorized"),
+      },
+    };
     await expect(
       submitApplication(world.ports, { candidateId, decisionId, package: changed }),
     ).rejects.toThrow(NotApprovedError);
@@ -317,6 +329,26 @@ describe("the generic path's own guards", () => {
       }),
     ).rejects.toThrow(NotApprovedError);
     expect(world.submissions).toEqual([]);
+  });
+
+  it("never drives a package with an account step, even when approved (NS-316 slice 8c)", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const p = {
+      ...pkg(),
+      account: {
+        tenantKey: "generic:careers.example.com",
+        mode: "sign_in" as const,
+        email: "test@example.com",
+        noticeSha256: null,
+      },
+    };
+    const refused = submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    await expect(refused).rejects.toThrow(new NotApprovedError("AccountStepNotBuilt"));
+    expect([world.submissions, world.generic.fills]).toEqual([[], []]);
   });
 
   it("hands off as form_changed when the form loaded over http or another port", async () => {

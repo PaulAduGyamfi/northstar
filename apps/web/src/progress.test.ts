@@ -2,13 +2,17 @@ import { describe, expect, it } from "vitest";
 import { ApplicationsBody, tableRows } from "./pipeline";
 import {
   cardStep,
+  fallbackLink,
+  isWorking,
   journeySteps,
-  NOTHING_WORKING,
+  needsLinks,
   needsWords,
+  percentWords,
   progressLine,
+  progressPercent,
   stepLabel,
-  WORKING_MAX,
-  workingNow,
+  TAKING_LONGER,
+  timeLeftWords,
 } from "./progress";
 
 // Live progress in words (NS-318 slice 2b-2): codes from the API, words here.
@@ -37,11 +41,103 @@ describe("needsWords", () => {
   it("names each known need once and counts the questions together", () => {
     expect(
       needsWords({ no_phone: 1, no_form: 1, no_ats_source: 1, no_bank_answer: 2, no_setting: 1 }),
-    ).toEqual(["add your phone number", "fill in this job's form yourself", "answer 3 questions"]);
+    ).toEqual(["add your phone number", "answer 3 questions"]);
   });
 
   it("leaves out a code it has no words for", () => {
     expect(needsWords({ inputs_changed: 1, brand_new: 4 })).toEqual([]);
+  });
+});
+
+describe("needsLinks", () => {
+  it("links each need to the page that fixes it, once each, in a fixed order", () => {
+    expect(
+      needsLinks({
+        form_mismatch: 1,
+        no_phone: 1,
+        no_contact: 1,
+        no_resume_file: 1,
+        no_qualifier: 2,
+      }),
+    ).toEqual([
+      { href: "/settings/contact", label: "Add your contact details" },
+      { href: "/settings/resume", label: "Add your resume" },
+      { href: "/settings/answers", label: "Answer common form questions" },
+    ]);
+  });
+
+  it("links a question with no saved answer to the application's own answers page (NS-341)", () => {
+    expect(needsLinks({ no_bank_answer: 2, no_phone: 1 }, "app-1")).toEqual([
+      { href: "/settings/contact", label: "Add your contact details" },
+      { href: "/pipeline/app-1/answers", label: "Type the answers it needs" },
+    ]);
+  });
+
+  it("gives no link for a need no page fixes, or for no stop", () => {
+    expect([needsLinks({ no_bank_answer: 2, no_form: 1, brand_new: 1 }), needsLinks(null)]).toEqual(
+      [[], []],
+    );
+  });
+});
+
+describe("every stop says what it needs and where to go (NS-339)", () => {
+  // Each reason code: the sentence on the page, and the button under it.
+  it.each([
+    ["no_contact", "Northstar needs you to add your contact details.", "/settings/contact"],
+    ["no_phone", "Northstar needs you to add your phone number.", "/settings/contact"],
+    ["no_resume_file", "Northstar needs you to add your resume.", "/settings/resume"],
+    ["no_setting", "Northstar needs you to answer 1 question.", "/settings/answers"],
+    ["no_qualifier", "Northstar needs you to answer 1 question.", "/settings/answers"],
+    ["form_mismatch", "Northstar needs you to answer 1 question.", "/settings/answers"],
+    ["no_bank_answer", "Northstar needs you to answer 1 question.", "/pipeline/app-1/answers"],
+    [
+      "browser_off",
+      "Sending applications is off or paused, so Northstar can't open the job site.",
+      "/settings/features",
+    ],
+  ])("%s has a sentence and a link", (code, sentence, href) => {
+    const needs = { [code]: 1 };
+    expect([progressLine(at("needs_you", needs)), needsLinks(needs, "app-1")[0]?.href]).toEqual([
+      sentence,
+      href,
+    ]);
+  });
+
+  // Each reason the job site itself must answer: a sentence, and no Status fallback, since the
+  // page names the reason and says what is beyond Northstar (`hasUnsupportedNeeds`).
+  it.each([
+    ["no_ats_source", "Northstar can't fill forms on this job site yet."],
+    ["no_form", "Northstar could not read this job's form."],
+    ["invalid_package", "Northstar could not finish the form for this job."],
+    ["no_apply_page", "Northstar could not find where to apply for this job."],
+    ["page_challenge", "The job site asked for a check only you can pass."],
+    ["not_a_form", "Northstar could not find a form to fill on the job site."],
+    ["unmapped_required", "Northstar needs you to review a field Northstar cannot fill."],
+    ["file_upload", "Northstar needs you to add a file the form asks for."],
+    ["cover_letter", "Northstar needs you to write a cover letter."],
+    ["not_matched", "Northstar needs you to answer 1 question."],
+    ["too_long", "Northstar needs you to answer 1 question."],
+    ["missing_slot", "Northstar needs you to answer 1 question."],
+    ["unsafe_company", "Northstar needs you to answer 1 question."],
+    ["not_a_choice", "Northstar needs you to answer 1 question."],
+    [
+      "inputs_changed",
+      "Your details changed while Northstar worked. It can try again on its next pass.",
+    ],
+  ])("%s has its own sentence", (code, sentence) => {
+    const needs = { [code]: 1 };
+    expect([progressLine(at("needs_you", needs)), fallbackLink(needs)]).toEqual([sentence, null]);
+  });
+
+  it("sends a stop whose reasons are all unknown to Status", () => {
+    expect(fallbackLink({ brand_new: 1 })).toEqual({
+      href: "/health",
+      label: "See what needs a look",
+    });
+  });
+
+  it("sends a stop with no reasons to Status", () => {
+    expect(fallbackLink(null)?.href).toBe("/health");
   });
 });
 
@@ -110,44 +206,56 @@ describe("journeySteps", () => {
   });
 });
 
-describe("workingNow", () => {
-  const app = (id: string, step: string, updatedAt: string) => ({
-    applicationId: id,
-    updatedAt,
-    progress: at(step),
-    title: `Job ${id}`,
+// How far along an application is (NS-337): only ever the place of the step it has reached.
+describe("progressPercent", () => {
+  it("gives each step on the journey its share, from found to sent", () => {
+    expect(
+      ["found", "matched", "tailoring", "filling", "waiting", "sending", "sent"].map((s) =>
+        progressPercent(at(s)),
+      ),
+    ).toEqual([0, 17, 33, 50, 67, 83, 100]);
   });
 
-  it("lists only what Northstar is moving, newest change first", () => {
-    expect(
-      workingNow([
-        app("a", "tailoring", "2026-12-03T10:00:00Z"),
-        app("b", "waiting", "2026-12-03T11:00:00Z"),
-        app("c", "sending", "2026-12-03T12:00:00Z"),
-        app("d", "filling", "2026-12-03T09:00:00Z"),
-      ]).map((w) => [w.applicationId, w.label]),
-    ).toEqual([
-      ["c", "Sending"],
-      ["a", "Tailoring your resume"],
-      ["d", "Filling in the form"],
+  it("puts a stop for Paul where the journey puts it", () => {
+    expect(["not_started", "needs_you", "your_hands"].map((s) => progressPercent(at(s)))).toEqual([
+      33, 50, 83,
     ]);
   });
 
-  it("shows at most a handful", () => {
-    const many = Array.from({ length: 8 }, (_, i) =>
-      app(`${i}`, "tailoring", `2026-12-03T0${i}:00:00Z`),
-    );
-    expect(workingNow(many).length).toBe(WORKING_MAX);
+  it("counts interviewing and an offer as the whole way", () => {
+    expect([progressPercent(at("interviewing")), progressPercent(at("offer"))]).toEqual([100, 100]);
   });
 
-  it("leaves out an application whose progress couldn't be read", () => {
+  it("has no percentage for a closed application, an unknown step or none at all", () => {
+    expect([
+      progressPercent(at("closed")),
+      progressPercent(at("brand_new")),
+      progressPercent(null),
+    ]).toEqual([null, null, null]);
+  });
+});
+
+describe("percentWords", () => {
+  it("says the share in words, and the whole way at the end", () => {
+    expect([percentWords(0), percentWords(50), percentWords(100)]).toEqual([
+      "About 0% of the way",
+      "About 50% of the way",
+      "All the way",
+    ]);
+  });
+});
+
+describe("isWorking", () => {
+  it("is true only while Northstar itself is moving the application", () => {
     expect(
-      workingNow([{ ...app("a", "tailoring", "2026-12-03T10:00:00Z"), progress: null }]),
-    ).toEqual([]);
+      ["tailoring", "filling", "sending", "waiting", "needs_you", "your_hands", "sent"].map((s) =>
+        isWorking(at(s)),
+      ),
+    ).toEqual([true, true, true, false, false, false, false]);
   });
 
-  it("has a plain line for when nothing is moving", () => {
-    expect(NOTHING_WORKING).toBe("Northstar isn't working on an application right now.");
+  it("is false when the step couldn't be read", () => {
+    expect([isWorking(null), isWorking(undefined)]).toEqual([false, false]);
   });
 });
 
@@ -227,5 +335,47 @@ describe("cardStep", () => {
       null,
       null,
     ]);
+  });
+});
+
+describe("timeLeftWords (NS-337 slice 2)", () => {
+  const START = Date.parse("2026-12-01T10:00:00.000Z");
+  const MIN = 60_000;
+  const working = (step: string, usualMinutes = 6) => ({
+    step,
+    needs: null,
+    estimate: { startedAt: "2026-12-01T10:00:00.000Z", usualMinutes },
+  });
+
+  it("says the usual minutes left, rounded to whole minutes", () => {
+    expect(timeLeftWords(working("filling"), START + 2.4 * MIN)).toBe("About 4 minutes left");
+  });
+
+  it("says about a minute in the last minute and a half", () => {
+    expect(timeLeftWords(working("sending", 2), START + MIN)).toBe("About a minute left");
+  });
+
+  it("says it is taking longer once the usual time has passed", () => {
+    expect(timeLeftWords(working("tailoring"), START + 9 * MIN)).toBe(TAKING_LONGER);
+  });
+
+  it("says nothing for a step that began over 6 hours ago, mostly waiting", () => {
+    expect(timeLeftWords(working("tailoring"), START + 7 * 60 * MIN)).toBe(null);
+  });
+
+  it("counts a start a little ahead of this browser's clock as just now", () => {
+    expect(timeLeftWords(working("filling"), START - MIN)).toBe("About 6 minutes left");
+  });
+
+  it("says nothing without an estimate, for a still step, or for a time it can't read", () => {
+    expect([
+      timeLeftWords(at("filling"), START),
+      timeLeftWords({ ...working("waiting") }, START),
+      timeLeftWords(
+        { step: "filling", needs: null, estimate: { startedAt: "soon", usualMinutes: 6 } },
+        START,
+      ),
+      timeLeftWords(null, START),
+    ]).toEqual([null, null, null, null]);
   });
 });

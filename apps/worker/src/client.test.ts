@@ -62,6 +62,9 @@ function fakeTemporal() {
     async waiting(workflowId) {
       return running.has(workflowId);
     },
+    async known(workflowId) {
+      return ran.has(workflowId) || running.has(workflowId);
+    },
   };
   return { port, starts, signals, end: (id: string) => running.delete(id) };
 }
@@ -168,22 +171,11 @@ describe("ensureBoardPoll (NS-294)", () => {
 describe("ensureLoops (NS-294)", () => {
   const types = (t: ReturnType<typeof fakeTemporal>) =>
     t.starts.map((s) => (s as { workflowType: string }).workflowType);
-  const off = { push: null, boardPoll: { on: false } } as const;
+  const off = { push: null } as const;
 
-  it("starts the sweep, the relay and the job pipeline's starter while everything optional is off", async () => {
+  it("starts the sweep, the relay, the job pipeline's starter and the board poll while everything optional is off", async () => {
     const t = fakeTemporal();
     await ensureLoops(t.port, off, [CANDIDATE]);
-    expect(types(t)).toEqual([
-      "staleClaimSweepWorkflow",
-      "packageSignalRelayWorkflow",
-      "jobPipelineStarterWorkflow",
-    ]);
-  });
-
-  it("starts the board poll only while WORKER_BOARD_POLL is on", async () => {
-    const t = fakeTemporal();
-    const alerts = { quiet: null, timeZone: "UTC", tier1InQuietHours: true };
-    await ensureLoops(t.port, { ...off, boardPoll: { on: true, alerts } }, [CANDIDATE]);
     expect(types(t)).toEqual([
       "staleClaimSweepWorkflow",
       "packageSignalRelayWorkflow",
@@ -195,7 +187,7 @@ describe("ensureLoops (NS-294)", () => {
 describe("ensureLoops' Google reads (NS-320 slice 3)", () => {
   const types = (t: ReturnType<typeof fakeTemporal>) =>
     t.starts.map((s) => (s as { workflowType: string }).workflowType);
-  const off = { push: null, boardPoll: { on: false } } as const;
+  const off = { push: null } as const;
   const reads = {
     client: { clientId: "1-test.apps.googleusercontent.com", clientSecret: "test-secret" },
     vaultKeyFile: "/keys/test.key",
@@ -221,6 +213,33 @@ describe("ensureLoops' Google reads (NS-320 slice 3)", () => {
       ["google-reads-interviews"],
       ["google-reads-interviews", "google-reads-inbox"],
     ]);
+  });
+});
+
+describe("ensureLoops' prep planning (NS-355 slice 2)", () => {
+  const off = { push: null } as const;
+  const prepConfig = {
+    timeZone: "UTC",
+    workingHours: { start: 540, end: 1020 },
+    bufferMinutes: 15,
+  };
+  const prepStarts = (t: ReturnType<typeof fakeTemporal>) =>
+    t.starts
+      .filter((s) => (s as { workflowType: string }).workflowType === "prepPlanWorkflow")
+      .map((s) => (s as { workflowId: string }).workflowId);
+
+  it("starts the one prep planning loop while the prep settings read", async () => {
+    const t = fakeTemporal();
+    await ensureLoops(t.port, { ...off, prep: { config: prepConfig, problem: null } }, [CANDIDATE]);
+    expect(prepStarts(t)).toEqual(["prep-plan"]);
+  });
+
+  it("starts no prep planning while a prep setting is bad", async () => {
+    const t = fakeTemporal();
+    await ensureLoops(t.port, { ...off, prep: { config: null, problem: "PREP_WORKING_HOURS" } }, [
+      CANDIDATE,
+    ]);
+    expect(prepStarts(t)).toEqual([]);
   });
 });
 
@@ -532,6 +551,22 @@ describe("temporalPort", () => {
       },
     });
     await expect(c.port.waiting(ID)).rejects.toBe(boom);
+  });
+
+  it("knows a running or closed run by describing it only, and not a missing one (NS-286)", async () => {
+    const running = fakeClient({ waiting: true });
+    const closed = fakeClient({ status: "COMPLETED" });
+    const missing = fakeClient({
+      describe: () => {
+        throw new WorkflowNotFoundError("gone", ID, undefined);
+      },
+    });
+    expect([
+      await running.port.known(ID),
+      await closed.port.known(ID),
+      await missing.port.known(ID),
+      running.calls,
+    ]).toEqual([true, true, false, [{ id: ID, describe: true }]]);
   });
 });
 

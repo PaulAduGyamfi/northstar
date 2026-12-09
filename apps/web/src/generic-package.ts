@@ -1,0 +1,85 @@
+import { z } from "zod";
+
+// An application for any career site (NS-336, ADR-0034): the API's GET /approvals/generic-package
+// answer and its words in the Queue. Northstar read the site's own form, so Paul sees each field it
+// will fill and with what before he approves. A contact detail or the resume is named, never shown:
+// the API never sends their values. Labels are the employer's text, shown as text only.
+
+const Fill = z.discriminatedUnion("from", [
+  z.object({
+    from: z.literal("contact"),
+    field: z.enum(["firstName", "lastName", "email", "phone"]),
+  }),
+  z.object({ from: z.literal("resume") }),
+  z.object({ from: z.literal("value"), value: z.string() }),
+]);
+export type GenericFillView = z.infer<typeof Fill>;
+
+export const GenericPackageBody = z.object({
+  host: z.string().regex(/^[a-z0-9.-]{1,253}$/),
+  account: z.enum(["create", "sign_in"]).nullable(),
+  fields: z.array(z.object({ label: z.string().nullable(), required: z.boolean(), fill: Fill })),
+  laterPages: z.array(z.object({ fill: Fill, maxUses: z.number() })),
+});
+export type GenericPackageBody = z.infer<typeof GenericPackageBody>;
+
+const CONTACT_WORDS: Record<"firstName" | "lastName" | "email" | "phone", string> = {
+  firstName: "your first name",
+  lastName: "your last name",
+  email: "your email address",
+  phone: "your phone number",
+};
+
+// What fills a field, in words.
+export function fillWords(fill: GenericFillView): string {
+  if (fill.from === "contact") return CONTACT_WORDS[fill.field];
+  if (fill.from === "resume") return "your resume";
+  return fill.value;
+}
+
+// The site and any account step, which the card shows without a click (ADR-0034 item 5): the
+// site's own host on its own line, whole, and what approving means for it.
+export function siteLines(site: {
+  host: string | null;
+  account: "create" | "sign_in" | null;
+}): string[] {
+  // A site Northstar can't show is never approved here (the API refuses it).
+  if (site.host === null) {
+    return ["Northstar can't show which job site this goes to, so it can't be approved here."];
+  }
+  const lines = [
+    `Job site: ${site.host}`,
+    "Northstar read this site's own form. Approving gives the details below to this site.",
+  ];
+  // An account step can't be approved here yet (ADR-0039 wants it worded first): only turned down.
+  if (site.account === "create") {
+    lines.push(
+      "It would also make an account for you on this site. That can't be approved here yet.",
+    );
+  } else if (site.account === "sign_in") {
+    lines.push(
+      "It would also sign in to your account on this site. That can't be approved here yet.",
+    );
+  }
+  return lines;
+}
+
+// What Paul reads before he approves (ADR-0034 item 5): the site that gets his details on its own
+// line and what approving means, any account step, each first-page box in the form's order (the
+// site's own label in quotes, so its words never read as Northstar's), then what later pages may use.
+export function genericLines(body: GenericPackageBody): string[] {
+  const lines = siteLines(body);
+  if (body.fields.length === 0) lines.push("It fills nothing on the form's first page.");
+  for (const f of body.fields) {
+    const label = f.label === null ? "A box with no label" : `"${f.label}"`;
+    lines.push(`${label}: ${fillWords(f.fill)}`);
+  }
+  if (body.laterPages.length > 0) {
+    lines.push("May also be used on later pages:");
+    for (const v of body.laterPages) {
+      const times = v.maxUses === 1 ? "once" : `up to ${v.maxUses} times`;
+      lines.push(`${fillWords(v.fill)} (${times})`);
+    }
+  }
+  return lines;
+}

@@ -1,7 +1,7 @@
 import type { JobFormQuestion, PipelineState } from "@northstar/db";
 import { err, ok } from "@northstar/domain";
 import type { PrepareResult } from "@northstar/pipeline";
-import type { GreenhouseFormRead, PollGuard } from "@northstar/sources";
+import { FetchRefused, type GreenhouseFormRead, type PollGuard } from "@northstar/sources";
 import { ApplicationFailure } from "@temporalio/common";
 import { describe, expect, it } from "vitest";
 import { createPipelineActivities, type PipelinePorts } from "./pipeline.js";
@@ -33,6 +33,8 @@ type Calls = {
   // NS-281 slice 3c-2: banking runs and the drafter's calls.
   banked: number;
   drafted: unknown[];
+  // NS-316 slice 8b: the general filler's "no browser" producer calls.
+  genericOff: number;
 };
 
 function fakes(options: {
@@ -43,6 +45,8 @@ function fakes(options: {
   read?: () => Promise<GreenhouseFormRead>;
   prepared?: PrepareResult;
   start?: PipelinePorts["start"];
+  // NS-316 slice 8b: whether a browser can run, and what the "no browser" producer answers.
+  genericReady?: boolean;
 }) {
   const calls: Calls = {
     tailor: 0,
@@ -52,6 +56,7 @@ function fakes(options: {
     letters: [],
     banked: 0,
     drafted: [],
+    genericOff: 0,
   };
   const guard: PollGuard = {
     isOn: async () => options.on ?? true,
@@ -66,7 +71,7 @@ function fakes(options: {
   const ports: PipelinePorts = {
     state: async () =>
       options.state === undefined
-        ? { status: "queued", jobId: JOB, packageSha256: null }
+        ? { status: "queued", jobId: JOB, packageSha256: null, packageKind: null }
         : options.state,
     tailor: async () => {
       calls.tailor++;
@@ -83,6 +88,11 @@ function fakes(options: {
     prepare: async () => {
       calls.prepare++;
       return options.prepared ?? { kind: "needs_human", reasons: { no_form: 1 }, recorded: true };
+    },
+    genericReady: async () => options.genericReady ?? true,
+    genericOff: async () => {
+      calls.genericOff++;
+      return { kind: "needs_human", reasons: { browser_off: 1 }, recorded: true };
     },
     bankAnswers: async () => {
       calls.banked++;
@@ -114,7 +124,9 @@ async function failureOf(call: Promise<unknown>): Promise<unknown> {
 describe("tailorResume (NS-280 slice 2)", () => {
   it("tailors a queued application's job, and skips one past queued without tailoring", async () => {
     const queued = fakes({});
-    const later = fakes({ state: { status: "package_ready", jobId: JOB, packageSha256: null } });
+    const later = fakes({
+      state: { status: "package_ready", jobId: JOB, packageSha256: null, packageKind: null },
+    });
     expect([
       await queued.activities.tailorResume(args),
       queued.calls.tailor,
@@ -172,6 +184,32 @@ describe("readJobForm (NS-280 slice 2)", () => {
     ]);
   });
 
+  it("reads a refusal every try gets (too big, too many redirects) as unreadable at once, Greenhouse having answered (NS-357 slice 2)", async () => {
+    for (const code of ["too_large", "too_many_redirects"] as const) {
+      const { activities, calls } = fakes({
+        read: async () => {
+          throw new FetchRefused("refused", code);
+        },
+      });
+      expect([await activities.readJobForm(args), calls.reports]).toEqual([
+        { kind: "unreadable" },
+        [["source:greenhouse", { ok: true }, null]],
+      ]);
+    }
+  });
+
+  it("still retries a refusal a later lookup may clear, against the breaker", async () => {
+    const { activities, calls } = fakes({
+      read: async () => {
+        throw new FetchRefused("boards-api.example.com can't be found", "not_found");
+      },
+    });
+    expect([await failureOf(activities.readJobForm(args)), calls.reports]).toEqual([
+      ["StepError", false],
+      [["source:greenhouse", { ok: false, error: "FetchRefused" }, null]],
+    ]);
+  });
+
   it("reads a 429 or 5xx as Greenhouse failing for now: a breaker failure and a retried attempt, never unreadable", async () => {
     const { activities, calls } = fakes({
       read: async () => ({ kind: "unavailable", status: 503 }),
@@ -185,7 +223,12 @@ describe("readJobForm (NS-280 slice 2)", () => {
   it("says unreadable when Greenhouse answers with no form it can read, and skips past queued", async () => {
     const unreadable = fakes({ read: async () => ({ kind: "unreadable" }) });
     const later = fakes({
-      state: { status: "awaiting_approval", jobId: JOB, packageSha256: SHA },
+      state: {
+        status: "awaiting_approval",
+        jobId: JOB,
+        packageSha256: SHA,
+        packageKind: "deterministic",
+      },
     });
     expect([
       await unreadable.activities.readJobForm(args),
@@ -209,7 +252,9 @@ describe("the answer-draft step (NS-281 slice 3c-2)", () => {
 
   it("drafts for a queued application, and skips one past queued", async () => {
     const queued = fakes({});
-    const later = fakes({ state: { status: "package_ready", jobId: JOB, packageSha256: null } });
+    const later = fakes({
+      state: { status: "package_ready", jobId: JOB, packageSha256: null, packageKind: null },
+    });
     expect([
       await queued.activities.draftAnswers(args),
       queued.calls.drafted,
@@ -232,13 +277,23 @@ describe("preparePackage (NS-280 slice 2)", () => {
         replayed: false,
       },
     });
-    expect(await activities.preparePackage(args)).toEqual({ kind: "filed", packageSha256: SHA });
+    expect(await activities.preparePackage(args)).toEqual({
+      kind: "filed",
+      packageSha256: SHA,
+    });
   });
 
   it("finds the round an earlier run filed without preparing again, and stops when its package is missing", async () => {
-    const filed = fakes({ state: { status: "awaiting_approval", jobId: JOB, packageSha256: SHA } });
+    const filed = fakes({
+      state: {
+        status: "awaiting_approval",
+        jobId: JOB,
+        packageSha256: SHA,
+        packageKind: "deterministic",
+      },
+    });
     const missing = fakes({
-      state: { status: "awaiting_approval", jobId: JOB, packageSha256: null },
+      state: { status: "awaiting_approval", jobId: JOB, packageSha256: null, packageKind: null },
     });
     expect([
       await filed.activities.preparePackage(args),
@@ -263,6 +318,39 @@ describe("preparePackage (NS-280 slice 2)", () => {
       { kind: "needs_human" },
       { kind: "stopped", reasonCode: "file_refused_invalid_request" },
       { kind: "skipped", reason: "not_found" },
+    ]);
+  });
+});
+
+describe("preparePackage for the general filler (NS-316 slice 8b)", () => {
+  it("hands a job with no job-site source to the browser pool when a browser can run", async () => {
+    const { activities, calls } = fakes({ prepared: { kind: "generic" } });
+    expect([await activities.preparePackage(args), calls.genericOff]).toEqual([
+      { kind: "generic" },
+      0,
+    ]);
+  });
+
+  it("records Paul's needs-you line itself when no browser can run, so no task waits on a stopped pool", async () => {
+    const { activities, calls } = fakes({ prepared: { kind: "generic" }, genericReady: false });
+    expect([await activities.preparePackage(args), calls.genericOff]).toEqual([
+      { kind: "needs_human" },
+      1,
+    ]);
+  });
+
+  it("reports a general filler round an earlier run filed with its hash, preparing nothing again (slice 8c)", async () => {
+    const { activities, calls } = fakes({
+      state: {
+        status: "awaiting_approval",
+        jobId: JOB,
+        packageSha256: SHA,
+        packageKind: "generic",
+      },
+    });
+    expect([await activities.preparePackage(args), calls.prepare]).toEqual([
+      { kind: "generic_filed", packageSha256: SHA },
+      0,
     ]);
   });
 });
@@ -304,8 +392,14 @@ describe("startSubmission (NS-280 slice 2)", () => {
     const started = fakes({});
     const exists = fakes({ start: async () => err({ kind: "AlreadyStarted" }) });
     expect([
-      await started.activities.startSubmission({ ...args, packageSha256: SHA }),
-      await exists.activities.startSubmission({ ...args, packageSha256: SHA }),
+      await started.activities.startSubmission({
+        ...args,
+        packageSha256: SHA,
+      }),
+      await exists.activities.startSubmission({
+        ...args,
+        packageSha256: SHA,
+      }),
     ]).toEqual([{ kind: "started" }, { kind: "exists" }]);
   });
 

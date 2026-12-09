@@ -4,6 +4,8 @@ import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
+  ADDED_HEADING,
+  addedRow,
   JOBS_INTRO,
   JobsBody,
   jobRow,
@@ -21,6 +23,7 @@ import { SESSION_COOKIE } from "../../src/session";
 import { SetupBody } from "../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { AddJobForm } from "./add-job-form";
+import { FillDraftForm } from "./fill-draft-form";
 import { QueueButton } from "./queue-button";
 
 // Asked for on every request: a new or re-scored job shows at once, behind Paul's session.
@@ -50,12 +53,14 @@ export default async function JobsPage({
   ]);
   if (jobs.kind === "signed_out") redirect("/sign-in");
   const list = jobs.kind === "ok" ? jobs.body.jobs : [];
+  // Jobs Paul added himself (NS-338): undefined from an older API, null when unreadable.
+  const added = jobs.kind === "ok" ? jobs.body.added : undefined;
   // Unreadable setup blocks nothing, so an unknown never asks for what Paul added (NS-312).
   const block = scoreBlock(setup.kind === "ok" ? setup.body : null);
   const help = scoreHelp(list, block);
   return (
-    <AppShell current="/jobs" health={dotStatus(health)}>
-      <div className="card">
+    <AppShell current="/jobs" health={dotStatus(health)} wide>
+      <div className="workspace-heading">
         <h1>{role === null ? "Jobs" : roleHeading(role)}</h1>
         {role === null ? null : (
           <p>
@@ -88,14 +93,15 @@ export default async function JobsPage({
           </>
         )}
       </div>
-      {/* Paste a job's link (NS-323). Its button is the main one unless the empty state's is. */}
       {jobs.kind === "ok" ? (
-        <div className="card">
-          <AddJobForm main={!(list.length === 0 && role === null)} />
-        </div>
+        <details className="job-intake">
+          <summary>Add a job by link</summary>
+          <AddJobForm main={false} />
+        </details>
       ) : null}
       {list.length === 0 ? null : (
-        <section className="card" aria-label="Jobs">
+        <section className="card job-panel" aria-labelledby="matched-jobs">
+          <h2 id="matched-jobs">Jobs found for you</h2>
           <ul className="mail-list">
             {list
               .map((job) => jobRow(job, block))
@@ -124,6 +130,7 @@ export default async function JobsPage({
                       </ul>
                     </details>
                   )}
+                  {j.sameCompany === null ? null : <span className="muted">{j.sameCompany}</span>}
                   {j.application !== null ? (
                     <span>
                       {j.application.words} <a href={j.application.link}>{SEE_IN_PIPELINE}</a>
@@ -134,6 +141,41 @@ export default async function JobsPage({
                 </li>
               ))}
           </ul>
+        </section>
+      )}
+      {/* Every job Paul added, whatever its state, so one he added never vanishes (NS-338). */}
+      {added === undefined || (added !== null && added.length === 0) ? null : (
+        <section className="card job-panel" aria-labelledby="added-by-you">
+          <h2 id="added-by-you">{ADDED_HEADING}</h2>
+          {added === null ? (
+            <Unreadable what="The jobs you added" />
+          ) : (
+            <ul className="mail-list">
+              {added.map(addedRow).map((a) => (
+                // The anchor "See it in Jobs" opens; :target marks the row it lands on.
+                <li key={a.key} id={a.anchor} className="added-job">
+                  {a.link === null ? (
+                    <strong>{a.title}</strong>
+                  ) : (
+                    <a href={a.link} target="_blank" rel="noopener noreferrer">
+                      <strong>{a.title}</strong>
+                    </a>
+                  )}
+                  <span className="muted">{a.where}</span>
+                  <span className="status-label status-word">{a.state}</span>
+                  {a.application !== null ? (
+                    <span>
+                      {a.application.words} <a href={a.application.link}>{SEE_IN_PIPELINE}</a>
+                    </span>
+                  ) : a.queueId !== null ? (
+                    <QueueButton jobId={a.queueId} label={a.title} />
+                  ) : null}
+                  {a.sameCompany === null ? null : <span className="muted">{a.sameCompany}</span>}
+                  {a.fill === null ? null : <FillDraftForm {...a.fill} />}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
     </AppShell>

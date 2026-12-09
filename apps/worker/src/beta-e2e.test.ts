@@ -247,6 +247,9 @@ function fakeTemporal() {
     async waiting(workflowId) {
       return started.includes(workflowId) && !signals.some((s) => s.workflowId === workflowId);
     },
+    async known(workflowId) {
+      return started.includes(workflowId);
+    },
   };
   return { port, started, signals };
 }
@@ -411,11 +414,17 @@ describe("the beta loop end to end (NS-332)", () => {
       const temporal = fakeTemporal();
       const browserRequests: string[] = [];
 
-      // 1–2. Found and scored: the worker's board poll reads the due board and scores the job.
+      // 1–2. Found and scored: the worker's board poll, turned on in the app with nothing in the
+      // environment (NS-351), reads the due board and scores the job.
+      await setFeatureSetting(db, { candidateId, key: "board_poll", value: true });
       const poll = createBoardPollActivities(
         boardPollPorts(
           db,
-          { on: true, alerts: { quiet: null, timeZone: "UTC", tier1InQuietHours: true } },
+          {
+            alerts: { quiet: null, timeZone: "UTC", tier1InQuietHours: true },
+            alertProblem: null,
+          },
+          {},
           web.deps,
         ),
       );
@@ -614,9 +623,9 @@ describe("the beta loop end to end (NS-332)", () => {
       // Today's feed tells the story, newest first.
       expect(lines.slice(0, 14)).toEqual([
         "Sent the application",
-        "Submitted an application through a Greenhouse form",
+        "Submitted an application through the company's job site",
         "Sending the application",
-        "Submitting an application through a Greenhouse form",
+        "Sending an application through the company's job site",
         "You turned on a Northstar feature",
         "You approved a request",
         "The application is waiting for your OK",
@@ -624,7 +633,7 @@ describe("the beta loop end to end (NS-332)", () => {
         "Prepared the application",
         "Read a job's application form: 5 fields",
         "Resume tailored (version 1): 2 lines, 0 of 0 keywords, every line cited",
-        "Queued: Northstar will prepare the application",
+        "Getting ready: Northstar will prepare the application",
         "You turned on a Northstar feature",
         "Posted 10 min ago · Fit 100 · ready to approve",
       ]);

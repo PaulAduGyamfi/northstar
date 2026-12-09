@@ -3,15 +3,18 @@ import {
   decideApprovals,
   editPackage,
   editReplyDraft,
+  genericPackageSites,
   listPendingApprovals,
   missingAnswerDrafts,
   missingPackages,
   missingReplyDrafts,
   otherDomainReplies,
   readAnswerDraft,
+  readGenericPackageView,
   readPackageAnswers,
   readQueueNames,
   readReplyDraft,
+  routineRequests,
   undoDecision,
 } from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
@@ -23,6 +26,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
   return {
     list: async (kind) => listPendingApprovals(db, await candidateId(), kind),
     names: async (requestIds) => readQueueNames(db, await candidateId(), requestIds),
+    routine: async (requestIds) => routineRequests(db, await candidateId(), requestIds),
     // The server's candidate comes last, so nothing in the input can ever replace it.
     decide: async (input) => decideApprovals(db, { ...input, candidateId: await candidateId() }),
     undo: async (decisionId) => undoDecision(db, { candidateId: await candidateId(), decisionId }),
@@ -54,6 +58,8 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
             longText: draft.longText,
             storyCount: draft.storyIds.length,
             atomCount: draft.atomIds.length,
+            // Only when true (NS-341): a drafted answer's view is unchanged.
+            ...(draft.writtenByPaul ? { writtenByYou: true } : {}),
           };
     },
     missingAnswers: async (requestIds) => missingAnswerDrafts(db, await candidateId(), requestIds),
@@ -61,6 +67,9 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     // The server's candidate comes last here too.
     editReply: async (input) => editReplyDraft(db, { ...input, candidateId: await candidateId() }),
     readPackage: async (requestId) => readPackageAnswers(db, await candidateId(), requestId),
+    readGenericPackage: async (requestId) =>
+      readGenericPackageView(db, await candidateId(), requestId),
+    sites: async (requestIds) => genericPackageSites(db, await candidateId(), requestIds),
     // The server's candidate comes last here too.
     editPackage: async (input) => editPackage(db, { ...input, candidateId: await candidateId() }),
   };

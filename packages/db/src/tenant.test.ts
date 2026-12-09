@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, MAX_NEW_TENANTS_PER_DAY } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { claimSubmission } from "./apply-write.js";
@@ -297,6 +297,17 @@ describe('Paul\'s "I already have an account here" mark (ADR-0039 item 3, NS-322
     ]);
   });
 
+  it("listTenants shows a marked tenant as Paul's own, and any other as not", async () => {
+    await mark();
+    const other = { ...TENANT, tenantKey: "workday:zeta", tenantUrl: "https://zeta.example.com" };
+    await registerTenant(db, { candidateId, ...other });
+    const list = await listTenants(db, candidateId);
+    expect(list.map((t) => [t.tenantKey, t.paulOwned])).toEqual([
+      [TENANT.tenantKey, true],
+      ["workday:zeta", false],
+    ]);
+  });
+
   it("answers the same when Paul marks it twice, and stores one move", async () => {
     await mark();
     const again = await mark();
@@ -319,12 +330,25 @@ describe('Paul\'s "I already have an account here" mark (ADR-0039 item 3, NS-322
     ]);
   });
 
-  it("refuses a tenant registered earlier under another address, and moves nothing", async () => {
+  it("marks a tenant registered earlier under another address, so no account starts there", async () => {
     await register();
-    expect([await mark(), (await db.select().from(tenantAccountStatus)).length]).toEqual([
-      { ok: false, error: { kind: "RegisteredWithOtherAddress" } },
-      0,
+    const result = await mark();
+    const start = await beginAccountCreation(db, {
+      candidateId,
+      tenantKey: TENANT.tenantKey,
+      actor: "agent:apply",
+    });
+    expect([result, start.ok]).toEqual([
+      { ok: true, value: { status: "needs_human", alreadyMarked: false } },
+      false,
     ]);
+  });
+
+  it("keeps the registry's first address when Paul marks under another one", async () => {
+    await register();
+    await mark();
+    const [row] = await db.select().from(employerTenant);
+    expect(row?.accountEmail).toBe(TENANT.accountEmail);
   });
 
   it("answers already marked with the current status after Paul moved his tenant on", async () => {
@@ -723,5 +747,51 @@ describe("the registry and consent tables", () => {
       await sqlState(db.update(consentRecord).set({ kind: "terms" })),
     ];
     expect(states).toEqual(Array(12).fill(RESTRICT_VIOLATION));
+  });
+});
+
+describe("beginAccountCreation's daily limit (ADR-0039 item 9, NS-322 slice 3c)", () => {
+  const start = async (n: number) => {
+    const tenantKey = `workday:tenant${n}`;
+    await registerTenant(db, {
+      candidateId,
+      tenantKey,
+      tenantUrl: `https://tenant${n}.wd1.example.com/careers`,
+      accountEmail: TENANT.accountEmail,
+    });
+    return beginAccountCreation(db, { candidateId, tenantKey, actor: "agent:apply" });
+  };
+
+  it("starts MAX_NEW_TENANTS_PER_DAY accounts a day and refuses the next, writing nothing", async () => {
+    const results = [];
+    for (let n = 1; n <= MAX_NEW_TENANTS_PER_DAY + 1; n++) results.push(await start(n));
+    const started = await db
+      .select()
+      .from(tenantAccountStatus)
+      .where(eq(tenantAccountStatus.toStatus, "creating"));
+    expect([results.map((r) => (r.ok ? r.value.status : r.error.kind)), started.length]).toEqual([
+      ["creating", "creating", "creating", "DailyLimit"],
+      3,
+    ]);
+  });
+
+  it("starts again on the next UTC day", async () => {
+    for (let n = 1; n <= MAX_NEW_TENANTS_PER_DAY; n++) await start(n);
+    await setGateClock(db, new Date("2026-11-26T00:00:00Z"));
+    const next = await start(9);
+    expect(next.ok && next.value.status).toBe("creating");
+  });
+
+  // PGlite runs one transaction at a time, so these two starts run one after the other: this
+  // checks the count holds at the last slot, not the advisory lock, which is reasoned about (the
+  // count and the insert sit under it, held to commit) and not provable here.
+  it("lets only the last slot through when two starts on different tenants arrive together", async () => {
+    await start(1);
+    await start(2);
+    const raced = await Promise.all([start(3), start(4)]);
+    expect(raced.map((r) => (r.ok ? r.value.status : r.error.kind)).sort()).toEqual([
+      "DailyLimit",
+      "creating",
+    ]);
   });
 });

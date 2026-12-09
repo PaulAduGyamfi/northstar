@@ -2,6 +2,7 @@ import type { CandidateId } from "@northstar/domain";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { applicationPackage } from "./application-package-schema.js";
 import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { readPackageRounds } from "./package-read.js";
 import { application } from "./schema.js";
 
@@ -15,6 +16,9 @@ export type PipelineState = {
   jobId: string;
   // The newest round's stored package (packageSha256), or null before any round was filed.
   packageSha256: string | null;
+  // Which table that package is in (NS-316 slice 8b): a general filler round is `generic`.
+  // Null with no stored package.
+  packageKind: "deterministic" | "generic" | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -33,7 +37,8 @@ export async function readPipelineState(
   // The newest round's package id comes from its own round-opening move (readPackageRounds); a
   // round that crashed before filing has no stored package yet.
   const { lastPackageId } = await readPackageRounds(db, candidateId, applicationId);
-  if (lastPackageId === null) return { status: app.status, jobId: app.jobId, packageSha256: null };
+  const none = { status: app.status, jobId: app.jobId, packageSha256: null, packageKind: null };
+  if (lastPackageId === null) return none;
   const [stored] = await db
     .select({ sha256: applicationPackage.contentSha256 })
     .from(applicationPackage)
@@ -48,7 +53,35 @@ export async function readPipelineState(
     // row is the one the Gate's live request pins.
     .orderBy(desc(applicationPackage.createdAt), desc(applicationPackage.id))
     .limit(1);
-  return { status: app.status, jobId: app.jobId, packageSha256: stored?.sha256 ?? null };
+  if (stored) {
+    return {
+      status: app.status,
+      jobId: app.jobId,
+      packageSha256: stored.sha256,
+      packageKind: "deterministic",
+    };
+  }
+  // A general filler round (NS-316 slice 8b) is stored apart, never edited: one row per round.
+  const [generic] = await db
+    .select({ sha256: genericApplicationPackage.contentSha256 })
+    .from(genericApplicationPackage)
+    .where(
+      and(
+        eq(genericApplicationPackage.candidateId, candidateId),
+        eq(genericApplicationPackage.applicationId, applicationId),
+        sql`${genericApplicationPackage.package} ->> 'packageId' = ${lastPackageId}`,
+      ),
+    )
+    .orderBy(desc(genericApplicationPackage.createdAt), desc(genericApplicationPackage.id))
+    .limit(1);
+  return generic
+    ? {
+        status: app.status,
+        jobId: app.jobId,
+        packageSha256: generic.sha256,
+        packageKind: "generic",
+      }
+    : none;
 }
 
 // What the job pipeline's starter picks up each pass (NS-280 slice 3), read-only, ids and hashes
@@ -64,7 +97,7 @@ export async function readPipelineState(
 //   run once Temporal forgets the closed one (its dev server keeps closed runs about a day); a run
 //   started within the hour is still known to Temporal, which refuses the duplicate start.
 export type PipelineWork = {
-  toPrepare: { applicationId: string; rounds: number }[];
+  toPrepare: { applicationId: string; rounds: number; resumeKey?: string }[];
   openRounds: { applicationId: string; packageSha256: string }[];
 };
 
@@ -75,7 +108,29 @@ export const OPEN_ROUND_APPROVED_HOURS = 1;
 
 export async function readPipelineWork(db: Db, candidateId: CandidateId): Promise<PipelineWork> {
   const prepareRows = await db
-    .select({ id: application.id })
+    .select({
+      id: application.id,
+      // Only effective, live approvals can wake preparation. The workflow banks them before use.
+      answer: sql<string | null>`(
+        select d.id from answer_draft a
+        join approval_decision d on d.request_id = a.request_id and d.candidate_id = a.candidate_id
+        where a.application_id = ${application}."id" and a.candidate_id = ${candidateId}
+          and d.decision = 'approved' and d.effective_at <= northstar_gate_now()
+          and not exists (select 1 from approval_undo u where u.decision_id = d.id)
+          and not exists (select 1 from approval_withdrawal w where w.request_id = a.request_id)
+        order by d.effective_at desc, d.id desc limit 1
+      )`,
+      profile: sql<string | null>`(
+        select max(e.position)::text from domain_event e
+        where e.candidate_id = ${candidateId}
+          and e.type in ('profile.contact_set', 'profile.setting_set', 'profile.imported')
+          and e.position > (
+            select min(s.position) from domain_event s
+            where s.candidate_id = e.candidate_id and s.type = 'package.needs_human'
+              and s.aggregate = 'application:' || ${application}."id"::text
+          )
+      )`,
+    })
     .from(application)
     .where(
       and(
@@ -89,25 +144,24 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
   const toPrepare: PipelineWork["toPrepare"] = [];
   for (const row of prepareRows) {
     const { rounds } = await readPackageRounds(db, candidateId, row.id);
-    toPrepare.push({ applicationId: row.id, rounds });
+    const resumeKey = [row.answer, row.profile].filter(Boolean).join(":");
+    toPrepare.push({ applicationId: row.id, rounds, ...(resumeKey ? { resumeKey } : {}) });
   }
   // The same cast as package-signal-read.ts: both drivers hand back `{ rows }`.
-  // The newest stored package is taken across both package tables (NS-316): when it is a general
-  // filler package, the round is not this starter's (its submission reads only deterministic
-  // packages), and an older deterministic round behind it must never be started instead.
+  // The newest stored package is taken across both package tables (NS-316), so an older round
+  // behind the newest is never started instead. Since slice 8c a general filler round is started
+  // too: its submission loads the package from either table (readDecisionPackage).
   const result = (await db.execute(sql`
     with stored as (
-      select application_id, content_sha256, request_id, candidate_id, created_at, id,
-             false as generic
+      select application_id, content_sha256, request_id, candidate_id, created_at, id
       from application_package where candidate_id = ${candidateId}
       union all
-      select application_id, content_sha256, request_id, candidate_id, created_at, id,
-             true as generic
+      select application_id, content_sha256, request_id, candidate_id, created_at, id
       from generic_application_package where candidate_id = ${candidateId}
     ),
     newest as (
       select distinct on (p.application_id) p.application_id, p.content_sha256, p.request_id,
-             p.candidate_id, p.generic
+             p.candidate_id
       from stored p
       join application a on a.id = p.application_id and a.candidate_id = p.candidate_id
       where a.status = 'awaiting_approval'
@@ -115,8 +169,7 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
     )
     select n.application_id, n.content_sha256
     from newest n
-    where not n.generic
-      and not exists (
+    where not exists (
         select 1 from approval_withdrawal w
         where w.request_id = n.request_id and w.candidate_id = n.candidate_id)
       -- No live decision yet, or a live approval that took effect within the hour; never a

@@ -3,10 +3,20 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { CantReach, Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
-import { otherRulesLine, SEND_WORDS, SendForMeBody } from "../../../src/send-for-me";
+import { Icon } from "../../../src/icons";
+import {
+  KIND_KEYS,
+  KindsBody,
+  otherRulesLine,
+  SEND_WORDS,
+  SendForMeBody,
+} from "../../../src/send-for-me";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import styles from "../profile-settings.module.css";
+import { KindSwitch } from "./kind-switch";
 import { SendForMeForm } from "./send-for-me-form";
+import sendStyles from "./send-settings.module.css";
 
 // Asked for on every request: it needs Paul's session, and a save must show at once.
 export const dynamic = "force-dynamic";
@@ -17,35 +27,59 @@ export const dynamic = "force-dynamic";
 export default async function SendForMePage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [settings, health] = await Promise.all([
+  const [settings, kinds, health] = await Promise.all([
     readApi(deps, "/settings/send-for-me", SendForMeBody),
+    readApi(deps, "/settings/send-for-me/kinds", KindsBody),
     readApi(deps, "/system/health", HealthBody),
   ]);
   if (settings.kind === "signed_out") redirect("/sign-in");
   const other = settings.kind === "ok" ? otherRulesLine(settings.body.otherRules) : null;
   return (
     <AppShell current="/settings/send-for-me" health={dotStatus(health)}>
-      <div className="card">
-        <h1>Send applications for me</h1>
-        {settings.kind === "unreachable" ? (
-          // The server is down: say so and show nothing else (web.md).
-          <CantReach />
-        ) : settings.kind !== "ok" ? (
-          <Unreadable what="This setting" />
-        ) : (
-          <>
+      <div className={styles.layout}>
+        <div className={`card ${styles.hero}`}>
+          <div className={styles.heading}>
+            <span className="icon-chip">
+              <Icon name="send" />
+            </span>
+            <h1>Send applications for me</h1>
+          </div>
+          {settings.kind === "unreachable" ? (
+            // The server is down: say so and show nothing else (web.md).
+            <CantReach />
+          ) : settings.kind !== "ok" ? (
+            <Unreadable what="This setting" />
+          ) : (
             <p>{SEND_WORDS.intro}</p>
-            <p className="feature-text feature-state">
-              {settings.body.on ? SEND_WORDS.on : SEND_WORDS.off}
-            </p>
-            <p className="feature-text">{SEND_WORDS.always}</p>
-            <p className="feature-text">{SEND_WORDS.undo}</p>
-            <p className="feature-text">{SEND_WORDS.turnedDown}</p>
-            <p className="feature-text">{SEND_WORDS.waitsForNow}</p>
-            {other === null ? null : <p className="feature-text">{other}</p>}
-            <SendForMeForm on={settings.body.on} rule={settings.body.rule} />
+          )}
+        </div>
+        {settings.kind === "ok" ? (
+          <>
+            <div className={`card ${sendStyles.safeguards}`}>
+              <p className="feature-text feature-state">
+                {settings.body.on ? SEND_WORDS.on : SEND_WORDS.off}
+              </p>
+              <p className="feature-text">{SEND_WORDS.always}</p>
+              <p className="feature-text">{SEND_WORDS.undo}</p>
+              <p className="feature-text">{SEND_WORDS.turnedDown}</p>
+              <p className="feature-text">{SEND_WORDS.waitsForNow}</p>
+              {other === null ? null : <p className="feature-text">{other}</p>}
+            </div>
+            <div className={`card ${styles.panel} ${sendStyles.controls}`}>
+              <SendForMeForm on={settings.body.on} rule={settings.body.rule} />
+            </div>
+            {/* The other kinds Northstar may approve for Paul (ADR-0043), one switch each. */}
+            {kinds.kind === "ok" ? (
+              KIND_KEYS.map((kind) => (
+                <div key={kind} className={`card ${styles.panel} ${sendStyles.controls}`}>
+                  <KindSwitch kind={kind} state={kinds.body[kind]} />
+                </div>
+              ))
+            ) : (
+              <Unreadable what="The other switches" />
+            )}
           </>
-        )}
+        ) : null}
       </div>
     </AppShell>
   );

@@ -1,5 +1,11 @@
 import type { PolicyPreview } from "@northstar/db";
-import { type PolicyRule, parsePolicySet } from "@northstar/domain";
+import {
+  AUTO_KINDS,
+  type AutoKind,
+  isPackageRule,
+  type PolicyRule,
+  parsePolicySet,
+} from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
@@ -10,6 +16,13 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 // wires packages/db, tests fake it.
 
 export const RULE_NAME = "Strong matches";
+
+// The rule each other kind gets when Paul turns it on (ADR-0043, NS-352 slice 2). One rule per
+// kind; the names differ from RULE_NAME, since a set's names must be unique.
+export const KIND_RULE_NAMES: Record<AutoKind, string> = {
+  prep_plan: "Prep plans",
+  follow_up_nudge: "Follow-up emails",
+};
 
 export type SendForMePorts = {
   read: () => Promise<PolicyRule[]>;
@@ -40,6 +53,18 @@ const View = z.object({
   otherRules: z.number().int(),
 });
 
+const KindState = z.object({ on: z.boolean(), maxPerDay: z.number().int().nullable() });
+const KindsView = z.object({ prep_plan: KindState, follow_up_nudge: KindState });
+
+// Each other kind's switch: on when a rule of that kind is stored, whatever its name.
+function kindsView(rules: PolicyRule[]): z.infer<typeof KindsView> {
+  const stateOf = (kind: AutoKind) => {
+    const rule = rules.find((r) => r.kind === kind);
+    return { on: rule !== undefined, maxPerDay: rule?.maxPerDay ?? null };
+  };
+  return { prep_plan: stateOf("prep_plan"), follow_up_nudge: stateOf("follow_up_nudge") };
+}
+
 const Preview = z.object({
   looked: z.number().int(),
   wouldSend: z.number().int(),
@@ -69,7 +94,8 @@ function toRule(input: RuleInput): { ok: true; rule: PolicyRule } | { ok: false;
 
 // What the page shows: on with its rule, or off.
 function view(rules: PolicyRule[]): z.infer<typeof View> {
-  const mine = rules.find((r) => r.name === RULE_NAME) ?? null;
+  // The page's one application rule. Rules for other kinds (ADR-0043) aren't this page's rule.
+  const mine = rules.filter(isPackageRule).find((r) => r.name === RULE_NAME) ?? null;
   return {
     on: mine !== null,
     rule:
@@ -81,7 +107,7 @@ function view(rules: PolicyRule[]): z.infer<typeof View> {
             maxFreeTextWords: mine.maxFreeTextWords,
             maxPerDay: mine.maxPerDay ?? null,
           },
-    otherRules: rules.filter((r) => r.name !== RULE_NAME).length,
+    otherRules: rules.filter((r) => isPackageRule(r) && r.name !== RULE_NAME).length,
   };
 }
 
@@ -116,7 +142,10 @@ export function sendForMeEndpoints(ports: SendForMePorts): AnyEndpoint[] {
         rules = [checked.rule];
       }
       try {
-        // A whole set, as the Gate stores rules: Paul's one rule, or none for off.
+        // A whole set, as the Gate stores rules: Paul's one application rule, or none for off,
+        // plus his rules for the other kinds (ADR-0043), which this switch never changes.
+        const kept = (await ports.read()).filter((r) => !isPackageRule(r));
+        rules = [...rules, ...kept];
         await ports.save(rules);
         // The saved set is the whole set now, so it is what the page shows; no read that could
         // fail after the save and say it didn't save.
@@ -144,5 +173,67 @@ export function sendForMeEndpoints(ports: SendForMePorts): AnyEndpoint[] {
     },
   });
 
-  return [read, save, preview];
+  const readKinds = endpoint({
+    method: "GET",
+    path: "/settings/send-for-me/kinds",
+    auth: "session",
+    input: z.object({}),
+    output: KindsView,
+    handler: async () => {
+      try {
+        return { ok: true, body: kindsView(await ports.read()) };
+      } catch {
+        return unavailable;
+      }
+    },
+  });
+
+  // One kind's switch. The Gate stores rules as a whole set, so this reads the set, replaces only
+  // that kind's rule (or drops it for off) and saves the rest as it was: the application rule and
+  // the other kind's rule never change here.
+  const saveKind = endpoint({
+    method: "POST",
+    path: "/settings/send-for-me/kinds",
+    auth: "session",
+    input: z.object({
+      kind: z.enum(AUTO_KINDS),
+      on: z.boolean(),
+      maxPerDay: z.number().nullable(),
+    }),
+    output: KindsView,
+    handler: async ({ kind, on, maxPerDay }) => {
+      let current: PolicyRule[];
+      try {
+        current = await ports.read();
+      } catch {
+        return unavailable;
+      }
+      const kept = current.filter((r) => r.kind !== kind);
+      const candidate = on
+        ? [
+            {
+              name: KIND_RULE_NAMES[kind],
+              kind,
+              ...(maxPerDay === null ? {} : { maxPerDay }),
+            },
+          ]
+        : [];
+      // The Gate's own parser checks the whole set: fields named, never values.
+      const parsed = parsePolicySet([...kept, ...candidate]);
+      if (!parsed.ok) {
+        // A set-wide refusal (two rules with one name) has no field: it names the rule. The app
+        // only writes RULE_NAME and these fixed names, so a clash means a rule saved another way.
+        const fields = parsed.error.fields.map((f) => f.replace(/^\d+\.?/, "") || "rule").join(",");
+        return { ok: false, status: 400, error: `invalid:${fields}` };
+      }
+      try {
+        await ports.save(parsed.value);
+        return { ok: true, body: kindsView(parsed.value) };
+      } catch {
+        return unavailable;
+      }
+    },
+  });
+
+  return [read, save, preview, readKinds, saveKind];
 }

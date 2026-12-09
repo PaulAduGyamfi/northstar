@@ -1,7 +1,6 @@
 import type { Db } from "@northstar/db";
 import {
   countUngradedRecruiterMail,
-  type LinkDecision as DbLinkDecision,
   dbWindowStore,
   fileReplyDraft,
   PREFERENCE_DEFAULTS,
@@ -98,7 +97,7 @@ export async function runInboxWith(deps: InboxRunDeps) {
       recordMailLink(db, {
         candidateId,
         ...input,
-        decision: input.decision as DbLinkDecision,
+        decision: input.decision,
       }),
   };
   const letter = async (

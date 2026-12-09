@@ -1,10 +1,11 @@
 import {
   type CandidateId,
+  isNudgeBody,
   parseReplyPackage,
   replyContentSha256,
   replySubject,
 } from "@northstar/domain";
-import { and, eq, inArray, notExists } from "drizzle-orm";
+import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import { approvalRequest } from "./approval-schema.js";
 import {
   type EditError,
@@ -12,7 +13,7 @@ import {
   editRequest,
   type RequestError,
   type RequestResult,
-  requestApproval,
+  requestApprovalIfEligible,
 } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { replyDraft } from "./reply-schema.js";
@@ -39,17 +40,25 @@ export async function fileReplyDraft(
   // holds a reply request with nothing to show (the Gate's own transaction nests as a savepoint).
   return db.transaction(async (tx) => {
     const scoped = tx as unknown as Db;
-    // A reply carries no policy facts: it always waits for Paul (only application packages can
-    // ever be auto-approved, ADR-0002).
-    const filed = await requestApproval(scoped, {
-      candidateId: input.candidateId,
-      kind: "email_reply",
-      subject: replySubject(reply.gmailMessageId),
-      contentSha256: sha,
-      facts: null,
-      actor: "system",
-      idempotencyKey: `reply:${reply.gmailMessageId}:${sha}`,
-    });
+    // A reply carries no policy facts. Only one that is exactly a follow-up nudge may meet Paul's
+    // nudge rule (ADR-0043), decided here from the reply and the stored mail link; every other
+    // reply always waits for him.
+    const nudge = (await isEligibleNudge(scoped, input.candidateId, reply))
+      ? "follow_up_nudge"
+      : null;
+    const filed = await requestApprovalIfEligible(
+      scoped,
+      {
+        candidateId: input.candidateId,
+        kind: "email_reply",
+        subject: replySubject(reply.gmailMessageId),
+        contentSha256: sha,
+        facts: null,
+        actor: "system",
+        idempotencyKey: `reply:${reply.gmailMessageId}:${sha}`,
+      },
+      nudge,
+    );
     if (!filed.ok) return filed;
     let stored: boolean;
     try {
@@ -80,6 +89,48 @@ export async function fileReplyDraft(
     }
     return { ok: true as const, value: { ...filed.value, stored } };
   });
+}
+
+// Whether a reply is a follow-up nudge Paul's nudge rule may approve (ADR-0043 item 2): its body is
+// exactly a nudge's fixed text (`isNudgeBody`), it cites nothing and asks nothing, its Reply-To
+// isn't on another domain, and the message it answers is linked to one of Paul's applications in a
+// nudge stage, with the company's own domain vouching for the sender (NS-345). Its recipient must
+// be on one of that company's own domains Paul entered (`company_domain`, newest row an `add`), so
+// a caller can't point a nudge elsewhere. Approving it only puts it in Gmail drafts; Paul still
+// presses Send. Migration 0132's commit-time trigger checks the same from the stored draft.
+async function isEligibleNudge(
+  db: Db,
+  candidateId: CandidateId,
+  reply: {
+    gmailMessageId: string;
+    envelope: { to: string };
+    body: string;
+    cites: readonly unknown[];
+    followUps: readonly unknown[];
+    replyToOtherDomain: boolean;
+  },
+): Promise<boolean> {
+  if (!isNudgeBody(reply.body)) return false;
+  if (reply.cites.length > 0 || reply.followUps.length > 0 || reply.replyToOtherDomain)
+    return false;
+  const result = (await db.execute(sql`
+    select 1 from mail_link ml
+    join application a on a.id = ml.application_id and a.candidate_id = ml.candidate_id
+    join job j on j.id = a.job_id and j.candidate_id = a.candidate_id
+    join company_domain cd on cd.candidate_id = ml.candidate_id and cd.company_id = j.company_id
+      and cd.domain = lower(split_part(${reply.envelope.to}, '@', 2))
+    where ml.candidate_id = ${candidateId}
+      and ml.gmail_message_id = ${reply.gmailMessageId}
+      and ml.verified_by = 'company'
+      and a.status in ('submitted', 'confirmed', 'in_process')
+      and cd.action = 'add'
+      and not exists (
+        select 1 from company_domain later
+        where later.candidate_id = cd.candidate_id and later.company_id = cd.company_id
+          and later.domain = cd.domain and later.position > cd.position
+      )
+    limit 1`)) as unknown as { rows: unknown[] };
+  return result.rows.length > 0;
 }
 
 // Paul edits a waiting reply's body before approving it (NS-203, APR-002). The recipient, subject,

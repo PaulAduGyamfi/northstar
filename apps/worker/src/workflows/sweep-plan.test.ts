@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { failureKey, planSweep, relayFailureKey } from "./sweep-plan.js";
+import {
+  failureKey,
+  googleReadsFailureKey,
+  googleReadsRefusedKey,
+  googleReadsUnreadableKey,
+  planSweep,
+  prepPlanFailureKey,
+  relayFailureKey,
+} from "./sweep-plan.js";
 
 const A = "00000000-0000-4000-8000-0000000000a1";
 const B = "00000000-0000-4000-8000-0000000000b1";
@@ -58,5 +66,29 @@ describe("failureKey", () => {
     expect(failureKey("0f1e2d3c-4b5a-4968-8776-655443322110", 7)).toBe(
       "stale_sweep:0f1e2d3c-4b5a-4968-8776-655443322110:7",
     );
+  });
+});
+
+describe("the Google reads letters' keys (NS-357)", () => {
+  it("keeps a refused read apart from a failed pass and an unreadable grant, one of each a run", () => {
+    expect([
+      googleReadsFailureKey("inbox", "run-1"),
+      googleReadsUnreadableKey("inbox", "run-1"),
+      googleReadsRefusedKey("inbox", "run-1"),
+    ]).toEqual([
+      "google_reads:inbox:run-1",
+      "google_reads:inbox:run-1:unreadable",
+      "google_reads:inbox:run-1:refused",
+    ]);
+  });
+});
+
+describe("prepPlanFailureKey (NS-355 slice 2)", () => {
+  it("names one letter per run, in the shape the letter activity accepts", () => {
+    const key = prepPlanFailureKey("0f1e2d3c-4b5a-4968-8776-655443322110");
+    expect([key, /^prep_plan:[A-Za-z0-9-]+$/.test(key)]).toEqual([
+      "prep_plan:0f1e2d3c-4b5a-4968-8776-655443322110",
+      true,
+    ]);
   });
 });

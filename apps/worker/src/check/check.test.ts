@@ -3,6 +3,7 @@ import {
   type CheckPorts,
   type DatabaseFacts,
   gatherFacts,
+  isHeadlessShell,
   settingNames,
   settingOf,
   settingsFacts,
@@ -249,6 +250,35 @@ describe("the setup check's report (NS-295)", () => {
       ),
       r.text.includes(
         'Preparing applications for your approval: off. To turn it on, open Settings in Northstar, then "What Northstar does for you".',
+      ),
+    ]).toEqual([true, true]);
+  });
+
+  it("names a bad ALERT_* setting as something to fix, never its value, without failing (NS-351)", async () => {
+    const r = await report(ports({ env: { ...GOOD_ENV, ALERT_TIME_ZONE: SECRET } }));
+    expect([
+      r.failed,
+      r.text.includes(
+        "The setting ALERT_TIME_ZONE in .env.app has a value Northstar can't use, so it sends no fresh-job alerts.",
+      ),
+      r.text.includes(SECRET),
+    ]).toEqual([false, true, false]);
+  });
+
+  it("shows the board poll by Paul's setting in the app, whatever the settings file says (NS-351)", async () => {
+    const on = await report(
+      ports({ database: async () => ({ ...READY_DB, features: { board_poll: "on" } }) }),
+    );
+    const off = await report(
+      ports({
+        env: { ...GOOD_ENV, WORKER_BOARD_POLL: "on" },
+        database: async () => ({ ...READY_DB, features: { board_poll: "off" } }),
+      }),
+    );
+    expect([
+      on.text.includes("Checking your job boards for new jobs: on (turned on in the app)."),
+      off.text.includes(
+        'Checking your job boards for new jobs: off. To turn it on, open Settings in Northstar, then "What Northstar does for you".',
       ),
     ]).toEqual([true, true]);
   });
@@ -554,5 +584,58 @@ describe("the Gmail and Calendar line (NS-320 slice 4)", () => {
       ),
       r.text.includes("Connect Gmail and Calendar"),
     ]).toEqual([true, true, false]);
+  });
+});
+
+describe("the setup check's headless-shell warning (NS-344)", () => {
+  const SHELL = "/opt/pw-browsers/chromium_headless_shell-1200/chrome-linux/chrome-headless-shell";
+
+  it("says to set a full Chromium when the path names Playwright's headless shell, without failing", async () => {
+    const r = await report(ports({ env: { ...GOOD_ENV, WORKER_CHROMIUM_PATH: SHELL } }));
+    expect([
+      r.failed,
+      r.text.includes("names Playwright's headless shell"),
+      r.text.includes("Set WORKER_CHROMIUM_PATH to a full Chromium"),
+    ]).toEqual([false, true, true]);
+  });
+
+  it("warns without ever printing the path it warns about", async () => {
+    const r = await report(ports({ env: { ...GOOD_ENV, WORKER_CHROMIUM_PATH: SHELL } }));
+    expect([
+      r.text.includes("headless shell"),
+      r.text.includes(SHELL),
+      r.text.includes("chromium_headless_shell-1200"),
+    ]).toEqual([true, false, false]);
+  });
+
+  it("counts as one more thing to set up", async () => {
+    const todos = async (path: string) =>
+      checkItems(
+        await gatherFacts(ports({ env: { ...GOOD_ENV, WORKER_CHROMIUM_PATH: path } })),
+      ).filter((i) => i.kind === "todo").length;
+    expect(
+      (await todos(SHELL)) - (await todos("/opt/pw-browsers/chromium-1200/chrome-linux/chrome")),
+    ).toBe(1);
+  });
+
+  it("says nothing about a headless shell for a full Chromium", async () => {
+    const r = await report(
+      ports({
+        env: {
+          ...GOOD_ENV,
+          WORKER_CHROMIUM_PATH: "/opt/pw-browsers/chromium-1200/chrome-linux/chrome",
+        },
+      }),
+    );
+    expect(r.text.includes("headless shell")).toBe(false);
+  });
+
+  it("reads the name whatever its letter case or separator, Playwright's symlink included", () => {
+    expect([
+      isHeadlessShell("C:/PW/Chrome-Headless-Shell.exe"),
+      isHeadlessShell("/opt/pw-browsers/chromium_headless_shell"),
+      isHeadlessShell("/ms-playwright/chromium_headless_shell-1100/chrome-linux/headless_shell"),
+      isHeadlessShell("/opt/chrome"),
+    ]).toEqual([true, true, true, false]);
   });
 });

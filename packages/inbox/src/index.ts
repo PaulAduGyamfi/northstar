@@ -5,6 +5,7 @@
 export { CalendarAccess } from "./calendar/access.js";
 export {
   CALENDAR_DEPENDENCY,
+  type CalendarBusy,
   type CalendarClient,
   type CalendarDeps,
   CalendarError,
@@ -20,6 +21,8 @@ export {
   type GmailClient,
   type GmailDeps,
   GmailError,
+  // Google answered that a read is wrong (NS-357): a caller doesn't retry it.
+  isGoogleRefusal,
   type MessageHeaders,
   type ReplyHeaders,
   senderDomain,
@@ -72,6 +75,7 @@ export {
   matchMail,
   type QueueReason,
   type TagRow,
+  type VerifiedBy,
 } from "./link/match.js";
 // The mail poller that feeds the step (NS-247).
 export {

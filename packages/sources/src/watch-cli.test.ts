@@ -20,6 +20,7 @@ const globex: Watch = {
   lastPolledAt: ago(5),
   lastSuccessAt: ago(5),
   consecutiveFailures: 0,
+  consecutiveEmpty: 0,
   lastError: null,
   jobsFound: 4,
   origin: "paul",
@@ -194,6 +195,26 @@ describe("jobs poll and jobs run", () => {
     expect(await main(d)).toBe(0);
     expect(printed).toEqual([
       "Polled 3 boards: 1 new job, 2 paused (switched off, ATS breaker open or not checkable).",
+    ]);
+  });
+
+  it("poll says another board poll is running when the lease is held elsewhere (NS-356)", async () => {
+    const { d, printed } = deps(["poll"], {
+      poll: async () => ({ boards: 0, added: 0, failed: 0, quarantined: 0, busy: true }),
+    });
+    expect(await main(d)).toBe(0);
+    expect(printed).toEqual([
+      "Another board poll is running (the worker's or another terminal's); this pass read nothing.",
+    ]);
+  });
+
+  it("poll says it stopped early when another board poll took over partway", async () => {
+    const { d, printed } = deps(["poll"], {
+      poll: async () => ({ boards: 2, added: 1, failed: 0, quarantined: 0, busy: true }),
+    });
+    expect(await main(d)).toBe(0);
+    expect(printed).toEqual([
+      "Polled 2 boards: 1 new job, stopped early: another board poll took over.",
     ]);
   });
 

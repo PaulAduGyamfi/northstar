@@ -1,0 +1,414 @@
+import {
+  CANONICAL_QUESTIONS,
+  type ContactDetails,
+  err,
+  FACTUAL_FIELDS,
+  type FactualField,
+  type GenericApplicationPackage,
+  type GenericField,
+  type GenericFormPage,
+  genericPackageSha256,
+  type InvalidGenericPackage,
+  isApplicationShaped,
+  isDisguisedLabel,
+  isKnownWording,
+  isNegatedQuestion,
+  type MappedField,
+  ok,
+  type PackageFile,
+  parseGenericPackage,
+  type Result,
+  type ValueKey,
+} from "@northstar/domain";
+import {
+  adaptAnswer,
+  answerFactual,
+  matchQuestion,
+  narrativeKindOf,
+  QUALIFIED_FIELDS,
+  type Setting,
+} from "@northstar/profile";
+import type { BankEntry } from "./assemble.js";
+
+// The general form filler's map and package (NS-316 slice 8a, ADR-0034 items 3 and 4), as plain
+// code with no model or I/O. A page the generic reader read (its labels and options are the
+// employer's untrusted text) is mapped field by field to a value key, and every pick is checked by
+// `checkFieldMap`: code matches the label itself, so a pick (today code's own, later the form-map
+// route's) stands only where code agrees. Values come only from what Paul stored or approved, never
+// from the page. Every value is `new` at the Gate (requestGenericPackageApproval), so Paul reads
+// each one before anything is typed.
+
+// One pick for one field: the value key, or null for none. A choice's option is code's to find, so
+// a pick never names one (the route's index, when it exists, is checked against code's own).
+export type FieldPick = { locator: string; key: ValueKey | null };
+
+// What a pick may resolve to: only the candidate's own stored records (ADR-0034 item 3's menu).
+export type MapContext = {
+  // Paul's contact as the package sends it (the application's tagged address, NS-248).
+  contact: ContactDetails;
+  // The tailored PDF the package uploads; its name is the file field's value.
+  resume: PackageFile;
+  settings: readonly Setting[];
+  // The newest banked answer per canonical question.
+  bank: ReadonlyMap<string, BankEntry>;
+  // The job's company, for a banked answer's {company} slot.
+  company: string | null;
+};
+
+// Why a field has no value. The locator is the employer's own text, kept for the caller to match
+// fields up: never put it, or a label, in a span, event, log or error (only the codes and counts).
+export type UnmappedReason =
+  | "no_pick"
+  | "no_label"
+  | "label_refused"
+  | "kind_mismatch"
+  | "not_matched"
+  | "no_value"
+  | "no_option"
+  | "too_long";
+export type Unmapped = { locator: string; required: boolean; reason: UnmappedReason };
+export type CheckedMap = { fields: MappedField[]; unmapped: Unmapped[] };
+
+// The reasons a page goes back to Paul, as the job pipeline's `package.needs_human` codes (agreed
+// with the progress words, NS-318): a required file other than the resume, a required cover letter,
+// a required phone with none stored, and any other required field with no checked value.
+export const GENERIC_NEEDS_CODES = [
+  "file_upload",
+  "cover_letter",
+  "no_phone",
+  "unmapped_required",
+  // A form that takes neither the resume nor Paul's name and email: a newsletter box or a search,
+  // never an application (isApplicationShaped). The same code as a page with no form.
+  "not_a_form",
+] as const;
+export type GenericNeedsCode = (typeof GENERIC_NEEDS_CODES)[number];
+export type GenericNeedsHuman = {
+  kind: "NeedsHuman";
+  reasons: Partial<Record<GenericNeedsCode, number>>;
+};
+
+// A label as a plain lowercase phrase: NFKC, the required marks and trailing colon dropped,
+// whitespace collapsed. Used only to compare against fixed phrases, never to match questions.
+function plain(label: string): string {
+  return label
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/\(required\)|\(optional\)/g, " ")
+    .replace(/[*:]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(your|legal|preferred) /, "");
+}
+
+// Contact fields by their whole label, never by a word inside it: "Referrer's email" or "Hiring
+// manager's phone" is not Paul's. A label not listed here is no contact field.
+const CONTACT_LABELS: Record<"firstName" | "lastName" | "email" | "phone", readonly string[]> = {
+  firstName: ["first name", "given name", "forename"],
+  lastName: ["last name", "surname", "family name"],
+  email: [
+    "email",
+    "e-mail",
+    "email address",
+    "e-mail address",
+    "confirm email",
+    "confirm email address",
+  ],
+  phone: [
+    "phone",
+    "phone number",
+    "mobile",
+    "mobile phone",
+    "mobile number",
+    "mobile phone number",
+    "telephone",
+    "telephone number",
+    "cell phone",
+    "cell phone number",
+  ],
+};
+function contactFieldOf(label: string): keyof typeof CONTACT_LABELS | null {
+  const text = plain(label);
+  for (const [field, labels] of Object.entries(CONTACT_LABELS)) {
+    if (labels.includes(text)) return field as keyof typeof CONTACT_LABELS;
+  }
+  return null;
+}
+
+const COVER_LETTER = /\bcover\s+letter\b/;
+// The resume, by its own words; a label that also names a cover letter is not it.
+const RESUME = /(?<![\p{L}\p{N}])(r[eé]sum[eé]|cv|curriculum vitae)(?![\p{L}\p{N}])/u;
+const isResumeLabel = (label: string) =>
+  RESUME.test(plain(label)) && !COVER_LETTER.test(plain(label));
+
+const CHOICE_KINDS: ReadonlySet<string> = new Set([
+  "select",
+  "radio_group",
+  "checkbox_group",
+  "combobox",
+]);
+const isChoice = (field: GenericField) => CHOICE_KINDS.has(field.kind);
+const isFreeText = (field: GenericField) => field.kind === "text" || field.kind === "textarea";
+
+// An option against a value (ADR-0034 item 4): NFKC, whitespace collapsed, case folded, and equal.
+// Containment never counts ("No, I am authorized…" is not "No").
+const optionText = (s: string) => s.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+// The Gate's own comparison of a setting with a value (requestGenericPackageApproval's `norm`):
+// a value it would refuse is never offered.
+const gateNorm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+// The one option equal to the value, by index, or null. An option with hidden or lookalike
+// characters, or one that reads as a negation (other than the plain answer "No"), is never picked,
+// and two equal options stop.
+function optionFor(field: GenericField, value: string): number | null {
+  const want = optionText(value);
+  const hits: number[] = [];
+  field.options.forEach((option, i) => {
+    if (optionText(option) !== want) return;
+    // And equal as the Gate compares a setting with a value (no NFKC there): a full-width "Ｙｅｓ"
+    // would pass here and be refused at filing, so a page could break the run instead of reaching
+    // Paul.
+    if (gateNorm(option) !== gateNorm(value)) return;
+    if (isDisguisedLabel(option)) return;
+    if (isNegatedQuestion(option) && optionText(option) !== "no") return;
+    hits.push(i);
+  });
+  return hits.length === 1 ? (hits[0] ?? null) : null;
+}
+
+// Whether every word of the label is the canonical question's own wording (its text or examples),
+// a filler word, the company's whole name or, for a setting, its whole qualifier (NS-277's rule).
+// "Are you authorized to work in a country other than the United States?" or "Will your spouse
+// require visa sponsorship?" matches a factual question but asks something else: never answered.
+function knownWording(
+  label: string,
+  canonicalId: string,
+  company: string,
+  qualifier = "",
+): boolean {
+  const canonical = CANONICAL_QUESTIONS.find((q) => q.id === canonicalId);
+  if (canonical === undefined) return false;
+  const escaped = qualifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rest =
+    qualifier === ""
+      ? label
+      : label.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "giu"), " ");
+  return isKnownWording(rest, canonical, company);
+}
+
+const isFactualField = (field: string): field is FactualField =>
+  (FACTUAL_FIELDS as readonly string[]).includes(field);
+
+type Resolved = { ok: true; value: string } | { ok: false; reason: UnmappedReason };
+
+// The value a key gives this field, if code's own reading of the label agrees with the key.
+function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapContext): Resolved {
+  switch (key.source) {
+    case "contact": {
+      // A contact detail goes only into a text field whose whole label names it.
+      if (field.kind !== "text") return { ok: false, reason: "kind_mismatch" };
+      if (contactFieldOf(label) !== key.field) return { ok: false, reason: "not_matched" };
+      const value = ctx.contact[key.field];
+      return value === null ? { ok: false, reason: "no_value" } : { ok: true, value };
+    }
+    case "file": {
+      // Only the approved tailored PDF, only into a file field whose label is the resume's.
+      if (field.kind !== "file") return { ok: false, reason: "kind_mismatch" };
+      if (!isResumeLabel(label)) return { ok: false, reason: "not_matched" };
+      return { ok: true, value: ctx.resume.fileName };
+    }
+    case "setting": {
+      if (!isFreeText(field) && !isChoice(field)) return { ok: false, reason: "kind_mismatch" };
+      // Code answers the label from the settings itself; the pick stands only if that answer used
+      // exactly the setting the key names (ADR-0034 item 4).
+      const found = answerFactual(label, ctx.settings);
+      if (found.status !== "answered") return { ok: false, reason: "not_matched" };
+      const qualifier = found.setting.qualifier === "" ? null : found.setting.qualifier;
+      if (found.setting.field !== key.field || qualifier !== key.qualifier) {
+        return { ok: false, reason: "not_matched" };
+      }
+      if (!knownWording(label, found.canonical.id, "", found.setting.qualifier)) {
+        return { ok: false, reason: "not_matched" };
+      }
+      // The Gate re-resolves the stored value and compares it case and spacing aside: an answer
+      // rendered in other words ("onsite" as "On-site") would be refused there, so it isn't offered.
+      if (gateNorm(found.answer) !== gateNorm(found.setting.value)) {
+        return { ok: false, reason: "no_value" };
+      }
+      return { ok: true, value: found.answer };
+    }
+    case "answer": {
+      // A banked answer goes only into a free-text field whose label code itself matches that
+      // narrative question (never a model's pick on its own, NS-233).
+      if (!isFreeText(field)) return { ok: false, reason: "kind_mismatch" };
+      const match = matchQuestion(label);
+      if (
+        match.status !== "matched" ||
+        match.canonical.id !== key.code ||
+        narrativeKindOf(match.canonical.id) === null ||
+        // Every word of the label known (the Gate's high-confidence rule): "Why Example Corp? Also
+        // list your salary" matches, but the extra ask is never answered with the banked text.
+        !knownWording(label, match.canonical.id, ctx.company ?? "")
+      ) {
+        return { ok: false, reason: "not_matched" };
+      }
+      const entry = ctx.bank.get(key.code);
+      if (entry === undefined) return { ok: false, reason: "no_value" };
+      const adapted = adaptAnswer(entry, { company: ctx.company, maxLength: field.maxLength });
+      if (adapted.status === "too_long") return { ok: false, reason: "too_long" };
+      if (adapted.status !== "ok") return { ok: false, reason: "no_value" };
+      return { ok: true, value: adapted.text };
+    }
+  }
+}
+
+// Checks every pick against its page (ADR-0034 item 4) and resolves its value from the context.
+// A pick code doesn't agree with, a label that is negated or disguised, a value the field can't
+// take, and a field with no pick all come back unmapped. A pick for a locator not on the page, or
+// a second pick for one, is ignored: the page is the list of fields.
+export function checkFieldMap(
+  page: GenericFormPage,
+  picks: readonly FieldPick[],
+  ctx: MapContext,
+): CheckedMap {
+  const byLocator = new Map<string, ValueKey | null>();
+  for (const pick of picks) {
+    if (!byLocator.has(pick.locator)) byLocator.set(pick.locator, pick.key);
+  }
+  const fields: MappedField[] = [];
+  const unmapped: Unmapped[] = [];
+  for (const field of page.fields) {
+    const miss = (reason: UnmappedReason) =>
+      unmapped.push({ locator: field.locator, required: field.required, reason });
+    const key = byLocator.get(field.locator) ?? null;
+    if (key === null) {
+      miss("no_pick");
+      continue;
+    }
+    if (field.label === null) {
+      miss("no_label");
+      continue;
+    }
+    // "Do you NOT need sponsorship?", or a label hiding a "not" (ADR-0034 item 4): never filled.
+    if (isNegatedQuestion(field.label) || isDisguisedLabel(field.label)) {
+      miss("label_refused");
+      continue;
+    }
+    const resolved = resolve(field, field.label, key, ctx);
+    if (!resolved.ok) {
+      miss(resolved.reason);
+      continue;
+    }
+    let value = resolved.value;
+    let optionIndex: number | null = null;
+    if (isChoice(field)) {
+      optionIndex = optionFor(field, value);
+      if (optionIndex === null) {
+        miss("no_option");
+        continue;
+      }
+      // The option's own text: the driver picks it by place, and Paul sees what the page shows.
+      value = field.options[optionIndex] ?? value;
+    }
+    // Never cut (ANS-003): a value longer than the field allows stops.
+    if (field.maxLength !== null && value.length > field.maxLength) {
+      miss("too_long");
+      continue;
+    }
+    fields.push({ locator: field.locator, key, optionIndex, value });
+  }
+  return { fields, unmapped };
+}
+
+// Code's own picks for a page: each field's label read by code alone, with no model. A contact
+// label, the resume, a factual question Paul's settings answer, or a narrative question with a
+// banked answer; anything else is no pick. The result still goes through checkFieldMap.
+export function codePicks(page: GenericFormPage, ctx: MapContext): FieldPick[] {
+  return page.fields.map((field) => ({ locator: field.locator, key: codeKey(field, ctx) }));
+}
+
+function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
+  const label = field.label;
+  if (label === null) return null;
+  if (field.kind === "file")
+    return isResumeLabel(label) ? { source: "file", file: "resume" } : null;
+  const contact = contactFieldOf(label);
+  if (contact !== null) return { source: "contact", field: contact };
+  const factual = answerFactual(label, ctx.settings);
+  if (factual.status === "answered" && isFactualField(factual.setting.field)) {
+    const field = factual.setting.field;
+    // An unkeyed field's stored qualifier is empty; the key says null.
+    const qualifier = QUALIFIED_FIELDS.has(field) ? factual.setting.qualifier : null;
+    return { source: "setting", field, qualifier };
+  }
+  const match = matchQuestion(label);
+  if (match.status === "matched" && narrativeKindOf(match.canonical.id) !== null) {
+    const code = CANONICAL_QUESTIONS.find((q) => q.id === match.canonical.id)?.id;
+    if (code !== undefined) return { source: "answer", code };
+  }
+  return null;
+}
+
+// The needs-you codes for a checked map's required fields with no value, with counts.
+export function needsCodes(page: GenericFormPage, checked: CheckedMap, ctx: MapContext) {
+  const fieldsByLocator = new Map(page.fields.map((f) => [f.locator, f]));
+  const reasons: Partial<Record<GenericNeedsCode, number>> = {};
+  const add = (code: GenericNeedsCode) => {
+    reasons[code] = (reasons[code] ?? 0) + 1;
+  };
+  for (const miss of checked.unmapped) {
+    if (!miss.required) continue;
+    const field = fieldsByLocator.get(miss.locator);
+    const label = field?.label ?? "";
+    // A cover letter, as a file or a text box: none is drafted yet, so Paul writes it.
+    if (COVER_LETTER.test(plain(label))) {
+      add("cover_letter");
+    } else if (field?.kind === "file") {
+      add("file_upload");
+    } else if (contactFieldOf(label) === "phone" && ctx.contact.phone === null) {
+      add("no_phone");
+    } else {
+      add("unmapped_required");
+    }
+  }
+  return reasons;
+}
+
+export type GenericBuildInput = MapContext & {
+  packageId: string;
+  applicationId: string;
+  applyUrl: string;
+  // The first page as the generic reader read it (checkGenericCollected).
+  page: GenericFormPage;
+  // Picks to check; code's own (codePicks) when none are given.
+  picks?: readonly FieldPick[];
+};
+
+export type GenericBuilt = { package: GenericApplicationPackage; sha256: string };
+
+// Builds the package Paul approves for a generic form's first page, or says what needs him.
+// Optional fields with no value stay blank. No later-page values yet: a form with a second page
+// stops at it as a handoff (ADR-0034 item 6 comes with its own slice).
+export function buildGenericPackage(
+  input: GenericBuildInput,
+): Result<GenericBuilt, GenericNeedsHuman | InvalidGenericPackage> {
+  const picks = input.picks ?? codePicks(input.page, input);
+  const checked = checkFieldMap(input.page, picks, input);
+  const reasons = needsCodes(input.page, checked, input);
+  if (Object.keys(reasons).length > 0) return err({ kind: "NeedsHuman", reasons });
+  // Checked before parsing so it reads as Paul's code, not a bad package; the schema refuses it too.
+  if (!isApplicationShaped(checked.fields)) {
+    return err({ kind: "NeedsHuman", reasons: { not_a_form: 1 } });
+  }
+  const parsed = parseGenericPackage({
+    packageId: input.packageId,
+    applicationId: input.applicationId,
+    ats: "generic",
+    applyUrl: input.applyUrl,
+    contact: input.contact,
+    resume: input.resume,
+    firstPage: { page: input.page, fields: checked.fields },
+    laterPageValues: [],
+  });
+  if (!parsed.ok) return parsed;
+  return ok({ package: parsed.value, sha256: genericPackageSha256(parsed.value) });
+}

@@ -1,6 +1,7 @@
 import { isAbsolute } from "node:path";
 import { type ApplyLimits, loadApplyLimits } from "@northstar/db";
 import { type FeatureKey, featureEnvText, loadGoogleReadsClient } from "@northstar/domain";
+import { loadPrepConfig, type PrepConfig } from "@northstar/funnel";
 import { loadVapidConfig, type VapidConfig } from "@northstar/gateways";
 import { type LlmBudget, type LlmConfig, loadLlmBudget, loadLlmConfig } from "@northstar/llm";
 import { type AlertConfig, loadAlertConfig } from "@northstar/sources";
@@ -42,10 +43,14 @@ export type WorkerConfig = {
   // key and spend caps drafting runs with are read whenever a real key is set, so Paul can turn
   // drafting on in the app; null without one, and then nothing is drafted whatever the setting.
   draftingLlm: DraftingLlm | null;
-  // Board polling in the worker (NS-294): off until Paul turns it on. On, it reads each watched
-  // board when its tier says it is due, as `jobs run` does, then scores and runs the fresh-job
-  // alert pass with these ALERT_* defaults (Paul's stored alert settings still win, field by field).
-  boardPoll: { on: false } | { on: true; alerts: AlertConfig };
+  // The board poll's alert defaults (NS-294): its pass reads each watched board when its tier says
+  // it is due, as `jobs run` does, then scores and runs the fresh-job alert pass with these
+  // defaults (Paul's stored alert settings still win, field by field). Since NS-351 whether it runs
+  // is Paul's `board_poll`
+  // setting, read on every pass (WORKER_BOARD_POLL is its starting setting in `featureEnv`), so
+  // the ALERT_* defaults are read whatever it says. A bad one never stops the worker: the poll
+  // still runs and scores, and only alerts wait (`alertProblem` names the setting, never a value).
+  boardPoll: { alerts: AlertConfig | null; alertProblem: string | null };
   // The environment's text for each feature setting Paul can change in the app (NS-319,
   // ADR-0035): the starting setting, which his stored value overrides on every pass. Non-secret
   // values only (on, off, a number); unset keys are absent.
@@ -54,7 +59,20 @@ export type WorkerConfig = {
   // OAuth client and the vault key's file, or null while either is unset. Then the worker never
   // reads with it, whatever Paul connected.
   googleReads: GoogleReads | null;
+  // Job embeddings after the board poll's scoring (NS-355): the OpenAI key (it stays in the
+  // settings file) and the spend caps, or null while no real key is set. Whether embeddings run is
+  // Paul's `job_embeddings` setting, read on every pass; without a key nothing is ever sent.
+  // Optional so a config built by hand (tests) needs no key.
+  embedding?: EmbeddingKey | null;
+  // Interview prep planning (NS-355 slice 2): off unless WORKER_PREP_PLAN=on; then `funnel prep`'s
+  // own settings (PREP_TIME_ZONE, else ALERT_TIME_ZONE, required; PREP_WORKING_HOURS;
+  // PREP_BUFFER_MINUTES). A missing or bad one never stops the worker: no loop starts, and
+  // `problem` names the setting, never a value.
+  // Optional so a config built by hand (tests) needs none.
+  prep?: { config: PrepConfig | null; problem: string | null };
 };
+
+export type EmbeddingKey = { apiKey: string; budget: LlmBudget };
 
 export type GoogleReads = {
   client: { clientId: string; clientSecret: string };
@@ -138,18 +156,19 @@ function jobPipeline(env: Record<string, string | undefined>): WorkerConfig["job
   return { on: true, dailyCap };
 }
 
-// Read only while board polling is on: the ALERT_* defaults matter only to its alert pass. The
-// machine's own zone is the default zone, as for the jobs CLI.
+// The board poll's settings (NS-294; NS-351). WORKER_BOARD_POLL must still read on or off: a bad
+// value stops the worker at start (ADR-0035 item 2). The machine's own zone is the default zone,
+// as for the jobs CLI.
 function boardPoll(
   env: Record<string, string | undefined>,
   machineZone: string,
 ): WorkerConfig["boardPoll"] {
   const value = raw(env, "WORKER_BOARD_POLL") ?? "off";
-  if (value === "off") return { on: false };
-  if (value !== "on") throw new Error("WORKER_BOARD_POLL: on or off");
+  if (value !== "on" && value !== "off") throw new Error("WORKER_BOARD_POLL: on or off");
   const alerts = loadAlertConfig(env, machineZone);
-  if (!alerts.ok) throw new Error(`${alerts.setting}: not a valid value; see .env.example`);
-  return { on: true, alerts: alerts.value };
+  return alerts.ok
+    ? { alerts: alerts.value, alertProblem: null }
+    : { alerts: null, alertProblem: alerts.setting };
 }
 
 export type DraftingLlm = { llm: LlmConfig; budget: LlmBudget };
@@ -168,6 +187,22 @@ function draftingLlm(
     budget: loadLlmBudget({
       LLM_DAILY_CAP_USD: env.LLM_DAILY_CAP_USD,
       LLM_MONTHLY_CAP_USD: env.LLM_MONTHLY_CAP_USD,
+      LLM_ROUTE_DAILY_CAPS_USD: env.LLM_ROUTE_DAILY_CAPS_USD,
+    }),
+  };
+}
+
+// The OpenAI key and the spend caps, only when a real key is set (unset or the placeholder is
+// null). A malformed cap then stops the worker at start, as it does for drafting.
+function embeddingKey(settings: Record<string, string | undefined>): EmbeddingKey | null {
+  const key = raw(settings, "OPENAI_API_KEY");
+  if (key === undefined || key === "change-me") return null;
+  return {
+    apiKey: key,
+    budget: loadLlmBudget({
+      LLM_DAILY_CAP_USD: settings.LLM_DAILY_CAP_USD,
+      LLM_MONTHLY_CAP_USD: settings.LLM_MONTHLY_CAP_USD,
+      LLM_ROUTE_DAILY_CAPS_USD: settings.LLM_ROUTE_DAILY_CAPS_USD,
     }),
   };
 }
@@ -183,6 +218,7 @@ function answerDrafts(env: Record<string, string | undefined>): WorkerConfig["an
     budget: loadLlmBudget({
       LLM_DAILY_CAP_USD: env.LLM_DAILY_CAP_USD,
       LLM_MONTHLY_CAP_USD: env.LLM_MONTHLY_CAP_USD,
+      LLM_ROUTE_DAILY_CAPS_USD: env.LLM_ROUTE_DAILY_CAPS_USD,
     }),
   };
 }
@@ -194,6 +230,37 @@ function googleReads(settings: Record<string, string | undefined>): GoogleReads 
   const keyFile = raw(settings, "VAULT_MASTER_KEY_FILE");
   if (client === null || keyFile === undefined || keyFile === "change-me") return null;
   return { client, vaultKeyFile: keyFile };
+}
+
+// Prep planning in the worker (NS-355 slice 2): off unless WORKER_PREP_PLAN=on (a bad value stops
+// the worker at start, as for the other WORKER_* switches). On, it needs `funnel prep`'s own
+// settings and, like the command, a zone Paul named (PREP_TIME_ZONE, else ALERT_TIME_ZONE): a
+// plan is stored once per interview, so it is never made in a guessed zone. A missing or bad one
+// never stops the worker; the problem is only ever a setting's name.
+function prep(settings: Record<string, string | undefined>): NonNullable<WorkerConfig["prep"]> {
+  const value = raw(settings, "WORKER_PREP_PLAN") ?? "off";
+  if (value !== "on" && value !== "off") throw new Error("WORKER_PREP_PLAN: on or off");
+  if (value === "off") return { config: null, problem: null };
+  const own = raw(settings, "PREP_TIME_ZONE");
+  const alert = raw(settings, "ALERT_TIME_ZONE");
+  try {
+    const config = loadPrepConfig({
+      PREP_TIME_ZONE: own ?? alert,
+      PREP_WORKING_HOURS: raw(settings, "PREP_WORKING_HOURS"),
+      PREP_BUFFER_MINUTES: raw(settings, "PREP_BUFFER_MINUTES"),
+    });
+    return { config, problem: null };
+  } catch (error) {
+    // The loader's message starts with the setting's name and never holds its value. A zone it
+    // refused is named where it came from.
+    const name = error instanceof Error ? /^[A-Z_]+/.exec(error.message)?.[0] : undefined;
+    const zoneName =
+      own === undefined && alert !== undefined ? "ALERT_TIME_ZONE" : "PREP_TIME_ZONE";
+    return {
+      config: null,
+      problem: name === "PREP_TIME_ZONE" ? zoneName : (name ?? "PREP_SETTINGS"),
+    };
+  }
 }
 
 export function loadWorkerConfig(
@@ -215,5 +282,7 @@ export function loadWorkerConfig(
     boardPoll: boardPoll(env, machineZone),
     featureEnv: featureEnvText(env),
     googleReads: googleReads(env),
+    embedding: embeddingKey(env),
+    prep: prep(env),
   };
 }

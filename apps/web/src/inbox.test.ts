@@ -7,7 +7,12 @@ import {
   type InboxApplicationView,
   InboxBody,
   kindWords,
+  letterWords,
   originBadge,
+  type ProposalView,
+  proposalDecided,
+  proposalProblem,
+  proposalRows,
   queuedRows,
   statusWord,
   threadRows,
@@ -30,7 +35,7 @@ const APP: InboxApplicationView = {
       messages: 2,
       lastReceivedAt: "2026-11-25T12:00:00Z",
       step: "tag",
-      senderVerified: false,
+      vouchedBy: null,
       kind: null,
     },
     {
@@ -39,7 +44,7 @@ const APP: InboxApplicationView = {
       messages: 1,
       lastReceivedAt: "2026-11-25T13:59:30Z",
       step: "sender",
-      senderVerified: true,
+      vouchedBy: "company",
       kind: "interview_request",
     },
   ],
@@ -52,7 +57,7 @@ describe("threadRows", () => {
         key: "aa01",
         href: "https://mail.google.com/mail/u/0/#all/aa01",
         messages: "2 messages",
-        received: "last one 2 h ago",
+        received: "last one 2 hours ago",
         linked: "Linked by the address Northstar gave this application",
         unverified: "Northstar couldn't confirm who sent it",
         kind: "Not sorted yet",
@@ -68,6 +73,14 @@ describe("threadRows", () => {
         kind: "They want to interview you",
       },
     ]);
+  });
+
+  it("warns when only the job site's mail vouched for the sender, never calling it the company (NS-345)", () => {
+    const thread = { ...(APP.threads[1] as InboxApplicationView["threads"][number]) };
+    const [row] = threadRows({ ...APP, threads: [{ ...thread, vouchedBy: "ats" }] }, NOW);
+    expect(row?.unverified).toBe(
+      "It came through the job site's mail, so Northstar can't be sure who sent it",
+    );
   });
 
   it("says a thread whose newest message was verification mail was left alone (NS-271)", () => {
@@ -149,6 +162,19 @@ describe("InboxBody", () => {
   });
 });
 
+describe("letterWords", () => {
+  it("says what each letter means, and shows an unknown one as it is", () => {
+    expect(["A", "B", "C", "D", "F", "E"].map(letterWords)).toEqual([
+      "Great fit (A)",
+      "Good fit (B)",
+      "Fair fit (C)",
+      "Poor fit (D)",
+      "Not for you (F)",
+      "E",
+    ]);
+  });
+});
+
 describe("gradeWords", () => {
   it("says the grade and each reason in words, and when there was little to go on", () => {
     expect([
@@ -156,9 +182,9 @@ describe("gradeWords", () => {
       gradeWords({ grade: "F", reasons: ["red_flag:upfront_fee"], confidence: "low" }),
       gradeWords({ grade: "C", reasons: ["mystery:code", "constructor"], confidence: "normal" }),
     ]).toEqual([
-      "Recruiter grade B: the title matches, no pay given",
-      "Recruiter grade F: asks for a fee (little to go on)",
-      "Recruiter grade C",
+      "Good fit (B): the title matches, no pay given",
+      "Not for you (F): asks for a fee (not much detail)",
+      "Fair fit (C)",
     ]);
   });
 
@@ -170,7 +196,7 @@ describe("gradeWords", () => {
         reasons: ["title:exact"],
         confidence: "normal",
       }),
-    ).toBe("Recruiter grade B (adjusted from C by your regrades): the title matches");
+    ).toBe("Good fit (B), changed from C by your own grades: the title matches");
   });
 
   it("has words for every reason a grade can give", () => {
@@ -233,8 +259,8 @@ describe("gradeWords", () => {
       NOW,
     );
     expect([rows.map((r) => r.grade ?? null), queued[0]?.grade]).toEqual([
-      ["Recruiter grade A: the title matches", null],
-      "Recruiter grade A: the title matches",
+      ["Great fit (A): the title matches", null],
+      "Great fit (A): the title matches",
     ]);
   });
 });
@@ -277,5 +303,80 @@ describe("kindWords (NS-301)", () => {
     expect(INBOX_EMPTY).toBe(
       'Emails about your applications show up here, grouped by job. That includes replies from companies and notes from recruiters. Northstar looks for them each time you check your inbox with it ("Check your inbox" in the setup guide shows how). Nothing has come in yet.',
     );
+  });
+});
+
+describe("emails that may change an application (NS-321 slice 2)", () => {
+  const PROPOSAL: ProposalView = {
+    gmailMessageId: "dd01",
+    gmailUrl: "https://mail.google.com/mail/u/0/#all/dd00",
+    applicationId: "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01",
+    jobTitle: "Backend Engineer",
+    company: "Example Corp",
+    kind: "rejection",
+    status: "submitted",
+    filedStatus: "submitted",
+    to: "rejected",
+    reason: "sender_not_verified",
+    proposedAt: "2026-11-25T12:00:00Z",
+  };
+
+  it("says what the email may mean and why Northstar asks, never 'rejected'", () => {
+    expect(proposalRows([PROPOSAL], NOW)).toEqual([
+      {
+        key: "dd01",
+        href: "https://mail.google.com/mail/u/0/#all/dd00",
+        status: "submitted",
+        title: "Backend Engineer at Example Corp",
+        movedOn: null,
+        kind: kindWords("rejection"),
+        means: "It may mean the application is closed.",
+        why: "Northstar couldn't check who sent it.",
+        received: "found 2 hours ago",
+      },
+    ]);
+  });
+
+  it("says where the application stands now when it moved on since the email came", () => {
+    const [row] = proposalRows([{ ...PROPOSAL, status: "in_process" }], NOW);
+    expect([row?.status, row?.movedOn]).toEqual([
+      "in_process",
+      "It has moved on since this email came: it's now Interviewing.",
+    ]);
+  });
+
+  it("says why it asks when only the job site's mail service vouched for the email", () => {
+    const [row] = proposalRows([{ ...PROPOSAL, reason: "sender_is_job_site" }], NOW);
+    expect(row?.why).toBe(
+      "It came through the job site's mail, so Northstar couldn't check the company sent it.",
+    );
+  });
+
+  it("leaves out an unknown reason and a link that isn't Gmail's", () => {
+    const [row] = proposalRows(
+      [{ ...PROPOSAL, reason: "something_new", gmailUrl: "https://example.com/x" }],
+      NOW,
+    );
+    expect([row?.why, row?.href]).toEqual([null, null]);
+  });
+
+  it("words each choice and each refusal", () => {
+    expect([
+      proposalDecided("confirm"),
+      proposalDecided("dismiss"),
+      proposalProblem("already_decided"),
+      proposalProblem("no_longer_applies"),
+      proposalProblem("not_found"),
+      proposalProblem("unavailable"),
+      proposalProblem("odd"),
+    ]).toEqual([
+      "Moved. You can see it in My applications.",
+      "Left as it was. It leaves this list.",
+      "That was already decided, so nothing changed.",
+      "The application moved on since you looked, so nothing changed. Reload the page to see it.",
+      "That email isn't waiting anymore, so nothing changed.",
+      "Northstar couldn't save that right now. Try again.",
+      "That didn't go through. Try again.",
+    ]);
   });
 });

@@ -61,8 +61,15 @@ export type NotifyPorts = {
     input: {
       covered: Array<{ notificationId: string; requestId: string }>;
       overflow: boolean;
+      quickItems?: boolean;
     } & PushCounts,
   ) => Promise<void>;
+  // Quick items (NS-353): which of the listed requests are routine, from stored rows, and whether
+  // today's one quick-items push already went out.
+  routine: (candidateId: CandidateId, requestIds: string[]) => Promise<string[]>;
+  quickItemsToday: (candidateId: CandidateId) => Promise<boolean>;
+  // A routine read that threw, by error class: logged, and the pass pushes each one by one.
+  onRoutineError: (errorClass: string) => void;
   removeGone: (candidateId: CandidateId, subscriptionId: string) => Promise<void>;
   record: (
     candidateId: CandidateId,

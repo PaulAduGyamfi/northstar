@@ -2,9 +2,12 @@
 // policies, circuit breakers (NS-126), domain events and ids, and since NS-125 the health
 // model and feed lines.
 // Pure code with no I/O; packages/db stores what this package defines.
+
+export * from "./account-tenant.js";
 export * from "./application-status.js";
 export * from "./apply-package.js";
 export * from "./approval.js";
+export * from "./autonomy-presets.js";
 export * from "./breaker.js";
 export * from "./company-name.js";
 // The Research Service's company snapshot and the interview brief (NS-283 slice 1).
@@ -76,6 +79,7 @@ export * from "./reply-draft.js";
 export * from "./reply-need.js";
 export * from "./result.js";
 export * from "./stats.js";
+export * from "./step-timing.js";
 export * from "./tenant-account.js";
 export { normalize } from "./text-normalize.js";
 export * from "./unbuilt-switches.js";

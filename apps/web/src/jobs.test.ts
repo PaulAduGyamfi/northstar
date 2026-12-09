@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  APPLIED_AT_COMPANY,
+  addedRow,
+  addedStateWords,
+  fillProblem,
+  fillResultWords,
   fitWords,
   type JobView,
+  jobAnchor,
   jobRow,
   jobsForRole,
   NO_JOBS,
@@ -21,8 +27,8 @@ describe("postedWords", () => {
   it("says how long ago a job was posted in hours, then days", () => {
     expect([0, 3, 23, 24, 50].map(postedWords)).toEqual([
       "Posted in the last hour",
-      "Posted 3 h ago",
-      "Posted 23 h ago",
+      "Posted 3 hours ago",
+      "Posted 23 hours ago",
       "Posted yesterday",
       "Posted 2 days ago",
     ]);
@@ -37,10 +43,10 @@ describe("fitWords", () => {
       fitWords({ score: 30, band: "skip", reason: "below_threshold:mustHave", stretch: false }),
       fitWords(null),
     ]).toEqual([
-      "Fit 88 · strong match",
-      "Fit 64 · worth a look · a stretch",
-      "Fit 30 · weak match (weakest on must-have skills)",
-      "Scoring soon",
+      "Fit 88 out of 100 · strong match",
+      "Fit 64 out of 100 · worth a look · a stretch",
+      "Fit 30 out of 100 · weak match (weakest on must-have skills)",
+      "Checking how well it fits you",
     ]);
   });
 
@@ -124,12 +130,13 @@ describe("jobRow", () => {
       key: "2",
       title: "Backend Engineer",
       where: "Initech · New York, NY · Hybrid",
-      posted: "Posted 5 h ago",
-      fit: "Fit 80 · strong match",
+      posted: "Posted 5 hours ago",
+      fit: "Fit 80 out of 100 · strong match",
       why: [],
       link: "https://boards.greenhouse.io/initech/jobs/1",
       queueId: null,
       application: null,
+      sameCompany: null,
     });
   });
 
@@ -296,5 +303,146 @@ describe("the jobs page for a first-time user (NS-301)", () => {
       "/settings/companies",
       false,
     ]);
+  });
+});
+
+describe("jobs Paul added (NS-338)", () => {
+  const mine = {
+    id: "4f1c2b3a-0000-4000-8000-000000000001",
+    state: "ready" as const,
+    application: null,
+    title: "Platform Engineer",
+    company: "Globex",
+    fit: { score: 88, band: "queue" as const },
+    url: "https://boards.greenhouse.io/globex/jobs/1",
+  };
+
+  it("words where each one stands: its score, none yet, a draft or a closed posting", () => {
+    expect([
+      addedStateWords(mine),
+      addedStateWords({ ...mine, fit: null }),
+      addedStateWords({ ...mine, state: "draft", title: null, fit: null }),
+      addedStateWords({ ...mine, state: "closed" }),
+    ]).toEqual([
+      "Fit 88 out of 100 · strong match",
+      "Not scored yet",
+      "Northstar couldn't read its title or company",
+      "The job posting has closed",
+    ]);
+  });
+
+  it("gives each row the anchor the add form links to, and offers to prepare only a ready job", () => {
+    const ready = addedRow(mine);
+    const draft = addedRow({ ...mine, state: "draft", title: null });
+    expect([ready.anchor, ready.queueId, draft.queueId, draft.title]).toEqual([
+      "job-4f1c2b3a-0000-4000-8000-000000000001",
+      mine.id,
+      null,
+      "Job without a title",
+    ]);
+  });
+
+  it("keeps only an id's safe characters in its anchor", () => {
+    expect(jobAnchor('x"><img src=y>')).toBe("job-ximgsrcy");
+  });
+
+  it("drops a link that isn't https", () => {
+    expect(addedRow({ ...mine, url: "javascript:alert(1)" }).link).toBe(null);
+  });
+});
+
+describe("filling a draft in (NS-338 slice 3)", () => {
+  const draft = {
+    id: "4f1c2b3a-0000-4000-8000-000000000002",
+    state: "draft" as const,
+    application: null,
+    title: null,
+    company: "Globex",
+    fit: null,
+    url: null,
+  };
+
+  it("offers the form on a draft only, starting from what it already has", () => {
+    expect([
+      addedRow(draft).fill,
+      addedRow({ ...draft, state: "ready", title: "Platform Engineer" }).fill,
+    ]).toEqual([{ jobId: draft.id, title: "", company: "Globex" }, null]);
+  });
+
+  it("asks for both values, each under the limit, before sending anything", () => {
+    expect([
+      fillProblem(" ", "Globex"),
+      fillProblem("Platform Engineer", "x".repeat(201)),
+      fillProblem("Platform Engineer", "Globex"),
+    ]).toEqual([
+      "Add both the job title and the company.",
+      "Use 200 characters or fewer for each.",
+      null,
+    ]);
+  });
+
+  it("words each answer, and never promises a score it didn't get", () => {
+    expect([
+      fillResultWords(200, "ready"),
+      fillResultWords(200, "draft"),
+      fillResultWords(400, "bad_request"),
+      fillResultWords(404, "not_found"),
+      fillResultWords(409, "not_draft"),
+      fillResultWords(503, "unavailable"),
+      fillResultWords(null, null),
+    ]).toEqual([
+      "Saved. Northstar is scoring this job now.",
+      "Saved, but Northstar still needs its title and company.",
+      "Northstar couldn't use that. Check the title and company.",
+      "This job isn't saved any more.",
+      "This job already has its title and company.",
+      "Northstar couldn't save that just now. Nothing is lost. Try again.",
+      "Northstar couldn't save that just now. Nothing is lost. Try again.",
+    ]);
+  });
+});
+
+describe("a job at a company Paul already applied to (NS-354)", () => {
+  const ranked: JobView = {
+    rank: 1,
+    id: "4f1c2b3a-0000-4000-8000-000000000003",
+    application: null,
+    appliedAtCompany: true,
+    title: "Platform Engineer",
+    company: "Globex",
+    location: null,
+    remote: null,
+    ageHours: 2,
+    fit: { score: 88, band: "queue", reason: "ok", stretch: false },
+    url: null,
+  };
+
+  it("says so and still offers to prepare it", () => {
+    const row = jobRow(ranked);
+    expect([row.sameCompany, row.queueId]).toEqual([APPLIED_AT_COMPANY, ranked.id]);
+  });
+
+  it("says nothing for a job with its own application, or from an older answer", () => {
+    expect([
+      jobRow({ ...ranked, application: { id: "a1", open: true } }).sameCompany,
+      jobRow({ ...ranked, appliedAtCompany: undefined }).sameCompany,
+    ]).toEqual([null, null]);
+  });
+
+  it("marks a ready job Paul added, never a draft", () => {
+    const mine = {
+      id: "4f1c2b3a-0000-4000-8000-000000000003",
+      state: "ready" as const,
+      application: null,
+      appliedAtCompany: true,
+      title: "Platform Engineer",
+      company: "Globex",
+      fit: null,
+      url: null,
+    };
+    expect([
+      addedRow(mine).sameCompany,
+      addedRow({ ...mine, state: "draft", title: null }).sameCompany,
+    ]).toEqual([APPLIED_AT_COMPANY, null]);
   });
 });

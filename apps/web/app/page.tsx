@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { operatingMode } from "../src/activity";
+import { companyPlace, handsIntro, newestMatches, postedAgo } from "../src/activity-feed";
 import { AppShell } from "../src/app-shell";
 import { QueueBody, whoFor } from "../src/approvals";
 import { CantReach, Unreadable } from "../src/cant-reach";
@@ -9,31 +11,32 @@ import { DeadLettersBody } from "../src/dead-letters";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
 import { statusView } from "../src/health";
 import { InterviewsBody } from "../src/interviews";
-import { MetricsBody } from "../src/metrics";
+import { JobsBody } from "../src/jobs";
 import { ApplicationsBody } from "../src/pipeline";
+import { isWorking } from "../src/progress";
+import { SendForMeBody } from "../src/send-for-me";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
 import { SetupBody, todaySetup } from "../src/setup";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
-import { problemLine, todayMain, todayTiles, upNextLine } from "../src/today";
+import { mainNote, problemLine, todayMain } from "../src/today";
 import { TryAgain } from "../src/try-again";
-import { AddPasskey } from "./add-passkey";
-import { Greeting } from "./greeting";
+import { ListRow, Monogram, PillLink, RowList, SectionHeader } from "../src/ui";
+import { ActivityFeed } from "./activity-feed";
 import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
 import { NeedsYourHands } from "./needs-your-hands";
 import { Notifications } from "./notifications";
-import { SignOutButton } from "./sign-out-button";
 import { ThisWeek } from "./this-week";
-import { WorkingNow } from "./working-now";
 
 // Asked for on every request: the answer depends on Paul's session, never on a cached build.
 export const dynamic = "force-dynamic";
 
-// Today (NS-156). The guard is todayView (src/session.ts): signed out redirects, an unreachable
-// API shows a notice, and only Paul gets the page. Since NS-153 it also shows the health dot and
-// the live activity feed. Since NS-296 it opens with whether Northstar is running and, until
-// everything is set up, what to do next; the account buttons sit at the bottom.
-export default async function TodayPage() {
+// Activity (NS-156 as Today; NS-366, issue 746, in Paul's order): "New jobs found for you", then
+// Sent · In queue · Needs you with one row per application. Below them, what still needs a place
+// on the home page: the next thing to do, setup, "Needs your hands", the event feed, this week's
+// interviews and notifications. The guard is todayView (src/session.ts): signed out redirects, an
+// unreachable API shows CantReach, and only Paul gets the page.
+export default async function ActivityPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
   const [
@@ -44,9 +47,10 @@ export default async function TodayPage() {
     approvals,
     setupFacts,
     stuck,
-    metrics,
     interviews,
     applications,
+    sending,
+    jobs,
   ] = await Promise.all([
     readSession(deps),
     readApi(deps, "/system/health", HealthBody),
@@ -55,22 +59,38 @@ export default async function TodayPage() {
     readApi(deps, "/approvals", QueueBody),
     readApi(deps, "/setup", SetupBody),
     readApi(deps, "/dead-letters", DeadLettersBody),
-    readApi(deps, "/pipeline/metrics", MetricsBody),
     readApi(deps, "/interviews", InterviewsBody),
-    // "Working on now" (NS-318 slice 2b): the first answer, then the browser asks every 5 s.
+    // The feed's first answer; the browser then asks again every 5 s (ActivityFeed).
     readApi(deps, "/applications", ApplicationsBody),
+    readApi(deps, "/settings/send-for-me", SendForMeBody),
+    readApi(deps, "/jobs", JobsBody),
   ]);
-  // The number tiles (NS-328 slice 4d), counted from the same lists and report their pages show.
-  const tiles = todayTiles(approvals, handoffs, metrics);
+  const view = todayView(session);
+  if ("redirect" in view) redirect(view.redirect);
+  if (view.render === "unreachable") {
+    return (
+      <AppShell current="/">
+        <div className="card">
+          <h1>Activity</h1>
+          <CantReach />
+        </div>
+      </AppShell>
+    );
+  }
+
   const cards = handoffs.kind === "ok" ? handoffCards(handoffs.body.items) : [];
-  // Whether Northstar is running and what's left to set up (NS-296, from NS-297's GET /setup).
+  // What's left to set up (NS-296, from NS-297's GET /setup).
   const setup = todaySetup(setupFacts);
+  // The one next thing to do (NS-328): set up, finish a handoff, or review what waits.
   const main = todayMain(
     setup.kind === "read" ? setup.left.length : null,
     handoffs.kind === "ok" ? handoffs.body.items.length : null,
     approvals.kind === "ok" ? approvals.body.items.length : null,
+    setup.kind === "read" ? (setup.left[0]?.key ?? null) : null,
+    // Sending is on with no browser to send with (NS-360 slice 2).
+    health.kind === "ok" &&
+      health.body.subsystems.some((part) => part.kind === "setup" && part.health === "down"),
   );
-  // Who the oldest waiting request is for, so "Up next" names it (text only, from the Queue).
   const firstWaiting =
     approvals.kind === "ok" && approvals.body.items[0] ? whoFor(approvals.body.items[0]) : null;
   // What needs a look: Status's own count, plus the items stuck under "Needs your attention".
@@ -81,179 +101,197 @@ export default async function TodayPage() {
         ? statusView(health.body, () => "").needs
         : null,
   );
-  const view = todayView(session);
-  if ("redirect" in view) redirect(view.redirect);
-  if (view.render === "unreachable") {
-    return (
-      <AppShell current="/">
-        <div className="card">
-          <h1>Today</h1>
-          <CantReach />
-        </div>
-      </AppShell>
+  const sendingPaused =
+    health.kind === "ok" &&
+    health.body.subsystems.some(
+      (part) =>
+        part.kind === "switch" && part.subsystem === "auto_apply" && part.health !== "healthy",
     );
-  }
-  // Laid out like a dashboard (NS-328 slice 4d): a greeting, the one next step as the "Up next"
-  // card, three number tiles, setup while it isn't done, this week's interviews and the activity;
-  // the account sits beside them on a wide screen and below them on a phone.
+  const mode = operatingMode(
+    setupFacts.kind === "ok" ? setupFacts.body.running : null,
+    sending.kind === "ok" && health.kind === "ok" ? sending.body.on : null,
+    sendingPaused,
+    sending.kind === "ok" && sending.body.otherRules > 0,
+  );
+  // The Live chip's dot is green only while the API says Northstar is moving an application.
+  const working =
+    applications.kind === "ok" &&
+    applications.body.items.some((a) => a.progress && isWorking(a.progress));
+  const matches = jobs.kind === "ok" ? newestMatches(jobs.body.jobs) : [];
+
   return (
     <AppShell current="/" health={dotStatus(health)}>
-      <header className="today-head">
-        <Greeting />
-        {setup.kind === "read" ? <p className="running-line">{setup.running}</p> : null}
-        {/* A problem never hides behind "Northstar is running." (NS-328). */}
-        {problem ? (
-          <p>
-            {problem} <Link href="/health">See what to do</Link>
+      <h1 className="visually-hidden">Activity</h1>
+
+      <section className="flex flex-col gap-3" aria-labelledby="new-jobs">
+        <div className="flex items-center justify-between gap-3">
+          <SectionHeader id="new-jobs">New jobs found for you</SectionHeader>
+          <Link
+            href="/pipeline?view=live"
+            className="live-chip inline-flex min-h-(--tap) shrink-0 items-center gap-2 rounded-full border border-hairline bg-track px-4 text-sub font-medium text-ink no-underline hover:bg-hover"
+            data-working={working ? "true" : "false"}
+          >
+            <span className="live-chip-dot size-2 rounded-full" aria-hidden="true" />
+            Live
+          </Link>
+        </div>
+        {jobs.kind !== "ok" ? (
+          <Unreadable what="New jobs" unreachable={jobs.kind === "unreachable"} />
+        ) : matches.length === 0 ? (
+          <p className="muted m-0">
+            No new matches yet. Northstar adds them here as companies post them.
           </p>
-        ) : null}
-      </header>
-      <div className="today-grid">
-        <div className="today-main">
-          <section className="card up-next" aria-labelledby="up-next">
-            <h2 id="up-next" className="eyebrow">
-              Up next
-            </h2>
-            <p className="up-next-line">{upNextLine(main, firstWaiting)}</p>
-            {/* The one next step that matters most (NS-328). */}
-            <p>
-              <Link href={main.href} className="primary">
-                {main.label}
-              </Link>
-            </p>
-          </section>
-          <ul className="tiles">
-            {tiles.map((tile) => (
-              <li key={tile.label} className="card tile">
-                {/* A tile with nothing to open (no handoffs waiting) is plain text, not a link. */}
-                {tile.href ? (
-                  <Link href={tile.href} className="tile-link">
-                    <TileBody value={tile.value} label={tile.label} />
-                  </Link>
-                ) : (
-                  <span className="tile-link">
-                    <TileBody value={tile.value} label={tile.label} />
-                  </span>
-                )}
-                <p className="muted tile-about">{tile.about}</p>
+        ) : (
+          <RowList label="Newest matches">
+            {matches.map((job) => (
+              <li key={job.id ?? job.rank}>
+                <ListRow
+                  lead={<Monogram name={job.company ?? job.title ?? ""} />}
+                  title={job.title ?? "Job opening"}
+                  subtitle={companyPlace(job.company, job.location)}
+                  trailing={<span>{postedAgo(job.ageHours)}</span>}
+                />
               </li>
             ))}
-          </ul>
-          {setup.kind === "unreadable" ? (
-            <div className="card">
-              <h2>Get started</h2>
-              <p className="muted">{setup.line}</p>
-              <p>
-                <TryAgain />
-              </p>
-            </div>
-          ) : setup.left.length > 0 ? (
-            <div className="card" id="get-started">
-              <h2>Get started</h2>
-              <p className="muted">
-                {setup.left.length === 1
-                  ? "One thing left to set up."
-                  : `${setup.left.length} things left to set up, in this order.`}
-              </p>
-              <ol className="setup-list">
-                {setup.left.map((item) => (
-                  <li key={item.key}>
-                    <strong>{item.title}</strong>
-                    <p className="muted">{item.why}</p>
-                    {item.step.kind === "page" ? (
-                      <Link href={item.step.href}>{item.step.label}</Link>
-                    ) : (
-                      <>
-                        <p>{item.step.label}</p>
-                        {item.step.commands.map((command) => (
-                          <pre key={command} className="command">
-                            <code>{command}</code>
-                          </pre>
-                        ))}
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ) : null}
-          {/* A list that can't be read is said out loud, never left out (fail small). */}
-          {handoffs.kind === "ok" ? null : (
-            <div className="card">
-              <h2>Needs your hands</h2>
-              <Unreadable
-                what="Applications that need your hands"
-                unreachable={handoffs.kind === "unreachable"}
-              />
-            </div>
-          )}
-          {/* Shown only when a challenge stopped an application (NS-121). */}
-          {cards.length > 0 ? (
-            <div className="card" id="needs-your-hands">
-              <h2>Needs your hands</h2>
-              <p className="muted">
-                A check only you can pass stopped these. Open the page, finish it yourself, then say
-                what happened.
-              </p>
-              <NeedsYourHands cards={cards} />
-            </div>
-          ) : null}
-          <section className="card" aria-labelledby="working-now">
-            <h2 id="working-now">Working on now</h2>
-            {/* Always mounted, so polling picks the list up once the API can read it again; it
-                says the list can't be read until then. */}
-            <WorkingNow initial={applications.kind === "ok" ? applications.body.items : null} />
-          </section>
-          <section className="card" aria-labelledby="this-week">
-            <h2 id="this-week">This week</h2>
-            {interviews.kind === "ok" ? (
-              <ThisWeek items={interviews.body.items} />
-            ) : (
-              <Unreadable what="Your interviews" />
-            )}
-          </section>
-          {/* Nothing has happened yet: offer the quickest way to start (NS-323). Up next keeps
-              the page's one main button. */}
-          {feed.kind === "ok" && feed.body.items.length === 0 ? (
-            <div className="card">
-              <AddJobForm main={false} />
-            </div>
-          ) : null}
-          <div className="card">
-            <h2>Activity</h2>
-            {feed.kind === "ok" ? null : (
-              <Unreadable what="Your activity" note="It fills in once it can." />
-            )}
-            {/* Always mounted, so polling picks the feed up once the API can read it again. */}
-            <LiveFeed initial={feed.kind === "ok" ? feed.body.items : []} />
-          </div>
-        </div>
-        <aside className="today-side">
-          {/* Account and this browser's settings: needed rarely, so last and quiet (NS-296). */}
-          <div className="card">
-            <h2>Your account</h2>
-            {/* Web push (NS-193): a notification when something is waiting for Paul. The setup
-                checklist's "Turn on notifications" step links here. */}
-            <div id="notifications">
-              <Notifications />
-            </div>
-            <div className="account-actions">
-              <AddPasskey />
-              <SignOutButton />
-            </div>
-          </div>
-        </aside>
-      </div>
-    </AppShell>
-  );
-}
+          </RowList>
+        )}
+        <PillLink href="/jobs">See all your jobs</PillLink>
+      </section>
 
-// A tile's big number (or, when it can't be read, a sentence) and what it counts.
-function TileBody({ value, label }: { value: string; label: string }) {
-  return (
-    <>
-      <span className={/^\d+$/.test(value) ? "tile-value" : "tile-value muted"}>{value}</span>
-      <span className="tile-label">{label}</span>
-    </>
+      <section className="mt-8 flex flex-col gap-3" aria-labelledby="your-applications">
+        <h2 id="your-applications" className="visually-hidden">
+          Your applications
+        </h2>
+        <ActivityFeed initial={applications.kind === "ok" ? applications.body.items : null} />
+      </section>
+
+      {/* The one next thing to do, when it isn't just finding jobs (NS-328). */}
+      {main.href !== "/jobs" ? (
+        <section className="mt-8" aria-labelledby="up-next">
+          <SectionHeader id="up-next">Up next</SectionHeader>
+          <Link href={main.href} className="primary w-full">
+            {main.label}
+          </Link>
+          {mainNote(main, firstWaiting) ? (
+            <p className="muted">{mainNote(main, firstWaiting)}</p>
+          ) : null}
+        </section>
+      ) : null}
+
+      {setup.kind === "unreadable" ? (
+        <div className="card mt-8">
+          <h2>Get started</h2>
+          <p className="muted">{setup.line}</p>
+          <p>
+            <TryAgain />
+          </p>
+        </div>
+      ) : setup.left.length > 0 ? (
+        <div className="card mt-8" id="get-started">
+          <h2>Get started</h2>
+          <p className="muted">
+            {setup.left.length === 1
+              ? "One thing left to set up."
+              : `${setup.left.length} things left to set up, in this order.`}
+          </p>
+          <ol className="setup-list">
+            {setup.left.map((item) => (
+              <li key={item.key}>
+                <strong>{item.title}</strong>
+                <p className="muted">{item.why}</p>
+                {item.step.kind === "page" ? (
+                  <Link href={item.step.href} className="link-arrow">
+                    {item.step.label}
+                  </Link>
+                ) : (
+                  <>
+                    <p>{item.step.label}</p>
+                    {item.step.commands.map((command) => (
+                      <pre key={command} className="command">
+                        <code>{command}</code>
+                      </pre>
+                    ))}
+                  </>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+
+      {/* A list that can't be read is said out loud, never left out (fail small). */}
+      {handoffs.kind === "ok" ? null : (
+        <div className="card mt-8">
+          <h2>Needs your hands</h2>
+          <Unreadable
+            what="Applications that need your hands"
+            unreachable={handoffs.kind === "unreachable"}
+          />
+        </div>
+      )}
+      {/* Shown only when a challenge stopped an application (NS-121). */}
+      {cards.length > 0 ? (
+        <div className="card mt-8" id="needs-your-hands">
+          <h2>Needs your hands</h2>
+          <p className="muted">{handsIntro(cards)}</p>
+          <NeedsYourHands cards={cards} />
+        </div>
+      ) : null}
+
+      <section className="mt-8" aria-labelledby="how-sending-works">
+        <SectionHeader id="how-sending-works">How Northstar is running</SectionHeader>
+        <Link
+          href={
+            mode.label === "Sending paused" || mode.label === "Northstar is off"
+              ? "/health"
+              : "/settings/send-for-me"
+          }
+          className="mode-link"
+          data-live={mode.label === "Automatic sending on"}
+        >
+          <span className="mode-dot" aria-hidden="true" />
+          {mode.label}
+        </Link>
+        <p className="muted">{mode.detail}</p>
+        {problem ? (
+          <p>
+            {problem} <Link href="/health">View system status</Link>
+          </p>
+        ) : null}
+      </section>
+
+      {/* Nothing has happened yet: offer the quickest way to start (NS-323). */}
+      {feed.kind === "ok" && feed.body.items.length === 0 ? (
+        <div className="card mt-8">
+          <AddJobForm main={false} />
+        </div>
+      ) : null}
+
+      <section className="activity-section activity-feed mt-8" aria-labelledby="recent-activity">
+        <SectionHeader id="recent-activity">What happened</SectionHeader>
+        {feed.kind === "ok" ? null : (
+          <Unreadable what="Your activity" note="It fills in once it can." />
+        )}
+        {/* Always mounted, so polling picks the feed up once the API can read it again. */}
+        <LiveFeed initial={feed.kind === "ok" ? feed.body.items : []} />
+      </section>
+
+      <section className="mt-8" aria-labelledby="this-week">
+        <SectionHeader id="this-week">This week</SectionHeader>
+        {interviews.kind === "ok" ? (
+          <ThisWeek items={interviews.body.items} />
+        ) : (
+          <Unreadable what="Your interviews" />
+        )}
+      </section>
+
+      {/* Web push (NS-193). The setup checklist's "Turn on notifications" step links here. */}
+      <section className="mt-8" aria-labelledby="notifications-title">
+        <SectionHeader id="notifications-title">Notifications</SectionHeader>
+        <div id="notifications">
+          <Notifications />
+        </div>
+      </section>
+    </AppShell>
   );
 }

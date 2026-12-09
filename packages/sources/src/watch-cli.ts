@@ -117,7 +117,7 @@ export async function runCommand(io: Io): Promise<number> {
   for (;;) {
     try {
       const s = await io.boards.poll();
-      if (s.boards > 0) io.print(`${io.now().toISOString()}  ${summary(s)}`);
+      if (s.boards > 0 || s.busy) io.print(`${io.now().toISOString()}  ${summary(s)}`);
       // Every tick, not only after new postings: a preference change made in another terminal
       // re-scores here too (SRC-017). With nothing pending it does nothing.
       await scoreAfter(io);
@@ -130,7 +130,12 @@ export async function runCommand(io: Io): Promise<number> {
   }
 }
 
+// Another pass holds the board-poll lease (NS-356): the worker's poll or another terminal.
+const BUSY =
+  "Another board poll is running (the worker's or another terminal's); this pass read nothing.";
+
 function summary(s: PassSummary): string {
+  if (s.busy && s.boards === 0) return BUSY;
   if (s.boards === 0) return "No boards due.";
   const parts = [`${s.added} new job${s.added === 1 ? "" : "s"}`];
   if (s.failed > 0) parts.push(`${s.failed} failed`);
@@ -139,6 +144,8 @@ function summary(s: PassSummary): string {
   // check works again.
   if ((s.paused ?? 0) > 0)
     parts.push(`${s.paused} paused (switched off, ATS breaker open or not checkable)`);
+  // The lease went to another pass partway (NS-356): the rest of the due boards are its to read.
+  if (s.busy) parts.push("stopped early: another board poll took over");
   return `Polled ${s.boards} board${s.boards === 1 ? "" : "s"}: ${parts.join(", ")}.`;
 }
 

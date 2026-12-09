@@ -4,7 +4,8 @@ Status: in progress (slice 1 in #563; slice 2 in #579 and #584; slice 3 in #597;
 Requirements: APPLY-001, APPLY-002, APPLY-003, APPLY-004, APPLY-006, APPLY-008, APPLY-012;
 issue #560, parent #493
 Rules that apply: ADR-0002 (Gate and gateways), ADR-0003 (no evasion, handoffs), ADR-0028 (the
-form driver), ADR-0034 (Proposed: the general form filler), `.claude/rules/` for gateways
+form driver), ADR-0034 (Proposed: the general form filler), ADR-0042 (Proposed: the checking
+proxy, amending ADR-0034 item 7), `.claude/rules/` for gateways
 
 ## Why
 Paul: Northstar must actually apply, on any career site, hands-free for strong matches. Today,
@@ -348,9 +349,180 @@ Known limits:
   confirmation is recognized yet.
 - DNS rebinding stays the accepted risk of ADR-0034 item 7.
 
+After review, 7b also:
+- **Guards the whole browser context** (a required `GuardContext` port), not the page alone, so
+  popups are covered from their first request. WebSockets get their own guard
+  (`routeWebSocket`).
+- **Checks every request's host name** by what it resolves to, once per name for the session.
+  So a public name that points at a private address (a wildcard DNS name) is blocked too, from
+  any frame.
+- **Blocks a GET form's native submit** from the first value typed.
+- **Refuses any combobox** in the form, since it can't fill one.
+- **Re-reads the page**, comparing the form count of both reads.
+- **Checks a group's size** before clicking.
+- **Caps locators** in error messages to 40 characters.
+
+**Known gaps, Paul's decision before 7c binds the driver:**
+- `page.route` and `context.route` never see a server's redirect hops. A page can load a public
+  URL that answers with a 302 or 307 to `http://127.0.0.1:<port>/`, and that request goes out
+  unchecked.
+- Chromium resolves names itself, so DNS rebinding beats a check made in Node (ADR-0034 item 7's
+  accepted risk).
+
+Only a proxy that checks the address it actually connects to, or a Chromium host-resolver rule,
+closes both. Paul chose the proxy on 2026-12-03 (ADR-0042, amending ADR-0034 item 7).
+
+**The checking proxy (built before 7c):** `startCheckingProxy`
+(`src/apply/browser/checking-proxy.ts`, Node built-ins only), on `127.0.0.1` with a port the OS
+picks, one per session.
+- It takes only `CONNECT host:443`.
+- It resolves the name once through c-ares (A and AAAA) and requires every answer to be public,
+  by an `isPublicAddress` port.
+- It refuses `localhost`, `*.localhost` and private literals.
+- It dials the checked addresses in order, never the name again.
+- It gives 403 to everything else and 502 to a connect that fails.
+- Limits: 64 tunnels, 500 names, 10 s to resolve and to connect, 60 s idle.
+- Its `apply.proxy` span holds counts and codes only.
+- Its tests run on local sockets with a fake lookup.
+
+7c launches Chromium through it with `<-loopback>` in the bypass list and
+`--webrtc-ip-handling-policy=disable_non_proxied_udp`, since WebRTC ignores the proxy. A 302
+hop to loopback and a direct loopback request are tested through the browser there, and the real
+`isPublicAddress` is bound with a test.
+
+**As built, 7c:**
+- `launchGenericBrowser` starts the proxy first, then Chromium through it. It names `<-loopback>`
+  itself (`GENERIC_PROXY_BYPASS`), since Playwright's own entry can be switched off by an
+  environment variable. It also passes the WebRTC switch (`GENERIC_BROWSER_ARGS`), turns downloads
+  off and blocks service workers. A failed start leaves neither the browser nor the proxy running.
+- **Measured in review:** the `--force-` spelling ADR-0042 first named sent STUN packets to
+  loopback in both binaries. `--webrtc-ip-handling-policy` stops them in full Chromium but not in
+  Playwright's headless shell. So each session runs `webRtcHeld` before any site is opened: the
+  page gathers ICE candidates against a STUN server on a local UDP port. One packet closes the
+  session with `UnsafeBrowser` (a `driver_error` handoff, since `deferredGenericDriver` keeps only
+  the class name). `WORKER_CHROMIUM_PATH` must name full Chromium for the general filler.
+- Launch options take only a test's `lookup` and `connect` for the proxy (`proxyPorts`), never a
+  replacement proxy. Only the package-internal `launchSession` takes one, for ordering tests.
+- Closing waits at most 10 s for the browser, then closes the proxy whatever happened.
+- `launchGenericDriver` puts the 7b driver on that session; the driver's `isPublicAddress` is the
+  proxy's rule too.
+- `deferredGenericDriver` starts both only on the first open.
+- The worker's `browserPorts` binds `openGenericDriver` with `genericAddressChecks`:
+  `isPublicAddress`, `safeFetch`'s rule for names within `DNS_TIMEOUT_MS`, and `termsFor`'s
+  prohibited sites. A test covers mapped IPv6, `::1`, `0.0.0.0`, `169.254.169.254` and a public
+  address.
+- `generic-browser-e2e.test.ts` (worker) runs a real Chromium behind a proxy that resolves and
+  dials nothing. Local listeners count every connection or UDP packet at the socket, and each case
+  must meet its own refusal code at the proxy:
+  - a direct request (http and https to `127.0.0.1`, `localhost`, `[::1]` where the machine has
+    it, and `169.254.169.254`);
+  - a route-answered 302 or 307 hop to loopback;
+  - a page's WebRTC against a local STUN server;
+  - and, where a headless shell is installed, the launch refused with `UnsafeBrowser`.
+
+  With the bypass list changed to send loopback around the proxy, the request and hop tests fail;
+  with the old flag, the WebRTC one did.
+- Still unreachable: nothing files a generic package, and the Queue refuses to approve one
+  (`missing_package`) until agent 5's view lands.
+
+The guard asks what a name resolves to once per name per session (at most 500 names, then it
+blocks), and `open` asks for the apply host itself. 7c must also:
+- keep the context's `serviceWorkers: "block"`, as `launch.ts` does, since `context.route`
+  doesn't see a service worker's fetches;
+- bind `AddressChecks` to `packages/sources`' real `isPublicAddress` and `safeFetch` resolution,
+  with a test over mapped IPv6, `[::1]`, `0.0.0.0` and `169.254.169.254`.
+
+As built, 7b is `createGenericDriver` (`src/apply/browser/generic-browser.ts`):
+- **Address checks** are required ports (`AddressChecks`: `isPublicAddress`, `resolvesPublic`,
+  `prohibited`). `packages/gateways` doesn't depend on `packages/sources`, so the worker binds them
+  to its rules in 7c.
+- **Place locators:** a form whose fields need one is reported as another page (`unnamed_fields`).
+  Filling by place is a later slice, so the reader's `@<index>` path stays unused for now.
+- **Reading values:** two self-contained in-page helpers read what a control holds
+  (`genericValueOf`) and pick a group member by place (`genericChoose`). After filling, the form
+  is read again and every value read back, right before the click.
+- **After submit** the page is reported as it is: a challenge, or another page.
+
 **7c: the worker binds it.** `openGenericDriver` in the `apply-browser` pool, launched only on
 first open, as `deferredFormDriver` does. Nothing files a generic package yet, so it is still
 unreachable from the Queue.
+
+**Slice 8: the producer.** A job Paul added by link on a site with no deterministic adapter today
+stops at "needs you" with nothing to do (`no_ats_source`). Slice 8 makes the job pipeline read its
+apply page with the generic reader, build the package from stored values and file it with
+`requestGenericPackageApproval`, so it waits in To approve.
+- **8a (plain code, `packages/pipeline/src/generic.ts`):** `codePicks`, `checkFieldMap` and
+  `buildGenericPackage`, described under "As built, 8a" below. No caller.
+- **8b (worker):** a read-only `prepareGenericForm` step on the `apply-browser` pool while sending
+  is on, and the pipeline's branch for a job with no deterministic source: read, map, build, file,
+  or stop with a code (`no_apply_page`, `browser_off`, `page_challenge`, `not_a_form`, or 8a's).
+- **8c:** the starter starts generic rounds' submission runs, with a test that no policy approves
+  one.
+- **8d:** the `form-map` route and its eval, off by default until Paul's recordings.
+
+As built, 8a:
+- A contact field is matched by its whole label after NFKC, lowercasing and dropping `*`, `:`,
+  "(required)" and a leading "your", "legal" or "preferred". Only a text field takes one.
+- The resume goes only to a file field whose label says resume, résumé, CV or curriculum vitae and
+  not "cover letter".
+- A setting stands only when `answerFactual` on the label used exactly that setting (field and
+  qualifier), every word of the label is the canonical wording's, a filler word or the setting's
+  whole qualifier (`isKnownWording`), and its rendered answer equals the stored value as the Gate
+  compares them.
+- A contact label may lose one leading "your", "legal" or "preferred"; "Your legal first name"
+  matches nothing and fails closed.
+- A required cover letter, as a file or a text box, is `cover_letter`.
+- A banked answer stands only in a text field whose label `matchQuestion` matches to that narrative
+  question (never a model's pick) with every word known, through `adaptAnswer` (the `{company}`
+  slot, never cut).
+- A choice option must equal the value both after NFKC and as the Gate compares (no NFKC there),
+  so a full-width "Ｙｅｓ" is never picked.
+- Optional fields Paul's records answer are filled too (contact, settings): Paul's decision
+  ("Fill them", relayed 2026-12-03). He reviews every value in To approve.
+- The approval view (#651) must show each field's label next to its value: it is Paul's check that
+  a label asks what code read it as.
+- The value of a choice is the picked option's own text, so the driver picks it by place and Paul
+  sees what the page shows.
+- No later-page values yet: a form with a second page stops there as a handoff.
+- Country aliases and EEO fields aren't handled: they fail closed (ADR-0034 item 4's open question).
+
+As built, 8b:
+- `readGenericPage` (`packages/gateways`) is ADR-0034 item 5's `prepareGenericForm`: one open and
+  a close in the checked browser, behind `auto_apply`, `adapter:generic` and the host's breaker.
+  Reading also stops while sending is paused, since it opens an untrusted page.
+- The apply page is the job's own posting URL (its first non-ATS source). A posting whose form sits
+  behind an "Apply" link reads as `not_a_form`; following that link is a later slice.
+- A page whose map takes neither the resume nor Paul's first name, last name and email is no
+  application (`isApplicationShaped`): `not_a_form`, and the package schema refuses it (review).
+- A careers page that sends the browser to another site (the guard aborts it) reads as
+  `not_a_form`, never a retry (review).
+- Open from the reviews: the first source is picked without the terms check (the driver still
+  refuses a prohibited site, as `no_apply_page`); a transient driver refusal (a DNS failure, a page
+  changing while read) also reads as `no_apply_page` until the next day's run.
+- `prepareGenericPackage` (`packages/pipeline`) shares `fileRound` with the deterministic producer,
+  so round ids, the two moves and a crashed round's resume are the same code.
+- The worker's `preparePackage` activity answers `generic` and the workflow runs
+  `prepareGenericPackage` on the `apply-browser` queue (4 minutes, 30 minutes to start, 7
+  attempts). While no browser can run, the `pipeline` pool records `browser_off` itself.
+- A filed generic round started no submission run until 8c. The codes are worded by NS-339 (#660);
+  until it lands the API leaves the unknown codes out of a needs-you step.
+
+As built, 8c:
+- The job pipeline starts a filed generic round's submission run, behind
+  `patched("ns-316-generic-submit")`; `generic_filed` carries the round's hash for it. A run from
+  before the patch, or a recorded result with no hash, leaves the start to the starter.
+- `readPipelineWork`, `readMissedRounds` and `readPackageSignals` count generic rounds, and
+  `readDecisionPackage` loads a generic package (checked by `genericPackageSha256` and its
+  application), so an approved generic round reaches `submitGeneric` like any round.
+- A test files a generic package under a rule that would approve anything: it waits for Paul.
+- From the security review, outside the plan: `submitGeneric` refuses a package with an account
+  step right after the Gate (`AccountStepNotBuilt`, allowlisted in the worker's ending reasons),
+  a second guard behind the Queue's `missingPackages`, until ADR-0039's flow is built.
+- On the first starter pass after deploy, a generic round Paul approved under 8b more than an
+  hour and under a week before becomes one `pipeline.round` letter (`round_never_started`), like
+  any missed round: it is never started late.
+- 8b's four "not yet" tests (no run started, no package for the submission reader, the starter
+  skipping a generic round) now assert the started run and the loaded package.
 
 ### Later slices
 - Later pages (item 6): each later-page key used at most `maxUses` times and once a page; at most

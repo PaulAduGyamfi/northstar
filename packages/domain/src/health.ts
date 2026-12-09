@@ -10,15 +10,40 @@ export type HealthInput = {
   breakers: (BreakerState & { dependency: string })[];
   switches: { subsystem: string; enabled: boolean; actor: string; reason: string }[];
   // Board watches by id and ATS only: a board's name never goes into a status line.
-  watches: { id: string; ats: string; status: string; consecutiveFailures: number }[];
+  // `consecutiveEmpty` (NS-356): polls in a row that answered with no postings at all.
+  watches: {
+    id: string;
+    ats: string;
+    status: string;
+    consecutiveFailures: number;
+    consecutiveEmpty: number;
+  }[];
   // The worker process's pools (NS-225 slice 3): each queue's last heartbeat, as seconds before
   // the database's now, and whether the pool was turned on. Absent before any worker ran.
-  workers?: { queue: string; enabled: boolean; secondsSinceSeen: number }[];
+  // Since NS-360 slice 2 the browser pool's beat may also say why sending can't fully run
+  // (`readiness`); null or absent when nothing is wrong with its setup.
+  workers?: {
+    queue: string;
+    enabled: boolean;
+    secondsSinceSeen: number;
+    readiness?: WorkerReadiness | null;
+  }[];
+  // The stored Gmail and Calendar sign-in (NS-320, NS-360): its state only, never its bytes.
+  // Absent when the caller didn't read it.
+  google?: "connected" | "broken" | "not_connected";
 };
+
+// Why the apply-browser pool can't fully run (NS-360 slice 2), from the worker's own settings:
+// sending is on but no browser is named (`no_browser`: nothing can be sent), or the browser named
+// is Playwright's headless shell (`headless_shell`: known job sites work, other career sites'
+// forms don't, ADR-0042). The worker_heartbeat CHECK lists the same codes.
+export const WORKER_READINESS = ["no_browser", "headless_shell"] as const;
+export type WorkerReadiness = (typeof WORKER_READINESS)[number];
 
 export type SubsystemHealth = {
   subsystem: string;
-  kind: "dependency" | "switch" | "board" | "worker";
+  // `setup` (NS-360 slice 2): a part that works only once Paul changes a setting.
+  kind: "dependency" | "switch" | "board" | "worker" | "connection" | "setup";
   health: Health;
   reason: string;
   // When a paused dependency will be tried again; null otherwise.
@@ -77,8 +102,21 @@ function fromWatch(w: HealthInput["watches"][number]): SubsystemHealth {
       reason: `Checking this company's job board less often after ${tries}`,
     };
   }
+  // A board that answers but shows no jobs, poll after poll, may have moved or changed shape
+  // (NS-356): flagged for Paul, still polled on its tier, never quarantined.
+  if (w.consecutiveEmpty >= EMPTY_AFTER) {
+    return {
+      ...base,
+      health: "degraded",
+      reason: `This company's job board has shown no jobs ${w.consecutiveEmpty} times in a row. It may have moved. Open Companies to watch to check it`,
+    };
+  }
   return { ...base, health: "healthy", reason: "Reading" };
 }
+
+// Polls in a row with no postings before a board is flagged (NS-356). A real board can be empty
+// for a while, so a few empty polls are normal; five at tier 3 is five hours.
+export const EMPTY_AFTER = 5;
 
 // A pool beats every 30 s (apps/worker); three minutes of silence means it isn't running.
 export const WORKER_STALE_SECONDS = 180;
@@ -93,13 +131,55 @@ function ago(seconds: number): string {
 
 function fromWorker(w: NonNullable<HealthInput["workers"]>[number]): SubsystemHealth {
   const base = { subsystem: `worker:${w.queue}`, kind: "worker" as const, retryAt: null };
+  const stale = w.secondsSinceSeen > WORKER_STALE_SECONDS;
+  const notRunning = {
+    ...base,
+    health: "down" as const,
+    reason: `Not running: last seen ${ago(w.secondsSinceSeen)}`,
+  };
+  const setup = { ...base, kind: "setup" as const };
+  // Sending is on, but the pool can't start without a browser (NS-360 slice 2): a fault Paul fixes
+  // in his settings, so it is never read as "turned off". A worker gone quiet says that first.
+  if (w.readiness === "no_browser") {
+    if (stale) return notRunning;
+    return {
+      ...setup,
+      health: "down",
+      reason: "Sending applications is on, but no browser is set up for it",
+    };
+  }
   // Turned off by Paul's setting (WORKER_APPLY_BROWSER): not a fault, so not a red mark.
   if (!w.enabled)
     return { ...base, health: "healthy", reason: "Turned off in Northstar's settings" };
-  if (w.secondsSinceSeen > WORKER_STALE_SECONDS) {
-    return { ...base, health: "down", reason: `Not running: last seen ${ago(w.secondsSinceSeen)}` };
+  if (stale) return notRunning;
+  // Known job sites still work: only other career sites' forms can't be filled.
+  if (w.readiness === "headless_shell") {
+    return {
+      ...setup,
+      health: "degraded",
+      reason: "Running, but its browser can't fill forms on other career sites",
+    };
   }
   return { ...base, health: "healthy", reason: "Running" };
+}
+
+// The part's code (NS-360): one stored sign-in for both Gmail and Calendar.
+export const GOOGLE_GRANT_PART = "google:grant";
+
+// Connecting is Paul's choice (ADR-0040), so one never connected is no part at all: listing it
+// among the working parts would say it works. A broken one is down: new email and interviews wait
+// until he connects again.
+function fromGoogle(state: "connected" | "broken"): SubsystemHealth {
+  const base = { subsystem: GOOGLE_GRANT_PART, kind: "connection" as const, retryAt: null };
+  if (state === "broken") {
+    return {
+      ...base,
+      health: "down",
+      reason:
+        "Google stopped letting Northstar read your Gmail and Calendar. Connect them again in Settings",
+    };
+  }
+  return { ...base, health: "healthy", reason: "Connected" };
 }
 
 const RANK: Record<Health, number> = { down: 0, degraded: 1, healthy: 2 };
@@ -110,6 +190,9 @@ export function systemHealth(input: HealthInput): SystemHealth {
     ...input.switches.map(fromSwitch),
     ...input.watches.map(fromWatch),
     ...(input.workers ?? []).map(fromWorker),
+    ...(input.google === undefined || input.google === "not_connected"
+      ? []
+      : [fromGoogle(input.google)]),
   ].sort((a, b) => RANK[a.health] - RANK[b.health] || a.subsystem.localeCompare(b.subsystem));
   // One subsystem down never makes the whole system "down" (ADR-0007: the rest keeps working).
   // Overall "down" means the state can't be read at all, which the reader reports by throwing.

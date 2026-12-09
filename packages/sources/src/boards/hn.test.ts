@@ -200,3 +200,46 @@ describe("readHead (NS-282)", () => {
     expect(readHead("Acme | Backend Engineer | jobs@example.com").location).toBeNull();
   });
 });
+
+describe("readHead with dashes (NS-363)", () => {
+  it("reads a line with no '|' by spaced dashes", () => {
+    expect([
+      readHead("Acme - Staff Software Engineer - Remote (EU)"),
+      readHead("Acme \u2013 Staff Software Engineer \u2013 Berlin"),
+    ]).toEqual([
+      { company: "Acme", title: "Staff Software Engineer", location: "Remote (EU)" },
+      { company: "Acme", title: "Staff Software Engineer", location: "Berlin" },
+    ]);
+    expect(readHead("Acme - iOS Engineer - Remote").title).toBe("iOS Engineer");
+  });
+
+  it("keeps a slash inside a dash line's field, and reads a '|' line as before", () => {
+    expect(readHead("Acme - Backend Engineer - Remote / Berlin").location).toBe("Remote / Berlin");
+    expect(readHead("Acme | Backend / Frontend Engineer | Remote - US")).toEqual({
+      company: "Acme",
+      title: "Backend / Frontend Engineer",
+      location: "Remote - US",
+    });
+  });
+
+  it("never splits a line by ' / ', which joins roles", () => {
+    expect([
+      readHead("Acme / Staff Software Engineer / Remote (US)"),
+      readHead("Backend / Frontend Engineers wanted at Acme"),
+      readHead("Full-stack / Backend Engineer at Acme"),
+    ]).toEqual(new Array(3).fill({ company: null, title: null, location: null }));
+  });
+
+  it("guesses nothing from a dash line that reads as a sentence", () => {
+    expect([
+      readHead("We are hiring - see below"),
+      readHead("We are hiring - Senior Engineers, remote"),
+      readHead("Location: Berlin - Senior Engineer"),
+      readHead("SF / NYC - Backend Engineer"),
+      readHead("Remote (EU) - Backend Engineer"),
+      readHead("Acme Corp - we build tools for engineers"),
+      readHead("Senior Engineer - Acme - Remote"),
+      readHead("Acme-Corp is hiring"),
+    ]).toEqual(new Array(8).fill({ company: null, title: null, location: null }));
+  });
+});

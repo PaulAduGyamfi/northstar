@@ -72,7 +72,13 @@ const map: MappedField[] = [
     value: "resume.pdf",
   },
 ];
-const [mappedName, mappedAuth, mappedWhy] = map as [MappedField, MappedField, MappedField];
+const [mappedName, mappedAuth, mappedWhy, mappedCv] = map as [
+  MappedField,
+  MappedField,
+  MappedField,
+  MappedField,
+];
+const cvField = page.fields[3] as GenericField;
 
 const pkg: GenericApplicationPackage = {
   packageId: "11111111-1111-4111-8111-111111111111",
@@ -118,7 +124,7 @@ describe("parseGenericPackage", () => {
 
   it("refuses a setting qualifier with surrounding spaces, which no stored qualifier has", () => {
     const key = { source: "setting", field: "work_authorization", qualifier: "United States " };
-    refused({ ...pkg, firstPage: { page, fields: [{ ...mappedAuth, key }] } }, [
+    refused({ ...pkg, firstPage: { page, fields: [{ ...mappedAuth, key }, mappedCv] } }, [
       "firstPage.fields.0.key.qualifier",
     ]);
   });
@@ -146,19 +152,55 @@ describe("parseGenericPackage", () => {
   });
 
   it("refuses a label or option holding a hidden character", () => {
-    const hiddenLabel = { ...page, fields: [{ ...firstName, label: "First​name" }] };
-    refused({ ...pkg, firstPage: { page: hiddenLabel, fields: [mappedName] } }, [
+    const hiddenLabel = { ...page, fields: [{ ...firstName, label: "First​name" }, cvField] };
+    refused({ ...pkg, firstPage: { page: hiddenLabel, fields: [mappedName, mappedCv] } }, [
       "firstPage.page.fields.0.label",
     ]);
-    const hiddenOption = { ...page, fields: [{ ...authorized, options: ["Yes‮", "No"] }] };
-    refused({ ...pkg, firstPage: { page: hiddenOption, fields: [] } }, [
+    const hiddenOption = {
+      ...page,
+      fields: [{ ...authorized, options: ["Yes‮", "No"] }, cvField],
+    };
+    refused({ ...pkg, firstPage: { page: hiddenOption, fields: [mappedCv] } }, [
       "firstPage.page.fields.0.options.0",
     ]);
   });
 
   it("refuses a value holding an invisible formatting character, but keeps line breaks", () => {
-    const fields = [{ ...mappedWhy, value: "I build⁠ tools" }];
+    const fields = [{ ...mappedWhy, value: "I build⁠ tools" }, mappedCv];
     refused({ ...pkg, firstPage: { page, fields } }, ["firstPage.fields.0.value"]);
+  });
+
+  it("refuses a map that takes neither the resume nor Paul's name and email", () => {
+    refused({ ...pkg, firstPage: { page, fields: [mappedName, mappedAuth] } }, [
+      "firstPage.fields",
+    ]);
+  });
+
+  it("accepts a map with no resume that takes Paul's first name, last name and email", () => {
+    const withNames = {
+      ...page,
+      fields: [
+        firstName,
+        { ...firstName, locator: "last_name", label: "Last name" },
+        { ...firstName, locator: "email", label: "Email" },
+      ],
+    };
+    const fields: MappedField[] = [
+      mappedName,
+      {
+        ...mappedName,
+        locator: "last_name",
+        key: { source: "contact", field: "lastName" },
+        value: "Example",
+      },
+      {
+        ...mappedName,
+        locator: "email",
+        key: { source: "contact", field: "email" },
+        value: "ada@example.com",
+      },
+    ];
+    expect(parseGenericPackage({ ...pkg, firstPage: { page: withNames, fields } }).ok).toBe(true);
   });
 
   it("refuses the same later-page key twice", () => {
@@ -250,8 +292,8 @@ describe("genericPackageSha256", () => {
     const changed = [
       { ...pkg, applyUrl: "https://careers.example.com/jobs/43/apply" },
       { ...pkg, firstPage: { page: relabelled, fields: map } },
-      { ...pkg, firstPage: { page, fields: [{ ...mappedName, key: lastName }] } },
-      { ...pkg, firstPage: { page, fields: [{ ...mappedName, value: "Ad" }] } },
+      { ...pkg, firstPage: { page, fields: [{ ...mappedName, key: lastName }, mappedCv] } },
+      { ...pkg, firstPage: { page, fields: [{ ...mappedName, value: "Ad" }, mappedCv] } },
       {
         ...pkg,
         laterPageValues: [...pkg.laterPageValues, { key: phone, value: "555-0100", maxUses: 1 }],

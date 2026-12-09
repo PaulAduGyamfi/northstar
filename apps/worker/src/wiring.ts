@@ -1,4 +1,4 @@
-import { lookup } from "node:dns/promises";
+import { lookup, Resolver } from "node:dns/promises";
 import { readFile } from "node:fs/promises";
 import {
   acquireCall,
@@ -16,12 +16,16 @@ import {
   readAnswerDraftKeys,
   readApprovedAnswerDrafts,
   readContact,
+  readCurrentThesis,
   readDeadLetterKeys,
   readDecisionPackage,
   readDedupeCandidates,
+  readEmbeddableJobs,
+  readEmbeddingHashes,
   readFeatureSettings,
   readIndependentWork,
   readJobAtsSources,
+  readMissedRounds,
   readPipelineState,
   readPipelineWork,
   readPreferences,
@@ -37,24 +41,39 @@ import {
   recordCallOutcome,
   recordDeadLetter,
   recordFreshAlert,
+  recordRoundStart,
+  releasePollLease,
   saveFitScore,
   saveIngestedJob,
+  saveJobEmbedding,
   saveJobForm,
   savePollResult,
   saveTailoredResume,
+  takePollLease,
 } from "@northstar/db";
-import type { CandidateId } from "@northstar/domain";
-import { loadInboxSteps, runInboxWith, runInterviewsWith } from "@northstar/funnel";
+import { CandidateId } from "@northstar/domain";
 import {
+  loadInboxSteps,
+  type PrepConfig,
+  planPrep,
+  runInboxWith,
+  runInterviewsWith,
+  storedPrepPorts,
+} from "@northstar/funnel";
+import {
+  type AddressChecks,
   type ApplyPorts,
   type ApplyStep,
   dbPorts,
   dbSweepPorts,
   deferredFormDriver,
+  deferredGenericDriver,
   GOOGLE_READS_SUBSYSTEM,
   googleReadAccess,
   launchFormDriver,
+  launchGenericDriver,
   loadVaultKey,
+  readGenericPage,
   type SubmitInput,
   submitApplication,
   sweepStaleClaims,
@@ -63,7 +82,9 @@ import { CalendarAccess, GmailAccess } from "@northstar/inbox";
 import {
   type CallGuard,
   createAnthropicClient,
+  createEmbedClient,
   createLlmGateway,
+  type EmbedClient,
   type LlmGateway,
   type MessagesClient,
 } from "@northstar/llm";
@@ -71,6 +92,7 @@ import {
   type AnswerDrafterPorts,
   bankApprovedDrafts,
   draftableForApplication,
+  prepareGenericPackage,
   preparePackage,
   queueReadyJobs,
 } from "@northstar/pipeline";
@@ -83,14 +105,22 @@ import {
 } from "@northstar/profile";
 import {
   alertPass,
+  DNS_TIMEOUT_MS,
   dbDiscover,
   dbPollGuard,
   detectAts,
+  EmbeddingSettingError,
+  type EmbeddingSettings,
+  embeddingSettings,
+  embedPass,
   type FetchDeps,
   freshSince,
+  isPublicAddress,
   pollDue,
   readGreenhouseFormResult,
   scorePending,
+  suggestDuplicates,
+  termsFor,
 } from "@northstar/sources";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { Context } from "@temporalio/activity";
@@ -106,8 +136,10 @@ import {
   type BoardPollPorts,
   boardPollLetter,
   createBoardPollActivities,
+  type EmbedStep,
 } from "./activities/board-poll.js";
 import { createEndingActivities } from "./activities/ending.js";
+import { createGenericPrepareActivities } from "./activities/generic-prepare.js";
 import {
   createGoogleReadsActivities,
   type GoogleReadsPorts,
@@ -115,13 +147,30 @@ import {
 } from "./activities/google-reads.js";
 import { createNotifyActivities } from "./activities/notify.js";
 import { createPipelineActivities, type PipelinePorts } from "./activities/pipeline.js";
+import {
+  createPrepPlanActivities,
+  type PrepPlanPorts,
+  prepPlanLetter,
+} from "./activities/prep-plan.js";
 import { createRelayActivities, dbReadSignals } from "./activities/relay.js";
-import { createStarterActivities, type StarterPorts, starterLetter } from "./activities/starter.js";
+import {
+  createStarterActivities,
+  missedRoundLetter,
+  type StarterPorts,
+  starterLetter,
+} from "./activities/starter.js";
 import { createSweepActivities } from "./activities/sweep.js";
-import { startJobPipeline, startSubmission, type TemporalPort, temporalPort } from "./client.js";
-import type { DraftingLlm, WorkerConfig } from "./config.js";
-import { answerDraftsOn, jobPipelineSetting } from "./features.js";
+import {
+  startJobPipeline,
+  startSubmission,
+  submissionWorkflowId,
+  type TemporalPort,
+  temporalPort,
+} from "./client.js";
+import type { DraftingLlm, EmbeddingKey, WorkerConfig } from "./config.js";
+import { answerDraftsOn, applyBrowserOn, boardPollOn, jobPipelineSetting } from "./features.js";
 import { dbNotifyPorts } from "./notify-ports.js";
+import { isRequestRefusal } from "./permanent.js";
 
 // The activities each pool runs, bound to the real write paths (NS-225). Plain code with no
 // Temporal connection, so the wiring is tested without a server; main.ts hands these to its
@@ -136,10 +185,13 @@ export type PoolActivities = {
     ReturnType<typeof createPipelineActivities> &
     ReturnType<typeof createStarterActivities> &
     ReturnType<typeof createBoardPollActivities> &
-    ReturnType<typeof createGoogleReadsActivities>;
+    ReturnType<typeof createGoogleReadsActivities> &
+    ReturnType<typeof createPrepPlanActivities>;
   // Null while no Chromium is named (WORKER_CHROMIUM_PATH): nothing can be submitted. Bound
   // whenever one is, and run only while sending is on (browser-pool.ts, NS-319 slice 2).
-  applyBrowser: ReturnType<typeof createApplyActivities> | null;
+  applyBrowser:
+    | (ReturnType<typeof createApplyActivities> & ReturnType<typeof createGenericPrepareActivities>)
+    | null;
 };
 
 // `launch` is launchFormDriver and `beat` Temporal's activity heartbeat (the step name is its
@@ -149,10 +201,16 @@ export type PoolActivities = {
 export function workerActivities(
   db: Db,
   config: Pick<WorkerConfig, "chromiumPath" | "applyLimits" | "push"> &
-    Partial<Pick<WorkerConfig, "draftingLlm" | "boardPoll" | "featureEnv" | "googleReads">>,
+    Partial<
+      Pick<
+        WorkerConfig,
+        "draftingLlm" | "boardPoll" | "featureEnv" | "googleReads" | "embedding" | "prep"
+      >
+    >,
   launch: typeof launchFormDriver = launchFormDriver,
   beat: (step: BeatStep) => void = (step) => Context.current().heartbeat(step),
   temporal: () => TemporalPort = () => temporalPort(Context.current().client),
+  launchGeneric: typeof launchGenericDriver = launchGenericDriver,
 ): PoolActivities {
   const pipeline = {
     ...createEndingActivities(db),
@@ -163,13 +221,30 @@ export function workerActivities(
     ...createNotifyActivities(dbNotifyPorts(db, config.push)),
     // The job pipeline (NS-280 slice 2): registered always; nothing starts a run yet (slice 3).
     ...createPipelineActivities(
-      pipelinePorts(db, temporal, fetchDeps, config.draftingLlm ?? null, config.featureEnv ?? {}),
+      pipelinePorts(
+        db,
+        temporal,
+        fetchDeps,
+        config.draftingLlm ?? null,
+        config.featureEnv ?? {},
+        {},
+        config.chromiumPath,
+      ),
     ),
     // Its starter (slice 3): registered always, and does nothing while the job pipeline is off
     // (Paul's stored setting, else WORKER_JOB_PIPELINE; read on every pass since NS-319).
     ...createStarterActivities(starterPorts(db, config.featureEnv ?? {}, temporal)),
-    // The board poll (NS-294): registered always, and does nothing while WORKER_BOARD_POLL is off.
-    ...createBoardPollActivities(boardPollPorts(db, config.boardPoll ?? { on: false })),
+    // The board poll (NS-294): registered always, and does nothing while Paul's `board_poll` is off
+    // (his stored setting, else WORKER_BOARD_POLL; read on every pass since NS-351).
+    ...createBoardPollActivities(
+      boardPollPorts(
+        db,
+        config.boardPoll ?? { alerts: null, alertProblem: null },
+        config.featureEnv ?? {},
+        fetchDeps,
+        config.embedding ?? null,
+      ),
+    ),
     // Gmail and Calendar reads with the stored grant (NS-320 slice 3): registered always; a pass
     // does nothing until the reads client and vault key are set and Paul connects.
     ...createGoogleReadsActivities(
@@ -183,6 +258,9 @@ export function workerActivities(
         () => Context.current().heartbeat(),
       ),
     ),
+    // Interview prep planning (NS-355 slice 2): registered always; a pass plans nothing while the
+    // prep settings are bad.
+    ...createPrepPlanActivities(prepPlanPorts(db, config.prep?.config ?? null)),
   };
   const chromium = config.chromiumPath;
   if (chromium === null) return { pipeline, applyBrowser: null };
@@ -198,6 +276,8 @@ export function workerActivities(
           ...browserPorts(input.candidateId, chromium, {
             readFile: (c, sha256) => readStoredFile(db, c, sha256),
             launch,
+            launchGeneric,
+            checks: genericAddressChecks(caresResolve),
           }),
           onStep,
         },
@@ -205,34 +285,108 @@ export function workerActivities(
       ),
       input,
     );
-  const applyBrowser = createApplyActivities(
-    submit,
-    (candidateId, named) => readDecisionPackage(db, candidateId, named),
-    undefined,
-    beat,
-    (errorClass) =>
-      console.error(
-        JSON.stringify({ level: "warn", msg: "activity heartbeat failed", errorClass }),
-      ),
-  );
+  const applyBrowser = {
+    ...createApplyActivities(
+      submit,
+      (candidateId, named) => readDecisionPackage(db, candidateId, named),
+      undefined,
+      beat,
+      (errorClass) =>
+        console.error(
+          JSON.stringify({ level: "warn", msg: "activity heartbeat failed", errorClass }),
+        ),
+    ),
+    // The general filler's read and filing (NS-316 slice 8b): the gateway's readGenericPage with
+    // this candidate's switches, the apply host's breaker and the same checked browser.
+    ...createGenericPrepareActivities({
+      prepare: (candidateId, applicationId) =>
+        prepareGenericPackage(db, { candidateId, applicationId }, (applyUrl) =>
+          readGenericPage(
+            dbPorts(
+              db,
+              browserPorts(candidateId, chromium, {
+                readFile: (c, sha256) => readStoredFile(db, c, sha256),
+                launch,
+                launchGeneric,
+                checks: genericAddressChecks(caresResolve),
+              }),
+              config.applyLimits,
+            ),
+            { candidateId, applyUrl },
+          ),
+        ),
+    }),
+  };
   return { pipeline, applyBrowser };
 }
 
 // One submission's file and browser ports. A file read is scoped to the submission's own
 // candidate, and the browser starts only on the form's first open (deferredFormDriver), bound to
-// the adapter's hosts the gateway passes in, from the installed Chromium.
+// the adapter's hosts the gateway passes in, from the installed Chromium. The general filler's
+// browser (NS-316 slice 7c) starts the same way, bound to the apply host alone, behind its own
+// checking proxy (ADR-0042), with `packages/sources`' address and terms rules.
 export function browserPorts(
   candidateId: CandidateId,
   chromiumPath: string,
   deps: {
     readFile: (candidateId: CandidateId, sha256: string) => Promise<Uint8Array | null>;
     launch: typeof launchFormDriver;
+    launchGeneric: typeof launchGenericDriver;
+    checks: AddressChecks;
   },
-): Pick<ApplyPorts, "readFile" | "openDriver"> {
+): Pick<ApplyPorts, "readFile" | "openDriver"> & Required<Pick<ApplyPorts, "openGenericDriver">> {
   return {
     readFile: (sha256) => deps.readFile(candidateId, sha256),
     openDriver: (hosts) =>
       deferredFormDriver(() => deps.launch({ hosts, executablePath: chromiumPath })),
+    openGenericDriver: (host) =>
+      deferredGenericDriver(() =>
+        deps.launchGeneric({ host, executablePath: chromiumPath, checks: deps.checks }),
+      ),
+  };
+}
+
+// The general filler's host lookup: c-ares, as its checking proxy's (ADR-0042), never
+// `dns.lookup`, which runs on libuv's shared threadpool, where slow names a hostile page asks for
+// would hold the threads the worker's file, crypto and database work needs. Every A and AAAA
+// answer; a name with neither throws.
+const genericResolver = new Resolver({ timeout: 3_000, tries: 2 });
+async function caresResolve(host: string): Promise<string[]> {
+  const [v4, v6] = await Promise.allSettled([
+    genericResolver.resolve4(host),
+    genericResolver.resolve6(host),
+  ]);
+  if (v4.status === "rejected" && v6.status === "rejected") throw new Error("no answer");
+  return [
+    ...(v4.status === "fulfilled" ? v4.value : []),
+    ...(v6.status === "fulfilled" ? v6.value : []),
+  ];
+}
+
+// The general filler's address checks, bound to `packages/sources`' own rules (ADR-0034 item 7):
+// `isPublicAddress` for literals and for the proxy, `safeFetch`'s rule for a name (every answer
+// public, within its lookup limit; a lookup that fails or answers nothing is not public), and
+// `termsFor` for sites whose terms forbid this.
+export function genericAddressChecks(resolve: (host: string) => Promise<string[]>): AddressChecks {
+  return {
+    isPublicAddress,
+    resolvesPublic: async (host) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const addresses = await Promise.race([
+          resolve(host),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("lookup timed out")), DNS_TIMEOUT_MS);
+          }),
+        ]);
+        return addresses.length > 0 && addresses.every(isPublicAddress);
+      } catch {
+        return false;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    prohibited: (host) => termsFor(`https://${host}/`).terms === "prohibited",
   };
 }
 
@@ -256,6 +410,8 @@ export function pipelinePorts(
     draftable?: typeof draftableForApplication;
     warn?: (line: string) => void;
   } = {},
+  // WORKER_CHROMIUM_PATH: without a browser the general filler can't read a page (NS-316 slice 8b).
+  chromiumPath: string | null = null,
 ): PipelinePorts {
   // Without a Claude key nothing is drafted; banking still runs, so approved ones are used.
   const step = seams.step ?? (drafting === null ? null : answerDraftPorts(db, drafting));
@@ -277,6 +433,7 @@ export function pipelinePorts(
           },
           // Paul's stored contact heads the resume (NS-333), so an employer knows whose it is.
           readContact: () => readContact(db, candidateId),
+          readThesis: () => readCurrentThesis(db, candidateId),
         },
         jobId,
         [],
@@ -300,6 +457,16 @@ export function pipelinePorts(
     saveForm: (candidateId, jobId, questions) =>
       saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions, actor: "system" }),
     prepare: (candidateId, applicationId) => preparePackage(db, { candidateId, applicationId }),
+    // The browser pool runs only while sending is on and a browser is named (browser-pool.ts); a
+    // failed read of the setting throws, so the step retries and it never counts as on.
+    genericReady: async (candidateId) =>
+      chromiumPath !== null &&
+      applyBrowserOn(await readFeatureSettings(db, candidateId), featureEnv),
+    genericOff: (candidateId, applicationId) =>
+      prepareGenericPackage(db, { candidateId, applicationId }, async () => ({
+        kind: "off",
+        what: "browser",
+      })),
     bankAnswers: (candidateId) =>
       spanned("pipeline.answers_bank", async (span) => {
         const report = await bankApprovedDrafts({
@@ -337,7 +504,20 @@ export function pipelinePorts(
         span.setAttributes(draftSpanAttributes(result));
       });
     },
-    start: (input) => startSubmission(temporal(), input),
+    // Started now or before, the round has a run: recorded like the starter's starts (NS-286), so
+    // a round the pipeline started is never taken for one that never started. A record that
+    // throws fails the step, whose retry finds AlreadyStarted and records it then.
+    start: async (input) => {
+      const started = await startSubmission(temporal(), input);
+      if (started.ok || started.error.kind === "AlreadyStarted") {
+        // startSubmission checked the input (inputProblem), so its candidate id is a uuid.
+        await recordRoundStart(db, CandidateId.parse(input.candidateId), {
+          applicationId: input.applicationId,
+          packageSha256: input.packageSha256,
+        });
+      }
+      return started;
+    },
     recordLetter: (letter) =>
       recordDeadLetter(db, {
         candidateId: letter.candidateId,
@@ -448,6 +628,8 @@ export function answerDraftPorts(
         },
         draft: draftWith(gateway),
         file: (input) => fileAnswerDraft(db, { ...input, candidateId }),
+        // Claude refusing the request itself gives up on that question with a letter (NS-357).
+        isRefusal: isRequestRefusal,
       };
     },
   };
@@ -471,6 +653,13 @@ export function starterPorts(
     startSubmission: (input) => startSubmission(temporal(), input),
     today,
     recordLetter: ({ candidateId, key }) => recordDeadLetter(db, starterLetter(candidateId, key)),
+    // NS-286: the record of started rounds, and a letter per approved round never started.
+    recordStart: (candidateId, round) => recordRoundStart(db, candidateId, round),
+    missedRounds: (candidateId) => readMissedRounds(db, candidateId),
+    runKnown: (round) =>
+      temporal().known(submissionWorkflowId(round.applicationId, round.packageSha256)),
+    recordMissed: (candidateId, round) =>
+      recordDeadLetter(db, missedRoundLetter(candidateId, round)),
   };
 }
 
@@ -587,10 +776,50 @@ export function googleReadsPorts(
 export function boardPollPorts(
   db: Db,
   setting: WorkerConfig["boardPoll"],
+  featureEnv: WorkerConfig["featureEnv"],
   deps: FetchDeps = fetchDeps,
+  embedding: EmbeddingKey | null = null,
 ): BoardPollPorts {
+  // One embedding client per candidate for the worker's life, so a cost the spend meter couldn't
+  // take yet stays queued in it (the client keeps it until the meter does).
+  const embedClients = new Map<CandidateId, EmbedClient>();
+  // A setting that blocks embeddings is named once per worker process (its name, never its
+  // value), as the `jobs` command names it, instead of a line every minute.
+  const warned = new Set<string>();
+  const warnOnce = (setting: string) => {
+    if (warned.has(setting)) return;
+    warned.add(setting);
+    console.error(JSON.stringify({ level: "warn", msg: "job embeddings are waiting", setting }));
+  };
+  const clientFor = (candidateId: CandidateId, key: EmbeddingKey): EmbedClient => {
+    const known = embedClients.get(candidateId);
+    if (known) return known;
+    const client = createEmbedClient({
+      apiKey: key.apiKey,
+      // The `agent:job-embed` switch and the `openai` breaker, on the stored switches.
+      guard: dbPollGuard(db, candidateId),
+      // The shared spend cap: embeddings are `low`, the first work held back.
+      budget: { caps: key.budget, meter: dbSpendMeter(db, () => candidateId) },
+    });
+    embedClients.set(candidateId, client);
+    return client;
+  };
   return {
-    setting,
+    // Job embeddings (NS-355): only with an OpenAI key; Paul's setting is read every pass.
+    ...(embedding === null
+      ? {}
+      : {
+          embed: (candidateId: CandidateId) =>
+            embedForPass(db, candidateId, featureEnv, embedding, clientFor, warnOnce),
+          onEmbedError: (errorClass: string) =>
+            console.error(
+              JSON.stringify({ level: "warn", msg: "embedding pass failed", errorClass }),
+            ),
+        }),
+    // Paul's setting in effect now (NS-351): read at the start of every pass.
+    isOn: async (candidateId) =>
+      boardPollOn(await readFeatureSettings(db, candidateId), featureEnv),
+    alerts: setting.alerts,
     poll: (candidateId) =>
       pollDue(
         {
@@ -611,6 +840,11 @@ export function boardPollPorts(
               savePollResult(db, { candidateId, watchId: w.id, now, result, next }),
             // A found board saves only postings matching Paul (NS-330).
             preferences: () => readPreferences(db, candidateId),
+            // One pass at a time across `jobs run` and the worker (NS-356).
+            lease: {
+              take: (holder) => takePollLease(db, candidateId, holder),
+              release: (holder) => releasePollLease(db, candidateId, holder),
+            },
           },
         },
         new Date(),
@@ -624,7 +858,7 @@ export function boardPollPorts(
           readScoreKeys(db, { candidateId, preferenceId, profileSourceId }),
         save: (input) => saveFitScore(db, { ...input, candidateId, now: new Date() }),
       }),
-    alerts: (candidateId, defaults) => {
+    alertPass: (candidateId, defaults) => {
       // One clock for the pass: the read's window and every decision use the same now.
       const now = new Date();
       return alertPass(
@@ -645,4 +879,65 @@ export function boardPollPorts(
     beat: () => Context.current().heartbeat(),
     recordLetter: ({ candidateId, key }) => recordDeadLetter(db, boardPollLetter(candidateId, key)),
   };
+}
+
+// The prep planning loop's ports (NS-355 slice 2): `funnel prep`'s planning over what is stored,
+// with the worker's clock and no Calendar read (busy time is stored interviews and plans only).
+export function prepPlanPorts(db: Db, config: PrepConfig | null): PrepPlanPorts {
+  return {
+    plan:
+      config === null
+        ? null
+        : (candidateId) =>
+            planPrep({ config, now: () => new Date(), ...storedPrepPorts(db, candidateId) }),
+    recordLetter: ({ candidateId, key }) => recordDeadLetter(db, prepPlanLetter(candidateId, key)),
+  };
+}
+
+// One embedding pass for the worker's board poll (NS-355), as `jobs` runs it after scoring: the
+// setting in effect (Paul's `job_embeddings` and `duplicate_threshold`, else the file's), then
+// `embedPass` over the ready jobs whose text changed. On in the file with no threshold is
+// `blocked` here, never a stopped worker; nothing is sent unless the setting is on with both.
+export async function embedForPass(
+  db: Db,
+  candidateId: CandidateId,
+  featureEnv: WorkerConfig["featureEnv"],
+  key: EmbeddingKey,
+  clientFor: (candidateId: CandidateId, key: EmbeddingKey) => EmbedClient,
+  // Told the name of the setting that blocks a pass (missing or not valid), never its value.
+  onBlocked: (setting: string) => void = () => {},
+): Promise<EmbedStep> {
+  let state: EmbeddingSettings;
+  try {
+    state = embeddingSettings(
+      {
+        JOB_EMBEDDINGS: featureEnv.job_embeddings,
+        JOB_DUPLICATE_THRESHOLD: featureEnv.duplicate_threshold,
+        OPENAI_API_KEY: key.apiKey,
+      },
+      await readFeatureSettings(db, candidateId),
+    );
+  } catch (error) {
+    if (error instanceof EmbeddingSettingError) {
+      onBlocked(error.setting);
+      return { kind: "blocked" };
+    }
+    throw error;
+  }
+  if (state.kind === "blocked") onBlocked(state.missing);
+  if (state.kind !== "on") return { kind: state.kind };
+  const client = clientFor(candidateId, key);
+  const threshold = state.threshold;
+  const report = await embedPass({
+    jobs: () => readEmbeddableJobs(db, candidateId),
+    hashes: (ids) => readEmbeddingHashes(db, candidateId, ids),
+    embed: (texts) => client.embed(texts),
+    save: async (jobId, textSha256, embedding) => {
+      const saved = await saveJobEmbedding(db, { candidateId, jobId, textSha256, embedding });
+      return saved.ok ? saved.value.status : "refused";
+    },
+    suggest: (jobId) => suggestDuplicates(db, candidateId, jobId, { threshold }),
+  });
+  if (report.stoppedBy !== null) return { kind: "stopped" };
+  return { kind: "ran", embedded: report.embedded, suggested: report.suggested };
 }

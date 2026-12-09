@@ -151,13 +151,11 @@ describe("loadWorkerConfig", () => {
     );
   });
 
-  it("keeps the board poll off by default, and on reads the ALERT_* defaults (NS-294)", () => {
+  it("reads the ALERT_* defaults for the board poll, which Paul turns on in the app (NS-351)", () => {
     expect([
       loadWorkerConfig({}, "UTC").boardPoll,
-      loadWorkerConfig({ WORKER_BOARD_POLL: "on" }, "UTC").boardPoll,
       loadWorkerConfig(
         {
-          WORKER_BOARD_POLL: "on",
           ALERT_QUIET_HOURS: "off",
           ALERT_TIME_ZONE: "America/New_York",
           ALERT_TIER1_IN_QUIET_HOURS: "false",
@@ -165,29 +163,33 @@ describe("loadWorkerConfig", () => {
         "UTC",
       ).boardPoll,
     ]).toEqual([
-      { on: false },
       {
-        on: true,
         alerts: {
           quiet: { start: 22 * 60, end: 7 * 60 },
           timeZone: "UTC",
           tier1InQuietHours: true,
         },
+        alertProblem: null,
       },
-      { on: true, alerts: { quiet: null, timeZone: "America/New_York", tier1InQuietHours: false } },
+      {
+        alerts: { quiet: null, timeZone: "America/New_York", tier1InQuietHours: false },
+        alertProblem: null,
+      },
     ]);
   });
 
-  it("reads no ALERT_* setting while the board poll is off", () => {
-    expect(loadWorkerConfig({ ALERT_TIME_ZONE: "Not/AZone" }, "UTC").boardPoll).toEqual({
-      on: false,
-    });
+  it("keeps WORKER_BOARD_POLL as the starting setting the app's setting falls back to", () => {
+    expect([
+      loadWorkerConfig({}, "UTC").featureEnv.board_poll,
+      loadWorkerConfig({ WORKER_BOARD_POLL: "on" }, "UTC").featureEnv.board_poll,
+    ]).toEqual([undefined, "on"]);
   });
 
-  it("refuses a bad ALERT_* setting by name while the board poll is on, without echoing it", () => {
-    expect(() =>
-      loadWorkerConfig({ WORKER_BOARD_POLL: "on", ALERT_TIME_ZONE: "Not/AZone" }, "UTC"),
-    ).toThrow(/^ALERT_TIME_ZONE: not a valid value; see \.env\.example$/);
+  it("names a bad ALERT_* setting without its value and starts anyway, sending no alerts", () => {
+    expect(loadWorkerConfig({ ALERT_TIME_ZONE: "Not/AZone" }, "UTC").boardPoll).toEqual({
+      alerts: null,
+      alertProblem: "ALERT_TIME_ZONE",
+    });
   });
 
   it("refuses any other value for the board poll", () => {
@@ -222,6 +224,18 @@ describe("loadWorkerConfig", () => {
     ).toEqual({ llm: { apiKey: "test-key" }, budget: { dailyUsd: null, monthlyUsd: 40 } });
   });
 
+  it("reads each route's own daily cap with the spend caps (NS-362)", () => {
+    expect(
+      loadWorkerConfig({
+        ANTHROPIC_API_KEY: "test-key",
+        LLM_ROUTE_DAILY_CAPS_USD: "answer-draft=1.50",
+      }).draftingLlm,
+    ).toEqual({
+      llm: { apiKey: "test-key" },
+      budget: { dailyUsd: null, monthlyUsd: null, routeDailyUsd: { "answer-draft": 1.5 } },
+    });
+  });
+
   it("refuses a malformed spend cap at start whenever a key is set, even while drafting is off", () => {
     expect(() =>
       loadWorkerConfig({ ANTHROPIC_API_KEY: "test-key", LLM_DAILY_CAP_USD: "lots" }),
@@ -241,6 +255,77 @@ describe("loadWorkerConfig", () => {
     );
     expect(() => loadWorkerConfig({ WORKER_ANSWER_DRAFTS: "yes" })).toThrow(
       /^WORKER_ANSWER_DRAFTS: on or off$/,
+    );
+  });
+});
+
+describe("the embedding key (NS-355)", () => {
+  it("is null without a real OpenAI key, so the board poll never embeds", () => {
+    expect([
+      loadWorkerConfig({}, "UTC").embedding,
+      loadWorkerConfig({ OPENAI_API_KEY: "change-me" }, "UTC").embedding,
+    ]).toEqual([null, null]);
+  });
+
+  it("carries the key and the shared spend caps when a key is set", () => {
+    expect(
+      loadWorkerConfig({ OPENAI_API_KEY: "test-key", LLM_MONTHLY_CAP_USD: "40" }, "UTC").embedding,
+    ).toEqual({ apiKey: "test-key", budget: { dailyUsd: null, monthlyUsd: 40 } });
+  });
+});
+
+describe("the prep planning settings (NS-355 slice 2)", () => {
+  it("is off by default, whatever the prep settings say", () => {
+    expect(loadWorkerConfig({ PREP_TIME_ZONE: "America/Chicago" }, "UTC").prep).toEqual({
+      config: null,
+      problem: null,
+    });
+  });
+
+  it("plans 09:00 to 17:00 in the zone Paul named, PREP_TIME_ZONE over ALERT_TIME_ZONE", () => {
+    const on = { WORKER_PREP_PLAN: "on" };
+    expect([
+      loadWorkerConfig(
+        { ...on, PREP_TIME_ZONE: "America/Chicago", ALERT_TIME_ZONE: "Asia/Tokyo" },
+        "UTC",
+      ).prep,
+      loadWorkerConfig({ ...on, ALERT_TIME_ZONE: "Asia/Tokyo" }, "UTC").prep?.config?.timeZone,
+    ]).toEqual([
+      {
+        config: {
+          timeZone: "America/Chicago",
+          workingHours: { start: 540, end: 1020 },
+          bufferMinutes: 15,
+        },
+        problem: null,
+      },
+      "Asia/Tokyo",
+    ]);
+  });
+
+  it("never plans in the machine's zone: on with no zone named starts nothing and names PREP_TIME_ZONE", () => {
+    expect(loadWorkerConfig({ WORKER_PREP_PLAN: "on" }, "Europe/London").prep).toEqual({
+      config: null,
+      problem: "PREP_TIME_ZONE",
+    });
+  });
+
+  it("names a bad setting without stopping the worker, and plans nothing", () => {
+    const on = { WORKER_PREP_PLAN: "on", PREP_TIME_ZONE: "UTC" };
+    expect([
+      loadWorkerConfig({ ...on, PREP_WORKING_HOURS: "late" }, "UTC").prep,
+      loadWorkerConfig({ WORKER_PREP_PLAN: "on", ALERT_TIME_ZONE: "Mars/Base" }, "UTC").prep,
+      loadWorkerConfig({ ...on, PREP_BUFFER_MINUTES: "500" }, "UTC").prep,
+    ]).toEqual([
+      { config: null, problem: "PREP_WORKING_HOURS" },
+      { config: null, problem: "ALERT_TIME_ZONE" },
+      { config: null, problem: "PREP_BUFFER_MINUTES" },
+    ]);
+  });
+
+  it("stops the worker at start on a WORKER_PREP_PLAN that is neither on nor off", () => {
+    expect(() => loadWorkerConfig({ WORKER_PREP_PLAN: "yes" }, "UTC")).toThrow(
+      "WORKER_PREP_PLAN: on or off",
     );
   });
 });

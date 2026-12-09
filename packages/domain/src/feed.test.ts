@@ -8,13 +8,11 @@ const ev = (type: string, payload: Record<string, unknown> = {}, over: Partial<F
 describe("feedLine: verification windows (NS-151)", () => {
   const p = { tenant: "Acme", ats: "Workday", purpose: "sign_up" };
 
-  it("names the tenant and ATS for each outcome", () => {
-    expect(feedLine(ev("verification.verified", p))).toBe("Verified email for Acme (Workday)");
-    expect(feedLine(ev("verification.resend", p))).toBe(
-      "Sent the email code again for Acme (Workday)",
-    );
+  it("names the employer for each outcome, never the job site's software (NS-328 slice 4j)", () => {
+    expect(feedLine(ev("verification.verified", p))).toBe("Verified email for Acme");
+    expect(feedLine(ev("verification.resend", p))).toBe("Sent the email code again for Acme");
     expect(feedLine(ev("verification.needs_human", p))).toBe(
-      "Couldn't verify email for Acme (Workday): needs your hands",
+      "Couldn't verify email for Acme: needs your hands",
     );
   });
 
@@ -31,10 +29,16 @@ describe("feedLine: verification windows (NS-151)", () => {
 describe("feedLine: human handoffs (NS-121)", () => {
   it("says which kind of form needs Paul's hands, and why", () => {
     expect(feedLine(ev("handoff.opened", { ats: "greenhouse", reason: "captcha" }))).toBe(
-      "Needs your hands: a Greenhouse form stopped at a CAPTCHA",
+      "Needs your hands: the company's job site stopped at a CAPTCHA",
     );
     expect(feedLine(ev("handoff.opened", { ats: "ashby", reason: "login" }))).toBe(
-      "Needs your hands: an Ashby form stopped at a sign-in",
+      "Needs your hands: the company's job site stopped at a sign-in",
+    );
+  });
+
+  it("says a handoff for required fields stopped at a question, not a check (NS-361)", () => {
+    expect(feedLine(ev("handoff.opened", { reason: "unmapped_required" }))).toBe(
+      "Needs your hands: a form stopped at a required question it can't answer",
     );
   });
 
@@ -51,13 +55,13 @@ describe("feedLine: human handoffs (NS-121)", () => {
     expect(feedLine(ev("handoff.opened", {}))).toBe("Needs your hands: a form stopped at a check");
   });
 
-  it("names the form's site as people know it, never a spelled-out code (NS-309)", () => {
+  it("says a known job site in everyday words, never its software or a code (NS-309, NS-328 slice 4j)", () => {
     expect(
       ["smartrecruiters", "brand_new"].map((ats) =>
         feedLine(ev("handoff.opened", { ats, reason: "captcha" })),
       ),
     ).toEqual([
-      "Needs your hands: a SmartRecruiters form stopped at a CAPTCHA",
+      "Needs your hands: the company's job site stopped at a CAPTCHA",
       "Needs your hands: a form stopped at a CAPTCHA",
     ]);
   });
@@ -70,13 +74,13 @@ describe("feedLine: human handoffs (NS-121)", () => {
 });
 
 describe("feedLine: the Apply Gateway (NS-120, NS-160)", () => {
-  it("says an application is being submitted and was submitted, through which ATS", () => {
+  it("says an application is being submitted and was submitted, never naming the site's software", () => {
     expect([
       feedLine(ev("apply_submission.claimed", { ats: "greenhouse" })),
       feedLine(ev("apply_submission.submitted", { ats: "ashby" })),
     ]).toEqual([
-      "Submitting an application through a Greenhouse form",
-      "Submitted an application through an Ashby form",
+      "Sending an application through the company's job site",
+      "Submitted an application through the company's job site",
     ]);
   });
 
@@ -87,10 +91,10 @@ describe("feedLine: the Apply Gateway (NS-120, NS-160)", () => {
       feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "form_changed" })),
       feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "no_confirmation" })),
     ]).toEqual([
-      "An application through a Lever form stopped at a CAPTCHA",
-      "An application through a Lever form stopped at an earlier attempt that never finished",
-      "An application through a Lever form stopped at a form Northstar can't fill in safely by itself",
-      "An application through a Lever form stopped at no thank-you page after sending",
+      "An application through the company's job site stopped at a CAPTCHA",
+      "An application through the company's job site stopped at an earlier attempt that never finished",
+      "An application through the company's job site stopped at a form Northstar can't fill in safely by itself",
+      "An application through the company's job site stopped at no thank-you page after sending",
     ]);
   });
 
@@ -218,58 +222,58 @@ describe("feedLine: resilience", () => {
 });
 
 describe("feedLine: sourcing and scoring", () => {
-  it("describes a polled board by its ATS and counts, never a board name", () => {
+  it("describes a polled board by its counts, never a board or site name (NS-328 slice 4j)", () => {
     expect(
       feedLine(ev("source.polled", { ats: "greenhouse", outcome: "ok", seen: 14, added: 2 })),
-    ).toBe("Read a Greenhouse board: 2 new of 14 postings");
+    ).toBe("Checked a company's job list: 2 new of 14 jobs");
     expect(feedLine(ev("source.polled", { ats: "lever", outcome: "failed" }))).toBe(
-      "Couldn't read a Lever board",
+      "Couldn't check a company's job list",
     );
   });
 
   it("describes watching, quarantine, retry and unwatching a board", () => {
     expect(feedLine(ev("source.watched", { ats: "ashby", tier: 1 }, { actor: "user" }))).toBe(
-      "You started watching an Ashby board (checked every 10 minutes)",
+      "You started watching a company's job list (checked every 10 minutes)",
     );
     expect(
       [2, 3, 7].map((tier) =>
         feedLine(ev("source.watched", { ats: "lever", tier }, { actor: "user" })),
       ),
     ).toEqual([
-      "You started watching a Lever board (checked every 20 minutes)",
-      "You started watching a Lever board (checked every hour)",
-      "You started watching a Lever board",
+      "You started watching a company's job list (checked every 20 minutes)",
+      "You started watching a company's job list (checked every hour)",
+      "You started watching a company's job list",
     ]);
     expect(feedLine(ev("source.quarantined", { ats: "workable", failures: 5 }))).toBe(
-      "Stopped checking a Workable board after 5 tries that didn't work",
+      "Stopped checking a company's job list after 5 tries that didn't work",
     );
     expect(feedLine(ev("source.retried", { ats: "lever" }, { actor: "user" }))).toBe(
-      "You started checking a Lever board again",
+      "You started checking a company's job list again",
     );
     expect(feedLine(ev("source.unwatched", { ats: "lever" }, { actor: "user" }))).toBe(
-      "You stopped watching a Lever board",
+      "You stopped watching a company's job list",
     );
     expect(feedLine(ev("source.discovered", { ats: "ashby", tier: 3 }))).toBe(
-      "Northstar found an Ashby board in a job posting and started checking it every hour",
+      "Northstar found a company's job list in a job posting and started checking it every hour",
     );
     expect(feedLine(ev("source.discovered", { ats: "lever", tier: 3, via: "crawl" }))).toBe(
-      "Northstar found a Lever board in a public web index and started checking it every hour",
+      "Northstar found a company's job list in a public web index and started checking it every hour",
     );
   });
 
   it("describes added, merged, completed and scored jobs", () => {
     expect(
       feedLine(ev("job.ingested", { method: "ats_api", ats: "greenhouse", draft: false })),
-    ).toBe("Added a job from a Greenhouse posting");
+    ).toBe("Added a job from the company's job site");
     expect(feedLine(ev("job.ingested", { method: "ats_api", ats: "ashby" }))).toBe(
-      "Added a job from an Ashby posting",
+      "Added a job from the company's job site",
     );
     expect(
       ["smartrecruiters", "hn_hiring", "feed", "brand_new"].map((ats) =>
-        feedLine(ev("job.ingested", { method: "board", ats })),
+        feedLine(ev("job.ingested", { method: "ats_api", ats })),
       ),
     ).toEqual([
-      "Added a job from a SmartRecruiters posting",
+      "Added a job from the company's job site",
       "Added a job from a Hacker News hiring post",
       "Added a job from a job feed",
       "Added a job from a posting",
@@ -304,7 +308,7 @@ describe("feedLine: applications and approvals", () => {
     expect(APPLICATION_STATUSES.map(moved)).toEqual([
       "Found a job to apply to",
       "Checked how well the job fits you",
-      "Queued: Northstar will prepare the application",
+      "Getting ready: Northstar will prepare the application",
       "Prepared the application",
       "The application is waiting for your OK",
       "Sending the application",
@@ -364,7 +368,7 @@ describe("feedLine: applications and approvals", () => {
       feedLine(ev("application.created", { to: "queued", jobId: "j" }, { actor: "user" })),
     ).toBe("You chose a job to apply to: Northstar will prepare the application");
     expect(feedLine(ev("application.created", { to: "queued", jobId: "j" }))).toBe(
-      "Queued: Northstar will prepare the application",
+      "Getting ready: Northstar will prepare the application",
     );
   });
 
@@ -525,7 +529,7 @@ describe("feedLine: fallbacks and bad payloads", () => {
       "A part of Northstar stopped working after repeated failures. Northstar will try again soon",
     );
     expect(feedLine(ev("source.polled", { ats: { nested: true }, outcome: "ok" }))).toBe(
-      "Read a board",
+      "Checked a company's job list",
     );
   });
 
@@ -574,6 +578,7 @@ describe("feedLine: fallbacks and bad payloads", () => {
       "mail.linked",
       "mail.status_proposal_dismissed",
       "mail.status_proposed",
+      "package.needs_human",
       "preferences.changed",
       "preferences.rescored",
       "profile.facts_checked",

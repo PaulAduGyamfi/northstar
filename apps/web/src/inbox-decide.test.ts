@@ -50,7 +50,7 @@ describe("a thread Paul linked", () => {
             messages: 1,
             lastReceivedAt: "2026-11-25T12:00:00Z",
             step: "paul",
-            senderVerified: false,
+            vouchedBy: null,
             kind: null,
           },
         ],

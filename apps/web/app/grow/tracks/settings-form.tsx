@@ -65,7 +65,7 @@ export function SettingsForm({ settings }: { settings: PlanSettings }) {
           />
         </div>
       ))}
-      <button type="submit" className="primary" disabled={busy}>
+      <button type="submit" className="secondary" disabled={busy}>
         {busy ? "Saving…" : "Save"}
       </button>
       <p role="status" aria-live="polite">

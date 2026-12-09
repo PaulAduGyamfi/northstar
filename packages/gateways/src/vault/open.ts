@@ -1,7 +1,10 @@
 import { createDecipheriv } from "node:crypto";
 import type {
+  AccountOpenInput,
+  ClaimNotLive,
   InvalidVaultInput,
   NotApproved,
+  NotThisAccount,
   OpenInput,
   SealedVersion,
   SecretNotFound,
@@ -99,6 +102,32 @@ export async function useTenantPassword(
   input: OpenInput,
 ): Promise<Result<VaultSecret, OpenError>> {
   const sealed = await ports.openSealedSecret(input);
+  if (!sealed.ok) return sealed;
+  return openSecret(masterKey, input.candidateId, sealed.value);
+}
+
+export type AccountOpenPorts = {
+  openAccountSecret: (
+    input: AccountOpenInput,
+  ) => Promise<
+    Result<
+      SealedVersion,
+      InvalidVaultInput | NotApproved | VaultLocked | SecretNotFound | ClaimNotLive | NotThisAccount
+    >
+  >;
+};
+
+// An account step's way to sign in with a tenant's password (NS-322 slice 3c, ADR-0039 item 3).
+// The database binds it to the run itself: the run's claim must be live, its decision a live
+// approval, and the package that decision approved must name this tenant for the claim's own
+// application. No decision id is taken from the caller. The access is recorded before this
+// decrypts.
+export async function useAccountPassword(
+  ports: AccountOpenPorts,
+  masterKey: MasterKey,
+  input: AccountOpenInput,
+): Promise<Result<VaultSecret, OpenError | ClaimNotLive | NotThisAccount>> {
+  const sealed = await ports.openAccountSecret(input);
   if (!sealed.ok) return sealed;
   return openSecret(masterKey, input.candidateId, sealed.value);
 }

@@ -1,5 +1,6 @@
 import {
   type CandidateId,
+  MAX_PREP_BUFFER_MINUTES,
   type PrepInterval,
   planPrepBlocks,
   type Result,
@@ -53,6 +54,8 @@ export const PrepRequest = z
       .refine((w) => w.start < w.end, { path: ["start"] }),
     timeZone: z.string().min(1).max(64).refine(knownZone),
     now: validDate,
+    // Minutes kept clear between a prep block and busy time (NS-359); none when left out.
+    bufferMinutes: z.number().int().min(0).max(MAX_PREP_BUFFER_MINUTES).optional(),
   })
   .strict();
 export type PrepRequest = z.infer<typeof PrepRequest>;
@@ -156,6 +159,7 @@ export async function proposeInterviewPrep(
         workingHours: request.workingHours,
         timeZone: request.timeZone,
         now: request.now,
+        ...(request.bufferMinutes === undefined ? {} : { bufferMinutes: request.bufferMinutes }),
       });
       const [row] = await tx
         .insert(interviewPrepProposal)

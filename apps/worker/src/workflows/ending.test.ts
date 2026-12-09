@@ -58,6 +58,12 @@ describe("endingReason", () => {
     );
   });
 
+  it("names the general filler's refusal of a package with an account step, not as unknown (slice 8c)", () => {
+    expect(endingReason({ kind: "not_approved", reason: "AccountStepNotBuilt" })).toBe(
+      "not_approved_account_step_not_built",
+    );
+  });
+
   it("names the general filler's refusal of a policy's approval, not as unknown (NS-316)", () => {
     expect(endingReason({ kind: "not_approved", reason: "PolicyNotAllowed" })).toBe(
       "not_approved_policy_not_allowed",

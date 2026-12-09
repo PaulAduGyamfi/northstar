@@ -21,9 +21,15 @@ import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
 import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
 import { requestGenericPackageApproval } from "./generic-package-approval.js";
+import {
+  genericPackageRequests,
+  genericPackageSites,
+  readGenericPackageView,
+} from "./generic-package-read.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
 import { assignTag } from "./mail-link-write.js";
 import { readPackageInputs } from "./package-read.js";
+import { readPackageResume } from "./package-resume-read.js";
 import { profileSource } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
 import { jobSource } from "./schema.js";
@@ -57,6 +63,11 @@ const CONTACT = { firstName: "Test", lastName: "Person", email: "test@example.co
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
+  // PGlite starts on the first query. Finish startup before the fixture writes begin.
+  await db.execute(sql`select 1`);
+});
+
+beforeEach(async () => {
   const seeded = await seedApplication(db, "queued");
   candidateId = CandidateId.parse(seeded.candidateId);
   applicationId = seeded.applicationId;
@@ -347,7 +358,7 @@ describe("requestGenericPackageApproval", () => {
     ]);
   });
 
-  it("leaves the deterministic readers out of it: the submission reader finds no package", async () => {
+  it("hands the submission reader the approved generic package, checked against its hash and application (slice 8c)", async () => {
     const p = genericPkg();
     const filed = await request(p);
     if (!filed.ok) throw new Error(filed.error.kind);
@@ -358,16 +369,20 @@ describe("requestGenericPackageApproval", () => {
     });
     const decision = decided.ok ? decided.value[0]?.result : undefined;
     if (!decision?.ok) throw new Error("not approved");
-    expect(
-      await readDecisionPackage(db, candidateId, {
-        decisionId: decision.value.decisionId,
-        applicationId,
-        contentSha256: genericPackageSha256(p),
-      }),
-    ).toEqual({ ok: false, error: { kind: "NoPackage" } });
+    const read = (named: { applicationId: string; contentSha256: string }) =>
+      readDecisionPackage(db, candidateId, { decisionId: decision.value.decisionId, ...named });
+    expect([
+      await read({ applicationId, contentSha256: genericPackageSha256(p) }),
+      await read({ applicationId, contentSha256: "c".repeat(64) }),
+      await read({ applicationId: randomUUID(), contentSha256: genericPackageSha256(p) }),
+    ]).toEqual([
+      { ok: true, value: p },
+      { ok: false, error: { kind: "Mismatch" } },
+      { ok: false, error: { kind: "Mismatch" } },
+    ]);
   });
 
-  it("is a package the Queue can't show, so the Queue's guard names it (missing-packages.test.ts has the rest)", async () => {
+  it("is a package the Queue can show since NS-336, so the Queue's guard no longer names it (missing-packages.test.ts has the rest)", async () => {
     const filed = await request(genericPkg());
     if (!filed.ok) throw new Error(filed.error.kind);
     const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
@@ -375,7 +390,19 @@ describe("requestGenericPackageApproval", () => {
       await missingPackages(db, candidateId, [filed.value.requestId]),
       // Another candidate's server finds nothing of it, missing or not.
       await missingPackages(db, other, [filed.value.requestId]),
-    ]).toEqual([[filed.value.requestId], []]);
+    ]).toEqual([[], []]);
+  });
+
+  it("is approved by Paul through the Gate once the Queue's guard lets it through", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    const result = decided.ok ? decided.value[0]?.result : undefined;
+    expect(result?.ok).toBe(true);
   });
 
   it("refuses an apply URL on a host none of the job's sources is on", async () => {
@@ -384,7 +411,7 @@ describe("requestGenericPackageApproval", () => {
         genericPkg(undefined, {
           applyUrl: "https://elsewhere.example.net/apply",
           // The form posts to that same host, so only the source check refuses it.
-          firstPage: { page: { ...PAGE, actionHost: "elsewhere.example.net" }, fields: [NAME] },
+          firstPage: { page: { ...PAGE, actionHost: "elsewhere.example.net" }, fields: [NAME, CV] },
         }),
       ),
     ).toEqual({
@@ -474,15 +501,22 @@ describe("requestGenericPackageApproval", () => {
       value,
     });
     const results = [
-      await refusal(genericPkg([why("I want to build at Example Corp, for years.")])),
-      await refusal(genericPkg([why("I want to build at Example Corp, for ever.")])),
-      await refusal(genericPkg([why("I want to build at {company}.")])),
+      await refusal(genericPkg([why("I want to build at Example Corp, for years."), CV])),
+      await refusal(genericPkg([why("I want to build at Example Corp, for ever."), CV])),
+      await refusal(genericPkg([why("I want to build at {company}."), CV])),
     ];
     expect(results).toEqual([
       "filed",
       { kind: "InvalidRequest", fields: ["package.firstPage.fields.0"] },
       { kind: "InvalidRequest", fields: ["package.firstPage.fields.0"] },
     ]);
+  });
+
+  it("refuses a map that takes neither the resume nor Paul's name and email, so no newsletter box is filed", async () => {
+    expect(await refusal(genericPkg([NAME, AUTHORIZED]))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.firstPage.fields"],
+    });
   });
 
   it("refuses an answer key with no banked answer", async () => {
@@ -492,7 +526,7 @@ describe("requestGenericPackageApproval", () => {
       optionIndex: null,
       value: "Anything.",
     };
-    expect(await refusal(genericPkg([why]))).toEqual({
+    expect(await refusal(genericPkg([why, CV]))).toEqual({
       kind: "InvalidRequest",
       fields: ["package.firstPage.fields.0"],
     });
@@ -529,7 +563,7 @@ describe("requestGenericPackageApproval", () => {
   it("refuses a form that posts to another host than the apply URL's", async () => {
     const elsewhere = { ...PAGE, actionHost: "collect.example.net" };
     expect(
-      await refusal(genericPkg(undefined, { firstPage: { page: elsewhere, fields: [NAME] } })),
+      await refusal(genericPkg(undefined, { firstPage: { page: elsewhere, fields: [NAME, CV] } })),
     ).toEqual({ kind: "InvalidRequest", fields: ["package.firstPage.page.actionHost"] });
   });
 
@@ -549,7 +583,7 @@ describe("requestGenericPackageApproval", () => {
         await refusal(
           genericPkg([NAME], {
             applyUrl: `https://${host}/jobs/42/apply`,
-            firstPage: { page: { ...PAGE, actionHost: host }, fields: [NAME] },
+            firstPage: { page: { ...PAGE, actionHost: host }, fields: [NAME, CV] },
           }),
         ),
       );
@@ -576,7 +610,7 @@ describe("requestGenericPackageApproval", () => {
       await refusal(
         genericPkg([NAME], {
           applyUrl: `https://${host}/another-company/jobs/1`,
-          firstPage: { page: { ...PAGE, actionHost: host }, fields: [NAME] },
+          firstPage: { page: { ...PAGE, actionHost: host }, fields: [NAME, CV] },
         }),
       ),
     ).toEqual({ kind: "InvalidRequest", fields: ["package.applyUrl"] });
@@ -616,7 +650,7 @@ describe("requestGenericPackageApproval", () => {
         genericPkg(undefined, { firstPage: { page: negated, fields: [NAME, AUTHORIZED, CV] } }),
       ),
       await refusal(
-        genericPkg(undefined, { firstPage: { page: unlabelled, fields: [AUTHORIZED] } }),
+        genericPkg(undefined, { firstPage: { page: unlabelled, fields: [AUTHORIZED, CV] } }),
       ),
     ];
     expect(results).toEqual([
@@ -663,6 +697,18 @@ describe("the account part (ADR-0039 item 1, NS-322 slice 2b)", () => {
   it("files a package that creates an account on a tenant with none, and says so in its facts", async () => {
     await register();
     expect((await storedFacts(withAccount(account("create"))))?.newAccount).toBe(true);
+  });
+
+  it("keeps a package with an account step out of approval until the Queue words it (ADR-0039)", async () => {
+    await register();
+    const filed = await request(withAccount(account("create")));
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await missingPackages(db, candidateId, [filed.value.requestId])).toEqual([
+      filed.value.requestId,
+    ]);
+    expect(await genericPackageSites(db, candidateId, [filed.value.requestId])).toEqual([
+      { requestId: filed.value.requestId, host: "careers.example.com", account: "create" },
+    ]);
   });
 
   it("files a package that signs in to an active tenant, with no new account", async () => {
@@ -838,11 +884,11 @@ describe("a generic round Paul turned down", () => {
       atsPostingId: null,
     });
     const generic = await request(
-      genericPkg([], {
+      genericPkg([CV], {
         applicationId: fx.applicationId,
         applyUrl: `https://${host}/jobs/4012345/apply`,
         resume: { fileName: "Test-Person-resume.pdf", sha256: inputs?.resume?.pdfSha256 ?? "" },
-        firstPage: { page: { ...PAGE, actionHost: host }, fields: [] },
+        firstPage: { page: { ...PAGE, actionHost: host }, fields: [CV] },
         laterPageValues: [],
       }),
     );
@@ -872,5 +918,103 @@ describe("a generic round Paul turned down", () => {
       { auto: false, why: "declined_before" },
       null,
     ]);
+  });
+});
+
+describe("readGenericPackageView (NS-336)", () => {
+  it("gives each mapped field's label and what fills it in page order, never Paul's contact values", async () => {
+    const filed = await request(genericPkg([CV, AUTHORIZED, NAME]));
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await readGenericPackageView(db, candidateId, filed.value.requestId)).toEqual({
+      host: "careers.example.com",
+      account: null,
+      fields: [
+        { label: "First name", required: true, fill: { from: "contact", field: "firstName" } },
+        {
+          label: "Are you authorized to work in the United States?",
+          required: true,
+          fill: { from: "value", value: "Yes" },
+        },
+        { label: "Resume", required: true, fill: { from: "resume" } },
+      ],
+      laterPages: [{ fill: { from: "contact", field: "email" }, maxUses: 1 }],
+    });
+  });
+
+  it("gives the site by its host only, never the apply URL's path, a locator or a contact value", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const shown = JSON.stringify(
+      await readGenericPackageView(db, candidateId, filed.value.requestId),
+    );
+    for (const hidden of ["/jobs/42", "first_name", "test@example.com", "Test-Person"]) {
+      expect(shown).not.toContain(hidden);
+    }
+  });
+
+  it("finds nothing for a deterministic package, another candidate or a non-uuid id", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    const fixture = await packageFixture(db, candidateId);
+    const deterministic = await fixture.file();
+    if (!deterministic.ok) throw new Error(deterministic.error.kind);
+    expect([
+      await readGenericPackageView(db, other, filed.value.requestId),
+      await readGenericPackageView(db, candidateId, deterministic.value.requestId),
+      await readGenericPackageView(db, candidateId, "not-a-uuid"),
+    ]).toEqual([null, null, null]);
+  });
+
+  it("names the generic requests among a batch, so the Queue approves each only on its own", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const fixture = await packageFixture(db, candidateId);
+    const deterministic = await fixture.file();
+    if (!deterministic.ok) throw new Error(deterministic.error.kind);
+    const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    const ids = [filed.value.requestId, deterministic.value.requestId, "not-a-uuid"];
+    expect([
+      await genericPackageRequests(db, candidateId, ids),
+      await genericPackageRequests(db, other, ids),
+      await genericPackageRequests(db, candidateId, []),
+    ]).toEqual([[filed.value.requestId], [], []]);
+  });
+
+  it("gives each generic request's site and account step for the card, host only", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await genericPackageSites(db, candidateId, [filed.value.requestId])).toEqual([
+      { requestId: filed.value.requestId, host: "careers.example.com", account: null },
+    ]);
+  });
+
+  it("gives a null host for a stored package whose site can't be shown, without failing the rest", async () => {
+    const odd = await request(genericPkg());
+    const fine = await request(genericPkg());
+    if (!odd.ok || !fine.ok) throw new Error("not filed");
+    // A stored package the Queue can't show (here, one edited by hand into an unreadable shape).
+    await db.execute(sql`alter table generic_application_package disable trigger user`);
+    await db
+      .update(genericApplicationPackage)
+      .set({ package: sql`jsonb_set(package, '{applyUrl}', '"https://apply_now.example.com/x"')` })
+      .where(eq(genericApplicationPackage.requestId, odd.value.requestId));
+    await db.execute(sql`alter table generic_application_package enable trigger user`);
+    const sites = await genericPackageSites(db, candidateId, [
+      odd.value.requestId,
+      fine.value.requestId,
+    ]);
+    expect(sites.find((x) => x.requestId === odd.value.requestId)?.host).toBeNull();
+    expect(sites.find((x) => x.requestId === fine.value.requestId)?.host).toBe(
+      "careers.example.com",
+    );
+  });
+
+  it("lets the Queue's resume preview read a generic package's resume", async () => {
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const read = await readPackageResume(db, candidateId, filed.value.requestId);
+    expect(new TextDecoder().decode(read?.pdf ?? new Uint8Array())).toBe("%PDF-1.7 synthetic");
+    expect(read?.resume).toEqual({});
   });
 });

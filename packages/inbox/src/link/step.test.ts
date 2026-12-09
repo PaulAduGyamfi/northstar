@@ -99,7 +99,13 @@ describe("linkNewMessage", () => {
     expect(recorded).toEqual([
       {
         message: { id: "m1", threadId: "t1", receivedAt: AT },
-        decision: { kind: "linked", applicationId: APP, step: "tag", senderVerified: false },
+        decision: {
+          kind: "linked",
+          applicationId: APP,
+          step: "tag",
+          senderVerified: false,
+          verifiedBy: null,
+        },
       },
     ]);
   });
@@ -145,6 +151,7 @@ describe("linkNewMessage", () => {
       applicationId: APP,
       step: "tag",
       senderVerified: true,
+      verifiedBy: "ats",
     });
   });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fakeWeb } from "../test/fake-web.js";
 import { readTitle } from "./feed.js";
 import { BoardUnavailable, listBoard } from "./list.js";
+import { isKnownPlace } from "./text.js";
 
 // RSS, Atom and JSON Feed watches (NS-282 slice 2), on a fake web. Every company, link and posting
 // is invented; no test calls the network.
@@ -232,5 +233,125 @@ describe("readTitle (NS-282 slice 2)", () => {
       { title: "Engineer at Engineering Manager", company: null },
       { title: null, company: null },
     ]);
+  });
+});
+
+describe("readTitle's other forms (NS-363)", () => {
+  it("reads 'Company - Role' with a hyphen, en dash or em dash", () => {
+    expect([
+      readTitle("Acme - Staff Engineer"),
+      readTitle("Acme \u2013 Staff Engineer"),
+      readTitle("Acme \u2014 Staff Engineer"),
+    ]).toEqual(new Array(3).fill({ title: "Staff Engineer", company: "Acme" }));
+  });
+
+  it("reads 'Company is hiring a Role' and 'Role | Company | Place'", () => {
+    expect([
+      readTitle("Globex is hiring a Backend Developer"),
+      readTitle("Globex is hiring an Engineering Manager"),
+      readTitle("Globex is hiring Backend Developers"),
+      readTitle("Backend Developer | Globex | Berlin, Germany"),
+    ]).toEqual([
+      { title: "Backend Developer", company: "Globex" },
+      { title: "Engineering Manager", company: "Globex" },
+      { title: "Backend Developers", company: "Globex" },
+      { title: "Backend Developer", company: "Globex" },
+    ]);
+  });
+
+  it("reads a title the first two forms read exactly as before, whatever else it holds", () => {
+    expect([
+      readTitle("Globex: Senior Engineer (Platform)"),
+      readTitle("Senior Engineer at Globex | Berlin"),
+      readTitle("Acme: Backend Engineer | Berlin"),
+      readTitle("Globex: Backend Engineer - Remote"),
+    ]).toEqual([
+      { title: "Senior Engineer (Platform)", company: "Globex" },
+      { title: "Senior Engineer", company: "Globex | Berlin" },
+      { title: "Backend Engineer | Berlin", company: "Acme" },
+      { title: "Backend Engineer - Remote", company: "Globex" },
+    ]);
+  });
+
+  it("never takes a parenthesis, or the second of two fields, as the company", () => {
+    const titles = [
+      "Backend Engineer (Globex)",
+      "Backend Engineer (Python)",
+      "Senior Engineer | London",
+      "Backend Engineer | Globex",
+    ];
+    expect(titles.map(readTitle)).toEqual(titles.map((title) => ({ title, company: null })));
+  });
+
+  it("guesses no company from a work mode, terms, a level, a place list or a sentence about hiring", () => {
+    const titles = [
+      "Remote - Backend Engineer",
+      "We are hiring - Backend Engineer",
+      "Hiring now - Backend Engineer",
+      "Berlin, Germany - Backend Engineer",
+      "Who is hiring a Backend Engineer",
+      "Backend Engineer | Remote | Berlin",
+      "Backend Engineer | Full-time | Berlin",
+      "Backend Engineer | Senior | Berlin",
+    ];
+    expect(titles.map(readTitle)).toEqual(titles.map((title) => ({ title, company: null })));
+  });
+
+  it("guesses no company from two dashes, a role on both sides or two later forms that fit", () => {
+    const titles = [
+      "Acme - Backend Engineer - Remote",
+      "Senior Engineer - Staff Engineer",
+      "Acme - Backend Engineer | Globex | Berlin",
+    ];
+    expect(titles.map(readTitle)).toEqual(titles.map((title) => ({ title, company: null })));
+  });
+
+  it("never stores a link or address as the company in a later form", () => {
+    expect([
+      readTitle("https://acme.example.com - Backend Engineer"),
+      readTitle("jobs@example.com is hiring a Backend Engineer"),
+      readTitle("Backend Engineer | www.example.com | Berlin"),
+    ]).toEqual(new Array(3).fill({ title: null, company: null }));
+  });
+});
+
+describe("readTitle and place names (NS-364)", () => {
+  it("never takes a known place as the company in the newer forms", () => {
+    const titles = [
+      "Backend Engineer | London | Remote",
+      "Berlin - Backend Engineer",
+      "NYC - Backend Engineer",
+      "Backend Engineer | San Francisco | Hybrid",
+      "Backend Engineer | CA | Remote",
+      "Germany is hiring a Backend Engineer",
+    ];
+    expect(titles.map(readTitle)).toEqual(titles.map((title) => ({ title, company: null })));
+  });
+
+  it("still reads a company whose name only contains a place", () => {
+    expect([
+      readTitle("Backend Engineer | Boston Dynamics | Boston"),
+      readTitle("Berlin Brands Group - Backend Engineer"),
+    ]).toEqual([
+      { title: "Backend Engineer", company: "Boston Dynamics" },
+      { title: "Backend Engineer", company: "Berlin Brands Group" },
+    ]);
+  });
+
+  it("reads 'Role at Company' and 'Company: Role' exactly as before", () => {
+    expect([
+      readTitle("Backend Engineer at Globex"),
+      readTitle("Globex: Backend Engineer"),
+    ]).toEqual(new Array(2).fill({ title: "Backend Engineer", company: "Globex" }));
+  });
+});
+
+describe("isKnownPlace (NS-364)", () => {
+  it("matches a whole field in any case and spacing, never a word inside a name", () => {
+    expect(
+      ["London", "  new   york ", "SF Bay Area", "Zu\u0308rich", "Boston Dynamics", "Globex"].map(
+        isKnownPlace,
+      ),
+    ).toEqual([true, true, true, true, false, false]);
   });
 });

@@ -13,6 +13,7 @@ import {
   addFailedWords,
   LINK_LABEL,
   SAVING,
+  SEE_IT,
   TEXT_LABEL,
 } from "../../src/add-job";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
@@ -119,7 +120,19 @@ export function AddJobForm({ main }: { main: boolean }) {
         {view === null ? null : view.kind === "problem" ? (
           <p>{view.line}</p>
         ) : view.kind === "saved" ? (
-          view.lines.map((line) => <p key={line}>{line}</p>)
+          <>
+            {view.lines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+            {/* Where the job went (NS-338): its own row in Jobs, opened and marked there. */}
+            {view.seeIt === null ? null : (
+              <p>
+                <a className="link-arrow" href={view.seeIt}>
+                  {SEE_IT}
+                </a>
+              </p>
+            )}
+          </>
         ) : null}
       </div>
       {/* Outside the status area: the button has its own, and two nested ones read twice. */}

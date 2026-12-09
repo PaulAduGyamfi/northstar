@@ -1,0 +1,243 @@
+.layout {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.layout > :global(.card) + :global(.card) {
+  margin-top: 0;
+}
+
+.hero {
+  background: linear-gradient(120deg, var(--hero-from), var(--hero-to));
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.heading > :global(.icon-chip) {
+  flex-shrink: 0;
+}
+
+.heading h1 {
+  margin: 0;
+}
+
+.hero > p {
+  margin: var(--space-3) 0 0;
+}
+
+.panel {
+  min-width: 0;
+}
+
+.panel label {
+  font-weight: 600;
+}
+
+.panel button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.facts fieldset {
+  min-width: 0;
+  margin: 0 0 var(--space-4);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  box-shadow: none;
+}
+
+.facts legend {
+  max-width: 100%;
+  padding-inline: var(--space-2);
+  font-weight: 700;
+}
+
+.facts fieldset input:global(.field) {
+  background: var(--surface);
+}
+
+.facts form > button + button {
+  margin-inline-start: var(--space-2);
+}
+
+.facts form > p:empty,
+.resume form > p:empty {
+  margin: 0;
+}
+
+.resume label {
+  display: block;
+}
+
+.resume input[type="file"] {
+  display: block;
+  width: 100%;
+  margin: var(--space-2) 0 var(--space-4);
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.resume input[type="file"]::file-selector-button {
+  margin-inline-end: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+@media (min-width: 760px) {
+  .contact form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
+    align-items: center;
+    gap: var(--space-3) var(--space-5);
+  }
+
+  .contact form > input {
+    margin: 0;
+  }
+
+  .contact form > div {
+    grid-column: 1 / -1;
+  }
+
+  .contact button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+.resumeLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  gap: var(--space-1);
+  font-weight: 600;
+}
+
+.answer > p {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+}
+
+.thesis fieldset,
+.work fieldset {
+  min-width: 0;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+  box-shadow: none;
+}
+
+.thesis legend,
+.work legend {
+  max-width: 100%;
+  padding-inline: var(--space-2);
+  font-weight: 700;
+}
+
+.thesis fieldset label {
+  font-weight: 400;
+}
+
+.voiceGuide fieldset {
+  min-width: 0;
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+  box-shadow: none;
+}
+
+.work fieldset fieldset,
+.work fieldset input:global(.field) {
+  background: var(--surface);
+}
+
+.work form > button + button {
+  margin-inline-start: var(--space-2);
+}
+
+.work form > p:empty {
+  margin: 0;
+}
+
+.stories h2,
+.keptStories h2,
+.voiceGuide h2,
+.samples h2 {
+  margin-top: 0;
+}
+
+.stories blockquote {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3);
+  border-inline-start: 3px solid var(--sky);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+}
+
+.stories a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
+.stories form > div + div,
+.samples form > div + div {
+  margin-top: var(--space-3);
+}
+
+.keptStories ul,
+.voiceGuide ul {
+  padding-inline-start: var(--space-5);
+}
+
+.keptStories ul {
+  margin-bottom: 0;
+}
+
+.voiceGuide ul {
+  margin-bottom: var(--space-4);
+}
+
+.keptStories li + li,
+.voiceGuide li + li {
+  margin-top: var(--space-2);
+}
+
+.voiceGuide legend {
+  max-width: 100%;
+  padding-inline: var(--space-2);
+  font-weight: 700;
+}
+
+.voiceGuide fieldset label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  font-weight: 400;
+}
+
+.voiceGuide input[type="checkbox"] {
+  flex-shrink: 0;
+}

@@ -1,4 +1,5 @@
 import { partName } from "./plain-words";
+import { inGuide } from "./setup-guide";
 import { type HealthView, isBuilt } from "./system";
 
 // The Status page's top card (NS-302): what each part's state means for Paul, problems first,
@@ -39,6 +40,10 @@ export function labelOf(p: PartState): string {
   if (p.kind === "switch") return "Paused";
   if (isStoppedBoard(p)) return "Stopped";
   if (p.kind === "worker") return "Not running";
+  // A sign-in Google stopped honouring (NS-360): only Paul connecting again fixes it.
+  if (p.kind === "connection") return "Needs reconnecting";
+  // A setting Paul changes before it can work (NS-360 slice 2): the sending browser.
+  if (p.kind === "setup") return "Needs setting up";
   return p.kind === "dependency" && p.health === "down" ? "Not answering" : "Having trouble";
 }
 
@@ -49,6 +54,14 @@ const isStoppedBoard = (p: PartState) =>
   p.kind === "board" && p.reason.startsWith("Stopped checking");
 
 const COMPANIES = { href: "/settings/companies", text: "Go to Companies to watch" };
+const RECONNECT = { href: "/settings/google", text: "Go to Gmail and Calendar" };
+// Where sending can be turned off while the browser isn't set up (NS-360 slice 2).
+const FEATURES = { href: "/settings/features", text: "Go to What Northstar does for you" };
+
+// The sending browser's setup (NS-360 slice 2), by how bad it is: with no browser nothing can be
+// sent; with Playwright's headless shell only other career sites' forms can't be filled.
+export const NO_BROWSER_MEANING = `Sending is on, but Northstar has no browser to send with. Set one up as ${inGuide("turningOn")} says.`;
+export const HEADLESS_MEANING = `Northstar's browser can send on job sites it knows, but can't fill forms on other career sites. Change it as ${inGuide("turningOn")} says.`;
 
 // What a part's state means, by what kind of part it is: a switch someone paused, a background
 // process that isn't running, a company's job list, or an outside service that isn't answering.
@@ -57,6 +70,12 @@ export function meaningOf(part: PartState): string {
   if (part.kind === "switch") return `${name} is paused. You can resume it below.`;
   // The domain marks a background process only healthy or down (`fromWorker`).
   if (part.kind === "worker") return `${name} isn't running. It starts with Northstar.`;
+  if (part.kind === "setup") {
+    return part.health === "down" ? NO_BROWSER_MEANING : HEADLESS_MEANING;
+  }
+  if (part.kind === "connection") {
+    return "Google stopped letting Northstar read your Gmail and Calendar. New email and interviews wait until you connect them again.";
+  }
   if (part.kind === "board") {
     // Wording as on the Companies page (src/company-watch.ts), where Try again lives.
     return isStoppedBoard(part)
@@ -73,6 +92,15 @@ const lower = (name: string) => (/^(A|An) /.test(name) ? `a${name.slice(1)}` : n
 
 // A server reason ends with one full stop, never two.
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+// Where Paul can act on a part, when that is another page.
+function linkOf(s: PartState): { href: string; text: string } | null {
+  if (isStoppedBoard(s)) return COMPANIES;
+  if (s.kind === "connection") return RECONNECT;
+  // Sending can be turned off there until a browser is set up.
+  if (s.kind === "setup" && s.health === "down") return FEATURES;
+  return null;
+}
 
 // Worst first, as the API sends them; the server's reason and retry time go to details only.
 export function statusView(health: HealthView, timeText: (iso: string) => string): StatusView {
@@ -94,7 +122,7 @@ export function statusView(health: HealthView, timeText: (iso: string) => string
           : s.retryAt
             ? `${sentence(s.reason)} Next try at ${timeText(s.retryAt)}.`
             : sentence(s.reason),
-      link: isStoppedBoard(s) ? COMPANIES : null,
+      link: linkOf(s),
     }));
   const paused = problems.filter((p) => p.label === "Paused").length;
   const needs = problems.length - paused;

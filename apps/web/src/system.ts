@@ -12,7 +12,7 @@ export const HealthBody = z.object({
   subsystems: z.array(
     z.object({
       subsystem: z.string(),
-      kind: z.enum(["dependency", "switch", "board", "worker"]),
+      kind: z.enum(["dependency", "switch", "board", "worker", "connection", "setup"]),
       health: Health,
       reason: z.string(),
       retryAt: z.string().nullable(),
@@ -79,8 +79,9 @@ export async function readApi<T>(
 }
 
 // The switches always offered (RES-008), before any source or other switch. `push` since NS-193:
-// it stops every web push (ADR-0032).
-const FIXED = ["auto_apply", "push"];
+// it stops every web push (ADR-0032). `agent:mail-status` since NS-335: it stops emails moving an
+// application's status, and Paul may want to pause it before it ever acts.
+const FIXED = ["auto_apply", "push", "agent:mail-status"];
 
 // A copy of packages/domain's `NOT_BUILT_SWITCHES` (NS-313: this app doesn't depend on that
 // package; `unbuilt-switches-parity.test.ts` fails when they differ).

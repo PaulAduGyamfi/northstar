@@ -22,6 +22,9 @@ export const PIPELINE_ATTEMPTS: Record<PipelineStepName, number> = {
   // retried for about an hour and a half (1, 2, 4, 8, 15, 15, 15 … minutes) before the letter.
   form: 10,
   prepare: 3,
+  // The general filler's read and filing (NS-316 slice 8b): the apply host's breaker holds a read
+  // back for up to 15 minutes, so retried for about an hour (1, 2, 4, 8, 15, 15 … minutes).
+  generic: 7,
   start: 5,
 };
 
@@ -29,6 +32,12 @@ export type PipelineSteps = {
   tailor: () => Promise<TailorStep>;
   form: () => Promise<FormStep>;
   prepare: () => Promise<PackageStep>;
+  // NS-316 slice 8b: the general filler's producer for a job with no job-site source, on the
+  // browser pool. Absent in runs started before it existed (the workflow's `patched`).
+  generic?: () => Promise<PackageStep>;
+  // NS-316 slice 8c: a filed general filler round starts its submission run here too. Absent in
+  // runs started before it existed (the workflow's `patched`), which stop at generic_filed.
+  startsGeneric?: boolean;
   start: (packageSha256: string) => Promise<StartStep>;
   // NS-281 slice 3c-2: drafts answers for the questions a stopped package left. Absent in runs
   // started before it existed (the workflow's `patched`). One attempt, never retried; its failure
@@ -64,7 +73,26 @@ export async function runPipeline(steps: PipelineSteps): Promise<PipelineResult>
   // missing (no resume file, no form) as the visible needs-you line.
   await step("tailor", steps.tailor);
   await step("form", steps.form);
-  const prepared = await step("prepare", steps.prepare);
+  let prepared = await step("prepare", steps.prepare);
+  if (prepared.kind === "generic") {
+    // A run started before the general filler existed leaves it for a later day's run.
+    if (!steps.generic) return { kind: "skipped", reason: "not_queued" };
+    prepared = await step("generic", steps.generic);
+    // Only one hand-off: the producer never answers "generic" again.
+    if (prepared.kind === "generic") {
+      await steps.letter("generic_loop", 1);
+      return steps.stop("generic_loop");
+    }
+  }
+  // Waits in To approve. Since slice 8c its submission run starts below like any round's, which
+  // waits for Paul's decision; a run from before then, or a result recorded with no hash, leaves
+  // the start to the starter's next pass.
+  if (prepared.kind === "generic_filed") {
+    if (!steps.startsGeneric || prepared.packageSha256 === undefined) {
+      return { kind: "generic_filed" };
+    }
+    prepared = { kind: "filed", packageSha256: prepared.packageSha256 };
+  }
   // Already visible: Paul's needs-you line, or nothing to do for this application.
   if (prepared.kind === "needs_human") {
     if (steps.draft) {

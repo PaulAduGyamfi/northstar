@@ -28,6 +28,24 @@ export {
 export { filePackage } from "./file.js";
 // A stored form as the questions a package answers (NS-227).
 export { type FormQuestions, formQuestions } from "./form.js";
+// The general form filler's code-only map and package (NS-316 slice 8a, ADR-0034).
+export {
+  buildGenericPackage,
+  type CheckedMap,
+  checkFieldMap,
+  codePicks,
+  type FieldPick,
+  GENERIC_NEEDS_CODES,
+  type GenericBuildInput,
+  type GenericBuilt,
+  type GenericNeedsCode,
+  type GenericNeedsHuman,
+  type MapContext,
+  needsCodes,
+  type Unmapped,
+  type UnmappedReason,
+} from "./generic.js";
+export { genericApplyUrl } from "./generic-source.js";
 // The caller that assembles and files a package (NS-227).
 export {
   draftableForApplication,
@@ -36,5 +54,8 @@ export {
   preparePackage,
   resumeFileName,
 } from "./prepare.js";
+// The general filler's producer (NS-316 slice 8b): reads a job's apply page through the caller's
+// port, maps it in code and files the package with the Gate, or says what needs Paul.
+export { type GenericPageRead, prepareGenericPackage } from "./prepare-generic.js";
 // The queueing rule: a ready job in the queue band becomes a queued application (NS-280).
 export { MAX_QUEUE_DAILY_CAP, type QueueResult, queueKey, queueReadyJobs } from "./queue.js";

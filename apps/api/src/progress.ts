@@ -1,5 +1,5 @@
 import type { ApplicationProgressFacts } from "@northstar/db";
-import type { ApplicationStatus } from "@northstar/domain";
+import type { ApplicationStatus, StepStretch } from "@northstar/domain";
 import { z } from "zod";
 
 // Live progress (NS-318 slice 2b): where one application is right now, as a step code the web
@@ -45,18 +45,37 @@ export const NEEDS_CODES = [
   "missing_slot",
   "unsafe_company",
   "not_a_choice",
+  // NS-339: the general form filler's stops (NS-316 slices 8a and 8b), so the page can word them.
+  "unmapped_required",
+  "invalid_package",
+  "no_apply_page",
+  "browser_off",
+  "page_challenge",
+  "not_a_form",
 ] as const;
 const KNOWN = new Set<string>(NEEDS_CODES);
 
+// How long a working step usually takes (NS-337 slice 2): when its stretch began and the usual
+// minutes from stored step timings (`usualStepMinutes`). The browser works out the time left, so
+// the server's render never says a time that is already stale.
+export const Estimate = z.object({
+  startedAt: z.iso.datetime(),
+  usualMinutes: z.number().int().min(1).max(360),
+});
+export type EstimateView = z.infer<typeof Estimate>;
+
 export const Progress = z.object({
   step: z.enum(PROGRESS_STEPS),
+  // Only while Northstar itself is working on the application and the times could be read.
+  estimate: Estimate.optional(),
   // What the package step needs from Paul, by code and count; null unless the step is needs_you
   // from a package stop.
   needs: z.partialRecord(z.enum(NEEDS_CODES), z.number().int().min(1)).nullable(),
 });
 export type ProgressView = z.infer<typeof Progress>;
+type StepView = Omit<ProgressView, "estimate">;
 
-function knownNeeds(needs: Record<string, number> | null): ProgressView["needs"] {
+function knownNeeds(needs: Record<string, number> | null): StepView["needs"] {
   if (needs === null) return null;
   const kept = Object.entries(needs).filter(([code]) => KNOWN.has(code));
   return kept.length > 0 ? (Object.fromEntries(kept) as ProgressView["needs"]) : null;
@@ -68,7 +87,7 @@ export function progressOf(
   status: ApplicationStatus,
   facts: ApplicationProgressFacts | undefined,
   preparing: boolean | null,
-): ProgressView | null {
+): StepView | null {
   // One case per status and no default, so a new status needs a step here.
   switch (status) {
     case "discovered":
@@ -105,4 +124,25 @@ export function progressOf(
     case "ghosted":
       return { step: "closed", needs: null };
   }
+}
+
+// The stretch a working step belongs to, or null. A queued application's stretch began with the
+// move into `queued`, so its start is the newest move; at `package_ready` the newest move is the
+// middle of the stretch, so it gets no estimate rather than a wrong one.
+function stretchOf(step: ProgressStep, status: ApplicationStatus): StepStretch | null {
+  if ((step === "tailoring" || step === "filling") && status === "queued") return "prepare";
+  if (step === "sending" && status === "submitting") return "send";
+  return null;
+}
+
+// The estimate for one application's step, or undefined when it has none.
+export function estimateOf(
+  view: StepView,
+  status: ApplicationStatus,
+  startedAt: Date | undefined,
+  usual: Readonly<Record<StepStretch, { minutes: number }>> | null,
+): EstimateView | undefined {
+  const stretch = stretchOf(view.step, status);
+  if (stretch === null || startedAt === undefined || usual === null) return undefined;
+  return { startedAt: startedAt.toISOString(), usualMinutes: usual[stretch].minutes };
 }

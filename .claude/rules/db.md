@@ -67,9 +67,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   only through `createApplication`, which records `startedBy`. Origin lives in those events:
   email matching never writes either.
 - Jobs (NS-114) are written through `job-write.ts` only: `saveIngestedJob` (create, merge as a new
-  `job_source`, or unchanged) and `setJobField` (Paul's edits). A job missing a title or company is
-  a `draft`; a check refuses a `ready` one without them. Job events carry ids, counts and methods,
-  never a title, company or URL.
+  `job_source`, or unchanged) and `setJobField` (Paul's edits; since NS-338 slice 3 also
+  `fillDraftJob`, a draft's title and company from the app, through it). A job missing a title or
+  company is a `draft`; a check refuses a `ready` one without them. Job events carry ids, counts
+  and methods, never a title, company or URL.
 - The watchlist (NS-115, ADR-0015) is `company_watch`, written only through `watch-write.ts`. It
   holds the scheduling state (`next_poll_at`, failures, status); `packages/sources` decides
   backoff and quarantine. Its events carry the ATS kind, tier and counts, never a board name.
@@ -80,6 +81,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   automatic discovery added it. The only write is `discoverBoard`, which also writes the
   append-only `board_discovery` log: one row per candidate and board, ever (dedupe, the daily
   cap, and never re-adding a board Paul removed). Its rows hold the ATS and board id only.
+  Since NS-356 a watch also counts `consecutive_empty` (OK polls in a row with no postings,
+  written by `savePollResult`, cleared by `retryWatch`), and `board_poll_lease` (one row per
+  candidate: a random holder uuid and an expiry on the database's clock; state, not history, no
+  trigger, like `worker_heartbeat`) is written only through `board-poll-lease-write.ts`
+  (`takePollLease` in one upsert whose update applies only to the holder's own or an expired
+  lease, `releasePollLease` deleting only the holder's own row).
 - Search preferences and fit scores (NS-116) are `search_preference` (one row per version; the
   current one is the highest version) and `fit_score` (unique per job, preference version, resume
   import and job fingerprint), written only through `fit-write.ts` (`fit-schema.ts`), which only
@@ -95,6 +102,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   never a title, company or URL. `readAlertCandidates` (NS-199) reads only jobs that could still
   alert, fresh after the caller's `freshSince` (`coalesce(posted_at, first_seen_at)`, the age
   rule) or held and not yet sent; the window's length stays in `packages/sources`.
+  Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
+  (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
+  line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
+  job only) and read by `readJobsAddedByUser` (newest first, at most 50, ids and times).
   Paul's alert settings (NS-199 slice 2) are `alert_setting`, append-only (a trigger), written
   only through `alert-setting-write.ts`; the newest row is current, a null field means the
   `ALERT_*` default, and the same values store nothing. Its CHECKs are NULL-safe (a CHECK that
@@ -127,6 +138,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   READ COMMITTED. A rule's `maxPerDay` (NS-326) is counted in the filing transaction under the
   candidate's row lock (today's policy decisions with no undo, by `northstar_gate_now()`), so two
   filings at once can't both pass the limit; `previewPolicy` is the rule check's read-only replay.
+  Since NS-352 (ADR-0043) a rule may also approve a prep plan or a follow-up nudge, only when the
+  filing write path found it eligible from storage in its own transaction
+  (`requestApprovalIfEligible`, exported from `approval-write.ts` only; never from a producer's
+  word). Migration 0132's decision trigger refuses a policy decision on any other kind (answers
+  included), and its deferred `approval_policy_nudge_check` refuses one on an email reply that isn't
+  exactly a nudge to one of the company's own domains; keep that pattern equal to `isNudgeBody` (a
+  test reads it from the migration).
 - The answer bank (GH-59) is `bank_answer`, `bank_answer_citation` and `bank_answer_use`:
   append-only (a trigger refuses UPDATE, DELETE and TRUNCATE), written only through
   `answer-write.ts`. An answer is stored only with a live Gate approval by Paul (kind `answer`,
@@ -139,6 +157,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`answerContentSha256`), and the application is the candidate's own. The texts are drafted from
   Paul's stories and atoms: never in an event, span or error. Bank one only through
   `bankApprovedAnswer`, which calls `saveApprovedAnswer` (the approval verified again).
+  Since NS-341 a row may also hold an answer Paul typed himself (`fileTypedAnswer`): no cites,
+  a fresh bank id, and its request filed as `user` by `requestTypedAnswer`, the only path besides
+  `editRequest` that files a request as `user` (answers only, never facts; `requestApproval` still
+  refuses that actor). `readAnswerDraft` reports it as `writtenByPaul`.
 - Resilience state (NS-126, ADR-0007) is `dependency_breaker` (one row per dependency, written
   only through `breaker-write.ts`) and `kill_switch` (append-only, written only through
   `kill-switch-write.ts`; the newest row per subsystem is its state, no row means on). Breaker
@@ -149,7 +171,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `dependency_breaker` (no trigger), written only through `worker-health-write.ts`
   (`recordWorkerHeartbeat`; `readWorkerHeartbeats`), `last_seen_at` and its age on the database's
   clock (`started_at` is the worker's own clock, read by nothing yet). Queue names
-  and times only; no event (a beat every 30 s would flood the feed).
+  and times only; no event (a beat every 30 s would flood the feed). Since NS-360 slice 2
+  (migration 0134) also `readiness`: a code from `WORKER_READINESS` (`packages/domain`), allowed
+  on the `apply-browser` row only by a CHECK, never a path; null when nothing is wrong.
 - Dead letters (NS-175, RES-007) are `dead_letter` and `dead_letter_resolution`, append-only
   (triggers), written only through `dead-letter-write.ts`. They hold a kind, a subject id, a
   reason code and an attempt count: never a payload, error message, URL or text (CHECKs enforce
@@ -232,7 +256,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   candidate, kind and content hash, as `reply_draft`'s does. The package holds Paul's contact
   details and answers: read it only through `readHandoffPackage`, which re-verifies the approval
   and the hash, or (NS-242) `readDecisionPackage`, the submission activity's reader, which checks
-  the hash and application it is given and leaves the approval to the Apply Gateway, or (NS-203
+  the hash and application it is given and leaves the approval to the Apply Gateway (since NS-316
+  slice 8c it reads a `generic_application_package` row the same way, by `genericPackageSha256`), or (NS-203
   slice 5) `readPackageAnswers`, the Queue's reader, which gives each filled field's form label,
   value and whether it is editable, never the contact, files or apply URL, or (NS-318)
   `readPackageResume` (`package-resume-read.ts`), the Queue's resume reader, which takes only the
@@ -242,14 +267,22 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   per `application_package` Gate request whose package is generic, append-only (a trigger), with
   the same foreign key to the request's id, candidate, kind and hash and a CHECK that its `ats` is
   `generic`, written only through `requestGenericPackageApproval` in the request's transaction. It
-  is a table of its own so the readers above never parse a generic package: they see a generic
-  request as having no stored package. It holds Paul's contact and answers like
+  is a table of its own so the readers above, but for `readDecisionPackage` (slice 8c), never
+  parse a generic package: they see a generic request as having no stored package. It holds Paul's contact and answers like
   `application_package`; never copy it into an event, span, log or error. Readers that ask for
-  an application's newest round look in both tables: `readPipelineWork` skips an application
-  whose newest is generic, and `requeueTurnedDown` / `canPrepareAgain` read across both. Posting
+  an application's newest round look in both tables: `readPipelineWork` and
+  `readMissedRounds` count a generic newest round (NS-316 slice 8c), `readPackageSignals` relays
+  its decisions, and `requeueTurnedDown` / `canPrepareAgain` read across both. Posting
   closure (`withdrawClosedApplications`) also closes a generic row's request. `missingPackages`
-  lists the package requests with no `application_package` row, so the Queue never approves one
-  Paul can't see.
+  lists the package requests with neither an `application_package` nor (since NS-336) a
+  `generic_application_package` row, so the Queue never approves one Paul can't see. A generic
+  package is read for the Queue only through `readGenericPackageView` (`generic-package-read.ts`),
+  which gives the apply URL's host only (ADR-0034 item 5) and the account's mode only, names a
+  contact detail or the resume instead of giving its value, and never gives the full apply URL,
+  locators or the account's email; `genericPackageSites` gives each one's host (null when it can't
+  be shown, never a throw) and account mode for the card, `missingPackages` keeps one with an
+  account step unapprovable until ADR-0039's wording exists, and `readPackageResume` finds its
+  resume.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
   transaction; today only `saveTailoredResume`). CHECKs make the hash the bytes' own
@@ -273,7 +306,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   renumbering migrations caused replacement PRs. Before adding a migration, merge the latest
   `main` and generate it then.
 - The feed and health views (NS-125) are read-only: `readFeed` (`feed-read.ts`) and
-  `readSystemHealth` (`health-read.ts`). Feed text comes only from `feedLine` in
+  `readSystemHealth` (`health-read.ts`). Since NS-360 `readSystemHealth` also reads the stored
+  Google grant's status (`readGoogleGrantStatus`, never its bytes). Feed text comes only from `feedLine` in
   `packages/domain`, which shows shape-checked payload fields and, for types without a template,
   the event's `reason`. So keep `reason` a plain sentence with no names, ids, URLs or secrets, and
   give a new event type a template in `feed.ts`, or (like the fresh-job alerts, NS-163) a
@@ -318,6 +352,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   database pairs `user` with `reveal_to_user` only and lets a reveal decision open once. Since
   NS-246 (migration 0095) the database also ties a reveal decision to `reveal_to_user` and
   `reveal_to_user` to a reveal decision, and refuses any withdrawal of a reveal.
+  Since NS-322 slice 3c an account step opens only through `openAccountSecret`: it takes the run's
+  claim id, never a decision id, and opens only while that claim is live (in progress, unfinished,
+  younger than `CLAIM_STALE_AFTER_MS` by the Gate's clock, held `FOR SHARE`), its decision is a live
+  approval, and the decision's `generic_application_package` row is for the claim's application and
+  names the tenant; it records the access under that decision for `sign_in` only. Never let an
+  account step open under a caller's decision id. `beginAccountCreation` refuses a start past
+  `MAX_NEW_TENANTS_PER_DAY` a UTC day, counted under a per-candidate advisory lock taken after the
+  tenant's row lock (keep that order).
 - The positioning thesis (NS-127, stored since NS-155) is `positioning_thesis` and
   `positioning_thesis_atom`, append-only (a trigger), each version citing at least one atom (a
   deferred trigger), written only through `thesis-write.ts`, which also requires the atoms to be
@@ -380,8 +422,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   not undone, the request not withdrawn, and no `reply_draft_record` for that decision. Ids only,
   at most 50.
   `readNudgeCandidates` (`nudge-read.ts`, NS-237 slice 3) is the follow-up nudge check's
-  read-only reader: applications in a nudge stage, their last move, newest linked message from a
-  verified sender and whether a `reply_draft` is filed for it; ids and times only.
+  read-only reader: applications in a nudge stage, their last move, newest linked message the
+  company's own domain vouched for (`verified_by = 'company'`, NS-345) and whether a `reply_draft` is filed for it; ids and times only.
 - Mail tags and links (NS-158) are `mail_tag` (one tag per application or tenant, never reused)
   and `mail_link` (one decision per Gmail message: linked by a step, or queued with a reason),
   append-only, written only through `mail-link-write.ts`. They hold Gmail ids, tags, steps and
@@ -432,7 +474,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `mail:<gmail id>:status` (the move, by itself or confirmed), `:status_proposed` and
   `:status_dismissed` (spelled once, `KEY_SUFFIX`, for the code and the reader's SQL); never reuse
   the move's key for another event. Ids, the kind and statuses
-  only.
+  only. Paul's decision (slice 2) goes only through `decideMailStatusProposal`, which locks the
+  application's row and checks the move and dismissal keys under it before it writes either;
+  `readOpenStatusProposals` lists proposals whose move the state machine still allows from the
+  status now (`MAIL_MOVABLE_FROM`, in SQL before the limit), with the status each was filed at, so
+  an email's news is never dropped while it could still apply; a confirm moves only from the status
+  Paul saw (`seenStatus`), else `NoLongerApplies`. Since NS-335 (migration 0131) `mail_link`
+  also stores `verified_by` (`company` or `ats`; null for none and for every link stored before
+  it; a CHECK allows a code only on a verified sender), written by `recordMailLink` and read by
+  `readMailStatusCandidates`: only `company` lets an email move a status by itself. It never goes
+  in an event.
   `readDeadLetterKeys` (NS-238 item 1) gives one kind's letters with their resolution, for a
   producer that passes over what it gave up on until Paul retries it.
   `readLinkCandidates` (NS-223) is their read-only candidates reader: applications not in a
@@ -529,11 +580,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `handoff.prefilled` (by `user`; the application id, ATS and the package's field count, never a
   value; keyed per grant, so a replay stores nothing; its feed line is a fixed-word `reason`) for
   the candidate's own handoff and that handoff's own application.
+  Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`), and that stop's
+  `apply_submission.needs_human` event keeps `missingFields` (the form's field names only, at most
+  20, `keptMissingFields`), read back with the job's stored form labels by
+  `readHandoffMissingFields`; never a value.
 - The tenant registry (NS-124) is `employer_tenant` (one per candidate and tenant key, never
   changed) and `tenant_account_status` (append-only; the newest row is the account's status, none
   means `none`), written only through `tenant-write.ts`. Start an account only with
   `beginAccountCreation`, which takes the tenant's row lock so one caller wins (ACC-006). Only
-  `markAccountPaulOwned` writes reason `paul_owned` (NS-322), and a tenant that ever carried it
+  `markAccountPaulOwned` writes reason `paul_owned` (NS-322; its one caller is the API's
+  `POST /accounts/mine`, held by `paul-owned-boundary.test.ts`), and a tenant that ever carried it
   never returns to `none`; never write that reason or a move to `none` another way (since
   migration 0128 a `BEFORE INSERT` trigger refuses both, and keeps `claim_id` to `none` →
   `creating`). Consent
@@ -561,11 +617,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   ATS or `other`, creation days), applied as SQL parameters, and gives each row its job's newest
   fit score and band.
   `readInboxThreads` (NS-165, `inbox-read.ts`) groups `mail_link` rows by application and
-  thread (counts, newest time, newest step, any verified sender) with origins from
+  thread (counts, newest time, newest step, and `vouchedBy`: `company` if any message's sender passed on the company's own
+  domain, else `ats`, else null, NS-345) with origins from
   `readOrigins`; read-only, Gmail ids and flags only.
   `readQueueCandidates` and `countQueuedToday` (`queue-read.ts`, NS-280 slice 1) are the queueing
-  rule's read-only readers: ready jobs whose newest score is `queue`, with no application and an
-  open posting (ids only), and today's `application.created` events started by Northstar at
+  rule's read-only readers: ready jobs whose newest score is `queue`, with no application, an
+  open posting and (NS-354) no application before closed at the same company
+  (`readJobsAtAppliedCompanies`, same `company_id`, ids only), only the freshest such job per
+  company a pass (`readQueuePass` also counts those held back), and today's `application.created` events started by Northstar at
   `queued` by `system` (a count, by the Gate's clock; Paul's own picks, NS-293, don't count).
   Paul's "Prepare an application" is `queueJobForUser` (`queue-write.ts`): `createApplication`
   with actor `user` under the rule's `queueKey`, so one job never gets two applications
@@ -581,17 +640,29 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   title, a watch, a push subscription, a fresh `pipeline` heartbeat). Only booleans leave it.
   `readPipelineState` (`pipeline-state-read.ts`, NS-280 slice 2) is the job pipeline's read-only
   reader: an application's status, job and the newest round's stored package hash (the round's
-  package id from `readPackageRounds`, the newest `application_package` row for it), never the
+  package id from `readPackageRounds`, the newest `application_package` row for it, else, since
+  NS-316 slice 8b, the `generic_application_package` row, with `packageKind` saying which), never the
   package. `readPipelineWork` (same file, slice 3) is the starter's: `queued` and `package_ready`
   applications, freshest first, with their round count, and open rounds (an `awaiting_approval`
   application's newest stored package whose request has no withdrawal and either no live decision
   or a live approval that took effect within `OPEN_ROUND_APPROVED_HOURS`, by the Gate's clock: an
   older approval's round may have a run that already ended, which must never be started again),
   ids and hashes only, at most 50 of each.
+  The starter's record of started rounds (NS-286, migrations 0129–0130) is `submission_run_start`,
+  one row per candidate, application and package SHA-256, append-only (a trigger), the application
+  the candidate's own (a composite foreign key), written only through
+  `submission-run-start-write.ts` (`recordRoundStart`; a repeat stores nothing). Ids, a hash and a
+  time only, no event. `readMissedRounds` (read-only) gives the approved rounds that left that
+  window with no record: the open rounds' rule with a live approval that took effect over
+  `OPEN_ROUND_APPROVED_HOURS` and under `MISSED_ROUND_DAYS` (7) ago, at most 50; each is one
+  `pipeline.round` dead letter, never a fresh start.
   `readApplicationProgress` (`progress-read.ts`, NS-318 slice 2b) is live progress's read-only
   reader: per candidate's own application, whether its job has a tailored resume stored since the
   application began and the
   `package.needs_human` reason codes and counts when that event is newer than its last
   `application.*` move. Codes and counts only.
+  `readStepStartedAt` (same file, NS-337 slice 2) gives when each of the candidate's own
+  applications began its current step: its newest status move (an `application.*` event with a
+  `to`), else its creation. Times only.
   `readApplicationHistories` (NS-208) gives each application's creation time, source, newest fit
   band, posting time and status moves (`application.*` events with a `to`), never names or text.

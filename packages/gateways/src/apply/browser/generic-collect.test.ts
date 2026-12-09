@@ -47,6 +47,7 @@ describe("collectGenericPage and checkGenericCollected", () => {
     expect(result).toEqual({
       ok: true,
       formIndex: 0,
+      formCount: 1,
       page: {
         actionHost: "careers.example.com",
         method: "post",
@@ -312,6 +313,7 @@ describe("collectGenericPage and checkGenericCollected", () => {
       {
         ok: true,
         formIndex: 0,
+        formCount: 1,
         page: {
           actionHost: "careers.example.com",
           method: "get",

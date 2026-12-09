@@ -2,6 +2,7 @@ import type {
   BatchOutcome,
   EditError,
   EditResult,
+  GenericPackageView,
   PackageAnswer,
   PendingApproval,
   ReasonRequired,
@@ -30,6 +31,8 @@ export type ApprovalPorts = {
   names: (
     requestIds: string[],
   ) => Promise<Map<string, { jobTitle: string | null; company: string | null }>>;
+  // Which listed requests are routine (NS-353): the digest card's, decided together.
+  routine: (requestIds: string[]) => Promise<string[]>;
   decide: (input: {
     requestIds: string[];
     decision: "approve" | "reject";
@@ -46,8 +49,8 @@ export type ApprovalPorts = {
   // are answers with no draft. Required for the same reason.
   readAnswer: (requestId: string) => Promise<AnswerDraftView | null>;
   missingAnswers: (requestIds: string[]) => Promise<string[]>;
-  // Which of a batch's requests are application packages with no stored deterministic package
-  // (NS-316): a general filler's package has no Queue view yet, so it is never approved here.
+  // Which of a batch's requests are application packages with no stored package of either kind
+  // (NS-316, NS-336): Paul couldn't see what he approves, so it is never approved here.
   missingPackages: (requestIds: string[]) => Promise<string[]>;
   // Paul's edit of a waiting reply's body (NS-203): the Gate withdraws the old request and files
   // one pinning the edited body.
@@ -55,6 +58,15 @@ export type ApprovalPorts = {
   // A waiting package's answers and Paul's edit of them (NS-203 slice 5): the Gate withdraws the
   // old request and files the edited package, every field counting as new.
   readPackage: (requestId: string) => Promise<PackageAnswer[] | null>;
+  // A waiting general filler package's view (NS-336): its fields' labels and what fills each,
+  // never the contact values, files, apply URL or locators. Required, so it can't be left unwired.
+  readGenericPackage: (requestId: string) => Promise<GenericPackageView | null>;
+  // The site and account step of each general filler package among these (NS-336, ADR-0034 item
+  // 5): its card shows them, it is approved only on its own card, and never while its site can't
+  // be shown (host null). Required, so a wiring that leaves it out doesn't compile.
+  sites: (
+    requestIds: string[],
+  ) => Promise<{ requestId: string; host: string | null; account: "create" | "sign_in" | null }[]>;
   editPackage: (input: {
     requestId: string;
     fields: Record<string, string>;
@@ -70,6 +82,33 @@ const PackageAnswers = z.object({
       editable: z.boolean(),
     }),
   ),
+});
+
+// A site's host as genericHost gives it: lowercased letters, digits, dots and dashes (punycode for
+// any other name), at most 253 characters. Sent whole, never cut: the end of a host says who owns it.
+const Host = z.string().regex(/^[a-z0-9.-]{1,253}$/);
+const Account = z.enum(["create", "sign_in"]).nullable();
+
+// What fills a field of a general filler package: a contact detail or the resume by name only,
+// or the value Paul approves.
+const GenericFill = z.discriminatedUnion("from", [
+  z.object({
+    from: z.literal("contact"),
+    field: z.enum(["firstName", "lastName", "email", "phone"]),
+  }),
+  z.object({ from: z.literal("resume") }),
+  z.object({ from: z.literal("value"), value: z.string() }),
+]);
+
+const GenericPackageBody = z.object({
+  // The site that receives what is typed (the apply URL's host only), and what approving also does
+  // to an account there.
+  host: Host,
+  account: Account,
+  fields: z.array(
+    z.object({ label: z.string().nullable(), required: z.boolean(), fill: GenericFill }),
+  ),
+  laterPages: z.array(z.object({ fill: GenericFill, maxUses: z.number() })),
 });
 
 // An edit names at most this many fields (a form's own bound, job-form-write.ts) and each value at
@@ -111,6 +150,8 @@ export type AnswerDraftView = {
   longText: string | null;
   storyCount: number;
   atomCount: number;
+  // NS-341: Paul typed it himself (its request was filed as his), so it cites nothing.
+  writtenByYou?: boolean;
 };
 
 const Answer = z.object({
@@ -121,6 +162,8 @@ const Answer = z.object({
   longText: z.string().nullable(),
   storyCount: z.number().int().nonnegative(),
   atomCount: z.number().int().nonnegative(),
+  // Sent only when true (NS-341): a drafted answer's view is unchanged.
+  writtenByYou: z.literal(true).optional(),
 });
 
 // A canon wording's slots ({company}, {skill}…) read as "the company", "the skill" on the page.
@@ -145,6 +188,12 @@ const Queue = z.object({
       // Who it is for (NS-296 slice 2b): words from the job posting, or null when unknown.
       jobTitle: z.string().nullable(),
       company: z.string().nullable(),
+      // An application for any career site (NS-336, ADR-0034 item 5): the site that gets Paul's
+      // details and any account step, shown on the card without a click; null for any other.
+      // A null host: the site can't be shown, so the card says it can't be approved here.
+      site: z.object({ host: Host.nullable(), account: Account }).nullable(),
+      // A routine request (NS-353): the Queue gathers these into its digest card.
+      routine: z.boolean(),
     }),
   ),
 });
@@ -176,6 +225,9 @@ const Outcome = z.union([
       "approve_alone",
       "missing_answer",
       "missing_package",
+      // approve_alone_site: an application for a site with no ready-made form is approved only on
+      // its own card, where Paul read which site gets his details (NS-336).
+      "approve_alone_site",
     ]),
   }),
 ]);
@@ -198,6 +250,12 @@ const EDIT_ERRORS: Record<EditError["kind"], { status: 400 | 404 | 409; error: s
   ContentUnchanged: { status: 409, error: "unchanged" },
   InvalidRequest: { status: 400, error: "invalid_body" },
 };
+
+// One request id in its one written form (lowercase), so the same request is never two strings.
+// Only the case matters here: the id must still match a stored request.
+const LowerUuid = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 
 export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
   const list = endpoint({
@@ -224,6 +282,28 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
           error instanceof Error ? error.name : "Error",
         );
       }
+      // Routine never fails the queue either: when it can't be read, every request is one by one.
+      let routine = new Set<string>();
+      try {
+        routine = new Set(await ports.routine(pending.map((p) => p.requestId)));
+        span.setAttribute("northstar.approvals.routine", routine.size);
+      } catch (error) {
+        span.setAttribute(
+          "northstar.approvals.routine_error",
+          error instanceof Error ? error.name : "Error",
+        );
+      }
+      // An any-career-site application's card names its site without a click (ADR-0034 item 5).
+      // Unlike names, a failed read fails the queue: such a card must never show without its site.
+      let sites: Map<string, { host: string | null; account: "create" | "sign_in" | null }>;
+      try {
+        const found = await ports.sites(
+          pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
+        );
+        sites = new Map(found.map((x) => [x.requestId, { host: x.host, account: x.account }]));
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
       // Posting text: hidden characters removed and cut, as every page that shows it.
       const shown = (text: string | null | undefined) => (text ? postingText(text) || null : null);
       return {
@@ -237,6 +317,8 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
             edited: p.edited,
             jobTitle: shown(names.get(p.requestId)?.jobTitle),
             company: shown(names.get(p.requestId)?.company),
+            site: sites.get(p.requestId) ?? null,
+            routine: routine.has(p.requestId),
           })),
         },
       };
@@ -256,14 +338,20 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       const missing = new Set(approving ? await ports.missingReplies(requestIds) : []);
       // The same for an answer: nothing behind it to show Paul or to bank (NS-281 slice 3b).
       const missingAnswer = new Set(approving ? await ports.missingAnswers(requestIds) : []);
-      // And for a package with no stored deterministic package: the general filler's packages
-      // have no Queue view yet, so Paul couldn't see what he approves (NS-316).
+      // And for a package with no stored package, deterministic or general filler: Paul couldn't
+      // see what he approves (NS-316, NS-336).
       const missingPackage = new Set(approving ? await ports.missingPackages(requestIds) : []);
       // A reply to another domain than the sender's is approved only on its own, so Paul has its
       // warning in front of him; a batch never carries one through (NS-237 slice 2).
       const alone = new Set(
         approving && requestIds.length > 1 ? await ports.otherDomainReplies(requestIds) : [],
       );
+      // An application for any career site: its card names the site that gets his details, so a
+      // batch never carries one through, and one whose site can't be shown is never approved
+      // (NS-336, ADR-0034 item 5).
+      const sites = approving ? await ports.sites(requestIds) : [];
+      for (const site of sites) if (site.host === null) missingPackage.add(site.requestId);
+      const aloneSite = new Set(requestIds.length > 1 ? sites.map((x) => x.requestId) : []);
       const outcomeOf = (id: string) =>
         missing.has(id)
           ? ("missing_draft" as const)
@@ -273,7 +361,9 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
               ? ("missing_package" as const)
               : alone.has(id)
                 ? ("approve_alone" as const)
-                : null;
+                : aloneSite.has(id)
+                  ? ("approve_alone_site" as const)
+                  : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {
@@ -359,6 +449,7 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
           longText: found.longText,
           storyCount: found.storyCount,
           atomCount: found.atomCount,
+          ...(found.writtenByYou === true ? { writtenByYou: true as const } : {}),
         },
       };
     },
@@ -425,6 +516,41 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
     },
   });
 
+  // A waiting general filler package (NS-336, ADR-0034 item 5): each mapped field's label and what
+  // fills it, then the values later pages may use. Labels are the employer's text, cleaned by
+  // postingText; a contact detail or the resume is named, never its value.
+  const genericPackage = endpoint({
+    method: "GET",
+    path: "/approvals/generic-package",
+    auth: "session",
+    input: z.object({ requestId: z.uuid() }),
+    output: GenericPackageBody,
+    handler: async ({ requestId }) => {
+      const found = await ports.readGenericPackage(requestId);
+      if (found === null) return { ok: false, status: 404, error: "not_found" };
+      const fill = (f: (typeof found.fields)[number]["fill"]) =>
+        f.from === "contact"
+          ? { from: "contact" as const, field: f.field }
+          : f.from === "resume"
+            ? { from: "resume" as const }
+            : { from: "value" as const, value: f.value };
+      // Field by field: nothing else from the stored package reaches the page.
+      return {
+        ok: true,
+        body: {
+          // Whole, never through postingText, which cuts at 200 characters (the Host check holds it).
+          host: found.host,
+          account: found.account,
+          fields: found.fields.map((f) => {
+            const label = f.label === null ? "" : postingText(f.label);
+            return { label: label === "" ? null : label, required: f.required, fill: fill(f.fill) };
+          }),
+          laterPages: found.laterPages.map((v) => ({ fill: fill(v.fill), maxUses: v.maxUses })),
+        },
+      };
+    },
+  });
+
   // Paul edits a waiting package's text answers before approving it (NS-203 slice 5, APR-002).
   const editPackage = endpoint({
     method: "POST",
@@ -443,5 +569,79 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
     },
   });
 
-  return [list, decide, undo, reply, answer, editReply, packageAnswers, editPackage];
+  // Approve one application from its notification's page (NS-325, ADR-0041 as Paul accepted it):
+  // inside his session, exactly one id, and only while that request is a pending application
+  // package with a stored package to show. Kind and state come from storage, never the page. The
+  // page never calls this on load: Paul presses a button naming the job. The undo window is the
+  // Gate's own, as for the Queue.
+  const approveOne = endpoint({
+    method: "POST",
+    path: "/approvals/approve",
+    auth: "session",
+    input: z.object({ requestId: LowerUuid }),
+    output: z.object({ decisionId: z.string(), effectiveAt: z.string() }),
+    handler: async ({ requestId }, { span }) => {
+      // Any link can open the page, so the span names the route, never "notification".
+      span.setAttribute("northstar.approve.via", "approve_page");
+      let pending: PendingApproval[];
+      let missing: string[];
+      let sites: { requestId: string }[];
+      try {
+        pending = await ports.list("application_package");
+        missing = await ports.missingPackages([requestId]);
+        sites = await ports.sites([requestId]);
+      } catch {
+        // Storage couldn't be read: say so, never "not pending", and decide nothing.
+        span.setAttribute("northstar.approve.outcome", "unavailable");
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      // The kind is checked again here, not only trusted to the port's filter.
+      if (!pending.some((p) => p.requestId === requestId && p.kind === "application_package")) {
+        span.setAttribute("northstar.approve.outcome", "not_pending");
+        return { ok: false, status: 404, error: "not_pending" };
+      }
+      if (missing.length > 0) {
+        span.setAttribute("northstar.approve.outcome", "missing_package");
+        return { ok: false, status: 409, error: "missing_package" };
+      }
+      // An application for any career site (NS-336) is approved only on its Queue card, which names
+      // the site that gets Paul's details (ADR-0034 item 5); this page doesn't.
+      if (sites.length > 0) {
+        span.setAttribute("northstar.approve.outcome", "approve_in_queue");
+        return { ok: false, status: 409, error: "approve_in_queue" };
+      }
+      const r = await ports.decide({ requestIds: [requestId], decision: "approve" });
+      const one = r.ok ? r.value[0] : undefined;
+      if (one === undefined || !one.result.ok) {
+        // Decided or withdrawn meanwhile: it has left the queue.
+        const decided =
+          one !== undefined && !one.result.ok && one.result.error.kind === "AlreadyDecided";
+        span.setAttribute("northstar.approve.outcome", decided ? "already_decided" : "not_pending");
+        return decided
+          ? { ok: false, status: 409, error: "already_decided" }
+          : { ok: false, status: 404, error: "not_pending" };
+      }
+      span.setAttribute("northstar.approve.outcome", "approved");
+      return {
+        ok: true,
+        body: {
+          decisionId: one.result.value.decisionId,
+          effectiveAt: one.result.value.effectiveAt.toISOString(),
+        },
+      };
+    },
+  });
+
+  return [
+    list,
+    decide,
+    undo,
+    reply,
+    answer,
+    editReply,
+    packageAnswers,
+    genericPackage,
+    editPackage,
+    approveOne,
+  ];
 }

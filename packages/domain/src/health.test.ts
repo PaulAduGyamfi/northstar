@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { CLOSED } from "./breaker.js";
-import { type HealthInput, systemHealth } from "./health.js";
+import {
+  EMPTY_AFTER,
+  GOOGLE_GRANT_PART,
+  type HealthInput,
+  systemHealth,
+  WORKER_READINESS,
+} from "./health.js";
 
 const RETRY = new Date("2026-11-25T14:05:00Z");
 const NONE: HealthInput = { breakers: [], switches: [], watches: [] };
@@ -96,11 +102,16 @@ describe("systemHealth: kill switches", () => {
 });
 
 describe("systemHealth: board watches", () => {
-  const watch = (status: "ok" | "backing_off" | "quarantined", consecutiveFailures: number) => ({
+  const watch = (
+    status: "ok" | "backing_off" | "quarantined",
+    consecutiveFailures: number,
+    consecutiveEmpty = 0,
+  ) => ({
     id: "8f14e45f-ceea-4e7a-9d3b-1c2a3b4c5d6e",
     ats: "greenhouse",
     status,
     consecutiveFailures,
+    consecutiveEmpty,
   });
 
   it("reports a quarantined board as degraded, named by ATS and watch id only", () => {
@@ -126,6 +137,21 @@ describe("systemHealth: board watches", () => {
 
   it("reports a board that reads fine as healthy", () => {
     const h = systemHealth({ ...NONE, watches: [watch("ok", 0)] });
+    expect(h.subsystems.map((s) => s.health)).toEqual(["healthy"]);
+  });
+
+  it("flags a board that has shown no jobs EMPTY_AFTER times in a row, in plain words", () => {
+    const h = systemHealth({ ...NONE, watches: [watch("ok", 0, EMPTY_AFTER)] });
+    expect(h.subsystems.map((s) => [s.health, s.reason])).toEqual([
+      [
+        "degraded",
+        "This company's job board has shown no jobs 5 times in a row. It may have moved. Open Companies to watch to check it",
+      ],
+    ]);
+  });
+
+  it("keeps a board with fewer empty polls healthy", () => {
+    const h = systemHealth({ ...NONE, watches: [watch("ok", 0, EMPTY_AFTER - 1)] });
     expect(h.subsystems.map((s) => s.health)).toEqual(["healthy"]);
   });
 });
@@ -216,5 +242,87 @@ describe("worker pools (NS-225 slice 3)", () => {
     expect(
       systemHealth({ ...NONE, workers: [pool("pipeline", 3 * 3600)] }).subsystems[0]?.reason,
     ).toBe("Not running: last seen 3 hours ago");
+  });
+});
+
+describe("the browser pool's readiness (NS-360 slice 2)", () => {
+  const browser = (
+    readiness: "no_browser" | "headless_shell" | null,
+    enabled: boolean,
+    secondsSinceSeen = 10,
+  ) => {
+    const [part] = systemHealth({
+      ...NONE,
+      workers: [{ queue: "apply-browser", enabled, secondsSinceSeen, readiness }],
+    }).subsystems;
+    return [part?.kind, part?.health, part?.reason];
+  };
+
+  it("shows sending on with no browser as down and needing setup, never as turned off", () => {
+    expect(browser("no_browser", false)).toEqual([
+      "setup",
+      "down",
+      "Sending applications is on, but no browser is set up for it",
+    ]);
+  });
+
+  it("says a worker gone quiet has stopped first, whatever its last readiness", () => {
+    expect(browser("no_browser", false, 600)).toEqual([
+      "worker",
+      "down",
+      "Not running: last seen 10 minutes ago",
+    ]);
+  });
+
+  it("shows a running pool on a headless shell as degraded, needing setup", () => {
+    expect(browser("headless_shell", true)).toEqual([
+      "setup",
+      "degraded",
+      "Running, but its browser can't fill forms on other career sites",
+    ]);
+  });
+
+  it("shows a pool turned off as off even when its browser is a headless shell", () => {
+    expect(browser("headless_shell", false)).toEqual([
+      "worker",
+      "healthy",
+      "Turned off in Northstar's settings",
+    ]);
+  });
+
+  it("lists the codes the database allows", () => {
+    expect(WORKER_READINESS).toEqual(["no_browser", "headless_shell"]);
+  });
+});
+
+describe("the Gmail and Calendar sign-in (NS-360)", () => {
+  const google = (state: "connected" | "broken" | "not_connected") =>
+    systemHealth({ breakers: [], switches: [], watches: [], google: state }).subsystems;
+
+  it("shows a broken sign-in as down, saying where to connect again", () => {
+    expect(google("broken")).toEqual([
+      {
+        subsystem: GOOGLE_GRANT_PART,
+        kind: "connection",
+        health: "down",
+        reason:
+          "Google stopped letting Northstar read your Gmail and Calendar. Connect them again in Settings",
+        retryAt: null,
+      },
+    ]);
+  });
+
+  it("shows a connected sign-in as healthy", () => {
+    expect(google("connected").map((s) => [s.health, s.reason])).toEqual([
+      ["healthy", "Connected"],
+    ]);
+  });
+
+  it("adds no part for a sign-in never connected, so it never reads as working", () => {
+    expect(google("not_connected")).toEqual([]);
+  });
+
+  it("adds no part when the caller didn't read the sign-in", () => {
+    expect(systemHealth({ breakers: [], switches: [], watches: [] }).subsystems).toEqual([]);
   });
 });

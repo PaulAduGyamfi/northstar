@@ -19,7 +19,10 @@ Gate's decision as a signal, ensure the one sweep). The workflow id is not the d
 guard (Temporal forgets closed runs after retention): the Apply Gateway's claim is, so never drop
 it trusting the id. Since slice 3 each pool beats every 30 s (`src/heartbeat.ts`) into
 `worker_heartbeat`, which Health reads; a new queue beats too (add it to the table's CHECK and
-`WORKER_QUEUES`). Since slice 4 the submit activity heartbeats Temporal every 20 s and on each
+`WORKER_QUEUES`). Since NS-360 slice 2 the browser pool's beat also carries its readiness
+(`browserReadiness`: `no_browser` from the pool's `no_chromium` state, `headless_shell` from
+`isHeadlessShell` on `WORKER_CHROMIUM_PATH`'s text), so Status says what to set up without
+reading a file; never put the path in the beat. Since slice 4 the submit activity heartbeats Temporal every 20 s and on each
 browser step (2-minute `heartbeatTimeout`; the gateway's claim, not the timeout, stops a second
 submission); a heartbeat carries the step name only, never a
 value. Since NS-213 slice 2 the package decision relay (`src/workflows/relay.ts`,
@@ -37,13 +40,24 @@ key (`apply_handoff:<id>`, `job:<id>` or, since NS-204 slice 2, `approval:<id>`)
 unknown kind is never guessed into one. Since NS-204 slice 2 the pass also pushes requests newly
 waiting in the Queue, between handoffs and fresh jobs (`src/activities/notify-approvals.ts`): at
 most 5 alone a pass, then the rest claimed and covered by one `approvals_waiting` push, so each
-request is pushed once; a push never approves.
+request is pushed once; a push never approves. Since NS-353 routine requests (`routineRequests`: answers, prep plans,
+nudge replies) are left out of those pushes and share one `quick_items` push at most once a UTC day
+(`quickItemsPushedToday`); a failed routine read pushes them one by one rather than not at all.
 Since NS-280 slice 2 the job pipeline (`src/workflows/pipeline.ts`, `src/activities/pipeline.ts`)
 takes one application from queued to a filed package and its submission run: ids only in
 history, tailor and form only while `queued`, the form read behind `source:greenhouse`, and a
 rerun at `awaiting_approval` starts the stored round instead of filing again
 (`readPipelineState`). Paul being needed is `package.needs_human`; any other stop is a
-`pipeline.job` dead letter. Since slice 3 its starter (`src/workflows/starter.ts`,
+`pipeline.job` dead letter. Since NS-316 slice 8b a job with no job-site source goes to the general
+filler: `preparePackage` answers `generic`, and the workflow runs `prepareGenericPackage` on the
+`apply-browser` queue (`src/activities/generic-prepare.ts`, behind
+`patched("ns-316-generic-producer")`). The page, its map and Paul's values stay in that activity:
+only ids and codes cross Temporal. Hand it over only while a browser can run (`genericReady`);
+otherwise the `pipeline` pool records `browser_off` itself, so no task waits on a stopped pool. A
+filed generic round (`packageKind: "generic"`) starts its submission run since slice 8c (behind
+`patched("ns-316-generic-submit")`), which waits for Paul's decision like any round: no policy can
+approve one.
+Since NS-280 slice 3 its starter (`src/workflows/starter.ts`,
 `src/activities/starter.ts`) acts only while the job pipeline is on (default off; its pass does
 nothing while off). Since NS-319 (ADR-0035) the starter runs whenever the worker does, and each
 pass reads the setting in effect (`jobPipelineSetting`, `src/features.ts`: Paul's stored
@@ -51,7 +65,7 @@ pass reads the setting in effect (`jobPipelineSetting`, `src/features.ts`: Paul'
 `WORKER_QUEUE_DAILY_CAP`, the starting settings in `config.featureEnv`); a failed read retries the
 pass and never counts as on. A setting read once at start can't follow the app: a new one is read
 per pass the same way. On, it queues ready jobs at the daily cap (never over 25), starts one
-pipeline run per queued (or `package_ready`) application and UTC day, and starts each open round's submission run (pending, or approved within the hour: never restart an older approval's round, whose run may have ended). Off stops
+pipeline run per queued (or `package_ready`) application and UTC day, and starts each open round's submission run (pending, or approved within the hour: never restart an older approval's round, whose run may have ended). The hour (`OPEN_ROUND_APPROVED_HOURS`) must stay shorter than how long the Temporal namespace keeps closed runs (the dev server keeps them about a day): inside the window a repeated start is refused only because Temporal still knows the closed run. Never lengthen the window past that retention, and never shorten the retention below it. Since NS-286 each round the starter or the job pipeline started (or found already started) is recorded once (`submission_run_start`), and an approved round that left the window with no record is one `pipeline.round` dead letter (`round_never_started`), checked on every pass whether the pipeline is on or off; nothing starts it later. Before the letter the starter asks Temporal whether the round's run is known (`TemporalPort.known`, a describe only): a run held back by a pause or its pacing still sits at `awaiting_approval`, so a known run is recorded and never lettered (the letter sends Paul to apply by hand, which must never race a live run). Off stops
 new runs only: runs already started finish, and `auto_apply` is the immediate stop. Never default
 it on.
 Since NS-281 slice 3c-2 the `preparePackage` activity banks Paul's approved answer drafts before it
@@ -78,21 +92,52 @@ is off, nothing is connected, the grant is broken or the `google` breaker is ope
 stops a pass under way (`pausableReads`: each Gmail and Calendar read asks the switch first). A
 grant the worker can't open is one `grant_unreadable` letter a run, never a silent skip. It runs
 `runInboxWith` and `runInterviewsWith`, the commands' own code: never fork their steps here.
+Since NS-357 an upstream answer that won't change on a retry (`permanentReason`,
+`src/permanent.ts`: a Google refusal, a non-retryable Claude error) is thrown as a non-retryable
+`PermanentFailure` (`PERMANENT`, `src/workflows/types.ts`, listed in the workflow's
+`nonRetryableErrorTypes` too) and becomes its own letter (`isPermanentFailure`). Today only the
+Google reads use it, for Google's refusals only (their letter names Google); add a kind there only for an answer that truly can't change, since anything
+not named stays retryable. `permanentReason` also names a permanent `FetchRefused`
+(`fetch_refused`, slice 2), which the job pipeline's form read takes as an unreadable form, never
+a thrown failure or a letter: Greenhouse answered, and the package step's needs-you line says so.
+Answer drafts (slice 3) bind `isRequestRefusal` (400, 413 or 422 only, never the key's or the
+model's 401, 403 or 404) as the drafter's `isRefusal`: that question becomes a `model_refused`
+letter and the run stops, so a cause every question shares costs one letter a run.
+Since NS-322 slice 5b the grant also serves the account steps' verification wait
+(`src/verification-port.ts`, `createVerificationPort`, ADR-0040 item 6's third use): read-only,
+for one window, the token held in memory per window (at most 8) and dropped at its end, on a
+resend or a failed wait, never in Temporal's history, a span or an error. It builds its own Gmail
+reader through `pausableReads`: never take a reader from a caller. It opens no window when reads can't happen. No caller
+yet.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
-only while `WORKER_BOARD_POLL=on` (default off; its pass does nothing while off; never default it
-on): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
+only while the board poll is on (since NS-351 Paul's stored `board_poll`, read each pass by
+`boardPollOn`, else `WORKER_BOARD_POLL=on`; default off; its pass does nothing while off; a failed
+read retries the pass and never counts as on; never default it on; `ensureLoops` always starts it): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
 board only when its tier is due), then scoring, then the fresh-job alert pass (whose failure never
-fails the pass). It heartbeats every 20 s (2-minute `heartbeatTimeout`), and a second pass for
-the same candidate in the same process reads nothing (`busy`). It runs on `pipeline`, not a
+fails the pass; a bad `ALERT_*` default skips alerts only, named in the start log). It heartbeats every 20 s (2-minute `heartbeatTimeout`), and a second pass for
+the same candidate in the same process reads nothing (`busy`); since NS-356 so does a pass while
+another process (`jobs run`) holds the database board-poll lease (`pollDue`'s `busy`). It runs on `pipeline`, not a
 `sourcing` queue: that queue needs its own heartbeat row (a migration) and pool limit, and waits
-for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. `ensureLoops`
+for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. Since NS-355 a pass
+with a real OpenAI key (`config.embedding`) runs job embeddings last (`embedForPass`): Paul's
+setting read each pass, nothing sent unless it is on with a threshold, one client per candidate
+behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
+Since NS-355 slice 2 the prep planning loop (`src/workflows/prep-plan.ts`,
+`src/activities/prep-plan.ts`) runs `funnel prep`'s own `planPrep` hourly over stored busy time:
+it proposes and files plans with the Gate, never reads or writes a calendar, and starts only while
+`WORKER_PREP_PLAN=on` and a zone Paul named reads (`config.prep`; never the machine's zone, since a
+proposal is stored once per interview; a missing or bad setting is named in the start log, never
+stops the worker). Never default it on. Never fork `planPrep`'s steps here; writing approved plans stays with `funnel prep`.
 Since NS-295 `bin.ts check` runs the setup check (`src/check/`, `pnpm beta:check`): read-only,
 it connects as the app and never creates the candidate; it handles names, yes/no answers and counts
 only (a setting's value is tested where it is read and never kept or printed; `.env` is read for
 names only), and every problem's line names the one command that fixes it, in plain words. Its safety switches follow the Status page (NS-313):
 `showsSwitch` from `packages/domain` (`unbuilt-switches.ts`) leaves out a switch for a feature
 Northstar doesn't have unless it is still paused; change that list there, never here.
+Since NS-344 it warns, without failing, when `WORKER_CHROMIUM_PATH` names Playwright's headless
+shell (`isHeadlessShell`, `facts.ts`): it reads the path's text only, never runs the file, and
+never prints the path.
 Since NS-320 slice 4 it also says whether Gmail and Calendar are connected (`readGoogleGrantStatus`,
 read apart so a database waiting for its update says "unknown"), never failing on it: reading
 them is optional.
@@ -111,7 +156,13 @@ fakes; the browser reaches the 127.0.0.1 stub through a route that aborts every 
 fails rather than skips in CI without Chromium. Never loosen its assertions to get green: a change
 that breaks it breaks the loop Paul tests. `playwright-core` is a test-only dev dependency here:
 `src/` code other than tests never imports it, and the pool's browser comes only from
-`launchFormDriver`.
+`launchFormDriver` or, for the general filler (NS-316 slice 7c), `launchGenericDriver` behind its
+checking proxy with `genericAddressChecks`. `src/generic-browser-e2e.test.ts` shows in a real
+Chromium that neither a direct loopback request nor a redirect hop reaches a local server; its
+proxy resolves and dials nothing, so it never touches the network. Since NS-342 it also shows a
+page's WebTransport sends no UDP datagram to a local listener; that case turns off Chromium's
+`LocalNetworkAccessChecks` so only the proxy stands in the way, and keeps a positive control with no
+proxy. Never turn that feature off in the product's own launch.
 Other domains' workflows arrive with their tickets.
 
 Rules:

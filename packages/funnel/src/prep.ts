@@ -1,6 +1,7 @@
 import type { ApprovedPrepPlan, FiledPrepPlan, StoredInterview } from "@northstar/db";
-import { PREP_DAYS, type Result } from "@northstar/domain";
+import { allDayBusy, PREP_DAYS, type Result } from "@northstar/domain";
 import type { PrepRefusal, PrepWritten } from "@northstar/gateways";
+import type { CalendarBusy } from "@northstar/inbox";
 import type { PrepConfig } from "./config.js";
 import { errorName, type LetterRow, letterKey, letterState } from "./inbox.js";
 
@@ -25,6 +26,27 @@ export type PrepLetterReason =
 
 export type PrepBlock = { kind: "prep" | "warm_up"; start: Date; end: Date };
 export type BusyInterval = { start: Date; end: Date };
+
+// Busy intervals from the calendar (NS-359): an all-day event (a day off) is busy from local
+// midnight to midnight in Paul's zone. Dates the planner can't read are left out, never guessed.
+export function calendarBusyIntervals(
+  items: readonly CalendarBusy[],
+  timeZone: string,
+): BusyInterval[] {
+  const out: BusyInterval[] = [];
+  for (const item of items) {
+    if (!("allDay" in item)) {
+      out.push({ start: item.start, end: item.end });
+      continue;
+    }
+    try {
+      out.push(allDayBusy(item.allDay.startDate, item.allDay.endDate, timeZone));
+    } catch {
+      // A date that isn't a real day: no busy time from it.
+    }
+  }
+  return out;
+}
 // PrepRequest's own bound on busy intervals (packages/db).
 export const MAX_BUSY = 500;
 // A plan as Paul sees it in his terminal on the run that files it (the Queue shows it too).
@@ -97,15 +119,27 @@ export type PrepRunDeps = {
   calendarBusy?: (window: { timeMin: Date; timeMax: Date }) => Promise<BusyInterval[]>;
 };
 
+// The plan-and-file part of a run (NS-355 slice 2): what the worker runs every hour with no
+// Google consent, since it reads and writes only what is stored. No calendar write.
+export type PrepPlanDeps = Pick<
+  PrepRunDeps,
+  "config" | "now" | "interviews" | "proposalOf" | "propose" | "file" | "calendarBusy"
+>;
+export type PrepPlanReport = Pick<
+  PrepRunReport,
+  | "timeZone"
+  | "proposed"
+  | "notProposed"
+  | "filed"
+  | "newPlans"
+  | "waiting"
+  | "notFiled"
+  | "calendarBusy"
+>;
+
 export async function runPrep(deps: PrepRunDeps): Promise<PrepRunReport> {
   const r: PrepRunReport = {
-    timeZone: deps.config.timeZone,
-    proposed: 0,
-    notProposed: 0,
-    filed: 0,
-    newPlans: [],
-    waiting: 0,
-    notFiled: 0,
+    ...(await planPrep(deps)),
     approved: 0,
     written: 0,
     skipped: 0,
@@ -113,6 +147,22 @@ export async function runPrep(deps: PrepRunDeps): Promise<PrepRunReport> {
     stuck: 0,
     scopeMissing: false,
     writeStoppedBy: null,
+  };
+  await writeApproved(deps, r);
+  return r;
+}
+
+// Proposes prep for each confirmed, upcoming interview with no proposal yet and files each plan
+// with the Gate. Both steps are idempotent, so the worker's loop and `funnel prep` may overlap.
+export async function planPrep(deps: PrepPlanDeps): Promise<PrepPlanReport> {
+  const r: PrepPlanReport = {
+    timeZone: deps.config.timeZone,
+    proposed: 0,
+    notProposed: 0,
+    filed: 0,
+    newPlans: [],
+    waiting: 0,
+    notFiled: 0,
     calendarBusy: null,
   };
   const now = deps.now();
@@ -150,6 +200,9 @@ export async function runPrep(deps: PrepRunDeps): Promise<PrepRunReport> {
           calendarNear(calendar, interview.start),
         ),
         workingHours: deps.config.workingHours,
+        ...(deps.config.bufferMinutes === undefined
+          ? {}
+          : { bufferMinutes: deps.config.bufferMinutes }),
         timeZone: deps.config.timeZone,
         now,
       });
@@ -170,7 +223,6 @@ export async function runPrep(deps: PrepRunDeps): Promise<PrepRunReport> {
       r.newPlans.push({ interviewStart: interview.start, blocks: proposal.blocks });
     } else r.waiting++;
   }
-  await writeApproved(deps, r);
   return r;
 }
 
@@ -213,11 +265,11 @@ export const CALENDAR_WINDOW_DAYS = 60;
 // start, at most CALENDAR_WINDOW_DAYS. Consent or Google failing never stops the run: it plans with
 // stored busy time and the report says why, by the error's class name only.
 async function readCalendarBusy(
-  deps: PrepRunDeps,
+  deps: PrepPlanDeps,
   upcoming: readonly StoredInterview[],
   stored: ReadonlyMap<string, PlannedProposal | null>,
   now: Date,
-  r: PrepRunReport,
+  r: PrepPlanReport,
 ): Promise<BusyInterval[]> {
   if (!deps.calendarBusy) return [];
   const toPlan = upcoming.filter((i) => (stored.get(i.detectionId) ?? null) === null);

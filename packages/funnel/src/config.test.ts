@@ -82,8 +82,8 @@ describe("loadPrepConfig (NS-241 slice 5)", () => {
       loadPrepConfig({ PREP_TIME_ZONE: "Europe/Berlin", ALERT_TIME_ZONE: "UTC" }),
       loadPrepConfig({ ALERT_TIME_ZONE: "UTC" }),
     ]).toEqual([
-      { timeZone: "Europe/Berlin", workingHours: { start: 540, end: 1020 } },
-      { timeZone: "UTC", workingHours: { start: 540, end: 1020 } },
+      { timeZone: "Europe/Berlin", workingHours: { start: 540, end: 1020 }, bufferMinutes: 15 },
+      { timeZone: "UTC", workingHours: { start: 540, end: 1020 }, bufferMinutes: 15 },
     ]);
   });
 
@@ -91,7 +91,23 @@ describe("loadPrepConfig (NS-241 slice 5)", () => {
     expect(loadPrepConfig({ PREP_TIME_ZONE: "UTC", PREP_WORKING_HOURS: "08:30-18:00" })).toEqual({
       timeZone: "UTC",
       workingHours: { start: 510, end: 1080 },
+      bufferMinutes: 15,
     });
+  });
+
+  it("reads PREP_BUFFER_MINUTES as whole minutes from 0 to 120 (NS-359)", () => {
+    const buffer = (v: string) => loadPrepConfig({ PREP_TIME_ZONE: "UTC", PREP_BUFFER_MINUTES: v });
+    expect([
+      buffer("0").bufferMinutes,
+      buffer("30").bufferMinutes,
+      buffer("").bufferMinutes,
+    ]).toEqual([0, 30, 15]);
+    const message = "PREP_BUFFER_MINUTES must be a whole number of minutes from 0 to 120";
+    expect(
+      ["121", "-5", "1.5", "ten", "0x10"].map((v) =>
+        refusal({ PREP_TIME_ZONE: "UTC", PREP_BUFFER_MINUTES: v }),
+      ),
+    ).toEqual([message, message, message, message, message]);
   });
 
   it("refuses a missing or unknown zone and bad hours by the setting's name only", () => {

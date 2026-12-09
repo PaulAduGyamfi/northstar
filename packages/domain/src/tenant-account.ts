@@ -39,6 +39,11 @@ const ALLOWED: Readonly<Record<AccountStatus, readonly AccountStatus[]>> = {
 // goes back to `none`, so Northstar can't start a second account beside his own (ACC-006).
 export const PAUL_OWNED_REASON = "paul_owned";
 
+// New employer accounts an agent may start in one UTC day (ADR-0039 item 9), on top of
+// APPLY-007's caps. Enforced by packages/db's beginAccountCreation under a lock (NS-322 slice 3c);
+// the account-step engine reads it too, as a fast path.
+export const MAX_NEW_TENANTS_PER_DAY = 3;
+
 export function nextAccountStatus(
   from: AccountStatus,
   to: AccountStatus,

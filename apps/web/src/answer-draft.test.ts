@@ -18,6 +18,12 @@ const ANSWER: AnswerBody = {
 };
 
 describe("answerLines", () => {
+  it("says Paul wrote an answer himself in place of what it cites (NS-341)", () => {
+    expect(answerLines({ ...ANSWER, storyCount: 0, atomCount: 0, writtenByYou: true }).at(-1)).toBe(
+      "You wrote this answer yourself.",
+    );
+  });
+
   it("shows the question, the answer, how it is reused and what it cites", () => {
     expect(answerLines(ANSWER)).toEqual([
       "Question: Why do you want to work at the company?",

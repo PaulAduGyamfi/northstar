@@ -26,7 +26,7 @@ One system that **finds jobs, applies to them, runs your inbox, and keeps your p
 | [.claude/](.claude/) | Agent harness: settings, hooks (`bash .claude/hooks/test-hooks.sh`), reviewer subagents, `/ticket` `/verify` `/adr` skills, path rules |
 | [specs/](specs/) | Ticket specs (`NS-NNN`) and templates |
 | [apps/api/](apps/api/) | The local API the web app and extension talk to (127.0.0.1, Paul's sign-in and passkeys) |
-| [apps/web/](apps/web/) | The web app: Today, To approve (the Queue), Jobs, My applications, Inbox, and under More: Grow, Interviews, Career DNA, Status, Settings |
+| [apps/web/](apps/web/) | The web app, in an obsidian dark look with a three-tab dock: Activity, Applications and Account, and under More: To approve (the Queue), Jobs, Inbox, Interviews, Grow, Career DNA, Status |
 | [apps/extension/](apps/extension/) | "Save to Northstar" Chrome extension: save a job page or every job on a list page, pre-fill a handed-off form |
 | [apps/worker/](apps/worker/) | The worker process: Temporal workflows (the job pipeline and its starter, the board poll, submission, the stale-claim sweep, the decision relay) and their pools |
 | [packages/domain/](packages/domain/) | Pure rules: application states, approval policy, growth planner, interview prep, metrics |
@@ -81,18 +81,21 @@ default; NS-280; turned on in Settings → "What Northstar does for you" since N
 Score is in the queue band become queued applications (at most the page's daily limit, else `WORKER_QUEUE_DAILY_CAP`, a day,
 default 5, never over 25), and each one's resume is tailored, its Greenhouse form read, its
 package filed to your Queue (the **To approve** tab) and its submission run started, waiting for your approval (or one by
-an approval policy you set). To add a job you found, paste its link in "Add a job you found" on
+an approval policy you set). Your approved one-line summary can open the tailored resume when its
+citations still match your current resume and it fits on one page. To add a job you found, paste
+its link in "Add a job you found" on
 the Jobs page (NS-323); a sign-in site or a company's own page asks for the job description
 instead. You can also pick a job yourself: "Prepare an application" on the
 Jobs page (NS-293) adds it for the pipeline's next run (with `WORKER_JOB_PIPELINE=on`), outside the daily limit. An application whose package you turned down can be sent back with "Prepare it again" on
-its page in My applications; the new version always waits for your approval. A job that needs something from you (a missing setting, answer or
+its page in Applications; the new version always waits for your approval. A job that needs something from you (a missing setting, answer or
 file) says so on its timeline instead, and is tried again the next day. With
 answer drafts on too (Settings → "What Northstar does for you", or `WORKER_ANSWER_DRAFTS=on`; off by default; NS-281, NS-319), a required question with no answer of yours
 in the bank gets a drafted answer from your approved stories and resume lines, sent to your Queue
 (about 10 a day); once you approve it, it is banked and the next package uses it. Off, nothing new is queued
 or started; runs already started finish (stop them in Temporal's UI if you need to), and the
-**Sending applications** switch (`auto_apply`) under **Pause or resume** on the Status page stops any submission at once. With `WORKER_BOARD_POLL=on`
-(off by default; NS-294) the worker also checks your watched job boards for new jobs on their own
+**Sending applications** switch (`auto_apply`) under **Pause or resume** on the Status page stops any submission at once. With "Check company job lists for new jobs" turned on
+in Settings → "What Northstar does for you" (off by default; NS-294, in the app since NS-351, else
+`WORKER_BOARD_POLL=on`) the worker also checks your watched job boards for new jobs on their own
 schedule, scores them and sends fresh-job alerts, so you don't need `jobs run` open in a terminal;
 use one or the other (off, `jobs run` still works). Northstar also finds boards by itself (NS-317):
 when a saved posting links a Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday board,
@@ -111,7 +114,10 @@ Temporal's queue (it isn't dropped) and still needs your approval when the pool 
 interviews` (Google consent each run, no stored token) and wait for you on the Interviews page;
 once Gmail and Calendar are connected, the worker runs the same detection every hour. New job mail is linked to your applications and sorted when
 you run `pnpm --filter @northstar/funnel funnel inbox` (Gmail consent each run, no stored token);
-it shows on the Inbox page. Recruiter emails are graded A–F (nudged by what your regrades taught
+it shows on the Inbox page. In the same run, an email that changes where an application stands
+moves it by itself when Northstar can prove who sent it and which application it is about (a
+rejection or an offer only when its rules, not the model, sorted the email); any other such email
+waits in the Inbox under "Did this email change anything?" for your yes or no (NS-321). Recruiter emails are graded A–F (nudged by what your regrades taught
 it, at most two points) in the same run once you turn grading on (Settings → "What Northstar does
 for you", or `RECRUITER_EXTRACT`; off by default). With replies on (the same page, or
 `RECRUITER_REPLIES`; off by default), the same run
@@ -124,13 +130,16 @@ Replies you approve in the Queue go into your Gmail drafts when you run
 `pnpm --filter @northstar/funnel funnel drafts` (Google consent for Gmail drafts only, each run,
 no stored token); it never sends, so you read and send each one from Gmail yourself.
 Prep for the interviews you confirmed is planned and sent to
-your Queue when you run `pnpm --filter @northstar/funnel funnel prep`; the next run adds the plans
+your Queue when you run `pnpm --filter @northstar/funnel funnel prep`, or, since NS-355 with
+`WORKER_PREP_PLAN=on`, by the worker on its own every hour (no Google consent: it plans around
+what Northstar already knows, not your own calendar); a `funnel prep` run adds the plans
 you approved to a Northstar calendar it creates (Google consent for that calendar only, each run,
 no stored token). The plan's blocks print in your terminal on the run that files it, and "Show the
 plan" on its Queue card lists them before you approve. It plans
 around your other interviews and their prep, and with `funnel prep --busy-from-calendar` around
-the other timed meetings on your calendar too (a second, read-only Google consent that run;
-all-day events such as a day off aren't counted yet). Once you make a VAPID key pair (the one-line
+the other meetings on your calendar too (a second, read-only Google consent that run; an
+all-day event such as a day off counts as busy for that whole day). Each prep block keeps 15
+minutes clear of anything else on your calendar (`PREP_BUFFER_MINUTES`). Once you make a VAPID key pair (the one-line
 command in `.env.example`, no account anywhere) and turn on notifications from Today, the worker
 pushes each new "Needs your hands" item, each request newly waiting in your Queue (filed in the last day; up to five
 alone at a time, then one "N more waiting" notification), and each fresh-job alert from the last
@@ -142,7 +151,8 @@ run` polls; a post that doesn't follow HN's `Company | Role | Place` first line 
 for you to fill in), and any RSS, Atom or JSON Feed of job postings (`--feed`; an item whose title
 isn't "Role at Company" or "Company: Role" is saved as a draft). With "Spot the same job posted
 twice" on (Settings → "What Northstar does for you", or `JOB_EMBEDDINGS`; off by default, and not
-until its threshold, "How alike two jobs must be", is measured), each `jobs` scoring pass also sends changed
+until its threshold, "How alike two jobs must be", is measured), each `jobs` scoring pass, and since NS-355
+the worker's company checks when it has an OpenAI key, also sends changed
 jobs' titles, companies and requirements to OpenAI for embeddings and lists pairs that look like
 the same role in `jobs dupes`; nothing is merged. You can add your resume in the app, under
 Settings → Your resume (a PDF, Word or text file up to 5 MB, read the same way as

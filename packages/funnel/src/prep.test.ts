@@ -3,12 +3,14 @@ import type { PrepRefusal, PrepWritten } from "@northstar/gateways";
 import { describe, expect, it } from "vitest";
 import {
   busyFor,
+  calendarBusyIntervals,
   calendarLine,
   MAX_BUSY,
   type PrepLetterReason,
   type PrepRunDeps,
   type PrepRunReport,
   planLine,
+  planPrep,
   prepCommand,
   runPrep,
 } from "./prep.js";
@@ -114,6 +116,30 @@ describe("runPrep: proposing and filing", () => {
     ]);
   });
 
+  it("passes the configured buffer to the planner (NS-359)", async () => {
+    const seen: unknown[] = [];
+    const f = fake({
+      interviews: async () => [interview(1, "confirmed")],
+      propose: async (_id, request) => {
+        seen.push(request);
+        return { ok: true, value: { proposalId: "p1", blocks: [] } };
+      },
+    });
+    await runPrep({
+      ...f.deps,
+      config: { timeZone: "UTC", workingHours: { start: 540, end: 1020 }, bufferMinutes: 15 },
+    });
+    expect(seen).toEqual([
+      {
+        busy: [],
+        workingHours: { start: 540, end: 1020 },
+        timeZone: "UTC",
+        now: NOW,
+        bufferMinutes: 15,
+      },
+    ]);
+  });
+
   it("counts a refused proposal, an earlier filing and a refused filing apart", async () => {
     const f = fake({
       interviews: async () => [
@@ -152,6 +178,28 @@ describe("runPrep: proposing and filing", () => {
     expect([r.timeZone, r.newPlans]).toEqual([
       "UTC",
       [{ interviewStart: new Date("2026-12-01T15:00:00Z"), blocks }],
+    ]);
+  });
+});
+
+describe("planPrep: planning and filing only (NS-355 slice 2)", () => {
+  it("proposes and files the same plans as a run, and never asks consent or reads approved plans", async () => {
+    let approvedReads = 0;
+    const f = fake({
+      interviews: async () => [interview(1, "confirmed"), interview(2, null)],
+      approved: async () => {
+        approvedReads++;
+        return [plan(1)];
+      },
+    });
+    const r = await planPrep(f.deps);
+    expect([f.proposed, f.filed, r.filed, f.consents(), approvedReads, f.written]).toEqual([
+      [uuid(1)],
+      [`p-${uuid(1)}`],
+      1,
+      0,
+      0,
+      [],
     ]);
   });
 });
@@ -333,6 +381,33 @@ describe("runPrep: busy time from Paul's own calendar (slice 7)", () => {
       [[]],
       1,
     ]);
+  });
+});
+
+describe("calendarBusyIntervals (NS-359)", () => {
+  it("makes an all-day event busy from midnight to midnight in Paul's zone, keeping timed ones", () => {
+    const timed = {
+      start: new Date("2026-12-03T15:00:00Z"),
+      end: new Date("2026-12-03T16:00:00Z"),
+    };
+    expect(
+      calendarBusyIntervals(
+        [timed, { allDay: { startDate: "2026-12-04", endDate: "2026-12-05" } }],
+        "America/Toronto",
+      ),
+    ).toEqual([
+      timed,
+      { start: new Date("2026-12-04T05:00:00Z"), end: new Date("2026-12-05T05:00:00Z") },
+    ]);
+  });
+
+  it("leaves out an all-day event whose dates aren't real days", () => {
+    expect(
+      calendarBusyIntervals(
+        [{ allDay: { startDate: "2026-02-30", endDate: "2026-03-01" } }],
+        "UTC",
+      ),
+    ).toEqual([]);
   });
 });
 

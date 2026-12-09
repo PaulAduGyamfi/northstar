@@ -3,7 +3,7 @@ import { type RenderedPdf, renderResumePdf } from "./pdf.js";
 import { renderResumeText } from "./render.js";
 import { atsParseCheck, type PreSendScore, preSendScore } from "./score.js";
 import { tailorResume } from "./tailor.js";
-import type { MasterResume, TailoredResume, TailorJob } from "./types.js";
+import type { Line, MasterResume, TailoredResume, TailorJob } from "./types.js";
 
 // The page budget and the pre-send check on the real PDF (TLR-001, TLR-004, NS-145).
 
@@ -17,11 +17,12 @@ export type FittedResume = { resume: TailoredResume; pdf: RenderedPdf };
 export async function tailorToPages(
   master: MasterResume,
   job: TailorJob,
-  options: { maxPages?: number } = {},
+  options: { maxPages?: number; summary?: Line[] } = {},
 ): Promise<FittedResume> {
   const maxPages = options.maxPages ?? 1;
   const render = async (maxLines: number): Promise<FittedResume> => {
     const resume = tailorResume(master, job, { maxLines });
+    if (options.summary !== undefined) resume.summary = options.summary;
     return { resume, pdf: await renderResumePdf(resume, master) };
   };
   const all = await render(Math.max(1, master.atoms.length));
