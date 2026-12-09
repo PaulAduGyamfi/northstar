@@ -68,8 +68,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   triggers back on), with a `close` that does nothing, and starts a fresh one whenever a test
   changed the schema, roles or grants. A test that closes its database on purpose uses
   `createIsolatedTestDb()`. `createReusableTestDb()` gives the same reset by hand. Starting a
-  PGlite per test passed Vitest's 10 s hook limit on a busy CI runner. Other packages' tests keep a
-  fresh database per call.
+  PGlite per test passed Vitest's 10 s hook limit on a busy CI runner. Since NS-370 the file's
+  database starts while that setup file loads (`startSharedTestDb`), outside every hook, so the
+  first test's `createTestDb()` only empties it: starting PGlite in the first `beforeEach` was what
+  still timed out. Never move that start back into a hook. Other packages' tests keep a fresh
+  database per call.
 - Application status changes go through `transitionApplication` only, so each one writes its event.
   A move to `submitted` must pass `submittedVia` (INB-007, NS-188); new applications are created
   only through `createApplication`, which records `startedBy`. Origin lives in those events:
