@@ -2367,7 +2367,17 @@ Exists now:
   nothing), chosen through the API's `POST /settings/features/preset` (session only), whose views
   name the preset in effect or `custom`, and picked on the page's "How much Northstar does for you"
   (`app/settings/features/preset-picker.tsx`, words in `src/feature-settings.ts`). A preset never
-  touches the auto-approve rule, the Gate, `auto_apply` or a safety switch. Stored in append-only
+  touches the auto-approve rule, the Gate, `auto_apply` or a safety switch. Since NS-351 slice 3
+  Status also lists "What runs in the background": `WORKER_LOOPS` and `LOOP_SPECS`
+  (`packages/domain`, `worker-loops.ts`: each loop, how often it runs, the setting it reads; a
+  worker test holds the minutes equal to each workflow's own), each loop's last pass in
+  `worker_loop_pass` (`packages/db`, migration 0139: one row per candidate and loop, `ran`, `off` or
+  `failed`, overwritten every pass, state like `worker_heartbeat`; `recordLoopPass`,
+  `readLoopPasses`), written by the worker's loop activities wrapped where they are bound
+  (`recordingLoopPasses`, `apps/worker/src/activities/loop-pass.ts`; no workflow change, a failed
+  record logged by class and never failing the pass), served by the API's `GET /system/loops`
+  (session only, `apps/api/src/loops.ts`: either read failing is `503`, never a guess) and worded
+  by `loopRows` (`apps/web/src/loops.ts`; "Never yet" before a loop's first pass). Stored in append-only
   `feature_setting` (`packages/db`, `feature-setting-write.ts`: `setFeatureSetting`,
   `readFeatureSettings`; `features.setting_changed` by `user`, the key and value only). The API's
   `GET` and `POST /settings/features` (session only, `apps/api/src/feature-settings.ts`; a refusal

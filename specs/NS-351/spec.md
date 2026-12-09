@@ -66,7 +66,7 @@ or when each last ran.
   - `presetOf` tests: each preset's own values name it, and any change after reads "Custom".
   - The API stores a whole preset atomically: a refused value stores nothing.
   - The page test shows the three cards, the marked one and "Custom".
-- [ ] Slice 3:
+- [x] Slice 3:
   - Each loop records one row per pass (a test per loop's pass).
   - `GET /system/loops` answers words-ready fields, and Status renders them.
   - A loop with no row reads "Never yet".

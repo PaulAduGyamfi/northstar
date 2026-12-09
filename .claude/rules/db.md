@@ -182,6 +182,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   and times only; no event (a beat every 30 s would flood the feed). Since NS-360 slice 2
   (migration 0134) also `readiness`: a code from `WORKER_READINESS` (`packages/domain`), allowed
   on the `apply-browser` row only by a CHECK, never a path; null when nothing is wrong.
+  Each background loop's last pass (NS-351 slice 3, migration 0139) is `worker_loop_pass`: one row
+  per candidate and loop, overwritten every pass, state like `worker_heartbeat` (no trigger),
+  written only through `loop-pass-write.ts` (`recordLoopPass`; `readLoopPasses`, its age in whole
+  minutes on the database's clock). CHECKs list `WORKER_LOOPS` (held equal by a test; a new loop
+  needs a migration) and the outcomes `ran`, `off`, `failed`. Codes and a time only; no event.
 - Dead letters (NS-175, RES-007) are `dead_letter` and `dead_letter_resolution`, append-only
   (triggers), written only through `dead-letter-write.ts`. They hold a kind, a subject id, a
   reason code and an attempt count: never a payload, error message, URL or text (CHECKs enforce

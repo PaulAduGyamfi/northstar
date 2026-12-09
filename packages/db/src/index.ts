@@ -480,6 +480,9 @@ export {
   recordPostingCheck,
   withdrawClosedApplications,
 } from "./liveness-write.js";
+// Each background loop's last pass (NS-351 slice 3), shown on Status.
+export * as loopPassSchema from "./loop-pass-schema.js";
+export { readLoopPasses, recordLoopPass } from "./loop-pass-write.js";
 // A linked message's stored classification (NS-261).
 export { CLASSIFICATION_REVIEW_REASONS } from "./mail-classification-schema.js";
 export {

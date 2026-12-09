@@ -3,6 +3,7 @@ import {
   decideInterview,
   listOpenDeadLetters,
   listPendingApprovals,
+  readLoopPasses,
   recordInterviewDetection,
   setFeatureSetting,
 } from "@northstar/db";
@@ -645,5 +646,21 @@ describe("prepPlanPorts (NS-355 slice 2)", () => {
 
   it("has no plan port while the prep settings are bad", () => {
     expect(prepPlanPorts(real, null).plan).toBe(null);
+  });
+});
+
+describe("each loop's pass is recorded for Status (NS-351 slice 3)", () => {
+  it("records a stale-claim sweep pass as ran, on the real write path", async () => {
+    const { db: real, close } = await createTestDb();
+    try {
+      const { candidateId } = await seedApplication(real, "queued");
+      const pools = workerActivities(real, loadWorkerConfig({}), launch);
+      await pools.pipeline.sweepStaleClaims({ candidateId });
+      expect(await readLoopPasses(real, CandidateId.parse(candidateId))).toEqual([
+        { loop: "stale_sweep", outcome: "ran", minutesAgo: 0 },
+      ]);
+    } finally {
+      await close();
+    }
   });
 });
