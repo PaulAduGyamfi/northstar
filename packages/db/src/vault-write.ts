@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { type CandidateId, err, ok, parseDomainEvent, type Result } from "@northstar/domain";
 import { isSpanContextValid, type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { and, desc, eq, sql } from "drizzle-orm";
+import { applySubmission } from "./apply-schema.js";
+import { CLAIM_STALE_AFTER_MS } from "./apply-write.js";
 import {
   approvalDecision,
   approvalRequest,
@@ -10,6 +12,7 @@ import {
 } from "./approval-schema.js";
 import { approveRevealWithin } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { currentState } from "./kill-switch-write.js";
 import { domainEvent } from "./schema.js";
 import { TENANT_KEY_PATTERN, vaultAccess, vaultSecret } from "./vault-schema.js";
@@ -318,6 +321,131 @@ export async function openSealedSecret(
         const row = await newestSecret(tx, input.candidateId, input.tenantKey);
         if (!row) return err({ kind: "SecretNotFound" as const });
         return ok(await recordAccess(tx, span, input, row));
+      }),
+  );
+}
+
+// The purpose an account step opens a password for: signing in (NS-322 slice 3c). A reset never
+// opens the old one; it seals a new one after the email came.
+export const ACCOUNT_SIGN_IN_PURPOSE = "sign_in";
+
+export type AccountOpenInput = {
+  candidateId: CandidateId;
+  tenantKey: string;
+  // `agent:<name>`: the code asking.
+  actor: string;
+  // The submission claim of the run asking (apply_submission). Its decision is the one opened
+  // under: never a decision id the caller asserts.
+  claimId: string;
+};
+
+// The claim isn't this candidate's, isn't in progress, or is past CLAIM_STALE_AFTER_MS, so its run
+// may be dead and another may already have taken over (ADR-0039 item 3).
+export type ClaimNotLive = { kind: "ClaimNotLive" };
+// The claim's approved request isn't a generic application package whose account is this tenant,
+// for the claim's own application: the approval never covered this site's account.
+export type NotThisAccount = { kind: "NotThisAccount" };
+
+// The claim, locked against a finish while the password is handed out, if it is live by the Gate's
+// clock. Null otherwise.
+async function liveClaim(tx: Tx, input: AccountOpenInput) {
+  if (!UUID.test(input.claimId)) return null;
+  const [row] = await tx
+    .select({
+      decisionId: applySubmission.decisionId,
+      applicationId: applySubmission.applicationId,
+    })
+    .from(applySubmission)
+    .where(
+      and(
+        eq(applySubmission.id, input.claimId),
+        eq(applySubmission.candidateId, input.candidateId),
+        eq(applySubmission.status, "in_progress"),
+        sql`${applySubmission.finishedAt} is null`,
+        sql`${applySubmission.startedAt} > northstar_gate_now() - ${`${CLAIM_STALE_AFTER_MS} milliseconds`}::interval`,
+      ),
+    )
+    .for("share");
+  return row ?? null;
+}
+
+// Does the decision's request hold a stored generic package, for this application, whose account
+// part names this tenant? Only an `application_package` request can: the table's foreign key pins
+// the kind, so a reveal or any other kind never matches.
+async function packageNamesTenant(
+  tx: Tx,
+  input: AccountOpenInput,
+  claim: { decisionId: string; applicationId: string },
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: genericApplicationPackage.id })
+    .from(approvalDecision)
+    .innerJoin(approvalRequest, eq(approvalRequest.id, approvalDecision.requestId))
+    .innerJoin(
+      genericApplicationPackage,
+      eq(genericApplicationPackage.requestId, approvalRequest.id),
+    )
+    .where(
+      and(
+        eq(approvalDecision.id, claim.decisionId),
+        eq(approvalDecision.candidateId, input.candidateId),
+        eq(approvalRequest.kind, "application_package"),
+        eq(genericApplicationPackage.candidateId, input.candidateId),
+        eq(genericApplicationPackage.applicationId, claim.applicationId),
+        sql`${genericApplicationPackage.package}->'account'->>'tenantKey' = ${input.tenantKey}`,
+      ),
+    );
+  return row !== undefined;
+}
+
+// Hands out a tenant's newest sealed password to an account step (NS-322 slice 3c, ADR-0039
+// item 3), recording the access first, as openSealedSecret does. Bound to the run, not to an id
+// the caller names: the vault must be unlocked, the run's claim live, the claim's decision a live
+// approval, and the package it approved must be a generic package for the claim's application
+// whose account is this tenant. Only to sign in.
+export async function openAccountSecret(
+  db: Db,
+  input: AccountOpenInput,
+): Promise<
+  Result<
+    SealedVersion,
+    InvalidVaultInput | VaultLocked | SecretNotFound | NotApproved | ClaimNotLive | NotThisAccount
+  >
+> {
+  if (!TENANT_KEY.test(input.tenantKey)) {
+    return err({ kind: "InvalidVaultInput", field: "tenantKey" });
+  }
+  if (!ACTOR.test(input.actor)) return err({ kind: "InvalidVaultInput", field: "actor" });
+  type Refusal = VaultLocked | SecretNotFound | NotApproved | ClaimNotLive | NotThisAccount;
+  return inSpan(
+    "db.vault.open_account",
+    input.tenantKey,
+    (span): Promise<Result<SealedVersion, Refusal>> =>
+      db.transaction(async (tx) => {
+        if (!(await vaultOpen(tx, input.candidateId))) {
+          return err({ kind: "VaultLocked" as const });
+        }
+        // Claim (FOR SHARE) before decision (FOR UPDATE). No write path updates a claim and
+        // locks its decision in one transaction, so the two orders never meet; if one ever did,
+        // Postgres would abort one side and nothing would be handed out.
+        const claim = await liveClaim(tx, input);
+        if (!claim) return err({ kind: "ClaimNotLive" as const });
+        if (!(await liveApproval(tx, input.candidateId, claim.decisionId))) {
+          return err({ kind: "NotApproved" as const });
+        }
+        if (!(await packageNamesTenant(tx, input, claim))) {
+          return err({ kind: "NotThisAccount" as const });
+        }
+        const row = await newestSecret(tx, input.candidateId, input.tenantKey);
+        if (!row) return err({ kind: "SecretNotFound" as const });
+        const open: OpenInput = {
+          candidateId: input.candidateId,
+          tenantKey: input.tenantKey,
+          actor: input.actor,
+          purpose: ACCOUNT_SIGN_IN_PURPOSE,
+          decisionId: claim.decisionId,
+        };
+        return ok(await recordAccess(tx, span, open, row));
       }),
   );
 }
