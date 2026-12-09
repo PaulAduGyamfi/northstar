@@ -1,7 +1,9 @@
 import { CandidateId } from "@northstar/domain";
 import { GoogleReadToken, type ReadAccess } from "@northstar/gateways";
+import { LlmTransportError } from "@northstar/llm";
 import { ApplicationFailure } from "@temporalio/common";
 import { describe, expect, it } from "vitest";
+import { googleRefusal } from "../test/google-refusal.js";
 import {
   createGoogleReadsActivities,
   type GoogleReadsPorts,
@@ -95,6 +97,39 @@ describe("readGoogle (NS-320 slice 3)", () => {
     ]).toEqual([true, "GmailError", "GoogleReadFailed", false]);
   });
 
+  it("fails a pass Google refused once, as a permanent error, by its class only (NS-357)", async () => {
+    const refusal = await googleRefusal(403);
+    const { p } = ports({
+      run: async () => {
+        throw refusal;
+      },
+    });
+    const error = await createGoogleReadsActivities(p)
+      .readGoogle({ candidateId: CANDIDATE, what: "inbox" })
+      .catch((e: unknown) => e);
+    expect([
+      error instanceof ApplicationFailure,
+      (error as ApplicationFailure).message,
+      (error as ApplicationFailure).type,
+      (error as ApplicationFailure).nonRetryable,
+    ]).toEqual([true, "GmailError", "PermanentFailure", true]);
+  });
+
+  it("still retries a Claude refusal, which a letter about Google would misname (NS-357)", async () => {
+    const { p } = ports({
+      run: async () => {
+        throw new LlmTransportError({ status: 401, retryable: false });
+      },
+    });
+    const error = await createGoogleReadsActivities(p)
+      .readGoogle({ candidateId: CANDIDATE, what: "inbox" })
+      .catch((e: unknown) => e);
+    expect([
+      (error as ApplicationFailure).type,
+      (error as ApplicationFailure).nonRetryable,
+    ]).toEqual(["GoogleReadFailed", false]);
+  });
+
   it("refuses a kind other than inbox or interviews", async () => {
     const error = await createGoogleReadsActivities(ports().p)
       .readGoogle({ candidateId: CANDIDATE, what: "drafts" })
@@ -172,6 +207,22 @@ describe("recordGoogleReadsFailure (NS-320 slice 3)", () => {
         },
       ],
       "grant_unreadable",
+      1,
+    ]);
+  });
+
+  it("records a refused read as its own letter, tried once (NS-357)", async () => {
+    const { p, letters } = ports();
+    await createGoogleReadsActivities(p).recordGoogleReadsFailure({
+      candidateId: CANDIDATE,
+      what: "interviews",
+      key: "google_reads:interviews:run-1:refused",
+      why: "refused",
+    });
+    const letter = googleReadsLetter(CandidateId.parse(CANDIDATE), "interviews", "k", "refused");
+    expect([letters.length, letter.reasonCode, letter.attempts]).toEqual([
+      1,
+      "interviews_refused",
       1,
     ]);
   });

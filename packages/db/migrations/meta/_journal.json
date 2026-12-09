@@ -946,6 +946,13 @@
       "when": 1796816886406,
       "tag": "0134_worker_heartbeat_readiness",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1796818860380,
+      "tag": "0135_board_poll_lease",
+      "breakpoints": true
     }
   ]
 }

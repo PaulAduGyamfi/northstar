@@ -31,6 +31,8 @@ export type ApprovalPorts = {
   names: (
     requestIds: string[],
   ) => Promise<Map<string, { jobTitle: string | null; company: string | null }>>;
+  // Which listed requests are routine (NS-353): the digest card's, decided together.
+  routine: (requestIds: string[]) => Promise<string[]>;
   decide: (input: {
     requestIds: string[];
     decision: "approve" | "reject";
@@ -190,6 +192,8 @@ const Queue = z.object({
       // details and any account step, shown on the card without a click; null for any other.
       // A null host: the site can't be shown, so the card says it can't be approved here.
       site: z.object({ host: Host.nullable(), account: Account }).nullable(),
+      // A routine request (NS-353): the Queue gathers these into its digest card.
+      routine: z.boolean(),
     }),
   ),
 });
@@ -278,6 +282,17 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
           error instanceof Error ? error.name : "Error",
         );
       }
+      // Routine never fails the queue either: when it can't be read, every request is one by one.
+      let routine = new Set<string>();
+      try {
+        routine = new Set(await ports.routine(pending.map((p) => p.requestId)));
+        span.setAttribute("northstar.approvals.routine", routine.size);
+      } catch (error) {
+        span.setAttribute(
+          "northstar.approvals.routine_error",
+          error instanceof Error ? error.name : "Error",
+        );
+      }
       // An any-career-site application's card names its site without a click (ADR-0034 item 5).
       // Unlike names, a failed read fails the queue: such a card must never show without its site.
       let sites: Map<string, { host: string | null; account: "create" | "sign_in" | null }>;
@@ -303,6 +318,7 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
             jobTitle: shown(names.get(p.requestId)?.jobTitle),
             company: shown(names.get(p.requestId)?.company),
             site: sites.get(p.requestId) ?? null,
+            routine: routine.has(p.requestId),
           })),
         },
       };

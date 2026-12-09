@@ -32,6 +32,7 @@ import {
   recordFreshAlert,
   recordPostingCheck,
   recordRescore,
+  releasePollLease,
   removeWatch,
   retryWatch,
   saveFitScore,
@@ -44,6 +45,7 @@ import {
   setCompanyDomain,
   setJobField,
   soleCandidate,
+  takePollLease,
   withdrawClosedApplications,
 } from "@northstar/db";
 import {
@@ -322,6 +324,11 @@ try {
                 savePollResult(db, { candidateId, watchId: w.id, now, result, next }),
               // A found board saves only postings matching Paul (NS-330).
               preferences: () => readPreferences(db, candidateId),
+              // One pass at a time across `jobs run` and the worker (NS-356).
+              lease: {
+                take: (holder) => takePollLease(db, candidateId, holder),
+                release: (holder) => releasePollLease(db, candidateId, holder),
+              },
             },
           },
           new Date(),

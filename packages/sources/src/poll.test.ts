@@ -37,6 +37,7 @@ const watch = (over: Partial<Watch>): Watch => ({
   lastPolledAt: null,
   lastSuccessAt: null,
   consecutiveFailures: 0,
+  consecutiveEmpty: 0,
   lastError: null,
   jobsFound: 0,
   origin: "paul",
@@ -74,6 +75,7 @@ function world(pages: Record<string, Page>, watches: Watch[]) {
   const jobs: DedupeCandidate[] = [];
   const recorded: { watchId: string; result: PollResult; next: NextState }[] = [];
   const g = fakeGuard();
+  const lease = fakeLease();
   const deps: PollDeps = {
     ...web.deps,
     guard: g.guard,
@@ -105,9 +107,36 @@ function world(pages: Record<string, Page>, watches: Watch[]) {
         });
       },
       preferences: async () => PREFS,
+      lease: lease.port,
     },
   };
-  return { deps, jobs, recorded, pages, asked: web.asked, g };
+  return { deps, jobs, recorded, pages, asked: web.asked, g, lease };
+}
+
+// The board-poll lease in memory (NS-356): `holder` is who holds it now; `others` marks a lease
+// another process holds, and `lapseAfter` lets it go to another holder after that many takes.
+function fakeLease() {
+  const state = { holder: null as string | null, takes: 0, released: [] as string[] };
+  let lapseAfter = Number.POSITIVE_INFINITY;
+  const port: PollDeps["store"]["lease"] = {
+    take: async (holder) => {
+      state.takes++;
+      if (state.takes > lapseAfter) state.holder = "another-process";
+      if (state.holder !== null && state.holder !== holder) return false;
+      state.holder = holder;
+      return true;
+    },
+    release: async (holder) => {
+      state.released.push(holder);
+      if (state.holder === holder) state.holder = null;
+    },
+  };
+  return {
+    port,
+    state,
+    heldElsewhere: () => (state.holder = "another-process"),
+    lapseAfterTakes: (n: number) => (lapseAfter = n),
+  };
 }
 
 const exporter = new InMemorySpanExporter();
@@ -127,7 +156,7 @@ describe("pollDue", () => {
     expect(w.recorded[0]).toEqual({
       watchId: "w-globex",
       result: { outcome: "ok", seen: 2, added: 2, failed: 0, errorName: null },
-      next: { nextPollAt: at(10), status: "ok", consecutiveFailures: 0 },
+      next: { nextPollAt: at(10), status: "ok", consecutiveFailures: 0, consecutiveEmpty: 0 },
     });
   });
 
@@ -495,7 +524,99 @@ describe("nextState", () => {
       nextPollAt: at(20),
       status: "ok",
       consecutiveFailures: 0,
+      consecutiveEmpty: 0,
     });
+  });
+
+  it("counts an OK poll with no postings toward the empty streak (NS-356)", () => {
+    expect(nextState(watch({ consecutiveEmpty: 2 }), true, T0, true).consecutiveEmpty).toBe(3);
+  });
+
+  it("starts the empty streak again on a poll with postings or a failure", () => {
+    const w = watch({ consecutiveEmpty: 4 });
+    expect([
+      nextState(w, true, T0, false).consecutiveEmpty,
+      nextState(w, false, T0, true).consecutiveEmpty,
+    ]).toEqual([0, 0]);
+  });
+});
+
+describe("one board poll at a time (NS-356)", () => {
+  it("reads nothing and says busy while another process holds the lease", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
+    w.lease.heldElsewhere();
+    const summary = await pollDue(w.deps, T0);
+    expect([summary, w.asked, w.recorded]).toEqual([
+      { boards: 0, added: 0, failed: 0, quarantined: 0, busy: true },
+      [],
+      [],
+    ]);
+  });
+
+  it("gives the lease back when the pass ends, so the next pass reads", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
+    await pollDue(w.deps, T0);
+    expect([w.lease.state.holder, w.lease.state.released.length]).toEqual([null, 1]);
+  });
+
+  it("gives the lease back when the pass throws", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
+    w.deps.store.due = async () => {
+      throw new Error("database down");
+    };
+    await expect(pollDue(w.deps, T0)).rejects.toThrow("database down");
+    expect([w.lease.state.holder, w.lease.state.released.length]).toEqual([null, 1]);
+  });
+
+  it("stops before the next board when its lease went to another pass", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [
+      watch({}),
+      watch({ id: "w-second" }),
+    ]);
+    // The first take starts the pass; the renewal before the second board finds another holder.
+    w.lease.lapseAfterTakes(1);
+    const summary = await pollDue(w.deps, T0);
+    expect([summary.busy, summary.boards, w.recorded.map((r) => r.watchId)]).toEqual([
+      true,
+      1,
+      ["w-globex"],
+    ]);
+  });
+
+  it("fails the pass and reads nothing when the lease can't be read", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
+    w.deps.store.lease.take = async () => {
+      throw new Error("database down");
+    };
+    await expect(pollDue(w.deps, T0)).rejects.toThrow("database down");
+    expect([w.asked, w.recorded]).toEqual([[], []]);
+  });
+
+  it("records the lease on the pass's span, and a release that failed by its error's name", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
+    w.deps.store.lease.release = async () => {
+      throw new TypeError("connection reset");
+    };
+    await pollDue(w.deps, T0);
+    const pass = exporter.getFinishedSpans().find((s) => s.name === "source.poll_pass");
+    expect([
+      pass?.attributes["source.lease"],
+      pass?.attributes["source.lease_release_failed"],
+    ]).toEqual(["taken", "TypeError"]);
+  });
+
+  it("marks a pass refused at the lease busy on its span", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
+    w.lease.heldElsewhere();
+    await pollDue(w.deps, T0);
+    const pass = exporter.getFinishedSpans().find((s) => s.name === "source.poll_pass");
+    expect(pass?.attributes["source.lease"]).toBe("busy");
+  });
+
+  it("records a board's empty streak when it answers with no postings", async () => {
+    const w = world({ [GH]: { body: { jobs: [] } } }, [watch({ consecutiveEmpty: 4 })]);
+    await pollDue(w.deps, T0);
+    expect(w.recorded[0]?.next.consecutiveEmpty).toBe(5);
   });
 });
 
@@ -538,7 +659,8 @@ describe("source.poll span", () => {
     w.g.off.add("source:greenhouse");
     await pollDue(w.deps, T0);
     const spans = exporter.getFinishedSpans();
-    expect(spans.map((s) => s.name)).toEqual(["source.poll.paused"]);
+    // The pass's own span (NS-356) ends after it; no source.poll span for the held-back board.
+    expect(spans.map((s) => s.name)).toEqual(["source.poll.paused", "source.poll_pass"]);
     expect(spans[0]?.attributes).toEqual({
       "source.ats": "greenhouse",
       "source.watch_id": WATCH_UUID,

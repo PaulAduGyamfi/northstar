@@ -40,6 +40,8 @@ beforeEach(async () => {
       ];
     },
     names: async () => new Map(),
+    // NS-353: nothing is routine unless a test says so.
+    routine: async () => [],
     decide: async (input) => {
       calls.push(["decide", input]);
       if (input.decision === "reject" && !input.reason?.trim()) {
@@ -117,6 +119,7 @@ beforeEach(async () => {
       extra: approvalEndpoints({
         list: (k) => ports.list(k),
         names: (ids) => ports.names(ids),
+        routine: (ids) => ports.routine(ids),
         decide: (i) => ports.decide(i),
         undo: (d) => ports.undo(d),
         readReply: (id) => ports.readReply(id),
@@ -198,6 +201,7 @@ describe("GET /approvals", () => {
             jobTitle: null,
             company: null,
             site: null,
+            routine: false,
           },
         ],
       },
@@ -239,6 +243,23 @@ describe("GET /approvals", () => {
       JSON.parse(res.body).items[0].jobTitle,
       res.body.includes("db down"),
     ]).toEqual([200, null, false]);
+  });
+
+  it("marks the requests the routine read names as routine (NS-353)", async () => {
+    ports.routine = async (ids) => ids.filter((id) => id === R1);
+    expect(JSON.parse((await get("/approvals")).body).items[0].routine).toBe(true);
+  });
+
+  it("lists every request one by one, never routine, when routine can't be read", async () => {
+    ports.routine = async () => {
+      throw new Error("db down: select body from reply_draft where …");
+    };
+    const res = await get("/approvals");
+    expect([
+      res.status,
+      JSON.parse(res.body).items[0].routine,
+      res.body.includes("db down"),
+    ]).toEqual([200, false, false]);
   });
 
   it("says which waiting request replaced one Paul edited (NS-203 slice 3)", async () => {

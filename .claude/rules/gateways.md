@@ -177,6 +177,9 @@ and never hand its `gmail.modify` token to code that reads mail.
   backs off, and after 5 failures it is quarantined until Paul retries it (RES-002/003).
   Before each read it checks the `source:<ats>` kill switch and breaker (NS-147); a board held
   back is not recorded and stays due. Only the board read reports to the breaker, never a save.
+  A pass reads only while it holds the candidate's board-poll lease (NS-356, `store.lease`):
+  taken first, renewed before each board, released in a `finally`. Never read a board without
+  it, and never take it on the caller's clock (the database's `now()` decides expiry).
   A permissive feed is a watch too (NS-282): the HN "Who is hiring?" thread is read only through
   HN's public Algolia API, and its comments are untrusted text that plain code reads by HN's own
   first-line convention (a comment that doesn't follow it stays a draft); never a login, never

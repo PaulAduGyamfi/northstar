@@ -6,6 +6,8 @@ import {
   cardState,
   changedAnswers,
   currentRequest,
+  digestActions,
+  digestLine,
   editableAnswers,
   editedRequestId,
   editProblem,
@@ -28,6 +30,7 @@ import {
   queueKey,
   replyLines,
   secondsLeft,
+  splitRoutine,
   summarizeOutcomes,
   undoErrorWords,
   undoLabel,
@@ -619,5 +622,75 @@ describe("who a request is for (NS-296 slice 2b)", () => {
       whoFor({ jobTitle: null, company: null }),
       whoFor({}),
     ]).toEqual(["Backend Engineer at Example Corp", "Example Corp", null, null]);
+  });
+});
+
+describe("the daily digest (NS-353)", () => {
+  const item = (requestId: string, routine?: boolean) => ({
+    requestId,
+    kind: "answer" as const,
+    subject: `answer:${requestId}`,
+    requestedAt: "2026-11-29T00:00:00Z",
+    edited: false,
+    ...(routine === undefined ? {} : { routine }),
+  });
+  const ids = (xs: readonly { requestId: string }[]) => xs.map((x) => x.requestId);
+
+  it("puts routine items in the digest and keeps the rest one by one, in order", () => {
+    const split = splitRoutine(
+      [item("a", true), item("b", false), item("c"), item("d", true)],
+      null,
+      null,
+    );
+    expect([ids(split.digest), ids(split.oneByOne)]).toEqual([
+      ["a", "d"],
+      ["b", "c"],
+    ]);
+  });
+
+  it("takes a routine item Paul opened, or a notification named, out of the digest", () => {
+    const split = splitRoutine([item("a", true), item("b", true), item("c", true)], "a", "c");
+    expect([ids(split.digest), ids(split.oneByOne)]).toEqual([["b"], ["a", "c"]]);
+  });
+
+  it("decides exactly the card's ids, in words for one or several", () => {
+    const one = digestActions([item("a")], new Set());
+    const two = digestActions(
+      [
+        { ...item("a"), kind: "prep_plan" as const },
+        { ...item("b"), kind: "email_reply" as const },
+      ],
+      new Set(),
+    );
+    expect([
+      [one.ids, one.approve, one.decline, one.confirmDecline],
+      [two.ids, two.approve, two.decline, two.confirmDecline],
+    ]).toEqual([
+      [["a"], "Approve it", "Turn it down…", "Turn it down"],
+      [["a", "b"], "Approve all 2", "Turn down all 2…", "Turn down all 2"],
+    ]);
+  });
+
+  it("keeps Approve waiting until every drafted answer on the card was shown", () => {
+    const items = [item("a"), item("b"), { ...item("c"), kind: "prep_plan" as const }];
+    const none = digestActions(items, new Set());
+    const half = digestActions(items, new Set(["a"]));
+    const all = digestActions(items, new Set(["a", "b"]));
+    expect([
+      [none.approveReady, none.readFirst],
+      [half.approveReady, half.readFirst],
+      [all.approveReady, all.readFirst],
+    ]).toEqual([
+      [false, "Read each answer first: choose “Show the answer” on all 2."],
+      [false, "Read the answer first: choose “Show the answer” on it."],
+      [true, null],
+    ]);
+  });
+
+  it("counts what waits in words", () => {
+    expect([digestLine(1), digestLine(3)]).toEqual([
+      "1 quick item is waiting.",
+      "3 quick items are waiting.",
+    ]);
   });
 });
