@@ -380,3 +380,20 @@ describe("collectWorkdayView", () => {
     ]);
   });
 });
+
+describe("checkWorkdayView after the step ticked the box itself", () => {
+  it("accepts the answered box ticked only when asked to, and refuses it unticked then", () => {
+    const ticked = CREATE_ACCOUNT().map((i) =>
+      i.marker === "createAccountCheckbox" ? { ...i, checked: true } : i,
+    );
+    expect([
+      checkWorkdayView(answerOf(ticked), "create_account", { ticked: true }).ok,
+      checkWorkdayView(answerOf(ticked), "create_account"),
+      checkWorkdayView(answerOf(CREATE_ACCOUNT()), "create_account", { ticked: true }),
+    ]).toEqual([
+      true,
+      { ok: false, problem: "consent_ticked" },
+      { ok: false, problem: "consent_unticked" },
+    ]);
+  });
+});

@@ -2093,8 +2093,18 @@ Exists now:
     verification is a handoff (`verify_email`).
   - **Spans:** `apply.account_step` holds the step, outcome and reason only.
 
-  The Workday site port (3b), the vault opening bound to the package (3c) and the wiring in
-  `submitGeneric` (3d) come next.
+  Since slice 3b the Workday side of it exists (`accounts/workday-site.ts`, `createWorkdaySite`,
+  no caller). It reaches each view through the recorded openers only (never a third-party
+  sign-in) and acts only on a view `checkWorkdayView` recognized, on the tenant's exact host:
+  - each target is exactly one match by the browser's own count;
+  - each typed value is read back, and the view is read again before the press;
+  - the terms box is ticked only when the engine kept its notice, and the notice is the dialog's
+    own words at the answered place.
+
+  What Workday shows after a press isn't recorded yet, so every press answers `unknown` and the
+  engine hands it to Paul. Finishing a reset, typing a code and resending act on nothing, and no
+  sender domains are named. Recording those pages needs Paul (spec open question 4). The vault
+  opening bound to the package (3c) and the wiring in `submitGeneric` (3d) come next.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:

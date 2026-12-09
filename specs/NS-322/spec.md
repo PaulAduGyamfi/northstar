@@ -1,6 +1,6 @@
 # NS-322: Create and sign in to accounts on Workday-style career sites
 
-Status: slices 1, 2a, 2b, 2c, 2d, 5a and 5b merged; slice 3a (the account-step engine) in progress
+Status: slices 1, 2a, 2b, 2c, 2d, 5a and 5b merged; slice 3a merged; slice 3b (the Workday site port) in progress
 Requirements: ACC-001…008, VER-001…007, CRD-002…005, APPLY-002, APPLY-006
 Rules that apply: ADR-0039 (Accepted, Paul, 2026-12-02), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
 ADR-0017, ADR-0024, ADR-0028, ADR-0034, `.claude/rules/gateways.md`
@@ -102,6 +102,39 @@ accounts are used up) or `needs_human` with a reason code. It follows ADR-0039 i
 - The password goes from the vault or the generator straight to the site port, never into a
   result, span or error. Each step records an `apply.account_step` span with the step, outcome and
   reason only.
+
+#### Slice 3b: the Workday site port (no migration, no caller)
+`createWorkdaySite({ page, host, tenantLabel })` (`accounts/workday-site.ts`) is the engine's
+`AccountSite` for one browser page already on the tenant's career site.
+- It reaches a view only through the recorded openers: the page's own "Sign In" (exactly once, and
+  outside any dialog), then email sign-in, then "Create Account" or "Forgot your password?". It
+  never presses a third-party sign-in. At most 3 openers are pressed, each followed by a short wait
+  for the view to change.
+- It acts only on a view `checkWorkdayView` recognized, on the tenant's exact host, through the
+  markers it answered, inside the one dialog, each target exactly one match by the browser's own
+  count. Each typed value is read back, and the view is read again before the press. A challenge in
+  the dialog is `captcha`; anything else unrecognized is `unknown`, with nothing typed or pressed.
+- Sign-up's notice is the `richText` at the place the check answered, read as text and kept as the
+  account's `terms` (an empty one is unclassified). Its links go to the company's own site, which
+  ADR-0039 item 5 doesn't let the flow read, so the dialog's own words are what is kept.
+- The terms box is ticked only when the engine kept its notice, after the re-read (the check
+  refuses a ticked box), only while the notice reads exactly as the text `openSignUp` handed the
+  engine, and must read back ticked. No other box is touched (security review of 3b).
+- The notice's kind comes from the box's own marker and fixed words (`noticeKind`): any marketing
+  word makes it `marketing` (never ticked), a terms or privacy word `terms`, anything else
+  unclassified.
+- The view is read again before each keystroke and once more after the tick, with the box as the
+  step left it, right before the press.
+- The notice is read as rendered text where shown (`innerText`), and only when the browser counts
+  as many notices in the dialog as the reader did, so one hidden in a shadow root can't shift it.
+- The host is asked again right before every type, tick and press, not only at each read. 3d must
+  still bind this to a browser whose guard stops navigation off the tenant's host, like the
+  general filler's.
+- **Unrecorded pages.** What Workday shows after a press (signed in, a wrong password, a lock,
+  "check your email", "this account exists") isn't recorded. So every press answers `unknown`, which
+  the engine hands to Paul: a sent sign-up moves the tenant to `needs_human`. Finishing a reset,
+  typing a code and resending act on nothing, and no sender domains are named, so every email check
+  is Paul's. Open question 4 asks for those pages.
 
 ### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
 Paul approved recording one public Workday career site on 2026-12-04
@@ -260,6 +293,15 @@ through `pausableReads` and the `gmail` breaker; reads paused or held back durin
   account steps, which make that handoff.
 
 ## Acceptance criteria
+Slice 3b:
+- [x] Sign-up is reached through the recorded openers only, never a third-party sign-in, and its
+      notice is read at the answered place (`workday-site.test.ts`).
+- [x] It fills only the answered fields, ticks only the answered box and only when asked, reads
+      each value back and presses only the shown target, never the robots-only field.
+- [x] Off the host, a challenge, a target counted twice or an unknown control acts on nothing.
+- [x] Every press answers `unknown` until its result page is recorded; a new account through the
+      engine ends at Paul with the tenant moved to `needs_human`.
+
 Slice 3a:
 - [x] A `sign_in` package on any status but `active` stops before anything is typed, and never
       creates or resets (`run.test.ts`).
@@ -352,11 +394,15 @@ None in slice 1. ADR-0039 item 10 sets the later spans and events.
 1. Workday's verification sender domains and link hosts (ADR-0039's open question 1): from a real
    email. Its forgot-password markers and notice (question 2: readable without pressing anything)
    come from the 2026-12-04 recording (slice 2d).
+2. ADR number: 0035 to 0038 are used on other open branches (ns-319, #583, ns-328-s4a), so this
+   one is 0039.
 3. The recorded agreement box ("I agree") shows no required mark, and ADR-0039 item 5 never ticks
    an optional box. Answered by Paul in this ticket's session on 2026-12-09: "Northstar may tick
    the Workday terms box after recording the notice." So Northstar may tick that one account-terms
    box (`createAccountCheckbox`) on Workday sign-up, and only after its notice is decided and kept
    in `consent_record` under his consent policy (`decideConsent`, `recordConsent`). Marketing and
    every other optional box stay unticked. Slice 3 builds it and notes it in ADR-0039.
-2. ADR number: 0035 to 0038 are used on other open branches (ns-319, #583, ns-328-s4a), so this
-   one is 0039.
+4. What Workday shows after each press: signed in, a wrong password, a lock, "check your email"
+   (and its sender domains, question 1), "this account exists", and the reset and code pages.
+   Recording them means creating a real account on a Workday site under Paul's name, which only
+   Paul can approve. Until then every press is a handoff (slice 3b).

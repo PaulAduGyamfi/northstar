@@ -164,6 +164,8 @@ and never hand its `gmail.modify` token to code that reads mail.
   new password before the sign-up page is filled, and a reset's new password after its email came
   but before it is typed. Never create or reset for a `sign_in` package, or step on another run's
   live claim. Never put a password, email or code in its outcome, span or error.
+  Workday's side is `createWorkdaySite` (slice 3b). Never give it a marker, a result page or a
+  sender domain no recording shows: until one is recorded, a press answers `unknown` (Paul's).
   The reader's counts don't see inside shadow roots, so at action time "exactly one match" is
   Playwright's own locator count (a strict locator), never only the reader's. A marker comes only from a recorded page; change `WORKDAY_MARKERS` only with a new
   recording, never from a live site's guess.

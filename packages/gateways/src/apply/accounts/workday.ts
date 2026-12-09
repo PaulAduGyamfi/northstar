@@ -186,7 +186,13 @@ export type ViewCheck =
   | { ok: false; problem: string };
 
 // Checks the reader's answer (untrusted page output) against the view a step expects.
-export function checkWorkdayView(answer: unknown, view: WorkdayView): ViewCheck {
+// `ticked`: the step itself just ticked the answered box (slice 3b), so it must now read ticked; a
+// box ticked by anything else is still refused.
+export function checkWorkdayView(
+  answer: unknown,
+  view: WorkdayView,
+  options: { ticked?: boolean } = {},
+): ViewCheck {
   const read = readAnswer(answer);
   if (read === null) return { ok: false, problem: "unreadable" };
   const { items, pageCounts, challenge } = read;
@@ -230,7 +236,9 @@ export function checkWorkdayView(answer: unknown, view: WorkdayView): ViewCheck 
       return { ok: false, problem: "consent" };
     }
     // Northstar ticks it itself, after deciding the notice: never one already ticked.
-    if (box.checked) return { ok: false, problem: "consent_ticked" };
+    if (box.checked !== (options.ticked === true)) {
+      return { ok: false, problem: options.ticked ? "consent_unticked" : "consent_ticked" };
+    }
     if (!onceInPage(WORKDAY_MARKERS.consent)) {
       return { ok: false, problem: "page_count:createAccountCheckbox" };
     }
