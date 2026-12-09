@@ -34,11 +34,11 @@ what NS-360 set out to stop.
 - `systemHealth`'s `fromWorker` shows each as `down`, of kind `worker`, ahead of "Turned off" and
   after the stale check, so a worker gone quiet still says "Not running: last seen …". Each part
   carries `cause` (the code) so the web app can word it without matching the reason's text:
-  - start_failed: "Sending applications is on, but its browser pool won't start"
+  - start_failed: "Sending applications is on, but its browser won't start"
   - setting_unreadable: "Northstar can't read whether sending is on, so it stopped sending"
 - The API's `GET /system/health` passes `cause` on (optional, the two codes only).
 - The Status page words each (`meaningOf`, `apps/web/src/health.ts`):
-  - start_failed: the worker can't start its browser; its log says why, and `pnpm beta:check`
+  - start_failed: the worker can't start its browser; the window where Paul started Northstar says why, and `pnpm beta:check`
     checks the settings. Link: "What Northstar does for you", where sending can be turned off.
   - setting_unreadable: Northstar can't read its settings from the database, so sending stopped
     for now; it starts again once they can be read. No link.

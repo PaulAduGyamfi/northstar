@@ -36,9 +36,20 @@ export type HealthInput = {
 // Why the apply-browser pool can't fully run (NS-360 slice 2), from the worker's own settings:
 // sending is on but no browser is named (`no_browser`: nothing can be sent), or the browser named
 // is Playwright's headless shell (`headless_shell`: known job sites work, other career sites'
-// forms don't, ADR-0042). The worker_heartbeat CHECK lists the same codes.
-export const WORKER_READINESS = ["no_browser", "headless_shell"] as const;
+// forms don't, ADR-0042). Since NS-367 also why the pool isn't running while sending may be on:
+// creating it threw (`start_failed`), or its setting couldn't be read (`setting_unreadable`). The
+// worker_heartbeat CHECK lists the same codes.
+export const WORKER_READINESS = [
+  "no_browser",
+  "headless_shell",
+  "start_failed",
+  "setting_unreadable",
+] as const;
 export type WorkerReadiness = (typeof WORKER_READINESS)[number];
+
+// The sending pool's stops Status words by code, not by matching the reason's text (NS-367).
+export const POOL_STOP_CAUSES = ["start_failed", "setting_unreadable"] as const;
+export type PoolStopCause = (typeof POOL_STOP_CAUSES)[number];
 
 export type SubsystemHealth = {
   subsystem: string;
@@ -48,6 +59,8 @@ export type SubsystemHealth = {
   reason: string;
   // When a paused dependency will be tried again; null otherwise.
   retryAt: Date | null;
+  // Why the sending pool stopped (NS-367), on that part only; absent otherwise.
+  cause?: PoolStopCause;
 };
 
 export type SystemHealth = { overall: Health; subsystems: SubsystemHealth[] };
@@ -129,6 +142,11 @@ function ago(seconds: number): string {
   return `${Math.floor(minutes / 60)} hours ago`;
 }
 
+const POOL_STOP_REASONS: Record<PoolStopCause, string> = {
+  start_failed: "Sending applications is on, but its browser won't start",
+  setting_unreadable: "Northstar can't read whether sending is on, so it stopped sending",
+};
+
 function fromWorker(w: NonNullable<HealthInput["workers"]>[number]): SubsystemHealth {
   const base = { subsystem: `worker:${w.queue}`, kind: "worker" as const, retryAt: null };
   const stale = w.secondsSinceSeen > WORKER_STALE_SECONDS;
@@ -146,6 +164,17 @@ function fromWorker(w: NonNullable<HealthInput["workers"]>[number]): SubsystemHe
       ...setup,
       health: "down",
       reason: "Sending applications is on, but no browser is set up for it",
+    };
+  }
+  // Sending may be on, but the pool isn't running (NS-367): never read as "turned off". A worker
+  // gone quiet says that first.
+  if (w.readiness === "start_failed" || w.readiness === "setting_unreadable") {
+    if (stale) return notRunning;
+    return {
+      ...base,
+      health: "down",
+      reason: POOL_STOP_REASONS[w.readiness],
+      cause: w.readiness,
     };
   }
   // Turned off by Paul's setting (WORKER_APPLY_BROWSER): not a fault, so not a red mark.

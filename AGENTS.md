@@ -2273,6 +2273,13 @@ Exists now:
   "Needs setting up" with words pointing to "Turning things on" in the setup guide (`inGuide`), the
   first linking to "What Northstar does for you", and Today's main button is "Set up sending"
   (`todayMain`'s `sendingBlocked`) once nothing is left to set up.
+  Since NS-367 (migration 0136) two more codes say the pool isn't running while sending may be
+  on: `start_failed` (creating the pool threw; the next check tries again) and
+  `setting_unreadable` (three failed reads of the setting in a row, with or without a running
+  pool, which still stops; the next good read clears it). `systemHealth` shows each as down, of
+  kind `worker`, never "Turned off", with `cause` (`POOL_STOP_CAUSES`), which `GET /system/health`
+  passes on and Status words (`START_FAILED_MEANING`, linking to "What Northstar does for you";
+  `SETTING_UNREADABLE_MEANING`, no link) without matching the reason's text.
   `pnpm beta:check` says whether the reads are set up (the client and `VAULT_MASTER_KEY_FILE`, names
   only) and whether Gmail and Calendar are connected, not connected or broken
   (`readGoogleGrantStatus`), each with the page that fixes it; never a value. The runbook's

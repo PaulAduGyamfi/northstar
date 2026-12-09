@@ -9,7 +9,14 @@ import { type HealthView, isBuilt } from "./system";
 type Part = HealthView["subsystems"][number];
 // What meaningOf needs of a part: its code, what kind of part it is, its state and the server's
 // reason (read only to tell a stopped job board from one that is still retrying).
-type PartState = { subsystem: string; kind: Part["kind"]; health: Part["health"]; reason: string };
+// `cause` (NS-367) says why the sending pool stopped, so it is worded without matching the reason.
+type PartState = {
+  subsystem: string;
+  kind: Part["kind"];
+  health: Part["health"];
+  reason: string;
+  cause?: Part["cause"];
+};
 
 export type ProblemRow = {
   key: string;
@@ -63,11 +70,20 @@ const FEATURES = { href: "/settings/features", text: "Go to What Northstar does 
 export const NO_BROWSER_MEANING = `Sending is on, but Northstar has no browser to send with. Set one up as ${inGuide("turningOn")} says.`;
 export const HEADLESS_MEANING = `Northstar's browser can send on job sites it knows, but can't fill forms on other career sites. Change it as ${inGuide("turningOn")} says.`;
 
+// The sending pool stopped while sending may be on (NS-367): its browser won't start, or Northstar
+// can't read whether sending is on. Neither sends anything; each starts again by itself.
+export const START_FAILED_MEANING =
+  "Sending is on, but Northstar's browser won't start, so nothing is being sent. Northstar tries again every 30 seconds. The window where you started Northstar says why.";
+export const SETTING_UNREADABLE_MEANING =
+  "Northstar can't read its settings right now, so it stopped sending to be safe. Sending starts again once it can read them.";
+
 // What a part's state means, by what kind of part it is: a switch someone paused, a background
 // process that isn't running, a company's job list, or an outside service that isn't answering.
 export function meaningOf(part: PartState): string {
   const name = partName(part.subsystem);
   if (part.kind === "switch") return `${name} is paused. You can resume it below.`;
+  if (part.cause === "start_failed") return START_FAILED_MEANING;
+  if (part.cause === "setting_unreadable") return SETTING_UNREADABLE_MEANING;
   // The domain marks a background process only healthy or down (`fromWorker`).
   if (part.kind === "worker") return `${name} isn't running. It starts with Northstar.`;
   if (part.kind === "setup") {
@@ -99,6 +115,8 @@ function linkOf(s: PartState): { href: string; text: string } | null {
   if (s.kind === "connection") return RECONNECT;
   // Sending can be turned off there until a browser is set up.
   if (s.kind === "setup" && s.health === "down") return FEATURES;
+  // A browser that won't start: sending can be turned off there meanwhile (NS-367).
+  if (s.cause === "start_failed") return FEATURES;
   return null;
 }
 

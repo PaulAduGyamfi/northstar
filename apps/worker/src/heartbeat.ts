@@ -26,6 +26,8 @@ export function browserReadiness(
   chromiumPath: string | null,
 ): WorkerReadiness | null {
   if (state === "no_chromium") return "no_browser";
+  // Sending may be on, but the pool isn't running (NS-367): Status says why, never "turned off".
+  if (state === "start_failed" || state === "setting_unreadable") return state;
   if (chromiumPath !== null && isHeadlessShell(chromiumPath)) return "headless_shell";
   return null;
 }
