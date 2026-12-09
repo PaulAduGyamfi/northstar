@@ -6,6 +6,7 @@ import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { DeadLettersBody } from "../../src/dead-letters";
 import { shortTime, statusView } from "../../src/health";
+import { type LoopRow, LoopsBody, loopRows } from "../../src/loops";
 import { SESSION_COOKIE } from "../../src/session";
 import { inGuide } from "../../src/setup-guide";
 import { SpendBody, spendView } from "../../src/spend";
@@ -21,10 +22,11 @@ export const dynamic = "force-dynamic";
 export default async function HealthPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [result, letters, spend] = await Promise.all([
+  const [result, letters, spend, loops] = await Promise.all([
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/dead-letters", DeadLettersBody),
     readApi(deps, "/system/spend", SpendBody),
+    readApi(deps, "/system/loops", LoopsBody),
   ]);
   if (result.kind === "signed_out") redirect("/sign-in");
   if (result.kind !== "ok") {
@@ -107,6 +109,18 @@ export default async function HealthPage() {
         <KillSwitches items={switchList(health)} />
       </div>
       <div className="card">
+        <h2>What runs in the background</h2>
+        <p className="muted">
+          Northstar repeats these steps on its own. Your settings turn some of them on or off.
+        </p>
+        {/* Read apart (NS-351 slice 3): an unreadable list says so, never that a step is off. */}
+        {loops.kind === "ok" ? (
+          <LoopList rows={loopRows(loops.body)} />
+        ) : (
+          <Unreadable what="This list" />
+        )}
+      </div>
+      <div className="card">
         <h2>AI help costs</h2>
         {spend.kind === "ok" ? (
           <SpendCard view={spendView(spend.body)} />
@@ -115,6 +129,26 @@ export default async function HealthPage() {
         )}
       </div>
     </AppShell>
+  );
+}
+
+// Each background step: its state in words beside its color, how often it runs and when it last
+// did (NS-351 slice 3).
+function LoopList({ rows }: { rows: LoopRow[] }) {
+  return (
+    <ul className="status-list">
+      {rows.map((row) => (
+        <li key={row.key} data-health={row.health}>
+          <span className="status-label status-word">{row.label}</span>
+          <span>{row.name}</span>
+          {row.lines.map((line) => (
+            <span key={line} className="muted">
+              {line}
+            </span>
+          ))}
+        </li>
+      ))}
+    </ul>
   );
 }
 

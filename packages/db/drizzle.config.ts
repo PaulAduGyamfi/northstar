@@ -45,6 +45,7 @@ export default defineConfig({
     "./src/mail-poll-schema.ts",
     "./src/mail-classification-schema.ts",
     "./src/worker-health-schema.ts",
+    "./src/loop-pass-schema.ts",
     "./src/board-poll-lease-schema.ts",
     "./src/mail-link-decision-schema.ts",
     "./src/recruiter-regrade-schema.ts",
