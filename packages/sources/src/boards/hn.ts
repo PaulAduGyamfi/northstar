@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type Extraction, emptyFields, remoteFrom } from "../extraction.js";
-import { cleanHtml, MAX_DESCRIPTION, ROLE, usable } from "./text.js";
+import { cleanHtml, DASH, HIRING_TALK, MAX_DESCRIPTION, ROLE, usable } from "./text.js";
 import { type BoardPosting, BoardUnavailable, MAX_POSTINGS } from "./types.js";
 
 // The monthly Hacker News "Ask HN: Who is hiring?" thread (NS-282 slice 1), read through HN's
@@ -105,15 +105,19 @@ const NOT_PLACE =
 const PURE_MODE = /^(remote|onsite|on-site|hybrid|in[- ]office)$/i;
 const MODE_WORD = /\b(remote|onsite|on-site|hybrid|in[- ]office)\b/i;
 
-// HN's convention: `Company | Role | Location | …` on the first line. Nothing is guessed: with
-// fewer than two fields, or no field naming a role, title and company stay null (a draft).
+// HN's convention: `Company | Role | Location | …` on the first line. Since NS-363 a line with no
+// `|` is split by spaced dashes (`Company - Role - Location`), with the same rules plus stricter
+// ones for prose (below). Never by ` / `: a slash joins roles ("Backend / Frontend Engineer").
+// Nothing is guessed: with fewer than two fields, or no field naming a role, title and company
+// stay null (a draft).
 export function readHead(head: string): {
   company: string | null;
   title: string | null;
   location: string | null;
 } {
+  const piped = head.includes("|");
   const parts = head
-    .split("|")
+    .split(piped ? "|" : DASH)
     // Already decoded once by htmlToText: a second decode would turn a commenter's literal
     // `&#x202E;` into the real character.
     .map((p) => p.trim())
@@ -125,7 +129,16 @@ export function readHead(head: string): {
   if (company === undefined || !usable(company) || ROLE.test(company) || PURE_MODE.test(company)) {
     return none;
   }
-  const titleIndex = rest.findIndex((p) => ROLE.test(p) && usable(p));
+  // A dash line is often a sentence ("We are hiring - …", "Location: Berlin - …", "SF / NYC - …"):
+  // its company may not be a mode, a sentence about hiring or a slash list.
+  if (!piped && (MODE_WORD.test(company) || HIRING_TALK.test(company) || company.includes("/"))) {
+    return none;
+  }
+  // …and its role starts like a name, not a sentence ("we build tools for engineers"); one
+  // lowercase letter before a capital is still a name ("iOS Engineer").
+  const titleIndex = rest.findIndex(
+    (p) => ROLE.test(p) && usable(p) && (piped || !/^[a-z]{2}/.test(p)),
+  );
   if (titleIndex === -1) return none;
   const title = rest[titleIndex] ?? null;
   const others = rest.filter((_, i) => i !== titleIndex);

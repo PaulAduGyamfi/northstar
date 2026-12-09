@@ -53,3 +53,10 @@ export const ROLE =
 
 // A field fit to store as a name or place: short, and not a link or address.
 export const usable = (s: string) => s.length <= MAX_FIELD && !/(https?:\/\/|www\.|@)/i.test(s);
+
+// A spaced hyphen, en dash or em dash between two fields (NS-363).
+export const DASH = / [-\u2013\u2014] /;
+
+// Words of a sentence about hiring ("We are hiring", "Who is hiring", "Location: Berlin"), never
+// a company's name (NS-363). A real name holding one ("Looking Glass") stays a draft, the safe side.
+export const HIRING_TALK = /\b(hiring|who|we|now|currently|looking)\b|:/i;
