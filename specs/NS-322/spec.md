@@ -120,7 +120,12 @@ accounts are used up) or `needs_human` with a reason code. It follows ADR-0039 i
 - The terms box is ticked only when the engine kept its notice, after the re-read (the check
   refuses a ticked box), only while the notice reads exactly as the text `openSignUp` handed the
   engine, and must read back ticked. No other box is touched (security review of 3b).
-- The notice is read as the words a person sees (`innerText`), and only when the browser counts
+- The notice's kind comes from the box's own marker and fixed words (`noticeKind`): any marketing
+  word makes it `marketing` (never ticked), a terms or privacy word `terms`, anything else
+  unclassified.
+- The view is read again before each keystroke and once more after the tick, with the box as the
+  step left it, right before the press.
+- The notice is read as rendered text where shown (`innerText`), and only when the browser counts
   as many notices in the dialog as the reader did, so one hidden in a shadow root can't shift it.
 - The host is asked again right before every type, tick and press, not only at each read. 3d must
   still bind this to a browser whose guard stops navigation off the tenant's host, like the
@@ -389,14 +394,14 @@ None in slice 1. ADR-0039 item 10 sets the later spans and events.
 1. Workday's verification sender domains and link hosts (ADR-0039's open question 1): from a real
    email. Its forgot-password markers and notice (question 2: readable without pressing anything)
    come from the 2026-12-04 recording (slice 2d).
+2. ADR number: 0035 to 0038 are used on other open branches (ns-319, #583, ns-328-s4a), so this
+   one is 0039.
 3. The recorded agreement box ("I agree") shows no required mark, and ADR-0039 item 5 never ticks
    an optional box. Answered by Paul in this ticket's session on 2026-12-09: "Northstar may tick
    the Workday terms box after recording the notice." So Northstar may tick that one account-terms
    box (`createAccountCheckbox`) on Workday sign-up, and only after its notice is decided and kept
    in `consent_record` under his consent policy (`decideConsent`, `recordConsent`). Marketing and
    every other optional box stay unticked. Slice 3 builds it and notes it in ADR-0039.
-2. ADR number: 0035 to 0038 are used on other open branches (ns-319, #583, ns-328-s4a), so this
-   one is 0039.
 4. What Workday shows after each press: signed in, a wrong password, a lock, "check your email"
    (and its sender domains, question 1), "this account exists", and the reset and code pages.
    Recording them means creating a real account on a Workday site under Paul's name, which only

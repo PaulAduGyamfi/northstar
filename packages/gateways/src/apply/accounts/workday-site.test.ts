@@ -9,7 +9,12 @@ import {
   SIGN_IN_CHOICE,
 } from "./test/workday-recorded.js";
 import { collectWorkdayView, type ViewItem, type WorkdayRoot } from "./workday.js";
-import { createWorkdaySite, type WorkdayLocator, type WorkdayPage } from "./workday-site.js";
+import {
+  createWorkdaySite,
+  noticeKind,
+  type WorkdayLocator,
+  type WorkdayPage,
+} from "./workday-site.js";
 
 // The Workday site port (NS-322 slice 3b) on a fake page that moves between the recorded views
 // as their openers are pressed, and logs every action. Values are synthetic.
@@ -37,6 +42,10 @@ type FakeOptions = {
   noticeLater?: string;
   // The page leaves the tenant's host after this many fills.
   leaveAfterFills?: number;
+  // Where an opener leads, where it differs from the recorded flow; "stay" changes nothing.
+  leads?: Record<string, State | "stay">;
+  // Items the view gains once the box is ticked.
+  afterTick?: ViewItem[];
 };
 
 function fakePage(options: FakeOptions = {}) {
@@ -57,7 +66,13 @@ function fakePage(options: FakeOptions = {}) {
   const answer = () => {
     const make = recorded[state];
     if (!make) return null;
-    const items = options.items ? options.items(state, make()) : make();
+    let items = options.items ? options.items(state, make()) : make();
+    if (ticked) {
+      items = items.map((i) =>
+        i.marker === "createAccountCheckbox" ? { ...i, checked: true } : i,
+      );
+      items = [...items, ...(options.afterTick ?? [])];
+    }
     return answerOf(items, options.challenge ? { challenge: 1 } : {});
   };
   // Where each opener leads.
@@ -94,8 +109,8 @@ function fakePage(options: FakeOptions = {}) {
       },
       async click() {
         log.push(`click:${marker}`);
-        const to = leads[marker];
-        if (to) state = to;
+        const to = options.leads?.[marker] ?? leads[marker];
+        if (to && to !== "stay") state = to;
       },
       async check() {
         log.push(`check:${marker}`);
@@ -405,5 +420,68 @@ describe("createWorkdaySite", () => {
       ["seal", "click:utilityButtonSignIn"],
       "click:click_filter",
     ]);
+  });
+
+  it("presses nothing when the view changed after the box was ticked", async () => {
+    const fake = fakePage({
+      start: "create",
+      afterTick: [
+        {
+          tag: "input",
+          type: "checkbox",
+          marker: "marketingOptIn",
+          name: "",
+          role: "",
+          required: false,
+          checked: false,
+          editable: false,
+          visible: true,
+        },
+      ],
+    });
+    const site = siteOn(fake.page);
+    await site.openSignUp();
+    await site.submitSignUp({ email: EMAIL, password: secret(), tick: ["createAccountCheckbox"] });
+    expect(fake.log.includes("click:click_filter")).toBe(false);
+  });
+
+  it("never presses a Sign In that sits inside a dialog", async () => {
+    const fake = fakePage({
+      counts: { '[role="dialog"] [data-automation-id="utilityButtonSignIn"]': 1 },
+    });
+    expect([await siteOn(fake.page).openSignUp(), fake.log]).toEqual([
+      { ok: false, unknown: true },
+      [],
+    ]);
+  });
+
+  it("gives up after one press when the view never changes", async () => {
+    const fake = fakePage({ leads: { utilityButtonSignIn: "stay" } });
+    expect([await siteOn(fake.page).openSignUp(), fake.log]).toEqual([
+      { ok: false, unknown: true },
+      ["click:utilityButtonSignIn"],
+    ]);
+  });
+
+  it("presses at most three openers before giving up", async () => {
+    // A page whose "Create Account" leads back to the sign-in choice, round and round.
+    const fake = fakePage({ start: "choice", leads: { createAccountLink: "choice" } });
+    expect([
+      await siteOn(fake.page).openSignUp(),
+      fake.log.filter((l) => l.startsWith("click:")),
+    ]).toEqual([
+      { ok: false, unknown: true },
+      ["click:SignInWithEmailButton", "click:createAccountLink", "click:SignInWithEmailButton"],
+    ]);
+  });
+});
+
+describe("noticeKind", () => {
+  it("reads a notice by fixed words: marketing first, then terms or privacy, else unknown", () => {
+    expect([
+      noticeKind("I agree to the candidate terms and privacy policy."),
+      noticeKind("Send me job alerts and the newsletter, and I agree to the terms."),
+      noticeKind("Please read carefully."),
+    ]).toEqual(["terms", "marketing", null]);
   });
 });

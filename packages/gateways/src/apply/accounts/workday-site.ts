@@ -100,10 +100,11 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
   // which one is read.
   const noticeText = async (answer: unknown, index: number): Promise<string | null> => {
     const marker = WORKDAY_MARKERS.notice;
+    // `answer` passed `checkWorkdayView` in `openTo` or the re-read, so its shape is checked.
     const items = (answer as { items: { marker: string }[] }).items;
     const at = page.locator(inDialog(marker));
     if ((await at.count()) !== items.filter((i) => i.marker === marker).length) return null;
-    // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees are what Paul agrees to, never text the page hides.
+    // biome-ignore lint/performance/useDomNodeTextContent: the rendered words where shown are what Paul agrees to; Playwright falls back to the node's text where it isn't rendered.
     return (await at.nth(index).innerText()).trim();
   };
   // The notice text `openSignUp` handed the engine: the box is ticked only under that same text.
@@ -153,7 +154,9 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
   };
 
   // Types into one field the check answered, and reads it back.
-  const type = async (marker: string, value: string): Promise<boolean> => {
+  const type = async (view: WorkdayView, marker: string, value: string): Promise<boolean> => {
+    // The view is read again right before each keystroke, not only the host.
+    if (!checkWorkdayView(await read(), view).ok) return false;
     const field = await only(inDialog(marker));
     if (!field || !onHost()) return false;
     await field.fill(value);
@@ -188,8 +191,8 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
       shownNotice = text;
       const notice: Notice = {
         id: check.consent,
-        // The account's terms box, by its own marker (ADR-0039 item 5).
-        kind: text === "" ? null : "terms",
+        // The account's terms box, by its own marker and a fixed word list (ADR-0039 item 5).
+        kind: noticeKind(text),
         required: check.consentRequired,
         // Paul allowed ticking this one box though the site doesn't mark it required (2026-12-09).
         tickAllowed: true,
@@ -203,13 +206,15 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
       const opened = await openTo("create_account");
       if (!opened.ok) return opened;
       const { check } = opened;
-      if (!(await typeAll(type, check, email, password, true))) return UNKNOWN;
+      if (!(await typeAll((m, v) => type("create_account", m, v), check, email, password, true)))
+        return UNKNOWN;
       // Re-read with the box still unticked (the check refuses a ticked one), then tick only the
       // answered box when the engine kept its notice, only under the very text it kept (a page
       // that changed its notice since gets nothing ticked), and see it took.
       const answer = await read();
       const again = checkWorkdayView(answer, "create_account");
       if (!again.ok) return again.problem === "challenge" ? CAPTCHA : UNKNOWN;
+      let ticked = false;
       if (again.consent !== null && tick.includes(again.consent)) {
         if (again.notice === null || shownNotice === null) return UNKNOWN;
         if ((await noticeText(answer, again.notice)) !== shownNotice) return UNKNOWN;
@@ -217,8 +222,13 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
         if (!box || !onHost()) return UNKNOWN;
         await box.check();
         if (!(await box.isChecked())) return UNKNOWN;
+        ticked = true;
       }
-      const target = await only(inDialog(again.press));
+      // Read the view again right before the press (NS-256), with the box as this step left it: a
+      // page that answered the tick with a new box or field is sent nothing.
+      const last = checkWorkdayView(await read(), "create_account", { ticked });
+      if (!last.ok) return last.problem === "challenge" ? CAPTCHA : UNKNOWN;
+      const target = await only(inDialog(last.press));
       if (!target || !onHost()) return UNKNOWN;
       await target.click();
       return UNKNOWN;
@@ -227,14 +237,15 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
     async signIn({ email, password }) {
       const opened = await openTo("sign_in");
       if (!opened.ok) return opened;
-      if (!(await typeAll(type, opened.check, email, password, false))) return UNKNOWN;
+      if (!(await typeAll((m, v) => type("sign_in", m, v), opened.check, email, password, false)))
+        return UNKNOWN;
       return press("sign_in");
     },
 
     async requestReset(email) {
       const opened = await openTo("forgot_password");
       if (!opened.ok) return opened;
-      if (!(await type(WORKDAY_MARKERS.email, email))) return UNKNOWN;
+      if (!(await type("forgot_password", WORKDAY_MARKERS.email, email))) return UNKNOWN;
       return press("forgot_password");
     },
 
@@ -265,6 +276,17 @@ async function typeAll(
   if (!(await type(WORKDAY_MARKERS.email, email))) return false;
   if (!(await type(WORKDAY_MARKERS.password, password.reveal()))) return false;
   return !twice || (await type(WORKDAY_MARKERS.verifyPassword, password.reveal()));
+}
+
+// What the account box's notice is, from fixed words (ADR-0039 item 5): any marketing word makes
+// it marketing (never ticked), else a terms or privacy word makes it terms, else code can't tell
+// (never ticked on a guess).
+const MARKETING_WORDS =
+  /\b(marketing|newsletters?|promotions?|promotional|offers|subscribe|job alerts?|advertis\w*)\b/i;
+const TERMS_WORDS = /\b(terms|conditions|privacy|policy|agree)\b/i;
+export function noticeKind(text: string): "terms" | "marketing" | null {
+  if (MARKETING_WORDS.test(text)) return "marketing";
+  return TERMS_WORDS.test(text) ? "terms" : null;
 }
 
 // The next recorded opener toward a view, or null when none on screen leads there.
