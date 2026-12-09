@@ -64,9 +64,10 @@ export type WorkerConfig = {
   // Paul's `job_embeddings` setting, read on every pass; without a key nothing is ever sent.
   // Optional so a config built by hand (tests) needs no key.
   embedding?: EmbeddingKey | null;
-  // Interview prep planning (NS-355 slice 2): `funnel prep`'s own settings (PREP_TIME_ZONE, else
-  // ALERT_TIME_ZONE, else the machine's zone; PREP_WORKING_HOURS; PREP_BUFFER_MINUTES). A bad one
-  // never stops the worker: the loop plans nothing and `problem` names the setting, never a value.
+  // Interview prep planning (NS-355 slice 2): off unless WORKER_PREP_PLAN=on; then `funnel prep`'s
+  // own settings (PREP_TIME_ZONE, else ALERT_TIME_ZONE, required; PREP_WORKING_HOURS;
+  // PREP_BUFFER_MINUTES). A missing or bad one never stops the worker: no loop starts, and
+  // `problem` names the setting, never a value.
   // Optional so a config built by hand (tests) needs none.
   prep?: { config: PrepConfig | null; problem: string | null };
 };
@@ -231,30 +232,33 @@ function googleReads(settings: Record<string, string | undefined>): GoogleReads 
   return { client, vaultKeyFile: keyFile };
 }
 
-// The prep settings `funnel prep` reads, with the machine's zone when neither zone is set, as the
-// board poll's alerts do. The problem is only ever a setting's name.
-function prep(
-  settings: Record<string, string | undefined>,
-  machineZone: string,
-): NonNullable<WorkerConfig["prep"]> {
+// Prep planning in the worker (NS-355 slice 2): off unless WORKER_PREP_PLAN=on (a bad value stops
+// the worker at start, as for the other WORKER_* switches). On, it needs `funnel prep`'s own
+// settings and, like the command, a zone Paul named (PREP_TIME_ZONE, else ALERT_TIME_ZONE): a
+// plan is stored once per interview, so it is never made in a guessed zone. A missing or bad one
+// never stops the worker; the problem is only ever a setting's name.
+function prep(settings: Record<string, string | undefined>): NonNullable<WorkerConfig["prep"]> {
+  const value = raw(settings, "WORKER_PREP_PLAN") ?? "off";
+  if (value !== "on" && value !== "off") throw new Error("WORKER_PREP_PLAN: on or off");
+  if (value === "off") return { config: null, problem: null };
   const own = raw(settings, "PREP_TIME_ZONE");
   const alert = raw(settings, "ALERT_TIME_ZONE");
   try {
     const config = loadPrepConfig({
-      PREP_TIME_ZONE: own ?? alert ?? machineZone,
+      PREP_TIME_ZONE: own ?? alert,
       PREP_WORKING_HOURS: raw(settings, "PREP_WORKING_HOURS"),
       PREP_BUFFER_MINUTES: raw(settings, "PREP_BUFFER_MINUTES"),
     });
     return { config, problem: null };
   } catch (error) {
     // The loader's message starts with the setting's name and never holds its value. A zone it
-    // refused is named where it came from (the machine's own zone is no setting: TZ).
+    // refused is named where it came from.
     const name = error instanceof Error ? /^[A-Z_]+/.exec(error.message)?.[0] : undefined;
     const zoneName =
-      own !== undefined ? "PREP_TIME_ZONE" : alert !== undefined ? "ALERT_TIME_ZONE" : "TZ";
+      own === undefined && alert !== undefined ? "ALERT_TIME_ZONE" : "PREP_TIME_ZONE";
     return {
       config: null,
-      problem: name === "PREP_TIME_ZONE" ? zoneName : (name ?? "PREP_WORKING_HOURS"),
+      problem: name === "PREP_TIME_ZONE" ? zoneName : (name ?? "PREP_SETTINGS"),
     };
   }
 }
@@ -279,6 +283,6 @@ export function loadWorkerConfig(
     featureEnv: featureEnvText(env),
     googleReads: googleReads(env),
     embedding: embeddingKey(env),
-    prep: prep(env, machineZone),
+    prep: prep(env),
   };
 }

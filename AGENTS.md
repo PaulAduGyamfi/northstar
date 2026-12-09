@@ -2783,9 +2783,11 @@ Exists now:
   `planPrep` (`src/activities/prep-plan.ts`, ports from `prepPlanPorts` in `wiring.ts`): the plan-and-file
   half of `funnel prep`, now `planPrep` in `packages/funnel` with `storedPrepPorts`, over stored busy
   time only (no Calendar read or write; approved plans still go to Google through `funnel prep`).
-  `loadWorkerConfig` reads its settings as `config.prep` (`PREP_TIME_ZONE`, else `ALERT_TIME_ZONE`,
-  else the machine's zone); a bad one never stops the worker, starts no loop and is named in the
-  start log. A pass answers counts only; one failing its 3 attempts is a `calendar.prep_plan` dead
+  Off unless `WORKER_PREP_PLAN=on`; then `loadWorkerConfig` reads its settings as `config.prep`
+  and, like the command, needs `PREP_TIME_ZONE` or `ALERT_TIME_ZONE` (never the machine's zone: a
+  proposal is stored once per interview). A missing or bad one never stops the worker, starts no
+  loop and is named in the start log. With it on, `--busy-from-calendar` comes too late for
+  interviews the loop already planned. A pass answers counts only; one failing its 3 attempts is a `calendar.prep_plan` dead
   letter (one per run). `ensureLoops` starts it while the settings read.
   Since NS-295 (slice 1) also the setup check, `pnpm beta:check` (`bin.ts check` → `src/check/`):
   `gatherFacts` (`facts.ts`, ports for the files, database and Temporal) reads only names, yes/no

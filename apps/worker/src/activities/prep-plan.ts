@@ -83,7 +83,9 @@ export function createPrepPlanActivities(ports: PrepPlanPorts) {
             };
             span.setAttributes({
               "northstar.prep_plan.proposed": pass.proposed,
+              "northstar.prep_plan.not_proposed": pass.notProposed,
               "northstar.prep_plan.filed": pass.filed,
+              "northstar.prep_plan.waiting": pass.waiting,
               "northstar.prep_plan.not_filed": pass.notFiled,
             });
             return pass;
