@@ -200,3 +200,35 @@ describe("readHead (NS-282)", () => {
     expect(readHead("Acme | Backend Engineer | jobs@example.com").location).toBeNull();
   });
 });
+
+describe("readHead with dashes or slashes (NS-363)", () => {
+  it("reads a line with no '|' by spaced dashes, else by ' / '", () => {
+    expect([
+      readHead("Acme - Staff Software Engineer - Remote (EU)"),
+      readHead("Acme \u2013 Staff Software Engineer \u2013 Berlin"),
+      readHead("Acme / Staff Software Engineer / Remote (US)"),
+    ]).toEqual([
+      { company: "Acme", title: "Staff Software Engineer", location: "Remote (EU)" },
+      { company: "Acme", title: "Staff Software Engineer", location: "Berlin" },
+      { company: "Acme", title: "Staff Software Engineer", location: "Remote (US)" },
+    ]);
+  });
+
+  it("keeps a slash inside a dash line's field, and reads a '|' line as before", () => {
+    expect(readHead("Acme - Backend Engineer - Remote / Berlin").location).toBe("Remote / Berlin");
+    expect(readHead("Acme | Backend / Frontend Engineer | Remote - US")).toEqual({
+      company: "Acme",
+      title: "Backend / Frontend Engineer",
+      location: "Remote - US",
+    });
+  });
+
+  it("guesses nothing from a dash or slash line with no role or a role first", () => {
+    expect([
+      readHead("We are hiring - see below"),
+      readHead("Senior Engineer - Acme - Remote"),
+      readHead("REMOTE / Acme / Backend Engineer"),
+      readHead("Acme-Corp is hiring"),
+    ]).toEqual(new Array(4).fill({ company: null, title: null, location: null }));
+  });
+});

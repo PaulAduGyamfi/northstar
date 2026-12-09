@@ -234,3 +234,64 @@ describe("readTitle (NS-282 slice 2)", () => {
     ]);
   });
 });
+
+describe("readTitle's other forms (NS-363)", () => {
+  it("reads 'Company - Role' with a hyphen, en dash or em dash", () => {
+    expect([
+      readTitle("Acme - Staff Engineer"),
+      readTitle("Acme \u2013 Staff Engineer"),
+      readTitle("Acme \u2014 Staff Engineer"),
+    ]).toEqual(new Array(3).fill({ title: "Staff Engineer", company: "Acme" }));
+  });
+
+  it("reads 'Role (Company)', 'Company is hiring a Role' and 'Role | Company [| Place]'", () => {
+    expect([
+      readTitle("Backend Developer (Globex)"),
+      readTitle("Globex is hiring a Backend Developer"),
+      readTitle("Globex is hiring an Engineering Manager"),
+      readTitle("Globex is hiring Backend Developers"),
+      readTitle("Backend Developer | Globex"),
+      readTitle("Backend Developer | Globex | Berlin, Germany"),
+    ]).toEqual([
+      { title: "Backend Developer", company: "Globex" },
+      { title: "Backend Developer", company: "Globex" },
+      { title: "Engineering Manager", company: "Globex" },
+      { title: "Backend Developers", company: "Globex" },
+      { title: "Backend Developer", company: "Globex" },
+      { title: "Backend Developer", company: "Globex" },
+    ]);
+  });
+
+  it("guesses no company from a work mode, terms, a level, gender marks or a place list", () => {
+    const titles = [
+      "Backend Engineer (Remote)",
+      "Backend Engineer (Contract)",
+      "Backend Engineer (Senior)",
+      "Backend Engineer (m/f/d)",
+      "Backend Engineer (Berlin, Germany)",
+      "Backend Engineer (2 roles)",
+      "Backend Engineer | Remote",
+      "Backend Engineer | Full-time | Berlin",
+    ];
+    expect(titles.map(readTitle)).toEqual(titles.map((title) => ({ title, company: null })));
+  });
+
+  it("guesses no company from two dashes, a role on both sides or two forms that fit", () => {
+    const titles = [
+      "Acme - Backend Engineer - Remote",
+      "Senior Engineer - Staff Engineer",
+      "Acme - Engineer at Night",
+      "Acme is hiring a Backend Engineer at Globex",
+      "Acme: Backend Engineer | Globex",
+    ];
+    expect(titles.map(readTitle)).toEqual(titles.map((title) => ({ title, company: null })));
+  });
+
+  it("never stores a link or address as the company in a new form", () => {
+    expect([
+      readTitle("https://acme.example.com - Backend Engineer"),
+      readTitle("Backend Engineer (jobs@example.com)"),
+      readTitle("Backend Engineer | www.example.com"),
+    ]).toEqual(new Array(3).fill({ title: null, company: null }));
+  });
+});

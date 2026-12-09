@@ -104,16 +104,21 @@ const NOT_PLACE =
   /(https?:\/\/|www\.|@|\$|€|£|\d+k\b|\bfull[- ]?time\b|\bpart[- ]?time\b|\bcontract\b|\bvisa\b|\bequity\b|\bsalary\b|\bseries [a-z]\b|\bseed\b|\bfunded\b|\byc [swf]\d|\bintern(ship)?s?\b)/i;
 const PURE_MODE = /^(remote|onsite|on-site|hybrid|in[- ]office)$/i;
 const MODE_WORD = /\b(remote|onsite|on-site|hybrid|in[- ]office)\b/i;
+// A spaced hyphen, en dash or em dash between two fields.
+const DASH = / [-\u2013\u2014] /;
 
-// HN's convention: `Company | Role | Location | …` on the first line. Nothing is guessed: with
-// fewer than two fields, or no field naming a role, title and company stay null (a draft).
+// HN's convention: `Company | Role | Location | …` on the first line. Since NS-363 a line with no
+// `|` is split by spaced dashes (`Company - Role - Location`), else by ` / `, with the same rules.
+// Nothing is guessed: with fewer than two fields, or no field naming a role, title and company
+// stay null (a draft).
 export function readHead(head: string): {
   company: string | null;
   title: string | null;
   location: string | null;
 } {
+  const separator = head.includes("|") ? "|" : DASH.test(head) ? DASH : " / ";
   const parts = head
-    .split("|")
+    .split(separator)
     // Already decoded once by htmlToText: a second decode would turn a commenter's literal
     // `&#x202E;` into the real character.
     .map((p) => p.trim())
