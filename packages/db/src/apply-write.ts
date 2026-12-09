@@ -2,16 +2,23 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   type CandidateId,
   err,
+  keptScreenshot,
   type NeedsHumanReason,
   ok,
   parseDomainEvent,
   type Result,
   type SubmissionAts,
+  SubmissionTrace,
 } from "@northstar/domain";
 import { isSpanContextValid, type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { type ApplyLimits, checkApplyLimits, DEFAULT_APPLY_LIMITS } from "./apply-config.js";
-import { applySubmission, type SubmissionStatus, submissionProof } from "./apply-schema.js";
+import {
+  applySubmission,
+  type SubmissionStatus,
+  submissionDiagnostic,
+  submissionProof,
+} from "./apply-schema.js";
 import type { Db } from "./db.js";
 import { openHandoff } from "./handoff-write.js";
 import { application, candidate, domainEvent } from "./schema.js";
@@ -444,6 +451,108 @@ export async function recordNeedsHuman(
       return ok(toView(row));
     }),
   );
+}
+
+export type DiagnosticInput = { trace: SubmissionTrace; screenshotPng: Uint8Array | null };
+export type DiagnosticError = {
+  kind: "NotFound" | "NotEnded" | "ReasonMismatch" | "InvalidTrace";
+};
+
+// Keeps what the browser saw when a submission stopped (NS-358): its steps and the last page's
+// screenshot, once per submission, after its needs_human ending is recorded. The screenshot can
+// show Paul's typed details: it stays in this table, and the span carries codes and a flag only.
+// A repeat stores nothing and answers the first row.
+export async function recordDiagnostic(
+  db: Db,
+  candidateId: CandidateId,
+  submissionId: string,
+  input: DiagnosticInput,
+): Promise<Result<{ diagnosticId: string; replayed: boolean }, DiagnosticError>> {
+  type Out = Result<{ diagnosticId: string; replayed: boolean }, DiagnosticError>;
+  return inSpan("db.apply.diagnostic", {}, (span): Promise<Out> => {
+    const parsed = SubmissionTrace.safeParse(input.trace);
+    if (!parsed.success) return Promise.resolve(err({ kind: "InvalidTrace" as const }));
+    // Checked again here, so a caller can't store a non-PNG or one over the limit.
+    const png = input.screenshotPng === null ? null : keptScreenshot(input.screenshotPng);
+    span.setAttribute("northstar.apply.diagnostic_screenshot", png !== null);
+    return db.transaction(async (tx): Promise<Out> => {
+      // The submission's row lock, so the check and the insert see one ending.
+      const [row] = await tx
+        .select({ status: applySubmission.status, reason: applySubmission.reason })
+        .from(applySubmission)
+        .where(
+          and(eq(applySubmission.id, submissionId), eq(applySubmission.candidateId, candidateId)),
+        )
+        .for("update");
+      if (!row) return err({ kind: "NotFound" as const });
+      if (row.status !== "needs_human") return err({ kind: "NotEnded" as const });
+      if (row.reason !== parsed.data.reason) return err({ kind: "ReasonMismatch" as const });
+      const now = await gateNow(tx);
+      const [stored] = await tx
+        .insert(submissionDiagnostic)
+        .values({
+          candidateId,
+          submissionId,
+          reason: parsed.data.reason,
+          steps: parsed.data.steps,
+          screenshotPng: png,
+          screenshotSha256: png === null ? null : sha256(png),
+          capturedAt: now,
+        })
+        .onConflictDoNothing({ target: submissionDiagnostic.submissionId })
+        .returning({ id: submissionDiagnostic.id });
+      if (stored) return ok({ diagnosticId: stored.id, replayed: false });
+      const [first] = await tx
+        .select({ id: submissionDiagnostic.id })
+        .from(submissionDiagnostic)
+        .where(eq(submissionDiagnostic.submissionId, submissionId));
+      if (!first) throw new Error("submission_diagnostic conflict with no row");
+      return ok({ diagnosticId: first.id, replayed: true });
+    });
+  });
+}
+
+export type DiagnosticView = {
+  reason: NeedsHumanReason;
+  steps: SubmissionTrace["steps"];
+  screenshotPng: Uint8Array | null;
+  capturedAt: Date;
+};
+
+// What the browser saw when the application's submission stopped (NS-358), or null when there is
+// none: read-only, the candidate's own application. One submission per application, so one
+// diagnostic at most.
+export async function readDiagnostic(
+  db: Db,
+  candidateId: CandidateId,
+  applicationId: string,
+): Promise<DiagnosticView | null> {
+  const [row] = await db
+    .select({
+      reason: submissionDiagnostic.reason,
+      steps: submissionDiagnostic.steps,
+      screenshotPng: submissionDiagnostic.screenshotPng,
+      capturedAt: submissionDiagnostic.capturedAt,
+    })
+    .from(submissionDiagnostic)
+    .innerJoin(
+      applySubmission,
+      and(
+        eq(applySubmission.id, submissionDiagnostic.submissionId),
+        eq(applySubmission.candidateId, submissionDiagnostic.candidateId),
+      ),
+    )
+    .where(
+      and(
+        eq(submissionDiagnostic.candidateId, candidateId),
+        eq(applySubmission.applicationId, applicationId),
+      ),
+    )
+    .limit(1);
+  if (!row) return null;
+  // The table's CHECKs hold these to the fixed codes; parsed again so a type is never assumed.
+  const trace = SubmissionTrace.parse({ reason: row.reason, steps: row.steps });
+  return { ...trace, screenshotPng: row.screenshotPng, capturedAt: row.capturedAt };
 }
 
 // Every claim of this candidate still in progress at least CLAIM_STALE_AFTER_MS after it started,

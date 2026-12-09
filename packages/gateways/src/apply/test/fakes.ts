@@ -77,7 +77,7 @@ export function fakeWorld(script: {
   // The drivers' screenshot (NS-358); absent, the drivers have none.
   screenshot?: () => Promise<Uint8Array | null>;
   // How the diagnostic store behaves: keeps it (the default), throws, or isn't bound at all.
-  diagnosticStore?: "keep" | "throw" | "unbound";
+  diagnosticStore?: "keep" | "throw" | "refuse" | "unbound";
 }): FakeWorld {
   const diagnostics: FakeWorld["diagnostics"] = [];
   const browserOrder: FakeWorld["browserOrder"] = [];
@@ -288,7 +288,11 @@ export function fakeWorld(script: {
       : {
           recordDiagnostic: async (_c, submissionId, diagnostic) => {
             if (script.diagnosticStore === "throw") throw new TypeError("store down");
+            if (script.diagnosticStore === "refuse") {
+              return { ok: false as const, error: { kind: "NotEnded" as const } };
+            }
             diagnostics.push({ submissionId, ...diagnostic });
+            return { ok: true as const, value: { diagnosticId: "d-1", replayed: false } };
           },
         }),
   };

@@ -1,4 +1,12 @@
-import { NEEDS_HUMAN_REASONS, SUBMISSION_ATS } from "@northstar/domain";
+import {
+  DIAGNOSTIC_OUTCOMES,
+  DIAGNOSTIC_STEPS,
+  MAX_DIAGNOSTIC_SCREENSHOT_BYTES,
+  MAX_TRACE_STEPS,
+  NEEDS_HUMAN_REASONS,
+  SUBMISSION_ATS,
+  type SubmissionTrace,
+} from "@northstar/domain";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -22,6 +30,10 @@ import { application, candidate } from "./schema.js";
 // The deterministic ATSs and, since NS-316 slice 6, `generic` (the general filler).
 const atsList = sql.raw(SUBMISSION_ATS.map((a) => `'${a}'`).join(", "));
 const reasonList = sql.raw(NEEDS_HUMAN_REASONS.map((r) => `'${r}'`).join(", "));
+// A jsonpath filter that matches any step whose code isn't a fixed one (NS-358).
+const stepCodes = DIAGNOSTIC_STEPS.map((c) => `@.step == "${c}"`).join(" || ");
+const outcomeCodes = DIAGNOSTIC_OUTCOMES.map((c) => `@.outcome == "${c}"`).join(" || ");
+const badStep = sql.raw(`'$[*] ? (@.type() != "object" || !(${stepCodes}) || !(${outcomeCodes}))'`);
 
 export const SUBMISSION_STATUSES = ["in_progress", "submitted", "needs_human"] as const;
 export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
@@ -124,5 +136,55 @@ export const submissionProof = pgTable(
       sql`${t.screenshotSha256} ~ '^[0-9a-f]{64}$'`,
     ),
     check("submission_proof_resume_sha256_format", sql`${t.resumeSha256} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+// What the browser saw when a submission stopped (NS-358, APPLY-006): the last page's screenshot
+// (it can show Paul's typed details, so it stays here, like submission_proof's, and is never put
+// in a log, span, event or the feed) and the steps reached as fixed codes. One per submission,
+// written only by recordDiagnostic (apply-write.ts) after the ending. Append-only (migration
+// trigger).
+export const submissionDiagnostic = pgTable(
+  "submission_diagnostic",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidate.id),
+    submissionId: uuid("submission_id").notNull(),
+    // The ending's reason code, the same as the submission's own.
+    reason: text("reason").notNull(),
+    // The steps reached, in order: `{ step, outcome }` codes only.
+    steps: jsonb("steps").$type<SubmissionTrace["steps"]>().notNull(),
+    // Null when none could be taken or it was over the limit.
+    screenshotPng: bytea("screenshot_png"),
+    screenshotSha256: text("screenshot_sha256"),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    // The submission is the candidate's own.
+    foreignKey({
+      name: "submission_diagnostic_submission_same_candidate_fk",
+      columns: [t.submissionId, t.candidateId],
+      foreignColumns: [applySubmission.id, applySubmission.candidateId],
+    }),
+    unique("submission_diagnostic_one_per_submission").on(t.submissionId),
+    check("submission_diagnostic_reason_valid", sql`${t.reason} in (${reasonList})`),
+    check(
+      "submission_diagnostic_steps_codes",
+      sql`jsonb_typeof(${t.steps}) = 'array'
+        and jsonb_array_length(${t.steps}) <= ${sql.raw(String(MAX_TRACE_STEPS))}
+        and not jsonb_path_exists(${t.steps}, ${badStep})`,
+    ),
+    check(
+      "submission_diagnostic_screenshot_size",
+      sql`octet_length(${t.screenshotPng}) <= ${sql.raw(String(MAX_DIAGNOSTIC_SCREENSHOT_BYTES))}`,
+    ),
+    // A screenshot and its hash come together, the hash its own.
+    check(
+      "submission_diagnostic_screenshot_sha256",
+      sql`(${t.screenshotPng} is null and ${t.screenshotSha256} is null)
+        or (${t.screenshotSha256} = encode(sha256(${t.screenshotPng}), 'hex'))`,
+    ),
   ],
 );

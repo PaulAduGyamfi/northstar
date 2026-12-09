@@ -10,6 +10,7 @@ import {
   listStaleClaims,
   openSealedSecret,
   recordCallOutcome,
+  recordDiagnostic,
   recordNeedsHuman,
   recordSubmitted,
   requestOfDecision,
@@ -87,7 +88,7 @@ export type ApplyPorts = {
     candidateId: CandidateId,
     submissionId: string,
     diagnostic: { trace: SubmissionTrace; screenshotPng: Uint8Array | null },
-  ) => Promise<unknown>;
+  ) => ReturnType<typeof recordDiagnostic>;
   // The stored kill switches and breakers (NS-206, RES-002/008), asked at the moment it acts.
   isSubsystemOn: (candidateId: CandidateId, subsystem: string) => Promise<boolean>;
   acquireCall: (candidateId: CandidateId, dependency: string) => Promise<CallDecision>;
@@ -113,6 +114,7 @@ export function dbPorts(
     claimSubmission: (input) => claimSubmission(db, input, limits),
     recordSubmitted: (c, s, p) => recordSubmitted(db, c, s, p),
     recordNeedsHuman: (c, s, r, url, missing) => recordNeedsHuman(db, c, s, r, url, missing),
+    recordDiagnostic: (c, s, d) => recordDiagnostic(db, c, s, d),
     transitionApplication: (input) => transitionApplication(db, input),
     isPostingClosed: (c, applicationId) => isPostingClosed(db, c, applicationId),
     isSubsystemOn: (c, subsystem) => isSubsystemOn(db, c, subsystem),

@@ -40,7 +40,13 @@ export async function keepDiagnostic(
     return;
   }
   try {
-    await ports.recordDiagnostic(candidateId, submissionId, diagnostic);
+    const kept = await ports.recordDiagnostic(candidateId, submissionId, diagnostic);
+    if (!kept.ok) {
+      // A refusal (the ending isn't the trace's, say) is the write path's own code.
+      span.setAttribute("northstar.apply.diagnostic", "failed");
+      span.setAttribute("northstar.apply.diagnostic_error", kept.error.kind);
+      return;
+    }
     span.setAttribute(
       "northstar.apply.diagnostic",
       diagnostic.screenshotPng === null ? "trace_only" : "stored",

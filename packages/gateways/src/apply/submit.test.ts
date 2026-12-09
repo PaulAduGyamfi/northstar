@@ -675,6 +675,20 @@ describe("what the browser saw when a submission stopped (NS-358)", () => {
     ]).toEqual(["needs_human", "needs_human", ["captcha"], ["failed", "TypeError"]]);
   });
 
+  it("says the store refused it, by its code, and still records the ending", async () => {
+    const world = fakeWorld({
+      open: async () => ({ kind: "challenge", challenge: "captcha" }),
+      screenshot: shot,
+      diagnosticStore: "refuse",
+    });
+    const result = await run(world);
+    expect([result.ok && result.value.outcome, world.status(), diagnosticAttrs()]).toEqual([
+      "needs_human",
+      "needs_human",
+      ["failed", "NotEnded"],
+    ]);
+  });
+
   it("keeps nothing for a submission that went out: its proof covers it", async () => {
     const world = fakeWorld({ open: form, submit: confirmed, screenshot: shot });
     await run(world);
