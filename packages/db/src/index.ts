@@ -231,6 +231,7 @@ export {
   type FeatureRefusal,
   readFeatureSettings,
   type StoredFeatures,
+  setFeaturePreset,
   setFeatureSetting,
 } from "./feature-setting-write.js";
 export {

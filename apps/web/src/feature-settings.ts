@@ -42,7 +42,12 @@ const Feature = z.discriminatedUnion("kind", [
   }),
 ]);
 export type Feature = z.infer<typeof Feature>;
-export const FeaturesBody = z.object({ features: z.array(Feature) });
+// The preset the settings match (NS-351 slice 2), or "custom". Read leniently: a name this page
+// doesn't know reads as custom, never as a code on screen.
+export const FeaturesBody = z.object({
+  features: z.array(Feature),
+  preset: z.string().optional(),
+});
 
 export type FeatureWords = {
   // The setting's name, as a person would say what it does.
@@ -232,6 +237,58 @@ export function featureSaveWords(
     return after?.key === "queue_daily_cap" || after?.key === "duplicate_threshold"
       ? "That did not save. Pick another number, then try again."
       : "That did not save. Reload this page, then try again.";
+  }
+  if (status === 401)
+    return "That did not save because you are signed out. Sign in, then try again.";
+  return "That did not save. Wait a moment, then try again.";
+}
+
+// Autonomy presets (NS-351 slice 2): a copy of packages/domain's AUTONOMY_PRESETS, in its order
+// (held equal by feature-settings-parity.test.ts). Each one's words say what it does.
+export const PRESETS = ["observe", "assisted", "throughput"] as const;
+export type PresetKey = (typeof PRESETS)[number];
+
+export type PresetWords = { title: string; does: string };
+
+export const PRESET_WORDS: Record<PresetKey, PresetWords> = {
+  observe: {
+    title: "Observe and draft",
+    does: "Northstar finds jobs, gets applications ready and drafts answers and replies. Nothing is sent. Each one waits for your OK.",
+  },
+  assisted: {
+    title: "Assisted apply",
+    does: "The same, and Northstar sends each application after you approve it. It gets up to 10 ready a day.",
+  },
+  throughput: {
+    title: "High throughput",
+    does: "The same, with up to 25 applications ready a day. Each one still needs your OK.",
+  },
+};
+
+// What always holds, whichever one Paul picks.
+export const PRESET_PROMISE =
+  "No choice here sends anything you did not approve. Your safety switches stay as they are.";
+
+const isPreset = (p: string | undefined): p is PresetKey =>
+  p !== undefined && (PRESETS as readonly string[]).includes(p);
+
+// The one in use, or null for Paul's own mix (an unknown name reads as his own mix).
+export const presetInUse = (preset: string | undefined): PresetKey | null =>
+  isPreset(preset) ? preset : null;
+
+// The line over the choices: which one is in use, or that the settings are his own mix.
+export function presetLine(preset: string | undefined): string {
+  const inUse = presetInUse(preset);
+  return inUse === null
+    ? "You are using your own mix of the settings below (Custom)."
+    : `You are using ${PRESET_WORDS[inUse].title}.`;
+}
+
+// What the page says after a choice, from the server's answer.
+export function presetSaveWords(status: number, changed: number | null, preset: PresetKey): string {
+  if (status === 200) {
+    if (changed === 0) return `${PRESET_WORDS[preset].title} was already in use. Nothing changed.`;
+    return `Saved. You are now using ${PRESET_WORDS[preset].title}. It takes effect within a few minutes.`;
   }
   if (status === 401)
     return "That did not save because you are signed out. Sign in, then try again.";
