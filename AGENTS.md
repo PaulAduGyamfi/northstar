@@ -1088,6 +1088,8 @@ Exists now:
   ADR-0026 (Accepted) decides `calendar.events.readonly`, on its own consent, under ADR-0014's
   token model, with fields limited to what detection reads. Writes come later through the Gate.
   Since NS-240 (slice 1) also the read-only client (`src/calendar/`):
+  - Since NS-359 also `listBusy`, the same read for prep's busy time (span `calendar.busy`): a
+    timed event's start and end, or an all-day event's two dates, cancelled ones left out.
   - `createCalendarClient(...).listEvents({ timeMin, timeMax })` reads only the primary calendar's
     `events.list`, in a window of at most 60 days, with `fields=` limited (`EVENT_FIELDS`), so
     descriptions, locations and conference links are never fetched.
@@ -1190,7 +1192,9 @@ Exists now:
   `@northstar/funnel` depends on `@northstar/gateways` for it). In one run it:
   - proposes prep for each confirmed, upcoming interview with no proposal. It uses Paul's zone
     and working hours (`loadPrepConfig`: `PREP_TIME_ZONE`, else `ALERT_TIME_ZONE`, and
-    `PREP_WORKING_HOURS`, default 09:00-17:00). Since slice 6 the planner's busy time is what is
+    `PREP_WORKING_HOURS`, default 09:00-17:00; since NS-359 also `PREP_BUFFER_MINUTES`, 0–120,
+    default 15: minutes kept clear between a prep block and busy time on both sides, passed to
+    `planPrepBlocks` as `bufferMinutes`, whose own default is none). Since slice 6 the planner's busy time is what is
     stored (`busyFor`, at most 500, soonest first): every other interview not dismissed or over,
     and every stored proposal's blocks, including ones planned earlier in the run. Since slice 7
     `funnel prep --busy-from-calendar` (opt-in) adds Paul's own calendar: only when an interview
@@ -1199,8 +1203,11 @@ Exists now:
     interview's start (at most 60 days) through the `calendar` breaker, keeping each event's start
     and end only (cancelled ones dropped). Each plan gets only the events in its own prep days
     (`calendarNear`: `PREP_DAYS` plus a day before the interview), so a long calendar can't push
-    them out of the 500. All-day events (a day off) aren't read, and an interview more than about
-    60 days out gets none. A refused consent or failed read plans with stored busy time and prints
+    them out of the 500. Since NS-359 it reads through `listBusy` (`packages/inbox`; `EVENT_FIELDS`
+    now also asks for an all-day event's `date`, still never a description or location;
+    `listEvents`, detection's read, still skips all-day events), and an all-day event (a day off)
+    is busy from local midnight to midnight in Paul's zone (`calendarBusyIntervals`, through
+    `allDayBusy` in `packages/domain`). An interview more than about 60 days out gets none. A refused consent or failed read plans with stored busy time and prints
     why by the error's class (`calendarLine`);
   - files each proposal with `requestPrepPlanApproval`. A replay counts as already sent;
   - writes the approved plans. Only then does it ask consent (`authorizeCalendarWrite`, in memory

@@ -41,8 +41,9 @@ Its one caller is `funnel prep` (NS-241 slice 5, `packages/funnel`). That comman
 only when an approved plan is waiting, keeps the token in that run's closure, and passes only
 `readApprovedPrepPlans`' ids. Never hand the writer's token to the read-only Calendar client or
 store it. With `--busy-from-calendar` (slice 7) the same run may also ask the read-only
-`authorizeCalendar` for busy time: a separate token in its own call, events reduced to start and
-end before they leave it. Never pass an event's title, attendees or id onward, and never mix the
+`authorizeCalendar` for busy time: a separate token in its own call, through the client's
+`listBusy` (NS-359), which gives a timed event's start and end or an all-day event's two dates
+and nothing else. Never pass an event's title, attendees or id onward, and never mix the
 two tokens.
 The web push sender (NS-193, ADR-0032) is `src/push/`: pushes to Paul's own browsers only, never
 anyone else, and a push never acts on anything (approving from a push, #180, still needs the

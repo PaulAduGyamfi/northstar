@@ -207,6 +207,27 @@ describe("proposeInterviewPrep", () => {
     ]);
   });
 
+  it("keeps the caller's buffer between busy time and a prep block (NS-359)", async () => {
+    const detectionId = await confirmed();
+    const busy = [{ start: at("2026-11-30T08:00:00Z"), end: at("2026-11-30T08:50:00Z") }];
+    const result = await propose(detectionId, { busy, bufferMinutes: 15 });
+    if (!result.ok) throw new Error(result.error.kind);
+    // 08:50 plus 15 minutes is 09:05; the next quarter hour is 09:15.
+    expect(result.value.proposal.blocks[0]).toEqual({
+      kind: "prep",
+      start: at("2026-11-30T09:15:00Z"),
+      end: at("2026-11-30T10:00:00Z"),
+    });
+  });
+
+  it("refuses a buffer over 120 minutes by field name", async () => {
+    const detectionId = await confirmed();
+    expect(await propose(detectionId, { bufferMinutes: 121 })).toEqual({
+      ok: false,
+      error: { kind: "InvalidInput", fields: ["bufferMinutes"] },
+    });
+  });
+
   it("refuses busy time that ends before it starts", async () => {
     const detectionId = await confirmed();
     const busy = [{ start: at("2026-11-30T10:00:00Z"), end: at("2026-11-30T09:00:00Z") }];

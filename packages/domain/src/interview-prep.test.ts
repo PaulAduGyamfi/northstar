@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type PrepInterval, planPrepBlocks, reminderTimes } from "./interview-prep.js";
+import { allDayBusy, type PrepInterval, planPrepBlocks, reminderTimes } from "./interview-prep.js";
 
 const at = (iso: string) => new Date(iso);
 const span = (start: string, end: string): PrepInterval => ({ start: at(start), end: at(end) });
@@ -180,6 +180,82 @@ describe("planPrepBlocks", () => {
     expect(() =>
       planPrepBlocks({ ...base, interview: span("2026-01-15T20:00:00Z", "2026-01-15T19:00:00Z") }),
     ).toThrow("interview must end after it starts");
+  });
+});
+
+describe("planPrepBlocks with a buffer (NS-359)", () => {
+  it("keeps the buffer after busy time before a block starts", () => {
+    const busy = [span("2026-01-15T14:00:00Z", "2026-01-15T15:10:00Z")];
+    const plan = planPrepBlocks({ ...base, busy, bufferMinutes: 15 });
+    // 15:10 plus 15 minutes is 15:25; the next quarter hour is 15:30.
+    expect(iso(plan.blocks[1] ?? null)).toEqual([
+      "2026-01-15T15:30:00.000Z",
+      "2026-01-15T16:15:00.000Z",
+    ]);
+  });
+
+  it("keeps the buffer before busy time after a block ends", () => {
+    // A meeting at 09:50 local leaves 09:00-09:45 free, but not with 15 minutes to spare.
+    const busy = [span("2026-01-15T14:50:00Z", "2026-01-15T15:30:00Z")];
+    const tight = planPrepBlocks({ ...base, busy, bufferMinutes: 0 });
+    const kept = planPrepBlocks({ ...base, busy, bufferMinutes: 15 });
+    expect([tight.blocks[1]?.start.toISOString(), kept.blocks[1]?.start.toISOString()]).toEqual([
+      "2026-01-15T14:00:00.000Z",
+      "2026-01-15T15:45:00.000Z",
+    ]);
+  });
+
+  it("plans as before with no buffer given", () => {
+    const busy = [span("2026-01-15T14:00:00Z", "2026-01-15T15:10:00Z")];
+    expect(planPrepBlocks({ ...base, busy })).toEqual(
+      planPrepBlocks({ ...base, busy, bufferMinutes: 0 }),
+    );
+  });
+
+  it("refuses a buffer that isn't a whole number from 0 to 120", () => {
+    for (const bufferMinutes of [-1, 121, 1.5, Number.NaN]) {
+      expect(() => planPrepBlocks({ ...base, bufferMinutes })).toThrow("bad buffer");
+    }
+  });
+});
+
+describe("allDayBusy (NS-359)", () => {
+  it("covers a day off from local midnight to local midnight in the zone", () => {
+    expect(iso(allDayBusy("2026-01-14", "2026-01-15", "America/Toronto"))).toEqual([
+      "2026-01-14T05:00:00.000Z",
+      "2026-01-15T05:00:00.000Z",
+    ]);
+  });
+
+  it("lands on midnight across a daylight-saving change", () => {
+    // Clocks spring forward on 8 March 2026 in Toronto: the day is 23 hours long.
+    expect(iso(allDayBusy("2026-03-08", "2026-03-09", "America/Toronto"))).toEqual([
+      "2026-03-08T05:00:00.000Z",
+      "2026-03-09T04:00:00.000Z",
+    ]);
+  });
+
+  it("starts the day where a zone's clocks skip midnight itself, never the evening before", () => {
+    // Santiago springs forward at midnight on 6 September 2026: the day starts at 01:00 (UTC-3).
+    expect(iso(allDayBusy("2026-09-05", "2026-09-06", "America/Santiago"))).toEqual([
+      "2026-09-05T04:00:00.000Z",
+      "2026-09-06T04:00:00.000Z",
+    ]);
+  });
+
+  it("keeps a block off a day off once it is busy", () => {
+    const busy = [allDayBusy("2026-01-14", "2026-01-15", "America/Toronto")];
+    const plan = planPrepBlocks({ ...base, busy });
+    expect(plan.blocks.map((b) => b.start.toISOString())).toEqual([
+      "2026-01-13T14:00:00.000Z",
+      "2026-01-15T14:00:00.000Z",
+    ]);
+  });
+
+  it("refuses dates that aren't real days or that don't move forward", () => {
+    expect(() => allDayBusy("2026-02-30", "2026-03-01", "UTC")).toThrow("invalid date");
+    expect(() => allDayBusy("14/01/2026", "2026-01-15", "UTC")).toThrow("invalid date");
+    expect(() => allDayBusy("2026-01-15", "2026-01-15", "UTC")).toThrow("end after it starts");
   });
 });
 
