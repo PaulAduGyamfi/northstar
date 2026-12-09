@@ -117,7 +117,8 @@ function fromGoogle(state: "connected" | "broken"): SubsystemHealth {
     return {
       ...base,
       health: "down",
-      reason: "Google stopped letting Northstar read them. Connect them again in Settings",
+      reason:
+        "Google stopped letting Northstar read your Gmail and Calendar. Connect them again in Settings",
     };
   }
   return { ...base, health: "healthy", reason: "Connected" };

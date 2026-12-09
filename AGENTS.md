@@ -2092,7 +2092,8 @@ Exists now:
   `systemHealth` adds a `google:grant` part of kind `connection` ("Gmail and Calendar"): healthy
   while connected, down once broken ("Needs reconnecting" on Status, linking to Settings), and no
   part before Paul connects (connecting is his choice). Today's main button is "Reconnect Gmail and
-  Calendar" when that is the first thing left to set up (`todayMain`'s `firstSetup`).
+  Calendar" when that is the first thing left to set up (`todayMain`'s `firstSetup`), with why
+  under it (`mainNote`).
   `pnpm beta:check` says whether the reads are set up (the client and `VAULT_MASTER_KEY_FILE`, names
   only) and whether Gmail and Calendar are connected, not connected or broken
   (`readGoogleGrantStatus`), each with the page that fixes it; never a value. The runbook's

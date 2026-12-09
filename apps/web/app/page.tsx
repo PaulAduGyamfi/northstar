@@ -19,7 +19,7 @@ import { SendForMeBody } from "../src/send-for-me";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
 import { SetupBody, todaySetup } from "../src/setup";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
-import { problemLine, todayMain, todayTiles } from "../src/today";
+import { mainNote, problemLine, todayMain, todayTiles } from "../src/today";
 import { TryAgain } from "../src/try-again";
 import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
@@ -182,8 +182,8 @@ export default async function TodayPage() {
                     </span>
                     <span>
                       <strong>{main.label}</strong>
-                      {firstWaiting && main.href === "/approvals" ? (
-                        <small>{firstWaiting}</small>
+                      {mainNote(main, firstWaiting) ? (
+                        <small>{mainNote(main, firstWaiting)}</small>
                       ) : null}
                     </span>
                     <Icon name="chevron" />

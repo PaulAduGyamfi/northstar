@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   greetingFor,
+  mainNote,
   problemLine,
+  RECONNECT_WHY,
   scheduleDay,
   todayCounts,
   todayMain,
@@ -79,10 +81,12 @@ describe("a broken Gmail and Calendar sign-in on Today (NS-360)", () => {
     });
   });
 
-  it("says why reconnecting is next", () => {
-    expect(upNextLine(todayMain(1, 0, 0, "googleWorking"), null)).toBe(
-      "Google stopped letting Northstar read your email and calendar. New email and interviews wait for you.",
-    );
+  it("says why reconnecting is next under the button, and who waits under Review", () => {
+    expect([
+      mainNote(todayMain(1, 0, 0, "googleWorking"), "Backend Engineer at Globex"),
+      mainNote(todayMain(0, 0, 2), "Backend Engineer at Globex"),
+      mainNote(todayMain(0, 0, 0), null),
+    ]).toEqual([RECONNECT_WHY, "Backend Engineer at Globex", null]);
   });
 });
 

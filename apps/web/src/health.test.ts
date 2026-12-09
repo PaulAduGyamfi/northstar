@@ -206,7 +206,7 @@ describe("the Gmail and Calendar sign-in (NS-360)", () => {
     "google:grant",
     "connection",
     "down",
-    "Google stopped letting Northstar read them. Connect them again in Settings",
+    "Google stopped letting Northstar read your Gmail and Calendar. Connect them again in Settings",
   );
 
   it("says a broken sign-in needs reconnecting, what that means, and links to the page that fixes it", () => {

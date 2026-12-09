@@ -1,6 +1,7 @@
 import { funnelBars } from "./dashboard";
 import type { IconName } from "./icons";
 import { STAGE_WORDS } from "./metrics";
+import type { SetupItem } from "./setup";
 import type { ApiResult } from "./system";
 
 // Today's counts of what needs Paul (NS-207, DSH-003; the first two tiles since NS-328 4d): each
@@ -41,13 +42,30 @@ export function todayCounts(
 // check stopped (only Paul can finish them), then what waits for his OK, then finding jobs.
 export type TodayMain = { label: string; href: string };
 
+// A broken Gmail and Calendar sign-in's own button (NS-360), straight to the page that fixes it,
+// and why, said under it in "Needs your attention".
+const RECONNECT_GOOGLE: TodayMain = {
+  label: "Reconnect Gmail and Calendar",
+  href: "/settings/google",
+};
+export const RECONNECT_WHY =
+  "Google stopped letting Northstar read your Gmail and Calendar. New email and interviews wait for you.";
+
+// The line under the main button in "Needs your attention": who waits for an OK, or why
+// reconnecting is next; null when the label says enough.
+export function mainNote(main: TodayMain, firstWaiting: string | null): string | null {
+  if (main.href === RECONNECT_GOOGLE.href) return RECONNECT_WHY;
+  if (main.href === "/approvals") return firstWaiting;
+  return null;
+}
+
 export function todayMain(
   setupLeft: number | null,
   handsWaiting: number | null,
   waiting: number | null,
   // The first thing left to set up, by its checklist key (NS-360): a broken Gmail and Calendar
   // sign-in gets its own button, straight to the page that fixes it.
-  firstSetup: string | null = null,
+  firstSetup: SetupItem["key"] | null = null,
 ): TodayMain {
   if (setupLeft !== null && setupLeft > 0) {
     if (firstSetup === "googleWorking") return RECONNECT_GOOGLE;
@@ -86,14 +104,7 @@ export function greetingFor(hour: number): string {
 }
 
 // The "Up next" card's sentence above its one button: why that button is the next step.
-const RECONNECT_GOOGLE: TodayMain = {
-  label: "Reconnect Gmail and Calendar",
-  href: "/settings/google",
-};
-
 export function upNextLine(main: TodayMain, firstWaiting: string | null): string {
-  if (main.href === RECONNECT_GOOGLE.href)
-    return "Google stopped letting Northstar read your email and calendar. New email and interviews wait for you.";
   if (main.href === "#get-started")
     return "Northstar needs a few details before it can apply for you.";
   if (main.href === "#needs-your-hands")

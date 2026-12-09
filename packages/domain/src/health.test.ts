@@ -229,7 +229,8 @@ describe("the Gmail and Calendar sign-in (NS-360)", () => {
         subsystem: GOOGLE_GRANT_PART,
         kind: "connection",
         health: "down",
-        reason: "Google stopped letting Northstar read them. Connect them again in Settings",
+        reason:
+          "Google stopped letting Northstar read your Gmail and Calendar. Connect them again in Settings",
         retryAt: null,
       },
     ]);

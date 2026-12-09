@@ -18,7 +18,7 @@ both on Status, and Today's one main button should take him straight to the fix.
 - `systemHealth` (`packages/domain`) takes the stored grant's state and adds one part,
   `google:grant` of a new kind `connection`:
   - connected: healthy, "Connected";
-  - broken: down, "Google stopped letting Northstar read them. Connect them again in Settings";
+  - broken: down, "Google stopped letting Northstar read your Gmail and Calendar. Connect them again in Settings";
   - not connected: no part. Connecting is Paul's choice, and a healthy part would list it among
     the working parts (the issue asked for three states; this is the one decision against it).
 - `readSystemHealth` (`packages/db`) reads it through `readGoogleGrantStatus`. A grant read that
@@ -28,7 +28,8 @@ both on Status, and Today's one main button should take him straight to the fix.
 - On Status a broken connection reads "Needs reconnecting", with what it means and a link to
   Settings, "Gmail and Calendar". A connected one sits with the working parts; one never connected isn't listed.
 - Today: when the first thing left to set up is a broken Gmail and Calendar sign-in,
-  `todayMain` gives "Reconnect Gmail and Calendar" (to `/settings/google`), and "Up next" says why.
+  `todayMain` gives "Reconnect Gmail and Calendar" (to `/settings/google`), and its row in
+  "Needs your attention" says why (`mainNote`, which also gives who waits under Review).
 
 **Slice 2 (a migration, after #731 lands its migration 0132): the browser.**
 - The worker's `apply-browser` heartbeat also carries a readiness code (a nullable column on
