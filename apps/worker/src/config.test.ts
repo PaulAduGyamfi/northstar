@@ -258,3 +258,18 @@ describe("loadWorkerConfig", () => {
     );
   });
 });
+
+describe("the embedding key (NS-355)", () => {
+  it("is null without a real OpenAI key, so the board poll never embeds", () => {
+    expect([
+      loadWorkerConfig({}, "UTC").embedding,
+      loadWorkerConfig({ OPENAI_API_KEY: "change-me" }, "UTC").embedding,
+    ]).toEqual([null, null]);
+  });
+
+  it("carries the key and the shared spend caps when a key is set", () => {
+    expect(
+      loadWorkerConfig({ OPENAI_API_KEY: "test-key", LLM_MONTHLY_CAP_USD: "40" }, "UTC").embedding,
+    ).toEqual({ apiKey: "test-key", budget: { dailyUsd: null, monthlyUsd: 40 } });
+  });
+});

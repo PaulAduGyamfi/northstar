@@ -384,7 +384,7 @@ Exists now:
   the pass with one printed line (`embedAfterScore`) and never fails the scoring command; the next
   pass retries. A suggestion step that throws for one job is counted and printed, not retried: a
   job embedded later still finds it, but its pairs with earlier jobs wait until its text changes. `jobs dupes` (`dupes-cli.ts`, `listDuplicateSuggestions`) lists the newest 50
-  pairs with both jobs' titles, companies and ids. The API's capture scoring doesn't embed. The
+  pairs with both jobs' titles, companies and ids. The API's capture scoring doesn't embed; since NS-355 the worker's board poll does, after its scoring pass. The
   threshold's measurement and dismissing a suggestion need Paul's recordings (slice 4); until then
   `JOB_EMBEDDINGS` stays off. An embedding never merges a job.
 - `evals/` (NS-106): the eval harness and CLI. One folder per route arrives with that route
@@ -2776,7 +2776,17 @@ Exists now:
   starts it, and the `ALERT_*` defaults are read at start whatever the setting: a bad one no longer
   stops the worker, but sends no alerts (`config.boardPoll.alertProblem`, named in the start log;
   the pass still polls and scores). Migration 0133 adds `board_poll` to `feature_setting`'s keys.
-  Embeddings stay with the `jobs` CLI. Use the worker's poll or `jobs run`, not both at once.
+  Since NS-355 (slice 1) the pass also runs job embeddings last, as `jobs` does, when the worker
+  has a real `OPENAI_API_KEY` (`config.embedding`, with the shared spend caps): `embedForPass`
+  (`wiring.ts`) reads Paul's `job_embeddings` and `duplicate_threshold` each pass through
+  `embeddingSettings` (now exported by `packages/sources`, with `embedPass`), never stopping the
+  worker (on with no threshold is `blocked`), and embeds through one client per candidate behind
+  `agent:job-embed`, the `openai` breaker and the spend cap. Its result is the pass's optional
+  `embed` (`off`, `blocked`, `failed`, `stopped` or counts; the span's
+  `northstar.board_poll.embed`); a throw is logged by class and never fails the poll, and a
+  setting that blocks it is named once per process (`warnOnce`, the name only). With a real key a
+  malformed `LLM_*_CAP_USD` stops the worker at start, as for drafting. Use the
+  worker's poll or `jobs run`, not both at once.
   Since NS-356 running both is safe anyway: `pollDue` takes the candidate's board-poll lease first
   (`board_poll_lease`, `packages/db`, `board-poll-lease-write.ts`: `takePollLease` claims or renews
   it for a random holder on the database's clock, `POLL_LEASE_SECONDS` 300; `releasePollLease`), renews

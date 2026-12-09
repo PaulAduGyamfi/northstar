@@ -25,6 +25,11 @@ export type BoardPollPorts = {
   alertPass: (candidateId: CandidateId, defaults: AlertConfig) => Promise<unknown>;
   // An alert pass that threw, by error class: logged, never a failed poll.
   onAlertError: (errorClass: string) => void;
+  // Job embeddings after scoring (NS-355), as the `jobs` command runs them: absent when the worker
+  // has no OpenAI key. It reads Paul's setting itself each pass and answers what it did; a throw
+  // is logged by class, never a failed poll (embeddings are a suggestion step).
+  embed?: (candidateId: CandidateId) => Promise<EmbedStep>;
+  onEmbedError?: (errorClass: string) => void;
   // Temporal's activity heartbeat (bound by the worker): said at once and every BEAT_MS while a
   // pass runs, so only a worker that died times out, and a timed-out attempt is cancelled rather
   // than left running beside its retry. It carries no detail.
@@ -34,6 +39,16 @@ export type BoardPollPorts = {
     key: string;
   }) => ReturnType<typeof recordDeadLetter>;
 };
+
+// What the embedding step did: off (Paul's setting), blocked (on, but no threshold yet), failed
+// (it threw), stopped (the request was held back or failed: nothing stored, the next pass
+// retries), or the counts. Codes and counts only.
+export type EmbedStep =
+  | { kind: "off" }
+  | { kind: "blocked" }
+  | { kind: "failed" }
+  | { kind: "stopped" }
+  | { kind: "ran"; embedded: number; suggested: number };
 
 // Counts only: a pass's result lands in Temporal's history.
 export type BoardPollPass =
@@ -49,6 +64,8 @@ export type BoardPollPass =
       quarantined: number;
       paused: number;
       alerted: boolean;
+      // Only when the worker can embed (NS-355): what the embedding step did.
+      embed?: EmbedStep;
     };
 
 const invalid = (what: string) => ApplicationFailure.nonRetryable(what, "InvalidInput");
@@ -82,6 +99,9 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
             const result = await runPass(candidateId);
             span.setAttribute("northstar.board_poll.on", result.on);
             if (result.on && "busy" in result) span.setAttribute("northstar.board_poll.busy", true);
+            if (result.on && "embed" in result && result.embed !== undefined) {
+              span.setAttribute("northstar.board_poll.embed", result.embed.kind);
+            }
             if (result.on && "alerted" in result) {
               span.setAttribute("northstar.board_poll.alerted", result.alerted);
               if (!result.alerted) {
@@ -167,6 +187,8 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       alerted = false;
       ports.onAlertError(errorName(error));
     }
+    // Last, as the `jobs` command does: never fails the pass, and the next pass retries.
+    const embed = ports.embed ? await embedStep(candidateId, ports.embed) : undefined;
     return {
       on: true,
       boards: summary.boards,
@@ -175,7 +197,20 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       quarantined: summary.quarantined,
       paused: summary.paused ?? 0,
       alerted,
+      ...(embed === undefined ? {} : { embed }),
     };
+  }
+
+  async function embedStep(
+    candidateId: CandidateId,
+    embed: NonNullable<BoardPollPorts["embed"]>,
+  ): Promise<EmbedStep> {
+    try {
+      return await embed(candidateId);
+    } catch (error) {
+      ports.onEmbedError?.(errorName(error));
+      return { kind: "failed" };
+    }
   }
 }
 
