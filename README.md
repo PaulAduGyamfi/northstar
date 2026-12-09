@@ -130,7 +130,9 @@ Replies you approve in the Queue go into your Gmail drafts when you run
 `pnpm --filter @northstar/funnel funnel drafts` (Google consent for Gmail drafts only, each run,
 no stored token); it never sends, so you read and send each one from Gmail yourself.
 Prep for the interviews you confirmed is planned and sent to
-your Queue when you run `pnpm --filter @northstar/funnel funnel prep`; the next run adds the plans
+your Queue when you run `pnpm --filter @northstar/funnel funnel prep`, or, since NS-355 with
+`WORKER_PREP_PLAN=on`, by the worker on its own every hour (no Google consent: it plans around
+what Northstar already knows, not your own calendar); a `funnel prep` run adds the plans
 you approved to a Northstar calendar it creates (Google consent for that calendar only, each run,
 no stored token). The plan's blocks print in your terminal on the run that files it, and "Show the
 plan" on its Queue card lists them before you approve. It plans

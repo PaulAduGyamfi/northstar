@@ -437,4 +437,114 @@ describe("closing the general filler's browser (NS-343)", () => {
       },
     ]);
   });
+
+  // NS-346 (#678, options 1 + 4): the browser stays until the worker restarts, and the caller is
+  // told, so it shows under "Needs your attention" and not only on a span.
+  it("tells the caller a browser was left running, by its error's class, only after the proxy closed", async () => {
+    traced();
+    vi.useFakeTimers();
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log, undefined, "hang");
+    const session = await launchSession(
+      { onLeftRunning: (errorClass) => void log.push(`left_running:${errorClass}`) },
+      launcher,
+      startProxyInto(log),
+    );
+    const closing = session.close();
+    await vi.advanceTimersByTimeAsync(BROWSER_CLOSE_MS);
+    await closing;
+    expect(log.slice(4)).toEqual([
+      "browser.close",
+      "proxy.close",
+      "left_running:BrowserCloseTimeout",
+    ]);
+  });
+
+  it("tells the caller nothing when the browser closes in time", async () => {
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log);
+    const session = await launchSession(
+      { onLeftRunning: () => void log.push("left_running") },
+      launcher,
+      startProxyInto(log),
+    );
+    await session.close();
+    expect(log.slice(4)).toEqual(["browser.close", "proxy.close"]);
+  });
+
+  it("still closes the proxy when telling the caller fails, and records that failure's class on the span", async () => {
+    traced();
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log, undefined, "fail");
+    const session = await launchSession(
+      {
+        onLeftRunning: () => {
+          throw new RangeError("db down at db.example.com");
+        },
+      },
+      launcher,
+      startProxyInto(log),
+    );
+    await session.close();
+    expect([log.slice(4), closeSpans()]).toEqual([
+      ["browser.close", "proxy.close"],
+      [
+        [
+          {
+            "northstar.browser_close.error": "TypeError",
+            "northstar.browser_close.report_error": "RangeError",
+            "northstar.browser_close.outcome": "left_running",
+          },
+          SpanStatusCode.ERROR,
+        ],
+      ],
+    ]);
+  });
+
+  it("still closes the proxy within the limit when telling the caller hangs", async () => {
+    vi.useFakeTimers();
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log, undefined, "hang");
+    const session = await launchSession(
+      { onLeftRunning: () => new Promise<void>(() => {}) },
+      launcher,
+      startProxyInto(log),
+    );
+    const closing = session.close();
+    await vi.advanceTimersByTimeAsync(2 * BROWSER_CLOSE_MS);
+    await closing;
+    expect(log.slice(4)).toEqual(["browser.close", "proxy.close"]);
+  });
+
+  it("tells the caller about a failed start's browser left running too", async () => {
+    vi.useFakeTimers();
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log, "newPage", "hang");
+    const starting = launchSession(
+      { onLeftRunning: (errorClass) => void log.push(`left_running:${errorClass}`) },
+      launcher,
+      startProxyInto(log),
+    ).catch((e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(BROWSER_CLOSE_MS);
+    expect([await starting, log.slice(4)]).toEqual([
+      "page crashed",
+      ["browser.close", "proxy.close", "left_running:BrowserCloseTimeout"],
+    ]);
+  });
+
+  it("passes the caller's hook through launchGenericDriver", async () => {
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log, undefined, "fail");
+    const driver = await launchGenericDriver(
+      {
+        host: "jobs.example.com",
+        checks: CHECKS,
+        onLeftRunning: (errorClass) => void log.push(`left_running:${errorClass}`),
+      },
+      launcher,
+    );
+    await driver.close();
+    // The driver's proxy is the real checking proxy here, so it doesn't write to the log.
+    expect(log.slice(3)).toEqual(["browser.close", "left_running:TypeError"]);
+  });
 });

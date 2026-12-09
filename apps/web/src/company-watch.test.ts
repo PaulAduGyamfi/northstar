@@ -94,7 +94,7 @@ describe("watchLines (NS-298)", () => {
     expect(watchLines({ ...ROW, status: "quarantined" })).toEqual({
       status: "Stopped",
       detail:
-        "Northstar stopped after several tries that didn't work. Choose Try again to check it again now. 12 jobs found.",
+        "Northstar stopped checking because its checks didn't work. Choose Try again to check it again now. 12 jobs found.",
     });
   });
 });

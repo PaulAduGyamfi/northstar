@@ -1,6 +1,6 @@
 # ADR-0013 — LLM gateway contract, request-keyed fixtures and replay evals
 
-**Status:** Proposed · **Date:** 2026-11-24
+**Status:** Accepted (Paul, 2026-12-09: "Your recommendation", in chat with the orchestrator; built and running) · **Date:** 2026-11-24
 
 ## Context
 ADR-0006 puts every model call behind `packages/llm`. NS-106 builds that gateway and the eval

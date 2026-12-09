@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { lookup, Resolver } from "node:dns/promises";
 import { readFile } from "node:fs/promises";
 import {
@@ -52,7 +53,14 @@ import {
   takePollLease,
 } from "@northstar/db";
 import { CandidateId } from "@northstar/domain";
-import { loadInboxSteps, runInboxWith, runInterviewsWith } from "@northstar/funnel";
+import {
+  loadInboxSteps,
+  type PrepConfig,
+  planPrep,
+  runInboxWith,
+  runInterviewsWith,
+  storedPrepPorts,
+} from "@northstar/funnel";
 import {
   type AddressChecks,
   type ApplyPorts,
@@ -140,6 +148,11 @@ import {
 } from "./activities/google-reads.js";
 import { createNotifyActivities } from "./activities/notify.js";
 import { createPipelineActivities, type PipelinePorts } from "./activities/pipeline.js";
+import {
+  createPrepPlanActivities,
+  type PrepPlanPorts,
+  prepPlanLetter,
+} from "./activities/prep-plan.js";
 import { createRelayActivities, dbReadSignals } from "./activities/relay.js";
 import {
   createStarterActivities,
@@ -173,7 +186,8 @@ export type PoolActivities = {
     ReturnType<typeof createPipelineActivities> &
     ReturnType<typeof createStarterActivities> &
     ReturnType<typeof createBoardPollActivities> &
-    ReturnType<typeof createGoogleReadsActivities>;
+    ReturnType<typeof createGoogleReadsActivities> &
+    ReturnType<typeof createPrepPlanActivities>;
   // Null while no Chromium is named (WORKER_CHROMIUM_PATH): nothing can be submitted. Bound
   // whenever one is, and run only while sending is on (browser-pool.ts, NS-319 slice 2).
   applyBrowser:
@@ -189,12 +203,18 @@ export function workerActivities(
   db: Db,
   config: Pick<WorkerConfig, "chromiumPath" | "applyLimits" | "push"> &
     Partial<
-      Pick<WorkerConfig, "draftingLlm" | "boardPoll" | "featureEnv" | "googleReads" | "embedding">
+      Pick<
+        WorkerConfig,
+        "draftingLlm" | "boardPoll" | "featureEnv" | "googleReads" | "embedding" | "prep"
+      >
     >,
   launch: typeof launchFormDriver = launchFormDriver,
   beat: (step: BeatStep) => void = (step) => Context.current().heartbeat(step),
   temporal: () => TemporalPort = () => temporalPort(Context.current().client),
   launchGeneric: typeof launchGenericDriver = launchGenericDriver,
+  // This worker process's run, for the left-running browser's letter key (NS-346): one letter a
+  // candidate per process, since restarting the worker is what clears a stuck browser.
+  processRun: string = randomUUID(),
 ): PoolActivities {
   const pipeline = {
     ...createEndingActivities(db),
@@ -242,9 +262,13 @@ export function workerActivities(
         () => Context.current().heartbeat(),
       ),
     ),
+    // Interview prep planning (NS-355 slice 2): registered always; a pass plans nothing while the
+    // prep settings are bad.
+    ...createPrepPlanActivities(prepPlanPorts(db, config.prep?.config ?? null)),
   };
   const chromium = config.chromiumPath;
   if (chromium === null) return { pipeline, applyBrowser: null };
+  const leftRunning = leftRunningLetter(db, processRun);
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -259,6 +283,7 @@ export function workerActivities(
             launch,
             launchGeneric,
             checks: genericAddressChecks(caresResolve),
+            onLeftRunning: leftRunning,
           }),
           onStep,
         },
@@ -290,6 +315,7 @@ export function workerActivities(
                 launch,
                 launchGeneric,
                 checks: genericAddressChecks(caresResolve),
+                onLeftRunning: leftRunning,
               }),
               config.applyLimits,
             ),
@@ -299,6 +325,47 @@ export function workerActivities(
     }),
   };
   return { pipeline, applyBrowser };
+}
+
+// A general-filler browser left running (NS-346, #678, options 1 + 4): it stays until the worker
+// restarts, cut off from the network since its checking proxy closed, and Paul sees one "Needs your
+// attention" item a candidate per worker process (`browser_close:<process run>`), whose fix is
+// restarting the worker. A failed record is logged by class and never fails the submission.
+export function leftRunningLetter(
+  db: Db,
+  processRun: string,
+): (candidateId: CandidateId, errorClass: string) => Promise<void> {
+  return async (candidateId, errorClass) => {
+    console.error(JSON.stringify({ level: "warn", msg: "a browser was left running", errorClass }));
+    try {
+      const recorded = await recordDeadLetter(db, {
+        candidateId,
+        kind: "apply.browser_close",
+        subject: `candidate:${candidateId}`,
+        reasonCode: "left_running",
+        attempts: 1,
+        idempotencyKey: `browser_close:${processRun}`,
+      });
+      // A refused letter is never dropped silently: its refusal's kind is logged.
+      if (!recorded.ok) {
+        console.error(
+          JSON.stringify({
+            level: "warn",
+            msg: "the left-running browser couldn't be recorded",
+            refusal: recorded.error.kind,
+          }),
+        );
+      }
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          level: "warn",
+          msg: "the left-running browser couldn't be recorded",
+          errorClass: error instanceof Error ? error.constructor.name : "Unknown",
+        }),
+      );
+    }
+  };
 }
 
 // One submission's file and browser ports. A file read is scoped to the submission's own
@@ -314,6 +381,8 @@ export function browserPorts(
     launch: typeof launchFormDriver;
     launchGeneric: typeof launchGenericDriver;
     checks: AddressChecks;
+    // A general-filler browser that wouldn't close (NS-346), by its error's class only.
+    onLeftRunning?: (candidateId: CandidateId, errorClass: string) => Promise<void>;
   },
 ): Pick<ApplyPorts, "readFile" | "openDriver"> & Required<Pick<ApplyPorts, "openGenericDriver">> {
   return {
@@ -322,7 +391,17 @@ export function browserPorts(
       deferredFormDriver(() => deps.launch({ hosts, executablePath: chromiumPath })),
     openGenericDriver: (host) =>
       deferredGenericDriver(() =>
-        deps.launchGeneric({ host, executablePath: chromiumPath, checks: deps.checks }),
+        deps.launchGeneric({
+          host,
+          executablePath: chromiumPath,
+          checks: deps.checks,
+          ...(deps.onLeftRunning === undefined
+            ? {}
+            : {
+                onLeftRunning: (errorClass: string) =>
+                  deps.onLeftRunning?.(candidateId, errorClass),
+              }),
+        }),
       ),
   };
 }
@@ -859,6 +938,19 @@ export function boardPollPorts(
       console.error(JSON.stringify({ level: "warn", msg: "alert pass failed", errorClass })),
     beat: () => Context.current().heartbeat(),
     recordLetter: ({ candidateId, key }) => recordDeadLetter(db, boardPollLetter(candidateId, key)),
+  };
+}
+
+// The prep planning loop's ports (NS-355 slice 2): `funnel prep`'s planning over what is stored,
+// with the worker's clock and no Calendar read (busy time is stored interviews and plans only).
+export function prepPlanPorts(db: Db, config: PrepConfig | null): PrepPlanPorts {
+  return {
+    plan:
+      config === null
+        ? null
+        : (candidateId) =>
+            planPrep({ config, now: () => new Date(), ...storedPrepPorts(db, candidateId) }),
+    recordLetter: ({ candidateId, key }) => recordDeadLetter(db, prepPlanLetter(candidateId, key)),
   };
 }
 

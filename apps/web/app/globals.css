@@ -1014,6 +1014,70 @@ samp {
   margin: var(--space-2) 0;
 }
 
+/* An interview's brief (NS-283 slice 3b), shown under its row on /interviews as an inset panel
+   (ADR-0045): each part a short heading, then its lines as tiles with their sources under them,
+   or, for short lists of names (other jobs, tools), chips side by side. It sits inside the
+   interview list: `.brief .brief-item` outranks `.status-list li` and undoes all it sets. */
+.brief {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+}
+
+.brief .brief-intro {
+  margin: 0;
+}
+
+.brief h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.brief ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.brief .brief-item {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-tile);
+  background: var(--surface);
+}
+
+.brief .brief-chips {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.brief .brief-chips .brief-item {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  background: none;
+  font-size: var(--text-sm);
+}
+
+.brief-source {
+  font-size: var(--text-sm);
+}
+
 /* The resume an application sends (NS-318), shown on its Queue card before Paul approves: a
    page-shaped frame as wide as the card, never wider than the screen or taller than it. */
 .resume-frame {
@@ -1419,6 +1483,15 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   border-left: 4px solid var(--line);
   background: var(--surface-2);
   overflow-wrap: anywhere;
+}
+/* "What the browser saw" (NS-358): the last page's picture, never wider than its column. */
+.browser-saw {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
 }
 .sent-answers div {
   padding: var(--space-3) 0;
