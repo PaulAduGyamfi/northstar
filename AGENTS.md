@@ -1327,8 +1327,15 @@ Exists now:
   posting's title, a resume line, a story's title), never an id; labels go through `postingText`,
   and line text is shown whole since the check held it to `quotable`. Since slice 3b the web
   app's `/interviews` has "Show the brief" on each confirmed interview (`app/interviews/brief-preview.tsx`,
-  words in `src/interview-brief.ts`), fetched only when Paul asks. A site refresh (3c) and an off-by-default
-  model summary are later slices.
+  words in `src/interview-brief.ts`), fetched only when Paul asks. Since slice 3c an open brief has
+  "Read the company's website": only when Paul presses it, the API's `POST /interviews/brief/refresh`
+  (session only, one at a time, `409 busy`) reads the company's own home page through
+  `readCompanySite` (its rules unchanged) from the domains he entered (`jobs domains`; none is
+  `409 no_domain`), at most `SITE_TRIES` (2) in order, stopping at the first that reads. The page
+  goes to `saveCompanySnapshot` unchanged (a refusal is `503 snapshot_refused`), and the answer is
+  the brief built and checked with it (`site: "read"`). A site that can't be read answers the
+  postings-only brief with its reason (`siteWords`). Nothing reads a site in the background. An
+  off-by-default model summary is a later slice.
 - Recruiter grading (NS-167, REC-001/002), slice 1:
   - The `recruiter-extract` route (`packages/inbox`, `src/recruiter/`) reads a recruiter email's
     stated facts: title, seniority, company, place, remote kind, pay range, agency or in-house,
@@ -1900,6 +1907,11 @@ Exists now:
 
   Its tests use a fake page and a stand-in DOM, with no browser. Its challenge markers are
   hand-written; `recordedPage` runs its in-page reader on the recorded Lever form (NS-142 slice 2).
+  Since NS-251 also `launch-real.test.ts`, on real headless Chromium (found as the beta test finds
+  it; in CI a missing browser fails it): synthetic pages through `context.route`, the browser's
+  proxy a closed loopback port, so nothing reaches the network. It shows an off-host apply URL is
+  refused before any request, a page script's off-host navigation is aborted, and a server
+  redirect's landing page on another site is refused by the driver's page-URL check.
   Since NS-225 the gateway's `openDriver` port takes the adapter's hosts, and
   `deferredFormDriver` (`browser/deferred.ts`) launches the browser only on the form's first open
   (after `close()` it launches nothing and takes no further action). The worker's browser pool
@@ -2398,6 +2410,16 @@ Exists now:
   never counting as on). Since slice 5 the `jobs` command's embeddings and their threshold too
   (`embeddingSettings`, read at its start; the OpenAI key stays in the settings file, and the page
   says Northstar can't guess the threshold yet). Kill switches are unchanged.
+  Since NS-351 slice 3 Status also lists "What runs in the background": `WORKER_LOOPS` and `LOOP_SPECS`
+  (`packages/domain`, `worker-loops.ts`: each loop, how often it runs, the setting it reads; a
+  worker test holds the minutes equal to each workflow's own), each loop's last pass in
+  `worker_loop_pass` (`packages/db`, migration 0139: one row per candidate and loop, `ran`, `off` or
+  `failed`, overwritten every pass, state like `worker_heartbeat`; `recordLoopPass`,
+  `readLoopPasses`), written by the worker's loop activities wrapped where they are bound
+  (`recordingLoopPasses`, `apps/worker/src/activities/loop-pass.ts`; no workflow change, a failed
+  record logged by class and never failing the pass), served by the API's `GET /system/loops`
+  (session only, `apps/api/src/loops.ts`: either read failing is `503`, never a guess) and worded
+  by `loopRows` (`apps/web/src/loops.ts`; "Never yet" before a loop's first pass).
 - `docker-compose.yml` + `.env.example` (NS-104): the local stack. Named volumes only, ports on
   127.0.0.1, images pinned by digest. No host bind mounts, `privileged` or `build:` in it, ever.
   Editing any compose file with the editor asks Paul. The sandboxed shell can't write

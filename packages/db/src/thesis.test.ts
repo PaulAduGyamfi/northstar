@@ -6,7 +6,7 @@ import { experienceAtom } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
 import { readEventsAfter } from "./read-events.js";
 import { candidate } from "./schema.js";
-import { createTestDb, sqlState } from "./test/pglite.js";
+import { createIsolatedTestDb, sqlState } from "./test/pglite.js";
 import { positioningThesis, positioningThesisAtom } from "./thesis-schema.js";
 import { readCurrentThesis, readThesisHistory, saveApprovedThesis } from "./thesis-write.js";
 
@@ -62,7 +62,7 @@ let candidateId: CandidateId;
 let atoms: string[];
 
 beforeEach(async () => {
-  ({ db, close } = await createTestDb());
+  ({ db, close } = await createIsolatedTestDb());
   candidateId = await newCandidate();
   atoms = await importAtoms(candidateId);
 });
@@ -131,7 +131,8 @@ describe("saveApprovedThesis", () => {
   );
 
   it("keeps the thesis text out of a database error", async () => {
-    // A closed database fails the save after the shape check passed.
+    // A closed database fails the save after the shape check passed (the file uses its own
+    // database per test, so closing it here touches no other test: NS-368).
     await close();
     const message = await saveApprovedThesis(db, {
       candidateId,
@@ -141,7 +142,7 @@ describe("saveApprovedThesis", () => {
       () => "saved",
       (error: Error) => `${error.message}|${String(error.cause ?? "")}`,
     );
-    ({ db, close } = await createTestDb());
+    ({ db, close } = await createIsolatedTestDb());
     expect(message).toBe("thesis.save failed|");
   });
 

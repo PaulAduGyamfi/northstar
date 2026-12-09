@@ -129,6 +129,11 @@ it proposes and files plans with the Gate, never reads or writes a calendar, and
 `WORKER_PREP_PLAN=on` and a zone Paul named reads (`config.prep`; never the machine's zone, since a
 proposal is stored once per interview; a missing or bad setting is named in the start log, never
 stops the worker). Never default it on. Never fork `planPrep`'s steps here; writing approved plans stays with `funnel prep`.
+Since NS-351 slice 3 each loop's pass records its last outcome for Status (`recordingLoopPasses`,
+`src/activities/loop-pass.ts`, wrapping the `pipeline` pool's loop activities in `wiring.ts`;
+`LOOP_ACTIVITIES` reads each result as `ran` or `off`, a throw as `failed`): no workflow change, and
+a record that fails is logged by class, never failing the pass. A new loop goes in `WORKER_LOOPS`
+(`packages/domain`), `LOOP_ACTIVITIES`, the table's CHECK and the web's `LOOP_NAMES`.
 Since NS-295 `bin.ts check` runs the setup check (`src/check/`, `pnpm beta:check`): read-only,
 it connects as the app and never creates the candidate; it handles names, yes/no answers and counts
 only (a setting's value is tested where it is read and never kept or printed; `.env` is read for

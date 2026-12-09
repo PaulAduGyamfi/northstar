@@ -1,0 +1,38 @@
+import type { FeatureKey } from "./feature-settings.js";
+
+// The worker's long-running loops (NS-351 slice 3): each one `ensureLoops` starts, in the order
+// Status lists them. A loop's minutes are how often a pass runs; a worker test holds them equal to
+// each workflow's own default. `setting` names the feature setting a pass reads each time (off: the
+// pass does nothing), or null for a loop with no setting of its own.
+export const WORKER_LOOPS = [
+  "board_poll",
+  "job_pipeline",
+  "decision_relay",
+  "notify",
+  "google_inbox",
+  "google_interviews",
+  "prep_plan",
+  "stale_sweep",
+] as const;
+export type WorkerLoop = (typeof WORKER_LOOPS)[number];
+
+export type LoopSpec = { everyMinutes: number; setting: FeatureKey | null };
+
+export const LOOP_SPECS: Record<WorkerLoop, LoopSpec> = {
+  board_poll: { everyMinutes: 1, setting: "board_poll" },
+  job_pipeline: { everyMinutes: 10, setting: "job_pipeline" },
+  decision_relay: { everyMinutes: 1, setting: null },
+  notify: { everyMinutes: 1, setting: null },
+  google_inbox: { everyMinutes: 15, setting: null },
+  google_interviews: { everyMinutes: 60, setting: null },
+  // NS-355's hourly prep planning: read from the settings file (WORKER_PREP_PLAN), not the app.
+  prep_plan: { everyMinutes: 60, setting: null },
+  stale_sweep: { everyMinutes: 5, setting: null },
+};
+
+// What one pass did: worked, found its setting or switch off and did nothing, or failed.
+export const LOOP_OUTCOMES = ["ran", "off", "failed"] as const;
+export type LoopOutcome = (typeof LOOP_OUTCOMES)[number];
+
+export const isWorkerLoop = (value: string): value is WorkerLoop =>
+  (WORKER_LOOPS as readonly string[]).includes(value);

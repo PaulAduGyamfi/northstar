@@ -2,7 +2,13 @@ import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
-import { growthCheckIn, growthPlan, growthReview, growthTrackSet } from "./growth-schema.js";
+import {
+  growthCheckIn,
+  growthPlan,
+  growthReview,
+  growthSettings,
+  growthTrackSet,
+} from "./growth-schema.js";
 import {
   type GrowthTrackInput,
   readCheckIns,
@@ -138,6 +144,30 @@ describe("growth touches", () => {
 });
 
 describe("growth settings", () => {
+  it("reads the last save as newest even when saves share a clock tick", async () => {
+    const s = {
+      weeklyMinutes: 600,
+      wipLimit: 3,
+      blockMinutes: 60,
+      maintenanceMinutes: 30,
+      minFocusSessions: 2,
+    };
+    // One transaction: every save sees the same now(), the worst case for a tie.
+    await db.transaction(async (tx) => {
+      for (const weeklyMinutes of [100, 200, 300, 400, 500]) {
+        await setGrowthSettings(tx as unknown as Db, {
+          candidateId,
+          settings: { ...s, weeklyMinutes },
+        });
+      }
+    });
+    const times = await db.select({ at: growthSettings.createdAt }).from(growthSettings);
+    expect([
+      new Set(times.map((t) => t.at.getTime())).size,
+      (await readGrowthSettings(db, candidateId))?.weeklyMinutes,
+    ]).toEqual([5, 500]);
+  });
+
   it("reads null before any, then the newest", async () => {
     const before = await readGrowthSettings(db, candidateId);
     const s = {
