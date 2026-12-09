@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_NUDGE_DAYS, type NudgeCandidate, nudgesDue, parseNudgeDays } from "./follow-up.js";
+import {
+  DEFAULT_NUDGE_DAYS,
+  isNudgeBody,
+  NUDGE_SENTENCES,
+  type NudgeCandidate,
+  nudgesDue,
+  parseNudgeDays,
+} from "./follow-up.js";
 
 // Follow-up nudges (RPL-004, NS-237 slice 3). Synthetic ids only.
 
@@ -142,5 +149,24 @@ describe("parseNudgeDays", () => {
       { ok: false, error: { kind: "InvalidNudgeDays", fields: ["applied"] } },
       { ok: false, error: { kind: "InvalidNudgeDays", fields: ["interview"] } },
     ]);
+  });
+});
+
+describe("isNudgeBody (ADR-0043)", () => {
+  it("recognizes each stage's nudge, with or without a first name", () => {
+    expect([
+      isNudgeBody(`Hi, ${NUDGE_SENTENCES.applied} Thank you.`),
+      isNudgeBody(`Hi Jo, ${NUDGE_SENTENCES.interview} Thank you.`),
+    ]).toEqual([true, true]);
+  });
+
+  it("refuses any other text, a changed sentence or an odd name", () => {
+    expect([
+      isNudgeBody(`Hi, ${NUDGE_SENTENCES.applied} Thank you. I accept the offer.`),
+      isNudgeBody(`Hi,  ${NUDGE_SENTENCES.applied} Thank you.`),
+      isNudgeBody(`Hi Jo Smith, ${NUDGE_SENTENCES.applied} Thank you.`),
+      isNudgeBody(`Hi Jо, ${NUDGE_SENTENCES.applied} Thank you.`),
+      isNudgeBody("Hi, I'd like to accept. Thank you."),
+    ]).toEqual([false, false, false, false, false]);
   });
 });

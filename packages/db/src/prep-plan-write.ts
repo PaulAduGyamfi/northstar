@@ -9,7 +9,7 @@ import {
 } from "@northstar/domain";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { type RequestError, requestApproval } from "./approval-write.js";
+import { type RequestError, requestApprovalIfEligible } from "./approval-write.js";
 import type { Db } from "./db.js";
 import type { PrepBlockKind } from "./interview-prep-write.js";
 import {
@@ -76,17 +76,22 @@ export async function requestPrepPlanApproval(
       };
       const sha = prepPlanContentSha256(content);
       const scoped = tx as unknown as Db;
-      // A plan carries no policy facts: it always waits for Paul (only application packages can
-      // ever be auto-approved, ADR-0002).
-      const filed = await requestApproval(scoped, {
-        candidateId: input.candidateId,
-        kind: "prep_plan",
-        subject: prepPlanSubject(proposal.id),
-        contentSha256: sha,
-        facts: null,
-        actor: "system",
-        idempotencyKey: `prep_plan:${proposal.id}:${sha}`,
-      });
+      // A plan carries no policy facts. It is eligible for Paul's prep plan rule (ADR-0043) because
+      // this path files only a stored proposal of a current interview he confirmed, checked above
+      // in this transaction; with no such rule it waits for him.
+      const filed = await requestApprovalIfEligible(
+        scoped,
+        {
+          candidateId: input.candidateId,
+          kind: "prep_plan",
+          subject: prepPlanSubject(proposal.id),
+          contentSha256: sha,
+          facts: null,
+          actor: "system",
+          idempotencyKey: `prep_plan:${proposal.id}:${sha}`,
+        },
+        "prep_plan",
+      );
       if (!filed.ok) return filed;
       const inserted = await scoped
         .insert(prepPlanRequest)
