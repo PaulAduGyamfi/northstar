@@ -2211,8 +2211,14 @@ Exists now:
   (`accounts/ports.ts`; the site and the verification wait stay the caller's; sealing through the
   run-bound `storeAccountSecret`, as the opening is) over
   `readAccountTenant`, `countAccountsStartedToday` and `hasTenantSecret` (`packages/db`, read-only;
-  a yes or no, never a byte). No caller yet: `submitGeneric` still refuses an account step until
-  3d-2 adds the handoff stage and the move back to `queued` (a migration).
+  a yes or no, never a byte). Since slice 3d-2a `submitGeneric` runs them when its optional
+  `accountSteps` port is bound (unbound, it still refuses, `AccountStepNotBuilt`). Before the claim,
+  `accountPrecheck` (`accounts/precheck.ts`) answers another run's live start as `InProgress` and a
+  paused `account_create` or a used-up day as `HeldBack`, with nothing claimed. After the claim the
+  steps run on the same browser session: `ready` goes on to the form; a challenge hands off with its
+  own reason, and any other stop or a thrown step as `account`, before the form is opened. The
+  worker's binding (3d-2b) and the handoff stage with the move back to `queued` (3d-2c, a
+  migration) come next.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:

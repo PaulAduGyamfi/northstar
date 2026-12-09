@@ -331,7 +331,7 @@ describe("the generic path's own guards", () => {
     expect(world.submissions).toEqual([]);
   });
 
-  it("never drives a package with an account step, even when approved (NS-316 slice 8c)", async () => {
+  it("never drives a package with an account step while the account steps aren't bound (NS-316 slice 8c)", async () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const p = {
       ...pkg(),
@@ -418,6 +418,134 @@ describe("what the browser saw when a general filler submission stopped (NS-358)
         ],
       ],
       ["screenshot", "close"],
+    ]);
+  });
+});
+
+// NS-322 slice 3d-2a: the account steps inside the submission, over fakes. The engine itself is
+// tested in accounts/run.test.ts and on the real write paths in accounts/run-db.test.ts.
+describe("submitApplication with an account step", () => {
+  const ACCOUNT = {
+    tenantKey: "generic:careers.example.com",
+    mode: "create" as const,
+    email: "test@example.com",
+    noticeSha256: null,
+  };
+  type Steps = NonNullable<ReturnType<typeof fakeWorld>["ports"]["accountSteps"]>;
+  type Run = Parameters<Steps["run"]>[0];
+  const withSteps = (
+    world: ReturnType<typeof fakeWorld>,
+    steps: Partial<Steps>,
+    seen: Run[] = [],
+  ) => ({
+    ...world.ports,
+    accountSteps: {
+      precheck: steps.precheck ?? (async () => "go" as const),
+      run: async (input: Run) => {
+        seen.push(input);
+        return (steps.run ?? (async () => ({ kind: "ready" as const })))(input);
+      },
+    },
+  });
+  const submitWith = async (world: ReturnType<typeof fakeWorld>, steps: Partial<Steps>) => {
+    const p = { ...pkg(), account: ACCOUNT };
+    const seen: Run[] = [];
+    const result = await submitApplication(withSteps(world, steps, seen), {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    return { result, seen };
+  };
+  const reason = (r: Awaited<ReturnType<typeof submitWith>>["result"]) =>
+    r.ok && r.value.outcome === "needs_human" ? r.value.reason : null;
+
+  it("runs the account steps under this run's claim on the same browser session, then fills the form", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const { result, seen } = await submitWith(world, {});
+    expect(reason(result)).toBe("no_confirmation");
+    expect(seen.map((s) => [s.claimId, s.account])).toEqual([
+      [world.submissions[0]?.submissionId, ACCOUNT],
+    ]);
+    // One browser session for both: the account steps and the form.
+    expect(world.generic.hosts).toEqual([HOST]);
+    expect(world.generic.fills.length).toBe(2);
+  });
+
+  it("claims nothing when another run is creating the account: InProgress", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const { result, seen } = await submitWith(world, { precheck: async () => "wait" });
+    expect([result.ok ? null : result.error, world.submissions, seen]).toEqual([
+      { kind: "InProgress" },
+      [],
+      [],
+    ]);
+  });
+
+  it("claims nothing while account creation is paused: held back by account_create, with no time", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const { result } = await submitWith(world, {
+      precheck: async () => ({ heldBack: "paused" }),
+    });
+    expect([result.ok ? null : result.error, world.submissions]).toEqual([
+      { kind: "HeldBack", by: "kill_switch", what: "account_create", retryAt: null },
+      [],
+    ]);
+  });
+
+  it("claims nothing once today's new accounts are used up, and comes back at the next UTC midnight", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const { result } = await submitWith(world, {
+      precheck: async () => ({ heldBack: "daily_limit" }),
+    });
+    const retryAt = !result.ok && result.error.kind === "HeldBack" ? result.error.retryAt : null;
+    expect([world.submissions.length, retryAt?.getUTCHours(), retryAt?.getUTCMinutes()]).toEqual([
+      0, 0, 0,
+    ]);
+    expect((retryAt?.getTime() ?? 0) > Date.now()).toBe(true);
+  });
+
+  it("hands a challenge on the account pages off with its own reason, before the form is opened", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const { result } = await submitWith(world, {
+      run: async () => ({ kind: "needs_human", reason: "captcha" }),
+    });
+    expect([reason(result), world.generic.fills, world.status()]).toEqual([
+      "captcha",
+      [],
+      "needs_human",
+    ]);
+  });
+
+  it("hands every other account stop, and a late wait or hold, off as account", async () => {
+    const reasons = [];
+    for (const outcome of [
+      { kind: "needs_human" as const, reason: "verify_email" as const },
+      { kind: "wait" as const },
+      { kind: "held_back" as const, reason: "daily_limit" as const },
+    ]) {
+      const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+      const { result } = await submitWith(world, { run: async () => outcome });
+      reasons.push([reason(result), world.generic.fills.length]);
+    }
+    expect(reasons).toEqual([
+      ["account", 0],
+      ["account", 0],
+      ["account", 0],
+    ]);
+  });
+
+  it("hands a thrown account step off as account and closes the browser", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const { result } = await submitWith(world, {
+      run: async () => {
+        throw new Error("a page said something");
+      },
+    });
+    expect([reason(result), world.generic.fills, world.browserOrder]).toEqual([
+      "account",
+      [],
+      ["close"],
     ]);
   });
 });
