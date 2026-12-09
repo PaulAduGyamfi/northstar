@@ -1,6 +1,6 @@
 # ADR-0001 — Orchestrate agents with durable workflows (Temporal)
 
-**Status:** Proposed · **Date:** 2026-11-24
+**Status:** Accepted (Paul, 2026-12-09: "Your recommendation", in chat with the orchestrator; built and running) · **Date:** 2026-11-24
 
 ## Context
 Nearly every feature is a long-running, multi-step process that pauses for a human (approve a package, approve a reply) or for time (follow up in 5 days, remind 1 h before interview). Steps call flaky externals (ATS sites, Gmail, Claude API). The user requires visibility into every step (S2) and no lost work.

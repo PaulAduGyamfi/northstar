@@ -1,6 +1,6 @@
 # ADR-0006 — LLM strategy (Claude API behind an LLM Gateway)
 
-**Status:** Proposed · **Date:** 2026-11-24
+**Status:** Accepted (Paul, 2026-12-09: "Your recommendation", in chat with the orchestrator; built and running) · **Date:** 2026-11-24
 
 ## Decision
 - All model calls go through `packages/llm` (LLM Gateway) over the official **Anthropic TypeScript SDK** (`@anthropic-ai/sdk`).
