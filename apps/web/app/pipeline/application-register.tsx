@@ -27,10 +27,11 @@ export function ApplicationRegister({
   );
   const shown = lane === "all" ? results : results.filter((item) => applicationLane(item) === lane);
   return (
-    <section className="application-register card" aria-label="Application history">
+    <section className="application-register" aria-label="Application history">
       <div className="register-tools">
         <label className="register-search">
           <span className="visually-hidden">Search company or role</span>
+          <Icon name="search" />
           <input
             type="search"
             placeholder="Search company or role"
@@ -77,7 +78,7 @@ export function ApplicationRegister({
           )}
         </div>
       ) : (
-        <ul className="register-rows">
+        <ul className="register-rows grouped-list">
           {shown.map((item) => (
             <li key={item.applicationId}>
               <Link
@@ -98,7 +99,10 @@ export function ApplicationRegister({
                       ? "Needs you"
                       : STATUS_WORDS[item.status]}
                   </strong>
-                  <span>{changedAgo(item.updatedAt, now)}</span>
+                  <time dateTime={item.updatedAt}>
+                    <span className="visually-hidden">Changed </span>
+                    {changedAgo(item.updatedAt, now).replace(/^changed /, "")}
+                  </time>
                 </span>
                 <Icon name="chevron" />
               </Link>

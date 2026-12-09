@@ -1,5 +1,13 @@
 # Design tokens & components — B · Momentum (ADR-0009)
 
+> Current web direction (December 2026): the user requested an Apple-inspired redesign.
+> [DESIGN.md](../../DESIGN.md) and the semantic tokens in `apps/web/app/globals.css` now govern
+> web colors and materials: neutral light/black dark surfaces, system fonts, large titles,
+> grouped lists, an inset desktop sidebar and a floating phone tab bar. The older Momentum
+> palette and decorative hero descriptions below are historical, not the current web target.
+> Existing approval, contrast, reduced-motion and touch-size requirements still apply.
+
+
 Source of truth for the UI. Implemented as CSS variables plus a Tailwind theme in `packages/ui`. Reference mockups: [b-momentum.html](mockups/b-momentum.html).
 
 ## Color

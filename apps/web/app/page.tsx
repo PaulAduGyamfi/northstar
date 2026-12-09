@@ -146,43 +146,6 @@ export default async function TodayPage() {
           </p>
         ) : null}
       </div>
-      {main.href !== "/jobs" || blockedApps.length > 0 ? (
-        <section className="card attention-panel" aria-labelledby="attention-heading">
-          <h2 id="attention-heading">
-            <Icon name="alert" /> Needs your attention
-          </h2>
-          {main.href !== "/jobs" ? (
-            <Link href={main.href} className="attention-row">
-              <span>
-                <strong>{main.label}</strong>
-                {firstWaiting && main.href === "/approvals" ? <small>{firstWaiting}</small> : null}
-              </span>
-              <Icon name="chevron" />
-            </Link>
-          ) : null}
-          {blockedApps.slice(0, 3).map((application) => {
-            const base = `/pipeline/${encodeURIComponent(application.applicationId)}`;
-            const fixes = needsLinks(
-              application.progress?.needs ?? null,
-              application.applicationId,
-            );
-            const answers = fixes.find((fix) => fix.href === `${base}/answers`);
-            const action = answers ?? { href: base, label: "See what it needs" };
-            return (
-              <Link key={application.applicationId} href={action.href} className="attention-row">
-                <span>
-                  <strong>{cardTitle(application)}</strong>
-                  <small>{action.label}</small>
-                </span>
-                <Icon name="chevron" />
-              </Link>
-            );
-          })}
-          {blockedApps.length > 3 ? (
-            <Link href="/pipeline?lane=attention">See all that need you</Link>
-          ) : null}
-        </section>
-      ) : null}
       <ul className="activity-summary card">
         <li>
           <Link href="/pipeline?lane=sent">
@@ -206,7 +169,57 @@ export default async function TodayPage() {
         </li>
       </ul>
       <div className="today-grid">
-        <div className="today-main enter">
+        <div className="today-main">
+          {main.href !== "/jobs" || blockedApps.length > 0 ? (
+            <section className="attention-panel" aria-labelledby="attention-heading">
+              <h2 id="attention-heading">Needs your attention</h2>
+              <div className="grouped-list attention-list">
+                {main.href !== "/jobs" ? (
+                  <Link href={main.href} className="attention-row">
+                    <span className="list-symbol" data-tone="warn">
+                      <Icon name="inbox" />
+                    </span>
+                    <span>
+                      <strong>{main.label}</strong>
+                      {firstWaiting && main.href === "/approvals" ? (
+                        <small>{firstWaiting}</small>
+                      ) : null}
+                    </span>
+                    <Icon name="chevron" />
+                  </Link>
+                ) : null}
+                {blockedApps.slice(0, 3).map((application) => {
+                  const base = `/pipeline/${encodeURIComponent(application.applicationId)}`;
+                  const fixes = needsLinks(
+                    application.progress?.needs ?? null,
+                    application.applicationId,
+                  );
+                  const answers = fixes.find((fix) => fix.href === `${base}/answers`);
+                  const action = answers ?? { href: base, label: "See what it needs" };
+                  return (
+                    <Link
+                      key={application.applicationId}
+                      href={action.href}
+                      className="attention-row"
+                    >
+                      <span className="list-symbol" data-tone="warn">
+                        <Icon name="alert" />
+                      </span>
+                      <span>
+                        <strong>{cardTitle(application)}</strong>
+                        <small>{action.label}</small>
+                      </span>
+                      <Icon name="chevron" />
+                    </Link>
+                  );
+                })}
+                {blockedApps.length > 3 ? (
+                  <Link href="/pipeline?lane=attention">See all that need you</Link>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
+
           {setup.kind === "unreadable" ? (
             <div className="card">
               <h2>Get started</h2>
@@ -268,11 +281,13 @@ export default async function TodayPage() {
               <NeedsYourHands cards={cards} />
             </div>
           ) : null}
-          <section className="card" aria-labelledby="working-now">
+          <section className="activity-section" aria-labelledby="working-now">
             <h2 id="working-now" className="card-title">
               Application progress
             </h2>
-            <WorkingNow initial={applications.kind === "ok" ? applications.body.items : null} />
+            <div className="grouped-list progress-list">
+              <WorkingNow initial={applications.kind === "ok" ? applications.body.items : null} />
+            </div>
           </section>
           {/* Nothing has happened yet: offer the quickest way to start (NS-323). Up next keeps
               the page's one main button. */}
@@ -281,7 +296,7 @@ export default async function TodayPage() {
               <AddJobForm main={false} />
             </div>
           ) : null}
-          <section className="card activity-feed" aria-labelledby="recent-activity">
+          <section className="activity-section activity-feed" aria-labelledby="recent-activity">
             <h2 id="recent-activity">Recent activity</h2>
             {feed.kind === "ok" ? null : (
               <Unreadable what="Your activity" note="It fills in once it can." />
@@ -290,13 +305,13 @@ export default async function TodayPage() {
             <LiveFeed initial={feed.kind === "ok" ? feed.body.items : []} />
           </section>
         </div>
-        <aside className="today-side enter">
+        <aside className="today-side">
           {jobs.kind === "ok" && jobs.body.jobs.length > 0 ? (
-            <section className="card" aria-labelledby="job-matches">
+            <section className="activity-section" aria-labelledby="job-matches">
               <h2 id="job-matches" className="card-title">
                 Jobs found for you
               </h2>
-              <ul className="register-rows">
+              <ul className="register-rows grouped-list">
                 {jobs.body.jobs.slice(0, 4).map((job) => (
                   <li className="activity-job" key={job.id ?? job.rank}>
                     <strong>{job.title ?? "Job opening"}</strong>
@@ -312,11 +327,11 @@ export default async function TodayPage() {
             </section>
           ) : null}
           {recentSent && recentSent.length > 0 ? (
-            <section className="card" aria-labelledby="recent-sent">
+            <section className="activity-section" aria-labelledby="recent-sent">
               <h2 id="recent-sent" className="card-title">
                 Latest sent updates
               </h2>
-              <ul className="register-rows">
+              <ul className="register-rows grouped-list">
                 {recentSent.map((application) => (
                   <li key={application.applicationId}>
                     <Link
@@ -338,7 +353,7 @@ export default async function TodayPage() {
               <Link href="/pipeline?lane=sent">See sent applications</Link>
             </section>
           ) : null}
-          <section className="card" aria-labelledby="this-week">
+          <section className="activity-section" aria-labelledby="this-week">
             <h2 id="this-week" className="card-title">
               <Icon name="calendar" />
               This week
@@ -351,7 +366,7 @@ export default async function TodayPage() {
           </section>
           {/* Web push (NS-193): a notification when something is waiting for Paul. The setup
               checklist's "Turn on notifications" step links here. */}
-          <section className="card" aria-labelledby="notifications-title">
+          <section className="activity-section" aria-labelledby="notifications-title">
             <h2 id="notifications-title" className="card-title">
               <Icon name="inbox" />
               Notifications

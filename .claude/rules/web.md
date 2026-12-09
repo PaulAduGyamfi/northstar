@@ -6,6 +6,13 @@ paths:
 
 # Web app and UI kit (ADR-0009: B · Momentum)
 
+The current visual direction is [DESIGN.md](../../DESIGN.md), updated at Paul’s request for an
+Apple-inspired web UI. Its neutral surfaces, grouped lists, system typography and floating
+mobile navigation supersede the historical Momentum styling described below. Activity,
+Applications, Jobs and Settings are the primary tabs, with More for the remaining sections.
+Semantic tokens stay in `globals.css`; responsive workspace and material rules are in
+`app/workspace.css`. Applications keeps secondary filters and alternate views in View options.
+
 `apps/web` exists since NS-156 (a Next.js shell; Today, `/health` since NS-153, the Queue,
 `/approvals`, since NS-139, My applications ("the Pipeline" before NS-328), `/pipeline`, since NS-168, and Settings → Accounts,
 `/settings/accounts`, since NS-198, Settings → Search, `/settings/search`, since NS-199, and "Your

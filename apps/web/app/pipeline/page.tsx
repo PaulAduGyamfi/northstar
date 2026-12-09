@@ -73,8 +73,8 @@ export default async function PipelinePage({
         <div className="activity-heading">
           <h1>Applications</h1>
           {shown !== "empty" && queue.kind === "ok" && queue.body.items.length > 0 ? (
-            <Link href={action.href} className="mode-link">
-              {action.label}
+            <Link href={action.href} className="mode-link" aria-label={action.label}>
+              Review {queue.body.items.length}
             </Link>
           ) : null}
         </div>
@@ -95,7 +95,7 @@ export default async function PipelinePage({
             {/* A GET form, so the filters live in the URL and a view can be bookmarked. Folded
                 away until Paul wants it (NS-301); open while a filter is set. */}
             <details className="fold" open={filtered}>
-              <summary>Show filters</summary>
+              <summary>View options</summary>
               <form method="get" action="/pipeline" className="filters">
                 <label>
                   Company
@@ -134,28 +134,28 @@ export default async function PipelinePage({
                 {!register ? <input type="hidden" name="view" value={view} /> : null}
                 <button type="submit">Filter</button> <Link href="/pipeline">Clear</Link>
               </form>
+              <div className="workspace-links">
+                <Link
+                  href={`/pipeline${filterQuery(filters)}`}
+                  aria-current={register ? "page" : undefined}
+                >
+                  Application history
+                </Link>
+                <Link
+                  href={`/pipeline${filterQuery(filters)}${filtered ? "&" : "?"}view=board`}
+                  aria-current={!register && view === "board" ? "page" : undefined}
+                >
+                  Board
+                </Link>
+                <Link
+                  href={`/pipeline${filterQuery(filters, "table")}`}
+                  aria-current={!register && view === "table" ? "page" : undefined}
+                >
+                  Table
+                </Link>
+                <Link href="/pipeline/metrics">Metrics</Link>
+              </div>
             </details>
-            <div className="workspace-links">
-              <Link
-                href={`/pipeline${filterQuery(filters)}`}
-                aria-current={register ? "page" : undefined}
-              >
-                Application history
-              </Link>
-              <Link
-                href={`/pipeline${filterQuery(filters)}${filtered ? "&" : "?"}view=board`}
-                aria-current={!register && view === "board" ? "page" : undefined}
-              >
-                Board
-              </Link>
-              <Link
-                href={`/pipeline${filterQuery(filters, "table")}`}
-                aria-current={!register && view === "table" ? "page" : undefined}
-              >
-                Table
-              </Link>
-              <Link href="/pipeline/metrics">Metrics</Link>
-            </div>
           </>
         )}
       </div>
