@@ -18,8 +18,9 @@ On 2026-12-09 Paul asked for a full redesign of the web app's front end (issue #
 Rules that still hold (#746, "Rules that still hold"): the plain-words, readability and phone
 tests are never loosened; AA contrast, a visible focus ring, keyboard use and
 `prefers-reduced-motion`; states for no data and for "can't reach Northstar"; the approval rules.
-`apps/web/src/shell.test.tsx` also holds NS-328's type floor (body 18px, nothing under 14px,
-48px taps, #574) and ADR-0038's rule that the main button's text is at least 7:1 and never coral.
+`apps/web/src/shell.test.tsx` also held NS-328's type floor (body 18px, nothing under 14px,
+48px taps, #574); Paul replaced it on 2026-12-09 ("let's not have stuff look jumbo"). It still
+holds ADR-0038's rule that the main button's text is at least 7:1 and never coral.
 `.claude/rules/web.md` says fonts are never downloaded at build time, because CI builds offline.
 
 Requirements: UX-013 (navigation), UX-019 (contrast and focus), UX-020 (one status vocabulary),
@@ -43,9 +44,11 @@ UX-040 (one shell), UX-045 (closed is neutral, never red).
   `inter-latin-wght-normal.woff2` from the npm package `@fontsource-variable/inter` 5.3.0. Nothing is
   downloaded at build time or by the browser. Every number is tabular (`font-variant-numeric:
   tabular-nums` on `body`).
-- **Sizes.** Paul's 22 / 15 / 13 / 12px (section, row title, subtitle, meta) map to the existing
-  scale's 22 / 18 / 16 / 14px (`--text-lg`, `--text-md`, `--text-sm`, `--text-xs`), since NS-328
-  holds body text at 18px and nothing under 14px. Paul's meta grey `#636366` is under 3:1 on the
+- **Sizes.** Paul's own: 22 / 15 / 13 / 12px for section, row title (and body), subtitle and meta
+  (`--text-lg`, `--text-md`, `--text-sm`, `--text-xs`), page titles 32px (28px on a phone) and a
+  44px tap size. They replace NS-328's large-type floor at Paul's word (2026-12-09: "Things are too
+  jumbo … let's not have stuff look jumbo"); `src/shell.test.tsx` holds the new numbers. Paul's meta
+  grey `#636366` is under 3:1 on the
   track, so it is `--faint`, for lines and marks only; meta words use `--muted` `#8e8e93`.
 - **Tailwind CSS 4.3.5** (`tailwindcss`, `@tailwindcss/postcss`, dev dependencies of
   `apps/web`, built by `postcss.config.mjs`). `app/tailwind.css` imports its theme and utilities,
@@ -71,7 +74,7 @@ UX-040 (one shell), UX-045 (closed is neutral, never red).
 - Keep `@fontsource-variable/inter` as a dependency and point `next/font/local` into
   `node_modules`: it works, but the plain-words test reads that path as screen text (a path with
   `@` isn't a code shape), and the dependency would carry 100+ files for one.
-- Paul's exact pixel sizes: they fail NS-328's tested floor (#574), which #746 keeps.
+- Keep NS-328's 18px floor: Paul found the result too large (2026-12-09).
 - Tailwind with its reset (preflight): it would restyle every existing page at once. The pages
   move to the new pieces slice by slice instead.
 - Keep a light theme: Paul chose one dark look.
@@ -82,7 +85,8 @@ UX-040 (one shell), UX-045 (closed is neutral, never red).
 - − Two ways to style for now: the existing classes in `globals.css` and `workspace.css`, and
   Tailwind utilities in the new pieces. Later slices move pages over.
 - − No light theme. A person who needs one has only the browser's own tools.
-- − The rows read larger than Paul's prototype (18 / 16 / 14px).
+- − Text is smaller than NS-328's floor for people who read with glasses; the browser's zoom is
+  their tool now.
 - We must keep Tailwind's theme to the tokens, keep its reset out, and keep motion in the one
   no-preference block.
 - Open question for Paul: whether the light theme should come back later as an option.

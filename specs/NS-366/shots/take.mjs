@@ -28,7 +28,9 @@ for (const width of widths) {
   for (const path of pages) {
     await page.goto(origin + path, { waitUntil: "networkidle" });
     const name = path === "/" ? "activity" : path.slice(1).replaceAll("/", "-");
-    await page.screenshot({ path: `${out}/${label}-${name}-${width}.png`, fullPage: true });
+    // The screen as a phone shows it (the dock at the bottom), then the whole page.
+    await page.screenshot({ path: `${out}/${label}-${name}-${width}.png` });
+    await page.screenshot({ path: `${out}/${label}-${name}-${width}-full.png`, fullPage: true });
     // A page that scrolls sideways fails the phone rule (web.md): say so loudly.
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
     if (wide > width) console.log(`SIDEWAYS ${path} at ${width}: ${wide}px`);

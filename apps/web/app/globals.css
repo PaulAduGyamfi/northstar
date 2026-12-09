@@ -61,17 +61,18 @@
   --space-6: 24px;
   --space-7: 32px;
   --space-8: 40px;
-  /* Type for everyone (NS-328 slice 3, issue 574): body text 18px, nothing under 14px, headings
-     clearly bigger. Paul's 15 / 13 / 12px row sizes map to 18 / 16 / 14 here (ADR-0045). */
-  --text-xs: 14px;
-  --text-sm: 16px;
-  --text-md: 18px;
+  /* Type (NS-366, ADR-0045): Paul's own sizes. On 2026-12-09 he asked that nothing look "jumbo",
+     replacing NS-328's large-type floor (body 18px, nothing under 14px): body and row titles 15px,
+     subtitles 13px, meta 12px, section headers 22px. */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 15px;
   --text-lg: 22px;
-  --text-xl: 30px;
-  --text-display: 38px;
-  --text-mobile-title: 34px;
-  /* The smallest thing a finger presses (WCAG 2.5.5's 44px, rounded up). */
-  --tap: 48px;
+  --text-xl: 26px;
+  --text-display: 32px;
+  --text-mobile-title: 28px;
+  /* The smallest thing a finger presses: 44px, Apple's size and WCAG 2.5.5's. */
+  --tap: 44px;
   --ease-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-exit: ease-in;
   --duration-spring: 300ms;

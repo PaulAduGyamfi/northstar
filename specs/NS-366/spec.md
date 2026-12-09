@@ -52,7 +52,7 @@ Applications Live view, the peek drawer).
 - [ ] `src/plain-words.test.ts`, `src/readability.ts` rules and `src/phone.test.tsx` pass
       unchanged in strength (never loosened).
 - [ ] `src/shell.test.tsx`: tokens hold AA contrast, a visible focus ring, hex colors only in
-      token blocks, no inline styles, tap targets at least 48px.
+      token blocks, no inline styles, tap targets at least 44px, Paul's type sizes (15 / 13 / 12px).
 - [ ] All motion (float, pulse, drawer slide) sits inside `prefers-reduced-motion: no-preference`.
 - [ ] Every screen reads only the real API through `readApi` / `apiFetch`; a failed read shows
       `Unreadable` or `CantReach`.

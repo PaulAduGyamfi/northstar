@@ -95,8 +95,9 @@ are CSS variables in `apps/web/app/globals.css`.
   failing sentence; never add to `EVERYDAY` to pass one unless the word is truly everyday.
   `globals.css` uses no monospace (code, kbd, pre and samp take the body's font), and no page
   writes a raw ISO date or `toISOString()` into its text.
-  Since slice 3 the type scale is 14 · 16 · 18 · 22 · 30 · 36 (`--text-md`, the body, is 18px) and
-  `--tap` (48px) is the least height of every button, field, folded section, show-more summary,
+  Since NS-366 the type scale is Paul's own, 12 · 13 · 15 · 22 · 26 · 32 (`--text-md`, the body, is
+  15px; he asked on 2026-12-09 that nothing look "jumbo", replacing NS-328 slice 3's 18px floor), and
+  `--tap` (44px) is the least height of every button, field, folded section, show-more summary,
   menu item and nav tab, held by `src/shell.test.tsx` (which also fails on a later rule that shrinks
   one or sets it back to `block`); size text only with the tokens, never a px or em font size.
   A link that stands alone as an action is made a full tap tall in slice 4.

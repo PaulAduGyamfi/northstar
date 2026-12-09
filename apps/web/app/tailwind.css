@@ -28,7 +28,7 @@
   --color-action: var(--action);
   --color-on-action: var(--on-action);
 
-  /* Type: only the scale in globals.css (14 · 16 · 18 · 22 · 30), by role. */
+  /* Type: only the scale in globals.css (12 · 13 · 15 · 22 · 26), by role. */
   --text-*: initial;
   --text-meta: var(--text-xs);
   --text-sub: var(--text-sm);

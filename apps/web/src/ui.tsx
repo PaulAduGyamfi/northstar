@@ -38,8 +38,8 @@ export function monogramLetter(name: string): string {
   return first ? first.toLocaleUpperCase("en") : "·";
 }
 
-// A row's mark is 44px, as the prototype draws it (the spec says 40); the drawer's is 56px.
-const MONOGRAM_SIZES = { md: "size-11 text-row", lg: "size-14 text-head" } as const;
+// A row's mark is 40px (Paul's spec); the drawer's is 56px.
+const MONOGRAM_SIZES = { md: "size-10 text-row", lg: "size-14 text-head" } as const;
 
 // A company's round mark: its first letter on a raised circle. Decoration only: the company's
 // name is always written beside it, so screen readers skip the mark.
