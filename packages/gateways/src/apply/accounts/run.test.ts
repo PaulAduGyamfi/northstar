@@ -1,4 +1,5 @@
-import type { AccountStatus, PackageAccount } from "@northstar/domain";
+import { createHash } from "node:crypto";
+import type { AccountStatus, ConsentPolicy, PackageAccount } from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
 import {
   BasicTracerProvider,
@@ -59,6 +60,7 @@ type World = {
   senderDomains: string[];
   sealOk: boolean;
   consentOk: boolean;
+  policy: ConsentPolicy;
   // What the site was given as passwords, revealed only here.
   typed: string[];
   // A stale first read, as a run that read the tenant before another run started it would see.
@@ -88,6 +90,7 @@ function world(tenant: Partial<TenantState> = {}): World {
     senderDomains: ["myworkday.example.com"],
     sealOk: true,
     consentOk: true,
+    policy: "auto",
     typed: [],
     staleRead: null,
   };
@@ -181,6 +184,9 @@ function ports(w: World, claim = CLAIM): AccountPorts {
       w.log.push(`openPassword:${purpose}`);
       return w.tenant.hasPassword ? new VaultSecret(STORED) : null;
     },
+    async consentPolicy() {
+      return w.policy;
+    },
     async recordConsent(notice) {
       w.log.push(`recordConsent:${notice.id}`);
       return w.consentOk;
@@ -199,8 +205,19 @@ function ports(w: World, claim = CLAIM): AccountPorts {
   };
 }
 
-const run = (w: World, mode: PackageAccount["mode"], claim = CLAIM): Promise<AccountOutcome> =>
-  runAccountSteps(ports(w, claim), { candidateId: "c1", claimId: claim, account: account(mode) });
+const run = (
+  w: World,
+  mode: PackageAccount["mode"],
+  claim = CLAIM,
+  noticeSha256: string | null = null,
+): Promise<AccountOutcome> =>
+  runAccountSteps(ports(w, claim), {
+    candidateId: "c1",
+    claimId: claim,
+    account: { ...account(mode), noticeSha256 },
+  });
+
+const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
 const SITE_STEPS = (w: World) => w.log.filter((line) => line.startsWith("site."));
 
@@ -254,7 +271,6 @@ describe("runAccountSteps", () => {
         "verification.wait",
         "site.enterVerification",
         "move:verifying>active:verified",
-        "verification.open:sign_in",
         "site.signIn",
       ],
       "active",
@@ -356,13 +372,44 @@ describe("runAccountSteps", () => {
     ]);
   });
 
-  it("hands a challenge on the sign-up page to Paul, with the tenant left creating", async () => {
+  it("hands a challenge on the sign-up page to Paul, with the tenant moved to him", async () => {
     const w = world();
     w.openSignUp = { ok: false, challenge: "captcha" };
     expect([await run(w, "create"), w.tenant.status]).toEqual([
       { kind: "needs_human", reason: "captcha" },
-      "creating",
+      "needs_human",
     ]);
+  });
+
+  it("stops for good when the site says the account exists, so no later run resets it", async () => {
+    const w = world();
+    w.signUp = { ok: true, value: "exists" };
+    const first = await run(w, "create");
+    const second = await run(w, "create", OTHER_CLAIM);
+    expect([first, second, w.log.includes("site.requestReset")]).toEqual([
+      { kind: "needs_human", reason: "account_exists" },
+      { kind: "needs_human", reason: "account_needs_you" },
+      false,
+    ]);
+  });
+
+  it("ticks a notice under ask-per-site only when it is the one Paul approved", async () => {
+    const w = world();
+    w.policy = "ask_per_tenant";
+    expect([
+      await run(w, "create", CLAIM, sha256(TERMS.text)),
+      w.log.includes("recordConsent:terms"),
+    ]).toEqual([{ kind: "ready" }, true]);
+  });
+
+  it("stops under ask-per-site at a notice other than the one Paul approved", async () => {
+    const w = world();
+    w.policy = "ask_per_tenant";
+    expect([
+      await run(w, "create", CLAIM, sha256("another text")),
+      w.created,
+      w.tenant.status,
+    ]).toEqual([{ kind: "needs_human", reason: "consent" }, 0, "needs_human"]);
   });
 
   it("sends the sign-up, then hands off its email check when no sender is known yet", async () => {

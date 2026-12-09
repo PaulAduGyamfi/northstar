@@ -2040,9 +2040,12 @@ Exists now:
     tenant, and never creates or resets.
   - **Create:** only while `account_create` is on and fewer than `MAX_NEW_TENANTS_PER_DAY` (3)
     started today, through `beginAccountCreation` with the run's claim. The new password is
-    sealed before the sign-up page is filled. A ticked notice is kept by `recordConsent` first;
-    marketing, unclassified and optional boxes stay unticked, except one the platform allows. The
-    verification window opens before the sign-up is sent.
+    sealed before the sign-up page is filled. Each notice is decided by `decideConsent` under
+    Paul's policy (under "ask per site" only the notice whose SHA-256 the package pinned) and kept
+    by `recordConsent` before its box is ticked; marketing, unclassified and optional boxes stay
+    unticked, except one the platform allows. The verification window opens before the sign-up is
+    sent. A sign-up that stops before its email check moves the tenant to `needs_human`, so no
+    later run takes it for a crashed run's account.
   - **Another run's account:** a live claim waits; a crashed run's sealed password signs in,
     never creating again; one with no password continues only under its own claim.
   - **Sign-in problems:** a wrong password resets once in a `create` run, the new password sealed

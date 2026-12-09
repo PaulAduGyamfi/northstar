@@ -1,4 +1,11 @@
-import type { AccountStatus, NoticeKind, PackageAccount } from "@northstar/domain";
+import { createHash } from "node:crypto";
+import {
+  type AccountStatus,
+  type ConsentPolicy,
+  decideConsent,
+  type NoticeKind,
+  type PackageAccount,
+} from "@northstar/domain";
 import { type Span, trace } from "@opentelemetry/api";
 import type { VaultSecret } from "../../vault/secret.js";
 import type { AccountPurpose, HeldSecret, VerificationPort } from "./verification.js";
@@ -103,7 +110,11 @@ export type AccountPorts = {
   // `useTenantPassword` under the run's decision, for that purpose (slice 3c binds it to the
   // package, its tenant and a live claim). Null: the vault refused.
   openPassword(purpose: "sign_in" | "password_reset"): Promise<VaultSecret | null>;
-  // `recordConsent`: kept before the box is ticked. False: not kept, so not ticked.
+  // Paul's stored consent policy (ACC-008), read for this run.
+  consentPolicy(): Promise<ConsentPolicy>;
+  // `recordConsent`: kept before the box is ticked. False: not kept, so not ticked. Under
+  // `ask_per_tenant` it records only the notice the package pinned (the engine checks the hash
+  // first; the write path checks again under the package's decision).
   recordConsent(notice: Notice & { kind: NoticeKind }): Promise<boolean>;
   verification: VerificationPort;
   site: AccountSite;
@@ -142,6 +153,7 @@ export type AccountOutcome =
   | { kind: "needs_human"; reason: AccountStopReason };
 
 const stop = (reason: AccountStopReason): AccountOutcome => ({ kind: "needs_human", reason });
+const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 const READY: AccountOutcome = { kind: "ready" };
 
 // A failed site step as the run's stop: a challenge is Paul's, any other page is one the checks
@@ -256,9 +268,11 @@ async function startAccount(ports: AccountPorts, input: AccountInput): Promise<A
 // otherwise the run stops.
 async function decideNotices(
   ports: AccountPorts,
+  input: AccountInput,
   notices: readonly Notice[],
 ): Promise<{ tick: string[] } | { stop: AccountOutcome }> {
   const tick: string[] = [];
+  const policy = await ports.consentPolicy();
   for (const notice of notices) {
     const { kind } = notice;
     // Code can't tell what it is: a required one is never ticked on a guess, an optional one
@@ -274,6 +288,13 @@ async function decideNotices(
     }
     // An optional box stays unticked unless the platform allows that one.
     if (!notice.required && !notice.tickAllowed) continue;
+    // Paul's policy decides (ACC-008). "Ask me per site": only the exact notice he approved with
+    // the package (its SHA-256), never another text (ADR-0039 item 5).
+    const decision = decideConsent(policy, kind);
+    if (decision === "decline") return { stop: stop("consent") };
+    if (decision === "ask" && input.account.noticeSha256 !== sha256(notice.text)) {
+      return { stop: stop("consent") };
+    }
     if (!(await ports.recordConsent({ ...notice, kind }))) return { stop: stop("consent") };
     tick.push(notice.id);
   }
@@ -290,7 +311,7 @@ async function createAccount(ports: AccountPorts, input: AccountInput): Promise<
   const decided = await step("sign_up", async () => {
     const page = await ports.site.openSignUp();
     if (!page.ok) return siteStop(page);
-    const notices = await decideNotices(ports, page.value.notices);
+    const notices = await decideNotices(ports, input, page.value.notices);
     if ("stop" in notices) return notices.stop;
     // The window opens before the email can be sent: the catcher only takes later mail.
     const window = await openWindow(ports, input, "sign_up");
@@ -307,7 +328,16 @@ async function createAccount(ports: AccountPorts, input: AccountInput): Promise<
     if (!(await ports.move("verifying", "active", "verified"))) return stop("account_changed");
     return null;
   });
-  if (decided) return decided;
+  if (decided) {
+    // A sign-up that stopped before it was sent, or that the site refused, leaves a sealed
+    // password for an account that may not exist. Left at `creating`, the next run would take it
+    // for a crashed run's account and reset a password on an account Northstar didn't make. So
+    // it is Paul's: he finishes it with the sealed password (ADR-0039 item 7) or says there is none.
+    if (decided.kind === "needs_human" && decided.reason !== "verify_email") {
+      await ports.move("creating", "needs_human", decided.reason);
+    }
+    return decided;
+  }
   return signInWith(ports, input, "active", password, { mayReset: false, verified: true });
 }
 
@@ -383,7 +413,8 @@ async function signInWith(
   options: SignInOptions & { verified: boolean },
 ): Promise<AccountOutcome> {
   const answer = await step("sign_in", async () => {
-    const window = await openWindow(ports, input, "sign_in");
+    // The retry after a check needs no second window: the site asked once already.
+    const window = options.verified ? null : await openWindow(ports, input, "sign_in");
     const tried = await ports.site.signIn({ email: input.account.email, password });
     if (!tried.ok) return siteStop(tried);
     if (tried.value === "verify") {

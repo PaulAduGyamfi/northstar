@@ -89,6 +89,14 @@ accounts are used up) or `needs_human` with a reason code. It follows ADR-0039 i
 - **Challenges:** a CAPTCHA, phone or code check, or a page the platform's checks don't recognize
   is a handoff (`captcha`, `mfa`, `login`, `page_changed`). The tenant keeps its status, so
   Paul's "I'm done" (3d) can move it to `active`.
+- **Consent:** each notice is decided by `decideConsent` under Paul's stored policy. Under
+  `ask_per_tenant` a box is ticked only for the notice whose SHA-256 the package pinned.
+- **A stopped sign-up:** any stop in the sign-up step but the email check (a challenge, an
+  unrecognized page, a notice, "this account exists") moves the tenant `creating` → `needs_human`.
+  Otherwise the next run would take its sealed password for a crashed run's account and reset a
+  password on an account Northstar didn't make (security review of 3a).
+- **For 3c:** the daily limit is read without a lock here, so two runs on different tenants could
+  pass it at once; 3c enforces it in the write path, under `beginAccountCreation`'s lock.
 - The password goes from the vault or the generator straight to the site port, never into a
   result, span or error. Each step records an `apply.account_step` span with the step, outcome and
   reason only.
