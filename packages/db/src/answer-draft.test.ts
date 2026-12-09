@@ -13,6 +13,7 @@ import {
   readApprovedAnswerDrafts,
   reviewApplicationAnswer,
 } from "./answer-draft-write.js";
+import { bankAnswer } from "./answer-schema.js";
 import { readBankAnswer } from "./answer-write.js";
 import { approvalDecision, approvalRequest } from "./approval-schema.js";
 import {
@@ -145,6 +146,17 @@ describe("optional grounded answer rule", () => {
       replay.value.requestId,
       replay.value.replayed,
     ]).toEqual([true, first.value.requestId, true]);
+    await later();
+    const [approved] = await readApprovedAnswerDrafts(db, candidateId);
+    if (!approved) throw new Error("policy approval not effective");
+    const banked = await bankApprovedAnswer(db, {
+      candidateId,
+      requestId: first.value.requestId,
+      decisionId: approved.decisionId,
+    });
+    expect([banked.ok, banked.ok && banked.value.saved]).toEqual([true, true]);
+    const [saved] = await db.select().from(bankAnswer).where(eq(bankAnswer.id, input.answerId));
+    expect(saved?.approvalDecisionId).toBe(approved.decisionId);
   });
 
   it("keeps an unsupported quote or missing citation for Paul", async () => {

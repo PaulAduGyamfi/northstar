@@ -12,7 +12,10 @@ import {
   taggedAddress,
   weakerReuse,
 } from "@northstar/domain";
+import { and, eq, inArray } from "drizzle-orm";
+import { bankAnswer } from "./answer-schema.js";
 import { applicationPackage } from "./application-package-schema.js";
+import { approvalDecision } from "./approval-schema.js";
 import {
   type RequestError,
   type RequestResult,
@@ -159,6 +162,27 @@ export async function derivePackage(
   const kinds = new Map(form?.questions.map((q) => [q.fieldName, q.kind]) ?? []);
   const labels = new Map(form?.questions.map((q) => [q.fieldName, q.label]) ?? []);
   const company = inputs.companyName?.trim() ?? "";
+  // A rule-banked draft is approved for storage, but its words have never been reviewed by Paul.
+  // Read the immutable decision behind each bank row; even an exact form label earns no reuse
+  // credit for a policy-origin answer (ADR-0043 item 7).
+  const bankIds = inputs.bank.map((b) => b.answerId);
+  const policyAnswers = new Set(
+    bankIds.length === 0
+      ? []
+      : (
+          await db
+            .select({ id: bankAnswer.id })
+            .from(bankAnswer)
+            .innerJoin(approvalDecision, eq(approvalDecision.id, bankAnswer.approvalDecisionId))
+            .where(
+              and(
+                eq(bankAnswer.candidateId, candidateId),
+                inArray(bankAnswer.id, bankIds),
+                eq(approvalDecision.decidedBy, "policy"),
+              ),
+            )
+        ).map((r) => r.id),
+  );
 
   // A claim counts only when the field's value is exactly Paul's approved text for it, in the
   // newest version of that answer (inputs.bank holds only the newest per canonical question), and
@@ -171,6 +195,7 @@ export async function derivePackage(
     const row = inputs.bank.find(
       (b) => b.answerId === claim.answerId && b.version === claim.version,
     );
+    if (policyAnswers.has(claim.answerId)) return "new";
     const template = claim.variant === "long" ? row?.longText : row?.shortText;
     if (row === undefined || typeof template !== "string" || fill(template, company) !== value)
       return "new";

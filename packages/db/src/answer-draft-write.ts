@@ -27,8 +27,9 @@ import { experienceAtom, profileSource } from "./profile-schema.js";
 import { story } from "./story-schema.js";
 
 // Answer drafts filed with the Approval Gate (NS-281 slice 3, ANS-004, ANS-005): a drafted answer
-// for a narrative form question waits for Paul as an `answer` request, and once he approves it the
-// stored draft is banked through saveApprovedAnswer (ANS-006). Nothing here drafts or submits.
+// for a narrative form question enters the `answer` Gate; a grounded draft may use Paul's optional
+// rule, while the rest wait for him. Once approved the stored draft is banked through
+// saveApprovedAnswer (ANS-006). Nothing here drafts or submits.
 // The texts are drafted from Paul's stories and atoms: never in an event, span or error.
 
 export type AnswerDraftInput = {
@@ -72,8 +73,8 @@ export type FiledAnswer = RequestResult & { stored: boolean };
 // append-only, one per request, and the only thing bankApprovedAnswer reads. A new draft for the
 // same question (after a rejection, say) needs a new answer id: the answer id is unique here.
 // Files the draft with the Gate and stores it, in one transaction: Paul's Queue never holds an
-// answer request with nothing to show. The request carries no policy facts, so it always waits for
-// him (answers are never auto-approvable, ANS-005). Filing the same draft again stores nothing.
+// answer request with nothing to show. The request carries no policy facts; eligibility comes
+// from rechecking the stored evidence below. Filing the same draft again stores nothing.
 export function fileAnswerDraft(
   db: Db,
   input: AnswerDraftInput,

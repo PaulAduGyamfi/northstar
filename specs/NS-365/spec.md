@@ -1,6 +1,6 @@
 # NS-365: Bank grounded answer drafts under an optional rule
 
-Status: in progress
+Status: implemented
 Requirements: ANS-004, ANS-005, ANS-006, APR-001
 Rules that apply: ADR-0002, ADR-0004, ADR-0017, ADR-0043 item 7, `.claude/rules/db.md`, `.claude/rules/web.md`
 
@@ -14,12 +14,12 @@ An answer rule is off by default. When enabled, only a newly filed model draft w
 
 ## Acceptance criteria
 
-- [ ] The filing transaction rechecks every cited quote against current approved stories and resume lines; missing, stale or unsupported claims stay manual.
-- [ ] The Gate derives eligibility from stored evidence, not a producer-supplied flag.
-- [ ] The answer policy is off by default and configurable in Send applications for me without dropping other rules.
-- [ ] The decision trigger accepts only eligible policy-approved answers and the bank records their policy origin.
-- [ ] Rule-banked answers never earn exact-reuse credit toward package approval.
-- [ ] Focused tests cover eligibility, denial, daily caps, manual edits and repeat filing; web, domain and database checks pass.
+- [x] The filing transaction rechecks every cited quote against current approved stories and resume lines; missing, stale or unsupported claims stay manual.
+- [x] The Gate derives eligibility from stored evidence, not a producer-supplied flag.
+- [x] The answer policy is off by default and configurable in Send applications for me without dropping other rules.
+- [x] The decision trigger accepts only eligible policy-approved answers and the bank records their policy origin.
+- [x] Rule-banked answers never earn exact-reuse credit toward package approval.
+- [x] Focused tests cover eligibility, denial, daily caps, manual edits and repeat filing; web, domain and database checks pass.
 
 ## Failure modes
 
