@@ -241,6 +241,10 @@ Exists now:
     - a page's WebRTC.
 
     Where a headless shell is installed, it also shows the launch is refused.
+    Since NS-342 it also shows a page's WebTransport (`https://127.0.0.1:<port>`, and `[::1]`
+    where present) sends no UDP datagram to a local listener. That case turns off Chromium's own
+    `LocalNetworkAccessChecks` (a test-only launcher adds just that flag) so only the proxy stands
+    in the way, and a positive control with no proxy sees datagrams arrive.
 
   Nothing files a generic package yet, and the Queue still can't approve one (`missing_package`),
   so nothing reaches this browser.

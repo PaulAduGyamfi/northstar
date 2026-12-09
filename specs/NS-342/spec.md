@@ -1,6 +1,6 @@
 # NS-342: a real-browser test that WebTransport can't reach loopback around the checking proxy
 
-Status: in progress
+Status: done
 Issue: #666 (Parent: #560)
 Requirements: APPLY-008
 Rules that apply: ADR-0034 item 7, ADR-0042, `.claude/rules/worker.md`, `.claude/rules/gateways.md`
@@ -33,15 +33,15 @@ Found while writing the test (2026-12-09, Chromium 1243 in this container):
   local port (5 to 6 per 3 to 5 s attempt).
 
 ## Acceptance criteria
-- [ ] A real-Chromium case in `generic-browser-e2e.test.ts` runs the WebTransport probe to
+- [x] A real-Chromium case in `generic-browser-e2e.test.ts` runs the WebTransport probe to
   `https://127.0.0.1:<udp port>/` (and `https://[::1]:<udp port>/` where IPv6 loopback exists)
   from a page in the general filler's session, with local network checks off, and shows zero
   datagrams and zero TCP connections reached this machine.
-- [ ] A positive-control case runs the same probe in the same Chromium with no proxy and the same
+- [x] A positive-control case runs the same probe in the same Chromium with no proxy and the same
   flag, and shows at least one datagram reached the listener.
-- [ ] Both run under `it.runIf(RUNS)` like the other cases, so CI without Chromium fails instead
+- [x] Both run under `it.runIf(RUNS)` like the other cases, so CI without Chromium fails instead
   of skipping.
-- [ ] `pnpm --filter @northstar/worker test`, lint and typecheck pass.
+- [x] `pnpm --filter @northstar/worker test`, lint and typecheck pass.
 
 ## Failure modes
 None at runtime: the change is a test. If a future Chromium sent WebTransport around a proxy, the
