@@ -1319,8 +1319,10 @@ Exists now:
   stories `selectEvidence` finds by their parts (never their title) as proof, and answers only a brief
   `checkInterviewBrief` accepts (else `503 brief_unchecked`). Each line's sources are words (a
   posting's title, a resume line, a story's title), never an id; labels go through `postingText`,
-  and line text is shown whole since the check held it to `quotable`. The web page (3b), a site refresh (3c) and an off-by-default model summary are
-  later slices.
+  and line text is shown whole since the check held it to `quotable`. Since slice 3b the web
+  app's `/interviews` has "Show the brief" on each confirmed interview (`app/interviews/brief-preview.tsx`,
+  words in `src/interview-brief.ts`), fetched only when Paul asks. A site refresh (3c) and an off-by-default
+  model summary are later slices.
 - Recruiter grading (NS-167, REC-001/002), slice 1:
   - The `recruiter-extract` route (`packages/inbox`, `src/recruiter/`) reads a recruiter email's
     stated facts: title, seniority, company, place, remote kind, pay range, agency or in-house,
