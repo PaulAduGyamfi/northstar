@@ -213,6 +213,17 @@ const KINDS: Record<string, KindWords> = {
         "Noted. Northstar still reads again on its next round. To stop it, disconnect in Settings, Gmail and Calendar.",
     },
   },
+  // NS-355 slice 2: a pass of the worker's interview prep planning. It plans again every hour, so
+  // resolving only records Paul's choice.
+  "calendar.prep_plan": {
+    what: "Planning prep time for your interviews",
+    next: {
+      retry: "The next round, within the hour, plans them again on its own.",
+      skip: "Nothing more is done about this round. The next one still runs.",
+      hand_off:
+        "Noted. Northstar still plans again on its next round. You can also plan prep yourself in your own calendar.",
+    },
+  },
   // NS-281 slice 3c-2: a form question the job pipeline couldn't draft an answer to. Later runs
   // pass over it until Paul retries it.
   "pipeline.answer_draft": {
@@ -280,6 +291,7 @@ const REASONS: Record<string, string> = {
   round_never_started: "it never started sending in time",
   inbox_pass_failed: "none of the tries at reading your Gmail worked",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
+  plan_pass_failed: "none of the tries at planning prep time worked",
   grant_unreadable:
     "your saved Google sign-in can't be opened, so connect Gmail and Calendar again in Settings",
   // NS-357: Google refused the read itself, so it was tried once.

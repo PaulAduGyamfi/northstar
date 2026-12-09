@@ -1683,7 +1683,8 @@ Exists now:
   `apply.submission`, `calendar.interview_detection`, since NS-213 slice 2
   `apply.signal_relay`, since NS-241 slice 4 `calendar.prep_write`, since NS-193 slice 3
   `push.notify`, since NS-281 `mail.draft_write`, `mail.nudge` and `pipeline.answer_draft`, and
-  since NS-280 `pipeline.job` and `pipeline.start`, and since NS-294 `jobs.poll`); a new producer adds its own.
+  since NS-280 `pipeline.job` and `pipeline.start`, since NS-294 `jobs.poll`, and since NS-355
+  `calendar.prep_plan`); a new producer adds its own.
 - Health and feed (NS-125, RES-013, OBS-002): `systemHealth` (`packages/domain`, `health.ts`)
   turns breakers, kill switches and board watches into `healthy / degraded / down` per subsystem
   with a plain reason, and `feedLine` (`feed.ts`) turns an event into one plain sentence from
@@ -2777,6 +2778,15 @@ Exists now:
   (a poll with postings, a failure or Paul's retry sets it back to 0; `source.polled` carries it
   as `empty`), and from `EMPTY_AFTER` (5, `packages/domain`) Status shows it as degraded ("…has
   shown no jobs 5 times in a row. It may have moved…"); it keeps being polled.
+  Since NS-355 (slice 2) also interview prep planning: `prepPlanWorkflow`
+  (`src/workflows/prep-plan.ts`, on `pipeline`, hourly, continuing as new after 100 passes) runs
+  `planPrep` (`src/activities/prep-plan.ts`, ports from `prepPlanPorts` in `wiring.ts`): the plan-and-file
+  half of `funnel prep`, now `planPrep` in `packages/funnel` with `storedPrepPorts`, over stored busy
+  time only (no Calendar read or write; approved plans still go to Google through `funnel prep`).
+  `loadWorkerConfig` reads its settings as `config.prep` (`PREP_TIME_ZONE`, else `ALERT_TIME_ZONE`,
+  else the machine's zone); a bad one never stops the worker, starts no loop and is named in the
+  start log. A pass answers counts only; one failing its 3 attempts is a `calendar.prep_plan` dead
+  letter (one per run). `ensureLoops` starts it while the settings read.
   Since NS-295 (slice 1) also the setup check, `pnpm beta:check` (`bin.ts check` → `src/check/`):
   `gatherFacts` (`facts.ts`, ports for the files, database and Temporal) reads only names, yes/no
   answers and counts (`settingNames` keeps the text before each `=` in `.env`; `settingsFacts`

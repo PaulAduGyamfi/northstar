@@ -118,6 +118,11 @@ with a real OpenAI key (`config.embedding`) runs job embeddings last (`embedForP
 setting read each pass, nothing sent unless it is on with a threshold, one client per candidate
 behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
+Since NS-355 slice 2 the prep planning loop (`src/workflows/prep-plan.ts`,
+`src/activities/prep-plan.ts`) runs `funnel prep`'s own `planPrep` hourly over stored busy time:
+it proposes and files plans with the Gate, never reads or writes a calendar, and starts only while
+the prep settings read (`config.prep`; a bad one is named in the start log, never stops the
+worker). Never fork `planPrep`'s steps here; writing approved plans stays with `funnel prep`.
 Since NS-295 `bin.ts check` runs the setup check (`src/check/`, `pnpm beta:check`): read-only,
 it connects as the app and never creates the candidate; it handles names, yes/no answers and counts
 only (a setting's value is tested where it is read and never kept or printed; `.env` is read for

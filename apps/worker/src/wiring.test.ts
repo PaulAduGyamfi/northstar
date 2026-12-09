@@ -1,4 +1,10 @@
-import { type Db, setFeatureSetting } from "@northstar/db";
+import {
+  type Db,
+  decideInterview,
+  listPendingApprovals,
+  recordInterviewDetection,
+  setFeatureSetting,
+} from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import type { AddressChecks, FormDriver, GenericFormDriver } from "@northstar/gateways";
@@ -12,6 +18,7 @@ import {
   genericAddressChecks,
   pausableReads,
   pipelinePorts,
+  prepPlanPorts,
   workerActivities,
 } from "./wiring.js";
 
@@ -36,6 +43,9 @@ describe("workerActivities", () => {
         // NS-281 slice 3c-2: the answer-draft step, registered always (it does nothing while off).
         "draftAnswers",
         "notifyHandoffs",
+        // NS-355 slice 2: interview prep planning, registered always (it plans nothing while its
+        // settings are bad).
+        "planPrep",
         // NS-294: the board poll, registered always (it does nothing while off).
         "pollBoards",
         "preparePackage",
@@ -46,6 +56,7 @@ describe("workerActivities", () => {
         "recordGoogleReadsFailure",
         "recordNotifyFailure",
         "recordPipelineEnding",
+        "recordPrepPlanFailure",
         "recordRelayFailure",
         "recordStarterFailure",
         "recordSubmissionEnding",
@@ -484,5 +495,65 @@ describe("embedForPass (NS-355)", () => {
       { kind: "ran", embedded: 0, suggested: 0 },
       1,
     ]);
+  });
+});
+
+describe("prepPlanPorts (NS-355 slice 2)", () => {
+  let real: Db;
+  let close: () => Promise<void>;
+  let candidateId: CandidateId;
+  let applicationId: string;
+  const config = { timeZone: "UTC", workingHours: { start: 540, end: 1020 }, bufferMinutes: 15 };
+
+  beforeEach(async () => {
+    ({ db: real, close } = await createTestDb());
+    const seeded = await seedApplication(real, "submitted");
+    candidateId = CandidateId.parse(seeded.candidateId);
+    applicationId = seeded.applicationId;
+  });
+  afterEach(() => close());
+
+  // A confirmed interview a week from now, so the planner has days before it.
+  async function confirmedInterview(): Promise<void> {
+    const start = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const stored = await recordInterviewDetection(real, {
+      candidateId,
+      detection: {
+        applicationId,
+        calendarEventId: "a1b2c3d4e5f6g7h8",
+        format: "technical",
+        start,
+        end: new Date(start.getTime() + 60 * 60 * 1000),
+        interviewerCount: 1,
+      },
+    });
+    if (!stored.ok) throw new Error("not detected");
+    const decided = await decideInterview(real, {
+      candidateId,
+      detectionId: stored.value.detectionId,
+      decision: "confirmed",
+    });
+    if (!decided.ok) throw new Error("not decided");
+  }
+
+  it("plans a confirmed interview and files its plan with the Gate once, however often it runs", async () => {
+    await confirmedInterview();
+    const plan = prepPlanPorts(real, config).plan;
+    if (plan === null) throw new Error("no plan port");
+    const first = await plan(candidateId);
+    const second = await plan(candidateId);
+    const waiting = await listPendingApprovals(real, candidateId);
+    expect([
+      first.proposed,
+      first.filed,
+      second.proposed,
+      second.filed,
+      second.waiting,
+      waiting.map((r) => r.kind),
+    ]).toEqual([1, 1, 0, 0, 1, ["prep_plan"]]);
+  });
+
+  it("has no plan port while the prep settings are bad", () => {
+    expect(prepPlanPorts(real, null).plan).toBe(null);
   });
 });
