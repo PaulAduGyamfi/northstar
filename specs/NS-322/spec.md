@@ -251,17 +251,17 @@ through `pausableReads` and the `gmail` breaker; reads paused or held back durin
 
 ## Acceptance criteria
 Slice 3a:
-- [ ] A `sign_in` package on any status but `active` stops before anything is typed, and never
+- [x] A `sign_in` package on any status but `active` stops before anything is typed, and never
       creates or resets (`run.test.ts`).
-- [ ] A new account's password is sealed before the sign-up page is filled, and the verification
+- [x] A new account's password is sealed before the sign-up page is filled, and the verification
       window opens before the sign-up is sent.
-- [ ] Two runs on one new tenant start one account; the loser never creates (ACC-006).
-- [ ] A crashed run's account (sealed password, `creating` or `verifying`) is signed in to, never
+- [x] Two runs on one new tenant start one account; the loser never creates (ACC-006).
+- [x] A crashed run's account (sealed password, `creating` or `verifying`) is signed in to, never
       created again; one with no password continues only under its own claim.
-- [ ] A wrong password resets once and signs in; failing again moves the tenant to `needs_human`.
-- [ ] A marketing or unclassified notice is never ticked; a ticked one is recorded first.
-- [ ] Paused or over the daily limit holds back before anything is started.
-- [ ] No password reaches a result, span or error.
+- [x] A wrong password resets once and signs in; failing again moves the tenant to `needs_human`.
+- [x] A marketing or unclassified notice is never ticked; a ticked one is recorded first.
+- [x] Paused or over the daily limit holds back before anything is started.
+- [x] No password reaches a result, span or error.
 
 Slice 2d:
 - [x] Each recorded view is recognized as itself and never as another (`workday.test.ts`).

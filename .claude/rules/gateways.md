@@ -159,6 +159,11 @@ and never hand its `gmail.modify` token to code that reads mail.
   only after its notice is decided by `decideConsent` and kept by `recordConsent`; never any other
   optional or marketing box.
   Hashing a notice takes the `richText` at the place the check answered, never the first one.
+  The account steps run only through `runAccountSteps` (`accounts/run.ts`, NS-322 slice 3a), in
+  ADR-0039 item 3's order: registry first, then `beginAccountCreation` with the run's claim. Seal a
+  new password before the sign-up page is filled, and a reset's new password after its email came
+  but before it is typed. Never create or reset for a `sign_in` package, or step on another run's
+  live claim. Never put a password, email or code in its outcome, span or error.
   The reader's counts don't see inside shadow roots, so at action time "exactly one match" is
   Playwright's own locator count (a strict locator), never only the reader's. A marker comes only from a recorded page; change `WORKDAY_MARKERS` only with a new
   recording, never from a live site's guess.
