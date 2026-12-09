@@ -70,6 +70,7 @@ import {
   readJobsAtAppliedCompanies,
   readLinkTargets,
   readLlmSpendByRoute,
+  readLoopPasses,
   readNewestVoice,
   readOpenInterviewFor,
   readOpenStatusProposals,
@@ -219,6 +220,7 @@ import { interviewBriefEndpoints } from "./interview-brief.js";
 import { interviewEndpoints } from "./interviews.js";
 import { jobPreferenceEndpoints } from "./job-preferences.js";
 import { jobsEndpoints } from "./jobs.js";
+import { loopsEndpoints } from "./loops.js";
 import { packageResumeEndpoints } from "./package-resume.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
 import { pipelineEndpoints } from "./pipeline.js";
@@ -451,6 +453,12 @@ try {
   });
   // "What Northstar does for you" on Settings (NS-319, ADR-0035): Paul's feature settings stored
   // over the settings file's values, which stay the starting settings. Non-secret values only.
+  // What runs in the background, for Status (NS-351 slice 3).
+  const loops = loopsEndpoints({
+    envText: featureEnvText(process.env),
+    readFeatures: async () => readFeatureSettings(db, await candidateId()),
+    readPasses: async () => readLoopPasses(db, await candidateId()),
+  });
   const featureSettings = featureSettingsEndpoints({
     envText: featureEnvText(process.env),
     read: async () => readFeatureSettings(db, await candidateId()),
@@ -955,6 +963,7 @@ try {
       ...consent,
       ...alertSettings,
       ...featureSettings,
+      ...loops,
       ...sendForMe,
       ...typedAnswers,
       ...contact,

@@ -168,6 +168,11 @@ are CSS variables in `apps/web/app/globals.css`.
   `NO_BROWSER_MEANING` (down, linking to "What Northstar does for you") or `HEADLESS_MEANING`
   (degraded), both pointing to the guide through `inGuide`, and Today's main button is "Set up
   sending" (`sendingBlocked`, after setup and before handoffs).
+- "What runs in the background" on Status (NS-351 slice 3, `src/loops.ts`) lists the API's
+  `GET /system/loops`, read apart so it fails alone: each loop by name (`LOOP_NAMES`, a copy of
+  `WORKER_LOOPS` held by the parity test; an unknown loop or outcome is left out), how often it
+  runs (`everyWords`) and its last pass in words (`agoWords`); "Never yet" before its first pass,
+  and an unreadable list never says a loop is off.
 - Companies to watch (NS-330 slice 4) says how many companies Northstar found (`foundCountLine`)
   and has one "Stop/Start finding new companies" button (`DiscoveryToggle`), which only flips the
   `source:discovery` switch through `POST /system/kill-switches`, as the Status page does.

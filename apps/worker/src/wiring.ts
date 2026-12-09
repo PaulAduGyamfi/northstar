@@ -42,6 +42,7 @@ import {
   recordCallOutcome,
   recordDeadLetter,
   recordFreshAlert,
+  recordLoopPass,
   recordRoundStart,
   releasePollLease,
   saveFitScore,
@@ -146,6 +147,7 @@ import {
   type GoogleReadsPorts,
   googleReadsLetter,
 } from "./activities/google-reads.js";
+import { recordingLoopPasses } from "./activities/loop-pass.js";
 import { createNotifyActivities } from "./activities/notify.js";
 import { createPipelineActivities, type PipelinePorts } from "./activities/pipeline.js";
 import {
@@ -216,56 +218,67 @@ export function workerActivities(
   // candidate per process, since restarting the worker is what clears a stuck browser.
   processRun: string = randomUUID(),
 ): PoolActivities {
-  const pipeline = {
-    ...createEndingActivities(db),
-    ...createSweepActivities((candidateId) => sweepStaleClaims(dbSweepPorts(db), candidateId), db),
-    ...createRelayActivities(dbReadSignals(db), temporal, db),
-    // Registered even while push is off, so a notifier started earlier finds its activity and its
-    // pass does nothing (NS-193 slice 3).
-    ...createNotifyActivities(dbNotifyPorts(db, config.push)),
-    // The job pipeline (NS-280 slice 2): registered always; nothing starts a run yet (slice 3).
-    ...createPipelineActivities(
-      pipelinePorts(
+  // Each loop's pass records its last outcome for Status (NS-351 slice 3); a record that fails is
+  // logged by class and never fails the pass.
+  const pipeline = recordingLoopPasses(
+    {
+      ...createEndingActivities(db),
+      ...createSweepActivities(
+        (candidateId) => sweepStaleClaims(dbSweepPorts(db), candidateId),
         db,
-        temporal,
-        fetchDeps,
-        config.draftingLlm ?? null,
-        config.featureEnv ?? {},
-        {},
-        config.chromiumPath,
       ),
-    ),
-    // Its starter (slice 3): registered always, and does nothing while the job pipeline is off
-    // (Paul's stored setting, else WORKER_JOB_PIPELINE; read on every pass since NS-319).
-    ...createStarterActivities(starterPorts(db, config.featureEnv ?? {}, temporal)),
-    // The board poll (NS-294): registered always, and does nothing while Paul's `board_poll` is off
-    // (his stored setting, else WORKER_BOARD_POLL; read on every pass since NS-351).
-    ...createBoardPollActivities(
-      boardPollPorts(
-        db,
-        config.boardPoll ?? { alerts: null, alertProblem: null },
-        config.featureEnv ?? {},
-        fetchDeps,
-        config.embedding ?? null,
+      ...createRelayActivities(dbReadSignals(db), temporal, db),
+      // Registered even while push is off, so a notifier started earlier finds its activity and its
+      // pass does nothing (NS-193 slice 3).
+      ...createNotifyActivities(dbNotifyPorts(db, config.push)),
+      // The job pipeline (NS-280 slice 2): registered always; nothing starts a run yet (slice 3).
+      ...createPipelineActivities(
+        pipelinePorts(
+          db,
+          temporal,
+          fetchDeps,
+          config.draftingLlm ?? null,
+          config.featureEnv ?? {},
+          {},
+          config.chromiumPath,
+        ),
       ),
-    ),
-    // Gmail and Calendar reads with the stored grant (NS-320 slice 3): registered always; a pass
-    // does nothing until the reads client and vault key are set and Paul connects.
-    ...createGoogleReadsActivities(
-      googleReadsPorts(
-        db,
-        {
-          googleReads: config.googleReads ?? null,
-          draftingLlm: config.draftingLlm ?? null,
-          featureEnv: config.featureEnv ?? {},
-        },
-        () => Context.current().heartbeat(),
+      // Its starter (slice 3): registered always, and does nothing while the job pipeline is off
+      // (Paul's stored setting, else WORKER_JOB_PIPELINE; read on every pass since NS-319).
+      ...createStarterActivities(starterPorts(db, config.featureEnv ?? {}, temporal)),
+      // The board poll (NS-294): registered always, and does nothing while Paul's `board_poll` is off
+      // (his stored setting, else WORKER_BOARD_POLL; read on every pass since NS-351).
+      ...createBoardPollActivities(
+        boardPollPorts(
+          db,
+          config.boardPoll ?? { alerts: null, alertProblem: null },
+          config.featureEnv ?? {},
+          fetchDeps,
+          config.embedding ?? null,
+        ),
       ),
-    ),
-    // Interview prep planning (NS-355 slice 2): registered always; a pass plans nothing while the
-    // prep settings are bad.
-    ...createPrepPlanActivities(prepPlanPorts(db, config.prep?.config ?? null)),
-  };
+      // Gmail and Calendar reads with the stored grant (NS-320 slice 3): registered always; a pass
+      // does nothing until the reads client and vault key are set and Paul connects.
+      ...createGoogleReadsActivities(
+        googleReadsPorts(
+          db,
+          {
+            googleReads: config.googleReads ?? null,
+            draftingLlm: config.draftingLlm ?? null,
+            featureEnv: config.featureEnv ?? {},
+          },
+          () => Context.current().heartbeat(),
+        ),
+      ),
+      // Interview prep planning (NS-355 slice 2): registered always; a pass plans nothing while the
+      // prep settings are bad.
+      ...createPrepPlanActivities(prepPlanPorts(db, config.prep?.config ?? null)),
+    },
+    (candidateId, loop, outcome) =>
+      recordLoopPass(db, CandidateId.parse(candidateId), loop, outcome),
+    (errorClass) =>
+      console.error(JSON.stringify({ level: "warn", msg: "loop pass record failed", errorClass })),
+  );
   const chromium = config.chromiumPath;
   if (chromium === null) return { pipeline, applyBrowser: null };
   const leftRunning = leftRunningLetter(db, processRun);
