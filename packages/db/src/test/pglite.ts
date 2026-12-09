@@ -20,11 +20,155 @@ let snapshot: Promise<Blob> | undefined;
 // A fresh in-memory Postgres (PGlite, ADR-0012) with every committed migration applied, and no
 // rows: each test gets its own copy of the snapshot. It never touches a server, so the "_test
 // database names only" rule can't be broken from here.
+//
+// In a package whose Vitest setup calls `shareTestDbPerFile()` (packages/db, NS-368), every call
+// in one test file gets the same database instead, emptied first by `reset` below, and its
+// `close` does nothing: the setup file closes it after the file's last test. Starting a PGlite
+// costs about half a second, and with one per test the busiest CI runs passed Vitest's 10 s hook
+// limit in whichever file was starting one at the time.
 export async function createTestDb(): Promise<{ db: Db; close: () => Promise<void> }> {
+  if (!sharing) return freshTestDb();
+  if (shared !== null) {
+    await shared.reset();
+    // A test that changed the schema (a trigger, function, role or grant of its own) left what no
+    // reset undoes: start this test on a fresh database instead.
+    if ((await structureOf(shared.db)) !== sharedStructure) {
+      await shared.close();
+      shared = null;
+    }
+  }
+  if (shared === null) {
+    shared = await reusableFrom(await freshTestDb());
+    sharedStructure = await structureOf(shared.db);
+  }
+  return { db: shared.db, close: async () => {} };
+}
+
+// A fingerprint of what a test could change about the database itself rather than its rows:
+// tables (with row-level security) and their columns (with column grants), constraints, triggers
+// (and whether each is on), functions (with their settings), schemas' grants, roles, memberships
+// and table and function grants. Not covered: RLS policies and role settings beyond login and
+// superuser, which no test changes. Equal before and after a test means a reset leaves what a fresh database would.
+async function structureOf(db: Db): Promise<string> {
+  const result = (await db.execute(sql`
+    select md5(coalesce(string_agg(x, '|' order by x), '')) as sum from (
+      select 'c:' || c.relname || ':' || c.relkind::text || ':' || coalesce(c.relacl::text, '')
+        || ':' || c.relrowsecurity::text as x
+        from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname not in ('pg_catalog', 'information_schema', 'pg_toast')
+      union all
+      select 'a:' || a.attrelid::regclass::text || ':' || a.attname || ':' || a.atttypid::text
+        || ':' || a.attnotnull::text || ':' || coalesce(a.attacl::text, '')
+        from pg_attribute a join pg_class c on c.oid = a.attrelid
+        join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public' and a.attnum > 0 and not a.attisdropped
+      union all
+      select 'k:' || conrelid::regclass::text || ':' || conname || ':' || md5(pg_get_constraintdef(oid))
+        from pg_constraint where connamespace = 'public'::regnamespace
+      union all
+      select 't:' || tgrelid::regclass::text || ':' || tgname || ':' || tgenabled::text
+        from pg_trigger where not tgisinternal
+      union all
+      select 'p:' || p.oid::regprocedure::text || ':' || md5(p.prosrc) || ':'
+        || coalesce(p.proacl::text, '') || ':' || p.prosecdef::text
+        || ':' || coalesce(p.proconfig::text, '')
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname not in ('pg_catalog', 'information_schema')
+      union all
+      select 'n:' || nspname || ':' || coalesce(nspacl::text, '') from pg_namespace
+      union all
+      select 'r:' || rolname || ':' || rolcanlogin::text || ':' || rolsuper::text from pg_roles
+      union all
+      select 'm:' || r.rolname || ':' || m.rolname
+        from pg_auth_members am join pg_roles r on r.oid = am.roleid
+        join pg_roles m on m.oid = am.member
+      union all
+      select 'u:' || current_user
+    ) parts`)) as unknown as { rows: { sum: string }[] };
+  return result.rows[0]?.sum ?? "";
+}
+
+// Always a fresh database of its own, even where the package shares one per file: for a test
+// that closes its database on purpose (to make a write fail).
+export function createIsolatedTestDb(): Promise<{ db: Db; close: () => Promise<void> }> {
+  return freshTestDb();
+}
+
+async function freshTestDb(): Promise<{ db: Db; close: () => Promise<void> }> {
   snapshot ??= readFile(inject("pgliteSnapshot")).then((bytes) => new Blob([bytes]));
   const client = new PGlite({ extensions: { vector }, loadDataDir: await snapshot });
   const db = drizzle({ client, schema });
   return { db, close: () => client.close() };
+}
+
+type Reusable = { db: Db; reset: () => Promise<void>; close: () => Promise<void> };
+
+// Set by a package's Vitest setup file, once per test file (setup files run before each file).
+let sharing = false;
+let shared: Reusable | null = null;
+// The shared database's structure when it started, for the check above.
+let sharedStructure = "";
+
+// Called from a Vitest setup file: createTestDb shares one database per test file from here on.
+export function shareTestDbPerFile(): void {
+  sharing = true;
+}
+
+// Called from the same setup file's afterAll: closes the file's shared database, if one was made.
+export async function closeSharedTestDb(): Promise<void> {
+  const open = shared;
+  shared = null;
+  if (open) await open.close();
+}
+
+// One database for a whole test file, emptied between tests (NS-368). Starting a PGlite from the
+// snapshot costs about half a second even on a quiet machine, and when CI runs every package's
+// tests at once a file whose every test started its own could pass Vitest's 10 s hook limit.
+// `reset` returns the database to the snapshot's state: every table empty, every identity counter
+// back at its start (the migrations insert no rows), and the session's settings (the Gate's test
+// clock) cleared. Triggers are held off for the reset only: the append-only guards refuse
+// TRUNCATE, and nothing here is a write path under test.
+export async function createReusableTestDb(): Promise<Reusable> {
+  return reusableFrom(await freshTestDb());
+}
+
+async function reusableFrom({
+  db,
+  close,
+}: {
+  db: Db;
+  close: () => Promise<void>;
+}): Promise<Reusable> {
+  const tables = (await db.execute(
+    sql`select quote_ident(tablename) as name from pg_tables where schemaname = 'public' order by tablename`,
+  )) as unknown as { rows: { name: string }[] };
+  const names = tables.rows.map((row) => `public.${row.name}`).join(", ");
+  const reset = async () => {
+    // A test that acted as another role (SET ROLE northstar_app) must not leave the reset without
+    // the owner's rights.
+    await db.execute(sql`reset session authorization`);
+    await db.execute(sql`reset role`);
+    try {
+      await db.execute(sql`set session_replication_role = replica`);
+      await db.execute(sql.raw(`truncate ${names} restart identity cascade`));
+    } finally {
+      // RESET ALL also puts session_replication_role back, so triggers fire again in the next
+      // test, even after a failed truncate.
+      await db.execute(sql`reset all`);
+    }
+    // A test that turned a table's own triggers off (ALTER TABLE … DISABLE TRIGGER) changed the
+    // table, not the session: turn them back on, so every guard fires in the next test.
+    const disabled = (await db.execute(
+      sql`select distinct quote_ident(c.relname) as name from pg_trigger t
+          join pg_class c on c.oid = t.tgrelid
+          join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'public' and not t.tgisinternal and t.tgenabled = 'D'`,
+    )) as unknown as { rows: { name: string }[] };
+    for (const row of disabled.rows) {
+      await db.execute(sql.raw(`alter table public.${row.name} enable trigger user`));
+    }
+  };
+  return { db, reset, close };
 }
 
 export type Seeded = {
