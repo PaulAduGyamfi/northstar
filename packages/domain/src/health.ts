@@ -10,7 +10,14 @@ export type HealthInput = {
   breakers: (BreakerState & { dependency: string })[];
   switches: { subsystem: string; enabled: boolean; actor: string; reason: string }[];
   // Board watches by id and ATS only: a board's name never goes into a status line.
-  watches: { id: string; ats: string; status: string; consecutiveFailures: number }[];
+  // `consecutiveEmpty` (NS-356): polls in a row that answered with no postings at all.
+  watches: {
+    id: string;
+    ats: string;
+    status: string;
+    consecutiveFailures: number;
+    consecutiveEmpty: number;
+  }[];
   // The worker process's pools (NS-225 slice 3): each queue's last heartbeat, as seconds before
   // the database's now, and whether the pool was turned on. Absent before any worker ran.
   // Since NS-360 slice 2 the browser pool's beat may also say why sending can't fully run
@@ -95,8 +102,21 @@ function fromWatch(w: HealthInput["watches"][number]): SubsystemHealth {
       reason: `Checking this company's job board less often after ${tries}`,
     };
   }
+  // A board that answers but shows no jobs, poll after poll, may have moved or changed shape
+  // (NS-356): flagged for Paul, still polled on its tier, never quarantined.
+  if (w.consecutiveEmpty >= EMPTY_AFTER) {
+    return {
+      ...base,
+      health: "degraded",
+      reason: `This company's job board has shown no jobs ${w.consecutiveEmpty} times in a row. It may have moved. Open Companies to watch to check it`,
+    };
+  }
   return { ...base, health: "healthy", reason: "Reading" };
 }
+
+// Polls in a row with no postings before a board is flagged (NS-356). A real board can be empty
+// for a while, so a few empty polls are normal; five at tier 3 is five hours.
+export const EMPTY_AFTER = 5;
 
 // A pool beats every 30 s (apps/worker); three minutes of silence means it isn't running.
 export const WORKER_STALE_SECONDS = 180;

@@ -245,6 +245,9 @@ export const companyWatch = pgTable(
     lastPolledAt: timestamp("last_polled_at", { withTimezone: true }),
     lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
     consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+    // Polls in a row that answered OK with no postings at all (NS-356): Status flags a board
+    // past EMPTY_AFTER (packages/domain) as possibly moved.
+    consecutiveEmpty: integer("consecutive_empty").notNull().default(0),
     // The last failure's error name only (FetchRefused, TimeoutError...), never a message.
     lastError: text("last_error"),
     jobsFound: integer("jobs_found").notNull().default(0),
@@ -259,6 +262,7 @@ export const companyWatch = pgTable(
     check("company_watch_tier_valid", sql`${t.tier} in (1, 2, 3)`),
     check("company_watch_status_valid", sql`${t.status} in (${watchStatusList})`),
     check("company_watch_failures_nonnegative", sql`${t.consecutiveFailures} >= 0`),
+    check("company_watch_empty_nonnegative", sql`${t.consecutiveEmpty} >= 0`),
     check("company_watch_url_https", sql`${t.url} ~ '^https://'`),
   ],
 );

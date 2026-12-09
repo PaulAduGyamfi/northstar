@@ -50,7 +50,7 @@ async function quarantinedBoard(): Promise<string> {
     watchId: id,
     now: T0,
     result: { outcome: "failed", seen: 0, added: 0, failed: 0, errorName: "TimeoutError" },
-    next: { nextPollAt: T0, status: "quarantined", consecutiveFailures: 5 },
+    next: { nextPollAt: T0, status: "quarantined", consecutiveFailures: 5, consecutiveEmpty: 0 },
   });
   return id;
 }
