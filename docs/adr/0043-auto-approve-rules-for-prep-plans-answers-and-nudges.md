@@ -1,0 +1,99 @@
+# ADR-0043 — Auto-approve rules for prep plans, banked answers and follow-up nudges
+
+**Status:** Proposed (records Paul's decision of 2026-12-09; agent, under ADR-0016) · **Date:** 2026-12-09
+
+## Context
+Today only an application package can be approved by one of Paul's rules. ADR-0017 item 8 says so,
+`AUTO_APPROVABLE` in `packages/domain/src/approval.ts` holds only `application_package`, and the
+decision trigger (`0016`, latest version in migration 0057) refuses a policy decision on any
+other kind. Every interview prep plan, drafted answer and follow-up nudge waits in To approve.
+
+On 2026-12-09 Paul allowed his auto-approve rules to cover three more kinds of low-risk work
+(issue #714, NS-352, relayed from his chat answer that day). What approving each one does:
+- **An interview prep plan** writes blocks only to the Northstar calendar Northstar created
+  (ADR-0031). The insert uses `sendUpdates=none`, so nobody is invited and nothing is sent.
+- **A drafted answer** is banked for reuse. It never leaves Northstar by itself: it goes out only
+  inside an application package, which the Gate checks again.
+- **A follow-up nudge** is a fixed sentence (`NUDGE_SENTENCES`). Approving it only puts it in
+  Gmail drafts (ADR-0025, `funnel drafts`). Paul still presses Send himself.
+
+He kept the rest manual:
+- every other email reply;
+- vault reveals;
+- account creation;
+- outreach, profile changes and growth plans.
+
+## Decision
+This amends ADR-0002 item 2 (the default stays "everything requires a human") and ADR-0017
+item 8.
+
+1. **Three new rule kinds, each off by default.** A `PolicyRule` is one of these:
+   - the existing `application_package` rule, unchanged;
+   - `prep_plan`;
+   - `answer`;
+   - `follow_up_nudge`.
+
+   A rule of a new kind has a name and an optional `maxPerDay` (1–25). It has no other condition:
+   which requests qualify is decided by the Gate (item 2), never by the rule. With no rule of a
+   kind, every request of that kind waits for Paul, as today. Rules still live in one whole
+   `approval_policy_set` (ADR-0017 item 7).
+2. **The Gate derives eligibility from storage, never from the producer.** NS-249's rule stands:
+   no caller hands the Gate facts. Eligibility comes from the write path that files the request,
+   checked inside its own transaction:
+   - **`prep_plan`:** only through `requestPrepPlanApproval`. It already files only a stored
+     proposal of a current interview Paul confirmed.
+   - **`answer`:** only a model-drafted answer filed by `fileAnswerDraft`, never one Paul typed
+     (NS-341, filed as `user`). It qualifies only when it cites at least one story, every cited
+     story is one of Paul's approved stories, every cited atom is in his current resume import,
+     and it has no follow-up questions. The draft already passed `validateAnswerDraft` before it
+     was filed.
+   - **`follow_up_nudge`:** only an `email_reply` filed by `fileReplyDraft` whose stored body is
+     exactly a nudge: an optional plain first name, one of `NUDGE_SENTENCES` and "Thank you."
+     (`nudgeBody`). It must also have:
+     - no cites and no follow-ups;
+     - no Reply-To on another domain;
+     - a message linked to an open application with the company's own domain vouching for the
+       sender (`verified_by = 'company'`, NS-345).
+
+     Any other email reply is never eligible, whatever the rules say.
+3. **Everything else about a policy decision is unchanged:**
+   - the 2-minute undo window;
+   - the feed line ("Auto-approved by policy; it can be undone until it takes effect");
+   - `declined_before`: a subject Paul rejected, undid or withdrew always waits for him;
+   - `verifyApproval` at the gateway.
+
+   `maxPerDay` counts today's live policy approvals of that rule's kind only, under the
+   candidate's row lock, as NS-326 does for packages.
+4. **The database keeps a backstop.** A migration replaces the decision trigger's kind check. A
+   policy decision is allowed on `application_package`, `prep_plan`, `answer` (never a request
+   filed by `user`) and `email_reply`; any other kind is refused as before. Plain code alone
+   keeps `email_reply` to nudges: a nudge's draft row is written after its request, so the
+   trigger can't see the body.
+5. **Never auto-approvable, whatever the rules:**
+   - `vault_reveal` (never filed through the queue at all);
+   - any `email_reply` that isn't a nudge;
+   - `outreach`, `profile_fix` and `growth_plan`;
+   - account creation (a package's `newAccount` fact still fails every rule).
+6. **In the app:** Settings → "Send applications for me" gets one switch per kind, each saying
+   what approving it does and that the 2-minute undo holds. The API keeps the set whole: saving
+   one kind's rule keeps the other kinds' rules.
+
+## Alternatives considered
+- **Let producers pass eligibility facts:** simpler, but it undoes NS-249. Any code that can file
+  a request could then mark it auto-approvable.
+- **Conditions on the new rules (e.g. a minimum number of cited stories):** Paul asked for these
+  kinds as a whole, and the Gate's eligibility already holds them to their safe shape. Conditions
+  can come later if he wants them.
+- **Approve nudges by the recipient's domain alone:** the body is what makes a nudge safe. A
+  check on the body pins it to the fixed sentence.
+
+## Consequences
+- + Fewer taps for work that sends nothing by itself or, for nudges, only fills a draft.
+- + Each kind can be undone for 2 minutes, and each decision names its rule in the feed.
+- − An approved answer is reused on later applications without another look. Paul accepted that,
+  and a package that reuses it still goes through the Gate.
+- − The trigger can't tell a nudge from any other reply. Code is the only guard there, held by
+  tests.
+
+## Open questions
+- Whether Paul wants a minimum number of cited stories for answers (none today beyond one).
