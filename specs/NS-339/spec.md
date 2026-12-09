@@ -17,7 +17,8 @@ left after them.
   `page_challenge` and `not_a_form`. Before this, those stops reached the page as "Northstar
   needs something from you" with no detail.
 - Each of those codes has its own sentence (`STOP_SENTENCES`, `apps/web/src/progress.ts`).
-- `browser_off` (sending is paused or off) links to Status, "See what is paused".
+- `browser_off` (sending applications is off or paused) links to Settings → "What Northstar does
+  for you", where sending is turned on (mostly the `apply_browser` setting; Status can't change it).
 - A stop whose codes are all unknown, or that gave none, links to Status, "See what needs a look"
   (`fallbackLink`), so no stop is a dead end.
 - Main's choice stands: a stop the job site must answer (Northstar can't fill the form) says so,

@@ -93,8 +93,8 @@ describe("every stop says what it needs and where to go (NS-339)", () => {
     ["no_bank_answer", "Northstar needs you to answer 1 question.", "/pipeline/app-1/answers"],
     [
       "browser_off",
-      "Sending applications is paused, so Northstar can't open the job site.",
-      "/health",
+      "Sending applications is off or paused, so Northstar can't open the job site.",
+      "/settings/features",
     ],
   ])("%s has a sentence and a link", (code, sentence, href) => {
     const needs = { [code]: 1 };

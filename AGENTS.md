@@ -1622,7 +1622,8 @@ Exists now:
   Since NS-339 (#660) the API's `NEEDS_CODES` also passes on the general form filler's stops
   (`unmapped_required`, `invalid_package`, `no_apply_page`, `browser_off`, `page_challenge`,
   `not_a_form`), each with a sentence on the application page (`STOP_SENTENCES`,
-  `apps/web/src/progress.ts`); `browser_off` links to Status, and a stop with no reason the page
+  `apps/web/src/progress.ts`); `browser_off` links to Settings →
+  "What Northstar does for you", and a stop with no reason the page
   can name links there too (`fallbackLink`).
   Since NS-337 (slice 1) it moves: `ProgressBar` (`app/progress-bar.tsx`) shows how far along the
   journey an application is (`progressPercent`: the reached step's place, 0 to 100, never moving
