@@ -256,7 +256,6 @@ export const percentWords = (percent: number): string =>
 
 // What "Working on now" lists: applications Northstar itself is moving right now.
 const WORKING = new Set(["tailoring", "filling", "sending"]);
-export const WORKING_MAX = 5;
 
 // Whether Northstar itself is moving this application right now (NS-337): only then does the page
 // show motion. A stop for Paul, or a wait for his OK, is still: nothing is happening.
@@ -264,36 +263,6 @@ export const isWorking = (progress: ProgressView | null | undefined): boolean =>
   progress !== null && progress !== undefined && WORKING.has(progress.step);
 
 export const WORKING_WORD = "Working…";
-
-export type WorkingItem = {
-  applicationId: string;
-  title: string;
-  label: string;
-  progress: ProgressView | null;
-};
-
-// Newest status change first (a step within a status doesn't reorder it), at most WORKING_MAX.
-export function workingNow(
-  apps: {
-    applicationId: string;
-    updatedAt: string;
-    progress?: ProgressView | null;
-    title: string;
-  }[],
-): WorkingItem[] {
-  return apps
-    .filter((a) => a.progress && WORKING.has(a.progress.step))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, WORKING_MAX)
-    .map((a) => ({
-      applicationId: a.applicationId,
-      title: a.title,
-      label: stepLabel(a.progress) ?? "",
-      progress: a.progress ?? null,
-    }));
-}
-
-export const NOTHING_WORKING = "Northstar isn't working on an application right now.";
 
 // How much longer a working step should take (NS-337 slice 2), from when it began and how long it
 // usually takes. Worked out in the browser only (`now` is its own clock), never on the server, so

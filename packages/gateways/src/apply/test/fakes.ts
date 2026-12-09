@@ -13,6 +13,7 @@ import {
   ok,
   packageSha256,
   packageSubject,
+  type SubmissionTrace,
 } from "@northstar/domain";
 import type { FormDriver, PageState } from "../driver.js";
 import type {
@@ -48,6 +49,9 @@ export type FakeWorld = {
   approveGeneric: (pkg: GenericApplicationPackage) => string;
   // What the generic driver was given: the host it was bound to, its fills and uploads.
   generic: { hosts: string[]; fills: GenericFill[]; uploads: GenericUpload[] };
+  // What the gateway kept of a stopped submission (NS-358), and the order of screenshot and close.
+  diagnostics: { submissionId: string; trace: SubmissionTrace; screenshotPng: Uint8Array | null }[];
+  browserOrder: ("screenshot" | "close")[];
 };
 
 export function fakeWorld(script: {
@@ -70,7 +74,21 @@ export function fakeWorld(script: {
   // A generic driver (NS-316 slice 6): bound only when a page is scripted for it.
   genericOpen?: () => Promise<GenericPageState>;
   genericSubmit?: () => Promise<GenericPageState>;
+  // The drivers' screenshot (NS-358); absent, the drivers have none.
+  screenshot?: () => Promise<Uint8Array | null>;
+  // How the diagnostic store behaves: keeps it (the default), throws, or isn't bound at all.
+  diagnosticStore?: "keep" | "throw" | "refuse" | "unbound";
 }): FakeWorld {
+  const diagnostics: FakeWorld["diagnostics"] = [];
+  const browserOrder: FakeWorld["browserOrder"] = [];
+  const screenshotPort = script.screenshot
+    ? {
+        screenshot: async () => {
+          browserOrder.push("screenshot");
+          return script.screenshot ? script.screenshot() : null;
+        },
+      }
+    : {};
   const submittedVia: string[] = [];
   let status: ApplicationStatus = script.initialStatus ?? "awaiting_approval";
   type GateRefusal = "Rejected" | "Undone" | "UndoWindowOpen";
@@ -111,7 +129,9 @@ export function fakeWorld(script: {
     },
     close: async () => {
       driverCalls.close++;
+      browserOrder.push("close");
     },
+    ...screenshotPort,
   };
 
   const driver: FormDriver = {
@@ -127,8 +147,10 @@ export function fakeWorld(script: {
     },
     close: async () => {
       driverCalls.close++;
+      browserOrder.push("close");
       if (script.close) await script.close();
     },
+    ...screenshotPort,
   };
 
   const finish = (id: string, to: "submitted" | "needs_human", reason: NeedsHumanReason | null) => {
@@ -261,6 +283,18 @@ export function fakeWorld(script: {
     recordCallOutcome: async (_c, dependency, outcome, probeToken) => {
       reports.push({ dependency, outcome, probeToken });
     },
+    ...(script.diagnosticStore === "unbound"
+      ? {}
+      : {
+          recordDiagnostic: async (_c, submissionId, diagnostic) => {
+            if (script.diagnosticStore === "throw") throw new TypeError("store down");
+            if (script.diagnosticStore === "refuse") {
+              return { ok: false as const, error: { kind: "NotEnded" as const } };
+            }
+            diagnostics.push({ submissionId, ...diagnostic });
+            return { ok: true as const, value: { diagnosticId: "d-1", replayed: false } };
+          },
+        }),
   };
 
   return {
@@ -274,6 +308,8 @@ export function fakeWorld(script: {
     withdrawals,
     submittedVia,
     generic,
+    diagnostics,
+    browserOrder,
     approveGeneric: (pkg) => {
       const id = randomUUID();
       approvals.set(id, {

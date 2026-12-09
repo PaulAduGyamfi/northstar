@@ -248,3 +248,51 @@ describe("recordBoardPollFailure (NS-294)", () => {
     expect([failure.message, failure.nonRetryable]).toEqual(["invalid dead letter: subject", true]);
   });
 });
+
+describe("job embeddings after scoring (NS-355)", () => {
+  it("runs embeddings last, after the alert pass, and reports what they did", async () => {
+    const { ports, calls } = fakes({});
+    ports.embed = async () => {
+      calls.push("embed");
+      return { kind: "ran", embedded: 4, suggested: 1 };
+    };
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect([calls, pass.on && "embed" in pass ? pass.embed : null]).toEqual([
+      ["beat", "poll", "score", "alerts:UTC", "embed"],
+      { kind: "ran", embedded: 4, suggested: 1 },
+    ]);
+  });
+
+  it("keeps the pass when embeddings throw, logging only the error's class", async () => {
+    const { ports } = fakes({});
+    const errors: string[] = [];
+    ports.embed = async () => {
+      throw new TypeError("connect refused api.example.com");
+    };
+    ports.onEmbedError = (errorClass) => errors.push(errorClass);
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect([pass.on && "embed" in pass ? pass.embed : null, errors]).toEqual([
+      { kind: "failed" },
+      ["TypeError"],
+    ]);
+  });
+
+  it("runs no embedding step when the poll itself fails", async () => {
+    const { ports } = fakes({ failPoll: true });
+    let embedded = false;
+    ports.embed = async () => {
+      embedded = true;
+      return { kind: "off" };
+    };
+    await expect(
+      createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE }),
+    ).rejects.toThrow();
+    expect(embedded).toBe(false);
+  });
+
+  it("says nothing about embeddings when the worker has no key to embed with", async () => {
+    const { activities } = fakes({});
+    const pass = await activities.pollBoards({ candidateId: CANDIDATE });
+    expect(pass).not.toHaveProperty("embed");
+  });
+});

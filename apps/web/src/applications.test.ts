@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import {
+  chipCounts,
+  chipOf,
+  listRows,
+  liveMarks,
+  liveTone,
+  MAX_MARKS,
+  workingCount,
+} from "./applications";
+import type { ApplicationView } from "./pipeline";
+
+// Applications' plain rules (NS-366). Synthetic companies and roles only.
+
+function app(
+  id: string,
+  status: ApplicationView["status"],
+  step: string | null,
+  updatedAt = "2026-12-09T10:00:00Z",
+  company = "Globex Example",
+): ApplicationView {
+  return {
+    applicationId: id,
+    status,
+    jobTitle: "Backend Engineer",
+    company,
+    ats: null,
+    fitScore: null,
+    fitBand: null,
+    createdAt: "2026-12-01T00:00:00Z",
+    updatedAt,
+    progress: step === null ? null : { step, needs: null },
+  };
+}
+
+describe("the status chips", () => {
+  const apps = [
+    app("a", "submitted", "sent"),
+    app("b", "in_process", "interviewing"),
+    app("c", "queued", "tailoring"),
+    app("d", "needs_human", "your_hands"),
+    app("e", "rejected", "closed"),
+    app("f", "offer", "offer"),
+  ];
+
+  it("files interviews and offers under Interviewing and endings under Closed", () => {
+    expect(apps.map(chipOf)).toEqual([
+      "sent",
+      "interview",
+      "queue",
+      "needs",
+      "closed",
+      "interview",
+    ]);
+  });
+
+  it("counts every chip, with All counting everything", () => {
+    expect(chipCounts(apps)).toEqual({
+      all: 6,
+      sent: 1,
+      queue: 1,
+      needs: 1,
+      interview: 2,
+      closed: 1,
+    });
+  });
+
+  it("searches company and role, ignoring case and spaces at the ends", () => {
+    const list = [
+      app("a", "submitted", "sent", undefined, "Initech Example"),
+      app("b", "submitted", "sent", undefined, "Globex Example"),
+    ];
+    expect(listRows(list, "all", "  GLOBEX ").map((a) => a.applicationId)).toEqual(["b"]);
+  });
+
+  it("lists the most recently changed first", () => {
+    const list = [
+      app("old", "submitted", "sent", "2026-12-01T00:00:00Z"),
+      app("new", "submitted", "sent", "2026-12-09T00:00:00Z"),
+    ];
+    expect(listRows(list, "sent", "").map((a) => a.applicationId)).toEqual(["new", "old"]);
+  });
+});
+
+describe("the Live view", () => {
+  it("colors sending green, preparing cyan and a stop for Paul amber, and leaves the rest out", () => {
+    expect(
+      [
+        app("a", "submitting", "sending"),
+        app("b", "queued", "tailoring"),
+        app("c", "queued", "filling"),
+        app("d", "queued", "needs_you"),
+        app("e", "awaiting_approval", "waiting"),
+        app("f", "submitted", "sent"),
+      ].map(liveTone),
+    ).toEqual(["sending", "preparing", "preparing", "needs", null, null]);
+  });
+
+  it("puts what Northstar is working on before what waits for Paul", () => {
+    const marks = liveMarks([
+      app("needs", "queued", "needs_you", "2026-12-09T12:00:00Z"),
+      app("work", "queued", "tailoring", "2026-12-09T08:00:00Z"),
+    ]);
+    expect(marks.map((m) => [m.application.applicationId, m.slot])).toEqual([
+      ["work", 0],
+      ["needs", 5],
+    ]);
+  });
+
+  it("draws at most ten marks, each in its own place", () => {
+    const many = Array.from({ length: 14 }, (_, i) => app(`a${i}`, "queued", "tailoring"));
+    const slots = liveMarks(many).map((m) => m.slot);
+    expect([slots.length, new Set(slots).size]).toEqual([MAX_MARKS, MAX_MARKS]);
+  });
+
+  it("counts only what Northstar is moving now, never what waits for Paul", () => {
+    expect(
+      workingCount([
+        app("a", "submitting", "sending"),
+        app("b", "queued", "tailoring"),
+        app("c", "queued", "needs_you"),
+      ]),
+    ).toBe(2);
+  });
+});

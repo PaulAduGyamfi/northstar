@@ -10,9 +10,7 @@ import {
   isSubsystemOn,
   knownGmailIds,
   latestFactsCheck,
-  listInterviews,
   loadDbConfig,
-  proposeInterviewPrep,
   readApprovedPrepPlans,
   readApprovedReplies,
   readDeadLetterKeys,
@@ -20,12 +18,10 @@ import {
   readFunnelMessages,
   readManualRows,
   readPrepPlan,
-  readPrepProposal,
   readReplyDraft,
   recordCallOutcome,
   recordDeadLetter,
   recordFunnelEvent,
-  requestPrepPlanApproval,
   resolveReview,
   saveFunnelMessages,
   setManualRows,
@@ -58,6 +54,7 @@ import { runDrafts } from "./drafts.js";
 import { runInboxWith } from "./inbox-run.js";
 import { runInterviewsWith } from "./interviews-run.js";
 import { calendarBusyIntervals, runPrep } from "./prep.js";
+import { storedPrepPorts } from "./prep-ports.js";
 import { Baselines } from "./report.js";
 
 // Entry point for `pnpm --filter @northstar/funnel funnel …`. The only place in this package that
@@ -169,24 +166,7 @@ try {
       return runPrep({
         config,
         now: () => new Date(),
-        interviews: () => listInterviews(db, candidateId),
-        proposalOf: async (detectionId) => {
-          const stored = await readPrepProposal(db, candidateId, detectionId);
-          return stored === null ? null : { proposalId: stored.proposalId, blocks: stored.blocks };
-        },
-        propose: async (detectionId, request) => {
-          const proposed = await proposeInterviewPrep(db, { candidateId, detectionId, request });
-          return proposed.ok
-            ? {
-                ok: true,
-                value: {
-                  proposalId: proposed.value.proposal.proposalId,
-                  blocks: proposed.value.proposal.blocks,
-                },
-              }
-            : proposed;
-        },
-        file: (proposalId) => requestPrepPlanApproval(db, { candidateId, proposalId }),
+        ...storedPrepPorts(db, candidateId),
         approved: () => readApprovedPrepPlans(db, candidateId),
         letters: () => readDeadLetterKeys(db, candidateId, "calendar.prep_write"),
         recordLetter: async (plan, reason, key) => {

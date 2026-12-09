@@ -1,6 +1,6 @@
 # ADR-0033 — OpenAI embeddings for job dedupe, as suggestions only
 
-**Status:** Proposed · **Date:** 2026-11-28
+**Status:** Accepted (Paul, 2026-12-09: "Your recommendation", in chat with the orchestrator; built and running) · **Date:** 2026-11-28
 
 ## Context
 SRC-006 asks that the same role posted on several sources collapse into one job, matching on

@@ -62,6 +62,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 - Queries use parameters, never string-built SQL.
 - Tests only touch databases whose name ends in `_test`. Unit tests use `createTestDb()` (in-process
   PGlite with every migration applied), never a server.
+  In `packages/db` (NS-368) every test file shares one: its Vitest setup file
+  (`src/test/share-db-setup.ts`) makes `createTestDb()` return the file's database, reset first
+  (every table emptied, identity counters restarted, the role and session settings cleared,
+  triggers back on), with a `close` that does nothing, and starts a fresh one whenever a test
+  changed the schema, roles or grants. A test that closes its database on purpose uses
+  `createIsolatedTestDb()`. `createReusableTestDb()` gives the same reset by hand. Starting a
+  PGlite per test passed Vitest's 10 s hook limit on a busy CI runner. Other packages' tests keep a
+  fresh database per call.
 - Application status changes go through `transitionApplication` only, so each one writes its event.
   A move to `submitted` must pass `submittedVia` (INB-007, NS-188); new applications are created
   only through `createApplication`, which records `startedBy`. Origin lives in those events:
@@ -141,18 +149,26 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Since NS-352 (ADR-0043) a rule may also approve a prep plan or a follow-up nudge, only when the
   filing write path found it eligible from storage in its own transaction
   (`requestApprovalIfEligible`, exported from `approval-write.ts` only; never from a producer's
-  word). Migration 0132's decision trigger refuses a policy decision on any other kind (answers
-  included), and its deferred `approval_policy_nudge_check` refuses one on an email reply that isn't
-  exactly a nudge to one of the company's own domains; keep that pattern equal to `isNudgeBody` (a
-  test reads it from the migration).
+  word). Migration 0132's decision trigger refuses a policy decision on any other kind (since
+  NS-365, migration 0138, answers are allowed), and its deferred `approval_policy_nudge_check`
+  refuses one on an email reply that isn't exactly a nudge to one of the company's own domains;
+  keep that pattern equal to `isNudgeBody` (a test reads it from the migration). The deferred
+  `approval_policy_answer_check` (0138) refuses one on an answer unless it is a Gate-filed draft
+  (`actor = 'system'`) whose stored grounding passes `answer_grounding_ok`, the one SQL grounding
+  rule; the Gate's code calls the same function before it files, so keep any change to the rule in
+  that function, never in a second copy.
 - The answer bank (GH-59) is `bank_answer`, `bank_answer_citation` and `bank_answer_use`:
   append-only (a trigger refuses UPDATE, DELETE and TRUNCATE), written only through
-  `answer-write.ts`. An answer is stored only with a live Gate approval by Paul (kind `answer`,
-  subject `answer:<id>`, `answerContentSha256`). The answer text is Paul's words: never copy it
+  `answer-write.ts`. An answer is stored only with a live Gate approval (kind `answer`, subject
+  `answer:<id>`, `answerContentSha256`): Paul's, or since NS-365 a rule's, and then only the stored
+  draft exactly as filed, never edited. A package that sends a rule-banked answer is found by
+  `ruleBankedAnswerPackages` (read-only) and is approved only alone, its answers shown (ADR-0046). The answer text is Paul's words: never copy it
   into events, spans, logs or fixtures.
   Answer drafts (NS-281 slice 3a, migrations 0114–0115) are `answer_draft`, one per Gate `answer`
   request and per bank answer id, append-only (a trigger), written only through
-  `answer-draft-write.ts` (`fileAnswerDraft`: `requestApproval` and the insert in one transaction).
+  `answer-draft-write.ts` (`fileAnswerDraft`: the request, through `requestApprovalIfEligible`
+  since NS-365, and the insert in one transaction; a draft's `grounding` (migration 0137) is what
+  the Gate re-checks against stored evidence before a rule may approve it).
   Its foreign key names the request's id, candidate, kind and content hash
   (`answerContentSha256`), and the application is the candidate's own. The texts are drafted from
   Paul's stories and atoms: never in an event, span or error. Bank one only through
@@ -338,6 +354,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Its proof is read for the page only through `readSentApplication` (`sent-read.ts`, NS-327,
   read-only, the candidate's own application and its `submitted` row), whose one caller, the API's
   `GET /applications/sent`, words it field by field.
+  What the browser saw when a submission stopped (NS-358, migration 0136) is
+  `submission_diagnostic`, one per submission, append-only (a trigger), written only through
+  `recordDiagnostic` (`apply-write.ts`) for a `needs_human` row whose reason is the trace's own,
+  under the submission's row lock. CHECKs hold the steps to `DIAGNOSTIC_STEPS` and
+  `DIAGNOSTIC_OUTCOMES` codes and the screenshot to a hash of its own bytes within 5 MiB. The
+  screenshot can show Paul's typed details: read it only through `readDiagnostic` (the
+  candidate's own application) and never put a byte of it, or the trace, in an event, span or log.
   `@northstar/db/testing` exports the PGlite test helpers to other packages' tests.
 - The credential vault (NS-122, ADR-0010) is `vault_secret` and `vault_access`, append-only
   (triggers), written only through `vault-write.ts`. It holds sealed bytes only: never put a

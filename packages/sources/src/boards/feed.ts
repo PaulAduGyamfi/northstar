@@ -7,6 +7,7 @@ import {
   cleanLine,
   DASH,
   HIRING_TALK,
+  isKnownPlace,
   MAX_DESCRIPTION,
   ROLE,
   stripInvisible,
@@ -31,7 +32,9 @@ type Item = { link: string | null; title: string; date: string; html: string; te
 export async function listFeed(deps: FetchDeps, board: string, now: Date): Promise<BoardPosting[]> {
   const res = await safeFetch(deps, board, { maxBytes: BOARD_MAX_BYTES });
   // safeFetch refuses a redirect onto a site whose terms forbid automated reads, on every hop.
-  if (res.status !== 200) throw new BoardUnavailable(`the feed answered ${res.status}`);
+  if (res.status !== 200) {
+    throw new BoardUnavailable(`the feed answered ${res.status}`, res.status);
+  }
   return parseFeed(res.body)
     .slice(0, MAX_POSTINGS)
     .flatMap((item) => {
@@ -213,7 +216,8 @@ export function readTitle(title: string): { title: string | null; company: strin
   if (first.length > 0) return first.length === 1 && first[0] !== undefined ? first[0] : draft;
   const later: Fit[] = [];
   // A company side that isn't a mode, terms, a place list or a sentence about hiring.
-  const named = (c: string) => !NOT_COMPANY.test(c) && !HIRING_TALK.test(c);
+  // …nor a known place ("Backend Engineer | London | Remote", NS-364).
+  const named = (c: string) => !NOT_COMPANY.test(c) && !HIRING_TALK.test(c) && !isKnownPlace(c);
   // "Company - Role": one spaced dash only, so "Globex - Engineer - Remote" isn't split by guess.
   const dashed = title.split(DASH);
   if (dashed.length === 2 && named(dashed[0] ?? "")) fit(later, dashed[1] ?? "", dashed[0] ?? "");

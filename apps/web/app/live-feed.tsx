@@ -15,7 +15,15 @@ import { RunDetails } from "./run-details";
 const POLL_MS = 3_000;
 const MAX_LINES = 50;
 
-export function LiveFeed({ initial }: { initial: FeedLine[] }) {
+// `readable`: whether the page could read the feed. While it couldn't, the empty line isn't shown:
+// "Nothing has happened yet" under "can't be read" says two things at once (#574's walkthrough).
+export function LiveFeed({
+  initial,
+  readable = true,
+}: {
+  initial: FeedLine[];
+  readable?: boolean;
+}) {
   const [lines, setLines] = useState(initial);
   // The browser's own clock, set once it runs: day headings and "2 minutes ago" are worked out
   // there only, so the server (maybe in another time zone) and the browser never disagree. It
@@ -23,6 +31,8 @@ export function LiveFeed({ initial }: { initial: FeedLine[] }) {
   const [now, setNow] = useState<Date | null>(null);
   // How many new things the last poll brought, said once to screen readers.
   const [arrived, setArrived] = useState(0);
+  // Whether an answer has been read, from the page or a later tick.
+  const [known, setKnown] = useState(readable);
 
   useEffect(() => {
     setNow(new Date());
@@ -42,7 +52,9 @@ export function LiveFeed({ initial }: { initial: FeedLine[] }) {
         }
         if (!res.ok || stopped) return;
         const body = FeedBody.safeParse(await res.json());
-        if (!body.success || body.data.items.length === 0) return;
+        if (!body.success) return;
+        setKnown(true);
+        if (body.data.items.length === 0) return;
         newest = body.data.items.at(-1)?.position ?? newest;
         setLines((shown) => mergeFeed(shown, body.data.items, MAX_LINES));
         setArrived(body.data.items.length);
@@ -57,7 +69,7 @@ export function LiveFeed({ initial }: { initial: FeedLine[] }) {
     };
   }, [initial]);
 
-  if (lines.length === 0) return <p className="muted">Nothing has happened yet.</p>;
+  if (lines.length === 0) return known ? <p className="muted">Nothing has happened yet.</p> : null;
   const items: FeedItem[] = lines.map((l) => ({
     position: l.position,
     occurredAt: l.occurredAt,

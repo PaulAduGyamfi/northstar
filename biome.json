@@ -21,6 +21,12 @@
       "!**/migrations/meta"
     ]
   },
+  "overrides": [
+    {
+      "includes": ["apps/web/app/tailwind.css"],
+      "css": { "parser": { "tailwindDirectives": true } }
+    }
+  ],
   "formatter": {
     "enabled": true,
     "indentStyle": "space",

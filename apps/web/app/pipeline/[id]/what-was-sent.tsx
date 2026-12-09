@@ -14,7 +14,7 @@ import { ResumePreview } from "../../approvals/resume-preview";
 export function WhatWasSent({ body, now }: { body: SentBody; now: Date }) {
   const warning = resumeWarning(body);
   return (
-    <section className="sent">
+    <section className="sent" id="what-was-sent">
       <h2>What was sent</h2>
       <p>{sentLine(body, now)}</p>
       <p>{approvedLine(body)}</p>

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { type CandidateId, err, ok, type Result } from "@northstar/domain";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { answerDraft } from "./answer-draft-schema.js";
 import { type BankKind, bankAnswer, bankAnswerCitation, bankAnswerUse } from "./answer-schema.js";
 import { type VerifyError, verifyApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
@@ -77,7 +78,13 @@ const SaveShape = z.object({
 
 async function appendEvent(
   tx: Tx,
-  e: { candidateId: CandidateId; answerId: string; type: string; reason: string },
+  e: {
+    candidateId: CandidateId;
+    answerId: string;
+    type: string;
+    reason: string;
+    actor?: "user" | "system";
+  },
   payload: Record<string, unknown>,
   traceId: string | null,
   idempotencyKey: string,
@@ -87,7 +94,7 @@ async function appendEvent(
     candidateId: e.candidateId,
     aggregate: `bank_answer:${e.answerId}`,
     type: e.type,
-    actor: "user",
+    actor: e.actor ?? "user",
     reason: e.reason,
     inputsSummary: "",
     payload,
@@ -119,8 +126,34 @@ export async function saveApprovedAnswer(
     contentSha256: answerContentSha256(input),
   });
   if (!verified.ok) return verified;
-  // Answers are never auto-approvable (ANS-005); a policy decision here means something is wrong.
-  if (verified.value.decidedBy !== "user") return err({ kind: "DecidedByPolicy" });
+  // A policy may bank only its own immutable, grounded draft. A typed or edited answer, or a
+  // caller that changes any banked field after the Gate's check, must still wait for Paul.
+  if (verified.value.decidedBy === "policy") {
+    const [draft] = await db
+      .select()
+      .from(answerDraft)
+      .where(
+        and(
+          eq(answerDraft.requestId, verified.value.requestId),
+          eq(answerDraft.candidateId, input.candidateId),
+        ),
+      );
+    if (
+      !draft ||
+      input.edited ||
+      draft.answerId !== input.answerId ||
+      draft.applicationId !== input.applicationId ||
+      draft.canonicalId !== input.canonicalId ||
+      draft.kind !== input.kind ||
+      draft.shortText !== input.shortText ||
+      draft.longText !== input.longText ||
+      draft.confidence !== input.confidence ||
+      [...new Set(input.storyIds)].sort().join() !== [...draft.storyIds].sort().join() ||
+      [...new Set(input.atomIds)].sort().join() !== [...draft.atomIds].sort().join()
+    ) {
+      return err({ kind: "DecidedByPolicy" });
+    }
+  }
 
   const storyIds = [...new Set(input.storyIds)];
   const atomIds = [...new Set(input.atomIds)];
@@ -200,7 +233,11 @@ export async function saveApprovedAnswer(
         candidateId: input.candidateId,
         answerId: input.answerId,
         type: "answer.approved",
-        reason: "Paul approved an answer for the answer bank",
+        actor: verified.value.decidedBy === "policy" ? "system" : "user",
+        reason:
+          verified.value.decidedBy === "policy"
+            ? "A grounded answer was banked by rule"
+            : "Paul approved an answer for the answer bank",
       },
       {
         answerId: input.answerId,

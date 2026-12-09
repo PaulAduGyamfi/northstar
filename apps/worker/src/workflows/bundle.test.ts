@@ -23,6 +23,8 @@ describe("the workflow bundle", () => {
     expect(code).toContain("boardPollWorkflow");
     // NS-320 slice 3: Gmail and Calendar reads.
     expect(code).toContain("googleReadsWorkflow");
+    // NS-355 slice 2: interview prep planning (ensureLoops starts it by this name).
+    expect(code).toContain("prepPlanWorkflow");
   }, 60_000);
 });
 

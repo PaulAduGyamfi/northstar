@@ -8,7 +8,8 @@ import {
   UNDO_WINDOW_MS,
 } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { bankApprovedAnswer, fileAnswerDraft } from "./answer-draft-write.js";
 import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
 import { readDecisionPackage, readHandoffPackage } from "./application-package-read.js";
 import { applicationPackage } from "./application-package-schema.js";
@@ -25,11 +26,12 @@ import { saveJobForm } from "./job-form-write.js";
 import { assignTag } from "./mail-link-write.js";
 import { type BankClaim, requestPackageApproval } from "./package-approval.js";
 import { readPackageInputs } from "./package-read.js";
-import { profileSource } from "./profile-schema.js";
+import { experienceAtom, profileSource } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
+import { ruleBankedAnswerPackages } from "./rule-answer-read.js";
 import { application, company, job, jobSource } from "./schema.js";
 import { saveTailoredResume } from "./tailor-write.js";
-import { createTestDb, seedApplication } from "./test/pglite.js";
+import { createReusableTestDb, seedApplication } from "./test/pglite.js";
 
 // The Gate derives an application package's policy facts itself (NS-213 slice 1). Synthetic data
 // only; the seeded company is "Example Corp".
@@ -43,10 +45,16 @@ let applicationId: string;
 let jobId: string;
 let companyId: string;
 
+// One database for the file, emptied before each test (NS-368): starting a fresh one per test
+// passed the 10 s hook limit on a busy CI runner.
+let reset: () => Promise<void>;
+beforeAll(async () => {
+  ({ db, reset, close } = await createReusableTestDb());
+});
+afterAll(() => close());
+
 beforeEach(async () => {
-  ({ db, close } = await createTestDb());
-  // PGlite starts on the first query. Finish startup before the fixture writes begin.
-  await db.execute(sql`select 1`);
+  await reset();
 });
 
 beforeEach(async () => {
@@ -58,7 +66,6 @@ beforeEach(async () => {
   await setClock(NOW);
   await storeJobInputs();
 });
-afterEach(() => close());
 
 let clock = NOW;
 async function setClock(at: Date): Promise<void> {
@@ -393,6 +400,86 @@ describe("requestPackageApproval", () => {
     expect((await claimOnLabel("Why do you want to work at Example Corp?"))?.answers).toEqual([
       { source: "bank_exact", freeTextWords: 7 },
     ]);
+  });
+
+  it("counts a rule-banked answer as new even when its label matches exactly", async () => {
+    await saveJobForm(db, {
+      candidateId,
+      jobId,
+      ats: "greenhouse",
+      questions: formWithLabel("Why do you want to work at Example Corp?"),
+    });
+    const [source] = await db
+      .select({ id: profileSource.id })
+      .from(profileSource)
+      .where(eq(profileSource.candidateId, candidateId));
+    if (!source) throw new Error("missing resume source");
+    const [atom] = await db
+      .insert(experienceAtom)
+      .values({
+        candidateId,
+        sourceId: source.id,
+        what: "Build at Example Corp",
+        sourceQuote: "I want to build at Example Corp.",
+        position: 0,
+      })
+      .returning({ id: experienceAtom.id });
+    if (!atom) throw new Error("missing atom");
+    const rule = await setApprovalPolicies(db, {
+      candidateId,
+      rules: [{ name: "Grounded answers", kind: "answer" }],
+    });
+    if (!rule.ok) throw new Error("answer rule refused");
+    const answerId = randomUUID();
+    const filed = await fileAnswerDraft(db, {
+      candidateId,
+      answerId,
+      applicationId,
+      fieldName: "question_1",
+      canonicalId: "why-this-company",
+      kind: "company_specific",
+      shortText: "I want to build at Example Corp.",
+      longText: null,
+      confidence: 0.9,
+      storyIds: [],
+      atomIds: [atom.id],
+      grounding: {
+        sentences: [
+          {
+            text: "I want to build at Example Corp.",
+            cites: [{ id: atom.id, quote: "want to build at Example Corp" }],
+          },
+        ],
+        followUps: [],
+      },
+    });
+    if (!filed.ok || !filed.value.decision) throw new Error("answer not policy-approved");
+    await setClock(new Date(clock.getTime() + UNDO_WINDOW_MS + 60_000));
+    const banked = await bankApprovedAnswer(db, {
+      candidateId,
+      requestId: filed.value.requestId,
+      decisionId: filed.value.decision.decisionId,
+    });
+    if (!banked.ok) throw new Error(banked.error.kind);
+    const facts = await storedFacts(pkg({ question_1: "I want to build at Example Corp." }), [
+      claim("question_1", answerId),
+    ]);
+    expect(facts?.answers).toEqual([{ source: "new", freeTextWords: 7 }]);
+    // Paul approves it only on its own card, with its answers shown (ADR-0043 as amended).
+    const [stored] = await db
+      .select({ requestId: applicationPackage.requestId })
+      .from(applicationPackage)
+      .where(eq(applicationPackage.candidateId, candidateId));
+    if (!stored) throw new Error("no stored package");
+    expect(await ruleBankedAnswerPackages(db, candidateId, [stored.requestId])).toEqual([
+      stored.requestId,
+    ]);
+  });
+
+  it("names no package as holding a rule-banked answer while no rule banked one", async () => {
+    const filed = await request(pkg({ question_1: "I want to build at Example Corp." }));
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await ruleBankedAnswerPackages(db, candidateId, [filed.value.requestId])).toEqual([]);
   });
 
   it("counts a claim whose text differs from the banked answer as new", async () => {

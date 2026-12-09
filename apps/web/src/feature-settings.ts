@@ -130,7 +130,7 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
       "It uses paid AI from OpenAI, for up to 64 new or changed jobs at a time. Your daily AI spending limit applies if you set one.",
     never: "It never merges or deletes a job. It only points out pairs for you to check.",
     needs:
-      "It also needs access to OpenAI, an AI helper, and the setting below. This page can't set up the access, and for now it doesn't run by itself. Ask for help with it.",
+      "It also needs access to OpenAI, an AI helper, and the setting below. This page can't set up the access, so ask for help with it. Once it is set up, it runs each time Northstar checks the companies you watch.",
   },
   duplicate_threshold: {
     title: "How alike two jobs must be",
