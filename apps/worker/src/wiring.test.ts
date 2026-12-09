@@ -1,6 +1,7 @@
 import {
   type Db,
   decideInterview,
+  listOpenDeadLetters,
   listPendingApprovals,
   recordInterviewDetection,
   setFeatureSetting,
@@ -16,6 +17,7 @@ import {
   browserPorts,
   embedForPass,
   genericAddressChecks,
+  leftRunningLetter,
   pausableReads,
   pipelinePorts,
   prepPlanPorts,
@@ -284,6 +286,94 @@ describe("browserPorts", () => {
     expect(launches).toEqual([
       { host: "jobs.example.com", executablePath: "/opt/chromium/chrome", checks: CHECKS },
     ]);
+  });
+});
+
+describe("a general-filler browser left running (NS-346)", () => {
+  const CANDIDATE = CandidateId.parse("00000000-0000-4000-8000-0000000000c1");
+  const CHECKS: AddressChecks = {
+    isPublicAddress: () => true,
+    resolvesPublic: async () => true,
+    prohibited: () => false,
+  };
+
+  it("hands the generic launch a hook that tells the binding which candidate's browser was left", async () => {
+    const told: unknown[] = [];
+    let hook: ((errorClass: string) => unknown) | undefined;
+    const fake: GenericFormDriver = {
+      open: async () => ({ kind: "page", url: "https://jobs.example.com/" }),
+      fillAndSubmit: async () => ({ kind: "page", url: "https://jobs.example.com/" }),
+      close: async () => {},
+    };
+    const ports = browserPorts(CANDIDATE, "/opt/chromium/chrome", {
+      readFile: async () => null,
+      launch,
+      launchGeneric: async (options) => {
+        hook = options.onLeftRunning;
+        return fake;
+      },
+      checks: CHECKS,
+      onLeftRunning: async (candidateId, errorClass) => {
+        told.push([candidateId, errorClass]);
+      },
+    });
+    await ports.openGenericDriver("jobs.example.com").open("https://jobs.example.com/apply");
+    await hook?.("BrowserCloseTimeout");
+    expect(told).toEqual([[CANDIDATE, "BrowserCloseTimeout"]]);
+  });
+
+  describe("on the database", () => {
+    let real: Db;
+    let close: () => Promise<void>;
+    let candidateId: CandidateId;
+
+    beforeEach(async () => {
+      ({ db: real, close } = await createTestDb());
+      const seeded = await seedApplication(real, "submitted");
+      candidateId = CandidateId.parse(seeded.candidateId);
+    });
+    afterEach(() => close());
+
+    it("files one letter a worker process, however many browsers it leaves, with restarting as the fix", async () => {
+      const letter = leftRunningLetter(real, "0f1e2d3c-4b5a-4968-8776-655443322110");
+      await letter(candidateId, "BrowserCloseTimeout");
+      await letter(candidateId, "TypeError");
+      const open = await listOpenDeadLetters(real, candidateId);
+      expect(open.map((l) => [l.kind, l.reasonCode, l.attempts])).toEqual([
+        ["apply.browser_close", "left_running", 1],
+      ]);
+    });
+
+    it("files a new letter after the worker restarts", async () => {
+      await leftRunningLetter(real, "0f1e2d3c-4b5a-4968-8776-655443322110")(
+        candidateId,
+        "TypeError",
+      );
+      await leftRunningLetter(real, "1f1e2d3c-4b5a-4968-8776-655443322110")(
+        candidateId,
+        "TypeError",
+      );
+      expect((await listOpenDeadLetters(real, candidateId)).length).toBe(2);
+    });
+  });
+
+  it("never throws when the letter can't be recorded, so the submission's own ending stands", async () => {
+    const broken = {
+      transaction: async () => {
+        throw new TypeError("connect refused db.example.com:5432");
+      },
+      insert: () => {
+        throw new TypeError("connect refused db.example.com:5432");
+      },
+      select: () => {
+        throw new TypeError("connect refused db.example.com:5432");
+      },
+    } as unknown as Db;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(leftRunningLetter(broken, "run")(CANDIDATE, "TypeError")).resolves.toBe(undefined);
+    const lines = logged.mock.calls.map((c) => String(c[0]));
+    logged.mockRestore();
+    expect(lines.every((l) => !l.includes("db.example.com"))).toBe(true);
   });
 });
 
