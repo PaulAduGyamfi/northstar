@@ -7,6 +7,7 @@ import {
   hasBrief,
   REFRESH_LABEL,
   RefreshedBody,
+  refreshLink,
   refreshProblem,
   SITE_RESULTS,
   siteWords,
@@ -250,5 +251,15 @@ describe("the website refresh", () => {
     expect(RefreshedBody.safeParse({ site: "read", saved: true, brief }).success).toBe(true);
     expect(RefreshedBody.safeParse({ site: "hacked", saved: true, brief }).success).toBe(false);
     expect(REFRESH_LABEL).toBe("Read the company's website");
+  });
+});
+
+describe("refreshLink", () => {
+  it("links to the company web addresses page only when none is saved", () => {
+    expect([refreshLink("no_domain"), refreshLink("busy"), refreshLink(undefined)]).toEqual([
+      { href: "/settings/domains", text: "Add the company's web address" },
+      null,
+      null,
+    ]);
   });
 });

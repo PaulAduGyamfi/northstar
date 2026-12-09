@@ -881,11 +881,14 @@ export {
 } from "./tailor-write.js";
 export {
   type AccountActor,
+  type AccountTenantView,
   beginAccountCreation,
+  countAccountsStartedToday,
   listTenants,
   type MoveError,
   markAccountPaulOwned,
   moveAccount,
+  readAccountTenant,
   registerTenant,
   type TenantView,
 } from "./tenant-write.js";
@@ -914,6 +917,7 @@ export {
   ACCOUNT_SIGN_IN_PURPOSE,
   type AccountOpenInput,
   type ClaimNotLive,
+  hasTenantSecret,
   type InvalidVaultInput,
   type NotApproved,
   type NotThisAccount,
@@ -926,6 +930,7 @@ export {
   type SealedSecret,
   type SealedVersion,
   type SecretNotFound,
+  storeAccountSecret,
   storeSealedSecret,
   VAULT_SUBSYSTEM,
   type VaultLocked,
