@@ -148,6 +148,11 @@ and never hand its `gmail.modify` token to code that reads mail.
   `VerificationPort` (NS-322 slice 5b, ADR-0040 item 6): `open` before the step, `wait` after,
   `resend` pressed at most once (VER-006). Never read mail any other way in an account step, and
   `reveal()` a code or link only where the browser types or opens it.
+  Workday's account pages (NS-322 slice 2d) are acted on only after `checkWorkdayView` recognizes
+  the expected view, and only through the markers it answers: press its `click_filter`, never the
+  hidden submit behind it, never fill the robots-only `beecatcher` field, and never sign in through
+  a third party. A marker comes only from a recorded page; change `WORKDAY_MARKERS` only with a new
+  recording, never from a live site's guess.
 
 - Every page fetch goes through `safeFetch` (https only, public addresses on every redirect,
   2 MB, 15 s). Never call `fetch` on a pasted link directly. Whole-board listings (NS-115,

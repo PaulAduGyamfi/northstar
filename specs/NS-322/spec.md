@@ -182,6 +182,14 @@ through `pausableReads` and the `gmail` breaker; reads paused or held back durin
   account steps, which make that handoff.
 
 ## Acceptance criteria
+Slice 2d:
+- [x] Each recorded view is recognized as itself and never as another (`workday.test.ts`).
+- [x] A doubled, mistyped or hidden field, a second press target, two views' submits, a missing
+      agreement box or notice, and any other control to fill are refused.
+- [x] The robots-only field is never a field, though it shows on every view.
+- [x] The reader, run from its own source, reads only one open dialog, stops one past its limit,
+      and reports hidden elements as hidden.
+
 Slice 5b:
 - [x] With reads paused, `open` opens no window and reads nothing (`verification-port.test.ts`).
 - [x] A code mail ends the wait `verified` with the token swapped at `open`, once.
