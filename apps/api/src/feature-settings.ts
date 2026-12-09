@@ -1,10 +1,13 @@
 import type { FeatureRefusal, StoredFeatures } from "@northstar/db";
 import {
+  AUTONOMY_PRESETS,
+  type AutonomyPreset,
   effectiveFeature,
   FEATURE_SPECS,
   type FeatureKey,
   type FeatureValue,
   LIVE_FEATURES,
+  presetOf,
 } from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
@@ -22,6 +25,8 @@ export type FeatureSettingsPorts = {
     key: FeatureKey,
     value: FeatureValue | null,
   ) => Promise<{ ok: true; value: { saved: boolean } } | { ok: false; error: FeatureRefusal }>;
+  // Stores every setting of one autonomy preset in one transaction (NS-351 slice 2).
+  choosePreset: (preset: AutonomyPreset) => Promise<{ ok: true; value: { changed: number } }>;
 };
 
 const LiveKey = z.enum(LIVE_FEATURES as [FeatureKey, ...FeatureKey[]]);
@@ -47,13 +52,18 @@ const Feature = z.discriminatedUnion("kind", [
   }),
 ]);
 type Feature = z.infer<typeof Feature>;
-const View = z.object({ features: z.array(Feature) });
+// Which preset the settings in effect match, else "custom" (NS-351 slice 2).
+const PresetName = z.enum([...AUTONOMY_PRESETS, "custom"]);
+const View = z.object({ features: z.array(Feature), preset: PresetName });
 
 // One live setting and its new value; null puts it back to the starting setting.
 const Change = z.object({
   key: LiveKey,
   value: z.union([z.boolean(), z.number(), z.null()]),
 });
+
+// One autonomy preset to choose.
+const Choice = z.object({ preset: z.enum(AUTONOMY_PRESETS) });
 
 const unavailable = { ok: false, status: 503, error: "unavailable" } as const;
 
@@ -79,6 +89,23 @@ export function featuresView(
   return out;
 }
 
+// The preset the settings in effect match (every live setting's effective value), else "custom".
+export function presetView(
+  envText: FeatureSettingsPorts["envText"],
+  stored: StoredFeatures,
+): z.infer<typeof PresetName> {
+  const effective: Partial<Record<FeatureKey, FeatureValue | null>> = {};
+  for (const key of LIVE_FEATURES) {
+    effective[key] = effectiveFeature(key, stored[key], envText[key]).value;
+  }
+  return presetOf(effective);
+}
+
+const viewOf = (envText: FeatureSettingsPorts["envText"], stored: StoredFeatures) => ({
+  features: featuresView(envText, stored),
+  preset: presetView(envText, stored),
+});
+
 export function featureSettingsEndpoints(ports: FeatureSettingsPorts): AnyEndpoint[] {
   const read = endpoint({
     method: "GET",
@@ -93,7 +120,7 @@ export function featureSettingsEndpoints(ports: FeatureSettingsPorts): AnyEndpoi
       } catch {
         return unavailable;
       }
-      return { ok: true, body: { features: featuresView(ports.envText, stored) } };
+      return { ok: true, body: viewOf(ports.envText, stored) };
     },
   });
 
@@ -102,7 +129,7 @@ export function featureSettingsEndpoints(ports: FeatureSettingsPorts): AnyEndpoi
     path: "/settings/features",
     auth: "session",
     input: Change,
-    output: z.object({ saved: z.boolean(), features: z.array(Feature) }),
+    output: View.extend({ saved: z.boolean() }),
     handler: async ({ key, value }) => {
       let result: Awaited<ReturnType<FeatureSettingsPorts["save"]>>;
       try {
@@ -120,10 +147,31 @@ export function featureSettingsEndpoints(ports: FeatureSettingsPorts): AnyEndpoi
       }
       return {
         ok: true,
-        body: { saved: result.value.saved, features: featuresView(ports.envText, stored) },
+        body: { saved: result.value.saved, ...viewOf(ports.envText, stored) },
       };
     },
   });
 
-  return [read, set];
+  // Paul's choice of one preset: every setting it governs, in one transaction. A preset never
+  // touches the auto-approve rule, the Gate or a safety switch.
+  const choose = endpoint({
+    method: "POST",
+    path: "/settings/features/preset",
+    auth: "session",
+    input: Choice,
+    output: View.extend({ changed: z.number().int() }),
+    handler: async ({ preset }) => {
+      let changed: number;
+      let stored: StoredFeatures;
+      try {
+        changed = (await ports.choosePreset(preset)).value.changed;
+        stored = await ports.read();
+      } catch {
+        return unavailable;
+      }
+      return { ok: true, body: { changed, ...viewOf(ports.envText, stored) } };
+    },
+  });
+
+  return [read, set, choose];
 }

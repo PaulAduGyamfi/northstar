@@ -89,3 +89,23 @@ one difference, recorded here:
   doesn't stop the worker at all. The poll still runs and scores, sends no alerts, and says which
   setting is bad by name only, in a warning `pnpm start` shows and in `pnpm beta:check`. Stopping
   the worker would stop every other loop for an alerts-only problem.
+
+## Amendment: autonomy presets (NS-351 slice 2, 2026-12-09)
+Paul chose on #713 one mode picker over separate switches. A preset is a full set of values for
+the feature settings it governs, stored the same way as any change:
+- `AUTONOMY_PRESETS` (`packages/domain`, `autonomy-presets.ts`): Observe and draft, Assisted
+  apply and High throughput. Each sets `board_poll`, `job_pipeline`, `queue_daily_cap`,
+  `answer_drafts`, `recruiter_extract`, `recruiter_replies`, `follow_up_nudges` and
+  `apply_browser` (`PRESET_KEYS`, all of them live features). Observe and draft turns sending off
+  with 5 a day; Assisted apply sends what Paul approved, 10 a day; High throughput, 25 a day
+  (APPLY-007's ceiling).
+- Embeddings and their threshold are never set by a preset: they need a key and a measured number.
+- `setFeaturePreset` (`packages/db`) writes every changed key as its own `feature_setting` row
+  and `features.setting_changed` event, plus one `features.preset_chosen` (the preset and how many
+  changed; feed "You chose Assisted apply"), in one transaction under the candidate's row lock.
+  The same preset again stores nothing.
+- No preset is stored as a preset. `presetOf` names the preset whose every value is in effect,
+  else "Custom", so a change of one switch afterwards reads as Custom at once.
+- A preset never touches the auto-approve rule ("Send applications for me"), the Gate,
+  `auto_apply` or any safety switch. Even High throughput sends only what Paul, or a rule he set
+  himself, approved.
