@@ -50,13 +50,26 @@ const Handoffs = z.object({
   ),
 });
 
+// A label cleaned like posting text, then cut to MAX_LABEL UTF-16 units by whole characters:
+// `postingText` counts characters, the output schema counts units, and an employer's label full
+// of emoji must never fail the whole list (fail small).
+const MAX_LABEL = 200;
+function fitLabel(label: string): string {
+  let out = "";
+  for (const ch of postingText(label)) {
+    if (out.length + ch.length > MAX_LABEL) break;
+    out += ch;
+  }
+  return out;
+}
+
 // The most labels a card lists; the rest are counted.
 export const MAX_MISSING_LABELS = 10;
 
 // The employer's labels, cleaned like any posting text, at most ten, the rest counted with the
 // fields no stored form named.
 export function missingView(m: MissingFields): { labels: string[]; others: number } {
-  const labels = [...new Set(m.labels.map(postingText).filter((l) => l !== ""))];
+  const labels = [...new Set(m.labels.map(fitLabel).filter((l) => l !== ""))];
   const shown = labels.slice(0, MAX_MISSING_LABELS);
   return { labels: shown, others: m.unnamed + (labels.length - shown.length) };
 }

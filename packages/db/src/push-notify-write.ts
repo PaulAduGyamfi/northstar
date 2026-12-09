@@ -4,12 +4,13 @@ import {
   type NeedsHumanReason,
   type SubmissionAts,
 } from "@northstar/domain";
-import { and, asc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { FRESH_ALERT } from "./alert-write.js";
 import { applySubmission } from "./apply-schema.js";
 import { gateNow } from "./apply-write.js";
 import type { Db } from "./db.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
+import { CHALLENGE_REASONS } from "./handoff-write.js";
 import { pushNotification, pushNotificationResult } from "./push-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { deadLetter } from "./resilience-schema.js";
@@ -43,7 +44,9 @@ export const FRESH_PUSH_WINDOW_MINUTES = 60;
 export type HandoffToNotify = { handoffId: string; ats: SubmissionAts; reason: NeedsHumanReason };
 
 // Paul's open handoffs with no claim yet, oldest first. A handoff he already resolved is never
-// listed, and one already claimed (sent or not) never again.
+// listed, and one already claimed (sent or not) never again. Only challenges are pushed: a
+// handoff for required fields (NS-361) is never claimed, so it is left out before the limit, or
+// twenty of them would hold back every later challenge's push.
 export async function readHandoffsToNotify(
   db: Db,
   candidateId: CandidateId,
@@ -70,6 +73,7 @@ export async function readHandoffsToNotify(
     .where(
       and(
         eq(applyHandoff.candidateId, candidateId),
+        inArray(applySubmission.reason, [...CHALLENGE_REASONS]),
         isNull(applyHandoffDone.id),
         isNull(pushNotification.id),
       ),

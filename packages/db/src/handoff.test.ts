@@ -446,6 +446,23 @@ describe("required fields the package didn't fill (NS-361)", () => {
     expect(missing.get(h?.handoffId ?? "")).toEqual({ labels: ["Start date"], unnamed: 1 });
   });
 
+  it("lists the labels in the order the form asks them", async () => {
+    const { submissionId, jobId } = await inProgress();
+    await saveJobForm(db, {
+      candidateId,
+      jobId,
+      ats: "greenhouse",
+      questions: [question("question_10", "First asked"), question("question_2", "Asked next")],
+    });
+    await recordNeedsHuman(db, candidateId, submissionId, "unmapped_required", APPLY_URL, [
+      "question_10",
+      "question_2",
+    ]);
+    const [h] = await listOpenHandoffs(db, candidateId);
+    const missing = await readHandoffMissingFields(db, candidateId);
+    expect(missing.get(h?.handoffId ?? "")?.labels).toEqual(["First asked", "Asked next"]);
+  });
+
   it("counts every field as unnamed when the job has no stored form", async () => {
     const { submissionId } = await inProgress();
     await recordNeedsHuman(db, candidateId, submissionId, "unmapped_required", APPLY_URL, [

@@ -24,8 +24,13 @@ the exact questions the form still needs, and a way to finish it in about 30 sec
 - `readHandoffMissingFields` (`packages/db`, read-only) gives each open handoff's missing fields.
   Each field is named by its label from the job's newest stored form (`job_form`), and the rest are
   counted as unnamed.
-- `GET /handoffs` adds `missing: { labels, unnamed } | null` per item. Labels go through
-  `postingText`, at most 10 are shown, and the rest are counted.
+- `GET /handoffs` adds an optional `missing: { labels, others }` to an `unmapped_required` item
+  only (optional, so a challenge's answer is unchanged). Labels go through `postingText` and are
+  cut to fit the answer's size by whole characters; at most 10 are shown, in the form's order,
+  and the rest are counted in `others`.
+- The push notifier's reader (`readHandoffsToNotify`) lists challenges only, before its limit, so
+  open handoffs for required fields (never pushed) can't hold back a challenge's push.
+- The feed's `handoff.opened` line says "a required question it can't answer" for one.
 - The handoff card on Today and on the application's page lists them: "It still needs: …". It
   says Northstar has no saved answer for them and links to Settings → "Answers for application
   forms" so the same question goes faster next time. The link to open the site and the pre-fill
@@ -39,7 +44,8 @@ the exact questions the form still needs, and a way to finish it in about 30 sec
 - [ ] The read names each field by its stored form's label and counts the rest; another
       candidate's handoff gives nothing.
 - [ ] `GET /handoffs` passes labels through `postingText`, at most 10, never a value or a field
-      name.
+      name, and a label of many emoji never fails the list.
+- [ ] Twenty or more open handoffs for required fields never hold back a challenge's push.
 - [ ] The card lists the labels and links to the answers settings; with no names it says how many.
 
 ## Failure modes

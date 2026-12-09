@@ -349,16 +349,17 @@ export async function readHandoffMissingFields(
       );
     const out = new Map<string, MissingFields>();
     for (const row of rows) {
-      const names = fieldNames(row.payload);
+      const names = new Set(fieldNames(row.payload));
       const form = await readJobForm(db, candidateId, row.jobId);
-      const labelOf = new Map((form?.questions ?? []).map((q) => [q.fieldName, q.label]));
+      // In the order the form asks them, not the gateway's sorted names.
       const labels: string[] = [];
-      let unnamed = 0;
-      for (const name of names) {
-        const label = labelOf.get(name);
-        if (label === undefined || label.trim() === "") unnamed += 1;
-        else if (!labels.includes(label)) labels.push(label);
+      const named = new Set<string>();
+      for (const q of form?.questions ?? []) {
+        if (!names.has(q.fieldName) || q.label.trim() === "") continue;
+        named.add(q.fieldName);
+        if (!labels.includes(q.label)) labels.push(q.label);
       }
+      const unnamed = names.size - named.size;
       out.set(row.handoffId, { labels, unnamed });
     }
     span.setAttribute("northstar.handoff.missing_reads", out.size);

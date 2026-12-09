@@ -220,6 +220,15 @@ describe("the fields a handoff still needs (NS-361)", () => {
     expect(body.items[0].missing).toEqual({ labels: labels.slice(0, 10), others: 4 });
   });
 
+  it("cuts a label full of emoji to fit, rather than failing the list", async () => {
+    open = [unmapped];
+    missingFields = new Map([[HANDOFF, { labels: ["😀".repeat(150)], unnamed: 0 }]]);
+    const res = await list();
+    expect([res.status, JSON.parse(res.body).items[0].missing.labels[0].length]).toEqual([
+      200, 200,
+    ]);
+  });
+
   it("gives no missing fields for a challenge", async () => {
     missingFields = new Map([[HANDOFF, { labels: ["Start date"], unnamed: 0 }]]);
     const body = JSON.parse((await list()).body);
