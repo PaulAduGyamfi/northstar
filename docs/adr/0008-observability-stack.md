@@ -1,6 +1,6 @@
 # ADR-0008 — Observability stack (OpenTelemetry-first)
 
-**Status:** Accepted (Paul, 2026-12-09: "Your recommendation", in chat with the orchestrator; built and running) · **Date:** 2026-11-24
+**Status:** Proposed · **Date:** 2026-11-24
 
 ## Decision
 - **Instrumentation:** OpenTelemetry SDKs in every Node process (web, API, workers); Temporal's OTel interceptors to carry trace context across workflows and activities; Anthropic SDK calls wrapped by the LLM Gateway, which emits spans with model/token/cost attributes.
