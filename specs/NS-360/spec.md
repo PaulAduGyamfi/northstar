@@ -19,13 +19,14 @@ both on Status, and Today's one main button should take him straight to the fix.
   `google:grant` of a new kind `connection`:
   - connected: healthy, "Connected";
   - broken: down, "Google stopped letting Northstar read them. Connect them again in Settings";
-  - not connected: healthy, "Not connected. Connecting them is up to you".
+  - not connected: no part. Connecting is Paul's choice, and a healthy part would list it among
+    the working parts (the issue asked for three states; this is the one decision against it).
 - `readSystemHealth` (`packages/db`) reads it through `readGoogleGrantStatus`. A grant read that
   fails fails the health read, as the other reads do.
 - The part is named "Gmail and Calendar" (`PARTS` in `packages/domain`'s `part-names.ts` and its
   copy in the web app). The API's and web app's health schemas take the new kind.
 - On Status a broken connection reads "Needs reconnecting", with what it means and a link to
-  Settings, "Gmail and Calendar". A connected one or one never connected sits with the working parts.
+  Settings, "Gmail and Calendar". A connected one sits with the working parts; one never connected isn't listed.
 - Today: when the first thing left to set up is a broken Gmail and Calendar sign-in,
   `todayMain` gives "Reconnect Gmail and Calendar" (to `/settings/google`), and "Up next" says why.
 
@@ -40,11 +41,11 @@ both on Status, and Today's one main button should take him straight to the fix.
 - Today's "Up next" points to the guide when sending is on and can't run.
 
 ## Acceptance criteria
-- [ ] Slice 1: `systemHealth` gives each grant state its health and words (tests).
-- [ ] Slice 1: `readSystemHealth` includes the grant part (test on PGlite).
-- [ ] Slice 1: the API passes the `connection` kind; Status words a broken connection with a link
+- [x] Slice 1: `systemHealth` gives each grant state its health and words (tests).
+- [x] Slice 1: `readSystemHealth` includes the grant part (test on PGlite).
+- [x] Slice 1: the API passes the `connection` kind; Status words a broken connection with a link
       to Settings (tests); part names stay in parity.
-- [ ] Slice 1: Today's main button is "Reconnect Gmail and Calendar" when that is what's left
+- [x] Slice 1: Today's main button is "Reconnect Gmail and Calendar" when that is what's left
       first (test).
 - [ ] Slice 2: the heartbeat's readiness code is stored, read and shown (tests).
 - [ ] Plain-words, readability and phone tests pass; AGENTS.md and rules describe it.

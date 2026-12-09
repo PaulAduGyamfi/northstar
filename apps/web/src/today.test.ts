@@ -64,6 +64,28 @@ describe("todayMain (NS-328)", () => {
   });
 });
 
+describe("a broken Gmail and Calendar sign-in on Today (NS-360)", () => {
+  it("gives the button that goes straight to reconnecting when that is what's left first", () => {
+    expect(todayMain(2, 1, 3, "googleWorking")).toEqual({
+      label: "Reconnect Gmail and Calendar",
+      href: "/settings/google",
+    });
+  });
+
+  it("keeps Finish setting up when something else is left first", () => {
+    expect(todayMain(2, 0, 0, "resume")).toEqual({
+      label: "Finish setting up",
+      href: "#get-started",
+    });
+  });
+
+  it("says why reconnecting is next", () => {
+    expect(upNextLine(todayMain(1, 0, 0, "googleWorking"), null)).toBe(
+      "Google stopped letting Northstar read your email and calendar. New email and interviews wait for you.",
+    );
+  });
+});
+
 describe("problemLine (NS-328)", () => {
   it("says how many things need a look, and nothing when none do or it can't tell", () => {
     expect([problemLine(1), problemLine(3), problemLine(0), problemLine(null)]).toEqual([

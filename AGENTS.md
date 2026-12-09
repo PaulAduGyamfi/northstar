@@ -2088,6 +2088,11 @@ Exists now:
   Since slice 4 Paul sees when it needs him: `readSetupFacts` gives `googleWorking` (false only
   when a stored grant is broken), `GET /setup` passes it on, and Today's checklist puts "Reconnect
   Gmail and Calendar" first (`apps/web/src/setup.ts`, a link to `/settings/google`).
+  Since NS-360 (slice 1) Status shows it too: `readSystemHealth` reads `readGoogleGrantStatus` and
+  `systemHealth` adds a `google:grant` part of kind `connection` ("Gmail and Calendar"): healthy
+  while connected, down once broken ("Needs reconnecting" on Status, linking to Settings), and no
+  part before Paul connects (connecting is his choice). Today's main button is "Reconnect Gmail and
+  Calendar" when that is the first thing left to set up (`todayMain`'s `firstSetup`).
   `pnpm beta:check` says whether the reads are set up (the client and `VAULT_MASTER_KEY_FILE`, names
   only) and whether Gmail and Calendar are connected, not connected or broken
   (`readGoogleGrantStatus`), each with the page that fixes it; never a value. The runbook's

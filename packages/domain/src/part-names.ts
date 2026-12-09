@@ -29,6 +29,7 @@ export const PARTS: Record<string, string> = {
   openai: "Spotting duplicate jobs",
   "worker:pipeline": "Background work",
   "worker:apply-browser": "Filling in applications",
+  "google:grant": "Gmail and Calendar",
 };
 
 // A job site by its code (ATS_KINDS and WATCH_KINDS in packages/db), as people know it.

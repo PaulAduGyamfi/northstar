@@ -151,6 +151,23 @@ describe("GET /system/health", () => {
     expect([res.status, JSON.parse(res.body).subsystems[0].kind]).toEqual([200, "worker"]);
   });
 
+  it("passes the Gmail and Calendar sign-in's health through (NS-360)", async () => {
+    health = async () => ({
+      overall: "degraded",
+      subsystems: [
+        {
+          subsystem: "google:grant",
+          kind: "connection",
+          health: "down",
+          reason: "Google stopped letting Northstar read them. Connect them again in Settings",
+          retryAt: null,
+        },
+      ],
+    });
+    const res = await get("/system/health");
+    expect([res.status, JSON.parse(res.body).subsystems[0].kind]).toEqual([200, "connection"]);
+  });
+
   it("answers 503 when the state can't be read", async () => {
     health = async () => {
       throw new Error("database down");

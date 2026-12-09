@@ -200,3 +200,29 @@ describe("shortTime", () => {
     expect(shortTime("not a time")).toBe("a time Northstar couldn't read");
   });
 });
+
+describe("the Gmail and Calendar sign-in (NS-360)", () => {
+  const broken = part(
+    "google:grant",
+    "connection",
+    "down",
+    "Google stopped letting Northstar read them. Connect them again in Settings",
+  );
+
+  it("says a broken sign-in needs reconnecting, what that means, and links to the page that fixes it", () => {
+    const [row] = statusView({ overall: "degraded", subsystems: [broken] }, () => "").problems;
+    expect([row?.label, row?.meaning, row?.link]).toEqual([
+      "Needs reconnecting",
+      "Google stopped letting Northstar read your Gmail and Calendar. New email and interviews wait until you connect them again.",
+      { href: "/settings/google", text: "Go to Gmail and Calendar" },
+    ]);
+  });
+
+  it("lists a connected sign-in among the working parts by its name", () => {
+    const view = statusView(
+      { overall: "healthy", subsystems: [part("google:grant", "connection", "healthy")] },
+      () => "",
+    );
+    expect(view.working).toEqual(["Gmail and Calendar"]);
+  });
+});

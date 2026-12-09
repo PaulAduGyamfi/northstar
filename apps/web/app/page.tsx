@@ -75,6 +75,7 @@ export default async function TodayPage() {
     setup.kind === "read" ? setup.left.length : null,
     handoffs.kind === "ok" ? handoffs.body.items.length : null,
     approvals.kind === "ok" ? approvals.body.items.length : null,
+    setup.kind === "read" ? (setup.left[0]?.key ?? null) : null,
   );
   // Who the oldest waiting request is for, so "Up next" names it (text only, from the Queue).
   const firstWaiting =

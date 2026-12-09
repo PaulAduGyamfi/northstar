@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CLOSED } from "./breaker.js";
-import { type HealthInput, systemHealth } from "./health.js";
+import { GOOGLE_GRANT_PART, type HealthInput, systemHealth } from "./health.js";
 
 const RETRY = new Date("2026-11-25T14:05:00Z");
 const NONE: HealthInput = { breakers: [], switches: [], watches: [] };
@@ -216,5 +216,36 @@ describe("worker pools (NS-225 slice 3)", () => {
     expect(
       systemHealth({ ...NONE, workers: [pool("pipeline", 3 * 3600)] }).subsystems[0]?.reason,
     ).toBe("Not running: last seen 3 hours ago");
+  });
+});
+
+describe("the Gmail and Calendar sign-in (NS-360)", () => {
+  const google = (state: "connected" | "broken" | "not_connected") =>
+    systemHealth({ breakers: [], switches: [], watches: [], google: state }).subsystems;
+
+  it("shows a broken sign-in as down, saying where to connect again", () => {
+    expect(google("broken")).toEqual([
+      {
+        subsystem: GOOGLE_GRANT_PART,
+        kind: "connection",
+        health: "down",
+        reason: "Google stopped letting Northstar read them. Connect them again in Settings",
+        retryAt: null,
+      },
+    ]);
+  });
+
+  it("shows a connected sign-in as healthy", () => {
+    expect(google("connected").map((s) => [s.health, s.reason])).toEqual([
+      ["healthy", "Connected"],
+    ]);
+  });
+
+  it("adds no part for a sign-in never connected, so it never reads as working", () => {
+    expect(google("not_connected")).toEqual([]);
+  });
+
+  it("adds no part when the caller didn't read the sign-in", () => {
+    expect(systemHealth({ breakers: [], switches: [], watches: [] }).subsystems).toEqual([]);
   });
 });
