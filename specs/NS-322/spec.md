@@ -1,6 +1,6 @@
 # NS-322: Create and sign in to accounts on Workday-style career sites
 
-Status: slices 1, 2a, 2b and 2c merged; slice 5a (Settings: accounts Paul already has) in progress
+Status: slices 1, 2a, 2b, 2c, 5a and 5b merged; slice 2d (Workday's recorded account pages) in progress
 Requirements: ACC-001…008, VER-001…007, CRD-002…005, APPLY-002, APPLY-006
 Rules that apply: ADR-0039 (Accepted, Paul, 2026-12-02), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
 ADR-0017, ADR-0024, ADR-0028, ADR-0034, `.claude/rules/gateways.md`
@@ -37,6 +37,26 @@ Later slices, each after Paul accepts the ADR:
    reset. Blocked by NS-320 (#566) for the automatic part.
 5. Settings → Accounts: "I already have an account here", and the account handoff's "Show the
    password" and "I'm done" (UI to the #574 standard).
+
+### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
+Paul approved recording one public Workday career site on 2026-12-04
+(`specs/NS-322/recorded-workday.md`: GET only, nothing typed, structure only). It answered
+ADR-0039's open question 2 (the notice is in the page without pressing anything) and the
+forgot-password markers of question 1. Sender domains and link hosts still need a real email.
+- `accounts/workday.ts` (plain code, no browser): `WORKDAY_MARKERS`, the `data-automation-id`s of
+  the four views (the sign-in choice, sign-in with email, forgot password, create account) and the
+  buttons that open them.
+- `collectWorkdayView`, self-contained in the page like `collectPage`: the one `role="dialog"`'s
+  controls and marked elements as plain descriptors (tag, type, marker, name, role, aria flags,
+  visible). No dialog is `null`.
+- `checkWorkdayView(items, view)` in Node: the view's own fields, each found exactly once by its
+  marker and of its type; exactly one visible `click_filter` press target and one hidden submit
+  with the view's marker; the honeypot (`beecatcher`) never a field; on create, the one
+  `createAccountCheckbox` and the notice (`richText`). It refuses a missing or doubled field, a
+  second press target, any other visible text, password or choice control, and an unknown
+  required one. Answers the markers to act on, never a value.
+- The recorded views as synthetic fixtures (`accounts/test/workday-recorded.ts`), checked by a
+  test, as NS-142 did. No caller: the run's account steps (slice 3) press and type.
 
 ### Slice 2a: Paul's "I already have an account here" mark (no migration)
 Owner since 2026-12-03: agent 4, branch `ns-322-2`. The orchestrator split the files: this ticket owns
