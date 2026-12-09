@@ -134,8 +134,9 @@ you approved to a Northstar calendar it creates (Google consent for that calenda
 no stored token). The plan's blocks print in your terminal on the run that files it, and "Show the
 plan" on its Queue card lists them before you approve. It plans
 around your other interviews and their prep, and with `funnel prep --busy-from-calendar` around
-the other timed meetings on your calendar too (a second, read-only Google consent that run;
-all-day events such as a day off aren't counted yet). Once you make a VAPID key pair (the one-line
+the other meetings on your calendar too (a second, read-only Google consent that run; an
+all-day event such as a day off counts as busy for that whole day). Each prep block keeps 15
+minutes clear of anything else on your calendar (`PREP_BUFFER_MINUTES`). Once you make a VAPID key pair (the one-line
 command in `.env.example`, no account anywhere) and turn on notifications from Today, the worker
 pushes each new "Needs your hands" item, each request newly waiting in your Queue (filed in the last day; up to five
 alone at a time, then one "N more waiting" notification), and each fresh-job alert from the last

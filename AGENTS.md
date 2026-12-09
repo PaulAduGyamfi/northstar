@@ -1059,6 +1059,8 @@ Exists now:
   ADR-0026 (Accepted) decides `calendar.events.readonly`, on its own consent, under ADR-0014's
   token model, with fields limited to what detection reads. Writes come later through the Gate.
   Since NS-240 (slice 1) also the read-only client (`src/calendar/`):
+  - Since NS-359 also `listBusy`, the same read for prep's busy time (span `calendar.busy`): a
+    timed event's start and end, or an all-day event's two dates, cancelled ones left out.
   - `createCalendarClient(...).listEvents({ timeMin, timeMax })` reads only the primary calendar's
     `events.list`, in a window of at most 60 days, with `fields=` limited (`EVENT_FIELDS`), so
     descriptions, locations and conference links are never fetched.

@@ -1,6 +1,7 @@
 import type { ApprovedPrepPlan, FiledPrepPlan, StoredInterview } from "@northstar/db";
 import { allDayBusy, PREP_DAYS, type Result } from "@northstar/domain";
 import type { PrepRefusal, PrepWritten } from "@northstar/gateways";
+import type { CalendarBusy } from "@northstar/inbox";
 import type { PrepConfig } from "./config.js";
 import { errorName, type LetterRow, letterKey, letterState } from "./inbox.js";
 
@@ -26,16 +27,10 @@ export type PrepLetterReason =
 export type PrepBlock = { kind: "prep" | "warm_up"; start: Date; end: Date };
 export type BusyInterval = { start: Date; end: Date };
 
-// What the read-only Calendar client gives as busy time (`CalendarBusy`, packages/inbox): a timed
-// event, or an all-day one's dates.
-export type CalendarBusyItem =
-  | { start: Date; end: Date }
-  | { allDay: { startDate: string; endDate: string } };
-
 // Busy intervals from the calendar (NS-359): an all-day event (a day off) is busy from local
 // midnight to midnight in Paul's zone. Dates the planner can't read are left out, never guessed.
 export function calendarBusyIntervals(
-  items: readonly CalendarBusyItem[],
+  items: readonly CalendarBusy[],
   timeZone: string,
 ): BusyInterval[] {
   const out: BusyInterval[] = [];

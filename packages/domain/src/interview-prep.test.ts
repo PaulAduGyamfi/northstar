@@ -235,6 +235,14 @@ describe("allDayBusy (NS-359)", () => {
     ]);
   });
 
+  it("starts the day where a zone's clocks skip midnight itself, never the evening before", () => {
+    // Santiago springs forward at midnight on 6 September 2026: the day starts at 01:00 (UTC-3).
+    expect(iso(allDayBusy("2026-09-05", "2026-09-06", "America/Santiago"))).toEqual([
+      "2026-09-05T04:00:00.000Z",
+      "2026-09-06T04:00:00.000Z",
+    ]);
+  });
+
   it("keeps a block off a day off once it is busy", () => {
     const busy = [allDayBusy("2026-01-14", "2026-01-15", "America/Toronto")];
     const plan = planPrepBlocks({ ...base, busy });

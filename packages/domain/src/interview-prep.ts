@@ -190,8 +190,10 @@ export function reminderTimes(interviewStart: Date, now: Date): Reminder[] {
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 // The UTC instant of local midnight starting `date` (YYYY-MM-DD) in `timeZone`. Two passes over
-// the zone's offset, so a daylight-saving change that day still lands on its midnight; where a
-// zone skips midnight itself, the first moment of the day after the skip.
+// the zone's offset, so a daylight-saving change that day still lands on its midnight. Where a
+// zone skips midnight itself (Santiago, Havana), the passes land on the evening before; it then
+// steps forward to the first quarter hour whose local date is `date` (every offset is a multiple
+// of 15 minutes), so the day is never cut short at either end.
 function zonedMidnight(date: string, timeZone: string): Date {
   const m = DATE.exec(date);
   if (!m) throw new Error("invalid date");
@@ -219,8 +221,15 @@ function zonedMidnight(date: string, timeZone: string): Date {
     );
     return wall - Math.floor(at / MINUTE) * MINUTE;
   };
+  const localDay = (at: number) => {
+    const parts = Object.fromEntries(format.formatToParts(at).map((p) => [p.type, p.value]));
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  };
   const first = guess - offset(guess);
-  return new Date(guess - offset(first));
+  let at = guess - offset(first);
+  // A skipped midnight is at most a few hours long: 16 quarter hours bounds the walk.
+  for (let i = 0; i < 16 && localDay(at) < date; i++) at += 15 * MINUTE;
+  return new Date(at);
 }
 
 // An all-day calendar event (a day off) as busy time in Paul's zone (NS-359): local midnight of
