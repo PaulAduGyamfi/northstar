@@ -13,7 +13,7 @@ import {
   type Result,
 } from "@northstar/domain";
 import { isSpanContextValid, type Span } from "@opentelemetry/api";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, count, eq, gte, sql } from "drizzle-orm";
 import { gateNow, inSpan } from "./apply-write.js";
 import { readConsentPolicy } from "./consent-write.js";
 import type { Db } from "./db.js";
@@ -179,7 +179,34 @@ export type MoveError =
   // later package can't start a second account beside his.
   | { kind: "PaulOwned" }
   // A claim id belongs to `none` → `creating` alone (a CHECK says the same).
-  | { kind: "InvalidClaim" };
+  | { kind: "InvalidClaim" }
+  // MAX_NEW_ACCOUNTS_PER_DAY accounts were already started today (ADR-0039 item 9).
+  | { kind: "DailyLimit" };
+
+// New employer accounts an agent may start in one UTC day, by the Gate's clock (ADR-0039 item 9).
+// Counted here, under a per-candidate lock, so two runs on different tenants can't both take the
+// last one; the engine's own read of the count is only a fast path.
+export const MAX_NEW_ACCOUNTS_PER_DAY = 3;
+
+// How many accounts this candidate started (`none` → `creating`) since `since`.
+async function accountsStartedSince(tx: Tx, candidateId: CandidateId, since: Date) {
+  const [row] = await tx
+    .select({ n: count() })
+    .from(tenantAccountStatus)
+    .where(
+      and(
+        eq(tenantAccountStatus.candidateId, candidateId),
+        eq(tenantAccountStatus.fromStatus, "none"),
+        eq(tenantAccountStatus.toStatus, "creating"),
+        gte(tenantAccountStatus.changedAt, since),
+      ),
+    );
+  return row?.n ?? 0;
+}
+
+// Midnight UTC of the day `now` falls in.
+const utcDayStart = (now: Date): Date =>
+  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 
 // Moves a tenant's account from `from` to `to`, only if `from` is still current and the state
 // machine allows it (packages/domain, tenant-account.ts).
@@ -228,6 +255,14 @@ export async function moveAccount(
             return err({ kind: "PaulOwned" });
           }
           const now = await gateNow(tx);
+          if (input.from === "none" && input.to === "creating") {
+            // Taken after the tenant's lock, always in that order, so two starts never deadlock.
+            await tx.execute(
+              sql`select pg_advisory_xact_lock(hashtext(${`account_create:${input.candidateId}`}))`,
+            );
+            const started = await accountsStartedSince(tx, input.candidateId, utcDayStart(now));
+            if (started >= MAX_NEW_ACCOUNTS_PER_DAY) return err({ kind: "DailyLimit" });
+          }
           const [row] = await tx
             .insert(tenantAccountStatus)
             .values({
@@ -281,7 +316,9 @@ export async function beginAccountCreation(
 ): Promise<
   Result<
     { status: "creating" },
-    { kind: "NotFound" } | { kind: "AlreadyStarted"; status: AccountStatus }
+    | { kind: "NotFound" }
+    | { kind: "AlreadyStarted"; status: AccountStatus }
+    | { kind: "DailyLimit" }
   >
 > {
   const moved = await moveAccount(db, {
@@ -295,6 +332,7 @@ export async function beginAccountCreation(
     return err({ kind: "AlreadyStarted", status: moved.error.actual });
   }
   if (moved.error.kind === "NotFound") return err({ kind: "NotFound" });
+  if (moved.error.kind === "DailyLimit") return err({ kind: "DailyLimit" });
   // "started" is a valid reason and none → creating is allowed, so nothing else can happen.
   throw new Error(`beginAccountCreation: ${moved.error.kind}`);
 }

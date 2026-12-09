@@ -97,8 +97,8 @@ accounts are used up) or `needs_human` with a reason code. It follows ADR-0039 i
   unrecognized page, a notice, "this account exists") moves the tenant `creating` → `needs_human`.
   Otherwise the next run would take its sealed password for a crashed run's account and reset a
   password on an account Northstar didn't make (security review of 3a).
-- **For 3c:** the daily limit is read without a lock here, so two runs on different tenants could
-  pass it at once; 3c enforces it in the write path, under `beginAccountCreation`'s lock.
+- **The daily limit:** the engine's read of today's count is a fast path. Since 3c the write path
+  counts again under a lock, so two runs on different tenants can't both take the last one.
 - The password goes from the vault or the generator straight to the site port, never into a
   result, span or error. Each step records an `apply.account_step` span with the step, outcome and
   reason only.
@@ -135,6 +135,37 @@ accounts are used up) or `needs_human` with a reason code. It follows ADR-0039 i
   the engine hands to Paul: a sent sign-up moves the tenant to `needs_human`. Finishing a reset,
   typing a code and resending act on nothing, and no sender domains are named, so every email check
   is Paul's. Open question 4 asks for those pages.
+
+#### Slice 3c: the vault opening bound to the run, and the locked daily limit (no migration, no caller)
+- `openAccountSecret` (`packages/db`, `vault-write.ts`) hands out a tenant's newest sealed password
+  to an account step, recording the access first, as `openSealedSecret` does. The caller names no
+  decision: it passes the run's claim id, and in one transaction:
+  - the vault must be unlocked;
+  - the claim must be the candidate's, `in_progress`, unfinished and younger than
+    `CLAIM_STALE_AFTER_MS` by the Gate's clock, held `FOR SHARE` so it can't finish meanwhile;
+  - the claim's decision must be a live approval;
+  - that decision's request must hold a stored generic package for the claim's own application
+    whose account part names this tenant (the table's foreign key pins the request to
+    `application_package`, so a reveal or any other kind never matches).
+
+  The access is recorded under the claim's decision with purpose `sign_in` only: a reset never
+  opens the old password. Refusals: `ClaimNotLive`, `NotApproved`, `NotThisAccount`,
+  `VaultLocked`, `SecretNotFound`.
+- `useAccountPassword` (`packages/gateways`, `src/vault/open.ts`, not exported from the package)
+  decrypts it; `dbVaultPorts` binds the port. The engine's `openPassword` takes `sign_in` only.
+- `beginAccountCreation` (through `moveAccount`'s `none` → `creating`) counts today's starts by the
+  Gate's clock (UTC day) under a per-candidate advisory lock, taken after the tenant's row lock, and
+  refuses past `MAX_NEW_ACCOUNTS_PER_DAY` (3) with `DailyLimit`, writing nothing. The engine's
+  `MAX_NEW_TENANTS_PER_DAY` is that constant, and its `beginCreation` port answers
+  `daily_limit`, which holds the run back.
+
+### Slice 3c acceptance
+- [x] A run's claim, live and under an approved generic package naming the tenant, opens its
+  password; a finished, stale or unknown claim, a withdrawn approval, another tenant, a package for
+  another application or a request with no generic package opens nothing.
+- [x] The access is recorded under the claim's decision, for `sign_in`.
+- [x] A fourth start in a UTC day is refused with nothing written, also when two race; the next day
+  starts again.
 
 ### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
 Paul approved recording one public Workday career site on 2026-12-04

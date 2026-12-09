@@ -51,6 +51,8 @@ type World = {
   created: number;
   accountCreateOn: boolean;
   newToday: number;
+  // The write path's own count, under its lock, reaches the limit (slice 3c).
+  lockedLimitReached: boolean;
   // Answers the site gives, in order, per method; the last one repeats.
   signIn: SiteStep<"signed_in" | "wrong_password" | "locked" | "verify">[];
   signUp: SiteStep<"sent" | "exists">;
@@ -82,6 +84,7 @@ function world(tenant: Partial<TenantState> = {}): World {
     created: 0,
     accountCreateOn: true,
     newToday: 0,
+    lockedLimitReached: false,
     signIn: [{ ok: true, value: "signed_in" }],
     signUp: { ok: true, value: "sent" },
     notices: [TERMS],
@@ -154,6 +157,7 @@ function ports(w: World, claim = CLAIM): AccountPorts {
     },
     async beginCreation() {
       w.log.push("beginCreation");
+      if (w.lockedLimitReached) return { won: false, reason: "daily_limit" };
       if (w.tenant.status !== "none") return { won: false };
       w.tenant = { ...w.tenant, status: "creating", startedByClaim: claim, startClaimLive: true };
       return { won: true };
@@ -326,6 +330,15 @@ describe("runAccountSteps", () => {
     const w = world();
     w.newToday = MAX_NEW_TENANTS_PER_DAY;
     expect([await run(w, "create"), w.log.includes("beginCreation")]).toEqual([
+      { kind: "held_back", reason: "daily_limit" },
+      false,
+    ]);
+  });
+
+  it("holds back when the write path's locked count finds the limit reached after the fast read", async () => {
+    const w = world();
+    w.lockedLimitReached = true;
+    expect([await run(w, "create"), w.log.includes("newPassword")]).toEqual([
       { kind: "held_back", reason: "daily_limit" },
       false,
     ]);

@@ -2103,8 +2103,15 @@ Exists now:
 
   What Workday shows after a press isn't recorded yet, so every press answers `unknown` and the
   engine hands it to Paul. Finishing a reset, typing a code and resending act on nothing, and no
-  sender domains are named. Recording those pages needs Paul (spec open question 4). The vault
-  opening bound to the package (3c) and the wiring in `submitGeneric` (3d) come next.
+  sender domains are named. Recording those pages needs Paul (spec open question 4).
+  Since slice 3c the vault opens a password for an account step only through the run itself:
+  `openAccountSecret` (`packages/db`, `vault-write.ts`; `useAccountPassword` in the gateway) takes
+  the run's claim id, never a decision id, and opens only while the claim is live (in progress,
+  younger than 15 minutes, held for share), its decision is a live approval, and that decision's
+  stored generic package is for the claim's application and names this tenant; the access is
+  recorded under that decision, to sign in only. `beginAccountCreation` counts today's starts under
+  a per-candidate lock and refuses past `MAX_NEW_ACCOUNTS_PER_DAY` (3, `DailyLimit`), so racing runs
+  can't both take the last one. The wiring in `submitGeneric` (3d) comes next.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:

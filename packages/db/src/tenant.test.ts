@@ -19,6 +19,7 @@ import { employerTenant, tenantAccountStatus } from "./tenant-schema.js";
 import {
   beginAccountCreation,
   listTenants,
+  MAX_NEW_ACCOUNTS_PER_DAY,
   markAccountPaulOwned,
   moveAccount,
   registerTenant,
@@ -747,5 +748,48 @@ describe("the registry and consent tables", () => {
       await sqlState(db.update(consentRecord).set({ kind: "terms" })),
     ];
     expect(states).toEqual(Array(12).fill(RESTRICT_VIOLATION));
+  });
+});
+
+describe("beginAccountCreation's daily limit (ADR-0039 item 9, NS-322 slice 3c)", () => {
+  const start = async (n: number) => {
+    const tenantKey = `workday:tenant${n}`;
+    await registerTenant(db, {
+      candidateId,
+      tenantKey,
+      tenantUrl: `https://tenant${n}.wd1.example.com/careers`,
+      accountEmail: TENANT.accountEmail,
+    });
+    return beginAccountCreation(db, { candidateId, tenantKey, actor: "agent:apply" });
+  };
+
+  it("starts MAX_NEW_ACCOUNTS_PER_DAY accounts a day and refuses the next, writing nothing", async () => {
+    const results = [];
+    for (let n = 1; n <= MAX_NEW_ACCOUNTS_PER_DAY + 1; n++) results.push(await start(n));
+    const started = await db
+      .select()
+      .from(tenantAccountStatus)
+      .where(eq(tenantAccountStatus.toStatus, "creating"));
+    expect([results.map((r) => (r.ok ? r.value.status : r.error.kind)), started.length]).toEqual([
+      ["creating", "creating", "creating", "DailyLimit"],
+      3,
+    ]);
+  });
+
+  it("starts again on the next UTC day", async () => {
+    for (let n = 1; n <= MAX_NEW_ACCOUNTS_PER_DAY; n++) await start(n);
+    await setGateClock(db, new Date("2026-11-26T00:00:00Z"));
+    const next = await start(9);
+    expect(next.ok && next.value.status).toBe("creating");
+  });
+
+  it("lets only the limit's worth through when starts on different tenants race", async () => {
+    await start(1);
+    await start(2);
+    const raced = await Promise.all([start(3), start(4)]);
+    expect(raced.map((r) => (r.ok ? r.value.status : r.error.kind)).sort()).toEqual([
+      "DailyLimit",
+      "creating",
+    ]);
   });
 });

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { MAX_NEW_ACCOUNTS_PER_DAY } from "@northstar/db";
 import {
   type AccountStatus,
   type ConsentPolicy,
@@ -17,8 +18,9 @@ import type { AccountPurpose, HeldSecret, VerificationPort } from "./verificatio
 // whether the run may go on to the application form. Nothing here reads mail, opens the vault or
 // drives a browser itself, and no password, code or link ever leaves it in a result or a span.
 
-// At most this many new accounts a UTC day (ADR-0039 item 9), on top of APPLY-007's caps.
-export const MAX_NEW_TENANTS_PER_DAY = 3;
+// At most this many new accounts a UTC day (ADR-0039 item 9), on top of APPLY-007's caps. The
+// write path's own limit, which `beginAccountCreation` enforces under a lock (slice 3c).
+export const MAX_NEW_TENANTS_PER_DAY = MAX_NEW_ACCOUNTS_PER_DAY;
 
 // What the registry holds for the package's tenant, read under no lock: every move is checked
 // again by the write path, which refuses a stale `from`.
@@ -99,7 +101,9 @@ export type AccountSite = {
 export type AccountPorts = {
   readTenant(): Promise<TenantState | null>;
   // `beginAccountCreation` with this run's claim: one caller of any number wins (ACC-006).
-  beginCreation(): Promise<{ won: true } | { won: false }>;
+  // `daily_limit`: today's MAX_NEW_TENANTS_PER_DAY were already started, counted under a lock
+  // (slice 3c), so nothing was written.
+  beginCreation(): Promise<{ won: true } | { won: false; reason?: "daily_limit" }>;
   // `moveAccount` by `agent:apply`; false when the status moved meanwhile (nothing is written).
   move(from: AccountStatus, to: AccountStatus, reason: string): Promise<boolean>;
   accountCreateOn(): Promise<boolean>;
@@ -107,9 +111,9 @@ export type AccountPorts = {
   newPassword(): VaultSecret;
   // `storeTenantPassword`, as the tenant's next version. False: nothing was stored.
   sealPassword(password: VaultSecret): Promise<boolean>;
-  // `useTenantPassword` under the run's decision, for that purpose (slice 3c binds it to the
-  // package, its tenant and a live claim). Null: the vault refused.
-  openPassword(purpose: "sign_in" | "password_reset"): Promise<VaultSecret | null>;
+  // `useAccountPassword` (slice 3c): opened only under this run's live claim, whose approved
+  // package names this tenant, to sign in. A reset never opens the old password. Null: refused.
+  openPassword(purpose: "sign_in"): Promise<VaultSecret | null>;
   // Paul's stored consent policy (ACC-008), read for this run.
   consentPolicy(): Promise<ConsentPolicy>;
   // `recordConsent`: kept before the box is ticked. False: not kept, so not ticked. Under
@@ -257,6 +261,8 @@ async function startAccount(ports: AccountPorts, input: AccountInput): Promise<A
   if (held) return held;
   const begun = await ports.beginCreation();
   if (begun.won) return createAccount(ports, input);
+  // The count read above is a fast path only; the write path counts again under a lock.
+  if (begun.reason === "daily_limit") return { kind: "held_back", reason: "daily_limit" };
   // Another run started it first (ACC-006): read it again and never create.
   const now = await ports.readTenant();
   if (!now || now.paulOwned || now.email !== input.account.email) {
