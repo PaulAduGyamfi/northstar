@@ -1,10 +1,10 @@
-import { ApplicationsBody, type ApplicationView, cardTitle } from "./pipeline";
-import { type WorkingItem, workingNow } from "./progress";
+import { ApplicationsBody, type ApplicationView } from "./pipeline";
 
-// One tick of a poll of GET /applications (NS-318 slice 2b; shared by Activity and the Live view
-// since NS-366), as plain code over ports so its rules are tested without a browser: nothing
-// asked while the tab is hidden or a request is still out (so an older answer can't land over a
-// newer one), a 401 stops asking for good, and a failed or malformed answer keeps what's shown.
+// One tick of a poll of GET /applications (NS-318 slice 2b; since NS-366 Activity's feed and
+// Applications' Live and List views), as plain code over ports so its rules are tested without a
+// browser: nothing asked while the tab is hidden or a request is still out (so an older answer
+// can't land over a newer one), a 401 stops asking for good, and a failed or malformed answer keeps
+// what's shown.
 export type ApplicationsPollPorts = {
   fetch: (path: string) => Promise<Response>;
   // What it asks for: the page's own filters, which the API applies (NS-207; web.md). Default:
@@ -45,16 +45,4 @@ export function applicationsPoller(ports: ApplicationsPollPorts) {
       stopped = true;
     },
   };
-}
-
-// "Working on now" (NS-318 slice 2b): the same poll, showing only what Northstar is moving.
-export type PollPorts = Omit<ApplicationsPollPorts, "show"> & {
-  show: (items: WorkingItem[]) => void;
-};
-
-export function workingNowPoller(ports: PollPorts) {
-  return applicationsPoller({
-    ...ports,
-    show: (items) => ports.show(workingNow(items.map((a) => ({ ...a, title: cardTitle(a) })))),
-  });
 }

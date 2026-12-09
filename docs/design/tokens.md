@@ -106,9 +106,9 @@ inline SVG in `apps/web` (no dependency), in tokens only, both themes:
   `warn | good`); `.skeleton`, `.skeleton-line` (`data-size` `title | short`) and
   `.skeleton-block`; `.toast`; `.enter` (its children rise in one after another).
 - **React pieces:** `Icon` (`src/icons.tsx`: check, clock, alert, arrow, send, hand, inbox,
-  calendar, briefcase, sparkle; hidden from screen readers), `CountUp` (`src/count-up.tsx`: the
-  real number in the server's page), `Toast` (`src/toast.tsx`: a status message that leaves after
-  4 s), and `NavSlide` (`src/nav-slide.tsx`: the active lavender pill slides from the last tab).
+  calendar, briefcase, sparkle; hidden from screen readers) and `Toast` (`src/toast.tsx`: a status
+  message that leaves after 4 s). `CountUp` and `NavSlide` were removed in NS-366 with the old
+  Today and nav; the new pieces are `src/ui.tsx` and `src/segmented.tsx`.
 - **Loading:** skeletons in the page's shape, never a spinner (`app/loading.tsx`).
 - **Shell:** every page has a top bar (`.top-bar`) with Northstar's mark and name (`.brand`) and
   the nav. It stays at the top on desktop with a translucent surface. The nav sits at the bottom

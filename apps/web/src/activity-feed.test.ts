@@ -84,10 +84,11 @@ describe("the Sent, In queue and Needs you switch", () => {
     app("d", "awaiting_approval", "2026-12-09T08:00:00Z"),
     app("e", "queued", "2026-12-09T07:00:00Z", { step: "needs_you", needs: { no_bank_answer: 1 } }),
     app("f", "rejected", "2026-12-09T11:00:00Z"),
+    app("g", "submitting", "2026-12-09T06:00:00Z", { step: "sending", needs: null }),
   ];
 
   it("counts each group from the same lanes Applications uses, leaving closed ones out", () => {
-    expect(segmentCounts(apps)).toEqual({ sent: 2, queue: 1, needs: 2 });
+    expect(segmentCounts(apps)).toEqual({ sent: 2, queue: 2, needs: 2 });
   });
 
   it("lists a group's applications, the most recently changed first", () => {
@@ -102,6 +103,7 @@ describe("the Sent, In queue and Needs you switch", () => {
       { tone: "needs", words: "Waiting for your OK" },
       { tone: "needs", words: "Needs you" },
       { tone: "closed", words: "Closed" },
+      { tone: "sending", words: "Sending" },
     ]);
   });
 

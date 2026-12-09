@@ -34,12 +34,12 @@ describe("a status pill", () => {
     );
   });
 
-  it("pulses a queued pill three times, only for people who haven't asked for less motion", () => {
+  it("pulses a queued or sending pill three times, only for people who haven't asked for less motion", () => {
     const css = readFileSync(join(import.meta.dirname, "..", "app", "globals.css"), "utf8");
     const start = css.indexOf("@media (prefers-reduced-motion: no-preference)");
     const motion = css.slice(start, css.indexOf("\n}\n", start));
     expect([
-      /\.status-pill\[data-tone="queue"\]::before \{[^}]*animation: pulse-dot 1\.6s ease-in-out 3;/.test(
+      /\.status-pill\[data-tone="queue"\]::before,\s*\.status-pill\[data-tone="sending"\]::before \{[^}]*animation: pulse-dot 1\.6s ease-in-out 3;/.test(
         motion,
       ),
       css.replace(motion, "").includes("pulse-dot 1.6s"),

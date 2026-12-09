@@ -81,7 +81,12 @@ export function rowPill(app: ApplicationView): { tone: Tone; words: string } {
           : "Needs you";
     return { tone: "needs", words };
   }
-  return { tone: "queue", words: stepLabel(app.progress) ?? STATUS_WORDS[app.status] };
+  // Being sent is green, as its Live dot is (Paul, 2026-12-09); the rest of the queue is cyan.
+  const sending = app.status === "submitting" || app.progress?.step === "sending";
+  return {
+    tone: sending ? "sending" : "queue",
+    words: stepLabel(app.progress) ?? STATUS_WORDS[app.status],
+  };
 }
 
 // How many rows show at first, and how many more each "Show more" adds.

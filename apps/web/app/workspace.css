@@ -70,64 +70,6 @@ textarea {
   font-size: var(--text-lg);
   font-weight: 600;
 }
-.work-rows {
-  margin: 0;
-}
-.work-row {
-  display: grid;
-  grid-template-columns: var(--space-8) minmax(0, 1fr);
-  padding: 0;
-  margin: 0;
-  gap: var(--space-3);
-}
-.work-row + .work-row {
-  margin-top: var(--space-5);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--line);
-}
-.work-row:hover {
-  background: transparent;
-}
-.work-row .avatar {
-  align-self: start;
-  width: var(--space-8);
-  height: var(--space-8);
-  border-radius: var(--radius-tile);
-  background: var(--surface-2);
-  color: var(--ink);
-  box-shadow: none;
-  font-weight: 500;
-}
-.work-title {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--ink);
-  text-decoration: none;
-}
-.work-title:hover {
-  color: var(--action);
-}
-.work-row > .badge {
-  grid-column: 2;
-  justify-self: start;
-  margin: 0;
-  padding: 0;
-  color: var(--muted);
-  background: transparent;
-  font-weight: 400;
-}
-.work-row > .badge::before {
-  display: none;
-}
-.work-main .progress-track {
-  height: var(--space-1);
-}
-.work-main .progress-words {
-  font-size: var(--text-xs);
-}
-.activity-feed .feed-days {
-  margin: 0;
-}
 .activity-feed .feed-title {
   font-size: var(--text-sm);
   font-weight: 500;

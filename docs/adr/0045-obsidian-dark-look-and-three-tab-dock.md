@@ -30,8 +30,10 @@ UX-040 (one shell), UX-045 (closed is neutral, never red).
 - **Palette.** `apps/web/app/globals.css`'s token blocks take Paul's colors: canvas `--bg`
   `#0d0d0f`; cards and rows `--surface` `#141417`; pill and segmented track `--surface-2`
   `#18181c`; hovered row `--hover` `#1e1e24`; the chosen segment `--raised` `#26262c`; hairlines
-  `--hairline` (8% white). Status colors: sent or active `--success` `#34c759`; in the queue or
-  being sent `--sky` `#38bdf8`, with a pulse; needs you `--coral` / `--coral-text` / `--handoff`
+  `--hairline` (8% white). Status colors: sent or active `--success` `#34c759`; being sent the
+  same green, with a pulse (Paul, 2026-12-09: his spec had it cyan on pills and green on Live dots;
+  he left it to the agent, who picked green everywhere so a row matches its dot); in the queue
+  `--sky` `#38bdf8`, with a pulse; needs you `--coral` / `--coral-text` / `--handoff`
   `#f59e0b` (amber); closed `--closed` `#8e8e93` on `--closed-wash` `#1c1c20`.
 - **One dark look.** The light block and the night block hold the same values, so a browser in
   either setting gets the obsidian look (`color-scheme: dark`, theme color `#0D0D0F`). Both blocks

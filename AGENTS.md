@@ -1718,8 +1718,10 @@ Exists now:
   or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
   its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,
   `workingNow`, `src/working-now-poll.ts`) that asks again every 5 seconds. Since NS-366 that card
-  is off Activity (the component and its tests remain); Applications' Live view takes its place
-  (below), and `applicationsPoller` is the shared poll, asking for the page's own filtered path.
+  and the old dashboard's greeting, number tiles and funnel picture are removed, with their tests
+  (Paul, 2026-12-09: "Don't leave stale code remove it"); Applications' Live view takes the card's
+  place (below), and `applicationsPoller` is the shared poll, asking for the page's own filtered
+  path.
   Since NS-339 (#660) the API's `NEEDS_CODES` also passes on the general form filler's stops
   (`unmapped_required`, `invalid_package`, `no_apply_page`, `browser_off`, `page_challenge`,
   `not_a_form`), each with a sentence on the application page (`STOP_SENTENCES`,

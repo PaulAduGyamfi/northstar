@@ -5,13 +5,15 @@ import type { ReactNode } from "react";
 // and pill buttons, drawn with Tailwind on the tokens in globals.css (no other colors or sizes
 // exist in its theme, app/tailwind.css). Every screen of the redesign builds from these.
 
-// Where an application stands, as Paul's four colors: sent or active (green), in the queue or
-// being sent (cyan, with a pulse), needs you (amber) and closed (grey). A tone is never shown
+// Where an application stands, as Paul's colors: sent or active (green), being sent (green, with
+// a pulse, as its Live dot; Paul, 2026-12-09), in the queue (cyan, with a pulse), needs you
+// (amber) and closed (grey). A tone is never shown
 // alone: the pill always carries words (web.md, a status in words as well as color).
-export type Tone = "sent" | "queue" | "needs" | "closed";
+export type Tone = "sent" | "sending" | "queue" | "needs" | "closed";
 
 const PILL_COLORS: Record<Tone, string> = {
   sent: "text-sent bg-sent-wash",
+  sending: "text-sent bg-sent-wash",
   queue: "text-queue bg-queue-wash",
   needs: "text-needs bg-needs-wash",
   closed: "text-closed bg-closed-wash",

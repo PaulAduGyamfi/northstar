@@ -276,23 +276,6 @@ a.primary,
   color: var(--on-accent);
 }
 
-/* The nav's active tab is a lavender pill that slides from the tab it was on (`NavSlide`): the pill is
-   drawn under the tab's words, so the words never move. */
-.pill-nav[data-slide] > a[aria-current="page"] {
-  position: relative;
-  isolation: isolate;
-  background: transparent;
-}
-.pill-nav[data-slide] > a[aria-current="page"]::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--nav-active);
-  transform-origin: left center;
-}
-
 /* An application's "needs you" links (NS-328 slice 4e): each stands alone as an action, so each is a
    full tap tall, in a list that wraps on a phone. */
 .need-links {
@@ -870,12 +853,6 @@ samp {
   padding-left: var(--space-5);
 }
 
-/* Today (NS-296): whether Northstar is running, under the title. */
-.running-line {
-  margin: var(--space-2) 0 0;
-  font-size: var(--text-lg);
-}
-
 /* Today's "Get started": what's left to set up, one numbered step per row. */
 .setup-list {
   margin: var(--space-4) 0 0;
@@ -1133,12 +1110,6 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   content: "▾";
 }
 
-/* Today as a dashboard (NS-328 slice 4d): a greeting, the "Up next" card, number tiles, then the
-   rest; setup and the account sit beside them from 960px up and below them on a phone. */
-.today-head {
-  margin: var(--space-2) 0 var(--space-6);
-}
-
 .greeting {
   font-size: var(--text-display);
   margin: 0;
@@ -1157,13 +1128,6 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   margin: 0;
 }
 
-.up-next-line {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  line-height: 1.25;
-  margin: var(--space-2) 0 var(--space-4);
-}
-
 .tiles {
   list-style: none;
   margin: 0;
@@ -1171,38 +1135,6 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   display: grid;
   gap: var(--space-4);
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-}
-
-.tile-link {
-  display: flex;
-  flex-direction: column;
-  min-height: var(--tap);
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.tile-value {
-  font-family: var(--font-display);
-  font-size: var(--text-display);
-  font-weight: 700;
-  line-height: 1.1;
-}
-
-/* A count that can't be read is a sentence, not a big number. */
-.tile-value.muted {
-  overflow-wrap: anywhere;
-  font-family: var(--font-body);
-  font-size: var(--text-md);
-  font-weight: 400;
-}
-
-.tile-label {
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.tile-about {
-  margin: var(--space-2) 0 0;
 }
 
 /* This week's interviews as schedule rows: the day and time, then what it is. */
@@ -1255,46 +1187,12 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   .tiles .tile {
     padding: var(--space-3);
   }
-
-  .tile-value {
-    font-size: var(--text-xl);
-  }
-
-  .tile-label {
-    font-size: var(--text-xs);
-  }
-
-  /* Kept for screen readers (what each number counts), hidden from sight to save room. */
-  .tile-about {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .up-next-line {
-    font-size: var(--text-lg);
-  }
 }
 
 /* On the narrowest phones the tiles stack, each one row: the number, then what it counts. */
 @media (max-width: 400px) {
   .tiles {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .tile-link {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-3);
-  }
-
-  .tile-label {
-    font-size: var(--text-sm);
-    overflow-wrap: normal;
   }
 }
 
@@ -1733,22 +1631,8 @@ input[type="radio"] {
       box-shadow var(--duration-spring) var(--ease-out),
       transform var(--duration-spring) var(--ease-out);
   }
-  /* Clear the old tab highlight before the new one slides into place. */
-  .pill-nav[data-slide] > a[aria-current="page"] {
-    transition: none;
-  }
   .link-arrow:hover::after {
     transform: translateX(3px);
-  }
-  .hero-button .icon,
-  .lift .tile-icon {
-    transition: transform var(--duration-fast) var(--ease-out);
-  }
-  .hero-button:is(:hover, :focus-visible) .icon {
-    transform: translateX(var(--space-1));
-  }
-  .lift .tile-link:is(:hover, :focus-visible) .tile-icon {
-    transform: translateY(calc(-1 * var(--space-1)));
   }
   .primary:hover:not(:disabled) {
     transform: translateY(-1px);
@@ -1798,15 +1682,13 @@ input[type="radio"] {
     animation: sheet-up var(--duration-enter) var(--ease-spring);
   }
   /* An application in the queue or being sent: its pill's dot pulses (NS-366). */
-  .status-pill[data-tone="queue"]::before {
+  .status-pill[data-tone="queue"]::before,
+  .status-pill[data-tone="sending"]::before {
     /* A few pulses, then still, as .live-dot does (WCAG 2.2.2). */
     animation: pulse-dot 1.6s ease-in-out 3;
   }
   .toast {
     animation: toast-in var(--duration-enter) var(--ease-spring) both;
-  }
-  .pill-nav[data-slide] > a[aria-current="page"]::before {
-    animation: tab-slide var(--duration-spring) var(--ease-out) both;
   }
   .fold[open] > :not(summary) {
     animation: rise var(--duration-enter) var(--ease-out) backwards;
@@ -1814,10 +1696,6 @@ input[type="radio"] {
   .more-menu[open] ul,
   .account-menu[open] .account-menu-panel {
     animation: fade-in var(--duration-fast) var(--ease-out);
-  }
-  .funnel-bars rect {
-    transform-origin: center bottom;
-    animation: grow-up var(--duration-enter) var(--ease-out) backwards;
   }
   /* The fill moves to the current step, with extra motion only while Northstar is working. */
   .progress-fill {
@@ -1832,19 +1710,11 @@ input[type="radio"] {
   .journey-working .journey-now {
     animation: progress-pulse 1.6s ease-in-out infinite;
   }
-  /* The hero's star twinkles in. */
-  .hero-art-star {
-    transform-origin: 132px 62px;
-    animation: twinkle 900ms var(--ease-spring) backwards;
-  }
-  .work-row,
+
   .tl-icon {
     transition:
       background-color var(--duration-fast) var(--ease-out),
       transform var(--duration-spring) var(--ease-out);
-  }
-  .work-row:hover {
-    transform: translateX(2px);
   }
 }
 
@@ -1857,11 +1727,6 @@ input[type="radio"] {
 @keyframes fade-in {
   from {
     opacity: 0;
-  }
-}
-@keyframes grow-up {
-  from {
-    transform: scaleY(0);
   }
 }
 @keyframes shimmer {
@@ -1905,13 +1770,6 @@ input[type="radio"] {
     transform: translate(-50%, 12px);
   }
 }
-/* From the last tab's place (set by `NavSlide` as --slide-from) to this one's. */
-@keyframes tab-slide {
-  from {
-    transform: translateX(var(--slide-from, 0px)) scaleX(var(--slide-scale, 1));
-  }
-}
-
 /* The shell keeps the mark at the top and moves the tabs to the bottom on narrow screens. */
 .top-bar {
   display: flex;
@@ -1957,23 +1815,6 @@ input[type="radio"] {
 }
 .page-wide {
   max-width: 1200px;
-}
-
-/* Today, finished (NS-340): a greeting beside the account menu, a full-width hero, colored
-   tiles, then the work. */
-.today-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-.today-hello {
-  min-width: 0;
-}
-.running-line {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
 }
 
 /* The account menu: a round picture that opens Add a passkey and Sign out. */
@@ -2044,52 +1885,6 @@ details[open].account-menu:not(.fold) > summary::before {
 .up-next .eyebrow {
   color: var(--iris);
 }
-.up-next .up-next-line {
-  font-size: var(--text-display);
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: -0.035em;
-  max-width: 26ch;
-  margin: var(--space-4) 0 var(--space-6);
-}
-.hero-button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding-inline: var(--space-6);
-}
-.hero-button:hover,
-.hero-button:focus-visible {
-  box-shadow:
-    var(--shadow-action),
-    0 0 0 6px color-mix(in srgb, var(--action) 18%, transparent);
-}
-.hero-art {
-  width: 220px;
-  height: auto;
-}
-.hero-art-halo {
-  fill: var(--hero-from);
-  stroke: color-mix(in srgb, var(--iris) 30%, transparent);
-  stroke-width: 1;
-}
-.hero-art-path {
-  fill: none;
-  stroke: var(--action);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  opacity: 0.45;
-}
-.hero-art-path-2 {
-  stroke: var(--iris);
-  opacity: 0.6;
-}
-.hero-art-star {
-  fill: var(--iris);
-}
-.hero-art-dot {
-  fill: var(--iris);
-}
 
 /* Tiles keep color in the icon so the numbers and labels lead. */
 .tiles {
@@ -2108,64 +1903,6 @@ details[open].account-menu:not(.fold) > summary::before {
 .tile .icon-chip {
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
   color: var(--accent);
-}
-.tile-icon {
-  align-self: flex-start;
-  margin-bottom: var(--space-3);
-}
-.tile .tile-value {
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-}
-.funnel-bars {
-  display: block;
-  width: 100%;
-  height: 40px;
-  margin: var(--space-2) 0;
-}
-.funnel-bars rect {
-  fill: color-mix(in srgb, var(--accent) 55%, transparent);
-}
-
-/* A card's heading with a picture or the live dot before it. */
-.card-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-/* Working on now: a row per application with the company's letter, how far along it is and
-   where it stands. */
-.work-rows {
-  list-style: none;
-  margin: var(--space-2) 0 0;
-  padding: 0;
-}
-.work-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) var(--space-4);
-  padding: var(--space-3);
-  margin: 0 calc(-1 * var(--space-3));
-  border-radius: var(--radius-tile);
-}
-.work-row:hover {
-  background: var(--surface-2);
-}
-.work-main {
-  flex: 1 1 14rem;
-  min-width: 0;
-  display: grid;
-  gap: var(--space-2);
-}
-.work-title {
-  font-weight: 600;
-}
-/* The bar in a row sits under the title, the row's full width (NS-337). */
-.work-main .progress {
-  margin: 0;
 }
 
 /* The activity as a timeline: a picture per kind of thing, joined by a line. */
@@ -2258,19 +1995,5 @@ button.quiet:hover:not(:disabled) {
   .up-next {
     grid-template-columns: minmax(0, 1fr);
     padding: var(--space-6);
-  }
-  .up-next .up-next-line {
-    font-size: var(--text-lg);
-  }
-  .hero-art,
-  .funnel-bars {
-    display: none;
-  }
-}
-
-@keyframes twinkle {
-  from {
-    opacity: 0;
-    transform: scale(0.4) rotate(-30deg);
   }
 }
