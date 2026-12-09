@@ -1,0 +1,32 @@
+import { LOOP_SPECS } from "@northstar/domain";
+import { describe, expect, it } from "vitest";
+import { DEFAULT_BOARD_POLL_INTERVAL_MINUTES } from "./board-poll.js";
+import { GOOGLE_READS_INTERVAL_MINUTES } from "./google-reads.js";
+import { DEFAULT_NOTIFY_INTERVAL_MINUTES } from "./notify.js";
+import { DEFAULT_RELAY_INTERVAL_MINUTES } from "./relay.js";
+import { DEFAULT_STARTER_INTERVAL_MINUTES } from "./starter.js";
+import { DEFAULT_SWEEP_INTERVAL_MINUTES } from "./sweep-plan.js";
+
+// Status says how often each loop runs from packages/domain's catalog (NS-351 slice 3), so the
+// catalog must say what each workflow really does.
+describe("the loop catalog's minutes", () => {
+  it("match each workflow's own interval", () => {
+    expect({
+      board_poll: LOOP_SPECS.board_poll.everyMinutes,
+      job_pipeline: LOOP_SPECS.job_pipeline.everyMinutes,
+      decision_relay: LOOP_SPECS.decision_relay.everyMinutes,
+      notify: LOOP_SPECS.notify.everyMinutes,
+      google_inbox: LOOP_SPECS.google_inbox.everyMinutes,
+      google_interviews: LOOP_SPECS.google_interviews.everyMinutes,
+      stale_sweep: LOOP_SPECS.stale_sweep.everyMinutes,
+    }).toEqual({
+      board_poll: DEFAULT_BOARD_POLL_INTERVAL_MINUTES,
+      job_pipeline: DEFAULT_STARTER_INTERVAL_MINUTES,
+      decision_relay: DEFAULT_RELAY_INTERVAL_MINUTES,
+      notify: DEFAULT_NOTIFY_INTERVAL_MINUTES,
+      google_inbox: GOOGLE_READS_INTERVAL_MINUTES.inbox,
+      google_interviews: GOOGLE_READS_INTERVAL_MINUTES.interviews,
+      stale_sweep: DEFAULT_SWEEP_INTERVAL_MINUTES,
+    });
+  });
+});

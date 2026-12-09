@@ -48,9 +48,12 @@ or when each last ran.
   candidate and loop, holding the time and the outcome (`ran`, `off` or `failed`), like
   `worker_heartbeat`.
 - The loops are the stale-claim sweep, the decision relay, the handoff notifier, the board poll,
-  the job pipeline's starter, and the Gmail and Calendar reads.
-- The API's `GET /system/loops` (session only, read-only) lists each feature setting's effective
-  value and each loop: on or off, how often it runs, and when it last ran.
+  the job pipeline's starter, the Gmail and Calendar reads and (NS-355) the hourly prep planning:
+  `WORKER_LOOPS` and `LOOP_SPECS` in `packages/domain` (`worker-loops.ts`), a worker test holding
+  each loop's minutes equal to its workflow's own interval.
+- The API's `GET /system/loops` (session only, read-only, `apps/api/src/loops.ts`) lists each
+  loop: how often it runs, the setting it reads with its value in effect, and its last pass
+  (outcome and minutes ago on the database's clock). Either read failing is `503`, never a guess.
 - Status shows them under "What runs in the background", in words. "Never yet" shows for a loop
   that hasn't run.
 
