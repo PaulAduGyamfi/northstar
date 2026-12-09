@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+import {
+  companyPlace,
+  newestMatches,
+  postedAgo,
+  rowPill,
+  segmentCounts,
+  segmentRows,
+  showMoreLabel,
+} from "./activity-feed";
+import type { JobView } from "./jobs";
+import type { ApplicationView } from "./pipeline";
+
+// Activity's plain rules (NS-366). Synthetic companies and roles only.
+
+function job(rank: number, ageHours: number, band: "queue" | "suggest" | "skip" | null): JobView {
+  return {
+    rank,
+    title: `Role ${rank}`,
+    company: "Globex Example",
+    location: "Remote",
+    remote: "remote",
+    ageHours,
+    fit: band === null ? null : { score: 80, band, reason: null, stretch: false },
+    url: null,
+  };
+}
+
+function app(
+  id: string,
+  status: ApplicationView["status"],
+  updatedAt: string,
+  progress: ApplicationView["progress"] = null,
+): ApplicationView {
+  return {
+    applicationId: id,
+    status,
+    jobTitle: "Backend Engineer",
+    company: "Initech Example",
+    ats: null,
+    fitScore: null,
+    fitBand: null,
+    createdAt: "2026-12-01T00:00:00Z",
+    updatedAt,
+    progress,
+  };
+}
+
+describe("new jobs found for you", () => {
+  it("lists the newest matched jobs first and leaves out weak and unscored ones", () => {
+    const jobs = [job(1, 9, "queue"), job(2, 1, "skip"), job(3, 2, "suggest"), job(4, 0, null)];
+    expect(newestMatches(jobs).map((j) => j.rank)).toEqual([3, 1]);
+  });
+
+  it("shows at most five", () => {
+    const jobs = [1, 2, 3, 4, 5, 6, 7].map((n) => job(n, n, "queue"));
+    expect(newestMatches(jobs).map((j) => j.rank)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("says when a job was posted in short words", () => {
+    expect([postedAgo(0.4), postedAgo(1), postedAgo(5.7), postedAgo(30), postedAgo(80)]).toEqual([
+      "Within the hour",
+      "1 hour ago",
+      "5 hours ago",
+      "Yesterday",
+      "3 days ago",
+    ]);
+  });
+
+  it("writes the company and place that are known, with a comma", () => {
+    expect([companyPlace("Globex Example", "Lisbon"), companyPlace(null, "Lisbon")]).toEqual([
+      "Globex Example, Lisbon",
+      "Lisbon",
+    ]);
+  });
+});
+
+describe("the Sent, In queue and Needs you switch", () => {
+  const apps = [
+    app("a", "submitted", "2026-12-08T10:00:00Z"),
+    app("b", "in_process", "2026-12-09T10:00:00Z"),
+    app("c", "queued", "2026-12-09T09:00:00Z", { step: "tailoring", needs: null }),
+    app("d", "awaiting_approval", "2026-12-09T08:00:00Z"),
+    app("e", "queued", "2026-12-09T07:00:00Z", { step: "needs_you", needs: { no_bank_answer: 1 } }),
+    app("f", "rejected", "2026-12-09T11:00:00Z"),
+  ];
+
+  it("counts each group from the same lanes Applications uses, leaving closed ones out", () => {
+    expect(segmentCounts(apps)).toEqual({ sent: 2, queue: 1, needs: 2 });
+  });
+
+  it("lists a group's applications, the most recently changed first", () => {
+    expect(segmentRows(apps, "sent").map((a) => a.applicationId)).toEqual(["b", "a"]);
+  });
+
+  it("gives each row Paul's color and the words for where it stands", () => {
+    expect(apps.map(rowPill)).toEqual([
+      { tone: "sent", words: "Submitted" },
+      { tone: "sent", words: "Interviewing" },
+      { tone: "queue", words: "Tailoring your resume" },
+      { tone: "needs", words: "Waiting for your OK" },
+      { tone: "needs", words: "Needs you" },
+      { tone: "closed", words: "Closed" },
+    ]);
+  });
+
+  it("offers Show more with how many are left, and nothing once all show", () => {
+    expect([showMoreLabel(12, 5), showMoreLabel(5, 5)]).toEqual(["Show more (7)", null]);
+  });
+});

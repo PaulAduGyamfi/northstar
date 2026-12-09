@@ -31,15 +31,20 @@ After all slices:
 - No mock data ships; no number is shown that the API does not give.
 
 ## Slices
-1. ADR amending ADR-0009 and ADR-0038; Tailwind CSS and `lucide-react` (Paul named both);
-   Inter; obsidian tokens; shared components; the dock. Every page stays reachable.
+Built in this order on one branch and shipped as one pull request (Paul, 2026-12-09, through the
+orchestrator: "Do it at once"; the issue asked for one PR per slice):
+1. ADR-0045 amending ADR-0009 and ADR-0038; Tailwind CSS and `lucide-react`; Inter; obsidian
+   tokens; shared components; the dock. Every page stays reachable.
 2. Activity.
 3. Applications with Live view.
 4. The peek drawer.
 5. Account.
 
-Each slice: before and after screenshots at 390 and 1280 in `specs/NS-366/shots/` (synthetic
-data only).
+Screenshots of every screen at 390 and 1280 (viewport height and full page) go in
+`specs/NS-366/shots/`, from a stand-in API with synthetic data.
+
+Design references: Paul's three prototype screens shared in chat on 2026-12-09 (Activity, the
+Applications Live view, the peek drawer).
 
 ## Acceptance criteria
 - [ ] `src/nav.test.tsx`: every signed-in page is reachable from the dock or its menu, and each
@@ -70,6 +75,7 @@ which emit their own events.
 
 ## Open questions
 - Paul asked for Inter through `next/font`, and the rules forbid downloading fonts at build
-  time. Inter is loaded with `next/font/local` from the `@fontsource-variable/inter` package
-  (a third dependency, recorded in the PR's decisions).
+  time. The Inter file is kept in `apps/web/app/fonts/` with its licence and loaded with
+  `next/font/local` (no font dependency). Dependencies added: `tailwindcss`,
+  `@tailwindcss/postcss` and `lucide-react`.
 - Words from the prototype that fail the plain-words test are replaced and listed in each PR.

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -34,12 +34,14 @@ describe("a status pill", () => {
     );
   });
 
-  it("pulses only a queued pill, and only for people who haven't asked for less motion", () => {
+  it("pulses a queued pill three times, only for people who haven't asked for less motion", () => {
     const css = readFileSync(join(import.meta.dirname, "..", "app", "globals.css"), "utf8");
     const start = css.indexOf("@media (prefers-reduced-motion: no-preference)");
     const motion = css.slice(start, css.indexOf("\n}\n", start));
     expect([
-      motion.includes('.status-pill[data-tone="queue"]::before {\n    animation: pulse-dot'),
+      /\.status-pill\[data-tone="queue"\]::before \{[^}]*animation: pulse-dot 1\.6s ease-in-out 3;/.test(
+        motion,
+      ),
       css.replace(motion, "").includes("pulse-dot 1.6s"),
     ]).toEqual([true, false]);
   });
@@ -88,10 +90,36 @@ describe("the segmented control", () => {
   });
 
   it("colors the Needs you count amber", () => {
-    expect(html).toContain('Needs you<span class="text-needs">2</span>');
+    expect(html).toMatch(/Needs you <span class="[^"]*bg-needs-wash[^"]*text-needs">2<\/span>/);
   });
 
   it("leaves out a count it couldn't read, never showing 0", () => {
     expect(html).toMatch(/>In queue<\/button>/);
+  });
+});
+
+// Tailwind's theme holds only the tokens (app/tailwind.css), so no utility can name a raw color.
+// This keeps it so: no hex color and no arbitrary color utility (`bg-[#…]`) in any component or in
+// the CSS files outside globals.css's token blocks (shell.test.tsx checks globals.css itself).
+describe("colors in the obsidian pieces", () => {
+  const ROOT = join(import.meta.dirname, "..");
+  const filesUnder = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name);
+      return statSync(path).isDirectory() ? filesUnder(path) : [path];
+    });
+  const scanned = [...filesUnder(join(ROOT, "src")), ...filesUnder(join(ROOT, "app"))].filter(
+    (f) =>
+      (f.endsWith(".tsx") && !f.endsWith(".test.tsx")) ||
+      f.endsWith("tailwind.css") ||
+      f.endsWith("workspace.css"),
+  );
+
+  it("come only from the tokens: no hex color or arbitrary color utility outside them", () => {
+    const offenders = scanned
+      .filter((f) => !f.endsWith(join("app", "layout.tsx")))
+      .filter((f) => /#[0-9a-f]{6}([0-9a-f]{2})?\b|-\[#/i.test(readFileSync(f, "utf8")))
+      .map((f) => f.slice(ROOT.length));
+    expect(offenders).toEqual([]);
   });
 });

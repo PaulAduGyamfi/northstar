@@ -41,8 +41,18 @@ export function Segmented<K extends string>({
             ].join(" ")}
           >
             {s.label}
+            {/* A space, so a screen reader reads "Needs you 2", not "Needs you2". */}
+            {s.count !== null ? " " : null}
             {s.count !== null ? (
-              <span className={s.tone === "needs" ? "text-needs" : undefined}>{s.count}</span>
+              <span
+                className={
+                  s.tone === "needs"
+                    ? "inline-grid h-6 min-w-6 place-items-center rounded-full bg-needs-wash px-1.5 text-needs"
+                    : undefined
+                }
+              >
+                {s.count}
+              </span>
             ) : null}
           </button>
         );

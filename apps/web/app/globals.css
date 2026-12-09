@@ -1688,11 +1688,12 @@ input[type="radio"] {
   height: 120px;
 }
 
-/* A toast: one short line after a save, floating above the page (and above the phone's tab bar). */
+/* A toast: one short line after a save, floating above the page and above the dock, which floats
+   at the bottom at every width since NS-366 (the same clearance as the page's own). */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: var(--space-6);
+  bottom: calc(112px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: 30;
   display: flex;
@@ -1711,11 +1712,6 @@ input[type="radio"] {
   padding: 0;
   background: transparent;
   box-shadow: none;
-}
-@media (max-width: 640px) {
-  .toast {
-    bottom: calc(var(--tap) + var(--space-6));
-  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1788,7 +1784,8 @@ input[type="radio"] {
   }
   /* An application in the queue or being sent: its pill's dot pulses (NS-366). */
   .status-pill[data-tone="queue"]::before {
-    animation: pulse-dot 1.6s ease-in-out infinite;
+    /* A few pulses, then still, as .live-dot does (WCAG 2.2.2). */
+    animation: pulse-dot 1.6s ease-in-out 3;
   }
   .toast {
     animation: toast-in var(--duration-enter) var(--ease-spring) both;

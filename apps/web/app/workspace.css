@@ -586,7 +586,8 @@ textarea {
   left: var(--space-3);
   right: var(--space-3);
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* "Applications" is the longest word: its tab gets the most room (it fits a 320px phone). */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.8fr);
   gap: var(--space-1);
   width: auto;
   max-width: 440px;
@@ -651,7 +652,7 @@ textarea {
 }
 @media (min-width: 1000px) {
   .top-bar .pill-nav {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.8fr) auto;
     max-width: 500px;
   }
   .pill-nav .health-dot {
@@ -802,4 +803,21 @@ textarea {
     border-color: var(--line-strong);
     backdrop-filter: none;
   }
+}
+
+/* NS-366 rows (src/ui.tsx `ListRow`): the last row of a list has no hairline under it. */
+.row-list > li:last-child .list-row-body {
+  border-bottom: 0;
+}
+/* A row that opens something: the whole row is the target, lit on hover. */
+.row-link {
+  border-radius: var(--radius-tile);
+}
+
+/* Activity's "Live" chip (NS-366): its dot is green only while Northstar is moving an application. */
+.live-chip-dot {
+  background: var(--faint);
+}
+.live-chip[data-working="true"] .live-chip-dot {
+  background: var(--success);
 }

@@ -1,0 +1,95 @@
+import { applicationLane } from "./activity";
+import type { JobView } from "./jobs";
+import { type ApplicationView, STATUS_WORDS } from "./pipeline";
+import { stepLabel } from "./progress";
+import type { Tone } from "./ui";
+
+// Activity (NS-366, issue 746), as plain code: the newest matched jobs, the Sent · In queue ·
+// Needs you switch and one row per application. Everything comes from the API's own lists
+// (GET /jobs, GET /applications); nothing here makes up a number.
+
+// "New jobs found for you": the newest jobs with a match score that isn't a weak match, newest
+// first by the API's own age, at most `limit`. A job with no score yet isn't a match.
+export function newestMatches(jobs: readonly JobView[], limit = 5): JobView[] {
+  return jobs
+    .filter((job) => job.fit !== null && job.fit.band !== "skip")
+    .map((job, at) => ({ job, at }))
+    .sort((a, b) => a.job.ageHours - b.job.ageHours || a.at - b.at)
+    .slice(0, limit)
+    .map(({ job }) => job);
+}
+
+// How long ago a job was posted, for the right of its row ("3 hours ago").
+export function postedAgo(hours: number): string {
+  if (!Number.isFinite(hours) || hours < 1) return "Within the hour";
+  const whole = Math.floor(hours);
+  if (whole < 24) return whole === 1 ? "1 hour ago" : `${whole} hours ago`;
+  const days = Math.floor(whole / 24);
+  return days === 1 ? "Yesterday" : `${days} days ago`;
+}
+
+// "Company, place" under a job's title, from whichever is known.
+export function companyPlace(company: string | null, place: string | null): string {
+  return [company, place].filter((part): part is string => Boolean(part)).join(", ");
+}
+
+// The switch's three groups. Closed applications sit only on Applications.
+export const SEGMENTS = [
+  { key: "sent", label: "Sent" },
+  { key: "queue", label: "In queue" },
+  { key: "needs", label: "Needs you" },
+] as const;
+export type SegmentKey = (typeof SEGMENTS)[number]["key"];
+
+// Which group an application is in, from the same lanes Applications uses; null when closed.
+export function segmentOf(app: ApplicationView): SegmentKey | null {
+  const lane = applicationLane(app);
+  if (lane === "attention") return "needs";
+  if (lane === "closed") return null;
+  return lane;
+}
+
+export function segmentCounts(apps: readonly ApplicationView[]): Record<SegmentKey, number> {
+  const counts: Record<SegmentKey, number> = { sent: 0, queue: 0, needs: 0 };
+  for (const app of apps) {
+    const segment = segmentOf(app);
+    if (segment) counts[segment] += 1;
+  }
+  return counts;
+}
+
+// One group's applications, the most recently changed first.
+export function segmentRows(apps: readonly ApplicationView[], key: SegmentKey): ApplicationView[] {
+  return apps
+    .filter((app) => segmentOf(app) === key)
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+}
+
+// A row's status pill: Paul's color for its group and the words for where it stands. In the queue
+// the step says more than "Getting ready" ("Tailoring your resume"), when the API sent one.
+export function rowPill(app: ApplicationView): { tone: Tone; words: string } {
+  const segment = segmentOf(app);
+  if (segment === null) return { tone: "closed", words: STATUS_WORDS[app.status] };
+  if (segment === "sent") return { tone: "sent", words: STATUS_WORDS[app.status] };
+  if (segment === "needs") {
+    const step = app.progress?.step;
+    const words =
+      app.status === "awaiting_approval"
+        ? STATUS_WORDS.awaiting_approval
+        : step === "your_hands" || app.status === "needs_human"
+          ? STATUS_WORDS.needs_human
+          : "Needs you";
+    return { tone: "needs", words };
+  }
+  return { tone: "queue", words: stepLabel(app.progress) ?? STATUS_WORDS[app.status] };
+}
+
+// How many rows show at first, and how many more each "Show more" adds.
+export const FIRST_ROWS = 5;
+export const MORE_ROWS = 10;
+
+// The "Show more (N)" label, or null when every row already shows.
+export function showMoreLabel(total: number, shown: number): string | null {
+  const left = total - shown;
+  return left > 0 ? `Show more (${left})` : null;
+}

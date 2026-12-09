@@ -38,7 +38,8 @@ export function monogramLetter(name: string): string {
   return first ? first.toLocaleUpperCase("en") : "·";
 }
 
-const MONOGRAM_SIZES = { md: "size-10 text-sub", lg: "size-12 text-row" } as const;
+// A row's mark is 44px, as the prototype draws it (the spec says 40); the drawer's is 56px.
+const MONOGRAM_SIZES = { md: "size-11 text-row", lg: "size-14 text-head" } as const;
 
 // A company's round mark: its first letter on a raised circle. Decoration only: the company's
 // name is always written beside it, so screen readers skip the mark.
@@ -65,8 +66,10 @@ export function SectionHeader({ children, id }: { children: ReactNode; id?: stri
   );
 }
 
-// One row of a list: a mark on the left, a title over a subtitle, and whatever sits on the right
-// (a time, a pill). Titles and subtitles may come from job postings: they are text, never HTML.
+// One row of a list (Paul's prototype): a round mark on the left, a title over a subtitle, and
+// whatever sits on the right (a pill over a time), on the canvas itself. The hairline under a row
+// starts at its words, not under the mark, and the last row has none (`.list-row-body`,
+// workspace.css). Titles and subtitles may come from job postings: text, never HTML.
 export function ListRow({
   lead,
   title,
@@ -79,28 +82,27 @@ export function ListRow({
   trailing?: ReactNode;
 }) {
   return (
-    <div className="list-row flex min-w-0 items-center gap-3 px-4 py-3">
+    <div className="list-row flex min-w-0 items-center gap-4">
       {lead}
-      <div className="min-w-0 flex-1">
-        <p className="m-0 truncate text-row font-medium text-ink">{title}</p>
-        {subtitle ? <p className="m-0 truncate text-sub text-muted">{subtitle}</p> : null}
-      </div>
-      {trailing ? (
-        <div className="flex shrink-0 flex-col items-end gap-1 text-meta text-muted">
-          {trailing}
+      <div className="list-row-body flex min-w-0 flex-1 items-start gap-3 border-b border-hairline py-3">
+        <div className="min-w-0 flex-1">
+          <p className="m-0 truncate text-row font-semibold text-ink">{title}</p>
+          {subtitle ? <p className="m-0 truncate text-sub text-muted">{subtitle}</p> : null}
         </div>
-      ) : null}
+        {trailing ? (
+          <div className="flex shrink-0 flex-col items-end gap-1 text-meta text-muted">
+            {trailing}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
 
-// A list of rows on one surface card, with hairlines between rows.
+// A list of rows, straight on the canvas.
 export function RowList({ children, label }: { children: ReactNode; label?: string }) {
   return (
-    <ul
-      className="row-list m-0 list-none divide-y divide-hairline overflow-hidden rounded-(--radius-card) border border-hairline bg-surface p-0"
-      aria-label={label}
-    >
+    <ul className="row-list m-0 list-none p-0" aria-label={label}>
       {children}
     </ul>
   );
