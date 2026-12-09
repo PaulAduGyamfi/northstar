@@ -183,6 +183,30 @@ describe("the service worker and the overflow push (NS-204 slice 2)", () => {
   });
 });
 
+describe("the service worker and the quick-items push (NS-353)", () => {
+  it("matches pushWords and pushPath for every count", () => {
+    const sw = serviceWorker();
+    for (let count = 1; count <= MAX_WAITING_MORE; count++) {
+      const p = { v: 1, kind: "quick_items", count } as const;
+      expect([sw.words(p), sw.path(p)]).toEqual([pushWords(p), pushPath(p)]);
+    }
+  });
+
+  it("opens Today and shows the generic line for a bad quick-items push, never its text", () => {
+    const sw = serviceWorker();
+    for (const data of [
+      { v: 1, kind: "quick_items", count: 0 },
+      { v: 1, kind: "quick_items", count: MAX_WAITING_MORE + 1 },
+      { v: 1, kind: "quick_items", count: 2.5 },
+      { v: 1, kind: "quick_items", count: "3 at evil.example.com" },
+      { v: 1, kind: "quick_items", count: 3, id: ID },
+      { v: 2, kind: "quick_items", count: 3 },
+    ]) {
+      expect([sw.words(data), sw.path(data)]).toEqual([GENERIC, "/"]);
+    }
+  });
+});
+
 // An application's notification has "Approve" and "See it" (NS-325, ADR-0041).
 describe("the service worker's notification buttons", () => {
   const kinds = PUSH_REQUEST_KINDS;

@@ -40,7 +40,9 @@ key (`apply_handoff:<id>`, `job:<id>` or, since NS-204 slice 2, `approval:<id>`)
 unknown kind is never guessed into one. Since NS-204 slice 2 the pass also pushes requests newly
 waiting in the Queue, between handoffs and fresh jobs (`src/activities/notify-approvals.ts`): at
 most 5 alone a pass, then the rest claimed and covered by one `approvals_waiting` push, so each
-request is pushed once; a push never approves.
+request is pushed once; a push never approves. Since NS-353 routine requests (`routineRequests`: answers, prep plans,
+nudge replies) are left out of those pushes and share one `quick_items` push at most once a UTC day
+(`quickItemsPushedToday`); a failed routine read pushes them one by one rather than not at all.
 Since NS-280 slice 2 the job pipeline (`src/workflows/pipeline.ts`, `src/activities/pipeline.ts`)
 takes one application from queued to a filed package and its submission run: ids only in
 history, tailor and form only while `queued`, the form read behind `source:greenhouse`, and a
