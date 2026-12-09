@@ -15,10 +15,12 @@ import {
 import { waitedFor } from "../src/approvals";
 import { Unreadable } from "../src/cant-reach";
 import { apiFetch } from "../src/client-fetch";
+import { opensPeek } from "../src/peek";
 import type { ApplicationView } from "../src/pipeline";
 import { Segmented } from "../src/segmented";
 import { ListRow, Monogram, StatusPill } from "../src/ui";
 import { applicationsPoller } from "../src/working-now-poll";
+import { PeekDrawer } from "./peek-drawer";
 
 // Activity's feed (NS-366, issue 746): Sent · In queue · Needs you, each with its count, then one
 // row per application in the chosen group, with its status pill above the time, and "Show more".
@@ -32,6 +34,8 @@ export function ActivityFeed({ initial }: { initial: ApplicationView[] | null })
   const [apps, setApps] = useState(initial);
   const [segment, setSegment] = useState<SegmentKey>(() => firstSegment(initial));
   const [shown, setShown] = useState(FIRST_ROWS);
+  // The application open in the peek drawer, if any.
+  const [peek, setPeek] = useState<string | null>(null);
   // Time words are worked out in the browser only, so they never differ from the server's render.
   const [now, setNow] = useState<number | null>(null);
 
@@ -85,6 +89,9 @@ export function ActivityFeed({ initial }: { initial: ApplicationView[] | null })
                 <Link
                   href={`/pipeline/${encodeURIComponent(app.applicationId)}`}
                   className="row-link block text-ink no-underline hover:bg-hover"
+                  onClick={(event) => {
+                    if (opensPeek(event)) setPeek(app.applicationId);
+                  }}
                 >
                   <ListRow
                     lead={<Monogram name={app.company ?? app.jobTitle ?? ""} />}
@@ -112,6 +119,7 @@ export function ActivityFeed({ initial }: { initial: ApplicationView[] | null })
           {more}
         </button>
       ) : null}
+      <PeekDrawer applicationId={peek} onClose={() => setPeek(null)} />
     </div>
   );
 }

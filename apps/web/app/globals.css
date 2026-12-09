@@ -1783,6 +1783,10 @@ input[type="radio"] {
     /* A few breaths when the page opens, then still (WCAG 2.2.2). */
     animation: breathe 2.4s ease-in-out 2;
   }
+  /* The peek drawer slides up from the bottom (NS-366). */
+  .peek[open] {
+    animation: sheet-up var(--duration-enter) var(--ease-spring);
+  }
   /* An application in the queue or being sent: its pill's dot pulses (NS-366). */
   .status-pill[data-tone="queue"]::before {
     /* A few pulses, then still, as .live-dot does (WCAG 2.2.2). */
@@ -1868,6 +1872,11 @@ input[type="radio"] {
 @keyframes breathe {
   50% {
     box-shadow: 0 0 0 7px color-mix(in srgb, var(--success) 8%, transparent);
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
   }
 }
 @keyframes pulse-dot {
