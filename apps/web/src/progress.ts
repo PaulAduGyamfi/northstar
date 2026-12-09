@@ -8,6 +8,8 @@ import { z } from "zod";
 export const Progress = z.object({
   step: z.string(),
   needs: z.record(z.string(), z.number()).nullable(),
+  // How long this step usually takes (NS-337 slice 2), only while Northstar is working on it.
+  estimate: z.object({ startedAt: z.string(), usualMinutes: z.number() }).optional(),
 });
 export type ProgressView = z.infer<typeof Progress>;
 
@@ -292,3 +294,30 @@ export function workingNow(
 }
 
 export const NOTHING_WORKING = "Northstar isn't working on an application right now.";
+
+// How much longer a working step should take (NS-337 slice 2), from when it began and how long it
+// usually takes. Worked out in the browser only (`now` is its own clock), never on the server, so
+// the page never shows a time that was already stale when it arrived. Null when there's nothing to
+// say: no estimate, a time that can't be read, or a step that isn't working.
+export function timeLeftWords(
+  progress: ProgressView | null | undefined,
+  now: number,
+): string | null {
+  if (!isWorking(progress) || !progress?.estimate) return null;
+  const started = Date.parse(progress.estimate.startedAt);
+  const usual = progress.estimate.usualMinutes;
+  if (Number.isNaN(started) || !Number.isFinite(usual) || usual <= 0) return null;
+  // A start a little ahead of this browser's clock counts as just now.
+  const elapsed = Math.max(0, now - started) / 60_000;
+  // A step that began over 6 hours ago is mostly waiting (say it sat while preparing was off),
+  // which the usual time can't speak to: the same cutoff as the runs the median counts.
+  if (elapsed > LONGEST_STEP_MINUTES) return null;
+  const left = usual - elapsed;
+  // Past the usual time, never a negative number or a made-up new guess.
+  if (left <= 0) return TAKING_LONGER;
+  if (left < 1.5) return "About a minute left";
+  return `About ${Math.round(left)} minutes left`;
+}
+
+export const TAKING_LONGER = "Taking longer than usual";
+const LONGEST_STEP_MINUTES = 6 * 60;

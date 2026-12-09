@@ -41,6 +41,9 @@ let facts: Map<string, ApplicationProgressFacts> | "throw";
 let preparing: boolean | "throw";
 let row: ApplicationRow;
 let progressCalls: string[][];
+// The time-left estimate (NS-337 slice 2): step start times and usual minutes, or a failure.
+let starts: Map<string, Date> | "throw";
+let usual: { prepare: number; send: number } | "throw";
 
 beforeEach(async () => {
   calls = [];
@@ -49,6 +52,8 @@ beforeEach(async () => {
   facts = new Map();
   preparing = true;
   progressCalls = [];
+  starts = new Map();
+  usual = { prepare: 6, send: 2 };
   row = ROW;
   ports = {
     list: async (filter) => {
@@ -107,6 +112,17 @@ beforeEach(async () => {
         preparing: async () => {
           if (preparing === "throw") throw new Error("connection refused (secret detail)");
           return preparing;
+        },
+        stepStarts: async () => {
+          if (starts === "throw") throw new Error("connection refused (secret detail)");
+          return starts;
+        },
+        usualMinutes: async () => {
+          if (usual === "throw") throw new Error("connection refused (secret detail)");
+          return {
+            prepare: { minutes: usual.prepare, measured: true },
+            send: { minutes: usual.send, measured: true },
+          };
         },
       }),
     }),
@@ -386,5 +402,57 @@ describe("POST /applications/requeue (NS-293)", () => {
     requeueAnswer = "throw";
     const res = await requeue({ applicationId: A1 });
     expect([res.status, res.body.includes("secret")]).toEqual([503, false]);
+  });
+});
+
+describe("the time-left estimate on GET /applications (NS-337 slice 2)", () => {
+  const STARTED = new Date("2026-12-01T10:00:00.000Z");
+  const progressOf = async () => JSON.parse((await get("/applications")).body).items[0].progress;
+
+  it("gives a queued application being prepared its start and the usual preparing time", async () => {
+    row = { ...ROW, status: "queued" };
+    facts = new Map([[A1, { tailored: true, needs: null }]]);
+    starts = new Map([[A1, STARTED]]);
+    expect(await progressOf()).toEqual({
+      step: "filling",
+      needs: null,
+      estimate: { startedAt: "2026-12-01T10:00:00.000Z", usualMinutes: 6 },
+    });
+  });
+
+  it("gives an application being sent the usual sending time", async () => {
+    row = { ...ROW, status: "submitting" };
+    starts = new Map([[A1, STARTED]]);
+    expect((await progressOf()).estimate).toEqual({
+      startedAt: "2026-12-01T10:00:00.000Z",
+      usualMinutes: 2,
+    });
+  });
+
+  it("gives no estimate to a step Northstar isn't working on", async () => {
+    row = { ...ROW, status: "awaiting_approval" };
+    starts = new Map([[A1, STARTED]]);
+    expect(await progressOf()).toEqual({ step: "waiting", needs: null });
+  });
+
+  it("gives no estimate in the middle of preparing, when the stretch's start isn't known", async () => {
+    row = { ...ROW, status: "package_ready" };
+    facts = new Map([[A1, { tailored: true, needs: null }]]);
+    starts = new Map([[A1, STARTED]]);
+    expect(await progressOf()).toEqual({ step: "filling", needs: null });
+  });
+
+  it("gives no estimate to a stop for Paul", async () => {
+    row = { ...ROW, status: "queued" };
+    facts = new Map([[A1, { tailored: true, needs: { no_phone: 1 } }]]);
+    starts = new Map([[A1, STARTED]]);
+    expect(await progressOf()).toEqual({ step: "needs_you", needs: { no_phone: 1 } });
+  });
+
+  it("still gives the step, with no estimate, when the times can't be read", async () => {
+    row = { ...ROW, status: "submitting" };
+    starts = "throw";
+    usual = "throw";
+    expect(await progressOf()).toEqual({ step: "sending", needs: null });
   });
 });

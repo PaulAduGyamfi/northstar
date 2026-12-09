@@ -5,6 +5,7 @@ import {
   progressPercent,
   WORKING_WORD,
 } from "../src/progress";
+import { TimeLeft } from "./time-left";
 
 // Live progress you can see (NS-337, Paul on 2026-12-03: "something loading, spinning, or an
 // estimated percentage"). A bar for how far along the journey an application is, with the same in
@@ -40,6 +41,8 @@ export function ProgressBar({ progress }: { progress: ProgressView | null | unde
         ) : null}
         {/* The bar already reads these words out (aria-valuetext), so they aren't read twice. */}
         <span aria-hidden="true">{words}</span>
+        {/* How much longer it usually takes (NS-337 slice 2), only while working. */}
+        {working ? <TimeLeft progress={progress} /> : null}
       </p>
     </div>
   );

@@ -1474,6 +1474,10 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   color: var(--ink);
   font-weight: 600;
 }
+/* How much longer a working step usually takes (NS-337 slice 2): its own item in the row. */
+.progress-eta {
+  color: var(--ink);
+}
 .progress-spinner {
   display: inline-block;
   flex: none;

@@ -4,8 +4,8 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { recordPackageNeedsHuman } from "./package-write.js";
-import { readApplicationProgress } from "./progress-read.js";
-import { application } from "./schema.js";
+import { readApplicationProgress, readStepStartedAt } from "./progress-read.js";
+import { application, domainEvent } from "./schema.js";
 import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 import { transitionApplication } from "./transition-application.js";
@@ -107,5 +107,54 @@ describe("readApplicationProgress", () => {
       randomUUID(),
     ]);
     expect(facts.size).toBe(0);
+  });
+});
+
+describe("readStepStartedAt", () => {
+  const move = (to: "package_ready" | "awaiting_approval", from: "queued" | "package_ready") =>
+    transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from,
+      to,
+      actor: "system",
+      reason: "Moved for a test",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: `application:${applicationId}:test:${to}`,
+    });
+
+  it("gives the application's creation time before any status move", async () => {
+    const [row] = await db
+      .select({ createdAt: application.createdAt })
+      .from(application)
+      .where(eq(application.id, applicationId));
+    const started = await readStepStartedAt(db, candidateId, [applicationId]);
+    expect(started.get(applicationId)).toEqual(row?.createdAt);
+  });
+
+  it("gives the time of the newest status move", async () => {
+    await move("package_ready", "queued");
+    await move("awaiting_approval", "package_ready");
+    const [newest] = await db
+      .select({ at: domainEvent.occurredAt })
+      .from(domainEvent)
+      .where(eq(domainEvent.idempotencyKey, `application:${applicationId}:test:awaiting_approval`));
+    const started = await readStepStartedAt(db, candidateId, [applicationId]);
+    expect(started.get(applicationId)).toEqual(newest?.at);
+  });
+
+  it("doesn't count a package stop as a new step", async () => {
+    await move("package_ready", "queued");
+    const before = (await readStepStartedAt(db, candidateId, [applicationId])).get(applicationId);
+    await stop({ no_phone: 1 });
+    const after = (await readStepStartedAt(db, candidateId, [applicationId])).get(applicationId);
+    expect(after).toEqual(before);
+  });
+
+  it("never reads another candidate's application", async () => {
+    const other = await seedApplication(db, "queued");
+    const started = await readStepStartedAt(db, candidateId, [other.applicationId]);
+    expect(started.size).toBe(0);
   });
 });

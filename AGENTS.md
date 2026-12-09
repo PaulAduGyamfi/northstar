@@ -1635,7 +1635,17 @@ Exists now:
   page, which asks for itself again every 5 seconds while working (`RefreshWhileWorking`: never
   while hidden or while a refresh is out, and at most half an hour, `refreshTick`). All motion is in
   NS-340's one `prefers-reduced-motion: no-preference` block: with reduced motion the same words
-  show, still. No time estimate yet (slice 2).
+  show, still. Since slice 2 it also says how much longer: `usualStepMinutes` (`packages/domain`,
+  `step-timing.ts`) takes the median of the newest 20 "prepare" runs (into `queued` to into
+  `awaiting_approval`) and "send" runs (into `submitting` to the next move), at least 3 (runs over
+  6 hours dropped), else 5 and 3 minutes; `readStepStartedAt` (`packages/db`, `progress-read.ts`,
+  read-only) gives when each application's current step began (its newest status move, else its
+  creation). The API sends `estimate: { startedAt, usualMinutes }` (`estimateOf`,
+  `apps/api/src/progress.ts`; the usual minutes cached 10 minutes by `cachedFor`) on a queued
+  application being tailored or filled and on one being sent, never at `package_ready`; a failed
+  read only drops the estimate. The bar's words add "About 4 minutes left", "About a minute left"
+  or, past the usual time, "Taking longer than usual" (`timeLeftWords`, `src/progress.ts`), worked
+  out in the browser only (`TimeLeft`, `app/time-left.tsx`, every 30 s).
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its
   offset and its LLM call record copied field by field, plus totals; the API's `GET /feed/run`

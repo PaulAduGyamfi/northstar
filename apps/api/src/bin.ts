@@ -84,6 +84,7 @@ import {
   readSetupFacts,
   readSnapshotJobs,
   readSourceAtoms,
+  readStepStartedAt,
   readStories,
   readSystemHealth,
   readThesisProfile,
@@ -133,7 +134,12 @@ import {
   subscribePush,
   writeProfileImport,
 } from "@northstar/db";
-import { effectiveFeature, featureEnvText, pipelineMetrics } from "@northstar/domain";
+import {
+  effectiveFeature,
+  featureEnvText,
+  pipelineMetrics,
+  usualStepMinutes,
+} from "@northstar/domain";
 import {
   finishGoogleConnect,
   googleConsentUrl,
@@ -176,6 +182,7 @@ import { alertSettingsEndpoints } from "./alert-settings.js";
 import { answerEndpoints } from "./answers.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { approvalEndpoints } from "./approvals.js";
+import { cachedFor } from "./cached.js";
 import { captureEndpoint } from "./capture.js";
 import { captureListEndpoint } from "./capture-list.js";
 import { careerDirectionsEndpoints, directionJobs } from "./career-directions.js";
@@ -538,6 +545,9 @@ try {
     read: async (requestId) => readPrepPlanView(db, await candidateId(), requestId),
   });
   // The pipeline board and application timeline (NS-168), read-only.
+  const usualMinutes = cachedFor(10 * 60_000, async () =>
+    usualStepMinutes(await readApplicationHistories(db, await candidateId())),
+  );
   const pipeline = pipelineEndpoints({
     list: async (filter) => listApplications(db, await candidateId(), filter),
     timeline: async (id) => readApplicationTimeline(db, await candidateId(), id),
@@ -552,6 +562,10 @@ try {
     },
     // Live progress (NS-318 slice 2b): stored facts, and the job pipeline's effective setting.
     progress: async (ids) => readApplicationProgress(db, await candidateId(), ids),
+    // The time-left estimate (NS-337 slice 2): when each step began, and the usual step times from
+    // every application's moves, read at most every 10 minutes.
+    stepStarts: async (ids) => readStepStartedAt(db, await candidateId(), ids),
+    usualMinutes,
     preparing: async () =>
       effectiveFeature(
         "job_pipeline",
