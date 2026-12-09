@@ -88,3 +88,71 @@ describe("compareToBaseline", () => {
     });
   });
 });
+
+describe("the cost gate (NS-362)", () => {
+  // 300 in / 30 out and $0.0018, against a baseline that recorded its own.
+  const report = {
+    route: "test-classify",
+    promptVersion: 1,
+    model: "claude-opus-5-5",
+    passed: 2,
+    total: 3,
+    inputTokens: 300,
+    outputTokens: 30,
+    costUsd: 0.0018 as number | null,
+    cases: [],
+  };
+  const baseline = (inputTokens: number, outputTokens: number, costUsd: number | null) => ({
+    passed: 2,
+    total: 3,
+    model: "claude-opus-5-5",
+    promptVersion: 1,
+    date: "2026-11-24",
+    inputTokens,
+    outputTokens,
+    costUsd,
+  });
+
+  it("fails when the tokens rose more than a quarter over the baseline, saying by how much", () => {
+    expect(compareToBaseline(report, baseline(200, 20, 0.0018))).toEqual({
+      pass: false,
+      line: "test-classify: 2/3 passed, baseline 2/3: TOKENS UP 50% over the baseline (220 to 330)",
+    });
+  });
+
+  it("fails when the cost rose more than a quarter over the baseline", () => {
+    expect(compareToBaseline(report, baseline(300, 30, 0.001))).toEqual({
+      pass: false,
+      line: "test-classify: 2/3 passed, baseline 2/3: COST UP 80% over the baseline ($0.001 to $0.0018)",
+    });
+  });
+
+  it("passes a rise within the limit, exactly at it, and any drop", () => {
+    expect([
+      compareToBaseline(report, baseline(280, 30, 0.0017)).pass,
+      compareToBaseline(report, baseline(240, 24, 0.00144)).pass,
+      compareToBaseline(report, baseline(900, 90, 0.01)).pass,
+      // Exactly 25% up, where 0.0012 × 1.25 falls just short of 0.0015 in floating point.
+      compareToBaseline({ ...report, costUsd: 0.0015 }, baseline(300, 30, 0.0012)).pass,
+    ]).toEqual([true, true, true, true]);
+  });
+
+  it("never fails on cost when this run's cost is unknown, or the baseline's", () => {
+    expect([
+      compareToBaseline({ ...report, costUsd: null }, baseline(300, 30, 0.0001)).pass,
+      compareToBaseline(report, baseline(300, 30, null)).pass,
+    ]).toEqual([true, true]);
+  });
+
+  it("checks nothing but passes for a baseline from before it held tokens and cost", () => {
+    expect(
+      compareToBaseline(report, {
+        passed: 2,
+        total: 3,
+        model: "claude-opus-5-5",
+        promptVersion: 1,
+        date: "2026-11-24",
+      }),
+    ).toEqual({ pass: true, line: "test-classify: 2/3 passed, baseline 2/3: ok" });
+  });
+});

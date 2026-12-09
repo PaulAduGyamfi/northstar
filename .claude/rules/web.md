@@ -24,7 +24,7 @@ list). Since NS-303 Accounts reads "Job site accounts" and Search "Fresh-job ale
 words; since NS-328 slice 4h its time zone is picked from a fixed list of places (`ZONE_PLACES`,
 `src/search-settings.ts`) and shown as a place (`zoneWords`), never a zone code to type. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
 a big switch or picker per feature the server lists, each saying what it does, what it costs and
-what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off). A setup page saves
+what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off; since NS-351 slice 2 it opens with "How much Northstar does for you", three autonomy presets (`PresetPicker`, `PRESETS` a copy of `AUTONOMY_PRESETS` held by the parity test) chosen only through `POST /settings/features/preset`, and an unknown preset name reads as Custom). A setup page saves
 only through its API session endpoint, which uses the CLI's own write path and checks, and says
 what to fix for each refused field, never a code. `packages/ui` doesn't exist yet: if you are
 about to create it outside its ticket, stop and ask Paul. Until it lands, the color tokens
@@ -139,7 +139,9 @@ are CSS variables in `apps/web/app/globals.css`.
   changes Paul's auto-approve rule only through the API's `/settings/send-for-me` session routes,
   which check it with the Gate's own parser. The page says what always holds (a known job site, a
   form sent before, the two-minute stop) and that settings answers still wait; it never offers to
-  loosen those. "Check what it would have sent" saves nothing.
+  loosen those. "Check what it would have sent" saves nothing. Since NS-352 slice 2 it also has one
+  switch per other kind (`KindSwitch`, `/settings/send-for-me/kinds`): a rule only says yes for
+  Paul, so the words never claim a calendar or Gmail write happens by itself.
 - Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google
@@ -149,6 +151,10 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-360 Status lists the sign-in as "Gmail and Calendar" (kind `connection`): broken reads
   "Needs reconnecting" with a link to `/settings/google`, and Today's main button goes there
   ("Reconnect Gmail and Calendar") when that is the first thing left to set up.
+  Since NS-360 slice 2 a part of kind `setup` (the sending browser) reads "Needs setting up" with
+  `NO_BROWSER_MEANING` (down, linking to "What Northstar does for you") or `HEADLESS_MEANING`
+  (degraded), both pointing to the guide through `inGuide`, and Today's main button is "Set up
+  sending" (`sendingBlocked`, after setup and before handoffs).
 - Companies to watch (NS-330 slice 4) says how many companies Northstar found (`foundCountLine`)
   and has one "Stop/Start finding new companies" button (`DiscoveryToggle`), which only flips the
   `source:discovery` switch through `POST /system/kill-switches`, as the Status page does.
@@ -317,7 +323,9 @@ are CSS variables in `apps/web/app/globals.css`.
 - "AI help costs" (NS-219 as Model spend, renamed in NS-292; on `/health`, `src/spend.ts`) shows spend against each cap and every
   paused kind of work in words (`spendView`), from the API's `GET /system/spend`, whose paused
   list comes from `pausedPriorities`, the gateway's own rule. Unreadable spend says so, never
-  "nothing is paused".
+  "nothing is paused". Since NS-362 it also lists each route's spend in the route's own words
+  (`ROUTES`; an unknown route is "Other AI help", never its code), and a route its own daily limit
+  holds is a paused line.
 - The Career DNA page (NS-130 slice 8, `/career-dna`, `src/career-dna.ts`) is read-only: each
   dimension's band in words with its evidence count (`dimensionRow`) and what changed
   (`changeSummary`). The report holds scores and counts only: never fetch or show atom or story

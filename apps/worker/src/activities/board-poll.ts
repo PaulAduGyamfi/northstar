@@ -1,25 +1,28 @@
 import type { recordDeadLetter } from "@northstar/db";
 import { CandidateId } from "@northstar/domain";
 import type { AlertConfig, PassSummary } from "@northstar/sources";
+import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ApplicationFailure } from "@temporalio/common";
-import type { WorkerConfig } from "../config.js";
 import { BOARD_POLL_ATTEMPTS } from "../workflows/types.js";
 import { BEAT_MS } from "./apply.js";
 
-// The worker's board poll (NS-294), on the `pipeline` pool: while Paul has turned
-// WORKER_BOARD_POLL on, one pass reads the watched boards that are due (`pollDue`, the same
+// The worker's board poll (NS-294), on the `pipeline` pool: while Paul's `board_poll` setting is on
+// (NS-351: read at the start of every pass, else WORKER_BOARD_POLL), one pass reads the watched boards that are due (`pollDue`, the same
 // function `jobs run` calls, with the same `source:<ats>` switches, breakers, backoff and
 // quarantine), then scores what is new and runs the fresh-job alert pass, as `jobs run` does.
 // Off, it does nothing, so a poll left running from earlier reads nothing.
 
 export type BoardPollPorts = {
-  setting: WorkerConfig["boardPoll"];
+  // Whether checking the watched companies is on now, read at the start of every pass (NS-351).
+  isOn: (candidateId: CandidateId) => Promise<boolean>;
+  // The ALERT_* defaults, or null when one is bad: the pass still polls and scores, alerts wait.
+  alerts: AlertConfig | null;
   // One pollDue pass over the candidate's due boards.
   poll: (candidateId: CandidateId) => Promise<PassSummary>;
   // One scoring pass (scorePending): every ready job not yet scored for the current preferences.
   score: (candidateId: CandidateId) => Promise<unknown>;
   // One fresh-job alert pass (alertPass) with the ALERT_* defaults.
-  alerts: (candidateId: CandidateId, defaults: AlertConfig) => Promise<unknown>;
+  alertPass: (candidateId: CandidateId, defaults: AlertConfig) => Promise<unknown>;
   // An alert pass that threw, by error class: logged, never a failed poll.
   onAlertError: (errorClass: string) => void;
   // Temporal's activity heartbeat (bound by the worker): said at once and every BEAT_MS while a
@@ -70,24 +73,35 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
   return {
     async pollBoards(args: { candidateId: string }): Promise<BoardPollPass> {
       const candidateId = candidate(args.candidateId);
-      const setting = ports.setting;
-      if (!setting.on) return { on: false };
-      if (running.has(candidateId)) return { on: true, busy: true };
-      running.add(candidateId);
-      // A heartbeat that can't be sent never changes the pass.
-      const tick = () => {
-        try {
-          ports.beat();
-        } catch {}
-      };
-      tick();
-      const handle = setInterval(tick, BEAT_MS);
-      try {
-        return await pass(candidateId, setting.alerts);
-      } finally {
-        clearInterval(handle);
-        running.delete(candidateId);
-      }
+      // One span per pass (OBS-001, NS-351): whether it ran and why alerts were skipped, fixed
+      // words only; a failure carries its error's class.
+      return trace
+        .getTracer("@northstar/worker")
+        .startActiveSpan("board_poll.pass", async (span) => {
+          try {
+            const result = await runPass(candidateId);
+            span.setAttribute("northstar.board_poll.on", result.on);
+            if (result.on && "busy" in result) span.setAttribute("northstar.board_poll.busy", true);
+            if (result.on && "alerted" in result) {
+              span.setAttribute("northstar.board_poll.alerted", result.alerted);
+              if (!result.alerted) {
+                span.setAttribute(
+                  "northstar.board_poll.alerts_skipped",
+                  ports.alerts === null ? "bad_alert_setting" : "alert_pass_failed",
+                );
+              }
+            }
+            return result;
+          } catch (error) {
+            span.setStatus({
+              code: SpanStatusCode.ERROR,
+              message: error instanceof ApplicationFailure ? error.message : errorName(error),
+            });
+            throw error;
+          } finally {
+            span.end();
+          }
+        });
     },
 
     // A pass that failed all its attempts (RES-007): one letter per workflow run.
@@ -98,8 +112,39 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
     },
   };
 
+  // The pass itself: the setting first, then the busy guard, then poll, score and alerts.
+  async function runPass(candidateId: CandidateId): Promise<BoardPollPass> {
+    // A setting that can't be read fails this attempt, as a database error does in the pass.
+    let on: boolean;
+    try {
+      on = await ports.isOn(candidateId);
+    } catch (error) {
+      throw ApplicationFailure.retryable(errorName(error), "BoardPollFailed");
+    }
+    if (!on) return { on: false };
+    if (running.has(candidateId)) return { on: true, busy: true };
+    running.add(candidateId);
+    // A heartbeat that can't be sent never changes the pass.
+    const tick = () => {
+      try {
+        ports.beat();
+      } catch {}
+    };
+    tick();
+    const handle = setInterval(tick, BEAT_MS);
+    try {
+      return await pass(candidateId, ports.alerts);
+    } finally {
+      clearInterval(handle);
+      running.delete(candidateId);
+    }
+  }
+
   // One pass: poll, score, then alerts.
-  async function pass(candidateId: CandidateId, alerts: AlertConfig): Promise<BoardPollPass> {
+  async function pass(
+    candidateId: CandidateId,
+    alerts: AlertConfig | null,
+  ): Promise<BoardPollPass> {
     let summary: PassSummary;
     try {
       // One board's failure is that board's result (backoff, quarantine); only a failure of
@@ -113,9 +158,10 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
     } catch (error) {
       throw ApplicationFailure.retryable(errorName(error), "BoardPollFailed");
     }
-    let alerted = true;
+    let alerted = alerts !== null;
     try {
-      await ports.alerts(candidateId, alerts);
+      // With a bad ALERT_* default there is nothing to alert by: the pass still counts as polled.
+      if (alerts !== null) await ports.alertPass(candidateId, alerts);
     } catch (error) {
       // An alert pass never fails the poll (scoreThenAlert's rule): the next pass retries it.
       alerted = false;

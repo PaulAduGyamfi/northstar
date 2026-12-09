@@ -89,6 +89,7 @@ const { db, close } = connectDb(loadDbConfig(process.env));
 const llmBudget = loadLlmBudget({
   LLM_DAILY_CAP_USD: process.env.LLM_DAILY_CAP_USD,
   LLM_MONTHLY_CAP_USD: process.env.LLM_MONTHLY_CAP_USD,
+  LLM_ROUTE_DAILY_CAPS_USD: process.env.LLM_ROUTE_DAILY_CAPS_USD,
 });
 // Set on `jobs run`'s first wait (waitOrStop below). Declared before main runs: a `let` declared
 // later in the module isn't initialized yet while the top-level await is still running.

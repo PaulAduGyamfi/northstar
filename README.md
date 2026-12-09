@@ -93,8 +93,9 @@ answer drafts on too (Settings → "What Northstar does for you", or `WORKER_ANS
 in the bank gets a drafted answer from your approved stories and resume lines, sent to your Queue
 (about 10 a day); once you approve it, it is banked and the next package uses it. Off, nothing new is queued
 or started; runs already started finish (stop them in Temporal's UI if you need to), and the
-**Sending applications** switch (`auto_apply`) under **Pause or resume** on the Status page stops any submission at once. With `WORKER_BOARD_POLL=on`
-(off by default; NS-294) the worker also checks your watched job boards for new jobs on their own
+**Sending applications** switch (`auto_apply`) under **Pause or resume** on the Status page stops any submission at once. With "Check company job lists for new jobs" turned on
+in Settings → "What Northstar does for you" (off by default; NS-294, in the app since NS-351, else
+`WORKER_BOARD_POLL=on`) the worker also checks your watched job boards for new jobs on their own
 schedule, scores them and sends fresh-job alerts, so you don't need `jobs run` open in a terminal;
 use one or the other (off, `jobs run` still works). Northstar also finds boards by itself (NS-317):
 when a saved posting links a Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday board,

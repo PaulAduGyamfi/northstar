@@ -66,6 +66,7 @@ import {
   readJobsAddedByUser,
   readJobsAtAppliedCompanies,
   readLinkTargets,
+  readLlmSpendByRoute,
   readNewestVoice,
   readOpenInterviewFor,
   readOpenStatusProposals,
@@ -124,6 +125,7 @@ import {
   setConsentPolicy,
   setContact,
   setEmploymentFacts,
+  setFeaturePreset,
   setFeatureSetting,
   setGrowthSettings,
   setGrowthTracks,
@@ -247,6 +249,7 @@ try {
   const llmBudget = loadLlmBudget({
     LLM_DAILY_CAP_USD: process.env.LLM_DAILY_CAP_USD,
     LLM_MONTHLY_CAP_USD: process.env.LLM_MONTHLY_CAP_USD,
+    LLM_ROUTE_DAILY_CAPS_USD: process.env.LLM_ROUTE_DAILY_CAPS_USD,
   });
   // Paul's candidate row, looked up on the first capture (the pool connects lazily, so sign-in
   // works while Postgres is down). A failed lookup is forgotten, so the next capture tries again.
@@ -446,6 +449,12 @@ try {
     read: async () => readFeatureSettings(db, await candidateId()),
     save: async (key, value) =>
       setFeatureSetting(db, { candidateId: await candidateId(), key, value }),
+    choosePreset: async (preset) => {
+      const result = await setFeaturePreset(db, { candidateId: await candidateId(), preset });
+      // The route's schema already holds the preset to the known three.
+      if (!result.ok) throw new Error("unknown preset");
+      return result;
+    },
   });
   // "Send applications for me" (NS-326): Paul's auto-approve rule, stored through the Gate's own
   // `setApprovalPolicies` as a whole set, behind his session; the preview is read-only.
@@ -772,6 +781,7 @@ try {
   const spend = spendEndpoints({
     caps: llmBudget,
     spent: dbSpendMeter(db, candidateId).spent,
+    byRoute: async () => readLlmSpendByRoute(db, await candidateId(), new Date()),
   });
   // The Career DNA page (NS-130 slice 8): the stored history, read-only, and the report's own
   // diff wording and dimension names from packages/profile (career-dna-wording.ts).

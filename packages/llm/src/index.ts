@@ -3,14 +3,18 @@
 export { anthropicClientOptions, createAnthropicClient } from "./anthropic-client.js";
 // The LLM spend cap (NS-176, ADR-0021).
 export {
+  type BudgetHold,
   budgetHold,
   HOLD_AT,
+  isCapped,
   type LlmBudget,
   loadLlmBudget,
   pausedPriorities,
   type RoutePriority,
+  routeCap,
   type SpendMeter,
   type Spent,
+  spendHold,
 } from "./budget.js";
 export type { MessagesClient } from "./client.js";
 export { type LlmConfig, loadLlmConfig } from "./config.js";

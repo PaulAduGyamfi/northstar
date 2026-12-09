@@ -3,12 +3,14 @@ import { ApplicationId, CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   decideApprovals,
+  requestApproval,
   setApprovalPolicies,
   undoDecision,
   withdrawApproval,
 } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { recordDeadLetter } from "./dead-letter-write.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { candidate } from "./schema.js";
 import { readMissedRounds, recordRoundStart } from "./submission-run-start-write.js";
 import { type PackageFixture, packageFixture } from "./test/package-fixture.js";
@@ -124,6 +126,32 @@ describe("readMissedRounds (NS-286)", () => {
     await fileRound();
     await at(2);
     expect(await readMissedRounds(db, candidateId)).toEqual([]);
+  });
+
+  it("names a general filler round approved past the hour too (NS-316 slice 8c)", async () => {
+    const sha = "d".repeat(64);
+    const filed = await requestApproval(db, {
+      candidateId,
+      kind: "application_package",
+      subject: `application_package:${randomUUID()}`,
+      contentSha256: sha,
+      facts: null,
+      actor: "system",
+      idempotencyKey: randomUUID(),
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await db.insert(genericApplicationPackage).values({
+      candidateId,
+      requestId: filed.value.requestId,
+      applicationId: fx.applicationId,
+      contentSha256: sha,
+      package: { ats: "generic" } as never,
+    });
+    await approve(filed.value.requestId);
+    await at(2);
+    expect(await readMissedRounds(db, candidateId)).toEqual([
+      { applicationId: fx.applicationId, packageSha256: sha },
+    ]);
   });
 
   it("drops a missed round once its application moves on from awaiting_approval", async () => {

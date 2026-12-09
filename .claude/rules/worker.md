@@ -19,7 +19,10 @@ Gate's decision as a signal, ensure the one sweep). The workflow id is not the d
 guard (Temporal forgets closed runs after retention): the Apply Gateway's claim is, so never drop
 it trusting the id. Since slice 3 each pool beats every 30 s (`src/heartbeat.ts`) into
 `worker_heartbeat`, which Health reads; a new queue beats too (add it to the table's CHECK and
-`WORKER_QUEUES`). Since slice 4 the submit activity heartbeats Temporal every 20 s and on each
+`WORKER_QUEUES`). Since NS-360 slice 2 the browser pool's beat also carries its readiness
+(`browserReadiness`: `no_browser` from the pool's `no_chromium` state, `headless_shell` from
+`isHeadlessShell` on `WORKER_CHROMIUM_PATH`'s text), so Status says what to set up without
+reading a file; never put the path in the beat. Since slice 4 the submit activity heartbeats Temporal every 20 s and on each
 browser step (2-minute `heartbeatTimeout`; the gateway's claim, not the timeout, stops a second
 submission); a heartbeat carries the step name only, never a
 value. Since NS-213 slice 2 the package decision relay (`src/workflows/relay.ts`,
@@ -49,7 +52,9 @@ filler: `preparePackage` answers `generic`, and the workflow runs `prepareGeneri
 `patched("ns-316-generic-producer")`). The page, its map and Paul's values stay in that activity:
 only ids and codes cross Temporal. Hand it over only while a browser can run (`genericReady`);
 otherwise the `pipeline` pool records `browser_off` itself, so no task waits on a stopped pool. A
-filed generic round (`packageKind: "generic"`) starts no submission run until slice 8c.
+filed generic round (`packageKind: "generic"`) starts its submission run since slice 8c (behind
+`patched("ns-316-generic-submit")`), which waits for Paul's decision like any round: no policy can
+approve one.
 Since NS-280 slice 3 its starter (`src/workflows/starter.ts`,
 `src/activities/starter.ts`) acts only while the job pipeline is on (default off; its pass does
 nothing while off). Since NS-319 (ADR-0035) the starter runs whenever the worker does, and each
@@ -92,10 +97,11 @@ resend or a failed wait, never in Temporal's history, a span or an error. It bui
 reader through `pausableReads`: never take a reader from a caller. It opens no window when reads can't happen. No caller
 yet.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
-only while `WORKER_BOARD_POLL=on` (default off; its pass does nothing while off; never default it
-on): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
+only while the board poll is on (since NS-351 Paul's stored `board_poll`, read each pass by
+`boardPollOn`, else `WORKER_BOARD_POLL=on`; default off; its pass does nothing while off; a failed
+read retries the pass and never counts as on; never default it on; `ensureLoops` always starts it): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
 board only when its tier is due), then scoring, then the fresh-job alert pass (whose failure never
-fails the pass). It heartbeats every 20 s (2-minute `heartbeatTimeout`), and a second pass for
+fails the pass; a bad `ALERT_*` default skips alerts only, named in the start log). It heartbeats every 20 s (2-minute `heartbeatTimeout`), and a second pass for
 the same candidate in the same process reads nothing (`busy`); since NS-356 so does a pass while
 another process (`jobs run`) holds the database board-poll lease (`pollDue`'s `busy`). It runs on `pipeline`, not a
 `sourcing` queue: that queue needs its own heartbeat row (a migration) and pool limit, and waits

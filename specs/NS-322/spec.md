@@ -1,6 +1,6 @@
 # NS-322: Create and sign in to accounts on Workday-style career sites
 
-Status: slices 1, 2a, 2b, 2c, 5a and 5b merged; slice 2d (Workday's recorded account pages) in progress
+Status: slices 1, 2a, 2b, 2c, 2d, 5a and 5b merged; slice 3a merged; slice 3b (the Workday site port) in progress
 Requirements: ACC-001…008, VER-001…007, CRD-002…005, APPLY-002, APPLY-006
 Rules that apply: ADR-0039 (Accepted, Paul, 2026-12-02), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
 ADR-0017, ADR-0024, ADR-0028, ADR-0034, `.claude/rules/gateways.md`
@@ -37,6 +37,104 @@ Later slices, each after Paul accepts the ADR:
    reset. Blocked by NS-320 (#566) for the automatic part.
 5. Settings → Accounts: "I already have an account here", and the account handoff's "Show the
    password" and "I'm done" (UI to the #574 standard).
+
+### Slice 3: the account steps inside a submission run
+The orchestrator assigned it on 2026-12-09, after #737. It is too large for one PR, so it comes in
+parts, each green on its own:
+- **3a** (this part): the account-step engine as plain code over ports (`accounts/run.ts`). No
+  browser, no caller, no migration.
+- **3b**: the Workday side of the engine's `AccountSite` port, built on `checkWorkdayView` (press
+  and type inside the one dialog, read again before each action), with its recorded fixtures.
+- **3c**: the vault opening bound to the package, its tenant and a live claim (ADR-0039 item 3),
+  and the count of new accounts today.
+- **3d**: the wiring in `submitGeneric`, the handoff's stage and the application's
+  `needs_human` → `queued` move (`account_ready`). It likely needs a migration, cleared with the
+  orchestrator first.
+
+#### Slice 3a: the account-step engine (no migration, no caller)
+`runAccountSteps(ports, input)` (`packages/gateways`, `src/apply/accounts/run.ts`) takes the
+package's `account` part and the run's claim id (the decision id is 3c's vault binding), and answers `ready` (signed in, go on
+to the form), `wait` (another run is creating this account), `held_back` (paused, or today's new
+accounts are used up) or `needs_human` with a reason code. It follows ADR-0039 item 3's order:
+- **Registry first.** No tenant, another account email, or a tenant Paul ever marked his own stops
+  before anything is typed. So does `needs_human` or `locked`, where Northstar can't sign in.
+- **`sign_in` package:** only an `active` tenant goes on. Anything else stops: a `sign_in` package
+  never creates or resets (ADR-0039 item 1, item 3's "a reset is a create path").
+- **`create` package:**
+  - `active`: sign in. Nothing is created, so a status that moved forward since filing doesn't
+    stop the run.
+  - Every path that creates asks `account_create` first, a run going on under its own claim
+    included.
+  - `none`: only while `account_create` is on and fewer than `MAX_NEW_TENANTS_PER_DAY` (3)
+    accounts were started today (else `held_back`), `beginAccountCreation` with the claim. A lost
+    race reads the tenant again and never creates.
+  - `creating` with no sealed password: go on creating only when the start carries this run's
+    claim, else `account_incomplete`.
+  - `creating` or `verifying` with a sealed password: a crashed run's account. Sign in with the
+    stored password first and never create again.
+- **Create:** a new password is generated and sealed *before* the sign-up page is filled. Each
+  notice is decided: a marketing or unclassified one is never ticked, an optional one only where
+  the platform allows it (Workday's terms box, Paul, 2026-12-09), and each one ticked is kept with
+  `recordConsent` first; one that can't be kept stops the run. The verification window opens
+  *before* the sign-up is sent (the catcher only takes mail after it opened). Then the tenant moves
+  to `verifying`, the email is verified, and it moves to `active` and signs in.
+- **Verification:** the platform's sender domains come from a fixed table. None known (Workday's
+  are open question 1), or reads unavailable, makes the step a handoff (`verify_email`), with
+  everything before it done. `resend` is pressed once when the port asks, then the port's
+  `no_email` hands off.
+- **Sign-in:** the password comes from the vault under the run's decision (`sign_in`). A site
+  asking for an email check verifies once and signs in again. A wrong password resets once, in a
+  `create` run only: the new password is sealed as a new version before it is typed, then sign in
+  again. Still failing moves the tenant to `needs_human` (`sign_in_failed`).
+- **Locked:** from `active` the tenant moves to `locked`; from anything else to `needs_human`.
+  Either way the run hands off; nothing retries a lock.
+- **Challenges:** a CAPTCHA, phone or code check, or a page the platform's checks don't recognize
+  is a handoff (`captcha`, `mfa`, `login`, `page_changed`). The tenant keeps its status, so
+  Paul's "I'm done" (3d) can move it to `active`.
+- **Consent:** each notice is decided by `decideConsent` under Paul's stored policy. Under
+  `ask_per_tenant` a box is ticked only for the notice whose SHA-256 the package pinned.
+- **A stopped sign-up:** any stop in the sign-up step but the email check (a challenge, an
+  unrecognized page, a notice, "this account exists") moves the tenant `creating` → `needs_human`.
+  Otherwise the next run would take its sealed password for a crashed run's account and reset a
+  password on an account Northstar didn't make (security review of 3a).
+- **For 3c:** the daily limit is read without a lock here, so two runs on different tenants could
+  pass it at once; 3c enforces it in the write path, under `beginAccountCreation`'s lock.
+- The password goes from the vault or the generator straight to the site port, never into a
+  result, span or error. Each step records an `apply.account_step` span with the step, outcome and
+  reason only.
+
+#### Slice 3b: the Workday site port (no migration, no caller)
+`createWorkdaySite({ page, host, tenantLabel })` (`accounts/workday-site.ts`) is the engine's
+`AccountSite` for one browser page already on the tenant's career site.
+- It reaches a view only through the recorded openers: the page's own "Sign In" (exactly once, and
+  outside any dialog), then email sign-in, then "Create Account" or "Forgot your password?". It
+  never presses a third-party sign-in. At most 3 openers are pressed, each followed by a short wait
+  for the view to change.
+- It acts only on a view `checkWorkdayView` recognized, on the tenant's exact host, through the
+  markers it answered, inside the one dialog, each target exactly one match by the browser's own
+  count. Each typed value is read back, and the view is read again before the press. A challenge in
+  the dialog is `captcha`; anything else unrecognized is `unknown`, with nothing typed or pressed.
+- Sign-up's notice is the `richText` at the place the check answered, read as text and kept as the
+  account's `terms` (an empty one is unclassified). Its links go to the company's own site, which
+  ADR-0039 item 5 doesn't let the flow read, so the dialog's own words are what is kept.
+- The terms box is ticked only when the engine kept its notice, after the re-read (the check
+  refuses a ticked box), only while the notice reads exactly as the text `openSignUp` handed the
+  engine, and must read back ticked. No other box is touched (security review of 3b).
+- The notice's kind comes from the box's own marker and fixed words (`noticeKind`): any marketing
+  word makes it `marketing` (never ticked), a terms or privacy word `terms`, anything else
+  unclassified.
+- The view is read again before each keystroke and once more after the tick, with the box as the
+  step left it, right before the press.
+- The notice is read as rendered text where shown (`innerText`), and only when the browser counts
+  as many notices in the dialog as the reader did, so one hidden in a shadow root can't shift it.
+- The host is asked again right before every type, tick and press, not only at each read. 3d must
+  still bind this to a browser whose guard stops navigation off the tenant's host, like the
+  general filler's.
+- **Unrecorded pages.** What Workday shows after a press (signed in, a wrong password, a lock,
+  "check your email", "this account exists") isn't recorded. So every press answers `unknown`, which
+  the engine hands to Paul: a sent sign-up moves the tenant to `needs_human`. Finishing a reset,
+  typing a code and resending act on nothing, and no sender domains are named, so every email check
+  is Paul's. Open question 4 asks for those pages.
 
 ### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
 Paul approved recording one public Workday career site on 2026-12-04
@@ -195,6 +293,28 @@ through `pausableReads` and the `gmail` breaker; reads paused or held back durin
   account steps, which make that handoff.
 
 ## Acceptance criteria
+Slice 3b:
+- [x] Sign-up is reached through the recorded openers only, never a third-party sign-in, and its
+      notice is read at the answered place (`workday-site.test.ts`).
+- [x] It fills only the answered fields, ticks only the answered box and only when asked, reads
+      each value back and presses only the shown target, never the robots-only field.
+- [x] Off the host, a challenge, a target counted twice or an unknown control acts on nothing.
+- [x] Every press answers `unknown` until its result page is recorded; a new account through the
+      engine ends at Paul with the tenant moved to `needs_human`.
+
+Slice 3a:
+- [x] A `sign_in` package on any status but `active` stops before anything is typed, and never
+      creates or resets (`run.test.ts`).
+- [x] A new account's password is sealed before the sign-up page is filled, and the verification
+      window opens before the sign-up is sent.
+- [x] Two runs on one new tenant start one account; the loser never creates (ACC-006).
+- [x] A crashed run's account (sealed password, `creating` or `verifying`) is signed in to, never
+      created again; one with no password continues only under its own claim.
+- [x] A wrong password resets once and signs in; failing again moves the tenant to `needs_human`.
+- [x] A marketing or unclassified notice is never ticked; a ticked one is recorded first.
+- [x] Paused or over the daily limit holds back before anything is started.
+- [x] No password reaches a result, span or error.
+
 Slice 2d:
 - [x] Each recorded view is recognized as itself and never as another (`workday.test.ts`).
 - [x] A doubled, mistyped or hidden field, a second press target, two views' submits, a missing
@@ -274,11 +394,15 @@ None in slice 1. ADR-0039 item 10 sets the later spans and events.
 1. Workday's verification sender domains and link hosts (ADR-0039's open question 1): from a real
    email. Its forgot-password markers and notice (question 2: readable without pressing anything)
    come from the 2026-12-04 recording (slice 2d).
+2. ADR number: 0035 to 0038 are used on other open branches (ns-319, #583, ns-328-s4a), so this
+   one is 0039.
 3. The recorded agreement box ("I agree") shows no required mark, and ADR-0039 item 5 never ticks
    an optional box. Answered by Paul in this ticket's session on 2026-12-09: "Northstar may tick
    the Workday terms box after recording the notice." So Northstar may tick that one account-terms
    box (`createAccountCheckbox`) on Workday sign-up, and only after its notice is decided and kept
    in `consent_record` under his consent policy (`decideConsent`, `recordConsent`). Marketing and
    every other optional box stay unticked. Slice 3 builds it and notes it in ADR-0039.
-2. ADR number: 0035 to 0038 are used on other open branches (ns-319, #583, ns-328-s4a), so this
-   one is 0039.
+4. What Workday shows after each press: signed in, a wrong password, a lock, "check your email"
+   (and its sender domains, question 1), "this account exists", and the reset and code pages.
+   Recording them means creating a real account on a Workday site under Paul's name, which only
+   Paul can approve. Until then every press is a handoff (slice 3b).

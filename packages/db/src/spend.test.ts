@@ -4,7 +4,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { llmSpend } from "./resilience-schema.js";
 import { candidate } from "./schema.js";
-import { countRouteCallsToday, readLlmSpend, recordLlmSpend } from "./spend-write.js";
+import {
+  countRouteCallsToday,
+  dbSpendMeter,
+  readLlmSpend,
+  readLlmSpendByRoute,
+  readRouteSpendToday,
+  recordLlmSpend,
+} from "./spend-write.js";
 import { createTestDb, sqlState } from "./test/pglite.js";
 
 // LLM spend (NS-176 slice 2, ADR-0021). Synthetic amounts only.
@@ -69,6 +76,53 @@ describe("countRouteCallsToday", () => {
     await row("2026-11-26T10:00:00Z", "job-extract");
     await row("2026-11-26T10:00:00Z", "answer-draft", await newCandidate());
     expect(await countRouteCallsToday(db, candidateId, "answer-draft", NOW)).toBe(2);
+  });
+});
+
+// A row for a chosen route and time (NS-362).
+const routeRow = (iso: string, route: string, usd: number, owner = candidateId) =>
+  db.insert(llmSpend).values({
+    candidateId: owner,
+    route,
+    costMicroUsd: Math.round(usd * 1_000_000),
+    spentAt: new Date(iso),
+  });
+
+describe("readRouteSpendToday (NS-362)", () => {
+  it("sums one route's spend today by the UTC calendar, the candidate's own only", async () => {
+    await routeRow("2026-11-26T00:00:00Z", "mail-classify", 0.25);
+    await routeRow("2026-11-26T11:00:00Z", "mail-classify", 0.5);
+    await routeRow("2026-11-25T23:59:59Z", "mail-classify", 4);
+    await routeRow("2026-11-26T10:00:00Z", "job-extract", 2);
+    await routeRow("2026-11-26T10:00:00Z", "mail-classify", 3, await newCandidate());
+    expect([
+      await readRouteSpendToday(db, candidateId, "mail-classify", NOW),
+      await readRouteSpendToday(db, candidateId, "answer-draft", NOW),
+    ]).toEqual([0.75, 0]);
+  });
+
+  it("is what the spend meter gives the gateway for a route", async () => {
+    await routeRow(new Date().toISOString(), "mail-classify", 0.4);
+    const meter = dbSpendMeter(db, () => candidateId);
+    expect(await meter.routeSpentToday("mail-classify")).toBe(0.4);
+  });
+});
+
+describe("readLlmSpendByRoute (NS-362)", () => {
+  it("gives each route's calls and spend today and this month, the dearest first", async () => {
+    await routeRow("2026-11-26T01:00:00Z", "mail-classify", 0.5);
+    await routeRow("2026-11-20T01:00:00Z", "mail-classify", 0.25);
+    await routeRow("2026-11-02T01:00:00Z", "job-extract", 3);
+    await routeRow("2026-10-31T23:59:59Z", "answer-draft", 50);
+    await routeRow("2026-11-26T01:00:00Z", "answer-draft", 9, await newCandidate());
+    expect(await readLlmSpendByRoute(db, candidateId, NOW)).toEqual([
+      { route: "job-extract", todayCalls: 0, todayUsd: 0, monthCalls: 1, monthUsd: 3 },
+      { route: "mail-classify", todayCalls: 1, todayUsd: 0.5, monthCalls: 2, monthUsd: 0.75 },
+    ]);
+  });
+
+  it("lists nothing with no spend this month", async () => {
+    expect(await readLlmSpendByRoute(db, candidateId, NOW)).toEqual([]);
   });
 });
 

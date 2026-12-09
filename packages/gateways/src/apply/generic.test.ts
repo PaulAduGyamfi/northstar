@@ -331,6 +331,26 @@ describe("the generic path's own guards", () => {
     expect(world.submissions).toEqual([]);
   });
 
+  it("never drives a package with an account step, even when approved (NS-316 slice 8c)", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const p = {
+      ...pkg(),
+      account: {
+        tenantKey: "generic:careers.example.com",
+        mode: "sign_in" as const,
+        email: "test@example.com",
+        noticeSha256: null,
+      },
+    };
+    const refused = submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    await expect(refused).rejects.toThrow(new NotApprovedError("AccountStepNotBuilt"));
+    expect([world.submissions, world.generic.fills]).toEqual([[], []]);
+  });
+
   it("hands off as form_changed when the form loaded over http or another port", async () => {
     const reasons = [];
     for (const url of [`http://${HOST}/jobs/42/apply`, `https://${HOST}:8443/jobs/42/apply`]) {

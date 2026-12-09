@@ -145,7 +145,7 @@ import {
   temporalPort,
 } from "./client.js";
 import type { DraftingLlm, WorkerConfig } from "./config.js";
-import { answerDraftsOn, applyBrowserOn, jobPipelineSetting } from "./features.js";
+import { answerDraftsOn, applyBrowserOn, boardPollOn, jobPipelineSetting } from "./features.js";
 import { dbNotifyPorts } from "./notify-ports.js";
 
 // The activities each pool runs, bound to the real write paths (NS-225). Plain code with no
@@ -204,8 +204,15 @@ export function workerActivities(
     // Its starter (slice 3): registered always, and does nothing while the job pipeline is off
     // (Paul's stored setting, else WORKER_JOB_PIPELINE; read on every pass since NS-319).
     ...createStarterActivities(starterPorts(db, config.featureEnv ?? {}, temporal)),
-    // The board poll (NS-294): registered always, and does nothing while WORKER_BOARD_POLL is off.
-    ...createBoardPollActivities(boardPollPorts(db, config.boardPoll ?? { on: false })),
+    // The board poll (NS-294): registered always, and does nothing while Paul's `board_poll` is off
+    // (his stored setting, else WORKER_BOARD_POLL; read on every pass since NS-351).
+    ...createBoardPollActivities(
+      boardPollPorts(
+        db,
+        config.boardPoll ?? { alerts: null, alertProblem: null },
+        config.featureEnv ?? {},
+      ),
+    ),
     // Gmail and Calendar reads with the stored grant (NS-320 slice 3): registered always; a pass
     // does nothing until the reads client and vault key are set and Paul connects.
     ...createGoogleReadsActivities(
@@ -732,10 +739,14 @@ export function googleReadsPorts(
 export function boardPollPorts(
   db: Db,
   setting: WorkerConfig["boardPoll"],
+  featureEnv: WorkerConfig["featureEnv"],
   deps: FetchDeps = fetchDeps,
 ): BoardPollPorts {
   return {
-    setting,
+    // Paul's setting in effect now (NS-351): read at the start of every pass.
+    isOn: async (candidateId) =>
+      boardPollOn(await readFeatureSettings(db, candidateId), featureEnv),
+    alerts: setting.alerts,
     poll: (candidateId) =>
       pollDue(
         {
@@ -774,7 +785,7 @@ export function boardPollPorts(
           readScoreKeys(db, { candidateId, preferenceId, profileSourceId }),
         save: (input) => saveFitScore(db, { ...input, candidateId, now: new Date() }),
       }),
-    alerts: (candidateId, defaults) => {
+    alertPass: (candidateId, defaults) => {
       // One clock for the pass: the read's window and every decision use the same now.
       const now = new Date();
       return alertPass(

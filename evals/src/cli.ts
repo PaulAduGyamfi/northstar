@@ -118,6 +118,10 @@ async function runOne(deps: CliDeps): Promise<number> {
       model: report.model,
       promptVersion: report.promptVersion,
       date: deps.today(),
+      // What the accepted run cost, so later runs are gated on it too (NS-362).
+      inputTokens: report.inputTokens,
+      outputTokens: report.outputTokens,
+      costUsd: report.costUsd,
     };
     writeFileSync(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`);
     deps.print(`baseline updated: evals/${routeName}/baseline.json`);

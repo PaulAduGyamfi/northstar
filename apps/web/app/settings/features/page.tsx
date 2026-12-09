@@ -16,6 +16,7 @@ import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import styles from "../profile-settings.module.css";
 import { FeatureForm } from "./feature-form";
 import featureStyles from "./feature-settings.module.css";
+import { PresetPicker } from "./preset-picker";
 
 // Asked for on every request: it needs Paul's session, and a save must show at once.
 export const dynamic = "force-dynamic";
@@ -47,9 +48,13 @@ export default async function FeatureSettingsPage() {
           ) : features.kind !== "ok" ? (
             <Unreadable what="These settings" />
           ) : (
-            <p>Turn on what you want Northstar to do. You can change it any time.</p>
+            <p>
+              Pick how much Northstar does on its own, or turn each part on or off below. You can
+              change it any time.
+            </p>
           )}
         </div>
+        {features.kind === "ok" ? <PresetPicker preset={features.body.preset} /> : null}
         {features.kind === "ok" ? (
           <ul className={`feature-list ${featureStyles.list}`}>
             {featureRows(features.body).map((f) => (

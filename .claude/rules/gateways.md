@@ -159,6 +159,13 @@ and never hand its `gmail.modify` token to code that reads mail.
   only after its notice is decided by `decideConsent` and kept by `recordConsent`; never any other
   optional or marketing box.
   Hashing a notice takes the `richText` at the place the check answered, never the first one.
+  The account steps run only through `runAccountSteps` (`accounts/run.ts`, NS-322 slice 3a), in
+  ADR-0039 item 3's order: registry first, then `beginAccountCreation` with the run's claim. Seal a
+  new password before the sign-up page is filled, and a reset's new password after its email came
+  but before it is typed. Never create or reset for a `sign_in` package, or step on another run's
+  live claim. Never put a password, email or code in its outcome, span or error.
+  Workday's side is `createWorkdaySite` (slice 3b). Never give it a marker, a result page or a
+  sender domain no recording shows: until one is recorded, a press answers `unknown` (Paul's).
   The reader's counts don't see inside shadow roots, so at action time "exactly one match" is
   Playwright's own locator count (a strict locator), never only the reader's. A marker comes only from a recorded page; change `WORKDAY_MARKERS` only with a new
   recording, never from a live site's guess.
@@ -232,6 +239,8 @@ For every gateway (the Apply Gateway now, the others when they land):
   and the form's action host, `verifyApproval` for `genericPackageSha256`, the resume by its hash
   (uploaded as `resumeFileName`, never the package's name), `isPostingClosed`, the `auto_apply`
   and `adapter:generic` switches and the per-host breaker `ats:generic:<hash>` (the first 16 hex of the host's SHA-256: a punycode host's `--` breaks the name rule, and the site's name stays out of the table), then one claim.
+  A package with an account step is refused right after the Gate (`AccountStepNotBuilt`, slice
+  8c) until ADR-0039's flow is built: never drive one.
   Its browser is a `GenericFormDriver` bound to the apply host alone; the read form must hash to
   the approved first page (`fieldListSha256`) before anything is typed. Until a confirmation
   recognizer exists every ending after submit is a handoff: never record a generic submission as

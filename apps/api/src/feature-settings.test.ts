@@ -1,10 +1,13 @@
 import { createServer, type Server } from "node:http";
 import type { StoredFeatures } from "@northstar/db";
 import {
+  type AutonomyPreset,
   encodeFeatureValue,
   FEATURE_SPECS,
   type FeatureKey,
   type FeatureValue,
+  PRESET_KEYS,
+  PRESET_VALUES,
 } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
@@ -20,10 +23,12 @@ const WEB = "http://northstar.localhost:3100";
 let server: Server;
 let cookie: string;
 let saves: [FeatureKey, FeatureValue | null][];
+let chosen: AutonomyPreset[];
 let ports: FeatureSettingsPorts;
 
 beforeEach(async () => {
   saves = [];
+  chosen = [];
   const stored: StoredFeatures = {};
   ports = {
     envText: { queue_daily_cap: "3" },
@@ -37,6 +42,16 @@ beforeEach(async () => {
       const saved = stored[key] !== text;
       stored[key] = text;
       return { ok: true, value: { saved } };
+    },
+    choosePreset: async (preset) => {
+      chosen.push(preset);
+      let changed = 0;
+      for (const key of PRESET_KEYS) {
+        const text = encodeFeatureValue(FEATURE_SPECS[key], PRESET_VALUES[preset][key]);
+        if (stored[key] !== text) changed += 1;
+        stored[key] = text;
+      }
+      return { ok: true, value: { changed } };
     },
   };
   const sessions = createSessions(() => 0);
@@ -56,6 +71,7 @@ beforeEach(async () => {
         },
         read: () => ports.read(),
         save: (k, v) => ports.save(k, v),
+        choosePreset: (p) => ports.choosePreset(p),
       }),
     }),
   );
@@ -81,6 +97,8 @@ const post = (body: unknown, withCookie = true): Promise<Sent> =>
   });
 
 const OFF_VIEW = [
+  // NS-351: checking the companies Paul watches, first.
+  { key: "board_poll", kind: "switch", on: false, setByYou: false },
   { key: "job_pipeline", kind: "switch", on: false, setByYou: false },
   { key: "queue_daily_cap", kind: "count", value: 3, min: 1, max: 25, setByYou: false },
   // NS-319 slice 2: sending applications, changed in the app too.
@@ -108,7 +126,10 @@ describe("who may call them", () => {
 describe("reading the settings", () => {
   it("gives each live setting's starting value when Paul set none", async () => {
     const res = await get();
-    expect([res.status, JSON.parse(res.body)]).toEqual([200, { features: OFF_VIEW }]);
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      { features: OFF_VIEW, preset: "custom" },
+    ]);
   });
 
   it("answers 503 when the settings can't be read", async () => {
@@ -127,9 +148,10 @@ describe("changing a setting", () => {
       200,
       {
         saved: true,
+        preset: "custom",
         features: [
+          OFF_VIEW[0],
           { key: "job_pipeline", kind: "switch", on: true, setByYou: true },
-          OFF_VIEW[1],
           ...OFF_VIEW.slice(2),
         ],
       },
@@ -140,7 +162,7 @@ describe("changing a setting", () => {
   it("puts a setting back to its starting value with null", async () => {
     await post({ key: "queue_daily_cap", value: 9 });
     const res = await post({ key: "queue_daily_cap", value: null });
-    expect(JSON.parse(res.body).features[1]).toEqual(OFF_VIEW[1]);
+    expect(JSON.parse(res.body).features[2]).toEqual(OFF_VIEW[2]);
   });
 
   it("refuses a value out of bounds naming the setting only", async () => {
@@ -150,7 +172,7 @@ describe("changing a setting", () => {
 
   it("turns sending applications on from the app (NS-319 slice 2)", async () => {
     const res = await post({ key: "apply_browser", value: true });
-    expect([res.status, JSON.parse(res.body).features[2], saves]).toEqual([
+    expect([res.status, JSON.parse(res.body).features[3], saves]).toEqual([
       200,
       { key: "apply_browser", kind: "switch", on: true, setByYou: true },
       [["apply_browser", true]],
@@ -183,9 +205,65 @@ describe("changing a setting", () => {
     ]);
   });
 
+  it("turns checking company job lists on from the app (NS-351)", async () => {
+    const res = await post({ key: "board_poll", value: true });
+    expect([res.status, JSON.parse(res.body).features[0], saves]).toEqual([
+      200,
+      { key: "board_poll", kind: "switch", on: true, setByYou: true },
+      [["board_poll", true]],
+    ]);
+  });
+
   it("refuses a key that isn't a setting at all, and stores nothing", async () => {
     const res = await post({ key: "not_a_setting", value: true });
     expect(res.status).toBe(400);
     expect(saves).toEqual([]);
+  });
+});
+
+const choose = (body: unknown, withCookie = true): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path: "/settings/features/preset",
+    headers: { "content-type": "application/json", origin: WEB, ...(withCookie ? { cookie } : {}) },
+    body: JSON.stringify(body),
+  });
+
+describe("choosing a preset (NS-351 slice 2)", () => {
+  it("stores the preset's settings and answers them in effect, named by the preset", async () => {
+    const res = await choose({ preset: "assisted" });
+    const body = JSON.parse(res.body);
+    expect([
+      res.status,
+      chosen,
+      body.changed,
+      body.preset,
+      body.features.find((f: { key: string }) => f.key === "queue_daily_cap").value,
+    ]).toEqual([200, ["assisted"], 8, "assisted", 10]);
+  });
+
+  it("reads custom once Paul changes one setting after choosing a preset", async () => {
+    await choose({ preset: "observe" });
+    const res = await post({ key: "queue_daily_cap", value: 7 });
+    expect(JSON.parse(res.body).preset).toBe("custom");
+  });
+
+  it("names the preset on a plain read once it is in effect", async () => {
+    await choose({ preset: "throughput" });
+    expect(JSON.parse((await get()).body).preset).toBe("throughput");
+  });
+
+  it("refuses a preset it doesn't know and one without a session, choosing nothing", async () => {
+    const unknown = await choose({ preset: "everything" });
+    const signedOut = await choose({ preset: "observe" }, false);
+    expect([unknown.status, signedOut.status, chosen]).toEqual([400, 401, []]);
+  });
+
+  it("answers 503 when the preset can't be stored", async () => {
+    ports.choosePreset = async () => {
+      throw new Error("database down");
+    };
+    const res = await choose({ preset: "observe" });
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
   });
 });

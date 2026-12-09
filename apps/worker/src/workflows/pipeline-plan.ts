@@ -30,9 +30,10 @@ export type PackageStep =
   // A job with no job-site source (NS-316 slice 8b): the general filler prepares it next, in the
   // browser pool.
   | { kind: "generic" }
-  // A general filler package filed with the Gate (or found filed). Its submission run isn't
-  // started yet: the Queue's approval of it and its run come with slice 8c.
-  | { kind: "generic_filed" }
+  // A general filler package filed with the Gate (or found filed). Since slice 8c its round's
+  // hash comes with it and its submission run starts like any round's. Optional: an activity
+  // result recorded before 8c carries none, and such a run leaves the start to the starter.
+  | { kind: "generic_filed"; packageSha256?: string }
   | { kind: "needs_human" }
   | { kind: "skipped"; reason: "not_found" | "not_queued" }
   | { kind: "stopped"; reasonCode: string };
@@ -44,7 +45,8 @@ export type StartStep = { kind: "started" | "exists" };
 // dead letter (pipelineKey) and fails the run instead.
 export type PipelineResult =
   | { kind: "submission_started" | "submission_exists"; packageSha256: string }
-  // A general filler package waits for Paul in To approve (NS-316 slice 8b).
+  // A general filler package waits for Paul in To approve, its run not started here: a run started
+  // before slice 8c (the starter starts its round on a later pass).
   | { kind: "generic_filed" }
   | { kind: "needs_human" }
   | { kind: "skipped"; reason: "not_found" | "not_queued" };

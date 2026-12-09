@@ -3,9 +3,32 @@
 // only logged (by error class): the next one tries again, and a database down long enough shows
 // as the pool not running, which is the honest reading.
 
+import type { WorkerReadiness } from "@northstar/domain";
+import { isHeadlessShell } from "./browser-path.js";
+import type { BrowserPoolState } from "./browser-pool.js";
+
 export const HEARTBEAT_MS = 30_000;
 
-export type Beat = { queue: "pipeline" | "apply-browser"; enabled: boolean; startedAt: Date };
+export type Beat = {
+  queue: "pipeline" | "apply-browser";
+  enabled: boolean;
+  startedAt: Date;
+  // Why the browser pool can't fully run (NS-360 slice 2), for Status; absent or null otherwise.
+  readiness?: WorkerReadiness | null;
+};
+
+// The browser pool's readiness from its state and WORKER_CHROMIUM_PATH (NS-360 slice 2), so Status
+// can say what to fix without reading any file. Sending on with no browser named can send nothing;
+// Playwright's headless shell sends on known job sites but can't fill other career sites' forms
+// (ADR-0042). The path's text only: the file is never run, and the path never leaves the worker.
+export function browserReadiness(
+  state: BrowserPoolState | null,
+  chromiumPath: string | null,
+): WorkerReadiness | null {
+  if (state === "no_chromium") return "no_browser";
+  if (chromiumPath !== null && isHeadlessShell(chromiumPath)) return "headless_shell";
+  return null;
+}
 
 export type HeartbeatDeps = {
   record: (beat: Beat) => Promise<void>;

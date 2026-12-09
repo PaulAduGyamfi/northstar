@@ -112,6 +112,8 @@ export async function jobPipelineWorkflow(input: PipelineInput): Promise<Pipelin
     prepare: () => preparePackage(args),
     // Runs started before the general filler existed replay without it.
     ...(patched("ns-316-generic-producer") ? { generic: () => prepareGenericPackage(args) } : {}),
+    // Runs started before slice 8c stop at a filed general filler round, as they did.
+    ...(patched("ns-316-generic-submit") ? { startsGeneric: true } : {}),
     // Runs started before the step existed replay without it.
     ...(patched("ns-281-answer-drafts") ? { draft: () => draftAnswers(args) } : {}),
     start: (packageSha256) => startSubmission({ ...args, packageSha256 }),
