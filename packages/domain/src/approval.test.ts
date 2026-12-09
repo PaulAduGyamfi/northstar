@@ -209,13 +209,20 @@ describe("rules for prep plans, answers and nudges (ADR-0043)", () => {
   });
 
   it("never approves a package through another kind's rule", () => {
-    expect(
-      evaluatePolicies("application_package", good, [prepRule, nudgeRule]),
-    ).toEqual({ auto: false, why: "no_policies" });
+    expect(evaluatePolicies("application_package", good, [prepRule, nudgeRule])).toEqual({
+      auto: false,
+      why: "no_policies",
+    });
   });
 
   it("keeps answers, vault reveals, outreach, profile fixes and growth plans waiting whatever the rules", () => {
-    for (const kind of ["answer", "vault_reveal", "outreach", "profile_fix", "growth_plan"] as const) {
+    for (const kind of [
+      "answer",
+      "vault_reveal",
+      "outreach",
+      "profile_fix",
+      "growth_plan",
+    ] as const) {
       for (const eligible of ["prep_plan", "follow_up_nudge"] as const) {
         expect(evaluatePolicies(kind, good, all, 0, eligible)).toEqual({
           auto: false,
