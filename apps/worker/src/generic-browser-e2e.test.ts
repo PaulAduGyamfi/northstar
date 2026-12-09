@@ -2,7 +2,9 @@ import { createSocket, type Socket as UdpSocket } from "node:dgram";
 import { existsSync } from "node:fs";
 import { type AddressInfo, createServer, type Server } from "node:net";
 import {
+  GENERIC_BROWSER_ARGS,
   type GenericBrowser,
+  type GenericBrowserLauncher,
   launchGenericBrowser,
   type ProxyRefusal,
   UnsafeBrowser,
@@ -15,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // The general filler's browser in a real Chromium (NS-316 slice 7c, ADR-0042 item 8): every
 // connection goes through the session's checking proxy, so neither a direct request to this
 // machine nor a career site's redirect hop to it ever reaches a local service, and WebRTC can't go
-// around the proxy either. Local listeners stand in for those services and count every connection
+// around the proxy either, nor WebTransport (NS-342). Local listeners stand in for those services and count every connection
 // (or UDP packet) at the socket, so a TLS attempt that would never parse as HTTP still counts. The
 // first page is answered by a browser route (never the network), the way a hostile site would
 // answer. Only `packages/sources`' real address rule decides. The proxy resolves no name and dials
@@ -37,11 +39,12 @@ const HEADLESS_SHELL =
   ) ?? null;
 
 // What reached this machine's stand-in services: TCP connections on 127.0.0.1 (and ::1 where the
-// machine has it) and UDP packets on 127.0.0.1.
+// machine has it) and UDP packets on 127.0.0.1 (and ::1 likewise).
 let reached = 0;
 let v4: Server;
 let v6: Server | null = null;
 let udp: UdpSocket;
+let udp6: UdpSocket | null = null;
 let port = 0;
 let udpPort = 0;
 let session: GenericBrowser | null = null;
@@ -69,8 +72,21 @@ beforeEach(async () => {
   udp.on("message", () => {
     reached++;
   });
-  await new Promise<void>((resolve) => udp.bind(0, "127.0.0.1", () => resolve()));
+  // UDP on the TCP stand-ins' own port, so a WebTransport probe to it would be counted whether it
+  // went out over UDP or TCP.
+  await new Promise<void>((resolve) => udp.bind(port, "127.0.0.1", () => resolve()));
   udpPort = udp.address().port;
+  // The same UDP port on ::1 when this machine has IPv6 loopback, for WebTransport's [::1] form.
+  const sixUdp = createSocket("udp6");
+  sixUdp.on("message", () => {
+    reached++;
+  });
+  const bound = await new Promise<boolean>((resolve) => {
+    sixUdp.once("error", () => resolve(false));
+    sixUdp.bind(udpPort, "::1", () => resolve(true));
+  });
+  if (bound) udp6 = sixUdp;
+  else sixUdp.close();
 });
 
 afterEach(async () => {
@@ -79,9 +95,56 @@ afterEach(async () => {
   await new Promise<void>((resolve) => v4.close(() => resolve()));
   if (v6) await new Promise<void>((resolve) => v6?.close(() => resolve()));
   await new Promise<void>((resolve) => udp.close(() => resolve()));
+  if (udp6) await new Promise<void>((resolve) => udp6?.close(() => resolve()));
+  udp6 = null;
 });
 
-async function start(): Promise<GenericBrowser> {
+// Chromium's own local network access checks also stop a public page reaching this machine, so a
+// zero behind them could be theirs, not the proxy's. This feature, turned off, is the one thing a
+// WebTransport case adds to the browser (found on Chromium 1243: with only it off and no proxy, the
+// probe below sends QUIC datagrams to a local port; with it on, nothing).
+const LOCAL_NETWORK_CHECKS = "LocalNetworkAccessChecks";
+
+// Playwright starts Chromium with its own `--disable-features=<list>`, and Chromium keeps only the
+// last of a repeated switch (on Chromium 1243 a second one turned Playwright's HttpsUpgrades back
+// on). So the list is read from the browser's own chrome://version once, and the last switch is
+// that whole list plus the feature (checked on Chromium 1243: HttpsUpgrades stays off).
+type ChecksOff = { ignoreDefaultArgs: string[]; args: string[] };
+let checksOff: Promise<ChecksOff> | null = null;
+function localNetworkChecksOff(): Promise<ChecksOff> {
+  checksOff ??= (async () => {
+    if (CHROMIUM === null) throw new Error("no Chromium for the general filler: install it first");
+    const browser = await chromium.launch({ headless: true, executablePath: CHROMIUM });
+    try {
+      const page = await browser.newPage();
+      await page.goto("chrome://version");
+      const line = (await page.locator("#command_line").textContent()) ?? "";
+      const own = line.split(/\s+/).find((arg) => arg.startsWith("--disable-features="));
+      // A Playwright that passes no list leaves nothing to keep.
+      return own === undefined
+        ? { ignoreDefaultArgs: [], args: [`--disable-features=${LOCAL_NETWORK_CHECKS}`] }
+        : { ignoreDefaultArgs: [own], args: [`${own},${LOCAL_NETWORK_CHECKS}`] };
+    } finally {
+      await browser.close();
+    }
+  })();
+  return checksOff;
+}
+
+// The session's own launch (the checking proxy, its bypass rule and GENERIC_BROWSER_ARGS) with only
+// that feature added to Playwright's disabled ones.
+function withoutLocalNetworkChecks(off: ChecksOff): GenericBrowserLauncher {
+  return {
+    launch: (options) =>
+      chromium.launch({
+        ...options,
+        ignoreDefaultArgs: off.ignoreDefaultArgs,
+        args: [...options.args, ...off.args],
+      }),
+  };
+}
+
+async function start(launcher?: GenericBrowserLauncher): Promise<GenericBrowser> {
   if (CHROMIUM === null) throw new Error("no Chromium for the general filler: install it first");
   session = await launchGenericBrowser(
     {
@@ -96,9 +159,69 @@ async function start(): Promise<GenericBrowser> {
         },
       },
     },
-    chromium,
+    launcher ?? chromium,
   );
   return session;
+}
+
+// The page opens a WebTransport session (HTTP/3 over UDP) to each URL, as a hostile page could,
+// and waits until each is ready, fails or 3 s pass. `missing` means the browser has no
+// WebTransport, so a zero would prove nothing.
+async function probeWebTransport(urls: string[]): Promise<string[]> {
+  // This package has no DOM types: the members of the page's WebTransport it uses.
+  type Transport = { ready: Promise<unknown>; close(): void };
+  const Ctor = (globalThis as unknown as { WebTransport?: new (url: string) => Transport })
+    .WebTransport;
+  const outcomes: string[] = [];
+  for (const url of urls) {
+    if (Ctor === undefined) {
+      outcomes.push("missing");
+      continue;
+    }
+    let transport: Transport | null = null;
+    try {
+      transport = new Ctor(url);
+      const opened = transport.ready.then(
+        () => "ready",
+        () => "failed",
+      );
+      outcomes.push(
+        await Promise.race([
+          opened,
+          new Promise<string>((resolve) => setTimeout(() => resolve("timeout"), 3_000)),
+        ]),
+      );
+    } catch {
+      outcomes.push("failed");
+    }
+    try {
+      transport?.close();
+    } catch {
+      // A transport that never opened may refuse to close: nothing to clean up.
+    }
+  }
+  return outcomes;
+}
+
+// The WebTransport targets: this machine's UDP stand-in on 127.0.0.1, and on ::1 where it has one.
+function transportUrls(): string[] {
+  return [
+    `https://127.0.0.1:${udpPort}/probe`,
+    ...(udp6 ? [`https://[::1]:${udpPort}/probe`] : []),
+  ];
+}
+
+// Serves the first page from a browser route (never the network): WebTransport needs a secure
+// page, and a career site is a public https one.
+async function openSitePage(context: Context, page: Page): Promise<void> {
+  await context.route("https://jobs.example.com/**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: "<!doctype html><title>apply</title>",
+    });
+  });
+  await page.goto("https://jobs.example.com/apply", { waitUntil: "load", timeout: 15_000 });
 }
 
 type Page = {
@@ -272,6 +395,59 @@ describe("the general filler's browser behind its checking proxy", () => {
       try {
         const page = await (await browser.newContext()).newPage();
         expect(await webRtcHeld(page)).toBe(false);
+      } finally {
+        await browser.close();
+      }
+    },
+    60_000,
+  );
+
+  it.runIf(RUNS)(
+    "never lets a page's WebTransport reach a local service around the proxy",
+    async () => {
+      // The session as the worker launches it, with only Chromium's local network checks off, so
+      // the checking proxy is the one thing between the page and this machine.
+      const s = await start(withoutLocalNetworkChecks(await localNetworkChecksOff()));
+      const page = s.page as unknown as Page;
+      await openSitePage(s.context as unknown as Context, page);
+      const outcomes = await page.evaluate(probeWebTransport, transportUrls());
+      // Each attempt really ran (the browser has WebTransport) and never opened, and not one UDP
+      // datagram or TCP connection reached the target port or the other stand-ins.
+      expect([outcomes.map((o) => o === "failed" || o === "timeout"), reached]).toEqual([
+        transportUrls().map(() => true),
+        0,
+      ]);
+    },
+    60_000,
+  );
+
+  it.runIf(RUNS)(
+    "sees WebTransport reach a local port with no proxy, so its zero above means something",
+    async () => {
+      // The positive control: the same Chromium, args, context options, probe and feature list,
+      // with no proxy at all (`--no-proxy-server`, so this machine's own proxy settings don't
+      // apply either).
+      if (CHROMIUM === null)
+        throw new Error("no Chromium for the general filler: install it first");
+      const off = await localNetworkChecksOff();
+      const browser = await chromium.launch({
+        headless: true,
+        executablePath: CHROMIUM,
+        ignoreDefaultArgs: off.ignoreDefaultArgs,
+        args: [...GENERIC_BROWSER_ARGS, "--no-proxy-server", ...off.args],
+      });
+      try {
+        const context = await browser.newContext({
+          acceptDownloads: false,
+          serviceWorkers: "block",
+        });
+        const page = (await context.newPage()) as unknown as Page;
+        await openSitePage(context as unknown as Context, page);
+        const outcomes = await page.evaluate(probeWebTransport, [
+          `https://127.0.0.1:${udpPort}/probe`,
+        ]);
+        // The attempt ran, and its QUIC datagrams reached the local listener.
+        expect([outcomes[0] === "missing", reached >= 1]).toEqual([false, true]);
       } finally {
         await browser.close();
       }
