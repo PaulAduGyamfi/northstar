@@ -28,38 +28,54 @@ export function ApplicationRegister({
   const shown = lane === "all" ? results : results.filter((item) => applicationLane(item) === lane);
   return (
     <section className="application-register card" aria-label="Application history">
-      <fieldset className="register-tabs">
-        <legend className="visually-hidden">Application status</legend>
-        {VIEWS.map((view) => (
-          <button
-            key={view.key}
-            type="button"
-            aria-pressed={lane === view.key}
-            onClick={() => setLane(view.key)}
-          >
-            {view.label}
-            <span>
-              {view.key === "all"
-                ? results.length
-                : results.filter((item) => applicationLane(item) === view.key).length}
-            </span>
-          </button>
-        ))}
-      </fieldset>
-      <label className="register-search">
-        <span className="visually-hidden">Search company or role</span>
-        <input
-          type="search"
-          placeholder="Search company or role"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </label>
+      <div className="register-tools">
+        <label className="register-search">
+          <span className="visually-hidden">Search company or role</span>
+          <input
+            type="search"
+            placeholder="Search company or role"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <fieldset className="register-tabs">
+          <legend className="visually-hidden">Application status</legend>
+          {VIEWS.map((view) => (
+            <button
+              key={view.key}
+              type="button"
+              aria-pressed={lane === view.key}
+              onClick={() => setLane(view.key)}
+            >
+              {view.label}
+              <span>
+                {view.key === "all"
+                  ? results.length
+                  : results.filter((item) => applicationLane(item) === view.key).length}
+              </span>
+            </button>
+          ))}
+        </fieldset>
+      </div>
       <p className="visually-hidden" role="status">
         {shown.length} applications shown
       </p>
       {shown.length === 0 ? (
-        <p className="muted">No applications match this view.</p>
+        <div className="register-empty">
+          <span className="register-empty-icon">
+            <Icon name="inbox" />
+          </span>
+          <h2>{words ? "No matching applications" : "No applications in this view"}</h2>
+          {words ? (
+            <button type="button" className="secondary" onClick={() => setQuery("")}>
+              Clear search
+            </button>
+          ) : (
+            <button type="button" className="secondary" onClick={() => setLane("all")}>
+              See all applications
+            </button>
+          )}
+        </div>
       ) : (
         <ul className="register-rows">
           {shown.map((item) => (
@@ -77,7 +93,11 @@ export function ApplicationRegister({
                   {cardStep(item.progress) ? <span>{cardStep(item.progress)}</span> : null}
                 </span>
                 <span className="register-status" data-lane={applicationLane(item)}>
-                  <strong>{STATUS_WORDS[item.status]}</strong>
+                  <strong>
+                    {item.progress?.step === "needs_you" && applicationLane(item) === "attention"
+                      ? "Needs you"
+                      : STATUS_WORDS[item.status]}
+                  </strong>
                   <span>{changedAgo(item.updatedAt, now)}</span>
                 </span>
                 <Icon name="chevron" />

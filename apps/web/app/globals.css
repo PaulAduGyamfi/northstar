@@ -28,9 +28,9 @@
      7.8:1. Coral is kept for warnings and things that can't be undone. */
   --action: #2148b8;
   --on-action: #ffffff;
-  --radius-card: 12px;
+  --radius-card: 18px;
   --radius-hero: 14px;
-  --radius-tile: 9px;
+  --radius-tile: 11px;
   --radius-pill: 999px;
   --shadow-card: none;
   --shadow-hero: 0 20px 50px #20183222;
@@ -73,8 +73,8 @@
   --hero-glow: #ffffff00;
   --shimmer: #ffffffb3;
   /* The token fonts when installed; nothing is downloaded at build time. */
-  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, "Inter", ui-sans-serif, system-ui, sans-serif;
   color-scheme: light dark;
 }
 

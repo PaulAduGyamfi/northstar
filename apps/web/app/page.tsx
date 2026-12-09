@@ -146,31 +146,11 @@ export default async function TodayPage() {
           </p>
         ) : null}
       </div>
-      <ul className="activity-summary card">
-        <li>
-          <Link href="/pipeline?lane=sent">
-            <strong>
-              {tiles.find((tile) => tile.label === "Applications sent")?.value ?? "Unavailable"}
-            </strong>
-            <span>Applications sent</span>
-          </Link>
-        </li>
-        <li>
-          <Link href="/pipeline?lane=queue">
-            <strong>{queued ?? "Unavailable"}</strong>
-            <span>In this queue</span>
-          </Link>
-        </li>
-        <li>
-          <Link href="/approvals">
-            <strong>{approvals.kind === "ok" ? approvals.body.items.length : "Unavailable"}</strong>
-            <span>Awaiting review</span>
-          </Link>
-        </li>
-      </ul>
       {main.href !== "/jobs" || blockedApps.length > 0 ? (
         <section className="card attention-panel" aria-labelledby="attention-heading">
-          <h2 id="attention-heading">Needs your attention</h2>
+          <h2 id="attention-heading">
+            <Icon name="alert" /> Needs your attention
+          </h2>
           {main.href !== "/jobs" ? (
             <Link href={main.href} className="attention-row">
               <span>
@@ -203,6 +183,28 @@ export default async function TodayPage() {
           ) : null}
         </section>
       ) : null}
+      <ul className="activity-summary card">
+        <li>
+          <Link href="/pipeline?lane=sent">
+            <strong>
+              {tiles.find((tile) => tile.label === "Applications sent")?.value ?? "Unavailable"}
+            </strong>
+            <span>Applications sent</span>
+          </Link>
+        </li>
+        <li>
+          <Link href="/pipeline?lane=queue">
+            <strong>{queued ?? "Unavailable"}</strong>
+            <span>In this queue</span>
+          </Link>
+        </li>
+        <li>
+          <Link href="/approvals">
+            <strong>{approvals.kind === "ok" ? approvals.body.items.length : "Unavailable"}</strong>
+            <span>Awaiting review</span>
+          </Link>
+        </li>
+      </ul>
       <div className="today-grid">
         <div className="today-main enter">
           {setup.kind === "unreadable" ? (
@@ -270,7 +272,6 @@ export default async function TodayPage() {
             <h2 id="working-now" className="card-title">
               Application progress
             </h2>
-            <p className="muted">See which step each application has reached.</p>
             <WorkingNow initial={applications.kind === "ok" ? applications.body.items : null} />
           </section>
           {/* Nothing has happened yet: offer the quickest way to start (NS-323). Up next keeps
@@ -280,14 +281,14 @@ export default async function TodayPage() {
               <AddJobForm main={false} />
             </div>
           ) : null}
-          <div className="card">
-            <h2>Recent activity</h2>
+          <section className="card activity-feed" aria-labelledby="recent-activity">
+            <h2 id="recent-activity">Recent activity</h2>
             {feed.kind === "ok" ? null : (
               <Unreadable what="Your activity" note="It fills in once it can." />
             )}
             {/* Always mounted, so polling picks the feed up once the API can read it again. */}
             <LiveFeed initial={feed.kind === "ok" ? feed.body.items : []} />
-          </div>
+          </section>
         </div>
         <aside className="today-side enter">
           {jobs.kind === "ok" && jobs.body.jobs.length > 0 ? (
