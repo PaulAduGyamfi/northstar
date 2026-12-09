@@ -1,6 +1,6 @@
 # NS-322: Create and sign in to accounts on Workday-style career sites
 
-Status: slices 1, 2a, 2b, 2c, 5a and 5b merged; slice 2d (Workday's recorded account pages) in progress
+Status: slices 1, 2a, 2b, 2c, 2d, 5a and 5b merged; slice 3a (the account-step engine) in progress
 Requirements: ACC-001…008, VER-001…007, CRD-002…005, APPLY-002, APPLY-006
 Rules that apply: ADR-0039 (Accepted, Paul, 2026-12-02), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
 ADR-0017, ADR-0024, ADR-0028, ADR-0034, `.claude/rules/gateways.md`
@@ -37,6 +37,61 @@ Later slices, each after Paul accepts the ADR:
    reset. Blocked by NS-320 (#566) for the automatic part.
 5. Settings → Accounts: "I already have an account here", and the account handoff's "Show the
    password" and "I'm done" (UI to the #574 standard).
+
+### Slice 3: the account steps inside a submission run
+The orchestrator assigned it on 2026-12-09, after #737. It is too large for one PR, so it comes in
+parts, each green on its own:
+- **3a** (this part): the account-step engine as plain code over ports (`accounts/run.ts`). No
+  browser, no caller, no migration.
+- **3b**: the Workday side of the engine's `AccountSite` port, built on `checkWorkdayView` (press
+  and type inside the one dialog, read again before each action), with its recorded fixtures.
+- **3c**: the vault opening bound to the package, its tenant and a live claim (ADR-0039 item 3),
+  and the count of new accounts today.
+- **3d**: the wiring in `submitGeneric`, the handoff's stage and the application's
+  `needs_human` → `queued` move (`account_ready`). It likely needs a migration, cleared with the
+  orchestrator first.
+
+#### Slice 3a: the account-step engine (no migration, no caller)
+`runAccountSteps(ports, input)` (`packages/gateways`, `src/apply/accounts/run.ts`) takes the
+package's `account` part, the run's claim id and decision id, and answers `ready` (signed in, go on
+to the form), `wait` (another run is creating this account), `held_back` (paused, or today's new
+accounts are used up) or `needs_human` with a reason code. It follows ADR-0039 item 3's order:
+- **Registry first.** No tenant, another account email, or a tenant Paul ever marked his own stops
+  before anything is typed. So does `needs_human` or `locked`, where Northstar can't sign in.
+- **`sign_in` package:** only an `active` tenant goes on. Anything else stops: a `sign_in` package
+  never creates or resets (ADR-0039 item 1, item 3's "a reset is a create path").
+- **`create` package:**
+  - `active`: sign in. Nothing is created, so a status that moved forward since filing doesn't
+    stop the run.
+  - `none`: only while `account_create` is on and fewer than `MAX_NEW_TENANTS_PER_DAY` (3)
+    accounts were started today (else `held_back`), `beginAccountCreation` with the claim. A lost
+    race reads the tenant again and never creates.
+  - `creating` with no sealed password: go on creating only when the start carries this run's
+    claim, else `account_incomplete`.
+  - `creating` or `verifying` with a sealed password: a crashed run's account. Sign in with the
+    stored password first and never create again.
+- **Create:** a new password is generated and sealed *before* the sign-up page is filled. Each
+  notice is decided: a marketing or unclassified one is never ticked, an optional one only where
+  the platform allows it (Workday's terms box, Paul, 2026-12-09), and each one ticked is kept with
+  `recordConsent` first; one that can't be kept stops the run. The verification window opens
+  *before* the sign-up is sent (the catcher only takes mail after it opened). Then the tenant moves
+  to `verifying`, the email is verified, and it moves to `active` and signs in.
+- **Verification:** the platform's sender domains come from a fixed table. None known (Workday's
+  are open question 1), or reads unavailable, makes the step a handoff (`verify_email`), with
+  everything before it done. `resend` is pressed once when the port asks, then the port's
+  `no_email` hands off.
+- **Sign-in:** the password comes from the vault under the run's decision (`sign_in`). A site
+  asking for an email check verifies once and signs in again. A wrong password resets once, in a
+  `create` run only: the new password is sealed as a new version before it is typed, then sign in
+  again. Still failing moves the tenant to `needs_human` (`sign_in_failed`).
+- **Locked:** from `active` the tenant moves to `locked`; from anything else to `needs_human`.
+  Either way the run hands off; nothing retries a lock.
+- **Challenges:** a CAPTCHA, phone or code check, or a page the platform's checks don't recognize
+  is a handoff (`captcha`, `mfa`, `login`, `page_changed`). The tenant keeps its status, so
+  Paul's "I'm done" (3d) can move it to `active`.
+- The password goes from the vault or the generator straight to the site port, never into a
+  result, span or error. Each step records an `apply.account_step` span with the step, outcome and
+  reason only.
 
 ### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
 Paul approved recording one public Workday career site on 2026-12-04
@@ -195,6 +250,19 @@ through `pausableReads` and the `gmail` breaker; reads paused or held back durin
   account steps, which make that handoff.
 
 ## Acceptance criteria
+Slice 3a:
+- [ ] A `sign_in` package on any status but `active` stops before anything is typed, and never
+      creates or resets (`run.test.ts`).
+- [ ] A new account's password is sealed before the sign-up page is filled, and the verification
+      window opens before the sign-up is sent.
+- [ ] Two runs on one new tenant start one account; the loser never creates (ACC-006).
+- [ ] A crashed run's account (sealed password, `creating` or `verifying`) is signed in to, never
+      created again; one with no password continues only under its own claim.
+- [ ] A wrong password resets once and signs in; failing again moves the tenant to `needs_human`.
+- [ ] A marketing or unclassified notice is never ticked; a ticked one is recorded first.
+- [ ] Paused or over the daily limit holds back before anything is started.
+- [ ] No password reaches a result, span or error.
+
 Slice 2d:
 - [x] Each recorded view is recognized as itself and never as another (`workday.test.ts`).
 - [x] A doubled, mistyped or hidden field, a second press target, two views' submits, a missing
