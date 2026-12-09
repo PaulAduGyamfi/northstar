@@ -195,8 +195,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   const timeout = options.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
   page.setDefaultTimeout(timeout);
   let closed = false;
-  // Set by `screenshot` (NS-358): from then on the driver takes no action, as after close, so a
-  // timed-out step still running never presses send before close.
+  // Set by `screenshot` (NS-358): from then on no new action starts, as after close. An action
+  // already under way runs on, so the gateway takes no picture after a timeout.
   let stopped = false;
   let routed = false;
   let blockQueryNavigation = false;

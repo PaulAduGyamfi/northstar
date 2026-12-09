@@ -628,6 +628,28 @@ describe("what the browser saw when a submission stopped (NS-358)", () => {
     ]);
   });
 
+  it("takes no picture after a step timed out, closing the browser at once", async () => {
+    const world = fakeWorld({
+      open: form,
+      submit: async () => {
+        const timeout = new Error("waiting for the page");
+        timeout.name = "TimeoutError";
+        throw timeout;
+      },
+      screenshot: shot,
+    });
+    await run(world);
+    expect([
+      world.diagnostics.map((d) => [d.trace.steps.at(-1), d.screenshotPng]),
+      world.browserOrder,
+      diagnosticAttrs(),
+    ]).toEqual([
+      [[{ step: "submit", outcome: "timed_out" }, null]],
+      ["close"],
+      ["trace_only", undefined],
+    ]);
+  });
+
   it("keeps the page after submit's own screenshot when no confirmation was recognized", async () => {
     const world = fakeWorld({
       open: form,

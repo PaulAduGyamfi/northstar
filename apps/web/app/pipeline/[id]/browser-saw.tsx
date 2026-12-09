@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BROWSER_SAW_WORDS, BrowserSawBody, pngBytes, stepLines } from "../../../src/browser-saw";
+import {
+  BROWSER_SAW_WORDS,
+  BrowserSawBody,
+  leadLine,
+  pngBytes,
+  stepLines,
+} from "../../../src/browser-saw";
 import { apiFetch, isTimeout } from "../../../src/client-fetch";
 import { BROWSER_SAW_ID } from "../../../src/handoffs";
 
@@ -63,9 +69,9 @@ export function BrowserSaw({ applicationId }: { applicationId: string }) {
       {message !== null ? <p className="muted">{message}</p> : null}
       {body !== null ? (
         <>
-          <p>{BROWSER_SAW_WORDS.lead}</p>
+          <p>{leadLine(body.reason)}</p>
           <ol>
-            {stepLines(body.steps).map((line, i) => (
+            {stepLines(body.reason, body.steps).map((line, i) => (
               // The same step can repeat, so the position keeps keys unique.
               // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
               <li key={i}>{line}</li>

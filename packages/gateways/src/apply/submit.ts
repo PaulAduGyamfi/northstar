@@ -430,7 +430,9 @@ async function drive(
       ats: timedOut ? { ok: false, error: "Timeout" } : "unknown",
       diagnostic: {
         trace: trace.read("driver_error"),
-        screenshotPng: await lastScreenshot(driver),
+        // No picture after a timeout: the step may still be running in the browser, and only
+        // closing it at once (finally, below) cuts that off before it can press send.
+        screenshotPng: timedOut ? null : await lastScreenshot(driver),
       },
     };
   } finally {

@@ -1,6 +1,6 @@
 # NS-358: Keep a screenshot and step trace when a browser submission stops
 
-Status: draft
+Status: built
 Requirements: APPLY-006 (handoffs), APPLY-008 (proof), RES-007 (visible failures), OBS-001
 Rules that apply: ADR-0002, ADR-0007, ADR-0028, ADR-0034; `.claude/rules/gateways.md`,
 `.claude/rules/db.md`, `.claude/rules/worker.md`, `.claude/rules/web.md`
@@ -67,3 +67,19 @@ pre-approval read (slice 8b's `readGenericPage`).
   `failed` with its code. The API's `GET /applications/diagnostic` (session only, the screenshot
   as base64); the application page's "What the browser saw" while it waits for Paul's hands, and a
   link to it from the "Needs your hands" card.
+- After review:
+  - A driver's `screenshot()` stops it first, so no new action starts once the picture is asked
+    for. An action already under way can't be stopped that way, so no picture is taken after a
+    step timed out: the browser closes at once (the trace alone is kept).
+  - The trace's CHECK refuses a step with any other key or a value that isn't a string.
+  - The page's first line follows the ending. For `no_confirmation`, `driver_error` and
+    `outcome_unknown` (the card's own "may have gone out" list, `MAY_HAVE_GONE`) it says it may
+    have gone out and to check first.
+  - `fill` only matches answers to the form, and the typing and the press are `submit`, so a stop
+    there reads "Was typing or sending". An `unmapped_required` stop names the unanswered questions.
+- Not done:
+  - A stale claim's `outcome_unknown` had no browser in that run, so it keeps nothing; the
+    "unknown outcome" of acceptance 1 is `no_confirmation`.
+  - The `close` step code is allowed but not recorded yet.
+  - The card links to the section on every handoff, even one from before this change, which
+    then reads "Northstar kept nothing from this try."

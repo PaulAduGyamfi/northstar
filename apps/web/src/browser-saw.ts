@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAY_HAVE_GONE } from "./handoffs";
 
 // "What the browser saw" on an application's page (NS-358, APPLY-006): when Northstar's try at
 // sending stopped, the steps it got through and a picture of the last page, from the API's
@@ -13,11 +14,14 @@ export const BrowserSawBody = z.object({
 });
 export type BrowserSawBody = z.infer<typeof BrowserSawBody>;
 
-const STEPS: Record<string, string> = {
-  open: "Opened the form",
-  fill: "Filled in your answers",
-  submit: "Pressed send",
-  close: "Closed the browser",
+// Each step's words when it finished, and when it ended any other way. `fill` only matches the
+// answers to the form; the typing and the press happen in `submit`, so a stop there never
+// claims send was pressed.
+const STEPS: Record<string, { done: string; stopped: string }> = {
+  open: { done: "Opened the form", stopped: "Tried to open the form" },
+  fill: { done: "Matched your answers to the form", stopped: "Tried to match your answers" },
+  submit: { done: "Typed your answers and pressed send", stopped: "Was typing or sending" },
+  close: { done: "Closed the browser", stopped: "Tried to close the browser" },
 };
 
 const OUTCOMES: Record<string, string> = {
@@ -28,20 +32,33 @@ const OUTCOMES: Record<string, string> = {
   failed: ", but the browser stopped",
 };
 
-// One sentence per step, in order. A step or outcome this page doesn't know is left out.
-export function stepLines(steps: BrowserSawBody["steps"]): string[] {
+// One sentence per step, in order. A step or outcome this page doesn't know is left out. A stop
+// for unanswered questions is said as that, never as a changed form.
+export function stepLines(reason: string, steps: BrowserSawBody["steps"]): string[] {
   return steps.flatMap((s) => {
-    const step = Object.hasOwn(STEPS, s.step) ? STEPS[s.step] : undefined;
-    const outcome = Object.hasOwn(OUTCOMES, s.outcome) ? OUTCOMES[s.outcome] : undefined;
-    return step === undefined || outcome === undefined ? [] : [`${step}${outcome}.`];
+    const words = Object.hasOwn(STEPS, s.step) ? STEPS[s.step] : undefined;
+    if (words === undefined || !Object.hasOwn(OUTCOMES, s.outcome)) return [];
+    if (s.outcome === "done") return [`${words.done}.`];
+    const why =
+      reason === "unmapped_required" && s.outcome === "changed"
+        ? ", but the form asked questions you haven't answered yet"
+        : OUTCOMES[s.outcome];
+    return [`${words.stopped}${why}.`];
   });
+}
+
+// The first line: whether it may have gone out. Never say it didn't when it might have, or Paul
+// could send it twice.
+export function leadLine(reason: string): string {
+  return MAY_HAVE_GONE.includes(reason)
+    ? "It may have gone out. Check the site or your email before you send it again."
+    : "Northstar stopped before this went out. Here is how far it got.";
 }
 
 export const BROWSER_SAW_WORDS = {
   title: "What the browser saw",
   show: "See what the browser saw",
   hide: "Hide it",
-  lead: "Northstar stopped before this went out. Here is how far it got.",
   picture: "The last page the browser showed",
   noPicture: "Northstar couldn't keep a picture of the page this time.",
   private: "The picture may show your details. It stays on this computer.",

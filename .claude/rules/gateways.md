@@ -239,8 +239,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   `drive` and `driveGeneric` record each step's fixed code (`traceRecorder`) and take the last
   page's screenshot before the browser closes (`lastScreenshot`, 10 s, a PNG within 5 MiB or
   nothing; the deferred drivers never launch a browser for it). A driver's `screenshot()` stops it
-  first: every later action is refused as after close, so a step that timed out but is still
-  running can never press send while the picture is taken. Call it only when ending. `keepDiagnostic` stores them
+  first: no new action starts after it, as after close. An action already under way can't be
+  stopped that way, so none is taken after a step timed out (only closing at once cuts that off).
+  Call it only when ending. `keepDiagnostic` stores them
   through `recordDiagnostic` after the ending is recorded: best effort, never holding the ending
   up, and its span says only `stored`, `trace_only`, `skipped` or `failed` with a code or class.
   The screenshot may show Paul's typed details: never put it in a span, log, event or error.

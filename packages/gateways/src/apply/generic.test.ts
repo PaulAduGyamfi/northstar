@@ -368,6 +368,28 @@ describe("the generic path's own guards", () => {
 });
 
 describe("what the browser saw when a general filler submission stopped (NS-358)", () => {
+  it("takes no picture after a step timed out, closing the browser at once", async () => {
+    const world = fakeWorld({
+      genericOpen: form,
+      genericSubmit: async () => {
+        const timeout = new Error("waiting for the page");
+        timeout.name = "TimeoutError";
+        throw timeout;
+      },
+      screenshot: async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    });
+    const p = pkg();
+    await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    expect([world.diagnostics.map((d) => d.screenshotPng), world.browserOrder]).toEqual([
+      [null],
+      ["close"],
+    ]);
+  });
+
   it("keeps every step reached and the last page's screenshot, never the typed values", async () => {
     const SHOT = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
     const world = fakeWorld({

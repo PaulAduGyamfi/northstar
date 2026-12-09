@@ -51,6 +51,14 @@ export function moreLine(named: number, others: number): string | null {
   return others === 1 ? "And one more." : `And ${others} more.`;
 }
 
+// The endings where the form may already have gone out, so Paul checks before he sends it again.
+// "What the browser saw" (NS-358) reads the same list.
+export const MAY_HAVE_GONE: readonly string[] = [
+  "no_confirmation",
+  "driver_error",
+  "outcome_unknown",
+];
+
 // The challenge codes (NEEDS_HUMAN_REASONS) in plain words.
 const REASONS: Record<string, string> = {
   captcha: "a check that you're a person",
@@ -95,9 +103,7 @@ export function handoffCards(items: HandoffItem[]): HandoffCard[] {
           ? `${h.ats[0]?.toUpperCase()}${h.ats.slice(1)}`
           : "Application";
     const why = Object.hasOwn(REASONS, h.reason) ? REASONS[h.reason] : "a check only you can pass";
-    const checkSubmission = ["no_confirmation", "driver_error", "outcome_unknown"].includes(
-      h.reason,
-    );
+    const checkSubmission = MAY_HAVE_GONE.includes(h.reason);
     return {
       handoffId: h.handoffId,
       title: `${form} form: ${why}`,

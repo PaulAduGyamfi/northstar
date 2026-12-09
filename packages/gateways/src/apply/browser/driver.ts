@@ -134,9 +134,8 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   const timeout = options.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
   page.setDefaultTimeout(timeout);
   let closed = false;
-  // Set by `screenshot` (NS-358): from then on the driver takes no action, as after close. A step
-  // that timed out may still be running when the picture is taken, and it must never press send
-  // in the moments before close.
+  // Set by `screenshot` (NS-358): from then on no new action starts, as after close. An action
+  // already under way runs on, so the gateway takes no picture after a timeout.
   let stopped = false;
   let routed = false;
   // The form `open` found: its index among the page's forms and its fields by name.
