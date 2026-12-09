@@ -12,28 +12,30 @@ other plain shapes. Reading more shapes, still by plain code and still refusing 
 could be read two ways, turns more of them into ready jobs.
 
 ## Behavior
-`readTitle` (`boards/feed.ts`) reads, besides "Role at Company" and "Company: Role":
+`readTitle` (`boards/feed.ts`) reads "Role at Company" and "Company: Role" first, exactly as
+before: one fit is read, two are a draft. Only when neither fits does it try, since NS-363:
 
 - "Company - Role" (a spaced hyphen, en dash or em dash, appearing exactly once);
-- "Role (Company)" (one parenthesis at the end, whose text isn't a work mode, terms, a level,
-  "m/f/d"-style marks, a number or a list);
 - "Company is hiring a Role" (also "an Role", "is hiring Role");
-- "Role | Company" and "Role | Company | Place" (two or three fields; the place is not stored,
-  feeds keep no place).
+- "Role | Company | Place" (exactly three fields; the place is not stored, feeds keep no place).
 
-The rule stays the same: a title is read only when exactly one shape fits it with a role on the
-role side (`ROLE`) and a usable, non-role company. Two fits, or none, leave the item's title (when
-it names a role) and no company: a draft.
+Among these too exactly one must fit, with a role on the role side (`ROLE`) and a usable,
+non-role company that isn't a work mode, terms, a level, a number, a list or a sentence about
+hiring ("We are hiring", "Who", a colon). Otherwise the item keeps its title (when it names a
+role) and no company: a draft.
 
-`readHead` (`boards/hn.ts`) reads a first line with no `|` by spaced dashes (" - ", " – ", " — "),
-else by " / ", with the same field rules as the `|` form. A line with a `|` reads exactly as
-before.
+`readHead` (`boards/hn.ts`) reads a first line with no `|` by spaced dashes (" - ", " – ",
+" — "), with the same field rules as the `|` form, plus: the company may not hold a work mode, a
+sentence about hiring or a slash, and the role may not start with a lowercase letter (a sentence).
+A line with a `|` reads exactly as before. A line is never split by " / ", which joins roles
+("Backend / Frontend Engineer").
 
 ## Acceptance criteria
-- [ ] Each new shape has a test with a synthetic title (`Acme`, `Globex`).
-- [ ] Every existing `readTitle` and `readHead` test passes unchanged.
-- [ ] Ambiguous titles (two shapes fit) and lookalikes ("Engineer (Remote)", "Engineer (Contract)",
-  "Acme - Engineer - Remote" with two dashes) stay drafts.
+- [ ] Each new form has a test with a synthetic title (`Acme`, `Globex`).
+- [ ] Every existing `readTitle` and `readHead` test passes unchanged, and titles the first two
+  forms read mixed with the new separators read as on main.
+- [ ] Lookalikes stay drafts: "Remote - Engineer", "We are hiring - Engineer", two dashes,
+  "Senior Engineer | London", parentheses, HN prose lines.
 - [ ] Lint, typecheck and tests pass in `packages/sources`.
 
 ## Failure modes
@@ -46,6 +48,10 @@ None new: the poll's existing counts and spans are unchanged.
 ## Out of scope
 A model reading titles; storing a feed item's place; any other board.
 
-## Open questions
-- "Role (Company)" can't tell a one-word city from a company ("Engineer (Berlin)"). It refuses
-  work modes, terms, levels, numbers and lists, and accepts the rest; Paul can correct a wrong one.
+## Decisions made without Paul
+- "Role (Company)" from #725 is not read: team and skill words in brackets ("Engineer (Python)",
+  "(Platform)", "(Backend)") are common and would become companies.
+- "Role | Company" with two fields is not read: "Senior Engineer | London" is the commoner shape.
+  Only "Role | Company | Place" is; a place in the second of three fields ("Engineer | London |
+  Remote") still reads as the company, which Paul can correct with `jobs set`.
+- HN lines are never split by " / ".

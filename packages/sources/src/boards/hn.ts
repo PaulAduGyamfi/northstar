@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type Extraction, emptyFields, remoteFrom } from "../extraction.js";
-import { cleanHtml, MAX_DESCRIPTION, ROLE, usable } from "./text.js";
+import { cleanHtml, DASH, HIRING_TALK, MAX_DESCRIPTION, ROLE, usable } from "./text.js";
 import { type BoardPosting, BoardUnavailable, MAX_POSTINGS } from "./types.js";
 
 // The monthly Hacker News "Ask HN: Who is hiring?" thread (NS-282 slice 1), read through HN's
@@ -104,11 +104,10 @@ const NOT_PLACE =
   /(https?:\/\/|www\.|@|\$|€|£|\d+k\b|\bfull[- ]?time\b|\bpart[- ]?time\b|\bcontract\b|\bvisa\b|\bequity\b|\bsalary\b|\bseries [a-z]\b|\bseed\b|\bfunded\b|\byc [swf]\d|\bintern(ship)?s?\b)/i;
 const PURE_MODE = /^(remote|onsite|on-site|hybrid|in[- ]office)$/i;
 const MODE_WORD = /\b(remote|onsite|on-site|hybrid|in[- ]office)\b/i;
-// A spaced hyphen, en dash or em dash between two fields.
-const DASH = / [-\u2013\u2014] /;
 
 // HN's convention: `Company | Role | Location | …` on the first line. Since NS-363 a line with no
-// `|` is split by spaced dashes (`Company - Role - Location`), else by ` / `, with the same rules.
+// `|` is split by spaced dashes (`Company - Role - Location`), with the same rules plus stricter
+// ones for prose (below). Never by ` / `: a slash joins roles ("Backend / Frontend Engineer").
 // Nothing is guessed: with fewer than two fields, or no field naming a role, title and company
 // stay null (a draft).
 export function readHead(head: string): {
@@ -116,9 +115,9 @@ export function readHead(head: string): {
   title: string | null;
   location: string | null;
 } {
-  const separator = head.includes("|") ? "|" : DASH.test(head) ? DASH : " / ";
+  const piped = head.includes("|");
   const parts = head
-    .split(separator)
+    .split(piped ? "|" : DASH)
     // Already decoded once by htmlToText: a second decode would turn a commenter's literal
     // `&#x202E;` into the real character.
     .map((p) => p.trim())
@@ -130,7 +129,15 @@ export function readHead(head: string): {
   if (company === undefined || !usable(company) || ROLE.test(company) || PURE_MODE.test(company)) {
     return none;
   }
-  const titleIndex = rest.findIndex((p) => ROLE.test(p) && usable(p));
+  // A dash line is often a sentence ("We are hiring - …", "Location: Berlin - …", "SF / NYC - …"):
+  // its company may not be a mode, a sentence about hiring or a slash list.
+  if (!piped && (MODE_WORD.test(company) || HIRING_TALK.test(company) || company.includes("/"))) {
+    return none;
+  }
+  // …and its role starts like a name, not a sentence ("we build tools for engineers").
+  const titleIndex = rest.findIndex(
+    (p) => ROLE.test(p) && usable(p) && (piped || !/^[a-z]/.test(p)),
+  );
   if (titleIndex === -1) return none;
   const title = rest[titleIndex] ?? null;
   const others = rest.filter((_, i) => i !== titleIndex);

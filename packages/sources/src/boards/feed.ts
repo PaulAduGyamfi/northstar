@@ -2,7 +2,16 @@ import { XMLParser } from "fast-xml-parser";
 import { decodeEntities, type Extraction, emptyFields, remoteFrom } from "../extraction.js";
 import { BOARD_MAX_BYTES, canonicalUrl, type FetchDeps, safeFetch } from "../fetch.js";
 import { termsFor } from "../terms.js";
-import { cleanHtml, cleanLine, MAX_DESCRIPTION, ROLE, stripInvisible, usable } from "./text.js";
+import {
+  cleanHtml,
+  cleanLine,
+  DASH,
+  HIRING_TALK,
+  MAX_DESCRIPTION,
+  ROLE,
+  stripInvisible,
+  usable,
+} from "./text.js";
 import { type BoardPosting, BoardUnavailable, MAX_POSTINGS } from "./types.js";
 
 // An RSS 2.0, Atom or JSON Feed of job postings that Paul names by its URL (NS-282 slice 2). One
@@ -183,48 +192,46 @@ function postedAt(raw: string, now: Date): Date | null {
   return new Date(ms);
 }
 
-// The ways job feeds title an item: "Senior Engineer at Globex", "Globex: Senior Engineer" and,
-// since NS-363, "Globex - Senior Engineer", "Senior Engineer (Globex)", "Globex is hiring a
-// Senior Engineer" and "Senior Engineer | Globex [| Place]". Exactly one form must fit: a title two
+// The ways job feeds title an item: "Senior Engineer at Globex" and "Globex: Senior Engineer", and
+// only when neither fits (NS-363) "Globex - Senior Engineer", "Globex is hiring a Senior Engineer"
+// and "Senior Engineer | Globex | Place". Within each group exactly one form must fit: a title two
 // fit ("Globex: Engineer at Night") is ambiguous, and anything else keeps the title only when it
-// names a role, with no company (a draft).
+// names a role, with no company (a draft). The newer forms come second so a title the first two
+// read never changes.
 export function readTitle(title: string): { title: string | null; company: string | null } {
   const role = (s: string) => s !== "" && ROLE.test(s) && usable(s);
   const company = (s: string) => s !== "" && usable(s) && !ROLE.test(s);
   const draft = { title: role(title) ? title : null, company: null };
-  const fits: { title: string; company: string }[] = [];
-  const fit = (t: string, c: string) => {
-    if (role(t.trim()) && company(c.trim())) fits.push({ title: t.trim(), company: c.trim() });
+  const first: Fit[] = [];
+  const fit = (into: Fit[], t: string, c: string) => {
+    if (role(t.trim()) && company(c.trim())) into.push({ title: t.trim(), company: c.trim() });
   };
   const at = title.lastIndexOf(" at ");
-  if (at > 0) fit(title.slice(0, at), title.slice(at + 4));
+  if (at > 0) fit(first, title.slice(0, at), title.slice(at + 4));
   const colon = title.indexOf(": ");
-  if (colon > 0) fit(title.slice(colon + 2), title.slice(0, colon));
+  if (colon > 0) fit(first, title.slice(colon + 2), title.slice(0, colon));
+  if (first.length > 0) return first.length === 1 && first[0] !== undefined ? first[0] : draft;
+  const later: Fit[] = [];
+  // A company side that isn't a mode, terms, a place list or a sentence about hiring.
+  const named = (c: string) => !NOT_COMPANY.test(c) && !HIRING_TALK.test(c);
   // "Company - Role": one spaced dash only, so "Globex - Engineer - Remote" isn't split by guess.
   const dashed = title.split(DASH);
-  if (dashed.length === 2) fit(dashed[1] ?? "", dashed[0] ?? "");
-  // "Role (Company)": the one parenthesis ends the title and isn't a mode, terms or a level.
-  const paren = PAREN.exec(title);
-  if (paren !== null && !NOT_COMPANY.test(paren[2] ?? "")) fit(paren[1] ?? "", paren[2] ?? "");
+  if (dashed.length === 2 && named(dashed[0] ?? "")) fit(later, dashed[1] ?? "", dashed[0] ?? "");
   const hiring = HIRING.exec(title);
-  if (hiring !== null) fit(hiring[2] ?? "", hiring[1] ?? "");
-  // "Role | Company" or "Role | Company | Place": the place isn't kept (feeds store none).
+  if (hiring !== null && named(hiring[1] ?? "")) fit(later, hiring[2] ?? "", hiring[1] ?? "");
+  // "Role | Company | Place", three fields only: "Role | Place" is the commoner two-field form, so a
+  // second field alone is never taken as the company. The place isn't kept (feeds store none).
   const piped = title.split("|");
-  if (piped.length === 2 || piped.length === 3) {
-    const c = (piped[1] ?? "").trim();
-    if (!NOT_COMPANY.test(c)) fit(piped[0] ?? "", c);
-  }
-  return fits.length === 1 && fits[0] !== undefined ? fits[0] : draft;
+  if (piped.length === 3 && named((piped[1] ?? "").trim()))
+    fit(later, piped[0] ?? "", piped[1] ?? "");
+  return later.length === 1 && later[0] !== undefined ? later[0] : draft;
 }
 
-// A spaced hyphen, en dash or em dash between two parts.
-const DASH = / [-\u2013\u2014] /;
-// A role, then one parenthesised part closing the title, with no other parenthesis.
-const PAREN = /^([^()]+?)\s*\(([^()]+)\)$/;
+type Fit = { title: string; company: string };
 // "Company is hiring [a|an] Role"; "Acme is hiring" alone names no role.
 const HIRING = /^(.+?) is hiring (?:an? )?(.+)$/i;
-// What a parenthesis or a second field holds when it isn't a company: a work mode, terms, a level,
-// gender marks ("m/f/d"), a number or a list ("Berlin, Germany").
+// What a company field holds when it isn't a company: a work mode, terms, a level, gender marks
+// ("m/f/d"), a number or a list ("Berlin, Germany").
 const NOT_COMPANY =
   /(\d|,|\/|\b(remote|onsite|on-site|hybrid|in[- ]office|full[- ]?time|part[- ]?time|contract|contractor|freelance|temporary|permanent|internship|junior|mid|senior|staff|principal|entry[- ]level|eu|us|uk|emea|apac|worldwide|anywhere)\b)/i;
 

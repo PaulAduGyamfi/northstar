@@ -201,16 +201,14 @@ describe("readHead (NS-282)", () => {
   });
 });
 
-describe("readHead with dashes or slashes (NS-363)", () => {
-  it("reads a line with no '|' by spaced dashes, else by ' / '", () => {
+describe("readHead with dashes (NS-363)", () => {
+  it("reads a line with no '|' by spaced dashes", () => {
     expect([
       readHead("Acme - Staff Software Engineer - Remote (EU)"),
       readHead("Acme \u2013 Staff Software Engineer \u2013 Berlin"),
-      readHead("Acme / Staff Software Engineer / Remote (US)"),
     ]).toEqual([
       { company: "Acme", title: "Staff Software Engineer", location: "Remote (EU)" },
       { company: "Acme", title: "Staff Software Engineer", location: "Berlin" },
-      { company: "Acme", title: "Staff Software Engineer", location: "Remote (US)" },
     ]);
   });
 
@@ -223,12 +221,24 @@ describe("readHead with dashes or slashes (NS-363)", () => {
     });
   });
 
-  it("guesses nothing from a dash or slash line with no role or a role first", () => {
+  it("never splits a line by ' / ', which joins roles", () => {
+    expect([
+      readHead("Acme / Staff Software Engineer / Remote (US)"),
+      readHead("Backend / Frontend Engineers wanted at Acme"),
+      readHead("Full-stack / Backend Engineer at Acme"),
+    ]).toEqual(new Array(3).fill({ company: null, title: null, location: null }));
+  });
+
+  it("guesses nothing from a dash line that reads as a sentence", () => {
     expect([
       readHead("We are hiring - see below"),
+      readHead("We are hiring - Senior Engineers, remote"),
+      readHead("Location: Berlin - Senior Engineer"),
+      readHead("SF / NYC - Backend Engineer"),
+      readHead("Remote (EU) - Backend Engineer"),
+      readHead("Acme Corp - we build tools for engineers"),
       readHead("Senior Engineer - Acme - Remote"),
-      readHead("REMOTE / Acme / Backend Engineer"),
       readHead("Acme-Corp is hiring"),
-    ]).toEqual(new Array(4).fill({ company: null, title: null, location: null }));
+    ]).toEqual(new Array(8).fill({ company: null, title: null, location: null }));
   });
 });
