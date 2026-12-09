@@ -1,5 +1,7 @@
 # ADR-0043 — Auto-approve rules for prep plans, banked answers and follow-up nudges
 
+(Answers are decided here but not built yet: see item 7.)
+
 **Status:** Proposed (records Paul's decision of 2026-12-09; agent, under ADR-0016) · **Date:** 2026-12-09
 
 ## Context
@@ -27,11 +29,11 @@ He kept the rest manual:
 This amends ADR-0002 item 2 (the default stays "everything requires a human") and ADR-0017
 item 8.
 
-1. **Three new rule kinds, each off by default.** A `PolicyRule` is one of these:
+1. **New rule kinds, each off by default.** A `PolicyRule` is one of these:
    - the existing `application_package` rule, unchanged;
    - `prep_plan`;
-   - `answer`;
-   - `follow_up_nudge`.
+   - `follow_up_nudge`;
+   - later, `answer` (item 7).
 
    A rule of a new kind has a name and an optional `maxPerDay` (1–25). It has no other condition:
    which requests qualify is decided by the Gate (item 2), never by the rule. With no rule of a
@@ -42,18 +44,15 @@ item 8.
    checked inside its own transaction:
    - **`prep_plan`:** only through `requestPrepPlanApproval`. It already files only a stored
      proposal of a current interview Paul confirmed.
-   - **`answer`:** only a model-drafted answer filed by `fileAnswerDraft`, never one Paul typed
-     (NS-341, filed as `user`). It qualifies only when it cites at least one story, every cited
-     story is one of Paul's approved stories, every cited atom is in his current resume import,
-     and it has no follow-up questions. The draft already passed `validateAnswerDraft` before it
-     was filed.
    - **`follow_up_nudge`:** only an `email_reply` filed by `fileReplyDraft` whose stored body is
      exactly a nudge: an optional plain first name, one of `NUDGE_SENTENCES` and "Thank you."
      (`nudgeBody`). It must also have:
      - no cites and no follow-ups;
      - no Reply-To on another domain;
-     - a message linked to an open application with the company's own domain vouching for the
-       sender (`verified_by = 'company'`, NS-345).
+     - a recipient on one of the company's own domains Paul entered (`company_domain`), so no
+       caller can point a nudge elsewhere;
+     - a message linked to an application in a nudge stage, with the company's own domain vouching
+       for the sender (`verified_by = 'company'`, NS-345).
 
      Any other email reply is never eligible, whatever the rules say.
 3. **Everything else about a policy decision is unchanged:**
@@ -65,8 +64,8 @@ item 8.
    `maxPerDay` counts today's live policy approvals of that rule's kind only, under the
    candidate's row lock, as NS-326 does for packages.
 4. **The database keeps a backstop.** Migration 0132 replaces the decision trigger's kind check. A
-   policy decision is allowed on `application_package`, `prep_plan`, `answer` (never a request
-   filed by `user`) and `email_reply`; any other kind is refused as before.
+   policy decision is allowed on `application_package`, `prep_plan` and `email_reply`; any other
+   kind (answers included, until item 7 is built) is refused as before.
 
    A reply's draft row is written after its request, in the same transaction, so the trigger can't
    see the body when the decision goes in. A deferred constraint trigger
@@ -75,7 +74,8 @@ item 8.
    - is exactly a nudge (the pattern `isNudgeBody` accepts, held equal by a test);
    - cites nothing and asks nothing;
    - has no Reply-To on another domain;
-   - answers an email the company's own domain vouched for.
+   - goes to an address on one of the company's own domains and answers an email that domain
+     vouched for, on an application in a nudge stage.
 
    Otherwise the whole filing rolls back.
 5. **Never auto-approvable, whatever the rules:**
@@ -86,6 +86,13 @@ item 8.
 6. **In the app:** Settings → "Send applications for me" gets one switch per kind, each saying
    what approving it does and that the 2-minute undo holds. The API keeps the set whole: saving
    one kind's rule keeps the other kinds' rules.
+
+7. **Answers come later.** Paul allowed rules to bank drafted answers. That isn't built yet, because
+   banking needs Paul's own approval today (`saveApprovedAnswer` refuses a policy's). Lifting that
+   is safe only once the Gate itself re-checks, in the filing transaction, that the answer quotes
+   the approved stories and current resume lines it cites. Otherwise any caller could file text
+   citing one approved story and have it banked and reused. Until then an answer rule can't be
+   saved (`AUTO_KINDS` leaves it out) and the trigger refuses a policy decision on an answer.
 
 ## Alternatives considered
 - **Let producers pass eligibility facts:** simpler, but it undoes NS-249. Any code that can file
@@ -99,10 +106,10 @@ item 8.
 ## Consequences
 - + Fewer taps for work that sends nothing by itself or, for nudges, only fills a draft.
 - + Each kind can be undone for 2 minutes, and each decision names its rule in the feed.
-- − An approved answer is reused on later applications without another look. Paul accepted that,
-  and a package that reuses it still goes through the Gate.
+- − Answers still wait for Paul until item 7's check exists.
 - − The nudge's text lives twice, in `isNudgeBody` and the commit-time trigger's pattern. A test
   reads the migration and holds them equal.
 
 ## Open questions
-- Whether Paul wants a minimum number of cited stories for answers (none today beyond one).
+- For item 7: whether a policy-banked answer may count as `bank_exact` or `bank_high_confidence`
+  reuse for a package rule, and whether Paul wants a minimum number of cited stories.

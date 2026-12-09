@@ -9,18 +9,15 @@ import {
 } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type AnswerDraftInput, fileAnswerDraft, fileTypedAnswer } from "./answer-draft-write.js";
 import { approvalDecision, approvalRequest } from "./approval-schema.js";
 import { policyApprovalsToday, setApprovalPolicies } from "./approval-write.js";
+import { setCompanyDomain } from "./company-domain-write.js";
 import type { Db } from "./db.js";
 import { proposeInterviewPrep } from "./interview-prep-write.js";
 import { decideInterview, recordInterviewDetection } from "./interview-write.js";
 import { recordMailLink } from "./mail-link-write.js";
 import { requestPrepPlanApproval } from "./prep-plan-write.js";
-import { experienceAtom } from "./profile-schema.js";
-import { writeProfileImport } from "./profile-write.js";
 import { fileReplyDraft } from "./reply-write.js";
-import { saveApprovedStory, startInterview } from "./story-write.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
 
 // Paul's rules for prep plans, drafted answers and follow-up nudges (NS-352, ADR-0043) on PGlite:
@@ -30,20 +27,20 @@ import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pg
 const CHECK_VIOLATION = "23514";
 const T0 = new Date("2026-11-27T06:00:00.000Z");
 const PREP: PolicyRule = { name: "Prep plans", kind: "prep_plan" };
-const ANSWERS: PolicyRule = { name: "Answers", kind: "answer" };
 const NUDGES: PolicyRule = { name: "Nudges", kind: "follow_up_nudge" };
 
 let db: Db;
 let close: () => Promise<void>;
 let candidateId: CandidateId;
 let applicationId: string;
-let answers = 0;
+let companyId: string;
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
   const seeded = await seedApplication(db, "submitted");
   candidateId = CandidateId.parse(seeded.candidateId);
   applicationId = seeded.applicationId;
+  companyId = seeded.companyId;
   await setGateClock(db, T0);
 });
 afterEach(() => close());
@@ -64,12 +61,12 @@ async function byPolicy(requestId: string): Promise<boolean> {
 
 // --- Prep plans ---
 
-async function prepPlanRequest(): Promise<string> {
+async function prepPlanRequest(calendarEventId = "a1b2c3d4e5f6g7h8"): Promise<string> {
   const stored = await recordInterviewDetection(db, {
     candidateId,
     detection: {
       applicationId,
-      calendarEventId: "a1b2c3d4e5f6g7h8",
+      calendarEventId,
       format: "technical",
       start: new Date("2026-12-01T15:00:00Z"),
       end: new Date("2026-12-01T16:00:00Z"),
@@ -99,6 +96,11 @@ async function prepPlanRequest(): Promise<string> {
   return filed.value.requestId;
 }
 
+// A second interview on another calendar event, planned and filed the same way.
+async function secondPrepPlanRequest(): Promise<string> {
+  return prepPlanRequest("b1c2d3e4f5g6h7i8");
+}
+
 describe("prep plans", () => {
   it("are approved by Paul's prep plan rule", async () => {
     await rules([PREP]);
@@ -106,152 +108,8 @@ describe("prep plans", () => {
   });
 
   it("wait for Paul with no prep plan rule, even with the other rules set", async () => {
-    await rules([ANSWERS, NUDGES]);
+    await rules([NUDGES]);
     expect(await byPolicy(await prepPlanRequest())).toBe(false);
-  });
-});
-
-// --- Answers ---
-
-async function atoms(): Promise<string[]> {
-  await writeProfileImport(db, {
-    candidateId,
-    kind: "resume",
-    fileName: "resume.txt",
-    textSha256: "a".repeat(64),
-    promptVersion: 1,
-    model: "claude-opus-5-5",
-    traceId: null,
-    call: {},
-    extract: {
-      roles: [
-        {
-          key: "r1",
-          employer: "Example Logistics",
-          title: "Engineer",
-          startMonth: "2020",
-          endMonth: null,
-          current: true,
-        },
-      ],
-      education: [],
-      atoms: [
-        {
-          roleKey: "r1",
-          what: "Synthetic achievement",
-          how: [],
-          impact: null,
-          scope: null,
-          startMonth: null,
-          endMonth: null,
-          sourceQuote: "Did a synthetic thing.",
-          evidenceLink: null,
-        },
-      ],
-      skills: [],
-      certifications: [],
-      links: [],
-    },
-  });
-  const rows = await db
-    .select({ id: experienceAtom.id })
-    .from(experienceAtom)
-    .where(eq(experienceAtom.candidateId, candidateId));
-  return rows.map((r) => r.id);
-}
-
-async function approvedStory(atomId: string): Promise<string> {
-  const { interviewId } = await startInterview(db, { candidateId, atomId, traceId: null });
-  return saveApprovedStory(db, {
-    candidateId,
-    interviewId,
-    story: {
-      title: "Rerouting the night shift",
-      situation: "Deliveries were late.",
-      task: "I owned the routing job.",
-      action: "I rewrote it.",
-      result: "Late deliveries dropped.",
-      competencies: ["ownership"],
-    },
-    atomIds: [atomId],
-    promptVersion: 1,
-    model: "claude-opus-5-5",
-    traceId: null,
-  });
-}
-
-function draft(over: Partial<AnswerDraftInput> = {}): AnswerDraftInput {
-  answers += 1;
-  return {
-    candidateId,
-    answerId: `00000000-0000-4000-8000-${String(answers).padStart(12, "0")}`,
-    applicationId,
-    fieldName: "question_101",
-    canonicalId: `why-this-company-${answers}`,
-    kind: "reusable_narrative",
-    shortText: "I rerouted the night shift and late deliveries dropped.",
-    longText: null,
-    confidence: 0.9,
-    storyIds: [],
-    atomIds: [],
-    ...over,
-  };
-}
-
-async function fileAnswer(over: Partial<AnswerDraftInput>): Promise<string> {
-  const filed = await fileAnswerDraft(db, draft(over));
-  if (!filed.ok) throw new Error(filed.error.kind);
-  return filed.value.requestId;
-}
-
-describe("answers", () => {
-  it("are approved by Paul's answer rule when they cite an approved story and current atoms", async () => {
-    const [atomId = ""] = await atoms();
-    const storyId = await approvedStory(atomId);
-    await rules([ANSWERS]);
-    expect(await byPolicy(await fileAnswer({ storyIds: [storyId], atomIds: [atomId] }))).toBe(true);
-  });
-
-  it("wait for Paul when they cite no story", async () => {
-    const [atomId = ""] = await atoms();
-    await rules([ANSWERS]);
-    expect(await byPolicy(await fileAnswer({ atomIds: [atomId] }))).toBe(false);
-  });
-
-  it("wait for Paul when a cited story isn't one he approved", async () => {
-    await rules([ANSWERS]);
-    expect(
-      await byPolicy(await fileAnswer({ storyIds: ["00000000-0000-4000-8000-0000000000aa"] })),
-    ).toBe(false);
-  });
-
-  it("wait for Paul when a cited atom isn't in his current resume import", async () => {
-    const [atomId = ""] = await atoms();
-    const storyId = await approvedStory(atomId);
-    await rules([ANSWERS]);
-    expect(
-      await byPolicy(
-        await fileAnswer({
-          storyIds: [storyId],
-          atomIds: [atomId, "00000000-0000-4000-8000-0000000000bb"],
-        }),
-      ),
-    ).toBe(false);
-  });
-
-  it("never approve an answer Paul typed himself", async () => {
-    await rules([ANSWERS]);
-    const filed = await fileTypedAnswer(db, {
-      candidateId,
-      applicationId,
-      fieldName: "question_102",
-      canonicalId: "why-this-role",
-      kind: "reusable_narrative",
-      text: "I like building routing tools.",
-      confidence: 1,
-    });
-    if (!filed.ok) throw new Error(filed.error.kind);
-    expect(await byPolicy(filed.value.requestId)).toBe(false);
   });
 });
 
@@ -259,7 +117,19 @@ describe("answers", () => {
 
 const MESSAGE = "18c3f0a2b4d6e8f0";
 
+// The company's own mail domain, as Paul enters it (`jobs domains`).
+async function companyDomain(action: "add" | "remove" = "add"): Promise<void> {
+  const set = await setCompanyDomain(db, {
+    candidateId,
+    companyId,
+    domain: "acme.example",
+    action,
+  });
+  if (!set.ok) throw new Error(set.error.kind);
+}
+
 async function link(verifiedBy: "company" | "ats" | null): Promise<void> {
+  await companyDomain();
   await recordMailLink(db, {
     candidateId,
     message: { id: MESSAGE, threadId: "18c3f0a2b4d6e8aa", receivedAt: T0 },
@@ -324,6 +194,22 @@ describe("follow-up nudges", () => {
     expect(await byPolicy(await fileReply(nudge({ replyToOtherDomain: true })))).toBe(false);
   });
 
+  it("wait for Paul when the recipient isn't on one of the company's own domains", async () => {
+    await link("company");
+    await rules([NUDGES]);
+    const elsewhere = nudge({
+      envelope: { ...nudge().envelope, to: "someone@elsewhere.example" },
+    });
+    expect(await byPolicy(await fileReply(elsewhere))).toBe(false);
+  });
+
+  it("wait for Paul once Paul removed the company's domain", async () => {
+    await link("company");
+    await companyDomain("remove");
+    await rules([NUDGES]);
+    expect(await byPolicy(await fileReply(nudge()))).toBe(false);
+  });
+
   it("wait for Paul when the application has moved on from a nudge stage", async () => {
     await link("company");
     await db.execute(sql`update application set status = 'offer' where id = ${applicationId}`);
@@ -348,6 +234,18 @@ describe("daily limits", () => {
   });
 });
 
+describe("a reached daily limit", () => {
+  it("keeps that kind's next request waiting and doesn't count other kinds", async () => {
+    await link("company");
+    await rules([NUDGES, { ...PREP, maxPerDay: 1 }]);
+    // A nudge approved first doesn't use up the prep plan rule's one a day.
+    await fileReply(nudge());
+    const first = await prepPlanRequest();
+    const second = await secondPrepPlanRequest();
+    expect([await byPolicy(first), await byPolicy(second)]).toEqual([true, false]);
+  });
+});
+
 describe("the decision trigger", () => {
   async function requestOf(kind: string, actor = "system"): Promise<string> {
     const [row] = await db
@@ -355,7 +253,8 @@ describe("the decision trigger", () => {
       .values({
         candidateId,
         kind,
-        subject: `${kind}:00000000-0000-4000-8000-0000000000cc`,
+        // One subject per kind and actor: an open request's subject can't be requested again.
+        subject: `${kind}:00000000-0000-4000-8000-0000000000${actor === "user" ? "dd" : "cc"}`,
         contentSha256: "c".repeat(64),
         facts: null,
         actor,
@@ -392,8 +291,11 @@ describe("the decision trigger", () => {
     expect(codes).toEqual([CHECK_VIOLATION, CHECK_VIOLATION, CHECK_VIOLATION]);
   });
 
-  it("refuses a policy decision on an answer Paul typed", async () => {
-    expect(await policyDecision(await requestOf("answer", "user"))).toBe(CHECK_VIOLATION);
+  it("refuses a policy decision on any answer, drafted or typed", async () => {
+    expect([
+      await policyDecision(await requestOf("answer")),
+      await policyDecision(await requestOf("answer", "user")),
+    ]).toEqual([CHECK_VIOLATION, CHECK_VIOLATION]);
   });
 
   it("allows one on a prep plan", async () => {

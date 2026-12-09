@@ -9,26 +9,26 @@ Paul (2026-12-09) allowed his auto-approve rules to cover interview prep plans, 
 and follow-up nudges, all off by default. Only application packages can be auto-approved today.
 
 ## Behavior (slice 1)
-- `PolicyRule` gains three kinds: `prep_plan`, `answer` and `follow_up_nudge`, each with a name and
-  an optional `maxPerDay`.
+- `PolicyRule` gains two kinds: `prep_plan` and `follow_up_nudge`, each with a name and an optional
+  `maxPerDay`. Answers wait for a later slice (ADR-0043 item 7): banking one needs Paul's own
+  approval until the Gate re-checks its quotes.
 - The Gate decides eligibility from storage, in the filing transaction (ADR-0043 item 2):
   - a prep plan filed by `requestPrepPlanApproval`;
-  - a model-drafted answer citing at least one approved story, only atoms of the current import,
-    no follow-ups, never one Paul typed;
-  - a reply whose body is exactly a nudge, with no cites and the company's own domain vouching
-    for its message.
+  - a reply whose body is exactly a nudge, with no cites, sent to one of the company's own domains,
+    and the company's own domain vouching for its message.
 - `maxPerDay` counts today's policy approvals of the rule's kind.
-- A migration lets the decision trigger accept policy decisions on those three kinds.
+- A migration lets the decision trigger accept policy decisions on those two kinds, and refuses at
+  commit a policy-approved reply that isn't such a nudge.
 - Undo window, `declined_before` and `verifyApproval` are unchanged.
 - Slice 2: the settings page and API switches, keeping the policy set whole.
 
 ## Acceptance criteria
 - [ ] Each kind is approved by its rule when eligible and waits when not, or with no rule.
-- [ ] A typed answer, a non-nudge reply and a nudge whose message the company didn't vouch for
-      never auto-approve.
+- [ ] A non-nudge reply, a nudge to another domain and a nudge whose message the company didn't vouch
+      for never auto-approve; no answer ever does.
 - [ ] `maxPerDay` counts per kind.
-- [ ] The trigger refuses a policy decision on `outreach`, `profile_fix`, `growth_plan` and a
-      `user`-filed answer.
+- [ ] The trigger refuses a policy decision on `outreach`, `profile_fix`, `growth_plan` and any
+      answer.
 - [ ] An existing package rule set parses and behaves as before.
 
 ## Failure modes
@@ -40,4 +40,4 @@ The existing `approval.requested` and `approval.decided` events and the `approva
 No new event types.
 
 ## Out of scope
-Rule conditions beyond `maxPerDay`; any other kind (ADR-0043 item 5).
+Rule conditions beyond `maxPerDay`; answers (ADR-0043 item 7); any other kind (item 5).

@@ -1480,7 +1480,8 @@ Exists now:
   storage and words exist, and since slice 2 the worker pushes each alert once (under Web push,
   below).
 - The Approval Gate (NS-119, ADR-0002, ADR-0017): the auto-approve rules and their evaluator in
-  `packages/domain` (`approval.ts`; only application packages can ever be auto-approved), and
+  `packages/domain` (`approval.ts`; only application packages could be auto-approved until NS-352,
+  ADR-0043, below), and
   the append-only `approval_*` tables with the Gate's one write path in `packages/db`
   (`approval-write.ts`: `requestApproval`, `setApprovalPolicies`, `listPendingApprovals`,
   `decideApprovals` for one or a batch, `undoDecision` inside the 2-minute undo window, and
@@ -1520,23 +1521,23 @@ Exists now:
   app's "Send applications for me" (`/settings/send-for-me`, `src/send-for-me.ts`) words it. The
   APPLY-003 floor (a known job site, a form sent before), `declined_before` and the undo window are
   unchanged; factual answers still count as new (gaps 2 and 3 of `specs/NS-316/auto-policy.md`).
-  Since NS-352 (ADR-0043, Paul on 2026-12-09) a rule may also be of kind `prep_plan`, `answer` or
+  Since NS-352 (ADR-0043, Paul on 2026-12-09) a rule may also be of kind `prep_plan` or
   `follow_up_nudge` (`KindRule`: a name and an optional `maxPerDay`, no conditions; off until Paul
   saves one). Which requests qualify is the Gate's call from storage, inside the filing transaction,
   through `requestApprovalIfEligible` (`approval-write.ts`, exported from that file only):
   - a prep plan filed by `requestPrepPlanApproval`;
-  - a model-drafted answer citing at least one of Paul's approved stories and only atoms of his
-    current resume import (`backedByPaulsRecord`), never one he typed;
   - a reply whose body is exactly a nudge (`isNudgeBody`, `NUDGE_SENTENCES` moved to
-    `packages/domain`), citing and asking nothing, no Reply-To on another domain, answering an email
-    the company's own domain vouched for on an application in a nudge stage (`isEligibleNudge`).
+    `packages/domain`), citing and asking nothing, no Reply-To on another domain, to an address on
+    one of the company's own domains Paul entered, answering an email that domain vouched for on an
+    application in a nudge stage (`isEligibleNudge`).
 
-  `maxPerDay` counts that kind's approvals only (`policyApprovalsToday`'s `kind`). Migration 0132
-  lets the decision trigger accept those kinds (never an answer filed as `user`), and a deferred
-  constraint trigger (`approval_policy_nudge_check`) rolls back a policy approval of a reply
-  that isn't a nudge at commit, with the same pattern `isNudgeBody` accepts (a test holds them
-  equal). Saving "Send applications for me" keeps the other kinds' rules. No switches in the app yet
-  (slice 2).
+  Drafted answers wait for a later slice: banking needs Paul's own approval (`saveApprovedAnswer`)
+  until the Gate can check an answer's quotes itself. `maxPerDay` counts that kind's approvals only
+  (`policyApprovalsToday`'s `kind`). Migration 0132 lets the decision trigger accept those kinds,
+  and a deferred constraint trigger (`approval_policy_nudge_check`) rolls back a policy approval of
+  a reply that isn't such a nudge at commit, with the same pattern `isNudgeBody` accepts (a test
+  holds them equal). Saving "Send applications for me" keeps the other kinds' rules. No switches
+  in the app yet (slice 2).
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per
   dependency in `packages/db` (`dependency_breaker`, `breaker-write.ts`: `acquireCall`,

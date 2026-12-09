@@ -24,17 +24,17 @@ export const ApprovalKind = z.enum(APPROVAL_KINDS);
 export type ApprovalKind = z.infer<typeof ApprovalKind>;
 
 // The kinds a rule may approve besides application packages (ADR-0043, Paul on 2026-12-09): an
-// interview prep plan, a model-drafted answer banked for reuse and a follow-up nudge. Each is off
-// until Paul saves a rule for it, and which requests qualify is the Gate's call from storage
-// (`eligible` below), never the rule's or a producer's. Other email replies, outreach, profile
-// fixes, growth plans and vault reveals always need Paul.
-export const AUTO_KINDS = ["prep_plan", "answer", "follow_up_nudge"] as const;
+// interview prep plan and a follow-up nudge. Each is off until Paul saves a rule for it, and which
+// requests qualify is the Gate's call from storage (`eligible` below), never the rule's or a
+// producer's. Drafted answers wait for a later slice: banking one needs Paul's own approval
+// (`saveApprovedAnswer`) until the Gate can check its quotes itself. Every other email reply,
+// answers, outreach, profile fixes, growth plans and vault reveals always need Paul.
+export const AUTO_KINDS = ["prep_plan", "follow_up_nudge"] as const;
 export type AutoKind = (typeof AUTO_KINDS)[number];
 
 // The request kind each of those rules can approve: a nudge is an email reply the Gate recognized.
 export const REQUEST_KIND_OF_AUTO: Record<AutoKind, ApprovalKind> = {
   prep_plan: "prep_plan",
-  answer: "answer",
   follow_up_nudge: "email_reply",
 };
 

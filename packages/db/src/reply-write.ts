@@ -94,13 +94,16 @@ export async function fileReplyDraft(
 // Whether a reply is a follow-up nudge Paul's nudge rule may approve (ADR-0043 item 2): its body is
 // exactly a nudge's fixed text (`isNudgeBody`), it cites nothing and asks nothing, its Reply-To
 // isn't on another domain, and the message it answers is linked to one of Paul's applications in a
-// nudge stage, with the company's own domain vouching for the sender (NS-345). Approving it only
-// puts it in Gmail drafts; Paul still presses Send.
+// nudge stage, with the company's own domain vouching for the sender (NS-345). Its recipient must
+// be on one of that company's own domains Paul entered (`company_domain`, newest row an `add`), so
+// a caller can't point a nudge elsewhere. Approving it only puts it in Gmail drafts; Paul still
+// presses Send. Migration 0132's commit-time trigger checks the same from the stored draft.
 async function isEligibleNudge(
   db: Db,
   candidateId: CandidateId,
   reply: {
     gmailMessageId: string;
+    envelope: { to: string };
     body: string;
     cites: readonly unknown[];
     followUps: readonly unknown[];
@@ -113,10 +116,19 @@ async function isEligibleNudge(
   const result = (await db.execute(sql`
     select 1 from mail_link ml
     join application a on a.id = ml.application_id and a.candidate_id = ml.candidate_id
+    join job j on j.id = a.job_id and j.candidate_id = a.candidate_id
+    join company_domain cd on cd.candidate_id = ml.candidate_id and cd.company_id = j.company_id
+      and cd.domain = lower(split_part(${reply.envelope.to}, '@', 2))
     where ml.candidate_id = ${candidateId}
       and ml.gmail_message_id = ${reply.gmailMessageId}
       and ml.verified_by = 'company'
       and a.status in ('submitted', 'confirmed', 'in_process')
+      and cd.action = 'add'
+      and not exists (
+        select 1 from company_domain later
+        where later.candidate_id = cd.candidate_id and later.company_id = cd.company_id
+          and later.domain = cd.domain and later.position > cd.position
+      )
     limit 1`)) as unknown as { rows: unknown[] };
   return result.rows.length > 0;
 }

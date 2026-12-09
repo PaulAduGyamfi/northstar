@@ -131,13 +131,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   READ COMMITTED. A rule's `maxPerDay` (NS-326) is counted in the filing transaction under the
   candidate's row lock (today's policy decisions with no undo, by `northstar_gate_now()`), so two
   filings at once can't both pass the limit; `previewPolicy` is the rule check's read-only replay.
-  Since NS-352 (ADR-0043) a rule may also approve a prep plan, a drafted answer or a follow-up nudge,
-  only when the filing write path found it eligible from storage in its own transaction
+  Since NS-352 (ADR-0043) a rule may also approve a prep plan or a follow-up nudge, only when the
+  filing write path found it eligible from storage in its own transaction
   (`requestApprovalIfEligible`, exported from `approval-write.ts` only; never from a producer's
-  word). Migration 0132's decision trigger refuses a policy decision on any other kind or on an
-  answer filed as `user`, and its deferred `approval_policy_nudge_check` refuses one on an email
-  reply that isn't exactly a nudge; keep that pattern equal to `isNudgeBody` (a test reads it from
-  the migration).
+  word). Migration 0132's decision trigger refuses a policy decision on any other kind (answers
+  included), and its deferred `approval_policy_nudge_check` refuses one on an email reply that isn't
+  exactly a nudge to one of the company's own domains; keep that pattern equal to `isNudgeBody` (a
+  test reads it from the migration).
 - The answer bank (GH-59) is `bank_answer`, `bank_answer_citation` and `bank_answer_use`:
   append-only (a trigger refuses UPDATE, DELETE and TRUNCATE), written only through
   `answer-write.ts`. An answer is stored only with a live Gate approval by Paul (kind `answer`,

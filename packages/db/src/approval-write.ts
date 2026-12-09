@@ -609,8 +609,8 @@ async function requestOnce(
     // Plain code decides whether Paul may be skipped; no set means everything waits.
     const set = await currentPolicySet(tx, candidateId, span);
     // Only a rule with a daily limit needs today's count (NS-326); counted under the candidate's
-    // row lock, so two filings at once can't both take the last place. Only a package can be
-    // approved by a rule, so other kinds never take the lock.
+    // row lock, so two filings at once can't both take the last place. Only a request a rule could
+    // approve (a package, or one its write path found eligible, ADR-0043) takes the lock.
     // The rule kind that could approve this request: a package's own, or the one its write path
     // found it eligible for (ADR-0043). Only that kind's rules and approvals count.
     const ruleKind = req.kind === "application_package" ? "application_package" : eligible;

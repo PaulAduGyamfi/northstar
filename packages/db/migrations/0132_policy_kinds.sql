@@ -1,6 +1,5 @@
--- NS-352 (ADR-0043): Paul's auto-approve rules may cover interview prep plans, drafted answers
--- banked for reuse and follow-up nudges, besides application packages. Everything else is
--- migration 0057's guard, unchanged.
+-- NS-352 (ADR-0043): Paul's auto-approve rules may cover interview prep plans and follow-up
+-- nudges, besides application packages. Everything else is migration 0057's guard, unchanged.
 CREATE OR REPLACE FUNCTION approval_decision_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -20,11 +19,10 @@ BEGIN
       USING ERRCODE = 'unique_violation';
   END IF;
   IF NEW.decided_by = 'policy' THEN
-    -- ADR-0043: a policy may also approve a prep plan, a drafted answer (never one Paul typed, filed
-    -- as 'user') and an email reply. Which replies qualify (follow-up nudges only) is plain code's
-    -- call: a nudge's draft row is written after its request, so this trigger can't see the body.
-    IF req.kind NOT IN ('application_package', 'prep_plan', 'answer', 'email_reply')
-      OR (req.kind = 'answer' AND req.actor = 'user') THEN
+    -- ADR-0043: a policy may also approve a prep plan and an email reply. Which replies qualify
+    -- (follow-up nudges only) is checked at commit by approval_policy_nudge_check below: a reply's
+    -- draft row is written after its request, so this trigger can't see the body yet.
+    IF req.kind NOT IN ('application_package', 'prep_plan', 'email_reply') THEN
       RAISE EXCEPTION 'a policy can''t approve this kind of request'
         USING ERRCODE = 'check_violation';
     END IF;
@@ -55,8 +53,10 @@ $$;
 -- (ADR-0043 item 4). A reply's draft row is written after its request and decision, in the same
 -- transaction, so this runs at commit (a deferred constraint trigger): the policy decision stands
 -- only when its request's stored draft is exactly a nudge (the same text `isNudgeBody` accepts,
--- held equal by a test), cites nothing, asks nothing, has no Reply-To on another domain, and answers
--- an email the company's own domain vouched for. Anything else rolls the whole filing back.
+-- held equal by a test), cites nothing, asks nothing, has no Reply-To on another domain, answers an
+-- email the company's own domain vouched for on an application in a nudge stage, and goes to an
+-- address on one of that company's own domains Paul entered (the newest row per domain an `add`).
+-- Anything else rolls the whole filing back.
 CREATE OR REPLACE FUNCTION approval_policy_nudge_check() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -73,7 +73,18 @@ BEGIN
     SELECT 1 FROM reply_draft rd
     JOIN mail_link ml ON ml.candidate_id = rd.candidate_id
       AND ml.gmail_message_id = rd.gmail_message_id
+    JOIN application a ON a.id = ml.application_id AND a.candidate_id = ml.candidate_id
+    JOIN job j ON j.id = a.job_id AND j.candidate_id = a.candidate_id
+    JOIN company_domain cd ON cd.candidate_id = rd.candidate_id AND cd.company_id = j.company_id
+      AND cd.domain = lower(split_part(rd.to_address, '@', 2))
     WHERE rd.request_id = NEW.request_id
+      AND a.status IN ('submitted', 'confirmed', 'in_process')
+      AND cd.action = 'add'
+      AND NOT EXISTS (
+        SELECT 1 FROM company_domain later
+        WHERE later.candidate_id = cd.candidate_id AND later.company_id = cd.company_id
+          AND later.domain = cd.domain AND later.position > cd.position
+      )
       AND rd.body ~ '^Hi( [A-Z][a-z]{1,39})?, (I''m following up on my application and would be glad to hear about next steps\.|I''m following up on where things stand in the process and would be glad to hear about next steps\.) Thank you\.$'
       AND rd.cites = '[]'::jsonb
       AND rd.follow_ups = '[]'::jsonb

@@ -115,7 +115,9 @@ export const NUDGE_SENTENCES: Record<NudgeStage, string> = {
 
 // Whether a stored reply body is exactly a nudge (ADR-0043 item 2): "Hi," or "Hi <Name>," with a
 // plain ASCII first name (the shape `greetingName` gives), one stage's sentence and "Thank you."
-// Anything else, a single extra space included, isn't one, so it waits for Paul.
+// Anything else, a single extra space included, isn't one, so it waits for Paul. A name nudgeBody
+// may use that this pattern doesn't take ("O'Brien", an accented name) just makes that nudge wait:
+// the safe direction.
 export function isNudgeBody(body: string): boolean {
   for (const sentence of Object.values(NUDGE_SENTENCES)) {
     for (const greeting of [/^Hi, /, /^Hi [A-Z][a-z]{1,39}, /]) {
