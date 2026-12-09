@@ -162,7 +162,8 @@ and never hand its `gmail.modify` token to code that reads mail.
   The account steps run only through `runAccountSteps` (`accounts/run.ts`, NS-322 slice 3a), in
   ADR-0039 item 3's order: registry first, then `beginAccountCreation` with the run's claim. A
   password is opened only through `useAccountPassword` with the run's claim id (slice 3c), never
-  `useTenantPassword` under a decision id the caller names. Seal a
+  `useTenantPassword` under a decision id the caller names (a boundary test keeps
+  `useTenantPassword` and `openSealedSecret` to the vault's own files and `dbVaultPorts`). Seal a
   new password before the sign-up page is filled, and a reset's new password after its email came
   but before it is typed. Never create or reset for a `sign_in` package, or step on another run's
   live claim. Never put a password, email or code in its outcome, span or error.

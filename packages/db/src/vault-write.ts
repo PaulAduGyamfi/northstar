@@ -425,6 +425,9 @@ export async function openAccountSecret(
         if (!(await vaultOpen(tx, input.candidateId))) {
           return err({ kind: "VaultLocked" as const });
         }
+        // Claim (FOR SHARE) before decision (FOR UPDATE). No write path updates a claim and
+        // locks its decision in one transaction, so the two orders never meet; if one ever did,
+        // Postgres would abort one side and nothing would be handed out.
         const claim = await liveClaim(tx, input);
         if (!claim) return err({ kind: "ClaimNotLive" as const });
         if (!(await liveApproval(tx, input.candidateId, claim.decisionId))) {

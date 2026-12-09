@@ -71,6 +71,10 @@ const KEY_BYTES = /\bkeyBytes\b/;
 // The reveal path: the gateway function, its port, and the database function it wraps.
 const REVEAL = /\b(revealTenantPassword|dbRevealPorts|revealSealedSecret|approveRevealWithin)\b/;
 const SEALED_ROWS = /\bvaultSecret\b|\bvault_secret\b(?![.:])/;
+// The opening under a decision id the caller names (NS-122). An account step must use the
+// run-bound useAccountPassword / openAccountSecret instead (NS-322 slice 3c), so nothing beyond
+// the vault's own files and the port that binds it may name these.
+const UNBOUND_OPEN = /\b(useTenantPassword|openSealedSecret)\b/;
 
 describe("the vault's decrypt boundary (CRD-002)", () => {
   it(
@@ -120,6 +124,34 @@ describe("the vault's decrypt boundary (CRD-002)", () => {
     },
     REPO_WALK_TIMEOUT_MS,
   );
+
+  it(
+    "only the vault's own files name the opening under a caller's decision id",
+    async () => {
+      const allowed = [
+        "packages/db/src/vault-write.ts",
+        "packages/db/src/index.ts",
+        "packages/db/src/vault.test.ts",
+        "packages/db/src/vault-reveal.test.ts",
+        `${VAULT_DIR}open.ts`,
+        `${VAULT_DIR}vault-db.test.ts`,
+        `${VAULT_DIR}boundary.test.ts`,
+        // dbVaultPorts binds the database to the vault's ports; it never opens anything itself.
+        "packages/gateways/src/apply/ports.ts",
+      ];
+      const found = await offenders(UNBOUND_OPEN, (rel) => allowed.includes(rel));
+      expect(found).toEqual([]);
+    },
+    REPO_WALK_TIMEOUT_MS,
+  );
+
+  it("the unbound-opening check would catch a caller", () => {
+    expect([
+      UNBOUND_OPEN.test("await useTenantPassword(ports, key, input)"),
+      UNBOUND_OPEN.test("ports.openSealedSecret(input)"),
+      UNBOUND_OPEN.test("await useAccountPassword(ports, key, input)"),
+    ]).toEqual([true, true, false]);
+  });
 
   // Paul's reveal (NS-182, ADR-0024) makes and uses its own approval, so whoever can call it can
   // reveal. Its only caller is the API's reveal route, after a fresh passkey check (NS-230,
