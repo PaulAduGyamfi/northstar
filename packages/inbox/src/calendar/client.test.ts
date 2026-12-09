@@ -110,7 +110,7 @@ describe("listEvents", () => {
       `Bearer ${TOKEN}`,
     ]);
     expect(EVENT_FIELDS).toBe(
-      "nextPageToken,items(id,summary,status,start(dateTime),end(dateTime),organizer(email),attendees(email))",
+      "nextPageToken,items(id,summary,status,start(dateTime,date),end(dateTime,date),organizer(email),attendees(email))",
     );
   });
 
@@ -159,6 +159,31 @@ describe("listEvents", () => {
     ]);
     const events = await client(cal).listEvents({ timeMin: FROM, timeMax: TO });
     expect(events.map((e) => e.id)).toEqual(["ok"]);
+  });
+
+  it("gives busy time for timed and all-day events, never a title, and leaves cancelled ones out (NS-359)", async () => {
+    const cal = fakeCalendar([
+      [
+        timed("e1", "Interview with Globex"),
+        timed("off", "Day off", { start: { date: "2026-12-04" }, end: { date: "2026-12-06" } }),
+        timed("gone", "Cancelled", { status: "cancelled" }),
+        timed("backwards", "Ends first", {
+          start: { date: "2026-12-05" },
+          end: { date: "2026-12-05" },
+        }),
+        timed("badday", "Not a date", { start: { date: "4 Dec" }, end: { date: "2026-12-05" } }),
+        timed("mixed", "Half and half", { start: { date: "2026-12-04" } }),
+        timed("odd", "Odd status", { status: "something-else" }),
+      ],
+    ]);
+    const busy = await client(cal).listBusy({ timeMin: FROM, timeMax: TO });
+    expect([busy, cal.requests[0]?.url.searchParams.get("fields")]).toEqual([
+      [
+        { start: new Date("2026-12-03T15:00:00Z"), end: new Date("2026-12-03T16:00:00Z") },
+        { allDay: { startDate: "2026-12-04", endDate: "2026-12-06" } },
+      ],
+      EVENT_FIELDS,
+    ]);
   });
 
   it("keeps only plain string addresses for the organizer and attendees", async () => {

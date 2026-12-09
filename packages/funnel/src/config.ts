@@ -1,5 +1,5 @@
 import type { StoredFeatures } from "@northstar/db";
-import { effectiveFeature } from "@northstar/domain";
+import { effectiveFeature, MAX_PREP_BUFFER_MINUTES, PREP_BUFFER_MINUTES } from "@northstar/domain";
 
 // The funnel commands' own settings, read in one place (AGENTS.md: app code never reads
 // process.env directly; bin.ts passes it here). Today only the recruiter-extract switch.
@@ -85,6 +85,9 @@ export type PrepConfig = {
   timeZone: string;
   // Minutes after local midnight, start before end.
   workingHours: { start: number; end: number };
+  // Minutes kept clear between a prep block and busy time (NS-359): PREP_BUFFER_MINUTES, 15 by
+  // default. Optional so a caller that builds its own config plans with none.
+  bufferMinutes?: number;
 };
 
 // 9 to 5 unless Paul sets PREP_WORKING_HOURS.
@@ -113,9 +116,10 @@ export function loadPrepConfig(env: Readonly<Record<string, string | undefined>>
     throw new FunnelConfigError("PREP_TIME_ZONE (or ALERT_TIME_ZONE) must name your time zone");
   }
   if (!knownZone(zone)) throw new FunnelConfigError(`${zoneName} is not a known IANA time zone`);
+  const bufferMinutes = prepBuffer(env.PREP_BUFFER_MINUTES);
   const raw = env.PREP_WORKING_HOURS;
   if (raw === undefined || raw === "") {
-    return { timeZone: zone, workingHours: DEFAULT_WORKING_HOURS };
+    return { timeZone: zone, workingHours: DEFAULT_WORKING_HOURS, bufferMinutes };
   }
   const m = HOURS.exec(raw);
   const start = m ? minutes(m[1] as string, m[2] as string) : 0;
@@ -123,5 +127,17 @@ export function loadPrepConfig(env: Readonly<Record<string, string | undefined>>
   if (!m || start >= end || end > 24 * 60) {
     throw new FunnelConfigError("PREP_WORKING_HOURS must be HH:MM-HH:MM, start before end");
   }
-  return { timeZone: zone, workingHours: { start, end } };
+  return { timeZone: zone, workingHours: { start, end }, bufferMinutes };
+}
+
+// Whole minutes from 0 to the planner's limit; unset or empty means PREP_BUFFER_MINUTES.
+function prepBuffer(raw: string | undefined): number {
+  if (raw === undefined || raw === "") return PREP_BUFFER_MINUTES;
+  const n = /^\d{1,3}$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!(n >= 0 && n <= MAX_PREP_BUFFER_MINUTES)) {
+    throw new FunnelConfigError(
+      `PREP_BUFFER_MINUTES must be a whole number of minutes from 0 to ${MAX_PREP_BUFFER_MINUTES}`,
+    );
+  }
+  return n;
 }

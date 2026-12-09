@@ -1,5 +1,5 @@
 import type { ApprovedPrepPlan, FiledPrepPlan, StoredInterview } from "@northstar/db";
-import { PREP_DAYS, type Result } from "@northstar/domain";
+import { allDayBusy, PREP_DAYS, type Result } from "@northstar/domain";
 import type { PrepRefusal, PrepWritten } from "@northstar/gateways";
 import type { PrepConfig } from "./config.js";
 import { errorName, type LetterRow, letterKey, letterState } from "./inbox.js";
@@ -25,6 +25,33 @@ export type PrepLetterReason =
 
 export type PrepBlock = { kind: "prep" | "warm_up"; start: Date; end: Date };
 export type BusyInterval = { start: Date; end: Date };
+
+// What the read-only Calendar client gives as busy time (`CalendarBusy`, packages/inbox): a timed
+// event, or an all-day one's dates.
+export type CalendarBusyItem =
+  | { start: Date; end: Date }
+  | { allDay: { startDate: string; endDate: string } };
+
+// Busy intervals from the calendar (NS-359): an all-day event (a day off) is busy from local
+// midnight to midnight in Paul's zone. Dates the planner can't read are left out, never guessed.
+export function calendarBusyIntervals(
+  items: readonly CalendarBusyItem[],
+  timeZone: string,
+): BusyInterval[] {
+  const out: BusyInterval[] = [];
+  for (const item of items) {
+    if (!("allDay" in item)) {
+      out.push({ start: item.start, end: item.end });
+      continue;
+    }
+    try {
+      out.push(allDayBusy(item.allDay.startDate, item.allDay.endDate, timeZone));
+    } catch {
+      // A date that isn't a real day: no busy time from it.
+    }
+  }
+  return out;
+}
 // PrepRequest's own bound on busy intervals (packages/db).
 export const MAX_BUSY = 500;
 // A plan as Paul sees it in his terminal on the run that files it (the Queue shows it too).
@@ -150,6 +177,9 @@ export async function runPrep(deps: PrepRunDeps): Promise<PrepRunReport> {
           calendarNear(calendar, interview.start),
         ),
         workingHours: deps.config.workingHours,
+        ...(deps.config.bufferMinutes === undefined
+          ? {}
+          : { bufferMinutes: deps.config.bufferMinutes }),
         timeZone: deps.config.timeZone,
         now,
       });

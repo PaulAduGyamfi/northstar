@@ -22,6 +22,11 @@ export const PREP_MINUTES = 45;
 export const PREP_DAYS = 3;
 export const WARM_UP_MINUTES = 15;
 export const WARM_UP_LEAD_MINUTES = 60;
+// Time to switch between a prep block and anything else Paul has on (NS-359): a block starts at
+// least this long after busy time ends and ends at least this long before the next begins.
+// `funnel prep` passes it by default (PREP_BUFFER_MINUTES); the planner's own default is no buffer.
+export const PREP_BUFFER_MINUTES = 15;
+export const MAX_PREP_BUFFER_MINUTES = 120;
 // Blocks start on a quarter-hour grid, so proposals read like times a person would pick.
 const GRID_MINUTES = 15;
 
@@ -35,6 +40,8 @@ export type PrepInput = {
   workingHours: { start: number; end: number };
   timeZone: string;
   now: Date;
+  // Whole minutes, 0 to MAX_PREP_BUFFER_MINUTES; none when left out.
+  bufferMinutes?: number;
 };
 
 export type PrepPlan = {
@@ -85,6 +92,10 @@ function checkInput(input: PrepInput): Intl.DateTimeFormat {
   ) {
     throw new Error("bad working hours");
   }
+  const buffer = input.bufferMinutes ?? 0;
+  if (!Number.isInteger(buffer) || buffer < 0 || buffer > MAX_PREP_BUFFER_MINUTES) {
+    throw new Error("bad buffer");
+  }
   // An unknown zone throws a RangeError here: the caller's bug, never a silent UTC plan.
   return new Intl.DateTimeFormat("en-US", {
     timeZone: input.timeZone,
@@ -102,7 +113,12 @@ export function planPrepBlocks(input: PrepInput): PrepPlan {
   const format = checkInput(input);
   const { interview, busy, workingHours: wh, now } = input;
   const startMs = interview.start.getTime();
-  const taken: PrepInterval[] = [interview, ...busy];
+  // Busy time widened by the buffer on both sides, so a prep block keeps that gap from it.
+  const pad = (input.bufferMinutes ?? 0) * MINUTE;
+  const taken: PrepInterval[] = [interview, ...busy].map((b) => ({
+    start: new Date(b.start.getTime() - pad),
+    end: new Date(b.end.getTime() + pad),
+  }));
 
   // The grid is on UTC milliseconds; it is also the local quarter-hour grid because every time
   // zone's offset is a multiple of 15 minutes (+05:30, +05:45, +12:45 included).
@@ -169,4 +185,50 @@ export function reminderTimes(interviewStart: Date, now: Date): Reminder[] {
     { kind: "hour_before", at: new Date(start - 60 * MINUTE) },
   ];
   return all.filter((r) => r.at.getTime() >= now.getTime());
+}
+
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+// The UTC instant of local midnight starting `date` (YYYY-MM-DD) in `timeZone`. Two passes over
+// the zone's offset, so a daylight-saving change that day still lands on its midnight; where a
+// zone skips midnight itself, the first moment of the day after the skip.
+function zonedMidnight(date: string, timeZone: string): Date {
+  const m = DATE.exec(date);
+  if (!m) throw new Error("invalid date");
+  const guess = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  // A date like 2026-02-30 rolls over in Date.UTC: refuse it rather than plan around another day.
+  if (new Date(guess).toISOString().slice(0, 10) !== date) throw new Error("invalid date");
+  const format = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  // How far the zone's wall clock is ahead of UTC at `at`, in milliseconds.
+  const offset = (at: number) => {
+    const parts = Object.fromEntries(format.formatToParts(at).map((p) => [p.type, p.value]));
+    const wall = Date.UTC(
+      Number(parts.year),
+      Number(parts.month) - 1,
+      Number(parts.day),
+      Number(parts.hour),
+      Number(parts.minute),
+    );
+    return wall - Math.floor(at / MINUTE) * MINUTE;
+  };
+  const first = guess - offset(guess);
+  return new Date(guess - offset(first));
+}
+
+// An all-day calendar event (a day off) as busy time in Paul's zone (NS-359): local midnight of
+// its first day to local midnight of its end date, which Google gives as the day after the last.
+export function allDayBusy(startDate: string, endDate: string, timeZone: string): PrepInterval {
+  const start = zonedMidnight(startDate, timeZone);
+  const end = zonedMidnight(endDate, timeZone);
+  if (end.getTime() <= start.getTime())
+    throw new Error("an all-day event must end after it starts");
+  return { start, end };
 }

@@ -3,6 +3,7 @@ import type { PrepRefusal, PrepWritten } from "@northstar/gateways";
 import { describe, expect, it } from "vitest";
 import {
   busyFor,
+  calendarBusyIntervals,
   calendarLine,
   MAX_BUSY,
   type PrepLetterReason,
@@ -111,6 +112,30 @@ describe("runPrep: proposing and filing", () => {
     await runPrep(f.deps);
     expect(seen).toEqual([
       { busy: [], workingHours: { start: 540, end: 1020 }, timeZone: "UTC", now: NOW },
+    ]);
+  });
+
+  it("passes the configured buffer to the planner (NS-359)", async () => {
+    const seen: unknown[] = [];
+    const f = fake({
+      interviews: async () => [interview(1, "confirmed")],
+      propose: async (_id, request) => {
+        seen.push(request);
+        return { ok: true, value: { proposalId: "p1", blocks: [] } };
+      },
+    });
+    await runPrep({
+      ...f.deps,
+      config: { timeZone: "UTC", workingHours: { start: 540, end: 1020 }, bufferMinutes: 15 },
+    });
+    expect(seen).toEqual([
+      {
+        busy: [],
+        workingHours: { start: 540, end: 1020 },
+        timeZone: "UTC",
+        now: NOW,
+        bufferMinutes: 15,
+      },
     ]);
   });
 
@@ -333,6 +358,33 @@ describe("runPrep: busy time from Paul's own calendar (slice 7)", () => {
       [[]],
       1,
     ]);
+  });
+});
+
+describe("calendarBusyIntervals (NS-359)", () => {
+  it("makes an all-day event busy from midnight to midnight in Paul's zone, keeping timed ones", () => {
+    const timed = {
+      start: new Date("2026-12-03T15:00:00Z"),
+      end: new Date("2026-12-03T16:00:00Z"),
+    };
+    expect(
+      calendarBusyIntervals(
+        [timed, { allDay: { startDate: "2026-12-04", endDate: "2026-12-05" } }],
+        "America/Toronto",
+      ),
+    ).toEqual([
+      timed,
+      { start: new Date("2026-12-04T05:00:00Z"), end: new Date("2026-12-05T05:00:00Z") },
+    ]);
+  });
+
+  it("leaves out an all-day event whose dates aren't real days", () => {
+    expect(
+      calendarBusyIntervals(
+        [{ allDay: { startDate: "2026-02-30", endDate: "2026-03-01" } }],
+        "UTC",
+      ),
+    ).toEqual([]);
   });
 });
 

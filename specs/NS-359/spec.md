@@ -18,7 +18,8 @@ switch.
   gives each not-cancelled event as busy time: a timed event's start and end, or an all-day
   event's first and last-plus-one dates. `allDayBusy` (`packages/domain`) turns those dates into
   local midnight to midnight in Paul's zone, so a day off is busy the whole day there.
-- **Buffer.** `planPrepBlocks` takes `bufferMinutes` (default `PREP_BUFFER_MINUTES`, 15): a prep
+- **Buffer.** `planPrepBlocks` takes `bufferMinutes` (none when left out, so every other caller
+  plans as before; `funnel prep` passes `PREP_BUFFER_MINUTES`, 15 by default): a prep
   block starts at least that long after any busy time ends and ends at least that long before
   the next begins. The warm-up is unchanged (it sits a fixed hour before the interview).
   `funnel prep` reads `PREP_BUFFER_MINUTES` (0–120, default 15; a bad value stops the command
@@ -38,6 +39,11 @@ switch.
 5. Docs: AGENTS.md and the rules.
 
 ## Tasks
-- [ ] A prep block never lands inside an all-day event in Paul's zone.
-- [ ] A prep block keeps the buffer from busy time on both sides; 0 packs as before.
-- [ ] Detection still never sees an all-day event; the fields stay pinned.
+- [x] A prep block never lands inside an all-day event in Paul's zone.
+- [x] A prep block keeps the buffer from busy time on both sides; 0 packs as before.
+- [x] Detection still never sees an all-day event; the fields stay pinned.
+
+## Decisions made without Paul
+- ADR-0026 item 3 limits the fields to what detection reads. The issue asks for the date fields
+  too, so `EVENT_FIELDS` adds `date` inside `start` and `end` and nothing else; the ADR itself is
+  unchanged (it is accepted). Paul may want a line in it.

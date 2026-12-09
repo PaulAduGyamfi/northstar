@@ -57,7 +57,7 @@ import { loadInboxSteps, loadPrepConfig } from "./config.js";
 import { runDrafts } from "./drafts.js";
 import { runInboxWith } from "./inbox-run.js";
 import { runInterviewsWith } from "./interviews-run.js";
-import { runPrep } from "./prep.js";
+import { calendarBusyIntervals, runPrep } from "./prep.js";
 import { Baselines } from "./report.js";
 
 // Entry point for `pnpm --filter @northstar/funnel funnel …`. The only place in this package that
@@ -223,11 +223,10 @@ try {
                 sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
                 random: Math.random,
                 guard,
-              }).listEvents(window);
-              // A cancelled event isn't busy time; nothing else of an event leaves this function.
-              return events
-                .filter((e) => e.status !== "cancelled")
-                .map((e) => ({ start: e.start, end: e.end }));
+              }).listBusy(window);
+              // Times and dates only (cancelled events already left out); an all-day event is
+              // busy for that whole day in Paul's zone (NS-359).
+              return calendarBusyIntervals(events, config.timeZone);
             }
           : undefined,
         consent: async () => {
