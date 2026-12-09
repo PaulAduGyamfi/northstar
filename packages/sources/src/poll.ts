@@ -9,7 +9,7 @@ import type {
 import type { CallDecision, CallOutcome } from "@northstar/domain";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { listBoard } from "./boards/list.js";
-import { atsAnswered, foundBreaker } from "./boards/types.js";
+import { atsAnswered, boardGone, foundBreaker } from "./boards/types.js";
 import type { Extraction } from "./extraction.js";
 import type { FetchDeps } from "./fetch.js";
 import { matchesPaul } from "./fit/paul-match.js";
@@ -145,8 +145,8 @@ async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<Pass
             return (x: Extraction) => p !== null && matchesPaul(x, p);
           })()
         : null;
-    const result = await pollBoard(deps, watch, admission, now, keep);
-    const next = nextState(watch, result.outcome === "ok", now, result.seen === 0);
+    const { result, gone } = await pollBoard(deps, watch, admission, now, keep);
+    const next = nextState(watch, result.outcome === "ok", now, result.seen === 0, gone);
     await deps.store.record(watch, now, result, next);
     summary.added += result.added;
     if (result.outcome === "failed") summary.failed++;
@@ -197,7 +197,15 @@ function pausedSpan(watch: Watch, admission: Admission & { ok: false }): void {
 // When the board is next due and in what state, from this poll's outcome.
 // `empty` (NS-356): the board answered with no postings at all. Only an OK poll counts toward the
 // empty streak; a failure or a poll with postings starts it again.
-export function nextState(watch: Watch, ok: boolean, now: Date, empty = false): NextState {
+// `gone` (NS-357): the board read failed in a way every later poll gets too (`boardGone`), so it
+// is quarantined at once instead of after QUARANTINE_AFTER failures.
+export function nextState(
+  watch: Watch,
+  ok: boolean,
+  now: Date,
+  empty = false,
+  gone = false,
+): NextState {
   const base = TIER_MINUTES[watch.tier];
   if (ok) {
     return {
@@ -211,7 +219,7 @@ export function nextState(watch: Watch, ok: boolean, now: Date, empty = false): 
   const wait = Math.min(base * 2 ** failures, MAX_BACKOFF_MINUTES);
   return {
     nextPollAt: addMinutes(now, wait),
-    status: failures >= QUARANTINE_AFTER ? "quarantined" : "backing_off",
+    status: gone || failures >= QUARANTINE_AFTER ? "quarantined" : "backing_off",
     consecutiveFailures: failures,
     consecutiveEmpty: 0,
   };
@@ -228,82 +236,91 @@ function pollBoard(
   now: Date,
   // For a found board: which postings to save; the rest are never stored (NS-330).
   keep: ((x: Extraction) => boolean) | null = null,
-): Promise<PollResult> {
+): Promise<{ result: PollResult; gone: boolean }> {
   return trace
     .getTracer("@northstar/sources")
-    .startActiveSpan("source.poll", async (span): Promise<PollResult> => {
-      span.setAttribute("source.ats", watch.ats);
-      // The watch's random id, never the board's name or a hash of it: board names are short
-      // and public, so a hash could be reversed to learn which companies Paul watches.
-      span.setAttribute("source.watch_id", watch.id);
-      let seen = 0;
-      let added = 0;
-      let failed = 0;
-      let lastError: string | null = null;
-      const finish = (outcome: PollResult["outcome"]): PollResult => {
-        span.setAttributes({
-          "source.outcome": outcome,
-          "source.seen": seen,
-          "source.added": added,
-          "source.failed": failed,
-        });
-        if (outcome === "failed") {
-          span.setStatus({ code: SpanStatusCode.ERROR, message: lastError ?? "Error" });
-        }
-        return { outcome, seen, added, failed, errorName: lastError };
-      };
-      // Tells the ATS's breaker how the board read went. Only the read counts: saving postings
-      // is our database, not the ATS. A report that fails is noted and the poll goes on.
-      const report = async (outcome: CallOutcome) => {
-        try {
-          await deps.guard.report(admission.dependency, outcome, admission.probeToken);
-        } catch {
-          span.setAttribute("source.breaker_report_failed", true);
-        }
-      };
-      try {
-        let postings: Awaited<ReturnType<typeof listBoard>>;
-        try {
-          postings = await listBoard(deps, { ats: watch.ats, board: watch.board }, now);
-        } catch (error) {
-          // A found board that is gone is the ATS answering: it backs off and is quarantined like
-          // any board, but doesn't count against the found boards' own breaker either (NS-330).
-          const answered = watch.origin === "northstar" && atsAnswered(error);
-          await report(answered ? { ok: true } : { ok: false, error: errorName(error) });
-          throw error;
-        }
-        await report({ ok: true });
-        seen = postings.length;
-        const existing = await deps.store.candidates();
-        const known = new Known(existing);
-        let tried = 0;
-        for (const p of postings) {
-          const x = p.extraction;
-          // Known by its ATS id or its link: nothing to read, nothing to change.
-          if (known.has(p.url, x)) continue;
-          if (keep !== null && !keep(x)) continue;
-          tried++;
-          try {
-            const saved = await storeExtraction(deps, existing, p.url, x);
-            if (saved.status === "created") added++;
-            // So the next posting on this board is compared against this one too.
-            if (saved.status === "created" || saved.status === "merged") {
-              remember(existing, saved.jobId, p.url, x);
-              known.add(p.url, x);
-            }
-          } catch (error) {
-            failed++;
-            lastError = errorName(error);
+    .startActiveSpan(
+      "source.poll",
+      async (span): Promise<{ result: PollResult; gone: boolean }> => {
+        span.setAttribute("source.ats", watch.ats);
+        // The watch's random id, never the board's name or a hash of it: board names are short
+        // and public, so a hash could be reversed to learn which companies Paul watches.
+        span.setAttribute("source.watch_id", watch.id);
+        let seen = 0;
+        let added = 0;
+        let failed = 0;
+        let lastError: string | null = null;
+        // The board itself is gone for good (NS-357): quarantined at once by the caller.
+        let gone = false;
+        const finish = (outcome: PollResult["outcome"]) => {
+          span.setAttributes({
+            "source.outcome": outcome,
+            "source.seen": seen,
+            "source.added": added,
+            "source.failed": failed,
+            "source.gone": gone,
+          });
+          if (outcome === "failed") {
+            span.setStatus({ code: SpanStatusCode.ERROR, message: lastError ?? "Error" });
           }
+          return { result: { outcome, seen, added, failed, errorName: lastError }, gone };
+        };
+        // Tells the ATS's breaker how the board read went. Only the read counts: saving postings
+        // is our database, not the ATS. A report that fails is noted and the poll goes on.
+        const report = async (outcome: CallOutcome) => {
+          try {
+            await deps.guard.report(admission.dependency, outcome, admission.probeToken);
+          } catch {
+            span.setAttribute("source.breaker_report_failed", true);
+          }
+        };
+        try {
+          let postings: Awaited<ReturnType<typeof listBoard>>;
+          try {
+            postings = await listBoard(deps, { ats: watch.ats, board: watch.board }, now);
+          } catch (error) {
+            // A found board that is gone is the ATS answering: it backs off and is quarantined like
+            // any board, but doesn't count against the found boards' own breaker either (NS-330).
+            // Gone for good (NS-357): quarantined at once by the caller. Paul's own gone board
+            // still counts against the ATS's breaker, as NS-330 decided.
+            gone = boardGone(error);
+            const answered = watch.origin === "northstar" && atsAnswered(error);
+            await report(answered ? { ok: true } : { ok: false, error: errorName(error) });
+            throw error;
+          }
+          await report({ ok: true });
+          seen = postings.length;
+          const existing = await deps.store.candidates();
+          const known = new Known(existing);
+          let tried = 0;
+          for (const p of postings) {
+            const x = p.extraction;
+            // Known by its ATS id or its link: nothing to read, nothing to change.
+            if (known.has(p.url, x)) continue;
+            if (keep !== null && !keep(x)) continue;
+            tried++;
+            try {
+              const saved = await storeExtraction(deps, existing, p.url, x);
+              if (saved.status === "created") added++;
+              // So the next posting on this board is compared against this one too.
+              if (saved.status === "created" || saved.status === "merged") {
+                remember(existing, saved.jobId, p.url, x);
+                known.add(p.url, x);
+              }
+            } catch (error) {
+              failed++;
+              lastError = errorName(error);
+            }
+          }
+          return finish(tried > 0 && failed === tried ? "failed" : "ok");
+        } catch (error) {
+          lastError = errorName(error);
+          return finish("failed");
+        } finally {
+          span.end();
         }
-        return finish(tried > 0 && failed === tried ? "failed" : "ok");
-      } catch (error) {
-        lastError = errorName(error);
-        return finish("failed");
-      } finally {
-        span.end();
-      }
-    });
+      },
+    );
 }
 
 // The links and ATS ids already stored, for a constant-time "seen before?" per posting.

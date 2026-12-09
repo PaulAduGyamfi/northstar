@@ -1478,6 +1478,9 @@ Exists now:
   says "New jobs from companies Northstar found on …"), under the same `source:<ats>` switch, so
   nothing a found board does can pause Paul's own boards; a gone board or our own refusal doesn't
   count against it either.
+  Since NS-357 slice 4 a board that is gone for good (`boardGone`, `boards/types.ts`: a 404 or 410,
+  or a safe-fetcher refusal every poll gets) is quarantined on its first failure instead of after
+  `QUARANTINE_AFTER`; the breaker reporting is unchanged, and a feed's error carries its status.
   Since slice 4 Companies to watch says how many companies Northstar found and offers "Stop
   finding new companies" (or "Start…"): the API's `GET /settings/companies` adds `foundCount` and
   `discoveryOn` (the `source:discovery` switch), and the page flips it through
