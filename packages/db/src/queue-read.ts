@@ -53,12 +53,23 @@ export async function readJobsAtAppliedCompanies(
 
 // The candidate's ready jobs whose newest Fit Score (by scored_at, the alert pass's rule) is in
 // the `queue` band, with no application yet, a posting not known closed and (NS-354) no open
-// application at the same company, freshest first.
+// application at the same company, freshest first, and only the freshest job of each company.
 export async function readQueueCandidates(db: Db, candidateId: CandidateId): Promise<string[]> {
+  return (await readQueuePass(db, candidateId)).jobIds;
+}
+
+// The same read, with how many queue-band jobs it held back for an open application at their
+// company, or for a fresher job at the same company this pass (NS-354): the pass's result counts
+// them, so a skip is never silent.
+export async function readQueuePass(
+  db: Db,
+  candidateId: CandidateId,
+): Promise<{ jobIds: string[]; sameCompany: number }> {
   const scores = await db
     .select({
       jobId: fitScore.jobId,
       band: fitScore.band,
+      companyId: job.companyId,
       // The age rule the queue and alerts use: the posting date, else when it was first seen.
       seen: sql<Date>`coalesce(${job.postedAt}, ${job.firstSeenAt})`,
     })
@@ -74,17 +85,30 @@ export async function readQueueCandidates(db: Db, candidateId: CandidateId): Pro
     )
     .orderBy(desc(fitScore.scoredAt), desc(fitScore.id));
   // The first row per job is its newest score; a newer score out of the band takes the job out.
-  const newest = new Map<string, { band: string; seen: Date }>();
+  const newest = new Map<string, { band: string; seen: Date; companyId: string | null }>();
   for (const s of scores) if (!newest.has(s.jobId)) newest.set(s.jobId, s);
   const [closed, appliedAt] = await Promise.all([
     readClosedJobIds(db, candidateId),
     readJobsAtAppliedCompanies(db, candidateId),
   ]);
-  return [...newest.entries()]
-    .filter(([id, s]) => s.band === "queue" && !closed.has(id) && !appliedAt.has(id))
-    .sort(([, a], [, b]) => new Date(b.seen).getTime() - new Date(a.seen).getTime())
-    .slice(0, MAX_QUEUE_READ)
-    .map(([id]) => id);
+  const open = [...newest.entries()]
+    .filter(([id, s]) => s.band === "queue" && !closed.has(id))
+    .sort(([, a], [, b]) => new Date(b.seen).getTime() - new Date(a.seen).getTime());
+  // One job per company a pass (NS-354): two new jobs at one company would otherwise both be
+  // queued before either has an application. The freshest goes; the rest wait for a later pass,
+  // where the first one's application leaves them out.
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  let sameCompany = 0;
+  for (const [id, s] of open) {
+    if (appliedAt.has(id) || (s.companyId !== null && seen.has(s.companyId))) {
+      sameCompany++;
+      continue;
+    }
+    if (s.companyId !== null) seen.add(s.companyId);
+    kept.push(id);
+  }
+  return { jobIds: kept.slice(0, MAX_QUEUE_READ), sameCompany };
 }
 
 // How many applications the queueing rule created today (UTC day, by the Gate's clock): the

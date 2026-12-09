@@ -593,7 +593,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `readQueueCandidates` and `countQueuedToday` (`queue-read.ts`, NS-280 slice 1) are the queueing
   rule's read-only readers: ready jobs whose newest score is `queue`, with no application, an
   open posting and (NS-354) no application before closed at the same company
-  (`readJobsAtAppliedCompanies`, same `company_id`, ids only), and today's `application.created` events started by Northstar at
+  (`readJobsAtAppliedCompanies`, same `company_id`, ids only), only the freshest such job per
+  company a pass (`readQueuePass` also counts those held back), and today's `application.created` events started by Northstar at
   `queued` by `system` (a count, by the Gate's clock; Paul's own picks, NS-293, don't count).
   Paul's "Prepare an application" is `queueJobForUser` (`queue-write.ts`): `createApplication`
   with actor `user` under the rule's `queueKey`, so one job never gets two applications

@@ -18,7 +18,8 @@ it as "You already applied to this company", with "Prepare an application" to ov
   has an open application for another of his jobs (same `company_id`).
 - The queueing rule (`readQueueCandidates`, `packages/db`) leaves such a job out, so nothing is
   tailored, read or sent to a model for it. Once the other application closes, the job can be
-  queued again on a later pass.
+  queued again on a later pass. Of several new jobs at one company in one pass, only the freshest
+  is queued (`readQueuePass`); the pass's result counts every job held back (`sameCompany`).
 - `GET /jobs` marks each such job, in the ranked list and under "Added by you"
   (`appliedAtCompany: true`); the page says "You already applied to this company." beside it and
   keeps "Prepare an application", which queues it anyway (`queueJobForUser` is unchanged: Paul's

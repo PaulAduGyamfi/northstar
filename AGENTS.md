@@ -2371,7 +2371,8 @@ Exists now:
   to (`readJobsAtAppliedCompanies`, `packages/db`, `queue-read.ts`, read-only: no application of
   its own, and an application not yet closed for another job at the same stored company), so
   nothing is tailored or sent to a model for it; once that application closes, the job can be
-  queued again. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
+  queued again. A pass also queues only the freshest of several new jobs at one company
+  (`readQueuePass`), and the pass's `QueueResult.sameCompany` counts every job held back. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
   and Jobs says "You already applied to this company…" beside "Prepare an application", which
   still queues it (Paul's override). Since NS-293 Paul can queue a job himself: `queueJobForUser`
   (`packages/db`, `queue-write.ts`) creates the same `queued` application (`startedBy: northstar`,

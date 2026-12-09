@@ -3,7 +3,7 @@ import {
   createApplication,
   type Db,
   queueKey,
-  readQueueCandidates,
+  readQueuePass,
 } from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
 
@@ -28,6 +28,9 @@ export type QueueResult = {
   // A job another path applied to (under its own key) between the read and the create: the
   // database's one-application-per-job key refused it, and the next pass leaves it out.
   taken: number;
+  // Held back for an application not yet closed at the same company, or a fresher job there this
+  // pass (NS-354): never tailored or sent to a model. Jobs shows them; Paul can still pick one.
+  sameCompany: number;
 };
 
 const UNIQUE_VIOLATION = "23505";
@@ -48,8 +51,16 @@ export async function queueReadyJobs(
   }
   // Clamped to APPLY-007's 25: a larger cap is quietly lowered, never refused.
   const cap = Math.min(options.dailyCap, MAX_QUEUE_DAILY_CAP);
-  const result: QueueResult = { queued: 0, replayed: 0, capped: 0, missing: 0, taken: 0 };
-  const candidates = await readQueueCandidates(db, candidateId);
+  const pass = await readQueuePass(db, candidateId);
+  const candidates = pass.jobIds;
+  const result: QueueResult = {
+    queued: 0,
+    replayed: 0,
+    capped: 0,
+    missing: 0,
+    taken: 0,
+    sameCompany: pass.sameCompany,
+  };
   let room = Math.max(0, cap - (await countQueuedToday(db, candidateId)));
   for (const jobId of candidates) {
     if (room === 0) {

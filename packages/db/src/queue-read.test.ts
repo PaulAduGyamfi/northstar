@@ -106,7 +106,11 @@ describe("readQueueCandidates (NS-280 slice 1)", () => {
   });
 
   it("lists the freshest job first", async () => {
-    const older = await newJob({ hoursAgo: 5 });
+    const [other] = await db
+      .insert(company)
+      .values({ candidateId, name: "Other Example" })
+      .returning();
+    const older = await newJob({ hoursAgo: 5, companyId: other?.id });
     const newer = await newJob({ hoursAgo: 1 });
     await score(older, "queue");
     await score(newer, "queue");
@@ -154,7 +158,14 @@ describe("readQueueCandidates (NS-280 slice 1)", () => {
   });
 
   it("reads at most MAX_QUEUE_READ jobs a pass", async () => {
-    for (let i = 0; i < MAX_QUEUE_READ + 1; i++) await score(await newJob(), "queue");
+    // Each at its own company, so the one-job-per-company rule (NS-354) holds none back.
+    for (let i = 0; i < MAX_QUEUE_READ + 1; i++) {
+      const [co] = await db
+        .insert(company)
+        .values({ candidateId, name: `Example ${i}` })
+        .returning();
+      await score(await newJob({ companyId: co?.id }), "queue");
+    }
     expect((await readQueueCandidates(db, candidateId)).length).toBe(MAX_QUEUE_READ);
   });
 });
@@ -254,6 +265,14 @@ describe("jobs at a company Paul already applied to (NS-354)", () => {
       idempotencyKey: randomUUID(),
     });
     expect([moved.ok, await readQueueCandidates(db, candidateId)]).toEqual([true, [sameCompany]]);
+  });
+
+  it("lists only the freshest of two new jobs at one company", async () => {
+    const older = await newJob({ hoursAgo: 5 });
+    const newer = await newJob({ hoursAgo: 1 });
+    await score(older, "queue");
+    await score(newer, "queue");
+    expect(await readQueueCandidates(db, candidateId)).toEqual([newer]);
   });
 
   it("still queues a job at another company", async () => {

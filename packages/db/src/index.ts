@@ -704,6 +704,7 @@ export {
   MAX_QUEUE_READ,
   readJobsAtAppliedCompanies,
   readQueueCandidates,
+  readQueuePass,
 } from "./queue-read.js";
 // Paul's own "Queue it" on Jobs (NS-293).
 export {

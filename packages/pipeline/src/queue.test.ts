@@ -60,13 +60,22 @@ beforeEach(async () => {
 
 afterEach(() => close());
 
-// A ready job scored in the queue band; `hoursAgo` orders freshness.
-async function queueBandJob(hoursAgo = 1): Promise<string> {
+// A ready job scored in the queue band; `hoursAgo` orders freshness. Each at its own company by
+// default, so these cap tests never meet NS-354's one-company rule; `sameCompany` shares one.
+async function queueBandJob(hoursAgo = 1, sameCompany = false): Promise<string> {
+  let jobCompany = companyId;
+  if (!sameCompany) {
+    const [co] = await db
+      .insert(schema.company)
+      .values({ candidateId, name: `Example ${randomUUID()}` })
+      .returning();
+    jobCompany = co?.id ?? "";
+  }
   const [j] = await db
     .insert(schema.job)
     .values({
       candidateId,
-      companyId,
+      companyId: jobCompany,
       title: "Backend Engineer",
       url: `https://jobs.example.com/${randomUUID()}`,
       status: "ready",
@@ -108,8 +117,8 @@ describe("queueReadyJobs (NS-280 slice 1)", () => {
       .filter((e) => e.type === "application.created")
       .map((e) => [e.payload.jobId, e.payload.to, e.payload.startedBy, e.idempotencyKey]);
     expect([first, second, created.sort()]).toEqual([
-      { queued: 2, replayed: 0, capped: 0, missing: 0, taken: 0 },
-      { queued: 0, replayed: 0, capped: 0, missing: 0, taken: 0 },
+      { queued: 2, replayed: 0, capped: 0, missing: 0, taken: 0, sameCompany: 0 },
+      { queued: 0, replayed: 0, capped: 0, missing: 0, taken: 0, sameCompany: 0 },
       [
         [a, "queued", "northstar", queueKey(a)],
         [b, "queued", "northstar", queueKey(b)],
@@ -124,10 +133,22 @@ describe("queueReadyJobs (NS-280 slice 1)", () => {
     const first = await queueReadyJobs(db, candidateId, { dailyCap: 2 });
     const again = await queueReadyJobs(db, candidateId, { dailyCap: 2 });
     expect([first, again, (await applications()).map((r) => r.jobId).sort()]).toEqual([
-      { queued: 2, replayed: 0, capped: 1, missing: 0, taken: 0 },
-      { queued: 0, replayed: 0, capped: 1, missing: 0, taken: 0 },
+      { queued: 2, replayed: 0, capped: 1, missing: 0, taken: 0, sameCompany: 0 },
+      { queued: 0, replayed: 0, capped: 1, missing: 0, taken: 0, sameCompany: 0 },
       [fresh, middle].sort(),
     ]);
+  });
+
+  it("queues one job per company, and none at a company already applied to (NS-354)", async () => {
+    const fresh = await queueBandJob(1, true);
+    await queueBandJob(2, true);
+    const first = await queueReadyJobs(db, candidateId, { dailyCap: 5 });
+    const again = await queueReadyJobs(db, candidateId, { dailyCap: 5 });
+    expect([
+      [first.queued, first.sameCompany],
+      [again.queued, again.sameCompany],
+      (await applications()).map((r) => r.jobId),
+    ]).toEqual([[1, 1], [0, 1], [fresh]]);
   });
 
   it("holds the cap at APPLY-007's 25 a day whatever the caller asks", async () => {
