@@ -1000,11 +1000,16 @@ describe("readGenericPackageView (NS-336)", () => {
     if (!odd.ok || !fine.ok) throw new Error("not filed");
     // A stored package the Queue can't show (here, one edited by hand into an unreadable shape).
     await db.execute(sql`alter table generic_application_package disable trigger user`);
-    await db
-      .update(genericApplicationPackage)
-      .set({ package: sql`jsonb_set(package, '{applyUrl}', '"https://apply_now.example.com/x"')` })
-      .where(eq(genericApplicationPackage.requestId, odd.value.requestId));
-    await db.execute(sql`alter table generic_application_package enable trigger user`);
+    try {
+      await db
+        .update(genericApplicationPackage)
+        .set({
+          package: sql`jsonb_set(package, '{applyUrl}', '"https://apply_now.example.com/x"')`,
+        })
+        .where(eq(genericApplicationPackage.requestId, odd.value.requestId));
+    } finally {
+      await db.execute(sql`alter table generic_application_package enable trigger user`);
+    }
     const sites = await genericPackageSites(db, candidateId, [
       odd.value.requestId,
       fine.value.requestId,

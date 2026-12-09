@@ -22,15 +22,21 @@ start can pass 10 s.
     this is exactly a fresh database);
   - triggers held off for the truncate only (`session_replication_role = replica`), since the
     append-only guards refuse TRUNCATE;
-  - `reset all` afterwards, which clears the session's settings (the Gate's test clock) and puts
-    `session_replication_role` back, so every guard fires again in the next test.
+  - `reset all` afterwards, even when the truncate fails, which clears the session's settings (the
+    Gate's test clock) and puts `session_replication_role` back;
+  - any table whose own triggers a test switched off (`ALTER TABLE … DISABLE TRIGGER`, a change to
+    the table that neither TRUNCATE nor RESET ALL undoes) has them turned back on, so every guard
+    fires again in the next test (security review).
 - The three files open it in `beforeAll`, `reset` before each test and close it in `afterAll`.
   No test, assertion or time limit changes.
 - `src/test-db-reset.test.ts` pins the reset:
   - tables empty;
   - identity counters back at their start;
   - the Gate's clock cleared;
-  - an append-only guard still refusing an update after a reset.
+  - an append-only guard still refusing an update after a reset, also after a test switched that
+    table's triggers off;
+  - a fresh database has no rows in any table, the assumption the truncate rests on.
+- The one test that switches a table's triggers off turns them back on in a `finally`.
 
 ## Measured (locally)
 - The three files: 56 s on `main`, 19.6 s with this change (139 tests, all passing).

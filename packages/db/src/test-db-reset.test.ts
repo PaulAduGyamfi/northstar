@@ -7,7 +7,13 @@ import type { Db } from "./db.js";
 import { setKillSwitch } from "./kill-switch-write.js";
 import { killSwitch } from "./resilience-schema.js";
 import { candidate } from "./schema.js";
-import { createReusableTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
+import {
+  createReusableTestDb,
+  createTestDb,
+  seedApplication,
+  setGateClock,
+  sqlState,
+} from "./test/pglite.js";
 
 // The per-file test database's reset (NS-368): a file that shares one database across its tests
 // must see, before each test, exactly what a fresh database from the snapshot would show.
@@ -61,5 +67,39 @@ describe("createReusableTestDb's reset", () => {
       reason: "test",
     });
     expect(await sqlState(db.update(killSwitch).set({ enabled: true }))).toBe(RESTRICT_VIOLATION);
+  });
+
+  it("turns back on a table's triggers a test switched off", async () => {
+    await reset();
+    await db.execute(sql`alter table kill_switch disable trigger user`);
+    await reset();
+    const candidateId = await seed();
+    await setKillSwitch(db, {
+      candidateId,
+      subsystem: "vault",
+      enabled: false,
+      actor: "system",
+      reason: "test",
+    });
+    expect(await sqlState(db.update(killSwitch).set({ enabled: true }))).toBe(RESTRICT_VIOLATION);
+  });
+
+  it("matches a fresh database, which the migrations leave with no rows in any table", async () => {
+    const fresh = await createTestDb();
+    try {
+      const tables = (await fresh.db.execute(
+        sql`select quote_ident(tablename) as name from pg_tables where schemaname = 'public'`,
+      )) as unknown as { rows: { name: string }[] };
+      const withRows: string[] = [];
+      for (const { name } of tables.rows) {
+        const count = (await fresh.db.execute(
+          sql.raw(`select count(*)::int as n from public.${name}`),
+        )) as unknown as { rows: { n: number }[] };
+        if ((count.rows[0]?.n ?? 0) > 0) withRows.push(name);
+      }
+      expect([tables.rows.length > 0, withRows]).toEqual([true, []]);
+    } finally {
+      await fresh.close();
+    }
   });
 });

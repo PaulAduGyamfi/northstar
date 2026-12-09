@@ -45,10 +45,25 @@ export async function createReusableTestDb(): Promise<{
   )) as unknown as { rows: { name: string }[] };
   const names = tables.rows.map((row) => `public.${row.name}`).join(", ");
   const reset = async () => {
-    await db.execute(sql`set session_replication_role = replica`);
-    await db.execute(sql.raw(`truncate ${names} restart identity cascade`));
-    // RESET ALL also puts session_replication_role back, so triggers fire again in the next test.
-    await db.execute(sql`reset all`);
+    try {
+      await db.execute(sql`set session_replication_role = replica`);
+      await db.execute(sql.raw(`truncate ${names} restart identity cascade`));
+    } finally {
+      // RESET ALL also puts session_replication_role back, so triggers fire again in the next
+      // test, even after a failed truncate.
+      await db.execute(sql`reset all`);
+    }
+    // A test that turned a table's own triggers off (ALTER TABLE … DISABLE TRIGGER) changed the
+    // table, not the session: turn them back on, so every guard fires in the next test.
+    const disabled = (await db.execute(
+      sql`select distinct quote_ident(c.relname) as name from pg_trigger t
+          join pg_class c on c.oid = t.tgrelid
+          join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'public' and not t.tgisinternal and t.tgenabled = 'D'`,
+    )) as unknown as { rows: { name: string }[] };
+    for (const row of disabled.rows) {
+      await db.execute(sql.raw(`alter table public.${row.name} enable trigger user`));
+    }
   };
   return { db, reset, close };
 }
