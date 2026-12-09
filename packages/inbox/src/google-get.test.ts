@@ -174,21 +174,22 @@ describe("Google refusals (NS-357)", () => {
         (e: unknown) => e,
       );
 
-  it("marks a 400, 401, 404 and a plain 403 as Google refusing the read", async () => {
+  it("marks a 400, 404 and a plain 403 as Google refusing the read", async () => {
     const marked = [];
-    for (const status of [400, 401, 403, 404]) {
+    for (const status of [400, 403, 404]) {
       marked.push(isGoogleRefusal(await thrown([json(status, {})])));
     }
-    expect(marked).toEqual([true, true, true, true]);
+    expect(marked).toEqual([true, true, true]);
   });
 
-  it("never marks a 408 or 409, the service's own trouble, a dropped connection or our own check", async () => {
+  it("never marks a 401, 408 or 409, the service's own trouble, a dropped connection or our own check", async () => {
     const lasting503 = Array.from({ length: 6 }, () => json(503, {}));
     const dropped = Array.from({ length: 6 }, () => new TypeError("fetch failed"));
     const rateLimited = Array.from({ length: 6 }, () =>
       json(403, { error: { errors: [{ reason: "rateLimitExceeded" }] } }),
     );
     expect([
+      isGoogleRefusal(await thrown([json(401, {})])),
       isGoogleRefusal(await thrown([json(408, {})])),
       isGoogleRefusal(await thrown([json(409, {})])),
       isGoogleRefusal(await thrown(lasting503)),
@@ -196,7 +197,7 @@ describe("Google refusals (NS-357)", () => {
       isGoogleRefusal(await thrown(rateLimited)),
       isGoogleRefusal(await thrown([], () => new ExampleError("not allowed", 0))),
       isGoogleRefusal(new ExampleError("Example answered 404", 404)),
-    ]).toEqual([false, false, false, false, false, false, false]);
+    ]).toEqual([false, false, false, false, false, false, false, false]);
   });
 });
 

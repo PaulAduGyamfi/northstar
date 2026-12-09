@@ -59,10 +59,12 @@ function readWhat(what: string): GoogleReadsWhat {
 const errorName = (error: unknown): string =>
   error instanceof Error ? error.constructor.name : "Unknown";
 
-// A failed step as Temporal sees it: tried once when the answer won't change (NS-357), else
-// retried with backoff. The class name only, as before.
+// A failed step as Temporal sees it: tried once when Google refused the read (NS-357), else
+// retried with backoff. Only Google's refusal here: the letter this becomes says Google said no,
+// so another kind of permanent error (a Claude refusal) stays retryable until it has its own words.
+// The class name only, as before.
 const failure = (error: unknown): ApplicationFailure =>
-  permanentReason(error) !== null
+  permanentReason(error) === "google_refused"
     ? ApplicationFailure.nonRetryable(errorName(error), PERMANENT)
     : ApplicationFailure.retryable(errorName(error), "GoogleReadFailed");
 

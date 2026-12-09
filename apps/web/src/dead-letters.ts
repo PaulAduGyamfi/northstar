@@ -283,8 +283,10 @@ const REASONS: Record<string, string> = {
   grant_unreadable:
     "your saved Google sign-in can't be opened, so connect Gmail and Calendar again in Settings",
   // NS-357: Google refused the read itself, so it was tried once.
-  inbox_refused: "Google said no to reading your Gmail, so trying again won't help",
-  interviews_refused: "Google said no to reading your Calendar, so trying again won't help",
+  inbox_refused:
+    "Google said no to reading your Gmail, so trying again won't help. Check Gmail and Calendar in Settings",
+  interviews_refused:
+    "Google said no to reading your Calendar, so trying again won't help. Check Gmail and Calendar in Settings",
   no_evidence: "none of your stories or resume lines answer the question",
   provenance: "the draft said something your stories and resume don't",
   voice: "the draft used a phrase you keep deleting",

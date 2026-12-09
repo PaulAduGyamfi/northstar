@@ -16,15 +16,18 @@ that trying again won't help.
 ## Behavior
 **Slice 1: the permanent kind and the Google reads.**
 - `packages/inbox` marks a Google read's error as a refusal when Google answered that the request
-  is wrong: any status the shared GET doesn't retry, never a fault. `isGoogleRefusal` tells a
+  is wrong: a 400, 404 or a 403 that isn't a rate limit, never a fault. A 401 stays retryable: the
+  next try swaps the grant for a fresh access token. Other answers the shared GET doesn't retry
+  (408, 409, 410, redirects) stay retryable too. `isGoogleRefusal` tells a
   caller so, beside the existing fault marking.
 - The worker has one permanent error type, `PermanentFailure`, in `src/permanent.ts`.
   `permanentReason(error)` gives a fixed code for an error that won't change on a retry, else
   null:
   - `google_refused` for a Google refusal;
   - `model_refused` for an `LlmTransportError` that isn't retryable.
-- The Google reads activity throws a permanent error as `ApplicationFailure.nonRetryable` of that
-  type, so Temporal tries it once. The workflow lists the type as non-retryable too.
+- The Google reads activity throws a Google refusal as `ApplicationFailure.nonRetryable` of that
+  type, so Temporal tries it once. A Claude refusal stays retryable there: the letter names Google,
+  so it waits for its own words in a later slice. The workflow lists the type as non-retryable too.
 - The workflow turns that failure into one letter per run, `<what>_refused` (one attempt).
   "Needs your attention" words it as Google refusing the read, so trying again won't help, and
   points Paul to Gmail and Calendar in Settings.
@@ -35,8 +38,11 @@ form read, the board poll and answer drafts), each with its own words.
 ## Acceptance criteria
 - [x] A Google refusal is marked, a fault isn't (tests).
 - [x] `permanentReason` names the two kinds and nothing else (tests).
-- [x] The activity throws a non-retryable `PermanentFailure` for a refusal and still a retryable
-      one otherwise (tests). The workflow records `<what>_refused` (bundle test).
+- [x] The activity throws a non-retryable `PermanentFailure` for a Google refusal and still a
+      retryable one otherwise, a Claude refusal included (tests).
+- [ ] The workflow records `<what>_refused`: its pieces are unit-tested (`isPermanentFailure`, the
+      key, the activity's letter), and the bundle builds, but no test runs the workflow itself.
+      That needs Temporal's test server (`temporal.test.ts`, CI only); a later slice adds it.
 - [x] The words exist and pass the plain-words and readability tests.
 - [x] AGENTS.md and the worker rule describe it.
 

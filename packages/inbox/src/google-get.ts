@@ -59,12 +59,13 @@ const fault = (e: Error) => {
   return e;
 };
 
-// Errors where Google answered that the request is wrong (400, 401, 404, a 403 that isn't a rate
-// limit): the same request gets the same answer, so a caller shouldn't retry it (NS-357).
+// Errors where Google answered that the request is wrong (400, 404, a 403 that isn't a rate
+// limit): the same request gets the same answer, so a caller shouldn't retry it (NS-357). Not a
+// 401: a caller's next try may swap the grant for a fresh access token, which can clear it.
 const REFUSALS = new WeakSet<Error>();
-// Only these statuses: any other answer that isn't retried here (a 408, 409, 410 or redirect)
-// stays an ordinary error, which a caller retries as before.
-const REFUSAL_STATUSES = new Set([400, 401, 403, 404]);
+// Only these statuses: any other answer that isn't retried here (a 401, 408, 409, 410 or a
+// redirect) stays an ordinary error, which a caller retries as before.
+const REFUSAL_STATUSES = new Set([400, 403, 404]);
 const refusal = (e: Error) => {
   REFUSALS.add(e);
   return e;

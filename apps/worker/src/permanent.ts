@@ -14,7 +14,7 @@ export type PermanentReason = "google_refused" | "model_refused";
 
 // The fixed code for a permanent error, else null.
 export function permanentReason(error: unknown): PermanentReason | null {
-  // Google answered that the read is wrong (400, 401, 404, a 403 that isn't a rate limit).
+  // Google answered that the read is wrong (400, 404, a 403 that isn't a rate limit).
   if (isGoogleRefusal(error)) return "google_refused";
   // Claude answered that the request is wrong (400, 401, 403, 404, 413, 422).
   if (error instanceof LlmTransportError && !error.retryable) return "model_refused";

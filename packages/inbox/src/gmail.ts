@@ -1,13 +1,12 @@
 import type { CallGuard } from "@northstar/llm";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { createGoogleGet } from "./google-get.js";
+import type { GmailAccess } from "./oauth.js";
+import { GMAIL_AUTHSERV } from "./prefilter.js";
 
 // Google answered that a read is wrong (NS-357), re-exported here: only the two readers import
 // the shared GET (its boundary test).
 export { isGoogleRefusal } from "./google-get.js";
-
-import type { GmailAccess } from "./oauth.js";
-import { GMAIL_AUTHSERV } from "./prefilter.js";
 
 // A small read-only Gmail REST client (ADR-0014): list ids, get headers, get the body. Plain
 // fetch, no SDK. Retries 429, 5xx and rate-limit 403s with backoff (ADR-0007; Google sends quota

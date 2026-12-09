@@ -1,3 +1,5 @@
+// From @temporalio/common, which @temporalio/workflow re-exports: the same classes inside the
+// bundle, and importable by a unit test outside a workflow.
 import { ActivityFailure, ApplicationFailure } from "@temporalio/common";
 import { PERMANENT } from "./types.js";
 

@@ -1,5 +1,6 @@
 import { CandidateId } from "@northstar/domain";
 import { GoogleReadToken, type ReadAccess } from "@northstar/gateways";
+import { LlmTransportError } from "@northstar/llm";
 import { ApplicationFailure } from "@temporalio/common";
 import { describe, expect, it } from "vitest";
 import { googleRefusal } from "../test/google-refusal.js";
@@ -112,6 +113,21 @@ describe("readGoogle (NS-320 slice 3)", () => {
       (error as ApplicationFailure).type,
       (error as ApplicationFailure).nonRetryable,
     ]).toEqual([true, "GmailError", "PermanentFailure", true]);
+  });
+
+  it("still retries a Claude refusal, which a letter about Google would misname (NS-357)", async () => {
+    const { p } = ports({
+      run: async () => {
+        throw new LlmTransportError({ status: 401, retryable: false });
+      },
+    });
+    const error = await createGoogleReadsActivities(p)
+      .readGoogle({ candidateId: CANDIDATE, what: "inbox" })
+      .catch((e: unknown) => e);
+    expect([
+      (error as ApplicationFailure).type,
+      (error as ApplicationFailure).nonRetryable,
+    ]).toEqual(["GoogleReadFailed", false]);
   });
 
   it("refuses a kind other than inbox or interviews", async () => {
