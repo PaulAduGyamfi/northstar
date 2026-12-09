@@ -128,6 +128,7 @@ function PeekBody({
   const { application: app, items, postingUrl, questions } = loaded;
   const fit = fitWords(app.fitScore);
   const steps = journeySteps(app.progress);
+  const next = nextAfterSent(app);
   return (
     <>
       <header className="flex items-start gap-4">
@@ -169,7 +170,7 @@ function PeekBody({
         </section>
       ) : null}
 
-      {nextAfterSent(app) ? <p className="m-0 text-sub text-muted">{nextAfterSent(app)}</p> : null}
+      {next ? <p className="m-0 text-sub text-muted">{next}</p> : null}
 
       {questions && questions.length > 0 ? (
         <section className="needs-box flex flex-col gap-3 rounded-(--radius-card) border border-needs bg-needs-wash p-4">

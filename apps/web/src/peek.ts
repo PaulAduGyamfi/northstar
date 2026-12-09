@@ -42,7 +42,7 @@ export function nextAfterSent(app: ApplicationView): string | null {
   // An offer is the company's move to answer, not an interview to get ready for.
   if (app.status === "offer") return null;
   const chip = chipOf(app);
-  if (chip === "sent") return "Next: when the company writes back, you'll see it here.";
+  if (chip === "sent") return "Next: when the company writes back, you'll see it in your Inbox.";
   if (chip === "interview") return "Next: get ready for the interview. Interviews are under More.";
   return null;
 }

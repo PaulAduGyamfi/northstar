@@ -96,7 +96,7 @@ describe("opening the drawer from a row", () => {
 describe("what comes after sending", () => {
   it("says a sent application's next step is the company writing back", () => {
     expect(nextAfterSent(app("submitted"))).toBe(
-      "Next: when the company writes back, you'll see it here.",
+      "Next: when the company writes back, you'll see it in your Inbox.",
     );
   });
 

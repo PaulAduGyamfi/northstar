@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import ErrorPage from "../app/error";
+import { LiveFeed } from "../app/live-feed";
 import Loading from "../app/loading";
 import NotFound from "../app/not-found";
 import { CANT_REACH, CantReach, NOTHING_LOST, Unreadable, unreadableLine } from "./cant-reach";
@@ -28,10 +29,21 @@ describe("the app's states", () => {
     expect(html).toContain("Getting your page ready");
   });
 
-  it("says a missing page doesn't exist and links back to Today", () => {
+  it("says a missing page doesn't exist and links back to Activity", () => {
     const html = renderToStaticMarkup(<NotFound />);
     expect(html).toContain("<h1>Page not found</h1>");
-    expect(html).toContain('href="/"');
+    expect(html).toContain('<a href="/">Go to Activity</a>');
+  });
+
+  it("names Activity, the dock's tab, as the way back from an error", () => {
+    const html = renderToStaticMarkup(<ErrorPage error={new Error("x")} retry={() => {}} />);
+    expect(html).toContain('<a href="/">Go to Activity</a>');
+  });
+
+  it("says nothing has happened yet only once the feed was read (#574's walkthrough)", () => {
+    const unread = renderToStaticMarkup(<LiveFeed initial={[]} readable={false} />);
+    const read = renderToStaticMarkup(<LiveFeed initial={[]} />);
+    expect([unread, read]).toEqual(["", '<p class="muted">Nothing has happened yet.</p>']);
   });
 
   it("offers to try again on an error and never shows the error's own text", () => {
