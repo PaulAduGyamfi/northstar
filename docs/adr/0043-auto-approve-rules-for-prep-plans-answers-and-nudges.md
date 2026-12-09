@@ -94,6 +94,11 @@ item 8.
    citing one approved story and have it banked and reused. Until then an answer rule can't be
    saved (`AUTO_KINDS` leaves it out) and the trigger refuses a policy decision on an answer.
 
+   Decided now for when it is built (Paul, 2026-12-09: "whatever is best"): an answer a rule
+   banked counts as `new` for a package rule, never `bank_exact` or `bank_high_confidence`. Only
+   an answer Paul approved himself earns reuse credit. So no answer nobody read can help an
+   application go out without him.
+
 ## Alternatives considered
 - **Let producers pass eligibility facts:** simpler, but it undoes NS-249. Any code that can file
   a request could then mark it auto-approvable.
@@ -111,5 +116,4 @@ item 8.
   reads the migration and holds them equal.
 
 ## Open questions
-- For item 7: whether a policy-banked answer may count as `bank_exact` or `bank_high_confidence`
-  reuse for a package rule, and whether Paul wants a minimum number of cited stories.
+- For item 7: whether Paul wants a minimum number of cited stories.
