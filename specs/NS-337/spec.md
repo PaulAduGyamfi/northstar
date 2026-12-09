@@ -41,6 +41,21 @@ NS-318 gives each application a step (`progress`) and Today's "Working on now" a
   finished runs (at least 3), else a fixed default per step. The page says "About N minutes left"
   only while that time hasn't passed; past it, "Taking longer than usual", never a negative or a
   made-up number.
+- As built: two stretches, "prepare" (the move into `queued` to the move into `awaiting_approval`:
+  tailoring and filling) and "send" (the move into `submitting` to the next move).
+  `usualStepMinutes` (`packages/domain`, `step-timing.ts`) takes the median of the newest 20 runs
+  (at least 3; runs over 6 hours dropped; at least 1 minute), else 5 and 3 minutes.
+  `readStepStartedAt` (`packages/db`) gives each application's newest status move, else its
+  creation. The API caches the usual minutes for 10 minutes (`cachedFor`), since they read every
+  application's moves and the page asks every 5 seconds, and sends `estimate: { startedAt,
+  usualMinutes }` on a queued application being tailored or filled and on one being sent. A
+  `package_ready` application gets none: its newest move is the middle of the stretch. The words
+  (`timeLeftWords`) are worked out in the browser only (`TimeLeft`, ticking every 30 s), so the
+  server's render never shows a stale time. A queued application's stretch counts from its move
+  into `queued`, so the starter's wait (up to a 10-minute pass) is part of both the median and the
+  time left; a step that began over 6 hours ago (say, queued while preparing was off) gets no words.
+  The runs come from `readApplicationHistories`, which reads the oldest 5,000 applications: past
+  that many, "newest 20" would be from older ones (far off at 25 a day).
 
 ## Acceptance criteria
 - [ ] `progressPercent` gives each step's share and null for closed or unknown (test).
@@ -48,9 +63,9 @@ NS-318 gives each application a step (`progress`) and Today's "Working on now" a
       "Working…", a stop doesn't (test).
 - [ ] Every animation sits inside the reduced-motion block (`shell.test.tsx`).
 - [ ] The plain-words, readability and phone tests pass.
-- [ ] Slice 2: the estimate's words for before, at and past the usual length, and the median's
+- [x] Slice 2: the estimate's words for before, at and past the usual length, and the median's
       fallback (tests).
-- [ ] AGENTS.md and `.claude/rules/web.md` describe it.
+- [x] AGENTS.md and `.claude/rules/web.md` describe it.
 
 ## Failure modes
 A list that can't be read shows `Unreadable` as today, never a bar. An unknown step has no bar. In

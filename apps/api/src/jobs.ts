@@ -1,4 +1,5 @@
 import type { FitWhy, JobListItem, ScorableJob } from "@northstar/db";
+import { INVISIBLE_IN_WORK } from "@northstar/profile";
 import { ageHours, freshness, queueScore, roleFamily } from "@northstar/sources";
 import { z } from "zod";
 import { POSTING_TEXT_MAX, postingText } from "./career-directions.js";
@@ -45,7 +46,25 @@ export type JobsPorts = {
   added?: () => Promise<{ jobId: string; addedAt: Date }[]>;
   // Paul's own "Queue it" (NS-293, queueJobForUser). Absent: POST /jobs/queue answers 503.
   queue?: (jobId: string) => Promise<QueueAnswer>;
+  // Paul fills a draft's title and company (NS-338 slice 3, setJobField). Absent: 503.
+  fill?: (input: { jobId: string; title: string; company: string }) => Promise<FillAnswer>;
+  // One Fit Score pass after a fill, as after `jobs set`; a failure never fails the fill.
+  score?: () => Promise<unknown>;
 };
+
+// What filling a draft came to (bin.ts maps setJobField onto it). Only a draft is filled here.
+export type FillAnswer = { kind: "ready" | "draft" | "not_found" | "not_draft" };
+
+// Paul's own words for a title or company: trimmed, 1–200 characters, none of the hidden characters
+// postingText removes from postings (controls, formatting characters, line separators, and the
+// blank-looking ones INVISIBLE_IN_WORK lists), so a stored title never pads or disguises a word.
+const HIDDEN = new RegExp(`[\\p{Cc}\\p{Cf}\\u2028\\u2029]|${INVISIBLE_IN_WORK.source}`, "u");
+const FieldText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(POSTING_TEXT_MAX)
+  .refine((t) => !HIDDEN.test(t));
 
 // What queueing a job came to, as the route needs it (bin.ts maps queueJobForUser onto it).
 export type QueueAnswer =
@@ -306,5 +325,33 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       return { ok: false, status: 409, error: answer.kind };
     },
   });
-  return [list, queue];
+  // "Fill it in" on a draft Paul added (NS-338 slice 3): its title and company through
+  // setJobField, the `jobs set` write path, then one scoring pass. Nothing is fetched or sent.
+  const fill = endpoint({
+    method: "POST",
+    path: "/jobs/fill",
+    auth: "session",
+    input: z.object({ jobId: z.uuid(), title: FieldText, company: FieldText }),
+    output: z.object({ result: z.enum(["ready", "draft"]) }),
+    handler: async (input, { span }) => {
+      if (!ports.fill) return { ok: false, status: 503, error: "unavailable" };
+      let answer: FillAnswer;
+      try {
+        answer = await ports.fill(input);
+      } catch {
+        // Never the database's message: it can quote the values.
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      if (answer.kind === "not_found") return { ok: false, status: 404, error: "not_found" };
+      if (answer.kind === "not_draft") return { ok: false, status: 409, error: "not_draft" };
+      try {
+        await ports.score?.();
+      } catch (error) {
+        // The fill stands; the next pass scores it. The error's class only.
+        span.setAttribute("jobs.fill_score_error", error instanceof Error ? error.name : "Error");
+      }
+      return { ok: true, body: { result: answer.kind } };
+    },
+  });
+  return [list, queue, fill];
 }

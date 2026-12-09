@@ -269,6 +269,35 @@ Exists now:
     field with no value counts under a `package.needs_human` code (`GENERIC_NEEDS_CODES`):
     `file_upload`, `cover_letter` (a file or a text box), `no_phone` or `unmapped_required`. An
     optional one stays blank. A test files a built package through `requestGenericPackageApproval`: every value `new`.
+
+  Since slice 8b the job pipeline uses it for a job none of whose sources has an ATS
+  (`genericApplyUrl`, `packages/pipeline`: the first source URL `genericHost` accepts).
+  - **The read.** `readGenericPage` (`packages/gateways`, `src/apply/generic-read.ts`) opens that
+    page once and closes it, typing and pressing nothing. It sits behind the same `auto_apply` and
+    `adapter:generic` switches and the apply host's breaker as a submission (only a timeout counts
+    against it). It answers a form, a challenge, no form (another host, or a form posting
+    elsewhere, or a page its guard stopped from leaving the apply host), a URL it may not open (the
+    driver's own refusal included), sending off (no browser,
+    or one that can't hold WebRTC to the proxy) or held back. Its `apply.generic_read` span holds
+    the outcome only.
+  - **The producer.** `prepareGenericPackage` (`packages/pipeline`, `prepare-generic.ts`) opens
+    nothing until Paul's contact and the tailored PDF are stored, then maps the read page with 8a
+    and files through `requestGenericPackageApproval` in the deterministic producer's own round
+    (`fileRound`, now shared: the same package ids, moves and crash resume). Anything else is
+    `package.needs_human` with `no_apply_page`, `browser_off`, `page_challenge`, `not_a_form` or
+    8a's codes, recorded again when the page's fields change. A map that takes neither the resume
+    nor Paul's first name, last name and email is no application (`isApplicationShaped`,
+    `packages/domain`: a newsletter or search box) and is `not_a_form`; the package schema refuses
+    it too, so the Gate never files one.
+  - **The worker.** `preparePackage` answers `generic` for such a job. The `preparePackage`
+    activity hands it to `prepareGenericPackage` on the `apply-browser` pool (the visit opens an
+    untrusted page) only while a browser can run (`genericReady`: sending on and
+    `WORKER_CHROMIUM_PATH` set); otherwise it records `browser_off` itself, so no task waits on a
+    stopped pool. The workflow's step is behind `patched("ns-316-generic-producer")`. Only ids and
+    codes cross Temporal.
+  - **Waiting for Paul.** A filed generic round waits in To approve. Its submission run isn't
+    started yet (8c): `readPipelineState` gives `packageKind`, and a rerun at
+    `awaiting_approval` reports a generic round as filed without starting one.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
@@ -1369,8 +1398,8 @@ Exists now:
     board couldn't be stored). Links over 2,000 characters are never parsed.
   - `dbDiscover` binds the port to `discoverBoard` (`packages/db`, `watch-write.ts`). Under the
     candidate's row lock it adds a tier-3 watch with origin `northstar` (a `source.discovered`
-    event; feed "Northstar found a Lever board in a job posting and started checking it every
-    hour").
+    event; feed "Northstar found a company's job list in a job posting and started checking it
+    every hour").
   - At most `DISCOVERY_DAILY_CAP` (10) are added a UTC day. A board found once is never added
     again, even after Paul removes it: the append-only `board_discovery` log (migrations
     0119–0120).
@@ -1619,6 +1648,12 @@ Exists now:
   or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
   its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,
   `workingNow`, `src/working-now-poll.ts`) that asks again every 5 seconds.
+  Since NS-339 (#660) the API's `NEEDS_CODES` also passes on the general form filler's stops
+  (`unmapped_required`, `invalid_package`, `no_apply_page`, `browser_off`, `page_challenge`,
+  `not_a_form`), each with a sentence on the application page (`STOP_SENTENCES`,
+  `apps/web/src/progress.ts`); `browser_off` links to Settings →
+  "What Northstar does for you", and a stop with no reason the page
+  can name links there too (`fallbackLink`).
   Since NS-337 (slice 1) it moves: `ProgressBar` (`app/progress-bar.tsx`) shows how far along the
   journey an application is (`progressPercent`: the reached step's place, 0 to 100, never moving
   inside a step) as a bar with an accessible value and the same in words ("About 50% of the way"),
@@ -1629,7 +1664,17 @@ Exists now:
   page, which asks for itself again every 5 seconds while working (`RefreshWhileWorking`: never
   while hidden or while a refresh is out, and at most half an hour, `refreshTick`). All motion is in
   NS-340's one `prefers-reduced-motion: no-preference` block: with reduced motion the same words
-  show, still. No time estimate yet (slice 2).
+  show, still. Since slice 2 it also says how much longer: `usualStepMinutes` (`packages/domain`,
+  `step-timing.ts`) takes the median of the newest 20 "prepare" runs (into `queued` to into
+  `awaiting_approval`) and "send" runs (into `submitting` to the next move), at least 3 (runs over
+  6 hours dropped), else 5 and 3 minutes; `readStepStartedAt` (`packages/db`, `progress-read.ts`,
+  read-only) gives when each application's current step began (its newest status move, else its
+  creation). The API sends `estimate: { startedAt, usualMinutes }` (`estimateOf`,
+  `apps/api/src/progress.ts`; the usual minutes cached 10 minutes by `cachedFor`) on a queued
+  application being tailored or filled and on one being sent, never at `package_ready`; a failed
+  read only drops the estimate. The bar's words add "About 4 minutes left", "About a minute left"
+  or, past the usual time, "Taking longer than usual" (`timeLeftWords`, `src/progress.ts`), worked
+  out in the browser only (`TimeLeft`, `app/time-left.tsx`, every 30 s).
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its
   offset and its LLM call record copied field by field, plus totals; the API's `GET /feed/run`
@@ -1885,7 +1930,7 @@ Exists now:
   and one `verification_window_close` per window, and `verification_used_message` (one window per
   Gmail id). `dbWindowStore(db, candidateId)` serves `createStoredCatcher`. Closes and the resend
   write `verification.verified`, `verification.needs_human` or `verification.resend` (window id,
-  tenant, ATS, purpose and outcome only; feed "Verified email for Acme (Workday)"). Never a code,
+  tenant, ATS, purpose and outcome only; feed "Verified email for Acme"). Never a code,
   link, subject, body or address.
 - The tenant registry and consent policy (NS-124, ACC-001/006/008) in `packages/db`
   (`tenant-schema.ts`, `tenant-write.ts`, `consent-schema.ts`, `consent-write.ts`; append-only):
@@ -1941,7 +1986,21 @@ Exists now:
     `503 unavailable`. `GET /accounts` gives each tenant `paulOwned` (`listTenants`), and the page reads
     it "Your own account. Northstar won't make one here." with no Reveal password.
 
-  No account creation, sign-in or Workday adapter yet: they need the browser driver (NS-142).
+  Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
+  `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
+  `data-automation-id`s, from one public career site Paul approved recording on 2026-12-04, GET
+  only, structure only: `specs/NS-322/recorded-workday.md`), `collectWorkdayView` (self-contained in
+  the page: the one `role="dialog"`'s elements as plain descriptors, null without exactly one
+  dialog, plus page-wide counts of the markers a step acts on and the dialog's CAPTCHA slot) and
+  `checkWorkdayView` (the sign-in, forgot-password or create-account view's own fields, each once
+  in the dialog and in the page and of its type, one shown `click_filter` press target, the view's
+  own hidden submit and no other's, on sign-up the one unticked agreement box and the notice found
+  by its place; a challenge, or any other control to fill or tick, native or script-built, refuses;
+  the robots-only `beecatcher` field is never a field). Paul allowed ticking that one agreement
+  box, which the site doesn't mark required, only after its notice is decided and recorded
+  (2026-12-09); every other optional box stays unticked. The recorded views are synthetic
+  fixtures (`accounts/test/workday-recorded.ts`). No account creation or sign-in runs yet: the
+  run's account steps (slice 3) press and type.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:
@@ -2193,7 +2252,14 @@ Exists now:
   scored yet", "Northstar couldn't read its title or company" or "The job posting has closed"),
   each row anchored `job-<id>` (`jobAnchor`, safe characters only) and outlined when opened on it
   (`.added-job:target`), and the add form's answer links there ("See it in Jobs", `jobHref`); a
-  draft's answer says it is under Added by you instead of promising a score.
+  draft's answer says it is under Added by you instead of promising a score. Since slice 3 a
+  draft's row has "Add its title and company" (`app/jobs/fill-draft-form.tsx`, `fillProblem`,
+  `fillResultWords`): the API's `POST /jobs/fill` (session only, `apps/api/src/jobs.ts`; each value
+  trimmed, 1–200 characters, none of the hidden characters `postingText` removes) fills a draft only
+  through `fillDraftJob` (`packages/db`, `job-write.ts`: in one transaction under the job's row
+  lock, company then title through `setJobField`, the `jobs set` write path, so a completed draft
+  writes `job.draft_completed` once and a refused title leaves nothing written; `NotFound`,
+  `NotDraft`), then runs one scoring pass (a failure never fails the fill).
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;

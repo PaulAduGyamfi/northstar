@@ -48,12 +48,10 @@ function label(p: Payload, key: string): string | undefined {
   return typeof v === "string" && LABEL.test(v) ? v : undefined;
 }
 
-// "Acme (Workday)", or "an employer account" when the names are missing or malformed.
+// "Acme", or "an employer account" when the name is missing or malformed. Never the job site's
+// software (NS-328 slice 4j): the ATS stays in the payload only.
 function tenantAts(p: Payload): string {
-  const tenant = label(p, "tenant");
-  if (!tenant) return "an employer account";
-  const ats = label(p, "ats");
-  return ats ? `${tenant} (${ats})` : tenant;
+  return label(p, "tenant") ?? "an employer account";
 }
 
 const words = (s: string) => s.replaceAll("_", " ");
@@ -62,36 +60,31 @@ const lowerFirst = (s: string) => (s === "" ? s : s[0]?.toLowerCase() + s.slice(
 const who = (actor: string) => (actor === "user" ? "You" : "Northstar");
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-// "a Greenhouse board", "an Ashby board", or "a board" when the ATS is unknown.
-const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
-
+// A watched job list in everyday words. Since NS-328 slice 4j (Paul on #656) an activity line
+// never names the job site's software ("a Greenhouse board"): it reads "a company's job list". The
+// two watch kinds that aren't a company's list read as what they are. The event never holds the
+// company (db.md: no board name), so the line can't name it either.
 function board(p: Payload): string {
   const ats = name(p, "ats");
-  if (!ats) return "a board";
-  // NS-308: the site's own name ("SmartRecruiters"); the two watch kinds that aren't job sites
-  // read as what they are.
   if (ats === "hn_hiring") return "the Hacker News hiring posts";
   if (ats === "feed") return "a job feed";
-  const site = siteName(ats);
-  if (site === UNKNOWN_SITE) return "a board";
-  return `${article(site)} ${site} board`;
+  return "a company's job list";
 }
 
-// "a SmartRecruiters form", by the site's own name (NS-309), or null when the site is missing or
-// unknown. The two watch kinds that aren't job sites read as what they are (only `job.ingested`
-// can carry them: a handoff's site is always an apply ATS).
-function siteThing(p: Payload, noun: string): string | null {
+// Where a job or application came from, without the site's software name (NS-328 slice 4j): a
+// known job site is "the company's job site"; null when the site is missing or unknown. The two watch kinds that aren't job sites read as what
+// they are (only `job.ingested` can carry them: a handoff's site is always an apply ATS).
+function siteThing(p: Payload): string | null {
   const ats = name(p, "ats");
   if (!ats) return null;
   if (ats === "hn_hiring") return "a Hacker News hiring post";
   if (ats === "feed") return "a job feed";
-  const site = siteName(ats);
-  if (site === UNKNOWN_SITE) return null;
-  return `${article(site)} ${site} ${noun}`;
+  if (siteName(ats) === UNKNOWN_SITE) return null;
+  return "the company's job site";
 }
 
-// "a Greenhouse form", or "a form" when the site is unknown (human handoffs, NS-121).
-const form = (p: Payload): string => siteThing(p, "form") ?? "a form";
+// "the company's job site", or "a form" when the site is unknown (human handoffs, NS-121).
+const form = (p: Payload): string => siteThing(p) ?? "a form";
 
 // The challenge a handoff stopped at, in plain words (NEEDS_HUMAN_REASONS' challenge codes).
 const CHALLENGE_WORDS: Record<string, string> = {
@@ -268,11 +261,11 @@ const TEMPLATES: Record<string, Template> = {
     return `${who(e.actor)} started watching ${board(p)}${how ? ` (${how})` : ""}`;
   },
   "source.polled": (p) => {
-    if (name(p, "outcome") === "failed") return `Couldn't read ${board(p)}`;
+    if (name(p, "outcome") === "failed") return `Couldn't check ${board(p)}`;
     const added = count(p, "added");
     const seen = count(p, "seen");
-    if (added === undefined || seen === undefined) return capitalize(`read ${board(p)}`);
-    return `Read ${board(p)}: ${added} new of ${plural(seen, "posting", "postings")}`;
+    if (added === undefined || seen === undefined) return capitalize(`checked ${board(p)}`);
+    return `Checked ${board(p)}: ${added} new of ${plural(seen, "job", "jobs")}`;
   },
   "source.quarantined": (p) => {
     const n = count(p, "failures");
@@ -287,7 +280,9 @@ const TEMPLATES: Record<string, Template> = {
     `Northstar found ${board(p)} ${p.via === "crawl" ? "in a public web index" : "in a job posting"} and started checking it every hour`,
 
   "job.ingested": (p) => {
-    const from = name(p, "ats") === undefined ? "a link" : (siteThing(p, "posting") ?? "a posting");
+    // From the company's job site (NS-328 slice 4j). A board read and a pasted link both store
+    // `ats_api`, so the line can't tell them apart.
+    const from = name(p, "ats") === undefined ? "a link" : (siteThing(p) ?? "a posting");
     const draft = p.draft === true ? " as a draft: some fields are missing" : "";
     return `Added a job from ${from}${draft}`;
   },

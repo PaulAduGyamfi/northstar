@@ -1287,15 +1287,18 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   }
 }
 
-/* "Add a job you found" (NS-323): each box under its own label, full width. */
-.add-job label {
+/* "Add a job you found" (NS-323) and a draft's "Add its title and company" (NS-338): each box
+   under its own label, full width. */
+.add-job label,
+.fill-draft label {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   margin-bottom: var(--space-3);
 }
 .add-job input,
-.add-job textarea {
+.add-job textarea,
+.fill-draft input {
   width: 100%;
 }
 
@@ -1470,6 +1473,10 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
 .progress-working-word {
   color: var(--ink);
   font-weight: 600;
+}
+/* How much longer a working step usually takes (NS-337 slice 2): its own item in the row. */
+.progress-eta {
+  color: var(--ink);
 }
 .progress-spinner {
   display: inline-block;

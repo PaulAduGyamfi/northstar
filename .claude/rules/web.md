@@ -64,12 +64,17 @@ are CSS variables in `apps/web/app/globals.css`.
   alert setting) never uses `.primary` (`page-actions.test.ts`). Times and dates show in words
   ("3 hours", "Nov 23, 2026", `calendarDay` in `src/day-words.ts`), never "h" or a raw date.
   An application that needs Paul links each need to the page that fixes it (`needsLinks`).
+  Since NS-339 a stop whose reasons the page can't name, or that gave none, links to Status
+  (`fallbackLink`), `browser_off` to "What Northstar does for you", and every stop code the API
+  passes on has a sentence (`STOP_SENTENCES`).
 - Plain words (NS-292 slice 4, #493): every visible string makes sense to someone who has never
   seen a terminal. No engineering word (package, gate, kill switch, breaker, dead letter, worker,
   atom, tenant, ATS, API, pnpm and the rest of `BANNED` in `src/plain-words.test.ts`, which fails
   on any in visible text), no command, id or code on screen: a server's own reason goes behind
   "Show details". Northstar's codes are named through `partName` (`src/plain-words.ts`), and a
-  browser call with no answer says `REACH_FAILED`. Since NS-305 the same test also reads
+  browser call with no answer says `REACH_FAILED`. Since NS-328 slice 4j an activity line never
+  names a job site's software (`board` and `siteThing` in `packages/domain`'s `feed.ts`: "a
+  company's job list", "the company's job site"); health lines still name the part that broke. Since NS-305 the same test also reads
   `packages/domain`'s `feed.ts`, `health.ts` and (NS-308) `part-names.ts` (`SHOWN_FROM_DOMAIN`), since feed lines and
   health reasons are shown as the API sends them; a new domain file shown word for word joins it.
   Since NS-308 the names behind `partName` and `siteName` (`PARTS`, `SITES`, `ROUTES`, and
@@ -120,6 +125,10 @@ are CSS variables in `apps/web/app/globals.css`.
   It is also the bar in Today's `.work-rows`. An application's page asks for itself again every
   5 s only while working (`RefreshWhileWorking`: `refreshTick` skips while the tab is hidden or a
   refresh is still out, and stops after half an hour).
+  Since NS-337 slice 2 a working step's bar also says how much longer it usually takes
+  (`timeLeftWords`, from the API's `estimate`), worked out in the browser only (`TimeLeft`,
+  `now` starts null): never a negative number or a new guess past the usual time, only "Taking
+  longer than usual", and nothing for a step that began over 6 hours ago.
 - An application's page shows "What was sent" (NS-327 slice 2, `app/pipeline/[id]/what-was-sent.tsx`,
   words in `src/sent.ts`) from the API's `GET /applications/sent`, read apart so it fails alone:
   when and on which site (`sentLine`), whose OK (`approvedLine`), the job site's last page and the
@@ -333,6 +342,8 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-338 Jobs lists every job Paul added first, under "Added by you" (`addedRow`), whatever
   its state, each row anchored by `jobAnchor` (the id's safe characters only), and the add form's
   answer links to that row ("See it in Jobs", `jobHref`); a job he added never vanishes from Jobs.
+  A draft's row (slice 3) fills its title and company only through `POST /jobs/fill`, checked
+  first by `fillProblem` and worded by `fillResultWords`, then reloads to show where it stands.
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not

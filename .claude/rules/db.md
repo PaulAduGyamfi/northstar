@@ -67,9 +67,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   only through `createApplication`, which records `startedBy`. Origin lives in those events:
   email matching never writes either.
 - Jobs (NS-114) are written through `job-write.ts` only: `saveIngestedJob` (create, merge as a new
-  `job_source`, or unchanged) and `setJobField` (Paul's edits). A job missing a title or company is
-  a `draft`; a check refuses a `ready` one without them. Job events carry ids, counts and methods,
-  never a title, company or URL.
+  `job_source`, or unchanged) and `setJobField` (Paul's edits; since NS-338 slice 3 also
+  `fillDraftJob`, a draft's title and company from the app, through it). A job missing a title or
+  company is a `draft`; a check refuses a `ready` one without them. Job events carry ids, counts
+  and methods, never a title, company or URL.
 - The watchlist (NS-115, ADR-0015) is `company_watch`, written only through `watch-write.ts`. It
   holds the scheduling state (`next_poll_at`, failures, status); `packages/sources` decides
   backoff and quarantine. Its events carry the ATS kind, tier and counts, never a board name.
@@ -607,7 +608,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   title, a watch, a push subscription, a fresh `pipeline` heartbeat). Only booleans leave it.
   `readPipelineState` (`pipeline-state-read.ts`, NS-280 slice 2) is the job pipeline's read-only
   reader: an application's status, job and the newest round's stored package hash (the round's
-  package id from `readPackageRounds`, the newest `application_package` row for it), never the
+  package id from `readPackageRounds`, the newest `application_package` row for it, else, since
+  NS-316 slice 8b, the `generic_application_package` row, with `packageKind` saying which), never the
   package. `readPipelineWork` (same file, slice 3) is the starter's: `queued` and `package_ready`
   applications, freshest first, with their round count, and open rounds (an `awaiting_approval`
   application's newest stored package whose request has no withdrawal and either no live decision
@@ -627,5 +629,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   application began and the
   `package.needs_human` reason codes and counts when that event is newer than its last
   `application.*` move. Codes and counts only.
+  `readStepStartedAt` (same file, NS-337 slice 2) gives when each of the candidate's own
+  applications began its current step: its newest status move (an `application.*` event with a
+  `to`), else its creation. Times only.
   `readApplicationHistories` (NS-208) gives each application's creation time, source, newest fit
   band, posting time and status moves (`application.*` events with a `to`), never names or text.

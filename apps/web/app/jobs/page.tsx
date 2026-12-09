@@ -23,6 +23,7 @@ import { SESSION_COOKIE } from "../../src/session";
 import { SetupBody } from "../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { AddJobForm } from "./add-job-form";
+import { FillDraftForm } from "./fill-draft-form";
 import { QueueButton } from "./queue-button";
 
 // Asked for on every request: a new or re-scored job shows at once, behind Paul's session.
@@ -168,6 +169,7 @@ export default async function JobsPage({
                   ) : a.queueId !== null ? (
                     <QueueButton jobId={a.queueId} label={a.title} />
                   ) : null}
+                  {a.fill === null ? null : <FillDraftForm {...a.fill} />}
                 </li>
               ))}
             </ul>

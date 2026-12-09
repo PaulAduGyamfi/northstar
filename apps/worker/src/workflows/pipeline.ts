@@ -7,8 +7,9 @@ import {
   type RetryPolicy,
   workflowInfo,
 } from "@temporalio/workflow";
+import type { GenericPrepareActivities } from "../activities/generic-prepare.js";
 import type { PipelineActivities } from "../activities/pipeline.js";
-import { PIPELINE_QUEUE } from "../queues.js";
+import { APPLY_BROWSER_QUEUE, PIPELINE_QUEUE } from "../queues.js";
 import { type PipelineInput, type PipelineResult, pipelineInputProblem } from "./pipeline-plan.js";
 import { PIPELINE_ATTEMPTS, runPipeline } from "./pipeline-run.js";
 
@@ -57,6 +58,18 @@ const { preparePackage } = proxyActivities<PipelineActivities>({
   retry: retry("prepare", "10 seconds", "2 minutes"),
 });
 
+// NS-316 slice 8b: the general filler's read and filing, on the browser pool (the visit opens an
+// untrusted page, so it runs where submissions run). One page open (60 s), the browser's start
+// and WebRTC check, its close (30 s) and the filing, inside 4 minutes. The pipeline step only
+// hands it over while sending is on, and a pool that stops meanwhile leaves the task unpicked:
+// after 30 minutes it fails for good, and the run's letter says so.
+const { prepareGenericPackage } = proxyActivities<GenericPrepareActivities>({
+  taskQueue: APPLY_BROWSER_QUEUE,
+  startToCloseTimeout: "4 minutes",
+  scheduleToStartTimeout: "30 minutes",
+  retry: retry("generic", "1 minute", "15 minutes"),
+});
+
 // NS-281 slice 3c-2: up to 3 answer-draft model calls (each up to 120 s, retried twice by the
 // client) and their filings. One attempt only: a retry overlapping a timed-out attempt would pay for
 // the same calls twice and file against a request already open. A timed-out attempt isn't stopped
@@ -97,6 +110,8 @@ export async function jobPipelineWorkflow(input: PipelineInput): Promise<Pipelin
     tailor: () => tailorResume(args),
     form: () => readJobForm(args),
     prepare: () => preparePackage(args),
+    // Runs started before the general filler existed replay without it.
+    ...(patched("ns-316-generic-producer") ? { generic: () => prepareGenericPackage(args) } : {}),
     // Runs started before the step existed replay without it.
     ...(patched("ns-281-answer-drafts") ? { draft: () => draftAnswers(args) } : {}),
     start: (packageSha256) => startSubmission({ ...args, packageSha256 }),

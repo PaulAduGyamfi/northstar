@@ -63,6 +63,18 @@ describe("progressOf", () => {
     });
   });
 
+  it("passes on the general form filler's stops (NS-339)", () => {
+    const needs = {
+      unmapped_required: 1,
+      invalid_package: 1,
+      no_apply_page: 1,
+      browser_off: 1,
+      page_challenge: 1,
+      not_a_form: 1,
+    };
+    expect(progressOf("queued", { tailored: true, needs }, true)?.needs).toEqual(needs);
+  });
+
   it("gives a queued application with no facts no step", () => {
     expect(progressOf("queued", undefined, true)).toBe(null);
   });

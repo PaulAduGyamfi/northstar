@@ -138,8 +138,8 @@ describe("dbWindowStore", () => {
       { type: "verification.needs_human", payload: payload("no_email"), actor: "system" },
     ]);
     expect(rows.map((e) => feedLine(e))).toEqual([
-      "Sent the email code again for Acme (Workday)",
-      "Couldn't verify email for Acme (Workday): needs your hands",
+      "Sent the email code again for Acme",
+      "Couldn't verify email for Acme: needs your hands",
     ]);
   });
 
@@ -149,7 +149,7 @@ describe("dbWindowStore", () => {
     await store.insert(w, TTL);
     await store.close(w.id, "verified", at(5_000), false);
     const [row] = await events();
-    expect(row && feedLine(row)).toBe("Verified email for Acme (Workday)");
+    expect(row && feedLine(row)).toBe("Verified email for Acme");
   });
 
   it("keeps each candidate's windows and messages apart", async () => {

@@ -120,7 +120,9 @@ export function TracksForm({ tracks }: { tracks: StoredTrack[] }) {
                   </option>
                 ))}
               </select>
-              <label htmlFor={id("priority")}>How much it matters, from 1 to 5</label>
+              <label htmlFor={id("priority")}>
+                How much it matters, from 1 to 5 (5 matters most)
+              </label>
               <input
                 id={id("priority")}
                 className="field"
@@ -142,7 +144,7 @@ export function TracksForm({ tracks }: { tracks: StoredTrack[] }) {
                 onChange={text(i, "target")}
               />
               <label htmlFor={id("untouched")}>
-                Mark it as needing time after this many days without any
+                Remind me after this many days without working on it
               </label>
               <input
                 id={id("untouched")}

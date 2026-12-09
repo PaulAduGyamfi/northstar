@@ -59,7 +59,7 @@ describe("workerActivities", () => {
     ]);
   });
 
-  it("gives the browser pool only the submit activity once Paul turns it on", () => {
+  it("gives the browser pool only its own activities once Paul turns it on: submitting, and the general filler's read (NS-316 slice 8b)", () => {
     const pools = workerActivities(
       db,
       loadWorkerConfig({
@@ -68,7 +68,10 @@ describe("workerActivities", () => {
       }),
       launch,
     );
-    expect(Object.keys(pools.applyBrowser ?? {})).toEqual(["submitApplication"]);
+    expect(Object.keys(pools.applyBrowser ?? {})).toEqual([
+      "submitApplication",
+      "prepareGenericPackage",
+    ]);
   });
 });
 
@@ -380,5 +383,41 @@ describe("pausableReads (NS-320 slice 3)", () => {
       ["anthropic"],
       ["gmail"],
     ]);
+  });
+});
+
+describe("whether the general filler's browser can run (NS-316 slice 8b)", () => {
+  const temporal = () => {
+    throw new Error("no Temporal in this test");
+  };
+  let testDb: Db;
+  let close: () => Promise<void>;
+  let candidate: CandidateId;
+  beforeEach(async () => {
+    ({ db: testDb, close } = await createTestDb());
+    candidate = CandidateId.parse((await seedApplication(testDb, "queued")).candidateId);
+  });
+  afterEach(() => close());
+
+  const ready = (env: { apply_browser?: string }, chromium: string | null) =>
+    pipelinePorts(testDb, temporal, undefined, null, env, {}, chromium).genericReady(candidate);
+
+  it("needs both sending on and a named browser", async () => {
+    expect([
+      await ready({ apply_browser: "on" }, "/opt/chromium/chrome"),
+      await ready({ apply_browser: "on" }, null),
+      await ready({ apply_browser: "off" }, "/opt/chromium/chrome"),
+      await ready({}, "/opt/chromium/chrome"),
+    ]).toEqual([true, false, false, false]);
+  });
+
+  it("follows Paul's setting in the app over the settings file", async () => {
+    const saved = await setFeatureSetting(testDb, {
+      candidateId: candidate,
+      key: "apply_browser",
+      value: false,
+    });
+    if (!saved.ok) throw new Error(saved.error.kind);
+    expect(await ready({ apply_browser: "on" }, "/opt/chromium/chrome")).toBe(false);
   });
 });
