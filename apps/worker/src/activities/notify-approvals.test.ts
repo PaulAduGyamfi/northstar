@@ -13,11 +13,12 @@ import {
   subscribePush,
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
-import { CandidateId, type PushPayload } from "@northstar/domain";
+import { CandidateId, MAX_WAITING_MORE, type PushPayload } from "@northstar/domain";
 import { PushError, PushHeldBack, type PushResult } from "@northstar/gateways";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { dbNotifyPorts } from "../notify-ports.js";
 import { type NotifyPorts, notifyPass } from "./notify.js";
+import { pushApprovals } from "./notify-approvals.js";
 
 // The notifier's approval step (NS-204 slice 2) on the real write paths (PGlite), with the push
 // service faked: nothing leaves the process. Synthetic requests and invented keys only.
@@ -373,5 +374,70 @@ describe("notifyPass and quick items (NS-353)", () => {
     };
     await notifyPass(p, candidateId);
     expect(payloads(sent)).toEqual([{ v: 1, kind: "approval", id: answer, request: "answer" }]);
+  });
+});
+
+describe("pushApprovals' quick-items step (NS-353)", () => {
+  it("logs the routine read's error class when it fails", async () => {
+    await routineAnswer();
+    await subscribe();
+    const { ports: base } = ports();
+    const logged: string[] = [];
+    const p: NotifyPorts = {
+      ...base,
+      routine: async () => {
+        throw new TypeError("db down");
+      },
+      onRoutineError: (errorClass) => logged.push(errorClass),
+    };
+    await notifyPass(p, candidateId);
+    expect(logged).toEqual(["TypeError"]);
+  });
+
+  it("records the quick-items push with its own feed words", async () => {
+    await routineAnswer();
+    await subscribe();
+    const { ports: p } = ports();
+    await notifyPass(p, candidateId);
+    const reasons = (await readEventsAfter(db, candidateId, 0n, 500))
+      .map((e) => e.event)
+      .filter((e) => e.type === "push.sent")
+      .map((e) => e.reason);
+    expect(reasons).toEqual(["Sent you a notification: quick items are waiting for your approval"]);
+  });
+
+  it("claims no quick item when push is switched off before the quick claims", async () => {
+    const answer = await routineAnswer();
+    await subscribe();
+    const { ports: base } = ports();
+    const outcome = await pushApprovals({ ...base, isOn: async () => false }, candidateId, () =>
+      Promise.resolve(true),
+    );
+    expect([outcome, (await base.approvalsToNotify(candidateId)).map((r) => r.requestId)]).toEqual([
+      "switched_off",
+      [answer],
+    ]);
+  });
+
+  it("claims at most MAX_WAITING_MORE quick items for one push", async () => {
+    const ids = Array.from({ length: MAX_WAITING_MORE + 1 }, () => randomUUID());
+    const claimed: string[][] = [];
+    const { ports: base } = ports();
+    await pushApprovals(
+      {
+        ...base,
+        approvalsToNotify: async () => ids.map((requestId) => ({ requestId, kind: "answer" })),
+        routine: async () => ids,
+        quickItemsToday: async () => false,
+        isOn: async () => true,
+        claimApprovals: async (_candidate, requestIds) => {
+          claimed.push(requestIds);
+          return [];
+        },
+      },
+      candidateId,
+      () => Promise.resolve(true),
+    );
+    expect(claimed.map((c) => c.length)).toEqual([MAX_WAITING_MORE]);
   });
 });

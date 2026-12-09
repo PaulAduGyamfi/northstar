@@ -68,6 +68,8 @@ export type NotifyPorts = {
   // today's one quick-items push already went out.
   routine: (candidateId: CandidateId, requestIds: string[]) => Promise<string[]>;
   quickItemsToday: (candidateId: CandidateId) => Promise<boolean>;
+  // A routine read that threw, by error class: logged, and the pass pushes each one by one.
+  onRoutineError: (errorClass: string) => void;
   removeGone: (candidateId: CandidateId, subscriptionId: string) => Promise<void>;
   record: (
     candidateId: CandidateId,

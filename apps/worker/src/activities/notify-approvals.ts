@@ -26,6 +26,7 @@ type ApprovalPorts = Pick<
   | "recordApproval"
   | "routine"
   | "quickItemsToday"
+  | "onRoutineError"
 >;
 
 const KINDS: ReadonlySet<string> = new Set(PUSH_REQUEST_KINDS);
@@ -40,14 +41,18 @@ export async function pushApprovals(
   // Only a kind a push has words for; anything else (a reveal) is never pushed or claimed.
   const all = (await ports.approvalsToNotify(candidateId)).filter((r) => KINDS.has(r.kind));
   // Routine ones wait for the day's quick-items push; a failed read makes none routine, so each is
-  // pushed as before rather than never.
+  // pushed as before rather than never, and the failure is logged by class. (Those one-by-one
+  // claims count as the day's quick push, so later routine requests wait for the next day.)
   const routine = new Set(
     await ports
       .routine(
         candidateId,
         all.map((r) => r.requestId),
       )
-      .catch(() => [] as string[]),
+      .catch((error: unknown) => {
+        ports.onRoutineError(error instanceof Error ? error.constructor.name : typeof error);
+        return [] as string[];
+      }),
   );
   const listed = all.filter((r) => !routine.has(r.requestId));
   const quick = all.filter((r) => routine.has(r.requestId)).map((r) => r.requestId);

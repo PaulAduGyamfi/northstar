@@ -30,6 +30,9 @@ export const MAX_APPROVAL_PUSHES_PER_PASS = 5;
 
 // At most this many waiting requests are read a pass: the ones pushed alone and the most one
 // overflow push may count. Any beyond wait for the next pass.
+// Routine requests filed after the day's quick-items push stay unclaimed until the next day
+// (NS-353), so they count toward this read; a day's routine filings (answer drafts about 10, nudges
+// and prep plans a few) stay far below it.
 export const MAX_APPROVALS_READ = MAX_APPROVAL_PUSHES_PER_PASS + MAX_WAITING_MORE;
 
 export type ApprovalToNotify = { requestId: string; kind: ApprovalKind };

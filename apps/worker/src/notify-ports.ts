@@ -69,6 +69,8 @@ export function dbNotifyPorts(db: Db, vapid: VapidConfig | null): NotifyPorts {
     },
     routine: (candidateId, requestIds) => routineRequests(db, candidateId, requestIds),
     quickItemsToday: (candidateId) => quickItemsPushedToday(db, candidateId),
+    onRoutineError: (errorClass) =>
+      console.error(JSON.stringify({ level: "warn", msg: "routine read failed", errorClass })),
     removeGone: async (candidateId, subscriptionId) => {
       await removePushSubscription(db, candidateId, { subscriptionId }, "gone");
     },

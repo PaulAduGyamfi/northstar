@@ -1594,7 +1594,7 @@ Exists now:
   to look at them.", opening `/approvals`, one replacing tag; mirrored in `sw.js`), each claimed
   under its own key, all or nothing, like the overflow push. `quickItemsPushedToday`
   (`packages/db`, read-only) says whether a routine request was claimed today; routine requests
-  filed after it wait unclaimed for the next day's push (still within the 24-hour push window).
+  filed after it wait unclaimed for the next day's push (only while still within the 24-hour push window: one filed just after a day's push may get none, and still waits in To approve).
   No migration.
   Since NS-326 (#572, APPLY-004) Paul sets his auto-approve rule in the app: a rule may carry
   `maxPerDay` (1–25, optional; `PolicyRule`, no migration), and `requestApprovalWithFacts` counts
