@@ -59,7 +59,7 @@ describe("new jobs found for you", () => {
 
   it("says when a job was posted in short words", () => {
     expect([postedAgo(0.4), postedAgo(1), postedAgo(5.7), postedAgo(30), postedAgo(80)]).toEqual([
-      "Within the hour",
+      "This hour",
       "1 hour ago",
       "5 hours ago",
       "Yesterday",

@@ -21,7 +21,7 @@ export function newestMatches(jobs: readonly JobView[], limit = 5): JobView[] {
 
 // How long ago a job was posted, for the right of its row ("3 hours ago").
 export function postedAgo(hours: number): string {
-  if (!Number.isFinite(hours) || hours < 1) return "Within the hour";
+  if (!Number.isFinite(hours) || hours < 1) return "This hour";
   const whole = Math.floor(hours);
   if (whole < 24) return whole === 1 ? "1 hour ago" : `${whole} hours ago`;
   const days = Math.floor(whole / 24);

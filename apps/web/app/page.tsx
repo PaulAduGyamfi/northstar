@@ -156,7 +156,9 @@ export default async function ActivityPage() {
       </section>
 
       <section className="mt-8 flex flex-col gap-3" aria-labelledby="your-applications">
-        <SectionHeader id="your-applications">Your applications</SectionHeader>
+        <h2 id="your-applications" className="visually-hidden">
+          Your applications
+        </h2>
         <ActivityFeed initial={applications.kind === "ok" ? applications.body.items : null} />
       </section>
 

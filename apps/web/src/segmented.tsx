@@ -36,7 +36,7 @@ export function Segmented<K extends string>({
             aria-pressed={on}
             onClick={() => onChange(s.key)}
             className={[
-              "segment flex-1 gap-2 rounded-full border-0 px-3 text-sub font-medium",
+              "segment flex-1 gap-1.5 whitespace-nowrap rounded-full border-0 px-2 text-sub font-medium",
               on ? "bg-raised text-ink" : "bg-transparent text-muted hover:text-ink",
             ].join(" ")}
           >
