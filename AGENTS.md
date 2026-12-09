@@ -1417,7 +1417,9 @@ Exists now:
   refused). Each item with an https link not on a prohibited site is one posting, with its date
   and body (`cleanHtml`), and its title read by `readTitle` ("Role at Company", "Company: Role";
   since NS-363, only when neither fits, "Company - Role", "Company is hiring a Role" and "Role |
-  Company | Place"); anything else keeps no company and is saved as a draft. Since NS-363 an HN
+  Company | Place"; since NS-364 never with a known place as the company, `isKnownPlace`, a
+  whole-field match on a fixed list in `boards/text.ts`); anything else keeps no company and is
+  saved as a draft. Since NS-363 an HN
   first line with no `|` is split by spaced dashes (never ` / `), refusing lines that read as a
   sentence. No model reads it. The text rules HN and
   feeds share are in `boards/text.ts`. Behind `source:feed`. Since NS-288 (#477, slice 3 decided
