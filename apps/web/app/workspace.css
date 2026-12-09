@@ -566,80 +566,104 @@ textarea {
   border-radius: var(--radius-pill);
   box-shadow: none;
 }
+/* The shell (NS-366, issue 746): the mark and the account menu along the top, and the floating
+   glass dock at the bottom at every width (no desktop sidebar). Content stays solid; only the
+   dock is translucent. */
+.top-bar {
+  position: relative;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-6);
+  background: transparent;
+  border: 0;
+  /* A filtered ancestor would anchor the fixed dock to this header instead of the window. */
+  backdrop-filter: none;
+}
+.top-bar .pill-nav {
+  position: fixed;
+  z-index: 20;
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  left: var(--space-3);
+  right: var(--space-3);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-1);
+  width: auto;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: var(--space-1);
+  border: 1px solid var(--chrome-edge);
+  border-radius: var(--radius-pill);
+  background: var(--chrome);
+  box-shadow: var(--shadow-chrome);
+  backdrop-filter: blur(24px) saturate(1.5);
+}
+.pill-nav > a,
+.pill-nav > .more-menu > summary {
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  font-size: var(--text-xs);
+  line-height: 1.2;
+  min-height: calc(var(--tap) + var(--space-3));
+  border-radius: var(--radius-pill);
+  text-align: center;
+}
+.pill-nav > a[aria-current="page"],
+.pill-nav > .more-menu > summary[data-active="true"] {
+  color: var(--ink);
+  background: var(--nav-active);
+}
+.pill-nav > .more-menu > summary::after {
+  display: none;
+}
+.pill-nav > .more-menu > summary {
+  width: 100%;
+}
+/* The dock sits at the bottom, so More's list opens upward, on the right. */
+.pill-nav .more-menu ul {
+  top: auto;
+  bottom: calc(100% + var(--space-4));
+  right: 0;
+  min-width: 200px;
+  background: var(--surface);
+  border-color: var(--hairline);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-hero);
+}
+.pill-nav .more-menu ul a[aria-current="page"] {
+  color: var(--ink);
+  background: var(--nav-active);
+}
+.pill-nav .more-menu ul a:hover {
+  background: var(--hover);
+}
+/* The health dot sits on the dock's right edge on a wide screen; a phone has Status in More. */
+.pill-nav .health-dot {
+  display: none;
+}
+.top-bar + .page {
+  padding-top: var(--space-4);
+  padding-inline: var(--space-5);
+  /* pb-28 in Paul's spec: room above the dock, plus the phone's own bottom edge. */
+  padding-bottom: calc(112px + env(safe-area-inset-bottom));
+}
 @media (min-width: 1000px) {
-  .top-bar {
-    position: fixed;
-    inset: var(--space-3) auto var(--space-3) var(--space-3);
-    width: 224px;
-    align-items: stretch;
-    justify-content: flex-start;
-    flex-direction: column;
-    gap: var(--space-7);
-    padding: var(--space-5) var(--space-3);
-    border: 1px solid var(--chrome-edge);
-    border-radius: var(--radius-hero);
-    background: var(--chrome);
-    backdrop-filter: blur(24px) saturate(1.4);
-  }
-  .top-bar > .brand {
-    padding-inline: var(--space-2);
-    font-size: var(--text-lg);
-  }
-  .top-bar > .pill-nav {
-    align-items: stretch;
-    flex-direction: column;
-    width: 100%;
-    background: transparent;
-    border: 0;
-    padding: 0;
-    gap: var(--space-1);
-  }
-  .pill-nav > a,
-  .pill-nav > .more-menu > summary {
-    justify-content: flex-start;
-    width: 100%;
-    gap: var(--space-3);
-    border-radius: var(--radius-tile);
-    font-size: var(--text-sm);
-  }
-  .pill-nav > a[aria-current="page"] {
-    box-shadow: var(--shadow-press);
-  }
-  .pill-nav > .more-menu > ul {
-    right: auto;
-    left: 0;
-    min-width: 100%;
-    max-height: 44vh;
-    overflow: auto;
+  .top-bar .pill-nav {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+    max-width: 500px;
   }
   .pill-nav .health-dot {
-    justify-content: flex-start;
-    min-height: var(--tap);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--tap);
+    border-radius: var(--radius-pill);
     background: transparent;
-    margin-top: var(--space-6);
-  }
-  .pill-nav .health-dot .health-name {
-    display: inline;
-    color: var(--muted);
-    font-size: var(--text-xs);
-  }
-  .top-bar > .account-menu {
-    margin-top: auto;
-    width: max-content;
-  }
-  .top-bar .account-menu-panel {
-    inset: auto auto calc(100% + var(--space-2)) 0;
   }
   .top-bar + .page {
-    width: calc(100% - 248px);
-    max-width: 960px;
-    margin: 0 auto;
-    margin-left: max(248px, calc((100% - 712px) / 2));
-    padding: var(--space-8);
-  }
-  .top-bar + .page-wide {
-    max-width: 1200px;
-    margin-left: max(248px, calc((100% - 952px) / 2));
+    padding-inline: var(--space-8);
   }
   .today-grid {
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
@@ -659,62 +683,7 @@ textarea {
 }
 @media (max-width: 999px) {
   .top-bar {
-    position: relative;
-    /* A filtered ancestor would anchor the fixed dock to this scrolling header. */
-    backdrop-filter: none;
     padding: var(--space-3) var(--space-5);
-    background: transparent;
-    border: 0;
-  }
-  .top-bar .pill-nav {
-    position: fixed;
-    z-index: 20;
-    bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
-    left: var(--space-3);
-    right: var(--space-3);
-    display: grid;
-    grid-template-columns: 0.85fr 1.5fr 0.72fr 1fr 0.7fr;
-    gap: 0;
-    width: auto;
-    max-width: 540px;
-    margin: 0 auto;
-    padding: var(--space-1);
-    border: 1px solid var(--chrome-edge);
-    border-radius: var(--space-8);
-    background: var(--chrome);
-    box-shadow: var(--shadow-chrome);
-    backdrop-filter: blur(24px) saturate(1.5);
-  }
-  .pill-nav > a,
-  .pill-nav > .more-menu > summary {
-    flex-direction: column;
-    justify-content: center;
-    gap: var(--space-1);
-    padding: var(--space-2) 0;
-    font-size: var(--text-xs);
-    line-height: 1.2;
-    min-height: calc(var(--tap) + var(--space-3));
-    border-radius: var(--radius-pill);
-    text-align: center;
-  }
-  .pill-nav > .more-menu > summary::after {
-    display: none;
-  }
-  .pill-nav > .more-menu > summary {
-    width: 100%;
-  }
-  .pill-nav .more-menu ul {
-    top: auto;
-    bottom: calc(100% + var(--space-4));
-    right: 0;
-  }
-  .pill-nav .health-dot {
-    display: none;
-  }
-  .top-bar + .page {
-    padding-top: var(--space-4);
-    padding-inline: var(--space-5);
-    padding-bottom: calc(120px + env(safe-area-inset-bottom));
   }
   .brand {
     font-size: var(--text-md);

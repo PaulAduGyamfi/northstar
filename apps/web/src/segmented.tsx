@@ -1,0 +1,52 @@
+"use client";
+
+// The segmented control (NS-366, issue 746): a track of choices, the chosen one a raised pill
+// with white words. Each choice is a button with aria-pressed, so it works with the keyboard and
+// a screen reader hears which one is on. A count shows only when the page could read it: a
+// count it couldn't read is left out, never shown as 0.
+export type Segment<K extends string> = {
+  key: K;
+  label: string;
+  count: number | null;
+  // "needs": the count is amber (Paul's spec: Needs you).
+  tone?: "needs";
+};
+
+export function Segmented<K extends string>({
+  label,
+  segments,
+  value,
+  onChange,
+}: {
+  label: string;
+  segments: readonly Segment<K>[];
+  value: K;
+  onChange: (key: K) => void;
+}) {
+  return (
+    // A fieldset groups the buttons under one name; min-w-0 lets it shrink on a 320px phone.
+    <fieldset className="segmented m-0 flex min-w-0 gap-1 rounded-full border border-hairline bg-track p-1">
+      <legend className="visually-hidden">{label}</legend>
+      {segments.map((s) => {
+        const on = s.key === value;
+        return (
+          <button
+            key={s.key}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onChange(s.key)}
+            className={[
+              "segment flex-1 gap-2 rounded-full border-0 px-3 text-sub font-medium",
+              on ? "bg-raised text-ink" : "bg-transparent text-muted hover:text-ink",
+            ].join(" ")}
+          >
+            {s.label}
+            {s.count !== null ? (
+              <span className={s.tone === "needs" ? "text-needs" : undefined}>{s.count}</span>
+            ) : null}
+          </button>
+        );
+      })}
+    </fieldset>
+  );
+}

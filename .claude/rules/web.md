@@ -4,12 +4,16 @@ paths:
   - "packages/ui/**"
 ---
 
-# Web app and UI kit (ADR-0009: B · Momentum)
+# Web app and UI kit (ADR-0045: obsidian dark, amending ADR-0009 and ADR-0038)
 
-The current visual direction is [DESIGN.md](../../DESIGN.md), updated at Paul’s request for an
-Apple-inspired web UI. Its neutral surfaces, grouped lists, system typography and floating
-mobile navigation supersede the historical Momentum styling described below. Activity,
-Applications, Jobs and Settings are the primary tabs, with More for the remaining sections.
+The current visual direction is [DESIGN.md](../../DESIGN.md): since NS-366 (issue #746) Paul's
+obsidian dark look, one theme, Inter from `app/fonts/` through `next/font/local` (never
+downloaded), Tailwind CSS on the tokens (`app/tailwind.css`: its theme holds only Northstar's
+tokens, no reset; never add an ad hoc color, size or font to it) and Lucide icons
+(`lucide-react`, decoration only beside their words). It supersedes the Apple-inspired and
+Momentum styling described below. The floating dock has three tabs, Activity, Applications and
+Account, with More for the rest. Build new screens from `src/ui.tsx` (`StatusPill`, `Monogram`,
+`ListRow`, `RowList`, `SectionHeader`, `PillLink`) and `src/segmented.tsx` (`Segmented`).
 Semantic tokens stay in `globals.css`; responsive workspace and material rules are in
 `app/workspace.css`. Applications keeps secondary filters and alternate views in View options.
 
@@ -50,9 +54,10 @@ are CSS variables in `apps/web/app/globals.css`.
   color appears, and new spacing, type and motion use its `--space-*`, `--text-*` and motion
   tokens. No inline `style={…}`: add a class.
   `src/shell.test.tsx` checks all of this, the AA text colors and the `:focus-visible` ring.
-- Navigation (NS-292 slice 2, UX-013; NS-328 for the set): the five tabs (Today, To approve, Jobs,
-  My applications, Inbox) stay fixed, and "Pipeline" is never a word on screen (the route stays
-  `/pipeline`); the page's one `.primary` is calm blue (`--action`, ADR-0038), never coral; every other page goes in `MORE`
+- Navigation (NS-292 slice 2, UX-013; NS-366 for the set): the dock's three tabs (Activity,
+  Applications, Account) stay fixed, and "Pipeline" is never a word on screen (the route stays
+  `/pipeline`); the page's one `.primary` is the near-white `--action` (ADR-0045, keeping
+  ADR-0038's 7:1 and never amber or coral); every other page goes in `MORE`
   (`src/pill-nav.tsx`) and passes its own path as `current`, so `sectionOf` marks exactly one tab
   or "More" entry. A new page needs a nav entry or a section that owns its path:
   `src/nav.test.tsx` fails otherwise. On a phone the health dot is hidden; Status is in "More".

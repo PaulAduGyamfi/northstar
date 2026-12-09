@@ -26,7 +26,7 @@ One system that **finds jobs, applies to them, runs your inbox, and keeps your p
 | [.claude/](.claude/) | Agent harness: settings, hooks (`bash .claude/hooks/test-hooks.sh`), reviewer subagents, `/ticket` `/verify` `/adr` skills, path rules |
 | [specs/](specs/) | Ticket specs (`NS-NNN`) and templates |
 | [apps/api/](apps/api/) | The local API the web app and extension talk to (127.0.0.1, Paul's sign-in and passkeys) |
-| [apps/web/](apps/web/) | The web app: Today, To approve (the Queue), Jobs, My applications, Inbox, and under More: Grow, Interviews, Career DNA, Status, Settings |
+| [apps/web/](apps/web/) | The web app, in an obsidian dark look with a three-tab dock: Activity, Applications and Account, and under More: To approve (the Queue), Jobs, Inbox, Interviews, Grow, Career DNA, Status |
 | [apps/extension/](apps/extension/) | "Save to Northstar" Chrome extension: save a job page or every job on a list page, pre-fill a handed-off form |
 | [apps/worker/](apps/worker/) | The worker process: Temporal workflows (the job pipeline and its starter, the board poll, submission, the stale-claim sweep, the decision relay) and their pools |
 | [packages/domain/](packages/domain/) | Pure rules: application states, approval policy, growth planner, interview prep, metrics |

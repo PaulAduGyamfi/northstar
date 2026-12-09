@@ -1,0 +1,41 @@
+/* Tailwind CSS (NS-366, ADR-0045), without its reset: the pages' own styles in globals.css and
+   workspace.css stay as they are. Its theme is only Northstar's tokens: the default palette, type
+   sizes and fonts are cleared, so a utility can't bring in an ad hoc color or size. Utilities are
+   imported last and unlayered, so a utility on an element wins over the base element rules. */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css";
+
+@theme inline {
+  --color-*: initial;
+  --color-canvas: var(--bg);
+  --color-surface: var(--surface);
+  --color-track: var(--surface-2);
+  --color-hover: var(--hover);
+  --color-raised: var(--raised);
+  --color-dock: var(--dock);
+  --color-hairline: var(--hairline);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-sent: var(--success-text);
+  --color-sent-wash: var(--success-wash);
+  --color-queue: var(--sky);
+  --color-queue-wash: var(--sky-wash);
+  --color-needs: var(--coral-text);
+  --color-needs-wash: var(--coral-wash);
+  --color-closed: var(--closed);
+  --color-closed-wash: var(--closed-wash);
+  --color-action: var(--action);
+  --color-on-action: var(--on-action);
+
+  /* Type: only the scale in globals.css (14 · 16 · 18 · 22 · 30), by role. */
+  --text-*: initial;
+  --text-meta: var(--text-xs);
+  --text-sub: var(--text-sm);
+  --text-row: var(--text-md);
+  --text-head: var(--text-lg);
+  --text-big: var(--text-xl);
+
+  --font-*: initial;
+  --font-sans: var(--font-body);
+}
