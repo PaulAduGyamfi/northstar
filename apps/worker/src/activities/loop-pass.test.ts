@@ -102,6 +102,32 @@ describe("recordingLoopPasses (NS-351 slice 3)", () => {
     expect([result, errors]).toEqual([{ closed: 2 }, ["TypeError"]]);
   });
 
+  it("gives up a record that hangs, returning the pass's own result and logging RecordTimedOut", async () => {
+    const errors: string[] = [];
+    const wrapped = recordingLoopPasses(
+      { sweepStaleClaims: async () => ({ closed: 1 }) },
+      () => new Promise<void>(() => {}),
+      (errorClass) => errors.push(errorClass),
+      10,
+    );
+    const result = await (
+      wrapped.sweepStaleClaims as (a: { candidateId: string }) => Promise<unknown>
+    )({ candidateId: ID });
+    expect([result, errors]).toEqual([{ closed: 1 }, ["RecordTimedOut"]]);
+  });
+
+  it("keeps the activity's own error when its arguments can't name a loop", async () => {
+    const boom = new Error("no args");
+    const { wrapped, errors } = harness({
+      readGoogle: async () => {
+        throw boom;
+      },
+    });
+    const call = wrapped.readGoogle as (a: unknown) => Promise<unknown>;
+    await expect(call(undefined)).rejects.toBe(boom);
+    expect(errors).toEqual(["TypeError"]);
+  });
+
   it("leaves every other activity as it is", async () => {
     const other = async () => "same";
     const { wrapped } = harness({ recordSweepFailure: other });

@@ -62,24 +62,38 @@ export const LOOP_ACTIVITIES: Record<string, Reading> = {
 
 type Activity = (args: PassArgs) => Promise<unknown>;
 
+class RecordTimedOut extends Error {}
+
 // The same activities, each loop pass recording its outcome. Activities are called with one
-// argument object, as every loop's are.
+// argument object, as every loop's are: a wrapped activity must keep that one-object shape, since
+// the wrapper passes on its first argument only.
+// A record that takes longer than RECORD_LIMIT_MS is given up (logged as `RecordTimedOut`), so a
+// stuck write can never push a finished pass past its own time limit.
+export const RECORD_LIMIT_MS = 5_000;
+
 export function recordingLoopPasses<T extends Record<string, unknown>>(
   activities: T,
   record: RecordLoopPass,
   onError: (errorClass: string) => void,
+  limitMs: number = RECORD_LIMIT_MS,
 ): T {
   const out: Record<string, unknown> = { ...activities };
   for (const [name, reading] of Object.entries(LOOP_ACTIVITIES)) {
     const run = activities[name];
     if (typeof run !== "function") continue;
     const save = async (args: PassArgs, outcome: LoopOutcome) => {
-      const loop = reading.loop(args);
-      if (loop === null) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        await record(args.candidateId, loop, outcome);
+        const loop = reading.loop(args);
+        if (loop === null) return;
+        const timedOut = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new RecordTimedOut()), limitMs);
+        });
+        await Promise.race([record(args.candidateId, loop, outcome), timedOut]);
       } catch (error) {
         onError(error instanceof Error ? error.constructor.name : typeof error);
+      } finally {
+        clearTimeout(timer);
       }
     };
     out[name] = async (args: PassArgs) => {
