@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { APPLICATION_LANES, applicationLane } from "../../src/activity";
 import { Icon } from "../../src/icons";
 import { type ApplicationView, cardTitle, changedAgo, STATUS_WORDS } from "../../src/pipeline";
@@ -20,6 +20,9 @@ export function ApplicationRegister({
 }) {
   const [lane, setLane] = useState(VIEWS.find((view) => view.key === initialLane)?.key ?? "all");
   const [query, setQuery] = useState("");
+  // Empty-state buttons disappear after a reset; return focus to a persistent control.
+  const searchRef = useRef<HTMLInputElement>(null);
+  const allRef = useRef<HTMLButtonElement>(null);
   const words = query.trim().toLowerCase();
   const results = items.filter(
     (item) =>
@@ -33,6 +36,7 @@ export function ApplicationRegister({
           <span className="visually-hidden">Search company or role</span>
           <Icon name="search" />
           <input
+            ref={searchRef}
             type="search"
             placeholder="Search company or role"
             value={query}
@@ -44,6 +48,7 @@ export function ApplicationRegister({
           {VIEWS.map((view) => (
             <button
               key={view.key}
+              ref={view.key === "all" ? allRef : undefined}
               type="button"
               aria-pressed={lane === view.key}
               onClick={() => setLane(view.key)}
@@ -68,11 +73,25 @@ export function ApplicationRegister({
           </span>
           <h2>{words ? "No matching applications" : "No applications in this view"}</h2>
           {words ? (
-            <button type="button" className="secondary" onClick={() => setQuery("")}>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setQuery("");
+                searchRef.current?.focus();
+              }}
+            >
               Clear search
             </button>
           ) : (
-            <button type="button" className="secondary" onClick={() => setLane("all")}>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setLane("all");
+                allRef.current?.focus();
+              }}
+            >
               See all applications
             </button>
           )}
