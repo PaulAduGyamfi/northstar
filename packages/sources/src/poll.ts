@@ -289,11 +289,13 @@ function pollBoard(
           } catch (error) {
             // A found board that is gone is the ATS answering: it backs off and is quarantined like
             // any board, but doesn't count against the found boards' own breaker either (NS-330).
-            // Gone for good (NS-357): quarantined at once by the caller. Paul's own gone board
-            // still counts against the ATS's breaker, as NS-330 decided.
+            // Gone for good (NS-357): quarantined at once by the caller, and, Paul's own board
+            // too, never counted against the ATS's breaker (Paul, 2026-12-09: "Stop counting it"):
+            // one board that left says nothing about the ATS, and five of them in a row would
+            // pause every board on it. A failure that may pass (no answer, 429, 5xx) still counts.
             // Never the HN thread: its 404 is Algolia's search, not a board that left (NS-357).
             gone = watch.ats !== "hn_hiring" && boardGone(error);
-            const answered = watch.origin === "northstar" && atsAnswered(error);
+            const answered = gone || (watch.origin === "northstar" && atsAnswered(error));
             await report(answered ? { ok: true } : { ok: false, error: errorName(error) });
             throw error;
           }

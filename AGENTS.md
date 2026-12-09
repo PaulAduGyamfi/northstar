@@ -1487,8 +1487,10 @@ Exists now:
   count against it either.
   Since NS-357 slice 4 a board that is gone for good (`boardGone`, `boards/types.ts`: a 404 or 410,
   or a safe-fetcher refusal every poll gets; never the HN thread) is quarantined on its second
-  failure in a row (`GONE_QUARANTINE_AFTER`) instead of after `QUARANTINE_AFTER`; the breaker
-  reporting is unchanged, and a feed's error carries its status.
+  failure in a row (`GONE_QUARANTINE_AFTER`) instead of after `QUARANTINE_AFTER`, and a feed's
+  error carries its status. Since its breaker follow-up (Paul, 2026-12-09: "Stop counting it") a
+  gone board, Paul's own too, never counts against its `source:<ats>` breaker; a failure that may
+  pass (no answer, 429, 5xx) still does.
   Since slice 4 Companies to watch says how many companies Northstar found and offers "Stop
   finding new companies" (or "Start…"): the API's `GET /settings/companies` adds `foundCount` and
   `discoveryOn` (the `source:discovery` switch), and the page flips it through
