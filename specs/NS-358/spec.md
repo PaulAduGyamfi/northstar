@@ -19,8 +19,9 @@ look at the last page and the steps taken before he decides what to do by hand.
   - a step trace: the browser steps reached (`open`, `fill`, `submit`, `close`) with their outcome
     and the ending's reason code. Never a typed value, label, URL or page text.
 - They are stored once per submission in a new append-only `submission_diagnostic` table, keyed
-  by the submission, written only through `apply-write.ts`, in the same transaction as the
-  ending. A screenshot that can't be taken leaves the trace alone.
+  by the submission, written only through `apply-write.ts`, right after the ending is recorded
+  (the gateway's optional `recordDiagnostic` port). It is best effort: a screenshot that can't be
+  taken leaves the trace alone, and a store that fails never fails the ending.
 - The application's page ("What happened") and the "Needs your hands" card link to "See what
   the browser saw": the screenshot and the steps in words, served by the API (session only) for
   the candidate's own submission.
@@ -37,11 +38,12 @@ look at the last page and the steps taken before he decides what to do by hand.
 
 ## Failure modes
 - Screenshot fails or the browser is gone: trace only, the ending is recorded as before.
-- Storing the diagnostic fails: the ending still records (the diagnostic is written in the same
-  transaction; a refused diagnostic is left out, never failing the ending). Recorded on the span.
+- Storing the diagnostic fails: the ending still stands; the span says `failed` with the error's
+  class only.
 
 ## Observability
-`apply.submit` span gains `northstar.apply.diagnostic` (`stored`, `trace_only`, `skipped`).
+`apply.submit` span gains `northstar.apply.diagnostic` (`stored`, `trace_only`, `skipped`,
+`failed`) and, on a failure, `northstar.apply.diagnostic_error` (the error's class only).
 No new event: the handoff's and ending's existing feed lines stand.
 
 ## Out of scope
@@ -49,5 +51,12 @@ HTML of failed pages (it can hold typed values); videos; diagnostics for the gen
 pre-approval read (slice 8b's `readGenericPage`).
 
 ## Open questions
-- A screenshot of a filled form shows Paul's own values on his own machine. Kept local like
-  `submission_proof`'s screenshot; confirm that is acceptable.
+- None open. A screenshot of a filled form shows Paul's own values: kept only in the local
+  database like `submission_proof`'s, never in a log, span, event or the feed (the orchestrator,
+  2026-12-09).
+
+## As built
+- Slice 1 (no schema): `SubmissionTrace`, `traceRecorder` and `keptScreenshot` in
+  `packages/domain`; the drivers' optional `screenshot()`; `drive` and `driveGeneric` record the
+  trace and take the screenshot before the browser closes; `keepDiagnostic` behind the optional
+  `recordDiagnostic` port. Nothing is stored until slice 2 binds the port (the migration).
