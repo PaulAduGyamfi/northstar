@@ -9,7 +9,11 @@ const port = Number(process.argv[2] ?? 8898);
 const companies = [
   { companyId: "c1", name: "Globex Example", domains: ["globex.example.com"] },
   { companyId: "c2", name: "Initech Example", domains: [] },
-  { companyId: "c3", name: "Stark Example", domains: ["stark.example.com", "mail.stark.example.com"] },
+  {
+    companyId: "c3",
+    name: "Stark Example",
+    domains: ["stark.example.com", "mail.stark.example.com"],
+  },
 ];
 
 const send = (res, status, body) => {
@@ -29,7 +33,8 @@ createServer((req, res) => {
       const c = companies.find((x) => x.companyId === companyId);
       const d = String(domain).trim().toLowerCase();
       // Enough of the real checks to show their words: a plain domain, never a shared one.
-      if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)) return send(res, 400, { error: "invalid_domain" });
+      if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d))
+        return send(res, 400, { error: "invalid_domain" });
       if (action === "add" && d === "gmail.com") return send(res, 400, { error: "shared_domain" });
       const had = c.domains.includes(d);
       if (action === "add" && !had) c.domains = [...c.domains, d].sort();

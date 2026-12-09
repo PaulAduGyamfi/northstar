@@ -38,12 +38,20 @@ for (const width of [390, 1280]) {
   await page.waitForTimeout(500);
   await shot("domains-added");
   // Put it back so the next width starts from the same list.
-  await page.getByRole("button", { name: "Remove initech.example.com from Initech Example" }).click();
+  await page
+    .getByRole("button", { name: "Remove initech.example.com from Initech Example" })
+    .click();
   await page.getByText("Removed the address.").waitFor();
   await page.goto(`${origin}/interviews`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: /^Show the brief/ }).first().click();
+  await page
+    .getByRole("button", { name: /^Show the brief/ })
+    .first()
+    .click();
   await page.locator(".brief").first().waitFor();
-  await page.getByRole("button", { name: /^Read the company's website/ }).first().click();
+  await page
+    .getByRole("button", { name: /^Read the company's website/ })
+    .first()
+    .click();
   const link = page.getByRole("link", { name: "Add the company's web address" });
   await link.waitFor();
   // The screen as it shows, scrolled to the link: a full-page shot puts the dock over it.
