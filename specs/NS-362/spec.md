@@ -34,9 +34,9 @@ looks only at the pass count, so a prompt change that doubles a route's tokens g
 - Each call's outcome kind and latency are stored with its spend; the card adds them.
 
 ## Acceptance criteria
-- [ ] Slice 1: the gate fails a rise over the limit in tokens or cost, passes a drop or a rise
+- [x] Slice 1: the gate fails a rise over the limit in tokens or cost, passes a drop or a rise
       within it, and ignores a baseline without them or an unknown cost (tests).
-- [ ] Slice 1: `--update-baseline` writes tokens and cost (test).
+- [x] Slice 1: `--update-baseline` writes tokens and cost (test).
 - [ ] Slice 2: a route at its own daily cap is held back, others run (tests); the card lists
       routes (tests).
 - [ ] Slice 3: errors and latency are stored and shown (tests).
