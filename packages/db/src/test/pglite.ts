@@ -44,18 +44,21 @@ export async function createTestDb(): Promise<{ db: Db; close: () => Promise<voi
   return { db: shared.db, close: async () => {} };
 }
 
-// A fingerprint of everything a test could change about the database itself rather than its rows:
-// tables and their columns, constraints, triggers (and whether each is on), functions, roles and
-// grants. Equal before and after a test means a reset leaves what a fresh database would.
+// A fingerprint of what a test could change about the database itself rather than its rows:
+// tables (with row-level security) and their columns (with column grants), constraints, triggers
+// (and whether each is on), functions (with their settings), schemas' grants, roles, memberships
+// and table and function grants. Not covered: RLS policies and role settings beyond login and
+// superuser, which no test changes. Equal before and after a test means a reset leaves what a fresh database would.
 async function structureOf(db: Db): Promise<string> {
   const result = (await db.execute(sql`
     select md5(coalesce(string_agg(x, '|' order by x), '')) as sum from (
-      select 'c:' || c.relname || ':' || c.relkind::text || ':' || coalesce(c.relacl::text, '') as x
+      select 'c:' || c.relname || ':' || c.relkind::text || ':' || coalesce(c.relacl::text, '')
+        || ':' || c.relrowsecurity::text as x
         from pg_class c join pg_namespace n on n.oid = c.relnamespace
         where n.nspname not in ('pg_catalog', 'information_schema', 'pg_toast')
       union all
       select 'a:' || a.attrelid::regclass::text || ':' || a.attname || ':' || a.atttypid::text
-        || ':' || a.attnotnull::text
+        || ':' || a.attnotnull::text || ':' || coalesce(a.attacl::text, '')
         from pg_attribute a join pg_class c on c.oid = a.attrelid
         join pg_namespace n on n.oid = c.relnamespace
         where n.nspname = 'public' and a.attnum > 0 and not a.attisdropped
@@ -68,8 +71,11 @@ async function structureOf(db: Db): Promise<string> {
       union all
       select 'p:' || p.oid::regprocedure::text || ':' || md5(p.prosrc) || ':'
         || coalesce(p.proacl::text, '') || ':' || p.prosecdef::text
+        || ':' || coalesce(p.proconfig::text, '')
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
         where n.nspname not in ('pg_catalog', 'information_schema')
+      union all
+      select 'n:' || nspname || ':' || coalesce(nspacl::text, '') from pg_namespace
       union all
       select 'r:' || rolname || ':' || rolcanlogin::text || ':' || rolsuper::text from pg_roles
       union all

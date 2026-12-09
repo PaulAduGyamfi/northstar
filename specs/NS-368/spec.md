@@ -66,8 +66,9 @@ database per file by default:
 - [x] The three files pass with one database each; no timeout raised, no test skipped or loosened.
 - [x] The reset leaves what a fresh database would: empty tables, counters at their start, no
   session settings, guards on.
-- [ ] CI's `build` passes on this PR (and then on #766, re-run).
+- [x] Slice 2: every `packages/db` test file shares one database; a test that changes the schema,
+  roles or grants gets a fresh one for the next test.
+- [x] CI's `build` passes on this PR (then #766 is re-run).
 
 ## Not done
-Other files still start a database per test. They don't time out today; moving them is the same
-three-line change if one does.
+Other packages' tests still start a database per call; none times out today.
