@@ -58,7 +58,14 @@ export type WorkerConfig = {
   // OAuth client and the vault key's file, or null while either is unset. Then the worker never
   // reads with it, whatever Paul connected.
   googleReads: GoogleReads | null;
+  // Job embeddings after the board poll's scoring (NS-355): the OpenAI key (it stays in the
+  // settings file) and the spend caps, or null while no real key is set. Whether embeddings run is
+  // Paul's `job_embeddings` setting, read on every pass; without a key nothing is ever sent.
+  // Optional so a config built by hand (tests) needs no key.
+  embedding?: EmbeddingKey | null;
 };
+
+export type EmbeddingKey = { apiKey: string; budget: LlmBudget };
 
 export type GoogleReads = {
   client: { clientId: string; clientSecret: string };
@@ -178,6 +185,21 @@ function draftingLlm(
   };
 }
 
+// The OpenAI key and the spend caps, only when a real key is set (unset or the placeholder is
+// null). A malformed cap then stops the worker at start, as it does for drafting.
+function embeddingKey(settings: Record<string, string | undefined>): EmbeddingKey | null {
+  const key = raw(settings, "OPENAI_API_KEY");
+  if (key === undefined || key === "change-me") return null;
+  return {
+    apiKey: key,
+    budget: loadLlmBudget({
+      LLM_DAILY_CAP_USD: settings.LLM_DAILY_CAP_USD,
+      LLM_MONTHLY_CAP_USD: settings.LLM_MONTHLY_CAP_USD,
+      LLM_ROUTE_DAILY_CAPS_USD: settings.LLM_ROUTE_DAILY_CAPS_USD,
+    }),
+  };
+}
+
 // Read only while drafting is on in the file: the key and the caps stay unread otherwise.
 function answerDrafts(env: Record<string, string | undefined>): WorkerConfig["answerDrafts"] {
   const value = raw(env, "WORKER_ANSWER_DRAFTS") ?? "off";
@@ -222,5 +244,6 @@ export function loadWorkerConfig(
     boardPoll: boardPoll(env, machineZone),
     featureEnv: featureEnvText(env),
     googleReads: googleReads(env),
+    embedding: embeddingKey(env),
   };
 }

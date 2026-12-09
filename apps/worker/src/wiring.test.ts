@@ -8,6 +8,7 @@ import type { AnswerDraftStepPorts } from "./activities/answers.js";
 import { loadWorkerConfig } from "./config.js";
 import {
   browserPorts,
+  embedForPass,
   genericAddressChecks,
   pausableReads,
   pipelinePorts,
@@ -419,5 +420,60 @@ describe("whether the general filler's browser can run (NS-316 slice 8b)", () =>
     });
     if (!saved.ok) throw new Error(saved.error.kind);
     expect(await ready({ apply_browser: "on" }, "/opt/chromium/chrome")).toBe(false);
+  });
+});
+
+describe("embedForPass (NS-355)", () => {
+  let testDb: Db;
+  let close: () => Promise<void>;
+  let candidate: CandidateId;
+  beforeEach(async () => {
+    ({ db: testDb, close } = await createTestDb());
+    candidate = CandidateId.parse((await seedApplication(testDb, "queued")).candidateId);
+  });
+  afterEach(() => close());
+
+  const KEY = { apiKey: "test-key", budget: { dailyUsd: null, monthlyUsd: null } };
+  // A client that counts what it was asked to embed; no network.
+  const sent: string[][] = [];
+  const clientFor = () => ({
+    embed: async (texts: readonly string[]) => {
+      sent.push([...texts]);
+      return texts.map(() => Array.from({ length: 512 }, () => 0.1));
+    },
+  });
+  const set = async (key: string, value: boolean | number) => {
+    const saved = await setFeatureSetting(testDb, { candidateId: candidate, key, value });
+    if (!saved.ok) throw new Error(saved.error.kind);
+  };
+  const run = (env: { job_embeddings?: string; duplicate_threshold?: string } = {}) =>
+    embedForPass(testDb, candidate, env, KEY, clientFor as never);
+
+  it("is off, and sends nothing, until Paul turns embeddings on", async () => {
+    sent.length = 0;
+    expect([await run(), sent]).toEqual([{ kind: "off" }, []]);
+  });
+
+  it("is blocked, and sends nothing, while on with no threshold chosen", async () => {
+    sent.length = 0;
+    await set("job_embeddings", true);
+    expect([await run(), sent]).toEqual([{ kind: "blocked" }, []]);
+  });
+
+  it("never stops the worker when the settings file turns them on with no threshold", async () => {
+    expect(await run({ job_embeddings: "on" })).toEqual({ kind: "blocked" });
+  });
+
+  it("embeds the saved job once Paul turns them on and picks a threshold, and only once", async () => {
+    sent.length = 0;
+    await set("job_embeddings", true);
+    await set("duplicate_threshold", 0.9);
+    const first = await run();
+    const second = await run();
+    expect([first, second, sent.length]).toEqual([
+      { kind: "ran", embedded: 1, suggested: 0 },
+      { kind: "ran", embedded: 0, suggested: 0 },
+      1,
+    ]);
   });
 });
