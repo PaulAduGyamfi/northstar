@@ -136,9 +136,9 @@ export const KIND_WORDS: Record<
   },
   answer: {
     title: "Grounded answers",
-    what: "Northstar can save a newly drafted answer when its claims are backed by your approved stories and current resume.",
+    what: "Northstar can save a new drafted answer when each sentence quotes your stories or your resume.",
     limits:
-      "Answers you type or edit still wait for you. Saving an answer never sends an application.",
+      "Answers you type or edit still wait for you. You read a saved answer before any application sends it.",
     on: "On. Northstar saves grounded draft answers for you after two minutes.",
     off: "Off. Every drafted answer waits for you under To approve.",
   },
