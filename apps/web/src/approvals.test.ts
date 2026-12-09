@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   APPROVE_MEANS,
   alsoWaiting,
+  batchItems,
   batchUndoLabel,
   cardState,
   changedAnswers,
@@ -724,6 +725,22 @@ describe("a package sending an answer a rule banked (NS-365)", () => {
 
   it("says one in a batch must be read and approved on its own", () => {
     expect(summarizeOutcomes([{ requestId: "r1", outcome: "approve_alone_answers" }])).toBe(
+      "1 application has an answer no one has read: open it, read the answers and approve it on its own.",
+    );
+  });
+
+  it("never lists one under Decide several at once", () => {
+    expect(
+      batchItems([
+        item(true),
+        { ...item(false), requestId: "r2" },
+        { ...item(), requestId: "r3" },
+      ]).map((i) => i.requestId),
+    ).toEqual(["r2", "r3"]);
+  });
+
+  it("says a lone one sent before its answers were read must be read first", () => {
+    expect(summarizeOutcomes([{ requestId: "r1", outcome: "read_answers_first" }])).toBe(
       "1 application has an answer no one has read: open it, read the answers and approve it on its own.",
     );
   });

@@ -237,6 +237,18 @@ describe("the commit-time trigger on its own (NS-365 review)", () => {
     ]).toEqual([CHECK_VIOLATION, 0]);
   });
 
+  it("refuses one over a grounded draft that also has a long text, storing nothing", async () => {
+    const filed = await fileAnswerDraft(db, {
+      ...(await groundedInput()),
+      longText: "Anything at all, checked by nobody.",
+    });
+    if (!filed.ok) throw new Error("filing refused");
+    expect([
+      await directPolicyDecision(filed.value.requestId),
+      await decisionCount(filed.value.requestId),
+    ]).toEqual([CHECK_VIOLATION, 0]);
+  });
+
   it("refuses one over a draft with no grounding, storing nothing", async () => {
     const filed = await fileAnswerDraft(db, draft());
     if (!filed.ok) throw new Error("filing refused");

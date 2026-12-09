@@ -238,6 +238,8 @@ const Outcome = z.union([
       // approve_alone_answers: a package sending an answer a rule banked is approved only on its
       // own card, with its answers shown (NS-365, ADR-0043 as amended).
       "approve_alone_answers",
+      // read_answers_first: such a package, alone, whose answers this server hasn't shown Paul.
+      "read_answers_first",
     ]),
   }),
 ]);
@@ -267,7 +269,34 @@ const LowerUuid = z
   .string()
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 
-export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
+// How long a package's answers count as read after this server served them (NS-365), and how many
+// such marks it keeps. In memory only: a restart forgets them, so Paul shows the answers again.
+export const ANSWERS_READ_MS = 30 * 60 * 1000;
+const MAX_ANSWERS_READ = 500;
+
+export function approvalEndpoints(
+  ports: ApprovalPorts,
+  now: () => number = Date.now,
+): AnyEndpoint[] {
+  // Packages whose answers this server has served to Paul's session (GET /approvals/package or
+  // /approvals/generic-package), by lowercase request id, with when. A package sending an answer
+  // a rule banked is approved only once its answers were served (ADR-0046): the page's own hold
+  // on Approve is only a convenience, so the server holds the rule.
+  const answersRead = new Map<string, number>();
+  const markRead = (requestId: string) => {
+    const id = requestId.toLowerCase();
+    answersRead.delete(id);
+    answersRead.set(id, now());
+    // The oldest mark goes first once there are too many.
+    if (answersRead.size > MAX_ANSWERS_READ) {
+      const oldest = answersRead.keys().next().value;
+      if (oldest !== undefined) answersRead.delete(oldest);
+    }
+  };
+  const wasRead = (requestId: string) => {
+    const at = answersRead.get(requestId.toLowerCase());
+    return at !== undefined && now() - at <= ANSWERS_READ_MS;
+  };
   const list = endpoint({
     method: "GET",
     path: "/approvals",
@@ -375,9 +404,12 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       const sites = approving ? await ports.sites(requestIds) : [];
       for (const site of sites) if (site.host === null) missingPackage.add(site.requestId);
       const aloneSite = new Set(requestIds.length > 1 ? sites.map((x) => x.requestId) : []);
-      // A package sending an answer a rule banked: never in a batch (NS-365).
-      const aloneAnswers = new Set(
-        approving && requestIds.length > 1 ? await ports.ruleBankedAnswers(requestIds) : [],
+      // A package sending an answer a rule banked: never in a batch, and alone only once its
+      // answers were served to Paul (NS-365, ADR-0046).
+      const ruleBanked = approving ? await ports.ruleBankedAnswers(requestIds) : [];
+      const aloneAnswers = new Set(requestIds.length > 1 ? ruleBanked : []);
+      const unread = new Set(
+        requestIds.length === 1 ? ruleBanked.filter((id) => !wasRead(id)) : [],
       );
       const outcomeOf = (id: string) =>
         missing.has(id)
@@ -392,7 +424,9 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
                   ? ("approve_alone_site" as const)
                   : aloneAnswers.has(id)
                     ? ("approve_alone_answers" as const)
-                    : null;
+                    : unread.has(id)
+                      ? ("read_answers_first" as const)
+                      : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {
@@ -530,6 +564,7 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
     handler: async ({ requestId }) => {
       const found = await ports.readPackage(requestId);
       if (found === null) return { ok: false, status: 404, error: "not_found" };
+      markRead(requestId);
       // Field by field: nothing else from the stored package reaches the page.
       return {
         ok: true,
@@ -557,6 +592,7 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
     handler: async ({ requestId }) => {
       const found = await ports.readGenericPackage(requestId);
       if (found === null) return { ok: false, status: 404, error: "not_found" };
+      markRead(requestId);
       const fill = (f: (typeof found.fields)[number]["fill"]) =>
         f.from === "contact"
           ? { from: "contact" as const, field: f.field }

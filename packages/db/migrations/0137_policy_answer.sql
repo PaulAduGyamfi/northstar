@@ -54,10 +54,10 @@ $$;
 -- can never disagree: a draft the code would pass but this would refuse waits for Paul instead of
 -- rolling the whole filing back. It is the backstop, looser than the code's validator (no names
 -- or numbers): every sentence cites, the joined trimmed sentences are the stored text, there are
--- no follow-ups, and each cite's quote appears whole-word, case and punctuation aside, in an
+-- no follow-ups, no long text, and each cite's quote appears whole-word, case and punctuation aside, in an
 -- approved story's four parts (never its title) or a line of the current resume.
 CREATE FUNCTION answer_grounding_ok(
-  cand uuid, grounding jsonb, story_ids jsonb, atom_ids jsonb, short_text text
+  cand uuid, grounding jsonb, story_ids jsonb, atom_ids jsonb, short_text text, long_text text
 ) RETURNS boolean
 LANGUAGE plpgsql STABLE SET search_path = public, pg_temp AS $$
 DECLARE
@@ -66,7 +66,9 @@ DECLARE
   source_text text;
   quote_text text;
 BEGIN
-  IF grounding IS NULL OR jsonb_typeof(grounding->'sentences') IS DISTINCT FROM 'array'
+  -- Only the short text is grounded sentence by sentence: a draft with a long text never qualifies.
+  IF long_text IS NOT NULL OR grounding IS NULL
+    OR jsonb_typeof(grounding->'sentences') IS DISTINCT FROM 'array'
     OR jsonb_array_length(grounding->'sentences') = 0
     OR grounding->'followUps' IS DISTINCT FROM '[]'::jsonb
     OR short_text IS DISTINCT FROM (
@@ -109,7 +111,7 @@ $$;
 -- (`actor = 'system'`: a typed answer never qualifies) whose stored grounding passes the rule
 -- above. A direct policy-decision insert can't claim missing or stale evidence.
 CREATE FUNCTION approval_policy_answer_check() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 DECLARE
   req approval_request%ROWTYPE;
   draft answer_draft%ROWTYPE;
@@ -121,7 +123,8 @@ BEGIN
   WHERE ad.request_id = NEW.request_id AND ad.candidate_id = req.candidate_id
     AND ad.request_kind = 'answer' AND ad.content_sha256 = req.content_sha256;
   IF req.actor <> 'system' OR NOT FOUND OR NOT answer_grounding_ok(
-    draft.candidate_id, draft.grounding, draft.story_ids, draft.atom_ids, draft.short_text
+    draft.candidate_id, draft.grounding, draft.story_ids, draft.atom_ids, draft.short_text,
+    draft.long_text
   ) THEN
     RAISE EXCEPTION 'a policy can approve an answer only from a grounded Gate draft'
       USING ERRCODE = 'check_violation';

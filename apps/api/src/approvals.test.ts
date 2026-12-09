@@ -585,6 +585,29 @@ describe("any-career-site packages in the queue (NS-336)", () => {
     expect(calls).toContainEqual(["decide", { requestIds: [R1], decision: "approve" }]);
   });
 
+  it("approves such a package alone only once its answers were served (NS-365)", async () => {
+    ports.ruleBankedAnswers = async (ids) => ids.filter((id) => id === R1);
+    ports.readPackage = async () => [
+      { fieldName: "question_1", label: "Why us?", value: "I like it.", editable: true },
+    ];
+    const unread = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    const before = JSON.parse(unread.body).outcomes[0]?.outcome;
+    const decidedBefore = calls.some((c) => Array.isArray(c) && c[0] === "decide");
+    await get(`/approvals/package?requestId=${R1.toUpperCase()}`);
+    const read = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect([before, decidedBefore, read.status]).toEqual(["read_answers_first", false, 200]);
+    expect(calls).toContainEqual(["decide", { requestIds: [R1], decision: "approve" }]);
+  });
+
+  it("still turns down such a package without its answers read (NS-365)", async () => {
+    ports.ruleBankedAnswers = async () => [R1];
+    await post("/approvals/decide", { requestIds: [R1], decision: "reject", reason: "no" });
+    expect(calls).toContainEqual([
+      "decide",
+      { requestIds: [R1], decision: "reject", reason: "no" },
+    ]);
+  });
+
   it("approves an any-career-site application only on its own, never in a batch", async () => {
     ports.sites = async (ids) =>
       ids.includes(R2) ? [{ requestId: R2, host: "careers.example.com", account: null }] : [];

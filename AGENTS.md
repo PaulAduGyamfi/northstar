@@ -1639,7 +1639,9 @@ Exists now:
   (`ruleBankedAnswerPackages`, `packages/db`: any text in it equal to a rule-banked answer, company
   filled) is approved only on its own Queue card once its answers are shown (`readAnswersFirst` on
   `GET /approvals`, `mayApprove` in `apps/web/src/approvals.ts`), never in a batch
-  (`approve_alone_answers`) or from the notification's Approve page (`approve_in_queue`). The
+  (`approve_alone_answers`; "Decide several at once" doesn't list it), never alone before the API
+  served its answers (`read_answers_first`, remembered 30 minutes in memory) and never from the
+  notification's Approve page (`approve_in_queue`). The
   quote, name and number rules live once in `packages/domain` (`answer-quote.ts`,
   `answer-names.ts`); `packages/profile` re-exports them. `maxPerDay` counts that kind's approvals only
   (`policyApprovalsToday`'s `kind`). Migration 0132 lets the decision trigger accept those kinds,

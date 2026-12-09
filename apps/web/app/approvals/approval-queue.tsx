@@ -6,6 +6,7 @@ import { hasAnswerPreview } from "../../src/answer-draft";
 import {
   APPROVE_MEANS,
   alsoWaiting,
+  batchItems,
   batchUndoLabel,
   cardState,
   changedAnswers,
@@ -269,7 +270,10 @@ export function ApprovalQueue({
   // What still waits: the list less what Paul just decided here.
   const live = items.filter((i) => !decidedIds.has(i.requestId));
   const notificationLine = focusLine(live, focusId);
-  const ids = live.map((i) => i.requestId);
+  // "Decide several at once" never lists a package sending a rule-banked answer (NS-365): it is
+  // approved only on its own card, its answers shown.
+  const batchable = batchItems(live);
+  const ids = batchable.map((i) => i.requestId);
   const chosen = ids.filter((id) => selected.has(id));
   // Everyday items go on the digest card (NS-353); the rest is one decision at a time (NS-296
   // slice 2): the card, then compact rows.
@@ -561,7 +565,7 @@ export function ApprovalQueue({
         <details className="fold queue-batch">
           <summary>Decide several at once</summary>
           <ul className="switch-list">
-            {live.map((item) => (
+            {batchable.map((item) => (
               <li key={item.requestId}>
                 <label>
                   <input

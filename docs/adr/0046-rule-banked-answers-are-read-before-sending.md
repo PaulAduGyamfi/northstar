@@ -24,9 +24,12 @@ one tap.
 1. **A package sending a rule-banked answer is approved only on its own Queue card, after its
    answers are shown there.** The Queue marks it (`readAnswersFirst` on `GET /approvals`), says why
    on the card, and keeps Approve (and the `a` key) off until "Show the answers" has shown them.
-2. **Never in a batch, never from the notification.** `POST /approvals/decide` refuses one in a
-   batch (`approve_alone_answers`); `POST /approvals/approve` sends it to To approve
-   (`approve_in_queue`), as it does an any-career-site application.
+2. **Never in a batch, never from the notification, never unread.** `POST /approvals/decide`
+   refuses one in a batch (`approve_alone_answers`), and refuses it alone (`read_answers_first`)
+   until the API itself has served its answers (`GET /approvals/package` or
+   `/approvals/generic-package`, remembered in memory for 30 minutes), so the page's hold on
+   Approve isn't the only guard; "Decide several at once" doesn't list it. `POST /approvals/approve`
+   sends it to To approve (`approve_in_queue`), as it does an any-career-site application.
 3. **How a package is known to send one.** A stored package doesn't record which bank answer filled
    a field, so the Gate reads what it sends: any text in the package equal to a rule-banked answer
    (short or long), its company slot filled for the application's company as the Gate fills it
@@ -35,7 +38,8 @@ one tap.
 4. **One grounding rule in the database.** ADR-0043 item 4's backstop now covers answers: the
    deferred `approval_policy_answer_check` refuses, at commit, a policy approval of an answer that
    isn't a Gate-filed draft (`actor = 'system'`) whose stored grounding passes
-   `answer_grounding_ok`. The Gate's code calls the same function before it files a policy
+   `answer_grounding_ok` (which also refuses any draft with a long text: only the short text is
+   checked sentence by sentence). The Gate's code calls the same function before it files a policy
    decision, so a draft the code passes but the database would refuse waits for Paul instead of
    rolling the filing back.
 5. Unchanged: the answer rule is off until Paul saves it; a rule-banked answer is `new` for any

@@ -160,7 +160,7 @@ async function groundedInCurrentEvidence(
   const held = (await db.execute(sql`
     select answer_grounding_ok(
       ${candidateId}, ${JSON.stringify(grounding)}::jsonb, ${JSON.stringify(stories)}::jsonb,
-      ${JSON.stringify(atoms)}::jsonb, ${d.shortText}
+      ${JSON.stringify(atoms)}::jsonb, ${d.shortText}, ${d.longText}
     ) as ok`)) as unknown as { rows: { ok: boolean }[] };
   return held.rows[0]?.ok === true;
 }

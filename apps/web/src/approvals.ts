@@ -82,6 +82,12 @@ export const READ_ANSWERS_FIRST =
 
 // Whether the card's Approve may be used: always, except for a package sending an answer a rule
 // banked, until Paul has shown its answers on this card.
+// The requests "Decide several at once" lists: never a package sending a rule-banked answer, which
+// is approved only on its own card once its answers are shown (NS-365, ADR-0046).
+export function batchItems<T extends QueueItem>(items: readonly T[]): T[] {
+  return items.filter((i) => i.readAnswersFirst !== true);
+}
+
 export function mayApprove(item: QueueItem, shownIds: ReadonlySet<string>): boolean {
   return item.readAnswersFirst !== true || shownIds.has(item.requestId);
 }
@@ -112,6 +118,8 @@ export const Outcome = z.union([
       // approve_alone_answers: a package sending an answer a rule banked is approved only on its
       // own card, once its answers are shown (NS-365).
       "approve_alone_answers",
+      // read_answers_first: such a package, alone, whose answers weren't shown first.
+      "read_answers_first",
     ]),
   }),
 ]);
@@ -177,7 +185,9 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   const noAnswer = outcomes.filter((o) => o.outcome === "missing_answer").length;
   const unseen = outcomes.filter((o) => o.outcome === "missing_package").length;
   const site = outcomes.filter((o) => o.outcome === "approve_alone_site").length;
-  const unread = outcomes.filter((o) => o.outcome === "approve_alone_answers").length;
+  const unread = outcomes.filter(
+    (o) => o.outcome === "approve_alone_answers" || o.outcome === "read_answers_first",
+  ).length;
   const parts: string[] = [];
   if (approved > 0) parts.push(`Approved ${approved}.`);
   if (rejected > 0) parts.push(`Turned down ${rejected}.`);
