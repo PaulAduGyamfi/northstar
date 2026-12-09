@@ -2192,7 +2192,13 @@ Exists now:
   scored yet", "Northstar couldn't read its title or company" or "The job posting has closed"),
   each row anchored `job-<id>` (`jobAnchor`, safe characters only) and outlined when opened on it
   (`.added-job:target`), and the add form's answer links there ("See it in Jobs", `jobHref`); a
-  draft's answer says it is under Added by you instead of promising a score.
+  draft's answer says it is under Added by you instead of promising a score. Since slice 3 a
+  draft's row has "Add its title and company" (`app/jobs/fill-draft-form.tsx`, `fillProblem`,
+  `fillResultWords`): the API's `POST /jobs/fill` (session only, `apps/api/src/jobs.ts`; each value
+  trimmed, 1–200 characters, no control, formatting or line-separator character) fills a draft only
+  through `fillDraftJob` (`packages/db`, `job-write.ts`: company then title through `setJobField`,
+  the `jobs set` write path, so a completed draft writes `job.draft_completed` once; `NotFound`,
+  `NotDraft`), then runs one scoring pass (a failure never fails the fill).
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;

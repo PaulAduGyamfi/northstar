@@ -430,6 +430,8 @@ export {
 export {
   type Ats,
   type DedupeCandidate,
+  type FillDraftError,
+  fillDraftJob,
   type JobFields,
   type JobListItem,
   type JobSourceInput,

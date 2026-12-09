@@ -16,6 +16,7 @@ import {
   decideQueuedThread,
   deleteGoogleGrant,
   fileTypedAnswer,
+  fillDraftJob,
   isSubsystemOn,
   listApplications,
   listConsentRecords,
@@ -809,6 +810,16 @@ try {
       if (r.error.kind === "PostingClosed") return { kind: "posting_closed" };
       return { kind: "not_found" };
     },
+    // "Fill it in" on a draft (NS-338 slice 3): only a draft, through setJobField (fillDraftJob).
+    fill: async (input) => {
+      const r = await fillDraftJob(db, { ...input, candidateId: await candidateId() });
+      if (r.ok) return { kind: r.value.status };
+      if (r.error.kind === "NotFound") return { kind: "not_found" };
+      if (r.error.kind === "NotDraft") return { kind: "not_draft" };
+      // The route's own checks pass every value setJobField takes; anything else is a fault.
+      throw new Error(`fillDraftJob refused ${r.error.kind}`);
+    },
+    score: scoreAll,
   });
   // One set of sessions for the sign-in key and passkeys, so both open the same kind of session
   // and their failures count toward one throttle (ADR-0022).

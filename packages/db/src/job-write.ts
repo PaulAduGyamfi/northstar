@@ -239,6 +239,31 @@ export async function setJobField(
   });
 }
 
+// "Fill it in" on a draft in the app (NS-338 slice 3): Paul's title and company for a job saved
+// as a draft, through setJobField, the `jobs set` write path. Only a draft: a ready job's fields
+// stay with `jobs set`. Company first, so the title completes it and `job.draft_completed` is
+// written once. Two of setJobField's transactions: a failure between them leaves a draft with its
+// company set, which Paul can fill again.
+export type FillDraftError = { kind: "NotFound" } | { kind: "NotDraft" } | SetFieldError;
+
+export async function fillDraftJob(
+  db: Db,
+  input: { candidateId: CandidateId; jobId: string; title: string; company: string },
+): Promise<Result<{ status: "draft" | "ready" }, FillDraftError>> {
+  const [current] = await db
+    .select({ status: job.status })
+    .from(job)
+    .where(and(eq(job.id, input.jobId), eq(job.candidateId, input.candidateId)));
+  if (!current) return err({ kind: "NotFound" } as const);
+  if (current.status !== "draft") return err({ kind: "NotDraft" } as const);
+  const base = { candidateId: input.candidateId, jobId: input.jobId };
+  const company = await setJobField(db, { ...base, field: "company", value: input.company });
+  if (!company.ok) return company;
+  const title = await setJobField(db, { ...base, field: "title", value: input.title });
+  if (!title.ok) return title;
+  return ok({ status: title.value.status });
+}
+
 export type DedupeCandidate = {
   jobId: string;
   company: string | null;

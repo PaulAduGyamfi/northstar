@@ -3,6 +3,7 @@ import type { FitWhy } from "@northstar/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import {
+  type FillAnswer,
   JOBS_PAGE_MAX,
   type JobsPorts,
   jobsEndpoints,
@@ -51,6 +52,10 @@ let applied: Awaited<ReturnType<NonNullable<JobsPorts["applications"]>>>;
 let appliedFail: boolean;
 let queueAnswer: QueueAnswer | "throw";
 let queued: string[];
+let fillAnswer: FillAnswer | "throw";
+let filled: unknown[];
+let scored: number;
+let scoreFail: boolean;
 let added: { jobId: string; addedAt: Date }[] | "throw";
 
 beforeEach(async () => {
@@ -66,6 +71,10 @@ beforeEach(async () => {
   queueAnswer = { kind: "added", applicationId: APP };
   queued = [];
   added = [];
+  fillAnswer = { kind: "ready" };
+  filled = [];
+  scored = 0;
+  scoreFail = false;
   const ports: JobsPorts = {
     added: async () => {
       if (added === "throw") throw new Error("connection refused (secret detail)");
@@ -74,6 +83,15 @@ beforeEach(async () => {
     applications: async () => {
       if (appliedFail) throw new Error("connection refused (secret detail)");
       return applied;
+    },
+    fill: async (input) => {
+      filled.push(input);
+      if (fillAnswer === "throw") throw new Error("connection refused (secret detail)");
+      return fillAnswer;
+    },
+    score: async () => {
+      scored++;
+      if (scoreFail) throw new Error("scoring failed (secret detail)");
     },
     queue: async (jobId) => {
       queued.push(jobId);
@@ -497,5 +515,80 @@ describe("jobs Paul added (NS-338)", () => {
     const res = await get();
     const b = JSON.parse(res.body);
     expect([b.added, b.jobs.length, res.body.includes("secret")]).toEqual([null, 1, false]);
+  });
+});
+
+const fill = (input: unknown, withCookie = true): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path: "/jobs/fill",
+    headers: {
+      ...(withCookie ? { cookie } : {}),
+      origin: WEB,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(input),
+  });
+const filling = { jobId: JOB, title: "Data Engineer", company: "Initech" };
+
+describe("POST /jobs/fill (NS-338 slice 3)", () => {
+  it("refuses no session with 401, filling nothing", async () => {
+    expect([(await fill(filling, false)).status, filled]).toEqual([401, []]);
+  });
+
+  it("fills a draft with the trimmed title and company, then scores once", async () => {
+    const r = await fill({ ...filling, title: "  Data Engineer  " });
+    expect([r.status, JSON.parse(r.body), filled, scored]).toEqual([
+      200,
+      { result: "ready" },
+      [filling],
+      1,
+    ]);
+  });
+
+  it("refuses an empty, overlong or hidden-character value with 400, filling nothing", async () => {
+    const statuses: number[] = [];
+    for (const bad of [
+      { ...filling, title: "   " },
+      { ...filling, company: "x".repeat(201) },
+      { ...filling, title: "Data\u202eEngineer" },
+      { ...filling, company: "Init\nech" },
+      { ...filling, jobId: "1; drop" },
+    ]) {
+      statuses.push((await fill(bad)).status);
+    }
+    expect([statuses, filled]).toEqual([[400, 400, 400, 400, 400], []]);
+  });
+
+  it("answers not found and not a draft with their own codes, scoring nothing", async () => {
+    const codes: [unknown, number][] = [];
+    for (const kind of ["not_found", "not_draft"] as const) {
+      fillAnswer = { kind };
+      const r = await fill(filling);
+      codes.push([JSON.parse(r.body).error, r.status]);
+    }
+    expect([codes, scored]).toEqual([
+      [
+        ["not_found", 404],
+        ["not_draft", 409],
+      ],
+      0,
+    ]);
+  });
+
+  it("still answers filled when scoring fails, and never the error's message", async () => {
+    scoreFail = true;
+    const r = await fill(filling);
+    expect([r.status, JSON.parse(r.body), r.body.includes("secret")]).toEqual([
+      200,
+      { result: "ready" },
+      false,
+    ]);
+  });
+
+  it("answers 503 without the database's message when the write fails", async () => {
+    fillAnswer = "throw";
+    const r = await fill(filling);
+    expect([r.status, r.body.includes("secret")]).toEqual([503, false]);
   });
 });
