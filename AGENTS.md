@@ -2626,6 +2626,16 @@ Exists now:
   is a `jobs.poll` dead letter (one per run). `main.ts` starts it only while on, through
   `ensureLoops` (`src/client.ts`, which now starts every long-running workflow by its setting).
   Embeddings stay with the `jobs` CLI. Use the worker's poll or `jobs run`, not both at once.
+  Since NS-356 running both is safe anyway: `pollDue` takes the candidate's board-poll lease first
+  (`board_poll_lease`, `packages/db`, `board-poll-lease-write.ts`: `takePollLease` claims or renews
+  it for a random holder on the database's clock, `POLL_LEASE_SECONDS` 300; `releasePollLease`), renews
+  it before each board and releases it at the end, also after a failure. A pass that can't take it
+  reads nothing (`busy`: the worker answers `{ on: true, busy: true }`, `jobs poll` and `jobs run`
+  say another board poll is running), and one whose lease went to another pass stops before its
+  next board. A board that answers OK with no postings counts up `company_watch.consecutive_empty`
+  (a poll with postings, a failure or Paul's retry sets it back to 0; `source.polled` carries it
+  as `empty`), and from `EMPTY_AFTER` (5, `packages/domain`) Status shows it as degraded ("…has
+  shown no jobs 5 times in a row. It may have moved…"); it keeps being polled.
   Since NS-295 (slice 1) also the setup check, `pnpm beta:check` (`bin.ts check` → `src/check/`):
   `gatherFacts` (`facts.ts`, ports for the files, database and Temporal) reads only names, yes/no
   answers and counts (`settingNames` keeps the text before each `=` in `.env`; `settingsFacts`

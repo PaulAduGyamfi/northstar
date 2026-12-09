@@ -27,6 +27,8 @@ export type Watch = WatchInput & {
   lastPolledAt: Date | null;
   lastSuccessAt: Date | null;
   consecutiveFailures: number;
+  // OK polls in a row with no postings (NS-356).
+  consecutiveEmpty: number;
   lastError: string | null;
   jobsFound: number;
   // Who added it (NS-317): Paul, or Northstar's automatic discovery.
@@ -44,6 +46,7 @@ const toWatch = (r: typeof companyWatch.$inferSelect): Watch => ({
   lastPolledAt: r.lastPolledAt,
   lastSuccessAt: r.lastSuccessAt,
   consecutiveFailures: r.consecutiveFailures,
+  consecutiveEmpty: r.consecutiveEmpty,
   lastError: r.lastError,
   jobsFound: r.jobsFound,
   origin: r.origin === "northstar" ? "northstar" : "paul",
@@ -238,7 +241,12 @@ export type PollResult = {
   errorName: string | null;
 };
 
-export type NextState = { nextPollAt: Date; status: WatchStatus; consecutiveFailures: number };
+export type NextState = {
+  nextPollAt: Date;
+  status: WatchStatus;
+  consecutiveFailures: number;
+  consecutiveEmpty: number;
+};
 
 // Stores one board's poll: its result, when it's next due and its status, with a counts-only
 // `source.polled` event (and `source.quarantined` when it just got quarantined).
@@ -267,6 +275,7 @@ export async function savePollResult(
         status: next.status,
         nextPollAt: next.nextPollAt,
         consecutiveFailures: next.consecutiveFailures,
+        consecutiveEmpty: next.consecutiveEmpty,
         lastPolledAt: input.now,
         ...(result.outcome === "ok"
           ? { lastSuccessAt: input.now, lastError: null }
@@ -288,6 +297,8 @@ export async function savePollResult(
         added: result.added,
         failed: result.failed,
         tier: before.tier,
+        // The empty streak (NS-356), a count only.
+        empty: next.consecutiveEmpty,
       },
     );
     if (next.status === "quarantined" && before.status !== "quarantined") {
@@ -316,7 +327,7 @@ export async function retryWatch(
   return db.transaction(async (tx) => {
     const rows = await tx
       .update(companyWatch)
-      .set({ status: "ok", consecutiveFailures: 0, nextPollAt: input.now })
+      .set({ status: "ok", consecutiveFailures: 0, consecutiveEmpty: 0, nextPollAt: input.now })
       .where(
         and(eq(companyWatch.id, input.watchId), eq(companyWatch.candidateId, input.candidateId)),
       )

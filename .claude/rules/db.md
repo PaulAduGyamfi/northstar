@@ -81,6 +81,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   automatic discovery added it. The only write is `discoverBoard`, which also writes the
   append-only `board_discovery` log: one row per candidate and board, ever (dedupe, the daily
   cap, and never re-adding a board Paul removed). Its rows hold the ATS and board id only.
+  Since NS-356 a watch also counts `consecutive_empty` (OK polls in a row with no postings,
+  written by `savePollResult`, cleared by `retryWatch`), and `board_poll_lease` (one row per
+  candidate: a random holder uuid and an expiry on the database's clock; state, not history, no
+  trigger, like `worker_heartbeat`) is written only through `board-poll-lease-write.ts`
+  (`takePollLease` in one upsert whose update applies only to the holder's own or an expired
+  lease, `releasePollLease` deleting only the holder's own row).
 - Search preferences and fit scores (NS-116) are `search_preference` (one row per version; the
   current one is the highest version) and `fit_score` (unique per job, preference version, resume
   import and job fingerprint), written only through `fit-write.ts` (`fit-schema.ts`), which only

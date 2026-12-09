@@ -129,6 +129,20 @@ describe("pollBoards (NS-294)", () => {
     expect(calls).toEqual(["beat", "poll", "score", "alerts:UTC"]);
   });
 
+  it("says busy and scores nothing when another process holds the board-poll lease (NS-356)", async () => {
+    const { ports, calls } = fakes({});
+    ports.poll = async () => {
+      calls.push("poll");
+      return { boards: 0, added: 0, failed: 0, quarantined: 0, busy: true };
+    };
+    const activities = createBoardPollActivities(ports);
+    expect(await activities.pollBoards({ candidateId: CANDIDATE })).toEqual({
+      on: true,
+      busy: true,
+    });
+    expect(calls).toEqual(["beat", "poll"]);
+  });
+
   it("runs the next pass once the earlier one has finished, even after it failed", async () => {
     const { ports, calls } = fakes({ failScore: true });
     const activities = createBoardPollActivities(ports);

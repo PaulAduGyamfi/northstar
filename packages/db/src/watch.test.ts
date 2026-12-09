@@ -108,14 +108,19 @@ describe("watchlist", () => {
       watchId: a.id,
       now: NOW,
       result: { outcome: "ok", seen: 3, added: 1, failed: 0, errorName: null },
-      next: { nextPollAt: later(10), status: "ok", consecutiveFailures: 0 },
+      next: { nextPollAt: later(10), status: "ok", consecutiveFailures: 0, consecutiveEmpty: 0 },
     });
     await savePollResult(db, {
       candidateId,
       watchId: b.id,
       now: NOW,
       result: { outcome: "failed", seen: 0, added: 0, failed: 0, errorName: "TimeoutError" },
-      next: { nextPollAt: later(1), status: "quarantined", consecutiveFailures: 5 },
+      next: {
+        nextPollAt: later(1),
+        status: "quarantined",
+        consecutiveFailures: 5,
+        consecutiveEmpty: 0,
+      },
     });
     expect(await dueWatches(db, candidateId, later(5))).toEqual([]);
     expect((await dueWatches(db, candidateId, later(10))).map((w) => w.board)).toEqual(["globex"]);
@@ -128,7 +133,7 @@ describe("watchlist", () => {
       watchId: id,
       now: NOW,
       result: { outcome: "ok", seen: 12, added: 2, failed: 0, errorName: null },
-      next: { nextPollAt: later(10), status: "ok", consecutiveFailures: 0 },
+      next: { nextPollAt: later(10), status: "ok", consecutiveFailures: 0, consecutiveEmpty: 0 },
     });
     const [row] = await listWatches(db, candidateId);
     expect(row).toMatchObject({ jobsFound: 2, lastSuccessAt: NOW, consecutiveFailures: 0 });
@@ -152,7 +157,12 @@ describe("watchlist", () => {
       watchId: id,
       now: NOW,
       result: { outcome: "failed", seen: 0, added: 0, failed: 0, errorName: "FetchRefused" },
-      next: { nextPollAt: later(360), status: "quarantined", consecutiveFailures: 5 },
+      next: {
+        nextPollAt: later(360),
+        status: "quarantined",
+        consecutiveFailures: 5,
+        consecutiveEmpty: 0,
+      },
     });
     expect((await events()).map((e) => e.type)).toEqual([
       "source.watched",
@@ -172,7 +182,12 @@ describe("watchlist", () => {
       watchId: id,
       now: NOW,
       result: { outcome: "failed", seen: 0, added: 0, failed: 0, errorName: "TimeoutError" },
-      next: { nextPollAt: later(360), status: "quarantined", consecutiveFailures: 5 },
+      next: {
+        nextPollAt: later(360),
+        status: "quarantined",
+        consecutiveFailures: 5,
+        consecutiveEmpty: 0,
+      },
     });
     expect(await retryWatch(db, { candidateId, watchId: id, now: later(30) })).toBe(true);
     const [row] = await listWatches(db, candidateId);

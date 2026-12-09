@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CLOSED } from "./breaker.js";
-import { GOOGLE_GRANT_PART, type HealthInput, systemHealth } from "./health.js";
+import { EMPTY_AFTER, GOOGLE_GRANT_PART, type HealthInput, systemHealth } from "./health.js";
 
 const RETRY = new Date("2026-11-25T14:05:00Z");
 const NONE: HealthInput = { breakers: [], switches: [], watches: [] };
@@ -96,11 +96,16 @@ describe("systemHealth: kill switches", () => {
 });
 
 describe("systemHealth: board watches", () => {
-  const watch = (status: "ok" | "backing_off" | "quarantined", consecutiveFailures: number) => ({
+  const watch = (
+    status: "ok" | "backing_off" | "quarantined",
+    consecutiveFailures: number,
+    consecutiveEmpty = 0,
+  ) => ({
     id: "8f14e45f-ceea-4e7a-9d3b-1c2a3b4c5d6e",
     ats: "greenhouse",
     status,
     consecutiveFailures,
+    consecutiveEmpty,
   });
 
   it("reports a quarantined board as degraded, named by ATS and watch id only", () => {
@@ -126,6 +131,21 @@ describe("systemHealth: board watches", () => {
 
   it("reports a board that reads fine as healthy", () => {
     const h = systemHealth({ ...NONE, watches: [watch("ok", 0)] });
+    expect(h.subsystems.map((s) => s.health)).toEqual(["healthy"]);
+  });
+
+  it("flags a board that has shown no jobs EMPTY_AFTER times in a row, in plain words", () => {
+    const h = systemHealth({ ...NONE, watches: [watch("ok", 0, EMPTY_AFTER)] });
+    expect(h.subsystems.map((s) => [s.health, s.reason])).toEqual([
+      [
+        "degraded",
+        "This company's job board has shown no jobs 5 times in a row. It may have moved. Open Companies to watch to check it",
+      ],
+    ]);
+  });
+
+  it("keeps a board with fewer empty polls healthy", () => {
+    const h = systemHealth({ ...NONE, watches: [watch("ok", 0, EMPTY_AFTER - 1)] });
     expect(h.subsystems.map((s) => s.health)).toEqual(["healthy"]);
   });
 });

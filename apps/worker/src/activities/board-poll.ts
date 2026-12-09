@@ -36,6 +36,7 @@ export type BoardPollPorts = {
 export type BoardPollPass =
   | { on: false }
   // Another pass for this candidate is still running in this worker: this one read nothing.
+  // Since NS-356 also when another process (`jobs run`) holds the board-poll lease.
   | { on: true; busy: true }
   | {
       on: true;
@@ -104,6 +105,8 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       // One board's failure is that board's result (backoff, quarantine); only a failure of
       // the pass itself, the database say, throws here.
       summary = await ports.poll(candidateId);
+      // Another process's pass holds the lease (NS-356): it reads, scores and alerts instead.
+      if (summary.busy && summary.boards === 0) return { on: true, busy: true };
       // Every pass, not only after new postings: a preference change made in the app re-scores
       // here too (SRC-017), as `jobs run` does. With nothing pending it does nothing.
       await ports.score(candidateId);

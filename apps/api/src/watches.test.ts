@@ -26,6 +26,7 @@ const WATCH: Watch = {
   lastPolledAt: new Date("2026-11-28T11:55:00Z"),
   lastSuccessAt: new Date("2026-11-28T11:55:30Z"),
   consecutiveFailures: 0,
+  consecutiveEmpty: 0,
   lastError: "FetchFailed: secret detail",
   jobsFound: 12,
   origin: "paul",
