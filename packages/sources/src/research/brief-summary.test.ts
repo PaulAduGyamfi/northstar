@@ -132,6 +132,27 @@ describe("summaryProblems", () => {
     }
   });
 
+  it("refuses an email address", () => {
+    const text = "Globex builds payment rails, write to jobs@globex for small banks.";
+    expect(summaryProblems({ text, lines: [2] }, input)).toEqual(["link"]);
+  });
+
+  it("reads a possessive as its name, on either side", () => {
+    expect(
+      summaryProblems({ text: "Globex’s rails serve 3,000 small banks.", lines: [2] }, input),
+    ).toEqual([]);
+    const withApi = {
+      company: "Globex",
+      lines: [{ section: "stack" as const, text: "Stripe's API" }],
+    };
+    expect(summaryProblems({ text: "The stack uses Stripe.", lines: [1] }, withApi)).toEqual([]);
+  });
+
+  it("lets a contraction open a sentence", () => {
+    const text = "You'll be asked about running Kafka in production.";
+    expect(summaryProblems({ text, lines: [5] }, input)).toEqual([]);
+  });
+
   it("lets a dotted name through when the cited line holds it", () => {
     const withNode = { company: "Globex", lines: [{ section: "stack" as const, text: "Node.js" }] };
     expect(summaryProblems({ text: "The stack is Node.js.", lines: [1] }, withNode)).toEqual([]);

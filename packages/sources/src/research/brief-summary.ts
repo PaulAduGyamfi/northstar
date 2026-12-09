@@ -63,7 +63,10 @@ export function briefSummaryRoute(): Route<BriefSummaryInput, BriefSummary> {
 // Words as the check reads them: runs of letters and digits, keeping inner ".", "-", "'", "+"
 // and "#" so "Node.js", "C++", "C#", "3,000" and "38%"'s "38" stay one token each.
 const WORD = /[\p{L}\p{N}](?:[\p{L}\p{N}.,'’+#-]*[\p{L}\p{N}+#])?/gu;
-const words = (text: string): string[] => text.match(WORD) ?? [];
+// A curly apostrophe reads as a straight one, and a possessive "'s" goes with its word, so
+// "Globex's" is backed by "Globex" and "Stripe" by "Stripe's" (and "It's" opens like "It").
+const words = (text: string): string[] =>
+  (text.match(WORD) ?? []).map((w) => w.replace(/’/g, "'").replace(/'s$/i, ""));
 
 // Numbers written as words, counted as numbers (a claim of how many): cardinals, their plurals
 // ("thousands"), ordinals ("third") and multipliers ("twice", "half"). Each part of a hyphenated
@@ -104,7 +107,8 @@ const DOMAIN = /^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}$/u;
 const OPENERS = new Set(
   (
     "the this that these those your you it its they their there a an and but both each " +
-    "prepare expect be bring review mention ask show talk focus use lead plan practice"
+    "prepare expect be bring review mention ask show talk focus use lead plan practice " +
+    "you'll you're you've they'll they're"
   ).split(" "),
 );
 
