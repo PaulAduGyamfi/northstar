@@ -405,4 +405,5 @@ are CSS variables in `apps/web/app/globals.css`.
   push's "Approve" button, which only opens the approve page (see that bullet). Every other push
   has no buttons. Since NS-204 slice 2 the overflow push (`approvals_waiting`, a count only) opens
   `/approvals`; `notificationclick` takes only `/`, `/approvals`, `/approvals?request=<uuid>` and,
-  from "Approve" only, `/approvals/approve?request=<uuid>`.
+  from "Approve" only, `/approvals/approve?request=<uuid>`. Since NS-353 the day's quick-items push (`quick_items`,
+  a count only, its words a copy of `pushWords` held by the parity test) opens `/approvals` too.

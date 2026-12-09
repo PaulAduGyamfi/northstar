@@ -1,5 +1,10 @@
 import { MAX_APPROVAL_PUSHES_PER_PASS } from "@northstar/db";
-import { type CandidateId, PUSH_REQUEST_KINDS, type PushRequestKind } from "@northstar/domain";
+import {
+  type CandidateId,
+  MAX_WAITING_MORE,
+  PUSH_REQUEST_KINDS,
+  type PushRequestKind,
+} from "@northstar/domain";
 import type { ClaimedItem, NotifyPorts } from "./notify.js";
 
 // The notifier's approval step (NS-204 slice 2, APR-003): each request waiting in Paul's Queue
@@ -8,10 +13,19 @@ import type { ClaimedItem, NotifyPorts } from "./notify.js";
 // and share one overflow push ("N more waiting in the Queue"), so a burst never floods Paul's
 // phone and none is pushed again later. A push names a request's id and kind code only, and
 // never approves: Paul approves in the Queue, signed in (decision on #162).
+// Since NS-353 routine requests (answers, follow-up emails, prep times) are never pushed one by
+// one: they share one quick-items push, at most once a UTC day. Those waiting after it stay
+// unclaimed for the next day's push.
 
 type ApprovalPorts = Pick<
   NotifyPorts,
-  "isOn" | "approvalsToNotify" | "claimApproval" | "claimApprovals" | "recordApproval"
+  | "isOn"
+  | "approvalsToNotify"
+  | "claimApproval"
+  | "claimApprovals"
+  | "recordApproval"
+  | "routine"
+  | "quickItemsToday"
 >;
 
 const KINDS: ReadonlySet<string> = new Set(PUSH_REQUEST_KINDS);
@@ -24,7 +38,54 @@ export async function pushApprovals(
   pushOne: (item: ClaimedItem) => Promise<boolean>,
 ): Promise<"done" | "switched_off" | "held"> {
   // Only a kind a push has words for; anything else (a reveal) is never pushed or claimed.
-  const listed = (await ports.approvalsToNotify(candidateId)).filter((r) => KINDS.has(r.kind));
+  const all = (await ports.approvalsToNotify(candidateId)).filter((r) => KINDS.has(r.kind));
+  // Routine ones wait for the day's quick-items push; a failed read makes none routine, so each is
+  // pushed as before rather than never.
+  const routine = new Set(
+    await ports
+      .routine(
+        candidateId,
+        all.map((r) => r.requestId),
+      )
+      .catch(() => [] as string[]),
+  );
+  const listed = all.filter((r) => !routine.has(r.requestId));
+  const quick = all.filter((r) => routine.has(r.requestId)).map((r) => r.requestId);
+  const step = await pushOneByOne(ports, candidateId, listed, pushOne);
+  if (step !== "done" || quick.length === 0) return step;
+  return pushQuickItems(ports, candidateId, quick, pushOne);
+}
+
+// The day's one quick-items push: nothing when it already went out today, else every routine
+// request waiting (up to the payload's bound) claimed together, all or nothing, and counted.
+async function pushQuickItems(
+  ports: ApprovalPorts,
+  candidateId: CandidateId,
+  requestIds: string[],
+  pushOne: (item: ClaimedItem) => Promise<boolean>,
+): Promise<"done" | "switched_off" | "held"> {
+  if (await ports.quickItemsToday(candidateId)) return "done";
+  if (!(await ports.isOn(candidateId))) return "switched_off";
+  const covered = await ports.claimApprovals(candidateId, requestIds.slice(0, MAX_WAITING_MORE));
+  const [first] = covered;
+  if (!first) return "done";
+  const go = await pushOne({
+    notificationId: first.notificationId,
+    payload: { v: 1, kind: "quick_items", count: covered.length },
+    record: (counts) =>
+      ports.recordApproval(candidateId, { covered, overflow: true, quickItems: true, ...counts }),
+    letterSubject: `candidate:${candidateId}`,
+  });
+  return go ? "done" : "held";
+}
+
+// Every other request: one by one up to MAX_APPROVAL_PUSHES_PER_PASS, then one overflow push.
+async function pushOneByOne(
+  ports: ApprovalPorts,
+  candidateId: CandidateId,
+  listed: ReadonlyArray<{ requestId: string; kind: string }>,
+  pushOne: (item: ClaimedItem) => Promise<boolean>,
+): Promise<"done" | "switched_off" | "held"> {
   let alone = 0;
   let next = 0;
   // Pushes of their own, until five were claimed: a request decided meanwhile (its claim answers

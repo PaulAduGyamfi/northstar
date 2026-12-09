@@ -11,6 +11,7 @@ import type { Db } from "./db.js";
 import type { ClaimResult, PushCounts } from "./push-notify-write.js";
 import { pushNotification, pushNotificationResult } from "./push-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
+import { routineRequests } from "./routine-read.js";
 
 // Approval pushes' records (NS-204 slice 2, APR-003, ADR-0032 item 6): which requests waiting in
 // Paul's Queue still need a push, the one claim per request taken before any push goes out, and
@@ -192,6 +193,32 @@ export async function claimApprovalNotifications(
   );
 }
 
+// Whether today's quick-items push already went out (NS-353): any request claimed today (a UTC
+// day, by the database clock that stamps claims) that is routine. Routine requests are pushed only
+// together, once a day, so a claim on one today is that day's push. Read-only; ids stay inside.
+export async function quickItemsPushedToday(db: Db, candidateId: CandidateId): Promise<boolean> {
+  return inSpan("db.push.quick_items_today", {}, async (span) => {
+    const claims = await db
+      .select({ itemKey: pushNotification.itemKey })
+      .from(pushNotification)
+      .where(
+        and(
+          eq(pushNotification.candidateId, candidateId),
+          sql`${pushNotification.itemKey} like 'approval_request:%'`,
+          sql`${pushNotification.createdAt} >= date_trunc('day', now(), 'UTC')`,
+        ),
+      );
+    // The key is approval_request:<uuid>:notify (approvalNotifyKey); anything else is never ours.
+    const ids = claims.flatMap((c) => {
+      const m = /^approval_request:([0-9a-f-]{36}):notify$/.exec(c.itemKey);
+      return m?.[1] ? [m[1]] : [];
+    });
+    const pushed = (await routineRequests(db, candidateId, ids)).length > 0;
+    span.setAttribute("northstar.push.quick_items_today", pushed);
+    return pushed;
+  });
+}
+
 // A caller's claims don't name the requests they were taken for, or were already recorded in part:
 // a bug in the caller, never recorded on the wrong request.
 export class ApprovalClaimMismatch extends Error {
@@ -206,6 +233,10 @@ const RESULT_WORDS = {
   more: {
     sent: "Sent you a notification: more requests are waiting for your approval",
     failed: "Couldn't deliver a notification about more requests waiting for your approval",
+  },
+  quick: {
+    sent: "Sent you a notification: quick items are waiting for your approval",
+    failed: "Couldn't deliver a notification about quick items waiting for your approval",
   },
 } as const;
 
@@ -223,12 +254,18 @@ export async function recordApprovalPushResult(
     covered: ReadonlyArray<{ notificationId: string; requestId: string }>;
     // True for the overflow push ("N more waiting"), false for a request's own push.
     overflow: boolean;
+    // The day's quick-items push (NS-353): an overflow push of routine requests, in its own words.
+    quickItems?: boolean;
   } & PushCounts,
 ): Promise<{ recorded: boolean }> {
   const outcome = input.sent > 0 ? "sent" : "failed";
   const [first] = input.covered;
   if (!first) return { recorded: false };
-  const words = input.overflow ? RESULT_WORDS.more : RESULT_WORDS.one;
+  const words = input.quickItems
+    ? RESULT_WORDS.quick
+    : input.overflow
+      ? RESULT_WORDS.more
+      : RESULT_WORDS.one;
   return inSpan(
     "db.push.approval_result",
     { "northstar.push.outcome": outcome, "northstar.push.covered": input.covered.length },

@@ -1587,6 +1587,15 @@ Exists now:
   with the same undo; one Paul opened or a notification named goes on the one-by-one card. A
   drafted answer is banked and later counts as reuse, so "Approve" waits until Paul has shown every
   answer on the card (`digestActions`).
+  Since slice 2 routine requests are never pushed one by one: the worker's approval step
+  (`pushApprovals`, `notify-approvals.ts`) asks `routineRequests` which waiting requests are
+  routine (a failed read pushes them one by one, as before) and pushes them together once a UTC day
+  as a strict `{ v, kind: "quick_items", count }` push ("N quick items are waiting. Open To approve
+  to look at them.", opening `/approvals`, one replacing tag; mirrored in `sw.js`), each claimed
+  under its own key, all or nothing, like the overflow push. `quickItemsPushedToday`
+  (`packages/db`, read-only) says whether a routine request was claimed today; routine requests
+  filed after it wait unclaimed for the next day's push (still within the 24-hour push window).
+  No migration.
   Since NS-326 (#572, APPLY-004) Paul sets his auto-approve rule in the app: a rule may carry
   `maxPerDay` (1–25, optional; `PolicyRule`, no migration), and `requestApprovalWithFacts` counts
   today's live policy approvals (not undone, by the Gate's clock, under the candidate's row lock)
