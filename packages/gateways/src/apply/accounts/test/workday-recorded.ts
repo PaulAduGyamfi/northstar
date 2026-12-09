@@ -1,4 +1,4 @@
-import type { ViewItem } from "../workday.js";
+import { ACTED_ON, type ViewAnswer, type ViewItem } from "../workday.js";
 
 // RECORDED Workday account views (NS-322 slice 2d), from one public career site rendered once in
 // headless Chromium on 2026-12-04, with Paul's approval: every non-GET request aborted, nothing
@@ -18,7 +18,20 @@ const item = (
   name: extra.name ?? "",
   role: extra.role ?? "",
   required: extra.required ?? false,
+  checked: extra.checked ?? false,
+  editable: extra.editable ?? false,
   visible: extra.visible ?? true,
+});
+
+// The reader's whole answer for a view: on the recorded page each acted-on marker appeared only
+// in the dialog, and nothing sat in the CAPTCHA slot.
+export const answerOf = (items: ViewItem[], extra: Partial<ViewAnswer> = {}): ViewAnswer => ({
+  items,
+  pageCounts: Object.fromEntries(
+    ACTED_ON.map((m) => [m, items.filter((i) => i.marker === m).length]),
+  ),
+  challenge: 0,
+  ...extra,
 });
 
 // Around every view: the dialog's close button, its picture, and the robots-only field.

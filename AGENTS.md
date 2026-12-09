@@ -1946,10 +1946,13 @@ Exists now:
   `data-automation-id`s, from one public career site Paul approved recording on 2026-12-04, GET
   only, structure only: `specs/NS-322/recorded-workday.md`), `collectWorkdayView` (self-contained in
   the page: the one `role="dialog"`'s elements as plain descriptors, null without exactly one
-  dialog) and `checkWorkdayView` (the sign-in, forgot-password or create-account view's own fields,
-  each once and of its type, one visible `click_filter` press target, the view's own hidden submit
-  and no other's, on sign-up the one agreement box and the notice; any other control to fill
-  refuses; the robots-only `beecatcher` field is never a field). The recorded views are synthetic
+  dialog, plus page-wide counts of the markers a step acts on and the dialog's CAPTCHA slot) and
+  `checkWorkdayView` (the sign-in, forgot-password or create-account view's own fields, each once
+  in the dialog and in the page and of its type, one shown `click_filter` press target, the view's
+  own hidden submit and no other's, on sign-up the one unticked agreement box and the notice found
+  by its place; a challenge, or any other control to fill or tick, native or script-built, refuses;
+  the robots-only `beecatcher` field is never a field). Whether to tick the agreement box, which
+  the site doesn't mark required, is Paul's call before slice 3. The recorded views are synthetic
   fixtures (`accounts/test/workday-recorded.ts`). No account creation or sign-in runs yet: the
   run's account steps (slice 3) press and type.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`

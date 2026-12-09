@@ -47,14 +47,27 @@ forgot-password markers of question 1. Sender domains and link hosts still need 
   the four views (the sign-in choice, sign-in with email, forgot password, create account) and the
   buttons that open them.
 - `collectWorkdayView`, self-contained in the page like `collectPage`: the one `role="dialog"`'s
-  controls and marked elements as plain descriptors (tag, type, marker, name, role, aria flags,
-  visible). No dialog is `null`.
-- `checkWorkdayView(items, view)` in Node: the view's own fields, each found exactly once by its
-  marker and of its type; exactly one visible `click_filter` press target and one hidden submit
-  with the view's marker; the honeypot (`beecatcher`) never a field; on create, the one
-  `createAccountCheckbox` and the notice (`richText`). It refuses a missing or doubled field, a
-  second press target, any other visible text, password or choice control, and an unknown
-  required one. Answers the markers to act on, never a value.
+  elements (tag, type, marker, name, role, required, checked, editable, shown), how often each
+  marker a step acts on appears in the whole page, and how much sits in the dialog's CAPTCHA slot
+  or frames. No dialog, or two, is `null`.
+- `checkWorkdayView(answer, view)` in Node:
+  - the view's own fields, each exactly once in the dialog and in the whole page, of its type and
+    shown;
+  - exactly one shown `click_filter` press target (a `div` with `role="button"`), and the view's
+    own hidden submit, no other view's;
+  - on create, the one unticked agreement box, and the notice: exactly one `richText` between the
+    last password field and the box (never the password rules above the fields), answered by its
+    place;
+  - nothing in the CAPTCHA slot and no frame in the dialog (a challenge, ADR-0003);
+  - no other control to fill or tick, native or built by a script (`role="checkbox"`,
+    `combobox`, `textbox`…, `contenteditable`), shown or not; the honeypot (`beecatcher`) is
+    never a field.
+
+  It answers the markers to act on, whether the box is marked required, and the notice's place,
+  never a value. Slice 3 acts only inside the one dialog (`[role="dialog"] [data-automation-id=…]`,
+  exactly one match), reads the view again right before it types or presses (NS-256), and checks
+  the page's own "Sign In" (outside any dialog) by its own count. `findOpener` takes only the
+  dialog's openers and needs a shown button.
 - The recorded views as synthetic fixtures (`accounts/test/workday-recorded.ts`), checked by a
   test, as NS-142 did. No caller: the run's account steps (slice 3) press and type.
 
@@ -187,6 +200,9 @@ Slice 2d:
 - [x] A doubled, mistyped or hidden field, a second press target, two views' submits, a missing
       agreement box or notice, and any other control to fill are refused.
 - [x] The robots-only field is never a field, though it shows on every view.
+- [x] A marker that appears again outside the dialog, a challenge, a script-built control, a
+      hidden or ticked box, and a missing notice with the password rules still there are refused
+      (both reviews of 2d).
 - [x] The reader, run from its own source, reads only one open dialog, stops one past its limit,
       and reports hidden elements as hidden.
 
@@ -255,8 +271,11 @@ None in slice 1. ADR-0039 item 10 sets the later spans and events.
 - Third-party sign-in (ACC-010).
 
 ## Open questions
-1. Workday's verification sender domains, link hosts and forgot-password markers, and whether its
-   sign-up notices can be read without pressing anything (ADR-0039's open questions 1 and 2):
-   from a recording.
+1. Workday's verification sender domains and link hosts (ADR-0039's open question 1): from a real
+   email. Its forgot-password markers and notice (question 2: readable without pressing anything)
+   come from the 2026-12-04 recording (slice 2d).
+3. The recorded agreement box ("I agree") shows no required mark, and ADR-0039 item 5 never ticks
+   an optional box. May Northstar tick Workday's agreement box after deciding its notice? Paul's
+   call before slice 3; the checker passes on `consentRequired` so either answer can be built.
 2. ADR number: 0035 to 0038 are used on other open branches (ns-319, #583, ns-328-s4a), so this
    one is 0039.

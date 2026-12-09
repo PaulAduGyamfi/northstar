@@ -149,9 +149,12 @@ and never hand its `gmail.modify` token to code that reads mail.
   `resend` pressed at most once (VER-006). Never read mail any other way in an account step, and
   `reveal()` a code or link only where the browser types or opens it.
   Workday's account pages (NS-322 slice 2d) are acted on only after `checkWorkdayView` recognizes
-  the expected view, and only through the markers it answers: press its `click_filter`, never the
-  hidden submit behind it, never fill the robots-only `beecatcher` field, and never sign in through
-  a third party. A marker comes only from a recorded page; change `WORKDAY_MARKERS` only with a new
+  the expected view, and only through the markers it answers, scoped to the one dialog
+  (`[role="dialog"] [data-automation-id="…"]`, exactly one match) and read again right before each
+  press or keystroke: press its `click_filter`, never the hidden submit behind it, never fill the
+  robots-only `beecatcher` field, never tick a box the check didn't answer (nor its agreement box
+  while `consentRequired` is false, until Paul decides), and never sign in through a third party.
+  Hashing a notice takes the `richText` at the place the check answered, never the first one. A marker comes only from a recorded page; change `WORKDAY_MARKERS` only with a new
   recording, never from a live site's guess.
 
 - Every page fetch goes through `safeFetch` (https only, public addresses on every redirect,
