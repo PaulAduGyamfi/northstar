@@ -168,6 +168,13 @@ export function briefProblem(status: number, error: unknown): string {
   return "The brief couldn't be read right now. Try again in a minute.";
 }
 
+// Where Paul saves a company's web address, offered when a press finds none saved (NS-369).
+export function refreshLink(error: unknown): { href: string; text: string } | null {
+  return error === "no_domain"
+    ? { href: "/settings/domains", text: "Add the company's web address" }
+    : null;
+}
+
 // Why a "Read the company's website" press changed nothing, in words. The brief already on screen
 // stays, so a check that failed says the brief is unchanged, not that it isn't shown.
 export function refreshProblem(status: number, error: unknown): string {

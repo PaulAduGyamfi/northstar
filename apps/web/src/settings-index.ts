@@ -79,6 +79,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         line: "The companies Northstar checks for new jobs.",
       },
       {
+        href: "/settings/domains",
+        title: "Company web addresses",
+        line: "Each company's own web address, so Northstar can read its website and trust its email.",
+      },
+      {
         href: "/settings/search",
         title: "Fresh-job alerts",
         line: "When Northstar may tell you about a new job, and your time zone.",

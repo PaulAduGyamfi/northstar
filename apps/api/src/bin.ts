@@ -126,6 +126,7 @@ import {
   saveWeekReview,
   setAlertSettings,
   setApprovalPolicies,
+  setCompanyDomain,
   setConsentPolicy,
   setContact,
   setEmploymentFacts,
@@ -196,6 +197,7 @@ import { captureListEndpoint } from "./capture-list.js";
 import { careerDirectionsEndpoints, directionJobs } from "./career-directions.js";
 import { careerDnaEndpoints } from "./career-dna.js";
 import { careerDnaWording } from "./career-dna-wording.js";
+import { companyDomainEndpoints } from "./company-domains.js";
 import {
   loadApiConfig,
   loadExtensionTokenHash,
@@ -642,6 +644,11 @@ try {
         saveCompanySnapshot(db, { candidateId: await candidateId(), ...input }),
     },
   });
+  // Company web and mail addresses on Settings (NS-369): the `jobs domains` write path.
+  const companyDomains = companyDomainEndpoints({
+    list: async () => readCompanyDomains(db, await candidateId()),
+    set: async (input) => setCompanyDomain(db, { candidateId: await candidateId(), ...input }),
+  });
   // The Grow tab (NS-214): check-ins, the dashboard and the weekly review, on packages/db's
   // growth write path.
   const growth = growthEndpoints({
@@ -981,6 +988,7 @@ try {
       ...deadLetters,
       ...interviews,
       ...interviewBrief,
+      ...companyDomains,
       ...push,
       ...spend,
       ...setup,

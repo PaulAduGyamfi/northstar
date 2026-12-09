@@ -1330,12 +1330,18 @@ Exists now:
   words in `src/interview-brief.ts`), fetched only when Paul asks. Since slice 3c an open brief has
   "Read the company's website": only when Paul presses it, the API's `POST /interviews/brief/refresh`
   (session only, one at a time, `409 busy`) reads the company's own home page through
-  `readCompanySite` (its rules unchanged) from the domains he entered (`jobs domains`; none is
+  `readCompanySite` (its rules unchanged) from the domains he entered (`jobs domains` or Settings → "Company web addresses"; none is
   `409 no_domain`), at most `SITE_TRIES` (2) in order, stopping at the first that reads. The page
   goes to `saveCompanySnapshot` unchanged (a refusal is `503 snapshot_refused`), and the answer is
   the brief built and checked with it (`site: "read"`). A site that can't be read answers the
   postings-only brief with its reason (`siteWords`). Nothing reads a site in the background. An
-  off-by-default model summary is a later slice.
+  off-by-default model summary is a later slice. Since NS-369 (#781) Paul saves those addresses in
+  the app too: Settings → "Company web addresses" (`/settings/domains`,
+  `app/settings/domains/`, words in `src/company-domains.ts`). It is the API's
+  `GET`/`POST /settings/domains` (session only, `apps/api/src/company-domains.ts`) through
+  `readCompanyDomains` and `setCompanyDomain`, with their own checks. A refusal is a fixed code
+  (`invalid_domain`, `shared_domain`, `not_found`, `held_by_other`), never the address. The
+  brief's `no_domain` answer links there (`refreshLink`).
 - Recruiter grading (NS-167, REC-001/002), slice 1:
   - The `recruiter-extract` route (`packages/inbox`, `src/recruiter/`) reads a recruiter email's
     stated facts: title, seniority, company, place, remote kind, pay range, agency or in-house,

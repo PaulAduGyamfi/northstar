@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import {
@@ -9,6 +10,7 @@ import {
   briefSections,
   REFRESH_LABEL,
   RefreshedBody,
+  refreshLink,
   refreshProblem,
   SITE_REFRESH_TIMEOUT_MS,
   type SiteResult,
@@ -24,6 +26,8 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [site, setSite] = useState<SiteResult | null>(null);
+  // A link to where Paul can fix what stopped the last press, if there is one.
+  const [fix, setFix] = useState<{ href: string; text: string } | null>(null);
 
   async function show() {
     setBusy(true);
@@ -49,6 +53,7 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
   async function readSite() {
     setBusy(true);
     setError(null);
+    setFix(null);
     try {
       const res = await apiFetch(
         "/api/interviews/brief/refresh",
@@ -63,7 +68,9 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
       const reply: unknown = await res.json().catch(() => null);
       const parsed = res.ok ? RefreshedBody.safeParse(reply) : null;
       if (!parsed?.success) {
-        setError(refreshProblem(res.status, (reply as { error?: unknown } | null)?.error));
+        const code = (reply as { error?: unknown } | null)?.error;
+        setError(refreshProblem(res.status, code));
+        setFix(refreshLink(code));
         return;
       }
       setBrief(parsed.data.brief);
@@ -123,6 +130,7 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
             Hide the brief
           </button>
           {error ? <span role="status">{error}</span> : null}
+          {fix ? <Link href={fix.href}>{fix.text}</Link> : null}
         </div>
       </div>
     );
