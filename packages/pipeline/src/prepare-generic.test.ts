@@ -8,6 +8,7 @@ import {
   readPipelineState,
   saveTailoredResume,
   schema,
+  setApprovalPolicies,
   setContact,
   setProfileSetting,
   transitionApplication,
@@ -170,6 +171,29 @@ describe("prepareGenericPackage", () => {
       1,
       ["fn", "ln", "em", "cv", "auth"],
     ]);
+  });
+
+  it("waits for Paul even under a rule that would approve anything, so no policy sends it (NS-316 slice 8c)", async () => {
+    await storeProfile();
+    const set = await setApprovalPolicies(db, {
+      candidateId,
+      rules: [
+        {
+          name: "anything",
+          kind: "application_package",
+          minFit: 0,
+          allowHighConfidenceAnswers: true,
+          maxFreeTextWords: 1000,
+        },
+      ],
+    });
+    if (!set.ok) throw new Error(set.error.kind);
+    const result = await prepare(reader({ kind: "form", page: PAGE }).read);
+    const pending = await listPendingApprovals(db, candidateId);
+    expect([
+      result.kind === "filed" && [result.autoApproved, result.decision],
+      pending.length,
+    ]).toEqual([[false, null], 1]);
   });
 
   it("names the filed round's package so the pipeline can find it again", async () => {

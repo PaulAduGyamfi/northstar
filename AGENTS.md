@@ -132,7 +132,9 @@ Exists now:
   filled, the resume's own name), requires an apply URL on one of the job's own source hosts,
   Paul's contact and the newest tailored PDF, derives `adapter: generic`, `formSeenBefore: false`
   and every value `new` (so no policy approves it), and stores it in its own append-only
-  `generic_application_package` (the deterministic readers never see it). No caller yet.
+  `generic_application_package` (the deterministic readers never see it, but for
+  `readDecisionPackage` since slice 8c). Its caller is the job
+  pipeline's producer (slice 8b, below).
   Since slice 6 the Apply Gateway takes one too (`packages/gateways`, `src/apply/generic.ts`):
   `submitApplication` sends a package whose `ats` is `generic` to `submitGeneric`, which checks
   the apply host (`genericHost`, `packages/domain`) and the form's action host, verifies the
@@ -142,8 +144,8 @@ Exists now:
   `GenericFormDriver` (an optional port; unbound, it is `HeldBack` with nothing claimed). A form
   whose field list doesn't hash to the approved first page is `form_changed` before anything is
   typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). No confirmation is
-  recognized yet: after submit every ending is a handoff (`no_confirmation` unless a challenge). No
-  real generic driver and no caller yet.
+  recognized yet: after submit every ending is a handoff (`no_confirmation` unless a challenge). Its
+  driver is bound since slice 7c, and the submission activity reaches it since slice 8c.
   Since its safety slice the readers can't miss a generic package. The Queue never approves an
   `application_package` request with no stored package of either kind (`missing_package`,
   `missingPackages`). Since NS-336 it shows a generic one: `readGenericPackageView` (`packages/db`,
@@ -158,8 +160,8 @@ Exists now:
   labels through `postingText`) serves it, and the Queue's "Show the answers" falls back to it
   (`genericLines`, `apps/web/src/generic-package.ts`; no Edit). `readPackageResume` reads a generic
   package's resume too, so Paul approves one himself like any other (every value `new`). Posting
-  closure also closes a generic request. The starter skips an application whose newest stored
-  package is generic, and "Prepare it again" reads the newest package across both tables. The
+  closure also closes a generic request. The starter reads the newest stored package across both
+  tables (since slice 8c it starts a generic round's run too), and "Prepare it again" does as well. The
   worker names `PolicyNotAllowed`, and "Needs your hands" offers no Pre-fill on a generic handoff.
   Since slice 7a the page reader exists (`src/apply/browser/generic-collect.ts`):
   - `collectGenericPage`, self-contained in the page like `collectPage`, lists each form's visible
@@ -248,8 +250,9 @@ Exists now:
     only the proxy stands in the way. A positive control with the same args and no proxy sees
     datagrams arrive.
 
-  Nothing files a generic package yet, and the Queue still can't approve one (`missing_package`),
-  so nothing reaches this browser.
+  Since slices 8b and 8c the job pipeline files generic packages and, once Paul approves one in
+  To approve, sends it here; a package with an account step is never approved
+  (`missingPackages`) and never driven (`submitGeneric` refuses it, `AccountStepNotBuilt`).
 
   Since slice 8a the package's map exists as plain code in `packages/pipeline` (`generic.ts`, no
   model or I/O; no caller yet, 8b wires it).
@@ -301,9 +304,20 @@ Exists now:
     `WORKER_CHROMIUM_PATH` set); otherwise it records `browser_off` itself, so no task waits on a
     stopped pool. The workflow's step is behind `patched("ns-316-generic-producer")`. Only ids and
     codes cross Temporal.
-  - **Waiting for Paul.** A filed generic round waits in To approve. Its submission run isn't
-    started yet (8c): `readPipelineState` gives `packageKind`, and a rerun at
-    `awaiting_approval` reports a generic round as filed without starting one.
+  - **Waiting for Paul.** A filed generic round waits in To approve. `readPipelineState` gives
+    `packageKind`.
+
+  Since slice 8c a generic round runs like any other once Paul approves it:
+  - The job pipeline starts its submission run (behind `patched("ns-316-generic-submit")`; a run
+    from before it leaves the start to the starter), and a rerun at `awaiting_approval` starts it
+    instead of filing again. `generic_filed` now carries the round's hash.
+  - The starter's open rounds (`readPipelineWork`) and its missed-round letters
+    (`readMissedRounds`) count generic rounds, and the decision relay (`readPackageSignals`)
+    signals them.
+  - The submission activity loads a generic package through `readDecisionPackage`, checked by
+    `genericPackageSha256` and its application, and the Apply Gateway sends it to `submitGeneric`.
+  - No policy approves one: every value is `new` (a test files one under a rule that would approve
+    anything).
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.

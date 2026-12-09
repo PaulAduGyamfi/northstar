@@ -313,7 +313,7 @@ describe("preparePackage for the general filler (NS-316 slice 8b)", () => {
     ]);
   });
 
-  it("reports a general filler round an earlier run filed as filed, starting no submission", async () => {
+  it("reports a general filler round an earlier run filed with its hash, preparing nothing again (slice 8c)", async () => {
     const { activities, calls } = fakes({
       state: {
         status: "awaiting_approval",
@@ -323,7 +323,7 @@ describe("preparePackage for the general filler (NS-316 slice 8b)", () => {
       },
     });
     expect([await activities.preparePackage(args), calls.prepare]).toEqual([
-      { kind: "generic_filed" },
+      { kind: "generic_filed", packageSha256: SHA },
       0,
     ]);
   });

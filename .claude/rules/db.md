@@ -248,7 +248,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   candidate, kind and content hash, as `reply_draft`'s does. The package holds Paul's contact
   details and answers: read it only through `readHandoffPackage`, which re-verifies the approval
   and the hash, or (NS-242) `readDecisionPackage`, the submission activity's reader, which checks
-  the hash and application it is given and leaves the approval to the Apply Gateway, or (NS-203
+  the hash and application it is given and leaves the approval to the Apply Gateway (since NS-316
+  slice 8c it reads a `generic_application_package` row the same way, by `genericPackageSha256`), or (NS-203
   slice 5) `readPackageAnswers`, the Queue's reader, which gives each filled field's form label,
   value and whether it is editable, never the contact, files or apply URL, or (NS-318)
   `readPackageResume` (`package-resume-read.ts`), the Queue's resume reader, which takes only the
@@ -258,11 +259,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   per `application_package` Gate request whose package is generic, append-only (a trigger), with
   the same foreign key to the request's id, candidate, kind and hash and a CHECK that its `ats` is
   `generic`, written only through `requestGenericPackageApproval` in the request's transaction. It
-  is a table of its own so the readers above never parse a generic package: they see a generic
-  request as having no stored package. It holds Paul's contact and answers like
+  is a table of its own so the readers above, but for `readDecisionPackage` (slice 8c), never
+  parse a generic package: they see a generic request as having no stored package. It holds Paul's contact and answers like
   `application_package`; never copy it into an event, span, log or error. Readers that ask for
-  an application's newest round look in both tables: `readPipelineWork` skips an application
-  whose newest is generic, and `requeueTurnedDown` / `canPrepareAgain` read across both. Posting
+  an application's newest round look in both tables: `readPipelineWork` and
+  `readMissedRounds` count a generic newest round (NS-316 slice 8c), `readPackageSignals` relays
+  its decisions, and `requeueTurnedDown` / `canPrepareAgain` read across both. Posting
   closure (`withdrawClosedApplications`) also closes a generic row's request. `missingPackages`
   lists the package requests with neither an `application_package` nor (since NS-336) a
   `generic_application_package` row, so the Queue never approves one Paul can't see. A generic

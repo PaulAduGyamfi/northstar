@@ -151,9 +151,11 @@ export function createPipelineActivities(ports: PipelinePorts) {
       const state = await ports.state(candidateId, applicationId);
       if (state === null) return { kind: "skipped", reason: "not_found" };
       // An earlier run filed this round and stopped before starting its submission: start it.
-      // A general filler round waits for Paul: its run comes with slice 8c.
+      // A general filler round (slice 8c) too, named as one.
       if (state.status === "awaiting_approval") {
-        if (state.packageKind === "generic") return { kind: "generic_filed" };
+        if (state.packageKind === "generic" && state.packageSha256 !== null) {
+          return { kind: "generic_filed", packageSha256: state.packageSha256 };
+        }
         return state.packageSha256 === null
           ? { kind: "stopped", reasonCode: "stored_package_missing" }
           : { kind: "filed", packageSha256: state.packageSha256 };
@@ -223,7 +225,7 @@ export function createPipelineActivities(ports: PipelinePorts) {
 }
 
 // A producer's answer as the workflow's step: ids and codes only. `filedAs` says which kind of
-// round a filed package is (the general filler's is "generic_filed": no submission run yet).
+// round a filed package is (the general filler's is "generic_filed", with its hash since 8c).
 export function packageStep(
   prepared: PrepareResult,
   filedAs: "filed" | "generic_filed",
@@ -232,7 +234,7 @@ export function packageStep(
     case "filed":
       return filedAs === "filed"
         ? { kind: "filed", packageSha256: prepared.packageSha256 }
-        : { kind: "generic_filed" };
+        : { kind: "generic_filed", packageSha256: prepared.packageSha256 };
     case "needs_human":
       return { kind: "needs_human" };
     case "refused":

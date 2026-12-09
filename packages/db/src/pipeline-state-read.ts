@@ -16,8 +16,8 @@ export type PipelineState = {
   jobId: string;
   // The newest round's stored package (packageSha256), or null before any round was filed.
   packageSha256: string | null;
-  // Which table that package is in (NS-316 slice 8b): a general filler round is `generic`, whose
-  // submission the job pipeline doesn't start yet. Null with no stored package.
+  // Which table that package is in (NS-316 slice 8b): a general filler round is `generic`.
+  // Null with no stored package.
   packageKind: "deterministic" | "generic" | null;
 };
 
@@ -148,22 +148,20 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
     toPrepare.push({ applicationId: row.id, rounds, ...(resumeKey ? { resumeKey } : {}) });
   }
   // The same cast as package-signal-read.ts: both drivers hand back `{ rows }`.
-  // The newest stored package is taken across both package tables (NS-316): when it is a general
-  // filler package, the round is not this starter's (its submission reads only deterministic
-  // packages), and an older deterministic round behind it must never be started instead.
+  // The newest stored package is taken across both package tables (NS-316), so an older round
+  // behind the newest is never started instead. Since slice 8c a general filler round is started
+  // too: its submission loads the package from either table (readDecisionPackage).
   const result = (await db.execute(sql`
     with stored as (
-      select application_id, content_sha256, request_id, candidate_id, created_at, id,
-             false as generic
+      select application_id, content_sha256, request_id, candidate_id, created_at, id
       from application_package where candidate_id = ${candidateId}
       union all
-      select application_id, content_sha256, request_id, candidate_id, created_at, id,
-             true as generic
+      select application_id, content_sha256, request_id, candidate_id, created_at, id
       from generic_application_package where candidate_id = ${candidateId}
     ),
     newest as (
       select distinct on (p.application_id) p.application_id, p.content_sha256, p.request_id,
-             p.candidate_id, p.generic
+             p.candidate_id
       from stored p
       join application a on a.id = p.application_id and a.candidate_id = p.candidate_id
       where a.status = 'awaiting_approval'
@@ -171,8 +169,7 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
     )
     select n.application_id, n.content_sha256
     from newest n
-    where not n.generic
-      and not exists (
+    where not exists (
         select 1 from approval_withdrawal w
         where w.request_id = n.request_id and w.candidate_id = n.candidate_id)
       -- No live decision yet, or a live approval that took effect within the hour; never a

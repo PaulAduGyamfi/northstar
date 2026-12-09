@@ -78,6 +78,9 @@ export async function submitGeneric(
   // Only Paul approves a generic package (item 9). The Gate never lets a policy do it; checked
   // again here, at the moment of acting, so a mistake there can't send one unseen.
   if (verified.value.decidedBy === "policy") throw new NotApprovedError("PolicyNotAllowed");
+  // A package with an account step (ADR-0039) is never driven until that flow is built: the Queue
+  // can't approve one (missingPackages), and this holds even if it somehow were (NS-316 slice 8c).
+  if (pkg.account !== undefined) throw new NotApprovedError("AccountStepNotBuilt");
 
   // 2. The resume Paul approved, by hash. Its name on the form is made here from his name, never
   // the package's string (the security review's note on slice 5).

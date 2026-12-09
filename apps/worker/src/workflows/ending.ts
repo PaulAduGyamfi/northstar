@@ -30,6 +30,8 @@ const code = (prefix: string, name: string) =>
 // reason outside this list becomes `not_approved_unknown`, so free text can never reach a dead
 // letter, even reduced to [a-z0-9_].
 const NOT_APPROVED_REASONS: ReadonlySet<string> = new Set([
+  // The Apply Gateway's own: a general filler package with an account step (NS-316 slice 8c).
+  "AccountStepNotBuilt",
   "AlreadyClosed",
   "AlreadyDecided",
   "AlreadyUndone",

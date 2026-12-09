@@ -27,7 +27,7 @@ async function failureOf(call: Promise<unknown>): Promise<unknown> {
 }
 
 describe("prepareGenericPackage (NS-316 slice 8b)", () => {
-  it("answers a filed package as a general filler round, with no hash to start a run with", async () => {
+  it("answers a filed package as a general filler round with its hash, so its run can start (slice 8c)", async () => {
     const filed: PrepareResult = {
       kind: "filed",
       packageId: "00000000-0000-8000-8000-0000000000f1",
@@ -37,7 +37,10 @@ describe("prepareGenericPackage (NS-316 slice 8b)", () => {
       decision: null,
       replayed: false,
     };
-    expect(await activity(filed)(args)).toEqual({ kind: "generic_filed" });
+    expect(await activity(filed)(args)).toEqual({
+      kind: "generic_filed",
+      packageSha256: "e".repeat(64),
+    });
   });
 
   it("passes Paul being needed and a refusal on as codes", async () => {

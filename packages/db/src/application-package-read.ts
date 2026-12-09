@@ -2,9 +2,12 @@ import {
   type ApplicationPackage,
   type CandidateId,
   err,
+  type GenericApplicationPackage,
+  genericPackageSha256,
   ok,
   packageSha256,
   packageSubject,
+  parseGenericPackage,
   parsePackage,
   type Result,
 } from "@northstar/domain";
@@ -142,7 +145,7 @@ export async function readDecisionPackage(
   db: Db,
   candidateId: CandidateId,
   named: { decisionId: string; applicationId: string; contentSha256: string },
-): Promise<Result<ApplicationPackage, DecisionPackageError>> {
+): Promise<Result<ApplicationPackage | GenericApplicationPackage, DecisionPackageError>> {
   // inSpan records the outcome (the kind only), never a value.
   return inSpan("db.apply.decision_package", {}, () => readForDecision(db, candidateId, named));
 }
@@ -151,9 +154,21 @@ async function readForDecision(
   db: Db,
   candidateId: CandidateId,
   named: { decisionId: string; applicationId: string; contentSha256: string },
-): Promise<Result<ApplicationPackage, DecisionPackageError>> {
+): Promise<Result<ApplicationPackage | GenericApplicationPackage, DecisionPackageError>> {
   // A decision id that isn't a uuid can't name a row (and would fail the query's cast).
   if (!UUID.test(named.decisionId)) return err({ kind: "NoPackage" });
+  const deterministic = await readDeterministic(db, candidateId, named);
+  // A general filler round (NS-316 slice 8c) is stored in its own table, never in both.
+  return deterministic.ok || deterministic.error.kind === "Mismatch"
+    ? deterministic
+    : readGeneric(db, candidateId, named);
+}
+
+async function readDeterministic(
+  db: Db,
+  candidateId: CandidateId,
+  named: { decisionId: string; applicationId: string; contentSha256: string },
+): Promise<Result<ApplicationPackage, DecisionPackageError>> {
   const [row] = await db
     .select({
       contentSha256: applicationPackage.contentSha256,
@@ -176,6 +191,39 @@ async function readForDecision(
     return err({ kind: "Mismatch" });
   }
   // The package must be for the application the workflow runs for.
+  if (parsed.value.applicationId !== named.applicationId) return err({ kind: "Mismatch" });
+  return ok(parsed.value);
+}
+
+// The same checks for a general filler package (ADR-0034): the hash is genericPackageSha256.
+async function readGeneric(
+  db: Db,
+  candidateId: CandidateId,
+  named: { decisionId: string; applicationId: string; contentSha256: string },
+): Promise<Result<GenericApplicationPackage, DecisionPackageError>> {
+  const [row] = await db
+    .select({
+      contentSha256: genericApplicationPackage.contentSha256,
+      package: genericApplicationPackage.package,
+    })
+    .from(approvalDecision)
+    .innerJoin(
+      genericApplicationPackage,
+      eq(genericApplicationPackage.requestId, approvalDecision.requestId),
+    )
+    .where(
+      and(
+        eq(approvalDecision.id, named.decisionId),
+        eq(approvalDecision.candidateId, candidateId),
+        eq(genericApplicationPackage.candidateId, candidateId),
+      ),
+    );
+  if (!row) return err({ kind: "NoPackage" });
+  if (row.contentSha256 !== named.contentSha256) return err({ kind: "Mismatch" });
+  const parsed = parseGenericPackage(row.package);
+  if (!parsed.ok || genericPackageSha256(parsed.value) !== row.contentSha256) {
+    return err({ kind: "Mismatch" });
+  }
   if (parsed.value.applicationId !== named.applicationId) return err({ kind: "Mismatch" });
   return ok(parsed.value);
 }

@@ -49,7 +49,7 @@ export async function recordRoundStart(
 
 // Approved rounds no run was recorded for, past the open window, read-only, ids and hashes only:
 // - the application is still awaiting_approval, and the round is its newest stored package (across
-//   both package tables, NS-316; a general filler's round is not the starter's and is left out);
+//   both package tables, NS-316; since slice 8c a general filler's round counts too);
 // - its request isn't withdrawn and has no live rejection;
 // - a live approval (not undone) took effect, by the Gate's clock, more than
 //   OPEN_ROUND_APPROVED_HOURS and less than MISSED_ROUND_DAYS ago;
@@ -58,17 +58,15 @@ export async function readMissedRounds(db: Db, candidateId: CandidateId): Promis
   // The same cast as pipeline-state-read.ts: both drivers hand back `{ rows }`.
   const result = (await db.execute(sql`
     with stored as (
-      select application_id, content_sha256, request_id, candidate_id, created_at, id,
-             false as generic
+      select application_id, content_sha256, request_id, candidate_id, created_at, id
       from application_package where candidate_id = ${candidateId}
       union all
-      select application_id, content_sha256, request_id, candidate_id, created_at, id,
-             true as generic
+      select application_id, content_sha256, request_id, candidate_id, created_at, id
       from generic_application_package where candidate_id = ${candidateId}
     ),
     newest as (
       select distinct on (p.application_id) p.application_id, p.content_sha256, p.request_id,
-             p.candidate_id, p.generic
+             p.candidate_id
       from stored p
       join application a on a.id = p.application_id and a.candidate_id = p.candidate_id
       where a.status = 'awaiting_approval'
@@ -82,8 +80,7 @@ export async function readMissedRounds(db: Db, candidateId: CandidateId): Promis
     )
     select n.application_id, n.content_sha256
     from newest n
-    where not n.generic
-      and not exists (
+    where not exists (
         select 1 from approval_withdrawal w
         where w.request_id = n.request_id and w.candidate_id = n.candidate_id)
       and not exists (

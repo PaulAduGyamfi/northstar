@@ -504,8 +504,25 @@ As built, 8b:
 - The worker's `preparePackage` activity answers `generic` and the workflow runs
   `prepareGenericPackage` on the `apply-browser` queue (4 minutes, 30 minutes to start, 7
   attempts). While no browser can run, the `pipeline` pool records `browser_off` itself.
-- A filed generic round starts no submission run (8c). The codes are worded by NS-339 (#660);
+- A filed generic round started no submission run until 8c. The codes are worded by NS-339 (#660);
   until it lands the API leaves the unknown codes out of a needs-you step.
+
+As built, 8c:
+- The job pipeline starts a filed generic round's submission run, behind
+  `patched("ns-316-generic-submit")`; `generic_filed` carries the round's hash for it. A run from
+  before the patch, or a recorded result with no hash, leaves the start to the starter.
+- `readPipelineWork`, `readMissedRounds` and `readPackageSignals` count generic rounds, and
+  `readDecisionPackage` loads a generic package (checked by `genericPackageSha256` and its
+  application), so an approved generic round reaches `submitGeneric` like any round.
+- A test files a generic package under a rule that would approve anything: it waits for Paul.
+- From the security review, outside the plan: `submitGeneric` refuses a package with an account
+  step right after the Gate (`AccountStepNotBuilt`, allowlisted in the worker's ending reasons),
+  a second guard behind the Queue's `missingPackages`, until ADR-0039's flow is built.
+- On the first starter pass after deploy, a generic round Paul approved under 8b more than an
+  hour and under a week before becomes one `pipeline.round` letter (`round_never_started`), like
+  any missed round: it is never started late.
+- 8b's four "not yet" tests (no run started, no package for the submission reader, the starter
+  skipping a generic round) now assert the started run and the loaded package.
 
 ### Later slices
 - Later pages (item 6): each later-page key used at most `maxUses` times and once a page; at most
