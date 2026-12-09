@@ -160,15 +160,18 @@ describe("evaluatePolicies", () => {
 
 describe("rules for prep plans, answers and nudges (ADR-0043)", () => {
   const prepRule: PolicyRule = { name: "prep", kind: "prep_plan" };
+  const answerRule: PolicyRule = { name: "answers", kind: "answer", maxPerDay: 2 };
   const nudgeRule: PolicyRule = { name: "nudges", kind: "follow_up_nudge", maxPerDay: 2 };
-  const all = [rule, prepRule, nudgeRule];
+  const all = [rule, prepRule, answerRule, nudgeRule];
 
   it("approves each kind the Gate found eligible when its rule is set", () => {
     expect([
       evaluatePolicies("prep_plan", null, all, 0, "prep_plan"),
+      evaluatePolicies("answer", null, all, 0, "answer"),
       evaluatePolicies("email_reply", null, all, 0, "follow_up_nudge"),
     ]).toEqual([
       { auto: true, rule: "prep" },
+      { auto: true, rule: "answers" },
       { auto: true, rule: "nudges" },
     ]);
   });
@@ -240,8 +243,13 @@ describe("rules for prep plans, answers and nudges (ADR-0043)", () => {
     expect(parsePolicySet([{ name: "x", kind: "prep_plan", minFit: 80 }]).ok).toBe(false);
   });
 
-  it("refuses a rule for answers until the Gate can check an answer's quotes itself", () => {
-    expect(parsePolicySet([{ name: "x", kind: "answer" }]).ok).toBe(false);
+  it("allows an answer rule but only for a Gate-eligible draft", () => {
+    expect(parsePolicySet([{ name: "x", kind: "answer" }]).ok).toBe(true);
+    expect(evaluatePolicies("answer", null, all)).toEqual({ auto: false, why: "never_auto" });
+    expect(evaluatePolicies("answer", null, all, 2, "answer")).toEqual({
+      auto: false,
+      why: [{ rule: "answers", failed: ["daily_limit"] }],
+    });
   });
 });
 

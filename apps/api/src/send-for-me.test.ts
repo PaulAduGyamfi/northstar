@@ -203,10 +203,11 @@ describe("each other kind's switch (NS-352 slice 2)", () => {
     expect([results, saves]).toEqual([[401, 401], []]);
   });
 
-  it("shows both kinds off before Paul turns one on", async () => {
+  it("shows every kind off before Paul turns one on", async () => {
     expect(JSON.parse((await getKinds()).body)).toEqual({
       prep_plan: { on: false, maxPerDay: null },
       follow_up_nudge: { on: false, maxPerDay: null },
+      answer: { on: false, maxPerDay: null },
     });
   });
 
@@ -224,6 +225,7 @@ describe("each other kind's switch (NS-352 slice 2)", () => {
     expect(JSON.parse(res.body)).toEqual({
       prep_plan: { on: true, maxPerDay: null },
       follow_up_nudge: { on: false, maxPerDay: null },
+      answer: { on: false, maxPerDay: null },
     });
   });
 
@@ -249,8 +251,21 @@ describe("each other kind's switch (NS-352 slice 2)", () => {
     ]);
   });
 
-  it("refuses a kind with no rule yet, such as answers, and stores nothing", async () => {
-    const res = await saveKind({ kind: "answer", on: true, maxPerDay: null });
+  it("turns on answers without changing the other kind rules", async () => {
+    stored = [strong, { name: "Prep plans", kind: "prep_plan" }];
+    const res = await saveKind({ kind: "answer", on: true, maxPerDay: 2 });
+    expect([res.status, saves.at(-1)]).toEqual([
+      200,
+      [
+        strong,
+        { name: "Prep plans", kind: "prep_plan" },
+        { name: "Grounded answers", kind: "answer", maxPerDay: 2 },
+      ],
+    ]);
+  });
+
+  it("refuses an unknown kind and stores nothing", async () => {
+    const res = await saveKind({ kind: "outreach", on: true, maxPerDay: null });
     expect([res.status, saves]).toEqual([400, []]);
   });
 });

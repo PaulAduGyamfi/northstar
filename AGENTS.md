@@ -542,8 +542,9 @@ Exists now:
   quote never changes, and scoring, stories and the thesis still cite the imported quote.
 - The answer bank (GH-59, ANS-005/006) in `packages/db` (`answer-schema.ts`, `answer-write.ts`):
   append-only `bank_answer` (versioned per canonical question), `bank_answer_citation` and
-  `bank_answer_use`. `saveApprovedAnswer` stores an answer only with a live Gate approval by Paul
-  of kind `answer`, subject `answer:<id>` and `answerContentSha256`; `readBankAnswer` and
+  `bank_answer_use`. `saveApprovedAnswer` stores an answer only with a live Gate approval of kind
+  `answer`, subject `answer:<id>` and `answerContentSha256`: Paul's, or since NS-365 a rule's (below),
+  and then only the stored draft exactly as filed (`DecidedByPolicy` otherwise); `readBankAnswer` and
   `recordAnswerReuse` serve reuse. No CLI or UI yet.
   Since NS-281 (slice 3a, migrations 0114–0115) a drafted answer can wait for Paul and then be
   banked: append-only `answer_draft` (`answer-draft-schema.ts`, `answer-draft-write.ts`), one row
@@ -1634,8 +1635,26 @@ Exists now:
     one of the company's own domains Paul entered, answering an email that domain vouched for on an
     application in a nudge stage (`isEligibleNudge`).
 
-  Drafted answers wait for a later slice: banking needs Paul's own approval (`saveApprovedAnswer`)
-  until the Gate can check an answer's quotes itself. `maxPerDay` counts that kind's approvals only
+  Since NS-365 (ADR-0046, amending ADR-0043 items 4 and 7; migrations 0137–0138) a rule may also
+  bank a drafted answer ("Grounded answers", off until Paul saves it). `fileAnswerDraft` stores the
+  draft's `grounding` (its sentences, each citing story or atom ids with verbatim quotes;
+  `answer_draft.grounding`), and inside the filing transaction the Gate re-reads the cited approved
+  stories (their four parts, never the title) and current resume lines and runs
+  `validateAnswerDraft` (`packages/domain`, `answer-grounding.ts`: every sentence cites, quotes of
+  2+ words, names and numbers from what it cites), then the database's own rule
+  `answer_grounding_ok`; only then is it eligible. The deferred `approval_policy_answer_check`
+  refuses at commit a policy approval of an answer that isn't a Gate-filed draft (`actor =
+  'system'`) passing that same function, so the code and the database never disagree. A typed or
+  edited answer is never rule-approved. A rule-banked answer counts as `new` for any package rule,
+  and the check proves names and numbers, not claims, so a package that sends one
+  (`ruleBankedAnswerPackages`, `packages/db`: any text in it equal to a rule-banked answer, company
+  filled) is approved only on its own Queue card once its answers are shown (`readAnswersFirst` on
+  `GET /approvals`, `mayApprove` in `apps/web/src/approvals.ts`), never in a batch
+  (`approve_alone_answers`; "Decide several at once" doesn't list it), never alone before the API
+  served its answers (`read_answers_first`, remembered 30 minutes in memory) and never from the
+  notification's Approve page (`approve_in_queue`). The
+  quote, name and number rules live once in `packages/domain` (`answer-quote.ts`,
+  `answer-names.ts`); `packages/profile` re-exports them. `maxPerDay` counts that kind's approvals only
   (`policyApprovalsToday`'s `kind`). Migration 0132 lets the decision trigger accept those kinds,
   and a deferred constraint trigger (`approval_policy_nudge_check`) rolls back a policy approval of
   a reply that isn't such a nudge at commit, with the same pattern `isNudgeBody` accepts (a test

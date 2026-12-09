@@ -75,8 +75,8 @@ describe("send applications for me", () => {
 });
 
 describe("the other kinds' switches (NS-352 slice 2)", () => {
-  it("offers a switch for prep plans and follow-ups only", () => {
-    expect(KIND_KEYS).toEqual(["prep_plan", "follow_up_nudge"]);
+  it("offers a switch for prep plans, follow-ups and grounded answers", () => {
+    expect(KIND_KEYS).toEqual(["prep_plan", "follow_up_nudge", "answer"]);
   });
 
   it("says a rule only says yes to a follow-up and Paul still sends it", () => {
@@ -89,6 +89,7 @@ describe("the other kinds' switches (NS-352 slice 2)", () => {
     const body = {
       prep_plan: { on: true, maxPerDay: 2 },
       follow_up_nudge: { on: false, maxPerDay: null },
+      answer: { on: false, maxPerDay: null },
     };
     expect(KindsBody.parse(body)).toEqual(body);
   });
