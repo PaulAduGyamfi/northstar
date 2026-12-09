@@ -152,6 +152,30 @@ const bodies = {
       },
     ],
   },
+  "/settings/features": {
+    preset: "assisted",
+    features: [
+      { key: "queue_daily_cap", kind: "count", value: 10, min: 1, max: 25, setByYou: true },
+    ],
+  },
+  "/settings/send-for-me": {
+    on: true,
+    rule: { minFit: 85, allowHighConfidenceAnswers: false, maxFreeTextWords: 0, maxPerDay: 5 },
+    otherRules: 0,
+  },
+  "/settings/jobs": {
+    set: true,
+    values: {
+      titles: ["Backend Engineer", "Platform Engineer", "Site Reliability Engineer"],
+      seniority: [],
+      locations: ["Remote"],
+      remote: ["remote"],
+      dealbreakers: [],
+      compFloor: null,
+      compTarget: null,
+      currency: "USD",
+    },
+  },
   "/handoffs": { items: [] },
   "/approvals": { items: [] },
   "/dead-letters": { items: [] },
