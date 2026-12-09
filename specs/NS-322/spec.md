@@ -155,8 +155,8 @@ accounts are used up) or `needs_human` with a reason code. It follows ADR-0039 i
   decrypts it; `dbVaultPorts` binds the port. The engine's `openPassword` takes `sign_in` only.
 - `beginAccountCreation` (through `moveAccount`'s `none` → `creating`) counts today's starts by the
   Gate's clock (UTC day) under a per-candidate advisory lock, taken after the tenant's row lock, and
-  refuses past `MAX_NEW_ACCOUNTS_PER_DAY` (3) with `DailyLimit`, writing nothing. The engine's
-  `MAX_NEW_TENANTS_PER_DAY` is that constant, and its `beginCreation` port answers
+  refuses past `MAX_NEW_TENANTS_PER_DAY` (3, now in `packages/domain`) with `DailyLimit`, writing
+  nothing. The engine reads the same constant, and its `beginCreation` port answers
   `daily_limit`, which holds the run back.
 
 ### Slice 3c acceptance
@@ -164,8 +164,15 @@ accounts are used up) or `needs_human` with a reason code. It follows ADR-0039 i
   password; a finished, stale or unknown claim, a withdrawn approval, another tenant, a package for
   another application or a request with no generic package opens nothing.
 - [x] The access is recorded under the claim's decision, for `sign_in`.
-- [x] A fourth start in a UTC day is refused with nothing written, also when two race; the next day
-  starts again.
+- [x] A fourth start in a UTC day is refused with nothing written; the next day starts again. Two
+  starts at the last slot let one through. PGlite runs them one after the other, so the advisory
+  lock itself is reasoned about, not tested.
+- **Departs from ADR-0039 item 3 (stricter, recorded for Paul):** the ADR has signing in and
+  resetting pass "the package's decision id and a purpose code: `sign_in` or `password_reset`".
+  3c takes the run's claim id and reads the decision from it, so a caller can't name one, and
+  opens for `sign_in` only: a reset seals a new password and never opens the old one. A boundary
+  test keeps the older opening under a caller's decision id (`useTenantPassword`,
+  `openSealedSecret`) out of everything but the vault's own files and `dbVaultPorts`.
 
 ### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
 Paul approved recording one public Workday career site on 2026-12-04

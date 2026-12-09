@@ -350,7 +350,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   approval, and the decision's `generic_application_package` row is for the claim's application and
   names the tenant; it records the access under that decision for `sign_in` only. Never let an
   account step open under a caller's decision id. `beginAccountCreation` refuses a start past
-  `MAX_NEW_ACCOUNTS_PER_DAY` a UTC day, counted under a per-candidate advisory lock taken after the
+  `MAX_NEW_TENANTS_PER_DAY` a UTC day, counted under a per-candidate advisory lock taken after the
   tenant's row lock (keep that order).
 - The positioning thesis (NS-127, stored since NS-155) is `positioning_thesis` and
   `positioning_thesis_atom`, append-only (a trigger), each version citing at least one atom (a

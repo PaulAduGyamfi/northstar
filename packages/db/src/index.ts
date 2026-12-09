@@ -860,7 +860,6 @@ export {
   type AccountActor,
   beginAccountCreation,
   listTenants,
-  MAX_NEW_ACCOUNTS_PER_DAY,
   type MoveError,
   markAccountPaulOwned,
   moveAccount,

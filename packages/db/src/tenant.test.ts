@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, MAX_NEW_TENANTS_PER_DAY } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { claimSubmission } from "./apply-write.js";
@@ -19,7 +19,6 @@ import { employerTenant, tenantAccountStatus } from "./tenant-schema.js";
 import {
   beginAccountCreation,
   listTenants,
-  MAX_NEW_ACCOUNTS_PER_DAY,
   markAccountPaulOwned,
   moveAccount,
   registerTenant,
@@ -763,9 +762,9 @@ describe("beginAccountCreation's daily limit (ADR-0039 item 9, NS-322 slice 3c)"
     return beginAccountCreation(db, { candidateId, tenantKey, actor: "agent:apply" });
   };
 
-  it("starts MAX_NEW_ACCOUNTS_PER_DAY accounts a day and refuses the next, writing nothing", async () => {
+  it("starts MAX_NEW_TENANTS_PER_DAY accounts a day and refuses the next, writing nothing", async () => {
     const results = [];
-    for (let n = 1; n <= MAX_NEW_ACCOUNTS_PER_DAY + 1; n++) results.push(await start(n));
+    for (let n = 1; n <= MAX_NEW_TENANTS_PER_DAY + 1; n++) results.push(await start(n));
     const started = await db
       .select()
       .from(tenantAccountStatus)
@@ -777,13 +776,16 @@ describe("beginAccountCreation's daily limit (ADR-0039 item 9, NS-322 slice 3c)"
   });
 
   it("starts again on the next UTC day", async () => {
-    for (let n = 1; n <= MAX_NEW_ACCOUNTS_PER_DAY; n++) await start(n);
+    for (let n = 1; n <= MAX_NEW_TENANTS_PER_DAY; n++) await start(n);
     await setGateClock(db, new Date("2026-11-26T00:00:00Z"));
     const next = await start(9);
     expect(next.ok && next.value.status).toBe("creating");
   });
 
-  it("lets only the limit's worth through when starts on different tenants race", async () => {
+  // PGlite runs one transaction at a time, so these two starts run one after the other: this
+  // checks the count holds at the last slot, not the advisory lock, which is reasoned about (the
+  // count and the insert sit under it, held to commit) and not provable here.
+  it("lets only the last slot through when two starts on different tenants arrive together", async () => {
     await start(1);
     await start(2);
     const raced = await Promise.all([start(3), start(4)]);

@@ -144,6 +144,28 @@ describe("openAccountSecret", () => {
     ]);
   });
 
+  it("refuses another candidate's claim", async () => {
+    await store();
+    const claimId = await claim((await approvedPackage()).decisionId);
+    const other = CandidateId.parse((await seedApplication(db, "awaiting_approval")).candidateId);
+    await storeSealedSecret(db, {
+      candidateId: other,
+      tenantKey: TENANT,
+      actor: "agent:apply",
+      sealed: sealed(),
+    });
+    expect(
+      kindOf(
+        await openAccountSecret(db, {
+          candidateId: other,
+          tenantKey: TENANT,
+          actor: "agent:apply",
+          claimId,
+        }),
+      ),
+    ).toBe("ClaimNotLive");
+  });
+
   it("refuses a claim that finished", async () => {
     await store();
     const claimId = await claim((await approvedPackage()).decisionId);

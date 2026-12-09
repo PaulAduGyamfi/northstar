@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { MAX_NEW_ACCOUNTS_PER_DAY } from "@northstar/db";
 import {
   type AccountStatus,
   type ConsentPolicy,
   decideConsent,
+  MAX_NEW_TENANTS_PER_DAY,
   type NoticeKind,
   type PackageAccount,
 } from "@northstar/domain";
@@ -17,10 +17,6 @@ import type { AccountPurpose, HeldSecret, VerificationPort } from "./verificatio
 // It runs after the Gate check, the re-hash and the claim, under that one approval, and answers
 // whether the run may go on to the application form. Nothing here reads mail, opens the vault or
 // drives a browser itself, and no password, code or link ever leaves it in a result or a span.
-
-// At most this many new accounts a UTC day (ADR-0039 item 9), on top of APPLY-007's caps. The
-// write path's own limit, which `beginAccountCreation` enforces under a lock (slice 3c).
-export const MAX_NEW_TENANTS_PER_DAY = MAX_NEW_ACCOUNTS_PER_DAY;
 
 // What the registry holds for the package's tenant, read under no lock: every move is checked
 // again by the write path, which refuses a stale `from`.
@@ -253,6 +249,7 @@ async function resume(
 async function startAccount(ports: AccountPorts, input: AccountInput): Promise<AccountOutcome> {
   const held = await step("start", async () => {
     if (!(await ports.accountCreateOn())) return { kind: "held_back", reason: "paused" } as const;
+    // ADR-0039 item 9's daily limit, read here as a fast path; the write path counts under a lock.
     if ((await ports.newAccountsToday()) >= MAX_NEW_TENANTS_PER_DAY) {
       return { kind: "held_back", reason: "daily_limit" } as const;
     }

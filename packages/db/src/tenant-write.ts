@@ -5,6 +5,7 @@ import {
   type CandidateId,
   err,
   type IllegalAccountMove,
+  MAX_NEW_TENANTS_PER_DAY,
   nextAccountStatus,
   ok,
   PAUL_OWNED_REASON,
@@ -180,13 +181,12 @@ export type MoveError =
   | { kind: "PaulOwned" }
   // A claim id belongs to `none` → `creating` alone (a CHECK says the same).
   | { kind: "InvalidClaim" }
-  // MAX_NEW_ACCOUNTS_PER_DAY accounts were already started today (ADR-0039 item 9).
+  // MAX_NEW_TENANTS_PER_DAY accounts were already started today (ADR-0039 item 9).
   | { kind: "DailyLimit" };
 
-// New employer accounts an agent may start in one UTC day, by the Gate's clock (ADR-0039 item 9).
-// Counted here, under a per-candidate lock, so two runs on different tenants can't both take the
-// last one; the engine's own read of the count is only a fast path.
-export const MAX_NEW_ACCOUNTS_PER_DAY = 3;
+// MAX_NEW_TENANTS_PER_DAY (packages/domain) is counted here by the Gate's clock, under a
+// per-candidate lock, so two runs on different tenants can't both take the last one; the engine's
+// own read of the count is only a fast path.
 
 // How many accounts this candidate started (`none` → `creating`) since `since`.
 async function accountsStartedSince(tx: Tx, candidateId: CandidateId, since: Date) {
@@ -261,7 +261,7 @@ export async function moveAccount(
               sql`select pg_advisory_xact_lock(hashtext(${`account_create:${input.candidateId}`}))`,
             );
             const started = await accountsStartedSince(tx, input.candidateId, utcDayStart(now));
-            if (started >= MAX_NEW_ACCOUNTS_PER_DAY) return err({ kind: "DailyLimit" });
+            if (started >= MAX_NEW_TENANTS_PER_DAY) return err({ kind: "DailyLimit" });
           }
           const [row] = await tx
             .insert(tenantAccountStatus)

@@ -2110,8 +2110,9 @@ Exists now:
   younger than 15 minutes, held for share), its decision is a live approval, and that decision's
   stored generic package is for the claim's application and names this tenant; the access is
   recorded under that decision, to sign in only. `beginAccountCreation` counts today's starts under
-  a per-candidate lock and refuses past `MAX_NEW_ACCOUNTS_PER_DAY` (3, `DailyLimit`), so racing runs
-  can't both take the last one. The wiring in `submitGeneric` (3d) comes next.
+  a per-candidate lock and refuses past `MAX_NEW_TENANTS_PER_DAY` (3, `DailyLimit`), so two runs
+  can't both take the last one (the lock is reasoned about; PGlite can't race it). The limit lives
+  in `packages/domain`. The wiring in `submitGeneric` (3d) comes next.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:
