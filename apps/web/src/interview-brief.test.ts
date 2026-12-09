@@ -1,0 +1,180 @@
+import { describe, expect, it } from "vitest";
+import {
+  type BriefBody,
+  briefIntro,
+  briefProblem,
+  briefSections,
+  hasBrief,
+  sourceWords,
+} from "./interview-brief";
+
+const posting = { kind: "posting" as const, label: "Backend Engineer" };
+
+// A synthetic brief as the API answers it: every line already checked and cited.
+const brief: BriefBody = {
+  company: "Example Logistics",
+  leftOut: 0,
+  lines: [
+    { section: "role", text: "Backend Engineer", sources: [posting] },
+    {
+      section: "about",
+      text: "Example Logistics moves freight for small shops.",
+      sources: [posting],
+    },
+    { section: "roles", text: "Data Engineer", sources: [{ ...posting, label: "Data Engineer" }] },
+    { section: "stack", text: "PostgreSQL", sources: [posting] },
+    {
+      section: "match",
+      text: "Experience with PostgreSQL",
+      sources: [
+        { kind: "resume", label: "Ran the billing database on PostgreSQL" },
+        { kind: "story", label: "Cutting the nightly job time" },
+      ],
+    },
+    { section: "gap", text: "Experience with Kafka", sources: [posting] },
+  ],
+};
+
+describe("briefSections", () => {
+  it("puts the job, the company, what Paul can point to and what to get ready for first", () => {
+    expect(briefSections(brief).map((s) => s.heading)).toEqual([
+      "The job",
+      "About the company",
+      "What you can point to",
+      "What to get ready for",
+      "Other open jobs there",
+      "Tools their postings name",
+    ]);
+  });
+
+  it("shows other jobs and tools side by side, and every other part one line at a time", () => {
+    expect(briefSections(brief).map((s) => [s.heading, s.chips])).toEqual([
+      ["The job", false],
+      ["About the company", false],
+      ["What you can point to", false],
+      ["What to get ready for", false],
+      ["Other open jobs there", true],
+      ["Tools their postings name", true],
+    ]);
+  });
+
+  it("names the resume line and story behind each match", () => {
+    const match = briefSections(brief).find((s) => s.heading === "What you can point to");
+    expect(match?.items).toEqual([
+      {
+        text: "Experience with PostgreSQL",
+        sources: [
+          "Your resume: Ran the billing database on PostgreSQL",
+          "Your story: Cutting the nightly job time",
+        ],
+      },
+    ]);
+  });
+
+  it("names the posting behind each line about the company", () => {
+    const about = briefSections(brief).find((s) => s.heading === "About the company");
+    expect(about?.items[0]?.sources).toEqual(["From the job posting: Backend Engineer"]);
+  });
+
+  it("shows no sources on gaps, other jobs and tools, which all come from postings", () => {
+    const sections = briefSections(brief).filter((s) =>
+      ["What to get ready for", "Other open jobs there", "Tools their postings name"].includes(
+        s.heading,
+      ),
+    );
+    expect(sections.flatMap((s) => s.items.flatMap((i) => i.sources))).toEqual([]);
+  });
+
+  it("shows the same source words only once on a line", () => {
+    const twice = {
+      ...brief,
+      lines: [
+        {
+          section: "about" as const,
+          text: "Example Logistics ships.",
+          sources: [posting, posting],
+        },
+      ],
+    };
+    expect(briefSections(twice)[0]?.items[0]?.sources).toEqual([
+      "From the job posting: Backend Engineer",
+    ]);
+  });
+
+  it("leaves out a part with no lines", () => {
+    const onlyRole = { ...brief, lines: brief.lines.filter((l) => l.section === "role") };
+    expect(briefSections(onlyRole).map((s) => s.heading)).toEqual(["The job"]);
+  });
+});
+
+describe("sourceWords", () => {
+  it("names the company's own website without its address", () => {
+    expect(sourceWords({ kind: "site", label: "https://example.com/" })).toBe(
+      "From the company's own website",
+    );
+  });
+
+  it("says a resume line or story without an empty name when its label is missing", () => {
+    expect(sourceWords({ kind: "resume", label: "" })).toBe("A line on your resume");
+    expect(sourceWords({ kind: "story", label: "" })).toBe("One of your stories");
+  });
+
+  it("says only the job posting when the title is unknown", () => {
+    expect(sourceWords({ kind: "posting", label: "" })).toBe("From the job posting");
+  });
+});
+
+describe("briefIntro", () => {
+  it("says the brief comes only from stored postings, the resume and stories", () => {
+    expect(briefIntro(brief)).toEqual([
+      "Built from job postings at Example Logistics and your own resume and stories. Nothing was looked up online.",
+    ]);
+  });
+
+  it("says when nothing on the resume matches yet", () => {
+    const noMatch = { ...brief, lines: brief.lines.filter((l) => l.section !== "match") };
+    expect(briefIntro(noMatch)[1]).toBe(
+      "Nothing on your resume matches this job's must-haves yet.",
+    );
+  });
+
+  it("counts must-haves left out, in words for one and many", () => {
+    expect(briefIntro({ ...brief, leftOut: 1 })[1]).toBe(
+      "One must-have was left out because its text couldn't be shown safely.",
+    );
+    expect(briefIntro({ ...brief, leftOut: 3 })[1]).toBe(
+      "3 must-haves were left out because their text couldn't be shown safely.",
+    );
+  });
+});
+
+describe("briefProblem", () => {
+  it("words each refusal without the server's code", () => {
+    expect(briefProblem(409, "not_confirmed")).toBe(
+      "Confirm this interview first, then ask for its brief.",
+    );
+    expect(briefProblem(404, "no_job")).toBe(
+      "The job for this interview isn't saved as ready, so there's no brief.",
+    );
+    expect(briefProblem(404, "not_found")).toBe(
+      "This interview isn't there anymore. Reload the page.",
+    );
+    expect(briefProblem(503, "brief_unchecked")).toBe(
+      "Northstar couldn't check every line of this brief, so it isn't shown.",
+    );
+    expect(briefProblem(401, undefined)).toBe(
+      "You've been signed out. Sign in again, then try again.",
+    );
+    expect(briefProblem(503, "unavailable")).toBe(
+      "The brief couldn't be read right now. Try again in a minute.",
+    );
+  });
+});
+
+describe("hasBrief", () => {
+  it("offers a brief only on an interview Paul confirmed", () => {
+    expect(hasBrief("confirmed")).toBe(true);
+    expect(hasBrief("dismissed")).toBe(false);
+    expect(hasBrief(null)).toBe(false);
+  });
+});

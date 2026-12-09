@@ -1,6 +1,6 @@
 # NS-357: Permanent errors stop retrying and become visible
 
-Status: in progress (slices 1–3 merged in #754, #759 and #763; slice 4)
+Status: done (slices 1–4 merged in #754, #759, #763 and #768, the Temporal-server test in #773; then the breaker follow-up)
 Issue: #719 (agent-filed, Parent: #493)
 Requirements: RES-007 (dead letters), RES-006 (safe retries), OBS-001
 Rules that apply: ADR-0007, `.claude/rules/worker.md`, `.claude/rules/web.md`
@@ -79,20 +79,29 @@ hours of backoff before Paul saw it.
   already does.
 - The breaker is unchanged: Paul's own gone board still counts against `source:<ats>`, as an
   NS-330 test pins; a found board's doesn't. Whether one gone board of Paul's should count toward
-  pausing all his boards on that ATS is Paul's call (#719 follow-up).
+  pausing all his boards on that ATS is Paul's call (#719 follow-up). Paul decided on 2026-12-09:
+  "Stop counting it" (the breaker follow-up below).
 - Companies to watch said "stopped after several tries", no longer true after one; it now says
   "stopped checking because its checks didn't work", and so does Status.
 
-**Later:** a Temporal-server test of the Google reads workflow's refused letter.
+**Breaker follow-up (Paul, 2026-12-09, "Stop counting it"):** a board `boardGone` names (a 404
+or 410, or a permanent safe-fetcher refusal; never the HN thread) reports `{ ok: true }` to its
+breaker, Paul's own too, as a found board's already did: one board that left says nothing about the
+ATS, and five in a row would pause every board on it. A failure that may pass (no answer, 429, 5xx)
+still counts. The NS-330 test's expectation changes with Paul's decision; a new test pins that a
+503 on Paul's own board still counts.
+
+**Last:** a Temporal-server test of the Google reads workflow's refused letter (`temporal.test.ts`):
+the real bundle and the real activity over fake ports, a Gmail reader's 404 every run. Test only.
 
 ## Acceptance criteria
 - [x] A Google refusal is marked, a fault isn't (tests).
 - [x] `permanentReason` names the two kinds and nothing else (tests).
 - [x] The activity throws a non-retryable `PermanentFailure` for a Google refusal and still a
       retryable one otherwise, a Claude refusal included (tests).
-- [ ] The workflow records `<what>_refused`: its pieces are unit-tested (`isPermanentFailure`, the
-      key, the activity's letter), and the bundle builds, but no test runs the workflow itself.
-      That needs Temporal's test server (`temporal.test.ts`, CI only); a later slice adds it.
+- [x] The workflow records `<what>_refused`: its pieces are unit-tested (`isPermanentFailure`, the
+      key, the activity's letter), and `temporal.test.ts` runs the workflow on Temporal's test
+      server: one try, one `refused` letter keyed by the run.
 - [x] The words exist and pass the plain-words and readability tests.
 - [x] AGENTS.md and the worker rule describe it.
 - [x] Slice 2: each refusal carries its code, and only `not_found` and `private_address` aren't

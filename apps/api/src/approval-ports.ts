@@ -15,6 +15,7 @@ import {
   readQueueNames,
   readReplyDraft,
   routineRequests,
+  ruleBankedAnswerPackages,
   undoDecision,
 } from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
@@ -72,5 +73,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     sites: async (requestIds) => genericPackageSites(db, await candidateId(), requestIds),
     // The server's candidate comes last here too.
     editPackage: async (input) => editPackage(db, { ...input, candidateId: await candidateId() }),
+    ruleBankedAnswers: async (requestIds) =>
+      ruleBankedAnswerPackages(db, await candidateId(), requestIds),
   };
 }

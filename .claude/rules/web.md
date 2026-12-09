@@ -142,6 +142,12 @@ are CSS variables in `apps/web/app/globals.css`.
   answers as text only (never HTML), a warning only when another resume went out, and the resume
   behind "Show the resume" (the Queue's `ResumePreview`). A `404` reads "Northstar has no copy"
   only for a status reached once it went out (`noCopyLine`), never who sent it; before that, nothing.
+- "What the browser saw" (NS-358, `app/pipeline/[id]/browser-saw.tsx`, words in
+  `src/browser-saw.ts`) shows on an application waiting for Paul's hands, read only when he asks
+  from `GET /applications/diagnostic`: the steps in words (`stepLines`; an unknown code is left
+  out) and the last page's picture from a `blob:` URL of type `image/png` made and revoked in that
+  component, only when `pngBytes` finds a PNG; never a `data:` URL, storage or the page URL. The
+  "Needs your hands" card links to it (`browserSawHref`).
 - Settings → "Send applications for me" (NS-326, `/settings/send-for-me`, `src/send-for-me.ts`)
   changes Paul's auto-approve rule only through the API's `/settings/send-for-me` session routes,
   which check it with the Gate's own parser. The page says what always holds (a known job site, a
@@ -272,7 +278,15 @@ are CSS variables in `apps/web/app/globals.css`.
   `POST /approvals/approve`. Signed out it asks for the existing passkey sign-in, which approves
   nothing. Only an `application_package` push gets "Approve" and "See it" (`pushActions`).
   An any-career-site application (NS-336) is never approved there: the page doesn't name its site,
-  so the API answers `409 approve_in_queue` and the page sends Paul to To approve.
+  so the API answers `409 approve_in_queue` and the page sends Paul to To approve. Since NS-365 the
+  same goes for a package sending an answer a rule banked: the page doesn't show its answers.
+- A package sending an answer a rule banked (NS-365, ADR-0046) is approved only on its own card,
+  once its answers are shown. `GET /approvals` marks it `readAnswersFirst`; the card says why
+  (`READ_ANSWERS_FIRST`), and its Approve and the `a` key wait for "Show the answers"
+  (`mayApprove`, `PackagePreview`'s `onShown`). "Decide several at once" never lists it
+  (`batchItems`). The server holds the rule too: a batch is refused (`approve_alone_answers`), and
+  a lone approve is refused (`read_answers_first`) until the API itself served its answers
+  (`GET /approvals/package` or `/approvals/generic-package`, remembered 30 minutes in memory).
 - An "Answer" in the Queue (NS-281 slice 3b) shows its stored draft only when Paul asks ("Show
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,
@@ -392,6 +406,12 @@ are CSS variables in `apps/web/app/globals.css`.
   verified" (an invite isn't authenticated) with Confirm and Dismiss through
   `POST /interviews/decide`; neither choice moves a status, and the page says so in its intro and
   after a choice (`decidedMessage`, in one message area that stays mounted).
+  Since NS-283 slice 3b a confirmed interview has "Show the brief" (`hasBrief`,
+  `app/interviews/brief-preview.tsx`), fetched from `GET /interviews/brief` only when Paul asks and
+  shown as plain text through `src/interview-brief.ts` (`briefIntro`, `briefSections`,
+  `sourceWords`, `briefProblem`): never an id, the site's address or a server code.
+  It is an inset panel on the NS-366 design (`.brief` in `globals.css`): each line a tile with its
+  sources under it, and the short lists of names (other jobs, tools) as chips (`chips`).
 - A prep plan in the Queue (NS-241 slice 6, rendered on each `prep_plan` item through
   `hasPlanPreview`) shows only when Paul asks ("Show the plan",
   `app/approvals/prep-plan-preview.tsx`, the API's `GET /approvals/prep-plan`), as plain text

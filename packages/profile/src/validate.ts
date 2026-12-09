@@ -1,4 +1,4 @@
-import { normalize } from "@northstar/domain";
+import { hasWhole, normalize, numbers } from "@northstar/domain";
 import type { ProfileExtract } from "./schema.js";
 
 // The deterministic provenance check (ADR-0004, NFR-AIQ-002): plain code, no model. An extraction
@@ -12,12 +12,9 @@ export type ProvenanceFailure = {
 export type ProvenanceResult = { ok: true } | { ok: false; failures: ProvenanceFailure[] };
 
 // Typography only (NS-249: now in packages/domain, with the question matcher that uses it).
-export { normalize } from "@northstar/domain";
-
-// Numbers as whole tokens, so "4" is not found inside "40".
-export function numbers(text: string): Set<string> {
-  return new Set(text.match(/\d+(?:[.,]\d+)*/g) ?? []);
-}
+// The shared quote and number rules (NS-365: one copy, in packages/domain's answer-quote.ts, so the
+// Gate's answer check and these checks can never drift apart).
+export { hasWhole, normalize, numbers, quotedIn } from "@northstar/domain";
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
@@ -36,34 +33,6 @@ function monthInResume(month: string, text: string): boolean {
     new RegExp(`\\b${year}-${mm}\\b`),
   ];
   return patterns.some((p) => p.test(text));
-}
-
-// Whole-word match in already-normalised text: the value may not start or end inside a longer
-// word, so an invented "Go" isn't found in "Google" and "C" isn't found in "C#" or "C++".
-// Quotes and URLs, being longer, use the same rule harmlessly.
-export function hasWhole(haystack: string, value: string): boolean {
-  const needle = normalize(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const word = "[\\p{L}\\p{N}+#]";
-  return needle !== "" && new RegExp(`(?<!${word})${needle}(?!${word})`, "u").test(haystack);
-}
-
-// Whether `quote` sits in `text` (both normalised) as whole words and whole numbers, for quotes
-// that back a claim (stories, answers): it may not start or end inside a word, inside a negation
-// ("I can" out of "I can't"), inside a number written with a decimal point or a
-// thousands separator ("5 million" out of "1.5 million", "200 users" out of "1,200 users"), or
-// just after a minus sign ("5%" out of "-5%"). Stricter than `hasWhole`, which other checks keep.
-export function quotedIn(text: string, quote: string): boolean {
-  const needle = quote.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  if (needle === "") return false;
-  const word = "[\\p{L}\\p{N}+#]";
-  // A leading digit may not continue "1." / "1," or a minus sign; a trailing one may not run on
-  // into ".5" / ",200".
-  // Nor may a quote start just after a letter and apostrophe ("t fix" out of "can't fix").
-  const before = `(?<!${word})(?<!\\d[.,])(?<!\\p{L}')${/^\d/.test(quote) ? "(?<!-)" : ""}`;
-  // A trailing letter may not stop before a negation's "'t" ("I can" out of "I can't"); a
-  // possessive "'s" may follow ("Example Freight" out of "Example Freight's").
-  const after = `(?!${word})(?![.,]\\d)${/\p{L}$/u.test(quote) ? "(?!'t(?!\\p{L}))" : ""}`;
-  return new RegExp(`${before}${needle}${after}`, "u").test(text);
 }
 
 // The text near every occurrence of an anchor (an employer, a school, a certification name):

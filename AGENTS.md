@@ -223,8 +223,13 @@ Exists now:
     leaves neither running. Since NS-343 a browser that won't close in time is recorded on an
     `apply.browser_close` span (outcome `left_running`, the error's class only, marked an error)
     and the proxy closes anyway, so it has no network; a failed start's close has the same limit.
-    Killing it waits on Paul (#678): `launch()` gives no process handle, and a browser
-    server's endpoint is disclosed at its own `GET /json`, so any local process could drive it.
+    It is never killed (NS-346, #678, decided as options 1 + 4): `launch()` gives no process
+    handle, and a browser server's endpoint is disclosed at its own `GET /json`, so any local
+    process could drive it. It stays until the worker restarts, cut off from the network, and the
+    session's optional `onLeftRunning` hook (the error's class only, called after the proxy closed; a hook
+    that throws or hangs is given up, its class on the span as `report_error`) lets the worker file one
+    `apply.browser_close` dead letter (`left_running`) a candidate per worker process
+    (`leftRunningLetter`, `wiring.ts`, keyed by the process's run), which says to restart.
 
   `launchGenericDriver` puts `createGenericDriver` on that session; its `AddressChecks.isPublicAddress`
   is also the proxy's rule. `deferredGenericDriver` (`browser/deferred.ts`) starts both only on
@@ -537,8 +542,9 @@ Exists now:
   quote never changes, and scoring, stories and the thesis still cite the imported quote.
 - The answer bank (GH-59, ANS-005/006) in `packages/db` (`answer-schema.ts`, `answer-write.ts`):
   append-only `bank_answer` (versioned per canonical question), `bank_answer_citation` and
-  `bank_answer_use`. `saveApprovedAnswer` stores an answer only with a live Gate approval by Paul
-  of kind `answer`, subject `answer:<id>` and `answerContentSha256`; `readBankAnswer` and
+  `bank_answer_use`. `saveApprovedAnswer` stores an answer only with a live Gate approval of kind
+  `answer`, subject `answer:<id>` and `answerContentSha256`: Paul's, or since NS-365 a rule's (below),
+  and then only the stored draft exactly as filed (`DecidedByPolicy` otherwise); `readBankAnswer` and
   `recordAnswerReuse` serve reuse. No CLI or UI yet.
   Since NS-281 (slice 3a, migrations 0114–0115) a drafted answer can wait for Paul and then be
   banked: append-only `answer_draft` (`answer-draft-schema.ts`, `answer-draft-write.ts`), one row
@@ -1319,8 +1325,10 @@ Exists now:
   stories `selectEvidence` finds by their parts (never their title) as proof, and answers only a brief
   `checkInterviewBrief` accepts (else `503 brief_unchecked`). Each line's sources are words (a
   posting's title, a resume line, a story's title), never an id; labels go through `postingText`,
-  and line text is shown whole since the check held it to `quotable`. The web page (3b), a site refresh (3c) and an off-by-default model summary are
-  later slices.
+  and line text is shown whole since the check held it to `quotable`. Since slice 3b the web
+  app's `/interviews` has "Show the brief" on each confirmed interview (`app/interviews/brief-preview.tsx`,
+  words in `src/interview-brief.ts`), fetched only when Paul asks. A site refresh (3c) and an off-by-default
+  model summary are later slices.
 - Recruiter grading (NS-167, REC-001/002), slice 1:
   - The `recruiter-extract` route (`packages/inbox`, `src/recruiter/`) reads a recruiter email's
     stated facts: title, seniority, company, place, remote kind, pay range, agency or in-house,
@@ -1480,8 +1488,10 @@ Exists now:
   count against it either.
   Since NS-357 slice 4 a board that is gone for good (`boardGone`, `boards/types.ts`: a 404 or 410,
   or a safe-fetcher refusal every poll gets; never the HN thread) is quarantined on its second
-  failure in a row (`GONE_QUARANTINE_AFTER`) instead of after `QUARANTINE_AFTER`; the breaker
-  reporting is unchanged, and a feed's error carries its status.
+  failure in a row (`GONE_QUARANTINE_AFTER`) instead of after `QUARANTINE_AFTER`, and a feed's
+  error carries its status. Since its breaker follow-up (Paul, 2026-12-09: "Stop counting it") a
+  gone board, Paul's own too, never counts against its `source:<ats>` breaker; a failure that may
+  pass (no answer, 429, 5xx) still does.
   Since slice 4 Companies to watch says how many companies Northstar found and offers "Stop
   finding new companies" (or "Start…"): the API's `GET /settings/companies` adds `foundCount` and
   `discoveryOn` (the `source:discovery` switch), and the page flips it through
@@ -1627,8 +1637,26 @@ Exists now:
     one of the company's own domains Paul entered, answering an email that domain vouched for on an
     application in a nudge stage (`isEligibleNudge`).
 
-  Drafted answers wait for a later slice: banking needs Paul's own approval (`saveApprovedAnswer`)
-  until the Gate can check an answer's quotes itself. `maxPerDay` counts that kind's approvals only
+  Since NS-365 (ADR-0046, amending ADR-0043 items 4 and 7; migrations 0137–0138) a rule may also
+  bank a drafted answer ("Grounded answers", off until Paul saves it). `fileAnswerDraft` stores the
+  draft's `grounding` (its sentences, each citing story or atom ids with verbatim quotes;
+  `answer_draft.grounding`), and inside the filing transaction the Gate re-reads the cited approved
+  stories (their four parts, never the title) and current resume lines and runs
+  `validateAnswerDraft` (`packages/domain`, `answer-grounding.ts`: every sentence cites, quotes of
+  2+ words, names and numbers from what it cites), then the database's own rule
+  `answer_grounding_ok`; only then is it eligible. The deferred `approval_policy_answer_check`
+  refuses at commit a policy approval of an answer that isn't a Gate-filed draft (`actor =
+  'system'`) passing that same function, so the code and the database never disagree. A typed or
+  edited answer is never rule-approved. A rule-banked answer counts as `new` for any package rule,
+  and the check proves names and numbers, not claims, so a package that sends one
+  (`ruleBankedAnswerPackages`, `packages/db`: any text in it equal to a rule-banked answer, company
+  filled) is approved only on its own Queue card once its answers are shown (`readAnswersFirst` on
+  `GET /approvals`, `mayApprove` in `apps/web/src/approvals.ts`), never in a batch
+  (`approve_alone_answers`; "Decide several at once" doesn't list it), never alone before the API
+  served its answers (`read_answers_first`, remembered 30 minutes in memory) and never from the
+  notification's Approve page (`approve_in_queue`). The
+  quote, name and number rules live once in `packages/domain` (`answer-quote.ts`,
+  `answer-names.ts`); `packages/profile` re-exports them. `maxPerDay` counts that kind's approvals only
   (`policyApprovalsToday`'s `kind`). Migration 0132 lets the decision trigger accept those kinds,
   and a deferred constraint trigger (`approval_policy_nudge_check`) rolls back a policy approval of
   a reply that isn't such a nudge at commit, with the same pattern `isNudgeBody` accepts (a test
@@ -1699,8 +1727,8 @@ Exists now:
   `apply.submission`, `calendar.interview_detection`, since NS-213 slice 2
   `apply.signal_relay`, since NS-241 slice 4 `calendar.prep_write`, since NS-193 slice 3
   `push.notify`, since NS-281 `mail.draft_write`, `mail.nudge` and `pipeline.answer_draft`, and
-  since NS-280 `pipeline.job` and `pipeline.start`, since NS-294 `jobs.poll`, and since NS-355
-  `calendar.prep_plan`); a new producer adds its own.
+  since NS-280 `pipeline.job` and `pipeline.start`, since NS-294 `jobs.poll`, since NS-355
+  `calendar.prep_plan`, and since NS-346 `apply.browser_close`); a new producer adds its own.
 - Health and feed (NS-125, RES-013, OBS-002): `systemHealth` (`packages/domain`, `health.ts`)
   turns breakers, kill switches and board watches into `healthy / degraded / down` per subsystem
   with a plain reason, and `feedLine` (`feed.ts`) turns an event into one plain sentence from
@@ -1787,7 +1815,12 @@ Exists now:
   verified approval throws `NotApprovedError`), re-hashes the package and its files, claims the
   submission once in `packages/db` (`apply-write.ts`: idempotency key, requisition dedupe,
   one in progress per ATS, 90 s gap, 25 a day), drives the form through a `FormDriver`, and
-  stores proof (`submission_proof`, append-only). Anything it can't finish is `needs_human`
+  stores proof (`submission_proof`, append-only). Since NS-358 a submission that stops after the
+  browser opened keeps what the browser saw: each step's fixed code and the last page's screenshot,
+  taken before the browser closes, stored after the ending in append-only `submission_diagnostic`
+  (migration 0136, `recordDiagnostic`; best effort, the span says only whether it was kept), shown
+  on the application's page as "What the browser saw" through the API's
+  `GET /applications/diagnostic` (session only), linked from the "Needs your hands" card. Anything it can't finish is `needs_human`
   with a reason code, never retried blindly: a repeated call finds a live claim `InProgress`,
   and only a claim older than 15 minutes becomes `needs_human` (`outcome_unknown`). The
   requisition is the posting id read from the apply URL. Since NS-143, `sweepStaleClaims`

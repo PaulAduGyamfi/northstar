@@ -70,8 +70,27 @@ const Item = z.object({
   // A routine request (NS-353): gathered into the digest card. Optional, so a page served before
   // the API has it still reads the queue, every item one by one.
   routine: z.boolean().optional(),
+  // A package sending an answer a rule banked (NS-365): Approve waits until Paul has shown its
+  // answers. Optional, so a page served before the API has it still reads the queue.
+  readAnswersFirst: z.boolean().optional(),
 });
 export type QueueItem = z.infer<typeof Item>;
+
+// Said on the card of a package sending an answer a rule banked (NS-365, ADR-0043 as amended).
+export const READ_ANSWERS_FIRST =
+  "Northstar saved one of these answers by itself, and no one has read it yet. Show the answers and read them before you approve.";
+
+// Whether the card's Approve may be used: always, except for a package sending an answer a rule
+// banked, until Paul has shown its answers on this card.
+// The requests "Decide several at once" lists: never a package sending a rule-banked answer, which
+// is approved only on its own card once its answers are shown (NS-365, ADR-0046).
+export function batchItems<T extends QueueItem>(items: readonly T[]): T[] {
+  return items.filter((i) => i.readAnswersFirst !== true);
+}
+
+export function mayApprove(item: QueueItem, shownIds: ReadonlySet<string>): boolean {
+  return item.readAnswersFirst !== true || shownIds.has(item.requestId);
+}
 export const QueueBody = z.object({ items: z.array(Item) });
 
 export const Outcome = z.union([
@@ -96,6 +115,11 @@ export const Outcome = z.union([
       "missing_package",
       // approve_alone_site: an application for any career site is approved only on its own card.
       "approve_alone_site",
+      // approve_alone_answers: a package sending an answer a rule banked is approved only on its
+      // own card, once its answers are shown (NS-365).
+      "approve_alone_answers",
+      // read_answers_first: such a package, alone, whose answers weren't shown first.
+      "read_answers_first",
     ]),
   }),
 ]);
@@ -161,6 +185,9 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   const noAnswer = outcomes.filter((o) => o.outcome === "missing_answer").length;
   const unseen = outcomes.filter((o) => o.outcome === "missing_package").length;
   const site = outcomes.filter((o) => o.outcome === "approve_alone_site").length;
+  const unread = outcomes.filter(
+    (o) => o.outcome === "approve_alone_answers" || o.outcome === "read_answers_first",
+  ).length;
   const parts: string[] = [];
   if (approved > 0) parts.push(`Approved ${approved}.`);
   if (rejected > 0) parts.push(`Turned down ${rejected}.`);
@@ -179,6 +206,11 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   if (site > 0) {
     parts.push(
       `${site} ${site === 1 ? "application goes" : "applications go"} to a site's own form: open ${site === 1 ? "it" : "each"} and approve ${site === 1 ? "it" : "each"} on its own.`,
+    );
+  }
+  if (unread > 0) {
+    parts.push(
+      `${unread} ${unread === 1 ? "application has" : "applications have"} an answer no one has read: open ${unread === 1 ? "it" : "each"}, read the answers and approve ${unread === 1 ? "it" : "each"} on its own.`,
     );
   }
   if (noAnswer > 0) {

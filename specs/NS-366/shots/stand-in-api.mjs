@@ -316,7 +316,82 @@ const bodies = {
       },
     ],
   },
-  "/interviews": { items: [] },
+  "/interviews": {
+    items: [
+      {
+        detectionId: "d1",
+        applicationId: "a7",
+        format: "technical",
+        start: ago(-60 * 26),
+        end: ago(-60 * 27),
+        interviewerCount: 2,
+        decision: "confirmed",
+        jobTitle: "Senior Engineer",
+        company: "Stark Example",
+      },
+      {
+        detectionId: "d2",
+        applicationId: "a4",
+        format: "phone_screen",
+        start: ago(-60 * 74),
+        end: ago(-60 * 74.5),
+        interviewerCount: 1,
+        decision: null,
+        jobTitle: "Data Engineer",
+        company: "Hooli Example",
+      },
+    ],
+  },
+  // The interview brief (NS-283 slice 3b): every line cites where it came from.
+  "/interviews/brief": {
+    company: "Stark Example",
+    leftOut: 1,
+    lines: [
+      {
+        section: "role",
+        text: "Senior Engineer",
+        sources: [{ kind: "posting", label: "Senior Engineer" }],
+      },
+      {
+        section: "about",
+        text: "Stark Example builds tools that help small clinics book patients.",
+        sources: [{ kind: "posting", label: "Senior Engineer" }],
+      },
+      {
+        section: "match",
+        text: "Experience running Postgres in production",
+        sources: [
+          { kind: "resume", label: "Moved the booking service to Postgres with no downtime" },
+          { kind: "story", label: "The weekend migration" },
+        ],
+      },
+      {
+        section: "match",
+        text: "Leading a small team",
+        sources: [{ kind: "resume", label: "Led a team of four engineers" }],
+      },
+      {
+        section: "gap",
+        text: "Kubernetes in production",
+        sources: [{ kind: "posting", label: "Senior Engineer" }],
+      },
+      {
+        section: "roles",
+        text: "Platform Engineer",
+        sources: [{ kind: "posting", label: "Platform Engineer" }],
+      },
+      {
+        section: "stack",
+        text: "TypeScript",
+        sources: [{ kind: "posting", label: "Senior Engineer" }],
+      },
+      {
+        section: "stack",
+        text: "Postgres",
+        sources: [{ kind: "posting", label: "Senior Engineer" }],
+      },
+    ],
+  },
   "/setup": {
     resume: true,
     contact: true,

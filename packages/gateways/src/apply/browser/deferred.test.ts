@@ -196,3 +196,18 @@ describe("deferredGenericDriver", () => {
     expect(f.log).toEqual(["launch"]);
   });
 });
+
+describe("the deferred driver's screenshot (NS-358)", () => {
+  it("never launches a browser to take one, and passes it through once one is open", async () => {
+    const f = fakeLauncher();
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const launch = async () => ({ ...(await f.launch()), screenshot: async () => PNG });
+    const d = deferredFormDriver(launch);
+    const beforeOpen = await d.screenshot?.();
+    await d.open("https://boards.greenhouse.io/acme/jobs/1");
+    const open = await d.screenshot?.();
+    await d.close();
+    const closed = await d.screenshot?.();
+    expect([beforeOpen, open, closed, f.launches()]).toEqual([null, PNG, null, 1]);
+  });
+});

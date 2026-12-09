@@ -213,6 +213,17 @@ const KINDS: Record<string, KindWords> = {
         "Noted. Northstar still reads again on its next round. To stop it, disconnect in Settings, Gmail and Calendar.",
     },
   },
+  // NS-346: a browser that wouldn't close after an application on a company's own site. It is cut
+  // off from the internet and stays until Northstar restarts, so restarting is the fix.
+  "apply.browser_close": {
+    what: "Closing the browser after an application",
+    next: {
+      retry: "Nothing to try again. Stop Northstar and start it again to clear the stuck browser.",
+      skip: "The stuck browser stays until Northstar next restarts. It can't reach the internet.",
+      hand_off:
+        "Noted. Stop Northstar and start it again when you can. The stuck browser can't reach the internet.",
+    },
+  },
   // NS-355 slice 2: a pass of the worker's interview prep planning. It plans again every hour, so
   // resolving only records Paul's choice.
   "calendar.prep_plan": {
@@ -292,6 +303,7 @@ const REASONS: Record<string, string> = {
   inbox_pass_failed: "none of the tries at reading your Gmail worked",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
   plan_pass_failed: "none of the tries at planning prep time worked",
+  left_running: "a browser didn't close, so it is still open but cut off from the internet",
   grant_unreadable:
     "your saved Google sign-in can't be opened, so connect Gmail and Calendar again in Settings",
   // NS-357: Google refused the read itself, so it was tried once.

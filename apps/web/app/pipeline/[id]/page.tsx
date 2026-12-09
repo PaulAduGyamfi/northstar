@@ -29,6 +29,7 @@ import { NeedsYourHands } from "../../needs-your-hands";
 import { ProgressBar } from "../../progress-bar";
 import { RefreshWhileWorking } from "../../refresh-while-working";
 import { TypedAnswerForm } from "./answers/typed-answer-form";
+import { BrowserSaw } from "./browser-saw";
 import { PrepareAgain } from "./prepare-again";
 import { WhatWasSent } from "./what-was-sent";
 
@@ -191,6 +192,11 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             })()}
             {found.body.canPrepareAgain === true ? (
               <PrepareAgain applicationId={found.body.application.applicationId} />
+            ) : null}
+            {/* What the browser saw when Northstar's try stopped (NS-358): read only when Paul
+                asks, while the application waits for his hands. */}
+            {found.body.application.status === "needs_human" ? (
+              <BrowserSaw applicationId={found.body.application.applicationId} />
             ) : null}
             {/* What went out (NS-327): the proof when Northstar sent it; when Paul sent it
                 himself, that Northstar has no copy; nothing before it goes out. */}
