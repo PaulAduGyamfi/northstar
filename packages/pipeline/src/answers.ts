@@ -37,6 +37,10 @@ export type AnswerDrafterPorts = {
   file: (
     input: Omit<AnswerDraftInput, "candidateId">,
   ) => Promise<{ ok: true; value: FiledAnswer } | { ok: false; error: RequestError }>;
+  // NS-357: whether a thrown draft error is the model refusing this request itself, so asking
+  // again gets the same answer. Such a question is given up on (`model_refused`) and drafting goes
+  // on; any other error stops drafting for the run. Absent, every error stops it, as before.
+  isRefusal?: (error: unknown) => boolean;
 };
 
 export type DraftReport = {
@@ -50,7 +54,8 @@ export type DraftReport = {
   // Drafts the Gate refused to file, by its error kind.
   refused: Record<string, number>;
   // Each question drafting gave up on, by its answer id (`answerIdFor`) and a reason code (a
-  // needs-human reason, `follow_ups`, `answer_refused` or `file_failed`): codes and ids only, for the caller's dead
+  // needs-human reason, `follow_ups`, `model_refused`, `answer_refused` or `file_failed`): codes
+  // and ids only, for the caller's dead
   // letters, so a question Paul has to answer isn't drafted again every run.
   gaveUp: { answerId: string; reason: string }[];
   // A call was held back (switch, breaker, spend cap) or failed: the rest wait for a later run.
@@ -125,6 +130,15 @@ export async function draftMissingAnswers(
         items: evidence.items,
       });
     } catch (error) {
+      // The model refused this request itself (NS-357): asking again tomorrow gets the same
+      // answer, so the question is given up on (a letter, passed over until Paul retries it), and
+      // the next question may still draft.
+      if (ports.isRefusal?.(error)) {
+        taken.add(q.canonicalId);
+        count(report.needsHuman, "model_refused");
+        report.gaveUp.push({ answerId, reason: "model_refused" });
+        continue;
+      }
       // Held back by the switch, breaker or spend cap, or the model didn't answer: drafting stops
       // for this run and the package step's needs-you line stands. A later run tries again.
       report.stoppedBy =

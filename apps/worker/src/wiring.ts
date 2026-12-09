@@ -147,6 +147,7 @@ import {
 import type { DraftingLlm, WorkerConfig } from "./config.js";
 import { answerDraftsOn, applyBrowserOn, boardPollOn, jobPipelineSetting } from "./features.js";
 import { dbNotifyPorts } from "./notify-ports.js";
+import { isRequestRefusal } from "./permanent.js";
 
 // The activities each pool runs, bound to the real write paths (NS-225). Plain code with no
 // Temporal connection, so the wiring is tested without a server; main.ts hands these to its
@@ -593,6 +594,8 @@ export function answerDraftPorts(
         },
         draft: draftWith(gateway),
         file: (input) => fileAnswerDraft(db, { ...input, candidateId }),
+        // Claude refusing the request itself gives up on that question with a letter (NS-357).
+        isRefusal: isRequestRefusal,
       };
     },
   };
