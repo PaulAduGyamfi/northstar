@@ -131,7 +131,7 @@ export type AccountStopReason =
   | Challenge
   | "not_registered"
   | "account_changed"
-  | "paul_owned"
+  | "pauls_own_account"
   | "account_needs_you"
   | "account_incomplete"
   | "account_exists"
@@ -203,7 +203,7 @@ export async function runAccountSteps(
   const tenant = await ports.readTenant();
   // Registry first (ADR-0039 item 3): the tenant must be the one the package names.
   if (!tenant) return ended("registry", stop("not_registered"));
-  if (tenant.paulOwned) return ended("registry", stop("paul_owned"));
+  if (tenant.paulOwned) return ended("registry", stop("pauls_own_account"));
   if (tenant.email !== input.account.email) return ended("registry", stop("account_changed"));
   if (tenant.status === "needs_human" || tenant.status === "locked") {
     return ended("registry", stop("account_needs_you"));

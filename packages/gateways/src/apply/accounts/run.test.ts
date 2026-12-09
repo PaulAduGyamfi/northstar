@@ -248,7 +248,7 @@ describe("runAccountSteps", () => {
     ];
     expect(answers.map((a) => (a.kind === "needs_human" ? a.reason : a.kind))).toEqual([
       "account_changed",
-      "paul_owned",
+      "pauls_own_account",
       "account_needs_you",
       "account_needs_you",
     ]);
