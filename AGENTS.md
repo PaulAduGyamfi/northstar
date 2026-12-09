@@ -1334,8 +1334,21 @@ Exists now:
   `409 no_domain`), at most `SITE_TRIES` (2) in order, stopping at the first that reads. The page
   goes to `saveCompanySnapshot` unchanged (a refusal is `503 snapshot_refused`), and the answer is
   the brief built and checked with it (`site: "read"`). A site that can't be read answers the
-  postings-only brief with its reason (`siteWords`). Nothing reads a site in the background. An
-  off-by-default model summary is a later slice.
+  postings-only brief with its reason (`siteWords`). Nothing reads a site in the background.
+  Since slice 5 the summary's route exists, off by default and with no caller yet:
+  `interview-brief-summary` (`packages/sources`, `research/brief-summary.ts`, prompt v1). It takes
+  the company's stored name and a checked brief's lines, numbered, all in one `untrustedBlock`
+  (posting and site text), and answers at most 4 sentences, each citing the lines it rests on.
+  `summarizeBrief` (on only with `enabled: true`; no lines, no call) keeps a sentence only when
+  `summaryProblems` (plain code) finds nothing: it cites lines that exist, is `quotable` with no
+  link, email address or line break, every number (digits or a number word) is in a cited line,
+  and every name (a capitalised word other than an ordinary sentence opener) is in a cited line,
+  spelled the same way, or is the company's own name. It proves "backed by the cited lines", not
+  "true": a judgment with no name or number isn't caught, which the prompt forbids and the
+  eval's `forbidden` words check. Behind `agent:interview-brief-summary`, the `anthropic` breaker
+  and the spend cap (priority `normal`). Its eval set (`evals/interview-brief-summary/`, 4
+  synthetic cases, one with an instruction planted in a posting line) has hand-written fixtures
+  and a provisional 4/4 baseline until Paul records real ones (ADR-0016 item 8).
 - Recruiter grading (NS-167, REC-001/002), slice 1:
   - The `recruiter-extract` route (`packages/inbox`, `src/recruiter/`) reads a recruiter email's
     stated facts: title, seniority, company, place, remote kind, pay range, agency or in-house,

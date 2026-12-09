@@ -126,6 +126,19 @@ export {
   type RecruiterGrade,
 } from "./recruiter/grade.js";
 // The Research Service's site read (NS-283): a company's own home page, as text to quote.
+// The brief's off-by-default model summary (NS-283 slice 5): code keeps only backed sentences.
+export {
+  BRIEF_SUMMARY_VERSION,
+  BriefSummary,
+  type BriefSummaryInput,
+  type BriefSummaryResult,
+  briefSummaryRoute,
+  renderBrief,
+  type SummaryProblem,
+  type SummarySentence,
+  summarizeBrief,
+  summaryProblems,
+} from "./research/brief-summary.js";
 export { htmlText, MAX_SITE_TEXT } from "./research/html-text.js";
 export {
   readCompanySite,

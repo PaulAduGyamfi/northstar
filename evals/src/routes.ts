@@ -1,4 +1,5 @@
 import { answerDraftEval } from "./sets/answer-draft.js";
+import { interviewBriefSummaryEval } from "./sets/interview-brief-summary.js";
 import { jobExtractEval } from "./sets/job-extract.js";
 import { jobMatchEval } from "./sets/job-match.js";
 import { mailClassifyEval } from "./sets/mail-classify.js";
@@ -15,6 +16,7 @@ import type { RegisteredEval } from "./types.js";
 // Every route's eval set, by route name. `eval --all` (CI) replays each one.
 export const registry: Readonly<Record<string, RegisteredEval>> = {
   "answer-draft": answerDraftEval,
+  "interview-brief-summary": interviewBriefSummaryEval,
   "job-extract": jobExtractEval,
   "job-match": jobMatchEval,
   "mail-classify": mailClassifyEval,
