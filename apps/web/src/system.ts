@@ -12,7 +12,7 @@ export const HealthBody = z.object({
   subsystems: z.array(
     z.object({
       subsystem: z.string(),
-      kind: z.enum(["dependency", "switch", "board", "worker", "connection"]),
+      kind: z.enum(["dependency", "switch", "board", "worker", "connection", "setup"]),
       health: Health,
       reason: z.string(),
       retryAt: z.string().nullable(),

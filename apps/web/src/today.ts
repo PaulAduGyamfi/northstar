@@ -2,6 +2,7 @@ import { funnelBars } from "./dashboard";
 import type { IconName } from "./icons";
 import { STAGE_WORDS } from "./metrics";
 import type { SetupItem } from "./setup";
+import { inGuide } from "./setup-guide";
 import type { ApiResult } from "./system";
 
 // Today's counts of what needs Paul (NS-207, DSH-003; the first two tiles since NS-328 4d): each
@@ -51,10 +52,16 @@ const RECONNECT_GOOGLE: TodayMain = {
 export const RECONNECT_WHY =
   "Google stopped letting Northstar read your Gmail and Calendar. New email and interviews wait for you.";
 
+// Sending is on but has no browser (NS-360 slice 2): Status says what to set up.
+const SET_UP_SENDING: TodayMain = { label: "Set up sending", href: "/health" };
+export const SET_UP_SENDING_WHY = `Sending is on, but Northstar has no browser to send with. See ${inGuide("turningOn")}.`;
+
 // The line under the main button in "Needs your attention": who waits for an OK, or why
 // reconnecting is next; null when the label says enough.
 export function mainNote(main: TodayMain, firstWaiting: string | null): string | null {
   if (main.href === RECONNECT_GOOGLE.href) return RECONNECT_WHY;
+  if (main.href === SET_UP_SENDING.href && main.label === SET_UP_SENDING.label)
+    return SET_UP_SENDING_WHY;
   if (main.href === "/approvals") return firstWaiting;
   return null;
 }
@@ -66,11 +73,15 @@ export function todayMain(
   // The first thing left to set up, by its checklist key (NS-360): a broken Gmail and Calendar
   // sign-in gets its own button, straight to the page that fixes it.
   firstSetup: SetupItem["key"] | null = null,
+  // Sending is on but can send nothing: no browser is set up (NS-360 slice 2, Status's `setup`
+  // part down). Approving more would only add to what can't go out.
+  sendingBlocked = false,
 ): TodayMain {
   if (setupLeft !== null && setupLeft > 0) {
     if (firstSetup === "googleWorking") return RECONNECT_GOOGLE;
     return { label: "Finish setting up", href: "#get-started" };
   }
+  if (sendingBlocked) return SET_UP_SENDING;
   if (handsWaiting !== null && handsWaiting > 0) {
     return {
       label:

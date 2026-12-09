@@ -76,6 +76,9 @@ export default async function TodayPage() {
     handoffs.kind === "ok" ? handoffs.body.items.length : null,
     approvals.kind === "ok" ? approvals.body.items.length : null,
     setup.kind === "read" ? (setup.left[0]?.key ?? null) : null,
+    // Sending is on with no browser to send with (NS-360 slice 2).
+    health.kind === "ok" &&
+      health.body.subsystems.some((part) => part.kind === "setup" && part.health === "down"),
   );
   // Who the oldest waiting request is for, so "Up next" names it (text only, from the Queue).
   const firstWaiting =

@@ -4,6 +4,7 @@ import {
   mainNote,
   problemLine,
   RECONNECT_WHY,
+  SET_UP_SENDING_WHY,
   scheduleDay,
   todayCounts,
   todayMain,
@@ -87,6 +88,27 @@ describe("a broken Gmail and Calendar sign-in on Today (NS-360)", () => {
       mainNote(todayMain(0, 0, 2), "Backend Engineer at Globex"),
       mainNote(todayMain(0, 0, 0), null),
     ]).toEqual([RECONNECT_WHY, "Backend Engineer at Globex", null]);
+  });
+});
+
+describe("sending with no browser on Today (NS-360 slice 2)", () => {
+  it("points the main button to Status, after setup but before handoffs and approvals", () => {
+    expect([
+      todayMain(0, 2, 3, null, true),
+      todayMain(1, 2, 3, "resume", true),
+      todayMain(0, 2, 3, null, false),
+    ]).toEqual([
+      { label: "Set up sending", href: "/health" },
+      { label: "Finish setting up", href: "#get-started" },
+      { label: "Finish 2 applications yourself", href: "#needs-your-hands" },
+    ]);
+  });
+
+  it("says why under the button, pointing to the setup guide", () => {
+    expect([mainNote(todayMain(0, 0, 0, null, true), null), SET_UP_SENDING_WHY]).toEqual([
+      'Sending is on, but Northstar has no browser to send with. See "Turning things on" in the setup guide.',
+      SET_UP_SENDING_WHY,
+    ]);
   });
 });
 

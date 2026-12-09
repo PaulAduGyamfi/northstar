@@ -19,7 +19,10 @@ Gate's decision as a signal, ensure the one sweep). The workflow id is not the d
 guard (Temporal forgets closed runs after retention): the Apply Gateway's claim is, so never drop
 it trusting the id. Since slice 3 each pool beats every 30 s (`src/heartbeat.ts`) into
 `worker_heartbeat`, which Health reads; a new queue beats too (add it to the table's CHECK and
-`WORKER_QUEUES`). Since slice 4 the submit activity heartbeats Temporal every 20 s and on each
+`WORKER_QUEUES`). Since NS-360 slice 2 the browser pool's beat also carries its readiness
+(`browserReadiness`: `no_browser` from the pool's `no_chromium` state, `headless_shell` from
+`isHeadlessShell` on `WORKER_CHROMIUM_PATH`'s text), so Status says what to set up without
+reading a file; never put the path in the beat. Since slice 4 the submit activity heartbeats Temporal every 20 s and on each
 browser step (2-minute `heartbeatTimeout`; the gateway's claim, not the timeout, stops a second
 submission); a heartbeat carries the step name only, never a
 value. Since NS-213 slice 2 the package decision relay (`src/workflows/relay.ts`,

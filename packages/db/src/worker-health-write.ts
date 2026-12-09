@@ -1,4 +1,4 @@
-import type { CandidateId } from "@northstar/domain";
+import { type CandidateId, WORKER_READINESS, type WorkerReadiness } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { workerHeartbeat } from "./worker-health-schema.js";
@@ -13,8 +13,15 @@ export type WorkerQueue = (typeof WORKER_QUEUES)[number];
 export async function recordWorkerHeartbeat(
   db: Db,
   candidateId: CandidateId,
-  beat: { queue: WorkerQueue; enabled: boolean; startedAt: Date },
+  beat: {
+    queue: WorkerQueue;
+    enabled: boolean;
+    startedAt: Date;
+    // Why the browser pool can't fully run (NS-360 slice 2); null or absent when nothing is wrong.
+    readiness?: WorkerReadiness | null;
+  },
 ): Promise<void> {
+  const readiness = beat.readiness ?? null;
   await db
     .insert(workerHeartbeat)
     .values({
@@ -23,10 +30,16 @@ export async function recordWorkerHeartbeat(
       enabled: beat.enabled,
       startedAt: beat.startedAt,
       lastSeenAt: sql`now()`,
+      readiness,
     })
     .onConflictDoUpdate({
       target: [workerHeartbeat.candidateId, workerHeartbeat.queue],
-      set: { enabled: beat.enabled, startedAt: beat.startedAt, lastSeenAt: sql`now()` },
+      set: {
+        enabled: beat.enabled,
+        startedAt: beat.startedAt,
+        lastSeenAt: sql`now()`,
+        readiness,
+      },
     });
 }
 
@@ -34,11 +47,19 @@ export async function recordWorkerHeartbeat(
 export async function readWorkerHeartbeats(
   db: Db,
   candidateId: CandidateId,
-): Promise<{ queue: string; enabled: boolean; secondsSinceSeen: number }[]> {
+): Promise<
+  {
+    queue: string;
+    enabled: boolean;
+    secondsSinceSeen: number;
+    readiness: WorkerReadiness | null;
+  }[]
+> {
   const rows = await db
     .select({
       queue: workerHeartbeat.queue,
       enabled: workerHeartbeat.enabled,
+      readiness: workerHeartbeat.readiness,
       seconds: sql<string>`floor(extract(epoch from now() - ${workerHeartbeat.lastSeenAt}))`,
     })
     .from(workerHeartbeat)
@@ -49,5 +70,11 @@ export async function readWorkerHeartbeats(
     queue: r.queue,
     enabled: r.enabled,
     secondsSinceSeen: Math.max(0, Number(r.seconds)),
+    // The CHECK lists the codes; anything else (an older code) reads as nothing to report.
+    readiness: isReadiness(r.readiness) ? r.readiness : null,
   }));
+}
+
+function isReadiness(code: string | null): code is WorkerReadiness {
+  return code !== null && (WORKER_READINESS as readonly string[]).includes(code);
 }

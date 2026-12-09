@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CLOSED } from "./breaker.js";
-import { GOOGLE_GRANT_PART, type HealthInput, systemHealth } from "./health.js";
+import { GOOGLE_GRANT_PART, type HealthInput, systemHealth, WORKER_READINESS } from "./health.js";
 
 const RETRY = new Date("2026-11-25T14:05:00Z");
 const NONE: HealthInput = { breakers: [], switches: [], watches: [] };
@@ -216,6 +216,56 @@ describe("worker pools (NS-225 slice 3)", () => {
     expect(
       systemHealth({ ...NONE, workers: [pool("pipeline", 3 * 3600)] }).subsystems[0]?.reason,
     ).toBe("Not running: last seen 3 hours ago");
+  });
+});
+
+describe("the browser pool's readiness (NS-360 slice 2)", () => {
+  const browser = (
+    readiness: "no_browser" | "headless_shell" | null,
+    enabled: boolean,
+    secondsSinceSeen = 10,
+  ) => {
+    const [part] = systemHealth({
+      ...NONE,
+      workers: [{ queue: "apply-browser", enabled, secondsSinceSeen, readiness }],
+    }).subsystems;
+    return [part?.kind, part?.health, part?.reason];
+  };
+
+  it("shows sending on with no browser as down and needing setup, never as turned off", () => {
+    expect(browser("no_browser", false)).toEqual([
+      "setup",
+      "down",
+      "Sending applications is on, but no browser is set up for it",
+    ]);
+  });
+
+  it("says a worker gone quiet has stopped first, whatever its last readiness", () => {
+    expect(browser("no_browser", false, 600)).toEqual([
+      "worker",
+      "down",
+      "Not running: last seen 10 minutes ago",
+    ]);
+  });
+
+  it("shows a running pool on a headless shell as degraded, needing setup", () => {
+    expect(browser("headless_shell", true)).toEqual([
+      "setup",
+      "degraded",
+      "Running, but its browser can't fill forms on other career sites",
+    ]);
+  });
+
+  it("shows a pool turned off as off even when its browser is a headless shell", () => {
+    expect(browser("headless_shell", false)).toEqual([
+      "worker",
+      "healthy",
+      "Turned off in Northstar's settings",
+    ]);
+  });
+
+  it("lists the codes the database allows", () => {
+    expect(WORKER_READINESS).toEqual(["no_browser", "headless_shell"]);
   });
 });
 
