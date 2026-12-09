@@ -67,9 +67,59 @@ const job = (rank, title, company, location, hours, score) => ({
   appliedAtCompany: false,
 });
 
+const approval = (requestId, kind, minutes, jobTitle, company, routine = false) => ({
+  requestId,
+  kind,
+  subject: `${kind}:${requestId}`,
+  requestedAt: ago(minutes),
+  edited: false,
+  jobTitle,
+  company,
+  site: null,
+  routine,
+});
+
+const thread = (id, messages, minutes, vouchedBy, kind) => ({
+  gmailThreadId: id,
+  gmailUrl: `https://mail.google.com/mail/u/0/#all/${id}`,
+  messages,
+  lastReceivedAt: ago(minutes),
+  step: "sender",
+  vouchedBy,
+  kind,
+});
+
+const inboxApp = (applicationId, jobTitle, company, status, threads) => ({
+  applicationId,
+  jobTitle,
+  company,
+  status,
+  startedBy: "northstar",
+  submittedVia: "approved",
+  threads,
+});
+
+const part = (subsystem, kind, health, reason) => ({
+  subsystem,
+  kind,
+  health,
+  reason,
+  retryAt: null,
+});
+
 const bodies = {
   "/me": { user: "paul" },
-  "/system/health": { overall: "healthy", subsystems: [] },
+  "/system/health": {
+    overall: "healthy",
+    subsystems: [
+      part("worker:pipeline", "worker", "healthy", "Running"),
+      part("worker:apply-browser", "worker", "healthy", "Running"),
+      part("anthropic", "dependency", "healthy", "Working"),
+      part("google:grant", "connection", "healthy", "Connected"),
+      part("auto_apply", "switch", "healthy", "On"),
+      part("push", "switch", "healthy", "On"),
+    ],
+  },
   "/feed": {
     items: [
       {
@@ -177,8 +227,95 @@ const bodies = {
     },
   },
   "/handoffs": { items: [] },
-  "/approvals": { items: [] },
-  "/dead-letters": { items: [] },
+  "/approvals": {
+    items: [
+      approval("r1", "application_package", 50, "Data Engineer", "Hooli Example"),
+      approval("r2", "application_package", 30, "Backend Engineer", "Acme Example"),
+      approval("r3", "answer", 40, "Staff Engineer", "Umbrella Example", true),
+      approval("r4", "prep_plan", 25, "Senior Engineer", "Stark Example", true),
+      approval("r5", "email_reply", 20, "Backend Engineer", "Globex Example", true),
+    ],
+  },
+  "/inbox": {
+    applications: [
+      inboxApp(
+        "00000000-0000-4000-8000-000000000007",
+        "Senior Engineer",
+        "Stark Example",
+        "in_process",
+        [thread("a1", 3, 90, "company", "interview_request")],
+      ),
+      inboxApp(
+        "00000000-0000-4000-8000-000000000001",
+        "Backend Engineer",
+        "Globex Example",
+        "submitted",
+        [thread("b2", 1, 300, "ats", "confirmation")],
+      ),
+    ],
+    queued: [
+      {
+        gmailThreadId: "c3",
+        gmailUrl: "https://mail.google.com/mail/u/0/#all/c3",
+        messages: 2,
+        lastReceivedAt: ago(200),
+        reason: "no_match",
+        recruiterGrade: {
+          grade: "B",
+          reasons: ["title_match", "pay_in_range"],
+          confidence: "normal",
+        },
+      },
+    ],
+  },
+  "/inbox/link-targets": {
+    items: [
+      {
+        applicationId: "00000000-0000-4000-8000-000000000004",
+        jobTitle: "Data Engineer",
+        company: "Hooli Example",
+      },
+    ],
+  },
+  "/inbox/status-proposals": { items: [] },
+  "/system/spend": {
+    todayUsd: 0.42,
+    monthUsd: 6.3,
+    dailyCapUsd: 3,
+    monthlyCapUsd: 40,
+    paused: [],
+    routes: [
+      {
+        route: "mail-classify",
+        todayCalls: 18,
+        todayUsd: 0.21,
+        monthCalls: 310,
+        monthUsd: 3.1,
+        dailyCapUsd: null,
+        paused: false,
+      },
+      {
+        route: "answer-draft",
+        todayCalls: 3,
+        todayUsd: 0.15,
+        monthCalls: 41,
+        monthUsd: 2.2,
+        dailyCapUsd: 1,
+        paused: false,
+      },
+    ],
+  },
+  "/dead-letters": {
+    items: [
+      {
+        deadLetterId: "d1",
+        kind: "jobs.poll",
+        reasonCode: "poll_failed",
+        attempts: 3,
+        deadAt: ago(80),
+      },
+    ],
+  },
   "/interviews": { items: [] },
   "/setup": {
     resume: true,
