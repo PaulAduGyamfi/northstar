@@ -41,7 +41,10 @@ export function compareToBaseline(
 // room for a reworded prompt, not for one that quietly doubles what a route costs.
 export const COST_RISE_LIMIT = 0.25;
 
-const over = (now: number, then: number) => now > then * (1 + COST_RISE_LIMIT);
+// The limit is rounded to the 1e-8 steps costs are summed in (`roundUsd`), so a run exactly at it
+// passes: 0.0012 × 1.25 is 0.0014999999999999998 in floating point.
+const over = (now: number, then: number) =>
+  now > Math.round(then * (1 + COST_RISE_LIMIT) * 1e8) / 1e8;
 const howMuch = (now: number, then: number) =>
   then === 0 ? "from none" : `${Math.round(((now - then) / then) * 100)}% over the baseline`;
 

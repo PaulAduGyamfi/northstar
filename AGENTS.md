@@ -377,7 +377,10 @@ Exists now:
   baselines still read), and `compareToBaseline` fails a run whose total tokens or cost rose more
   than `COST_RISE_LIMIT` (25 %) above them, naming which and by how much. A drop never fails, an
   unknown cost is never failed on cost, and a baseline without them is gated on passes only, so
-  each route's cost gate starts at its next `--live --update-baseline`.
+  each route's cost gate starts at its next re-baseline. Re-baseline with `--record
+  --update-baseline`, so the baseline's cost comes from the same run as the fixtures CI replays (a
+  separate live run can differ in cache use alone). A route still on hand-written fixtures (zero
+  tokens) always replays under its baseline, so its cost gate waits for real recordings.
 - `packages/prompts/` (NS-110): versioned prompt files (`prompts/<route>/vN.md`), locked by
   hash in `prompts.lock.json`. A test fails if a committed version changes; write `vN+1`.
 - `packages/profile/` (NS-110): resume (TXT/MD/DOCX/PDF) → profile graph via the

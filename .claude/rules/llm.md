@@ -112,6 +112,8 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   replays. Since NS-362 a baseline also holds the run's tokens and cost, and the gate fails a
   replay that rose more than `COST_RISE_LIMIT` (25 %) above them: a prompt that costs much more is
   a decision for Paul's re-baseline, never one to slip through. Never raise the limit to get green.
+  Re-baseline with `--record --update-baseline`, so the baseline and the replayed fixtures come
+  from one run.
 - Recorded fixtures are public. Record only synthetic inputs, and keep real-mail cases in
   `evals/**/private/`. The eval CLI has no private mode yet: it reads only
   `<route>/cases.jsonl` and writes fixtures to the public `<route>/fixtures/`. Never put a

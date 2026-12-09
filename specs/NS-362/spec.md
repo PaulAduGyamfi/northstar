@@ -21,7 +21,8 @@ looks only at the pass count, so a prompt change that doubles a route's tokens g
   out) or its cost rise more than `COST_RISE_LIMIT` (25 %) above the baseline's, naming which.
   A run whose cost is unknown (a model with no price) is never failed on cost. A drop never fails.
 - The existing baselines are eval sets, so this slice doesn't edit them: each route's cost gate
-  starts once Paul next runs `--live --update-baseline` for it. Nothing about passes changes, so
+  starts once Paul next runs `--record --update-baseline` for it (one run for the baseline and
+  the fixtures CI replays). Nothing about passes changes, so
   no threshold is loosened.
 
 **Slice 2: per-route budgets and the per-route rollup (no schema change).**

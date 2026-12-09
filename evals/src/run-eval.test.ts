@@ -132,7 +132,9 @@ describe("the cost gate (NS-362)", () => {
       compareToBaseline(report, baseline(280, 30, 0.0017)).pass,
       compareToBaseline(report, baseline(240, 24, 0.00144)).pass,
       compareToBaseline(report, baseline(900, 90, 0.01)).pass,
-    ]).toEqual([true, true, true]);
+      // Exactly 25% up, where 0.0012 × 1.25 falls just short of 0.0015 in floating point.
+      compareToBaseline({ ...report, costUsd: 0.0015 }, baseline(300, 30, 0.0012)).pass,
+    ]).toEqual([true, true, true, true]);
   });
 
   it("never fails on cost when this run's cost is unknown, or the baseline's", () => {
