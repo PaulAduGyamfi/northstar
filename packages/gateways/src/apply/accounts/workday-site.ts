@@ -1,0 +1,256 @@
+import type { VaultSecret } from "../../vault/secret.js";
+import type { AccountSite, Notice, SiteStep } from "./run.js";
+import {
+  checkWorkdayView,
+  collectWorkdayView,
+  type DialogOpener,
+  findOpener,
+  type ViewCheck,
+  WORKDAY_MARKERS,
+  type WorkdayRoot,
+  type WorkdayView,
+} from "./workday.js";
+
+// Workday's side of the account steps (NS-322 slice 3b, ADR-0039 item 2): the engine's
+// `AccountSite` on one browser page already on the tenant's career site. It acts only on a view
+// `checkWorkdayView` recognized, only through the markers it answered, inside the one dialog
+// (`[role="dialog"] [data-automation-id="…"]`, exactly one match by the browser's own count), and
+// reads the view again right before it presses (NS-256). It never fills the robots-only field,
+// never presses the hidden submit, never ticks a box the check didn't answer, and never signs in
+// through a third party (ACC-010).
+//
+// What a Workday page shows after a press (signed in, a wrong password, a lock, "check your
+// email", "this account exists") isn't recorded yet: only the views before any press are
+// (`specs/NS-322/recorded-workday.md`). So every press answers `unknown`, which the engine hands to
+// Paul, and the steps that need an unrecorded page (finishing a reset, typing a code, resending)
+// act on nothing. Recording those pages is open question 4.
+
+// The members of Playwright's Locator and Page this uses; a real Page satisfies them.
+export interface WorkdayLocator {
+  count(): Promise<number>;
+  nth(index: number): WorkdayLocator;
+  fill(value: string): Promise<void>;
+  inputValue(): Promise<string>;
+  click(): Promise<void>;
+  check(): Promise<void>;
+  isChecked(): Promise<boolean>;
+  textContent(): Promise<string | null>;
+  evaluate<R>(fn: (root: WorkdayRoot) => R): Promise<R>;
+}
+export interface WorkdayPage {
+  url(): string;
+  locator(selector: string): WorkdayLocator;
+  // A short pause while a view renders after a press.
+  waitForTimeout(ms: number): Promise<void>;
+}
+
+export type WorkdaySiteOptions = {
+  page: WorkdayPage;
+  // The tenant's own host (`acme.wd5.myworkdayjobs.com`): the page must stay on it.
+  host: string;
+  // A plain label for the verification window ("Acme").
+  tenantLabel: string;
+};
+
+// How long a view may take to show after a press: VIEW_TRIES reads, VIEW_WAIT_MS apart.
+const VIEW_TRIES = 10;
+const VIEW_WAIT_MS = 200;
+// At most this many openers pressed to reach a view: the page's "Sign In", email sign-in, then
+// "Create Account" or "Forgot your password?".
+const MAX_OPENERS = 3;
+
+// A step that couldn't act: Paul's challenge, or a page the checks don't recognize.
+type Failed = Exclude<SiteStep<never>, { ok: true }>;
+const UNKNOWN: Failed = { ok: false, unknown: true };
+const CAPTCHA: Failed = { ok: false, challenge: "captcha" };
+
+const inDialog = (marker: string) => `[role="dialog"] [data-automation-id="${marker}"]`;
+const anywhere = (marker: string) => `[data-automation-id="${marker}"]`;
+
+// The one Workday account flow (ADR-0039 item 2). Its verification sender domains aren't
+// recorded yet (open question 1), so it names none and every email check is Paul's.
+export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
+  const { page, host } = options;
+
+  // The page is still on the tenant's own host.
+  const onHost = (): boolean => {
+    try {
+      return new URL(page.url()).host === host;
+    } catch {
+      return false;
+    }
+  };
+
+  // The reader's answer for the page as it is now, or null off the host.
+  const read = async (): Promise<unknown> =>
+    onHost() ? page.locator(":root").evaluate(collectWorkdayView) : null;
+
+  // Exactly one element by the browser's own count (it sees inside shadow roots, the reader
+  // doesn't), or null.
+  const only = async (selector: string): Promise<WorkdayLocator | null> => {
+    const found = page.locator(selector);
+    return (await found.count()) === 1 ? found : null;
+  };
+
+  // Something sits in the dialog's CAPTCHA slot or a frame: a challenge, whatever the view.
+  const challenged = (answer: unknown): boolean => {
+    const c = checkWorkdayView(answer, "sign_in");
+    return !c.ok && c.problem === "challenge";
+  };
+
+  // Presses one opener and waits for the page to answer differently.
+  const pressOpener = async (selector: string, before: string): Promise<boolean> => {
+    const target = await only(selector);
+    if (!target) return false;
+    await target.click();
+    for (let i = 0; i < VIEW_TRIES; i++) {
+      await page.waitForTimeout(VIEW_WAIT_MS);
+      if (JSON.stringify(await read()) !== before) return true;
+    }
+    return false;
+  };
+
+  // Opens the dialog to the wanted view through the recorded openers, and checks it.
+  const openTo = async (
+    view: WorkdayView,
+  ): Promise<{ ok: true; check: Extract<ViewCheck, { ok: true }> } | Failed> => {
+    for (let pressed = 0; ; pressed++) {
+      const answer = await read();
+      if (!onHost()) return UNKNOWN;
+      const check = checkWorkdayView(answer, view);
+      if (check.ok) return { ok: true, check };
+      if (challenged(answer)) return CAPTCHA;
+      if (pressed >= MAX_OPENERS) return UNKNOWN;
+      const before = JSON.stringify(answer);
+      let opener: string | null = null;
+      if (answer === null) {
+        // No dialog yet: the page's own "Sign In", outside any dialog, exactly once.
+        const marker = WORKDAY_MARKERS.openSignIn;
+        if ((await page.locator(inDialog(marker)).count()) === 0) opener = anywhere(marker);
+      } else {
+        const next = nextOpener(answer, view);
+        if (next) opener = inDialog(WORKDAY_MARKERS[next]);
+      }
+      if (!opener || !(await pressOpener(opener, before))) return UNKNOWN;
+    }
+  };
+
+  // Types into one field the check answered, and reads it back.
+  const type = async (marker: string, value: string): Promise<boolean> => {
+    const field = await only(inDialog(marker));
+    if (!field) return false;
+    await field.fill(value);
+    return (await field.inputValue()) === value;
+  };
+
+  // Reads the view again (NS-256), then presses its one shown target. Nothing after a press is
+  // recorded, so the answer is always `unknown` for the engine to hand to Paul.
+  const press = async (view: WorkdayView): Promise<Failed> => {
+    const again = checkWorkdayView(await read(), view);
+    if (!again.ok) return again.problem === "challenge" ? CAPTCHA : UNKNOWN;
+    const target = await only(inDialog(again.press));
+    if (!target) return UNKNOWN;
+    await target.click();
+    return UNKNOWN;
+  };
+
+  return {
+    senderDomains: [],
+    linkHosts: [],
+    tenantLabel: options.tenantLabel,
+    ats: "Workday",
+
+    async openSignUp() {
+      const opened = await openTo("create_account");
+      if (!opened.ok) return opened;
+      const { check } = opened;
+      if (check.consent === null || check.notice === null) return UNKNOWN;
+      // The notice is the `richText` at the place the check answered, never the first one.
+      const at = page.locator(inDialog(WORKDAY_MARKERS.notice));
+      const text = ((await at.nth(check.notice).textContent()) ?? "").trim();
+      const notice: Notice = {
+        id: check.consent,
+        // The account's terms box, by its own marker (ADR-0039 item 5).
+        kind: text === "" ? null : "terms",
+        required: check.consentRequired,
+        // Paul allowed ticking this one box though the site doesn't mark it required (2026-12-09).
+        tickAllowed: true,
+        url: page.url(),
+        text,
+      };
+      return { ok: true, value: { notices: [notice] } };
+    },
+
+    async submitSignUp({ email, password, tick }) {
+      const opened = await openTo("create_account");
+      if (!opened.ok) return opened;
+      const { check } = opened;
+      if (!(await typeAll(type, check, email, password, true))) return UNKNOWN;
+      // Re-read with the box still unticked (the check refuses a ticked one), then tick only the
+      // answered box when the engine kept its notice, and see it took.
+      const again = checkWorkdayView(await read(), "create_account");
+      if (!again.ok) return again.problem === "challenge" ? CAPTCHA : UNKNOWN;
+      if (again.consent !== null && tick.includes(again.consent)) {
+        const box = await only(inDialog(again.consent));
+        if (!box) return UNKNOWN;
+        await box.check();
+        if (!(await box.isChecked())) return UNKNOWN;
+      }
+      const target = await only(inDialog(again.press));
+      if (!target) return UNKNOWN;
+      await target.click();
+      return UNKNOWN;
+    },
+
+    async signIn({ email, password }) {
+      const opened = await openTo("sign_in");
+      if (!opened.ok) return opened;
+      if (!(await typeAll(type, opened.check, email, password, false))) return UNKNOWN;
+      return press("sign_in");
+    },
+
+    async requestReset(email) {
+      const opened = await openTo("forgot_password");
+      if (!opened.ok) return opened;
+      if (!(await type(WORKDAY_MARKERS.email, email))) return UNKNOWN;
+      return press("forgot_password");
+    },
+
+    // Not recorded yet: nothing is typed or opened.
+    async finishReset() {
+      return UNKNOWN;
+    },
+    async enterVerification() {
+      return UNKNOWN;
+    },
+    async resend() {
+      return UNKNOWN;
+    },
+  };
+}
+
+// Fills the view's email and password fields (and the second password on sign-up). The password
+// is revealed only here, where it is typed.
+async function typeAll(
+  type: (marker: string, value: string) => Promise<boolean>,
+  check: Extract<ViewCheck, { ok: true }>,
+  email: string,
+  password: VaultSecret,
+  twice: boolean,
+): Promise<boolean> {
+  const wanted = twice ? ["email", "password", "verifyPassword"] : ["email", "password"];
+  if (wanted.some((m) => !(m in check.fields))) return false;
+  if (!(await type(WORKDAY_MARKERS.email, email))) return false;
+  if (!(await type(WORKDAY_MARKERS.password, password.reveal()))) return false;
+  return !twice || (await type(WORKDAY_MARKERS.verifyPassword, password.reveal()));
+}
+
+// The next recorded opener toward a view, or null when none on screen leads there.
+function nextOpener(answer: unknown, view: WorkdayView): DialogOpener | null {
+  // The choice of Google, LinkedIn or email: only email (ACC-010).
+  if (findOpener(answer, "signInWithEmail")) return "signInWithEmail";
+  if (view === "create_account" && findOpener(answer, "createAccount")) return "createAccount";
+  if (view === "forgot_password" && findOpener(answer, "forgotPassword")) return "forgotPassword";
+  if (view === "sign_in" && findOpener(answer, "backToSignIn")) return "backToSignIn";
+  return null;
+}
