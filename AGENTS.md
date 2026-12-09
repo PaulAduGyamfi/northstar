@@ -1879,6 +1879,11 @@ Exists now:
 
   Its tests use a fake page and a stand-in DOM, with no browser. Its challenge markers are
   hand-written; `recordedPage` runs its in-page reader on the recorded Lever form (NS-142 slice 2).
+  Since NS-251 also `launch-real.test.ts`, on real headless Chromium (found as the beta test finds
+  it; in CI a missing browser fails it): synthetic pages through `context.route`, the browser's
+  proxy a closed loopback port, so nothing reaches the network. It shows an off-host apply URL is
+  refused before any request, a page script's off-host navigation is aborted, and a server
+  redirect's landing page on another site is refused by the driver's page-URL check.
   Since NS-225 the gateway's `openDriver` port takes the adapter's hosts, and
   `deferredFormDriver` (`browser/deferred.ts`) launches the browser only on the form's first open
   (after `close()` it launches nothing and takes no further action). The worker's browser pool
