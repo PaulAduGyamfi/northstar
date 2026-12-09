@@ -106,6 +106,10 @@ const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
     label: "Add your contact details",
   },
   { codes: ["no_resume_file"], href: "/settings/resume", label: "Add your resume" },
+  // NS-339: sending applications is off (mostly Paul's feature setting) or paused, so the general
+  // filler can't open the job site. The settings page is where he turns sending on; nothing is
+  // switched from here.
+  { codes: ["browser_off"], href: "/settings/features", label: "Check how sending is set" },
   {
     codes: ["no_setting", "no_qualifier", "form_mismatch"],
     href: "/settings/answers",
@@ -132,6 +136,40 @@ export function needsLinks(
   return links;
 }
 
+// The sentence for a stop no phrase covers (NS-339). Order matters: when a stop carries several of
+// these codes, the first listed here is the one the page says.
+const STOP_SENTENCES: Record<string, string> = {
+  no_ats_source: "Northstar can't fill forms on this job site yet.",
+  no_form: "Northstar could not read this job's form.",
+  invalid_package: "Northstar could not finish the form for this job.",
+  // The general filler's stops (NS-316 slice 8b).
+  browser_off: "Sending applications is off or paused, so Northstar can't open the job site.",
+  no_apply_page: "Northstar could not find where to apply for this job.",
+  page_challenge: "The job site asked for a check only you can pass.",
+  not_a_form: "Northstar could not find a form to fill on the job site.",
+  inputs_changed: "Your details changed while Northstar worked. It can try again on its next pass.",
+};
+
+// Codes the page has words or a link for. A stop with none of these still gets a way forward: a
+// link to Status (`fallbackLink`), so "needs you" is never a dead end.
+function knownCode(code: string): boolean {
+  return (
+    Object.hasOwn(NEED_WORDS, code) ||
+    QUESTION_CODES.has(code) ||
+    Object.hasOwn(STOP_SENTENCES, code) ||
+    NEED_LINKS.some((l) => l.codes.includes(code))
+  );
+}
+
+// Where to look when a stop's reasons are all unknown, or it gave none: Status, which lists what
+// is stuck or paused. Null when the page already names a reason.
+export function fallbackLink(
+  needs: Record<string, number> | null,
+): { href: string; label: string } | null {
+  if (needs !== null && Object.keys(needs).some(knownCode)) return null;
+  return { href: "/health", label: "See what needs a look" };
+}
+
 const joined = (phrases: string[]) =>
   phrases.length <= 1
     ? (phrases[0] ?? "")
@@ -150,18 +188,12 @@ export function progressLine(progress: ProgressView | null | undefined): string 
     case "needs_you": {
       const needs = progress.needs;
       const phrases = needsWords(needs);
-      if (!phrases.length && needs && Object.hasOwn(needs, "no_ats_source"))
-        return "Northstar can't fill forms on this job site yet.";
-      if (!phrases.length && needs && Object.hasOwn(needs, "no_form"))
-        return "Northstar could not read this job's form.";
-      if (
-        phrases.length === 0 &&
-        progress.needs &&
-        Object.hasOwn(progress.needs, "invalid_package")
-      )
-        return "Northstar could not finish the form for this job.";
-      if (phrases.length === 0 && progress.needs && Object.hasOwn(progress.needs, "inputs_changed"))
-        return "Your details changed while Northstar worked. It can try again on its next pass.";
+      // No phrase: the first stop sentence that applies, in the order they are listed.
+      if (phrases.length === 0 && needs) {
+        for (const [code, sentence] of Object.entries(STOP_SENTENCES)) {
+          if (Object.hasOwn(needs, code)) return sentence;
+        }
+      }
       return phrases.length === 0
         ? "Northstar needs something from you before it can go on."
         : `Northstar needs you to ${joined(phrases)}.`;

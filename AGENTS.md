@@ -1619,6 +1619,12 @@ Exists now:
   or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
   its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,
   `workingNow`, `src/working-now-poll.ts`) that asks again every 5 seconds.
+  Since NS-339 (#660) the API's `NEEDS_CODES` also passes on the general form filler's stops
+  (`unmapped_required`, `invalid_package`, `no_apply_page`, `browser_off`, `page_challenge`,
+  `not_a_form`), each with a sentence on the application page (`STOP_SENTENCES`,
+  `apps/web/src/progress.ts`); `browser_off` links to Settings →
+  "What Northstar does for you", and a stop with no reason the page
+  can name links there too (`fallbackLink`).
   Since NS-337 (slice 1) it moves: `ProgressBar` (`app/progress-bar.tsx`) shows how far along the
   journey an application is (`progressPercent`: the reached step's place, 0 to 100, never moving
   inside a step) as a bar with an accessible value and the same in words ("About 50% of the way"),

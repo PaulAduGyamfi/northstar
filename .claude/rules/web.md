@@ -64,6 +64,9 @@ are CSS variables in `apps/web/app/globals.css`.
   alert setting) never uses `.primary` (`page-actions.test.ts`). Times and dates show in words
   ("3 hours", "Nov 23, 2026", `calendarDay` in `src/day-words.ts`), never "h" or a raw date.
   An application that needs Paul links each need to the page that fixes it (`needsLinks`).
+  Since NS-339 a stop whose reasons the page can't name, or that gave none, links to Status
+  (`fallbackLink`), `browser_off` to "What Northstar does for you", and every stop code the API
+  passes on has a sentence (`STOP_SENTENCES`).
 - Plain words (NS-292 slice 4, #493): every visible string makes sense to someone who has never
   seen a terminal. No engineering word (package, gate, kill switch, breaker, dead letter, worker,
   atom, tenant, ATS, API, pnpm and the rest of `BANNED` in `src/plain-words.test.ts`, which fails
