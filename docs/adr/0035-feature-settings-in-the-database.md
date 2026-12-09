@@ -1,6 +1,6 @@
 # ADR-0035 — Non-secret on/off settings live in the database; the environment is the default
 
-**Status:** Proposed · **Date:** 2026-12-02
+**Status:** Accepted (Paul, 2026-12-09: "Your recommendation", in chat with the orchestrator; built and running) · **Date:** 2026-12-02
 
 ## Context
 Paul's beta test (#493, #565): nothing happens until he edits the apps' settings file and restarts

@@ -10,7 +10,7 @@ ADR-0043 item 7 let a rule bank a drafted answer once the Gate itself re-checks 
 quotes in the filing transaction. NS-365 builds that check: every sentence cites an approved
 story's four parts or a current resume line, with a verbatim quote of at least two words, and
 every capitalised name and every number comes from what it cites. The database holds the same
-quote rule at commit (`answer_grounding_ok`, migration 0137).
+quote rule at commit (`answer_grounding_ok`, migration 0138).
 
 The security review of NS-365 found what the check can't do. It proves names and numbers, not
 the claim. "I designed and owned the whole payments platform" passes when it cites "built

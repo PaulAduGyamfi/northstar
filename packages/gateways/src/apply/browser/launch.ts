@@ -187,6 +187,11 @@ export type GenericBrowserOptions = {
   // A test's stand-ins for the proxy's name lookup and outgoing connection. The proxy itself is
   // always the checking proxy: no caller can hand the browser another one.
   proxyPorts?: Pick<CheckingProxyOptions, "lookup" | "connect">;
+  // Told when the browser was left running (it didn't close within BROWSER_CLOSE_MS, or its close
+  // failed), with the error's class only (NS-346, #678): the worker makes it a "Needs your
+  // attention" item, since a worker restart is what clears it. It runs after the proxy closed, so
+  // it can never hold the browser's network open; a hook that hangs is given up after the same limit.
+  onLeftRunning?: (errorClass: string) => void | Promise<void>;
 };
 
 // One browser session behind its own checking proxy. `close` ends the browser, then the proxy.
@@ -210,7 +215,7 @@ export function launchGenericBrowser(
 // the order of every step. Not exported from the package: outside it, the proxy is always the
 // checking proxy.
 export async function launchSession(
-  options: Pick<GenericBrowserOptions, "executablePath">,
+  options: Pick<GenericBrowserOptions, "executablePath" | "onLeftRunning">,
   launcher: GenericBrowserLauncher,
   startProxy: () => Promise<CheckingProxy>,
   checkWebRtc: (page: DriverPage) => Promise<boolean> = webRtcHeld,
@@ -241,14 +246,15 @@ export async function launchSession(
       async close() {
         if (closed) return;
         closed = true;
-        await closeSession(started, proxy);
+        await closeSession(started, proxy, options.onLeftRunning);
       },
     };
   } catch (error) {
     // Nothing is left running: a browser that started, and the proxy, are both closed, through the
     // session's own close (the same limit, and a browser left running shows on its span).
-    if (browser !== null) await closeSession(browser, proxy).catch(() => {});
-    else await proxy.close().catch(() => {});
+    if (browser !== null) {
+      await closeSession(browser, proxy, options.onLeftRunning).catch(() => {});
+    } else await proxy.close().catch(() => {});
     throw error;
   }
 }
@@ -259,19 +265,43 @@ export async function launchSession(
 // browser server's endpoint can be found and driven by any local process (NS-343, #667), so it is
 // recorded instead: the `apply.browser_close` span holds the outcome and error classes only, never
 // a URL or page data, and is marked an error so it shows in the dashboards.
-async function closeSession(browser: { close(): Promise<void> }, proxy: CheckingProxy) {
+async function closeSession(
+  browser: { close(): Promise<void> },
+  proxy: CheckingProxy,
+  onLeftRunning?: GenericBrowserOptions["onLeftRunning"],
+) {
   await tracer.startActiveSpan("apply.browser_close", async (span) => {
     let outcome: "closed" | "left_running" = "closed";
+    let leftBy: string | null = null;
     try {
       await withinMs(BROWSER_CLOSE_MS, browser.close());
     } catch (error) {
       outcome = "left_running";
-      span.setAttribute("northstar.browser_close.error", errorClass(error));
-      span.setStatus({ code: SpanStatusCode.ERROR, message: errorClass(error) });
+      leftBy = errorClass(error);
+      span.setAttribute("northstar.browser_close.error", leftBy);
+      span.setStatus({ code: SpanStatusCode.ERROR, message: leftBy });
+    }
+    span.setAttribute("northstar.browser_close.outcome", outcome);
+    try {
+      // The proxy first, so a browser left running loses its network at once, whatever the hook
+      // does next (NS-346 review).
+      await proxy.close();
     } finally {
-      span.setAttribute("northstar.browser_close.outcome", outcome);
       try {
-        await proxy.close();
+        // Since NS-346 (options 1 + 4) the browser stays until the worker restarts; the hook makes
+        // that visible beyond the span, with the error's class only. Its own failure goes on the
+        // span, and a hook that hangs is given up after the same limit.
+        if (leftBy !== null && onLeftRunning !== undefined) {
+          const told = leftBy;
+          try {
+            await withinMs(
+              BROWSER_CLOSE_MS,
+              Promise.resolve().then(() => onLeftRunning(told)),
+            );
+          } catch (hookError) {
+            span.setAttribute("northstar.browser_close.report_error", errorClass(hookError));
+          }
+        }
       } finally {
         span.end();
       }
@@ -297,6 +327,7 @@ export async function launchGenericDriver(
     {
       ...(options.executablePath === undefined ? {} : { executablePath: options.executablePath }),
       ...(options.proxyPorts === undefined ? {} : { proxyPorts: options.proxyPorts }),
+      ...(options.onLeftRunning === undefined ? {} : { onLeftRunning: options.onLeftRunning }),
       isPublicAddress: (address) => options.checks.isPublicAddress(address),
     },
     launcher,

@@ -68,3 +68,6 @@ export const GOOGLE_READS_ATTEMPTS = 3;
 // The ApplicationFailure type of a permanent error (NS-357, src/permanent.ts): an upstream answer
 // that won't change on a retry. Here, in plain code, so workflows can list it as non-retryable.
 export const PERMANENT = "PermanentFailure";
+
+// Attempts a pass of the prep planning loop gets (NS-355 slice 2) before its dead letter.
+export const PREP_PLAN_ATTEMPTS = 3;

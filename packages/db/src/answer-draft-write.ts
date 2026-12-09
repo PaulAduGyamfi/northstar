@@ -153,7 +153,7 @@ async function groundedInCurrentEvidence(
     return false;
   }
   if (!validateAnswerDraft(grounding, evidence, null).ok) return false;
-  // The database's own rule (answer_grounding_ok, migration 0137), over exactly what is stored:
+  // The database's own rule (answer_grounding_ok, migration 0138), over exactly what is stored:
   // the commit-time check runs the same function, so a draft this code passes but the database
   // would refuse (a trailing line break, a ligature NFKC folds) waits for Paul instead of rolling
   // the whole filing back.

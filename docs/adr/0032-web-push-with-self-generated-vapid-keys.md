@@ -1,6 +1,6 @@
 # ADR-0032 — Web push with self-generated VAPID keys and Northstar's own sender
 
-**Status:** Proposed · **Date:** 2026-11-28
+**Status:** Accepted (Paul, 2026-12-09: "Your recommendation", in chat with the orchestrator; built and running) · **Date:** 2026-11-28
 
 ## Context
 A challenge (CAPTCHA, sign-in, MFA, account wall) holds an application until Paul acts

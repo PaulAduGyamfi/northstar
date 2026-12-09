@@ -142,10 +142,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   filing write path found it eligible from storage in its own transaction
   (`requestApprovalIfEligible`, exported from `approval-write.ts` only; never from a producer's
   word). Migration 0132's decision trigger refuses a policy decision on any other kind (since
-  NS-365, migration 0137, answers are allowed), and its deferred `approval_policy_nudge_check`
+  NS-365, migration 0138, answers are allowed), and its deferred `approval_policy_nudge_check`
   refuses one on an email reply that isn't exactly a nudge to one of the company's own domains;
   keep that pattern equal to `isNudgeBody` (a test reads it from the migration). The deferred
-  `approval_policy_answer_check` (0137) refuses one on an answer unless it is a Gate-filed draft
+  `approval_policy_answer_check` (0138) refuses one on an answer unless it is a Gate-filed draft
   (`actor = 'system'`) whose stored grounding passes `answer_grounding_ok`, the one SQL grounding
   rule; the Gate's code calls the same function before it files, so keep any change to the rule in
   that function, never in a second copy.
@@ -159,7 +159,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Answer drafts (NS-281 slice 3a, migrations 0114–0115) are `answer_draft`, one per Gate `answer`
   request and per bank answer id, append-only (a trigger), written only through
   `answer-draft-write.ts` (`fileAnswerDraft`: the request, through `requestApprovalIfEligible`
-  since NS-365, and the insert in one transaction; a draft's `grounding` (migration 0136) is what
+  since NS-365, and the insert in one transaction; a draft's `grounding` (migration 0137) is what
   the Gate re-checks against stored evidence before a rule may approve it).
   Its foreign key names the request's id, candidate, kind and content hash
   (`answerContentSha256`), and the application is the candidate's own. The texts are drafted from
@@ -346,6 +346,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Its proof is read for the page only through `readSentApplication` (`sent-read.ts`, NS-327,
   read-only, the candidate's own application and its `submitted` row), whose one caller, the API's
   `GET /applications/sent`, words it field by field.
+  What the browser saw when a submission stopped (NS-358, migration 0136) is
+  `submission_diagnostic`, one per submission, append-only (a trigger), written only through
+  `recordDiagnostic` (`apply-write.ts`) for a `needs_human` row whose reason is the trace's own,
+  under the submission's row lock. CHECKs hold the steps to `DIAGNOSTIC_STEPS` and
+  `DIAGNOSTIC_OUTCOMES` codes and the screenshot to a hash of its own bytes within 5 MiB. The
+  screenshot can show Paul's typed details: read it only through `readDiagnostic` (the
+  candidate's own application) and never put a byte of it, or the trace, in an event, span or log.
   `@northstar/db/testing` exports the PGlite test helpers to other packages' tests.
 - The credential vault (NS-122, ADR-0010) is `vault_secret` and `vault_access`, append-only
   (triggers), written only through `vault-write.ts`. It holds sealed bytes only: never put a

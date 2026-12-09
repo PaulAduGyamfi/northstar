@@ -1,6 +1,6 @@
 # ADR-0005 — TypeScript monorepo
 
-**Status:** Proposed — confirm with product owner (Q-04) · **Date:** 2026-11-24
+**Status:** Accepted (Paul, 2026-12-09: "Your recommendation", in chat with the orchestrator; built and running) · **Date:** 2026-11-24
 
 ## Decision
 - **pnpm + Turborepo** monorepo, TypeScript everywhere.

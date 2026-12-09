@@ -1,5 +1,5 @@
 {
-  "id": "939afd85-36ab-4216-8a15-f00f6e35136c",
+  "id": "bfe96a80-cf16-48a4-a4b4-9ee2608300b2",
   "prevId": "37702418-f400-4907-80b9-e34baeb6837b",
   "version": "7",
   "dialect": "postgresql",
@@ -4850,6 +4850,122 @@
       },
       "isRLSEnabled": false
     },
+    "public.submission_diagnostic": {
+      "name": "submission_diagnostic",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "candidate_id": {
+          "name": "candidate_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "submission_id": {
+          "name": "submission_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "steps": {
+          "name": "steps",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "screenshot_png": {
+          "name": "screenshot_png",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "screenshot_sha256": {
+          "name": "screenshot_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "captured_at": {
+          "name": "captured_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "submission_diagnostic_candidate_id_candidate_id_fk": {
+          "name": "submission_diagnostic_candidate_id_candidate_id_fk",
+          "tableFrom": "submission_diagnostic",
+          "tableTo": "candidate",
+          "columnsFrom": [
+            "candidate_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "submission_diagnostic_submission_same_candidate_fk": {
+          "name": "submission_diagnostic_submission_same_candidate_fk",
+          "tableFrom": "submission_diagnostic",
+          "tableTo": "apply_submission",
+          "columnsFrom": [
+            "submission_id",
+            "candidate_id"
+          ],
+          "columnsTo": [
+            "id",
+            "candidate_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "submission_diagnostic_one_per_submission": {
+          "name": "submission_diagnostic_one_per_submission",
+          "nullsNotDistinct": false,
+          "columns": [
+            "submission_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "submission_diagnostic_reason_valid": {
+          "name": "submission_diagnostic_reason_valid",
+          "value": "\"submission_diagnostic\".\"reason\" in ('captcha', 'login', 'mfa', 'account', 'unmapped_required', 'form_changed', 'no_confirmation', 'driver_error', 'outcome_unknown', 'status_conflict')"
+        },
+        "submission_diagnostic_steps_codes": {
+          "name": "submission_diagnostic_steps_codes",
+          "value": "jsonb_typeof(\"submission_diagnostic\".\"steps\") = 'array'\n        and jsonb_array_length(\"submission_diagnostic\".\"steps\") <= 8\n        and not jsonb_path_exists(\"submission_diagnostic\".\"steps\", '$[*] ? (@.type() != \"object\" || @.step.type() != \"string\" || @.outcome.type() != \"string\" || exists(@.keyvalue() ? (@.key != \"step\" && @.key != \"outcome\")) || !(@.step == \"open\" || @.step == \"fill\" || @.step == \"submit\" || @.step == \"close\") || !(@.outcome == \"done\" || @.outcome == \"challenge\" || @.outcome == \"changed\" || @.outcome == \"timed_out\" || @.outcome == \"failed\"))')"
+        },
+        "submission_diagnostic_screenshot_size": {
+          "name": "submission_diagnostic_screenshot_size",
+          "value": "octet_length(\"submission_diagnostic\".\"screenshot_png\") <= 5242880"
+        },
+        "submission_diagnostic_screenshot_sha256": {
+          "name": "submission_diagnostic_screenshot_sha256",
+          "value": "(\"submission_diagnostic\".\"screenshot_png\" is null and \"submission_diagnostic\".\"screenshot_sha256\" is null)\n        or (\"submission_diagnostic\".\"screenshot_sha256\" = encode(sha256(\"submission_diagnostic\".\"screenshot_png\"), 'hex'))"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.submission_proof": {
       "name": "submission_proof",
       "schema": "",
@@ -9611,12 +9727,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
-        },
-        "grounding": {
-          "name": "grounding",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "content_sha256": {
           "name": "content_sha256",

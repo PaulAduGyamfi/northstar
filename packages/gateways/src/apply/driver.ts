@@ -49,4 +49,10 @@ export interface FormDriver {
   // Ends the session and aborts any step still running: after a time limit the gateway calls
   // close, and a timed-out submit must not press the button later.
   close(): Promise<void>;
+  // The page as it looks now, a viewport PNG, for the record of a submission that stopped
+  // (NS-358). Null once closed, before anything opened, or when the browser can't take one: it
+  // never acts on the page, and it stops the driver first: no new action starts after it, as
+  // after close. An action already under way runs on, so the gateway takes none after a timeout.
+  // Call it only when the submission is ending. Optional, so a driver without it records the steps only.
+  screenshot?(): Promise<Uint8Array | null>;
 }

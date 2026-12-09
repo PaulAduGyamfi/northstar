@@ -355,3 +355,48 @@ describe("close", () => {
     );
   });
 });
+
+describe("screenshot (NS-358)", () => {
+  it("takes the viewport as a PNG, and nothing once the driver is closed", async () => {
+    const { page, driver } = greenhouseDriver();
+    await driver.open(URL_GH);
+    const before = await driver.screenshot?.();
+    await driver.close();
+    const after = await driver.screenshot?.();
+    expect([
+      before && [...before],
+      after,
+      page.actions.filter((a) => a.action === "screenshot").length,
+    ]).toEqual([[0x89, 0x50, 0x4e, 0x47], null, 1]);
+  });
+
+  it("stops the driver, so a fill still running when the picture is taken never presses send", async () => {
+    const { page, driver } = greenhouseDriver();
+    await driver.open(URL_GH);
+    // The step timed out, and the gateway takes the picture while the fill is still at work.
+    page.before.set("fill", async () => {
+      await driver.screenshot?.();
+    });
+    await expect(
+      driver.fillAndSubmit(
+        [
+          { field: "first_name", value: "Ada" },
+          { field: "email", value: "ada@example.com" },
+        ],
+        [],
+      ),
+    ).rejects.toThrow("the driver was closed");
+    expect(page.actions.filter((a) => a.action === "click" || a.action === "fill")).toEqual([
+      { action: "fill", selector: `${FORM} >> [name="first_name"]`, value: "Ada" },
+    ]);
+  });
+
+  it("answers null when the browser can't take one, never throwing", async () => {
+    const { page, driver } = greenhouseDriver();
+    await driver.open(URL_GH);
+    page.before.set("screenshot", () => {
+      throw new Error("target crashed");
+    });
+    expect(await driver.screenshot?.()).toBe(null);
+  });
+});
