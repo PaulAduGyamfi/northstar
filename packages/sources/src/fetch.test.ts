@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { canonicalUrl, DNS_TIMEOUT_MS, FetchRefused, isPublicAddress, safeFetch } from "./fetch.js";
+import {
+  canonicalUrl,
+  DNS_TIMEOUT_MS,
+  FetchRefused,
+  isPermanentRefusal,
+  isPublicAddress,
+  safeFetch,
+} from "./fetch.js";
 
 // A fake DNS and web: every host and page here is invented (the repo is public).
 const DNS: Record<string, string[]> = {
@@ -47,7 +54,7 @@ describe("safeFetch", () => {
   it("refuses plain http", async () => {
     const { deps, asked } = web({});
     await expect(safeFetch(deps, "http://jobs.example.com/1")).rejects.toThrow(
-      new FetchRefused("only https links are fetched"),
+      new FetchRefused("only https links are fetched", "not_https"),
     );
     expect(asked).toEqual([]);
   });
@@ -55,7 +62,10 @@ describe("safeFetch", () => {
   it("refuses a host that resolves to a private address, before any request", async () => {
     const { deps, asked } = web({});
     await expect(safeFetch(deps, "https://internal.example.com/")).rejects.toThrow(
-      new FetchRefused("internal.example.com resolves to a private or local address"),
+      new FetchRefused(
+        "internal.example.com resolves to a private or local address",
+        "private_address",
+      ),
     );
     expect(asked).toEqual([]);
   });
@@ -68,7 +78,7 @@ describe("safeFetch", () => {
   it("refuses an IP literal in the URL", async () => {
     const { deps } = web({});
     await expect(safeFetch(deps, "https://127.0.0.1/")).rejects.toThrow(
-      new FetchRefused("links to an IP address are not fetched"),
+      new FetchRefused("links to an IP address are not fetched", "ip_literal"),
     );
     await expect(safeFetch(deps, "https://[::1]/")).rejects.toThrow(FetchRefused);
   });
@@ -86,7 +96,10 @@ describe("safeFetch", () => {
       "https://careers.example.com/b",
     );
     await expect(safeFetch(deps, "https://jobs.example.com/evil")).rejects.toThrow(
-      new FetchRefused("internal.example.com resolves to a private or local address"),
+      new FetchRefused(
+        "internal.example.com resolves to a private or local address",
+        "private_address",
+      ),
     );
     expect(asked).not.toContain("https://internal.example.com/admin");
   });
@@ -99,7 +112,7 @@ describe("safeFetch", () => {
       },
     });
     await expect(safeFetch(deps, "https://jobs.example.com/short")).rejects.toThrow(
-      new FetchRefused("www.linkedin.com doesn't allow automated reading"),
+      new FetchRefused("www.linkedin.com doesn't allow automated reading", "prohibited"),
     );
     expect(asked).toEqual(["https://jobs.example.com/short"]);
   });
@@ -108,7 +121,7 @@ describe("safeFetch", () => {
     const { deps, asked } = web({});
     // The host is plain example.com: the personal-data check reads user@host as an address.
     await expect(safeFetch(deps, "https://user:secret@example.com/1")).rejects.toThrow(
-      new FetchRefused("links with a user name or password are not fetched"),
+      new FetchRefused("links with a user name or password are not fetched", "credentials"),
     );
     expect(asked).toEqual([]);
   });
@@ -119,7 +132,7 @@ describe("safeFetch", () => {
       pages[`https://jobs.example.com/${i}`] = { status: 302, location: `/${i + 1}` };
     }
     await expect(safeFetch(web(pages).deps, "https://jobs.example.com/0")).rejects.toThrow(
-      new FetchRefused("more than 5 redirects"),
+      new FetchRefused("more than 5 redirects", "too_many_redirects"),
     );
   });
 
@@ -130,10 +143,10 @@ describe("safeFetch", () => {
       "https://jobs.example.com/actual": { status: 200, body: big },
     });
     await expect(safeFetch(deps, "https://jobs.example.com/declared")).rejects.toThrow(
-      new FetchRefused("the page is larger than 2 MB"),
+      new FetchRefused("the page is larger than 2 MB", "too_large"),
     );
     await expect(safeFetch(deps, "https://jobs.example.com/actual")).rejects.toThrow(
-      new FetchRefused("the page is larger than 2 MB"),
+      new FetchRefused("the page is larger than 2 MB", "too_large"),
     );
   });
 
@@ -246,5 +259,45 @@ describe("safeFetch's host lookup (NS-176, RES-005)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("safeFetch's refusal codes (NS-357)", () => {
+  const codeOf = async (deps: ReturnType<typeof web>["deps"], url: string) => {
+    try {
+      await safeFetch(deps, url);
+    } catch (error) {
+      return error instanceof FetchRefused ? error.code : "other";
+    }
+    return "fetched";
+  };
+
+  it("names why each link was refused", async () => {
+    const pages: Record<string, Page> = {
+      "https://jobs.example.com/big": { status: 200, contentLength: String(3 * 1024 * 1024) },
+    };
+    for (let i = 0; i < 7; i++) {
+      pages[`https://jobs.example.com/${i}`] = { status: 302, location: `/${i + 1}` };
+    }
+    const { deps } = web(pages);
+    expect(await codeOf(deps, "not a link")).toBe("invalid_link");
+    expect(await codeOf(deps, "http://jobs.example.com/1")).toBe("not_https");
+    expect(await codeOf(deps, "https://www.linkedin.com/jobs/view/1")).toBe("prohibited");
+    expect(await codeOf(deps, "https://user:secret@jobs.example.com/1")).toBe("credentials");
+    expect(await codeOf(deps, "https://127.0.0.1/1")).toBe("ip_literal");
+    expect(await codeOf(deps, "https://nowhere.example.com/1")).toBe("not_found");
+    expect(await codeOf(deps, "https://internal.example.com/1")).toBe("private_address");
+    expect(await codeOf(deps, "https://jobs.example.com/big")).toBe("too_large");
+    expect(await codeOf(deps, "https://jobs.example.com/0")).toBe("too_many_redirects");
+  });
+
+  it("counts a refusal as permanent unless the host's lookup may change", () => {
+    expect(isPermanentRefusal(new FetchRefused("x", "too_large"))).toBe(true);
+    expect(isPermanentRefusal(new FetchRefused("x", "too_many_redirects"))).toBe(true);
+    expect(isPermanentRefusal(new FetchRefused("x", "not_https"))).toBe(true);
+    expect(isPermanentRefusal(new FetchRefused("x", "not_found"))).toBe(false);
+    expect(isPermanentRefusal(new FetchRefused("x", "private_address"))).toBe(false);
+    expect(isPermanentRefusal(new Error("too_large"))).toBe(false);
+    expect(isPermanentRefusal(null)).toBe(false);
   });
 });

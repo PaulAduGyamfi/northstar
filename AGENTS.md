@@ -2234,7 +2234,8 @@ Exists now:
     or a 403 that isn't a rate limit, marked where the shared GET throws it; never a 401, which a
     fresh access token may clear) is a permanent error (`permanentReason`,
     `apps/worker/src/permanent.ts`, which also names a non-retryable `LlmTransportError` for later
-    slices). The reads activity throws only Google's as a non-retryable `PermanentFailure`, so it is
+    slices, and since slice 2 a permanent `FetchRefused`, `fetch_refused`, which the job pipeline's
+    form read turns into an unreadable form). The reads activity throws only Google's as a non-retryable `PermanentFailure`, so it is
     tried once, and the workflow records its own letter, `<what>_refused` (one try, once per run),
     that says retrying won't help (`isPermanentFailure`, `src/workflows/permanent-failure.ts`).
   - `loadWorkerConfig` reads `googleReads`: the reads client (`loadGoogleReadsClient`, now in
@@ -2678,7 +2679,10 @@ Exists now:
   input the two ids only): for one application it runs `tailorResume` (`tailorForJob`, no toggles)
   and `readJobForm` (the job's first Greenhouse link through `readGreenhouseForm` and `saveJobForm`,
   behind the stored `source:greenhouse` switch and breaker; held back, a 429 or a 5xx fails the
-  attempt, retried for about 90 minutes, through `readGreenhouseFormResult`), both only while the
+  attempt, retried for about 90 minutes, through `readGreenhouseFormResult`; since NS-357 slice 2
+  a safe-fetcher refusal every try gets, too big or too many redirects (`isPermanentRefusal`,
+  `packages/sources`: `FetchRefused` now carries a `code`; a host that doesn't resolve now isn't
+  permanent), is Greenhouse answering and reads as unreadable at once), both only while the
   application is `queued`, then `preparePackage` (files
   with the Gate; at `awaiting_approval` it reads the newest round's stored hash through
   `readPipelineState`, `packages/db`, so a crashed run starts that round instead of filing again)

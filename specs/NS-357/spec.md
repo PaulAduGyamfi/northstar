@@ -1,6 +1,6 @@
 # NS-357: Permanent errors stop retrying and become visible
 
-Status: in progress (slice 1)
+Status: in progress (slice 1 merged in #754; slice 2)
 Issue: #719 (agent-filed, Parent: #493)
 Requirements: RES-007 (dead letters), RES-006 (safe retries), OBS-001
 Rules that apply: ADR-0007, `.claude/rules/worker.md`, `.claude/rules/web.md`
@@ -32,8 +32,20 @@ that trying again won't help.
   "Needs your attention" words it as Google refusing the read, so trying again won't help, and
   points Paul to Gmail and Calendar in Settings.
 
-**Later slices:** the same type for the other activities' permanent answers (the job pipeline's
-form read, the board poll and answer drafts), each with its own words.
+**Slice 2: the job pipeline's form read.** A 4xx from Greenhouse already reads as an unreadable
+form, never retried. What is still retried for about 90 minutes is the safe fetcher refusing
+Greenhouse's answer, which every try gets again: too big a page, or too many redirects.
+- `FetchRefused` (`packages/sources`) carries a fixed `code` (`invalid_link`, `not_https`,
+  `prohibited`, `credentials`, `ip_literal`, `not_found`, `private_address`, `too_large`,
+  `too_many_redirects`), and `isPermanentRefusal` says whether a retry gets the same refusal:
+  every code but `not_found` and `private_address`, since DNS can change.
+- `permanentReason` names it `fetch_refused`.
+- `readJobForm` takes it as Greenhouse answering: its breaker hears success (as `atsAnswered`
+  already counts a found board's refusal), and the form reads as `unreadable` at once. The run
+  goes on, and the package step's existing `package.needs_human` (`no_form`) is the visible line,
+  so no new words or letter are needed.
+
+**Later slices:** the board poll and answer drafts, each with its own words.
 
 ## Acceptance criteria
 - [x] A Google refusal is marked, a fault isn't (tests).
@@ -45,6 +57,10 @@ form read, the board poll and answer drafts), each with its own words.
       That needs Temporal's test server (`temporal.test.ts`, CI only); a later slice adds it.
 - [x] The words exist and pass the plain-words and readability tests.
 - [x] AGENTS.md and the worker rule describe it.
+- [x] Slice 2: each refusal carries its code, and only `not_found` and `private_address` aren't
+      permanent (tests).
+- [x] Slice 2: the form read takes a permanent refusal as unreadable with a breaker success, and
+      still retries a `not_found` one against the breaker (tests).
 
 ## Failure modes
 An error the classifier doesn't know stays retryable, as today: being wrongly retried is safer
