@@ -44,8 +44,12 @@ for (const width of [390, 1280]) {
   await page.getByRole("button", { name: /^Show the brief/ }).first().click();
   await page.locator(".brief").first().waitFor();
   await page.getByRole("button", { name: /^Read the company's website/ }).first().click();
-  await page.getByRole("link", { name: "Add the company's web address" }).waitFor();
-  await shot("brief-no-address");
+  const link = page.getByRole("link", { name: "Add the company's web address" });
+  await link.waitFor();
+  // The screen as it shows, scrolled to the link: a full-page shot puts the dock over it.
+  await link.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, 200));
+  await page.screenshot({ path: `${out}/brief-no-address-${width}.png` });
   await context.close();
 }
 await browser.close();

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DOMAINS_HREF } from "./company-domains";
 
 // The interview brief on /interviews (NS-283 slice 3b, CAL-005): the API's GET /interviews/brief
 // answer and its words. The API builds the brief only from stored jobs, Paul's resume lines and
@@ -171,7 +172,7 @@ export function briefProblem(status: number, error: unknown): string {
 // Where Paul saves a company's web address, offered when a press finds none saved (NS-369).
 export function refreshLink(error: unknown): { href: string; text: string } | null {
   return error === "no_domain"
-    ? { href: "/settings/domains", text: "Add the company's web address" }
+    ? { href: DOMAINS_HREF, text: "Add the company's web address" }
     : null;
 }
 
