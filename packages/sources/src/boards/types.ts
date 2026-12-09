@@ -1,5 +1,5 @@
 import type { Extraction } from "../extraction.js";
-import { FetchRefused } from "../fetch.js";
+import { FetchRefused, isPermanentRefusal } from "../fetch.js";
 
 // What every board reader shares (NS-282: split out of list.ts so a feed reader such as hn.ts can
 // use them without importing list.ts, which imports it).
@@ -43,5 +43,19 @@ export function atsAnswered(error: unknown): boolean {
   return (
     error instanceof BoardUnavailable &&
     (error.status === null || (error.status !== 429 && error.status < 500))
+  );
+}
+
+// Is this board gone for good (NS-357)? A 404 or 410 says the board doesn't exist any more, and a
+// safe-fetcher refusal every try gets (too big, too many redirects, a link it never reads) comes
+// back the same on every poll. Such a board is quarantined at once, for Paul to fix or retry, and
+// its read counts as the ATS answering. A failure that may pass (no answer, 429, 5xx, a name that
+// doesn't resolve now, an answer in a shape we don't know) is not gone.
+const GONE_STATUSES = new Set([404, 410]);
+
+export function boardGone(error: unknown): boolean {
+  if (isPermanentRefusal(error)) return true;
+  return (
+    error instanceof BoardUnavailable && error.status !== null && GONE_STATUSES.has(error.status)
   );
 }

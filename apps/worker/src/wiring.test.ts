@@ -1,4 +1,11 @@
-import { type Db, setFeatureSetting } from "@northstar/db";
+import {
+  type Db,
+  decideInterview,
+  listOpenDeadLetters,
+  listPendingApprovals,
+  recordInterviewDetection,
+  setFeatureSetting,
+} from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import type { AddressChecks, FormDriver, GenericFormDriver } from "@northstar/gateways";
@@ -10,8 +17,10 @@ import {
   browserPorts,
   embedForPass,
   genericAddressChecks,
+  leftRunningLetter,
   pausableReads,
   pipelinePorts,
+  prepPlanPorts,
   workerActivities,
 } from "./wiring.js";
 
@@ -36,6 +45,9 @@ describe("workerActivities", () => {
         // NS-281 slice 3c-2: the answer-draft step, registered always (it does nothing while off).
         "draftAnswers",
         "notifyHandoffs",
+        // NS-355 slice 2: interview prep planning, registered always (it plans nothing while its
+        // settings are bad).
+        "planPrep",
         // NS-294: the board poll, registered always (it does nothing while off).
         "pollBoards",
         "preparePackage",
@@ -46,6 +58,7 @@ describe("workerActivities", () => {
         "recordGoogleReadsFailure",
         "recordNotifyFailure",
         "recordPipelineEnding",
+        "recordPrepPlanFailure",
         "recordRelayFailure",
         "recordStarterFailure",
         "recordSubmissionEnding",
@@ -276,6 +289,94 @@ describe("browserPorts", () => {
   });
 });
 
+describe("a general-filler browser left running (NS-346)", () => {
+  const CANDIDATE = CandidateId.parse("00000000-0000-4000-8000-0000000000c1");
+  const CHECKS: AddressChecks = {
+    isPublicAddress: () => true,
+    resolvesPublic: async () => true,
+    prohibited: () => false,
+  };
+
+  it("hands the generic launch a hook that tells the binding which candidate's browser was left", async () => {
+    const told: unknown[] = [];
+    let hook: ((errorClass: string) => unknown) | undefined;
+    const fake: GenericFormDriver = {
+      open: async () => ({ kind: "page", url: "https://jobs.example.com/" }),
+      fillAndSubmit: async () => ({ kind: "page", url: "https://jobs.example.com/" }),
+      close: async () => {},
+    };
+    const ports = browserPorts(CANDIDATE, "/opt/chromium/chrome", {
+      readFile: async () => null,
+      launch,
+      launchGeneric: async (options) => {
+        hook = options.onLeftRunning;
+        return fake;
+      },
+      checks: CHECKS,
+      onLeftRunning: async (candidateId, errorClass) => {
+        told.push([candidateId, errorClass]);
+      },
+    });
+    await ports.openGenericDriver("jobs.example.com").open("https://jobs.example.com/apply");
+    await hook?.("BrowserCloseTimeout");
+    expect(told).toEqual([[CANDIDATE, "BrowserCloseTimeout"]]);
+  });
+
+  describe("on the database", () => {
+    let real: Db;
+    let close: () => Promise<void>;
+    let candidateId: CandidateId;
+
+    beforeEach(async () => {
+      ({ db: real, close } = await createTestDb());
+      const seeded = await seedApplication(real, "submitted");
+      candidateId = CandidateId.parse(seeded.candidateId);
+    });
+    afterEach(() => close());
+
+    it("files one letter a worker process, however many browsers it leaves, with restarting as the fix", async () => {
+      const letter = leftRunningLetter(real, "0f1e2d3c-4b5a-4968-8776-655443322110");
+      await letter(candidateId, "BrowserCloseTimeout");
+      await letter(candidateId, "TypeError");
+      const open = await listOpenDeadLetters(real, candidateId);
+      expect(open.map((l) => [l.kind, l.reasonCode, l.attempts])).toEqual([
+        ["apply.browser_close", "left_running", 1],
+      ]);
+    });
+
+    it("files a new letter after the worker restarts", async () => {
+      await leftRunningLetter(real, "0f1e2d3c-4b5a-4968-8776-655443322110")(
+        candidateId,
+        "TypeError",
+      );
+      await leftRunningLetter(real, "1f1e2d3c-4b5a-4968-8776-655443322110")(
+        candidateId,
+        "TypeError",
+      );
+      expect((await listOpenDeadLetters(real, candidateId)).length).toBe(2);
+    });
+  });
+
+  it("never throws when the letter can't be recorded, so the submission's own ending stands", async () => {
+    const broken = {
+      transaction: async () => {
+        throw new TypeError("connect refused db.example.com:5432");
+      },
+      insert: () => {
+        throw new TypeError("connect refused db.example.com:5432");
+      },
+      select: () => {
+        throw new TypeError("connect refused db.example.com:5432");
+      },
+    } as unknown as Db;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(leftRunningLetter(broken, "run")(CANDIDATE, "TypeError")).resolves.toBe(undefined);
+    const lines = logged.mock.calls.map((c) => String(c[0]));
+    logged.mockRestore();
+    expect(lines.every((l) => !l.includes("db.example.com"))).toBe(true);
+  });
+});
+
 describe("genericAddressChecks (NS-316 slice 7c)", () => {
   // The real rules from packages/sources; names resolve through a fake table, no network.
   const names: Record<string, string[]> = {
@@ -484,5 +585,65 @@ describe("embedForPass (NS-355)", () => {
       { kind: "ran", embedded: 0, suggested: 0 },
       1,
     ]);
+  });
+});
+
+describe("prepPlanPorts (NS-355 slice 2)", () => {
+  let real: Db;
+  let close: () => Promise<void>;
+  let candidateId: CandidateId;
+  let applicationId: string;
+  const config = { timeZone: "UTC", workingHours: { start: 540, end: 1020 }, bufferMinutes: 15 };
+
+  beforeEach(async () => {
+    ({ db: real, close } = await createTestDb());
+    const seeded = await seedApplication(real, "submitted");
+    candidateId = CandidateId.parse(seeded.candidateId);
+    applicationId = seeded.applicationId;
+  });
+  afterEach(() => close());
+
+  // A confirmed interview a week from now, so the planner has days before it.
+  async function confirmedInterview(): Promise<void> {
+    const start = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const stored = await recordInterviewDetection(real, {
+      candidateId,
+      detection: {
+        applicationId,
+        calendarEventId: "a1b2c3d4e5f6g7h8",
+        format: "technical",
+        start,
+        end: new Date(start.getTime() + 60 * 60 * 1000),
+        interviewerCount: 1,
+      },
+    });
+    if (!stored.ok) throw new Error("not detected");
+    const decided = await decideInterview(real, {
+      candidateId,
+      detectionId: stored.value.detectionId,
+      decision: "confirmed",
+    });
+    if (!decided.ok) throw new Error("not decided");
+  }
+
+  it("plans a confirmed interview and files its plan with the Gate once, however often it runs", async () => {
+    await confirmedInterview();
+    const plan = prepPlanPorts(real, config).plan;
+    if (plan === null) throw new Error("no plan port");
+    const first = await plan(candidateId);
+    const second = await plan(candidateId);
+    const waiting = await listPendingApprovals(real, candidateId);
+    expect([
+      first.proposed,
+      first.filed,
+      second.proposed,
+      second.filed,
+      second.waiting,
+      waiting.map((r) => r.kind),
+    ]).toEqual([1, 1, 0, 0, 1, ["prep_plan"]]);
+  });
+
+  it("has no plan port while the prep settings are bad", () => {
+    expect(prepPlanPorts(real, null).plan).toBe(null);
   });
 });

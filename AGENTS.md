@@ -223,8 +223,13 @@ Exists now:
     leaves neither running. Since NS-343 a browser that won't close in time is recorded on an
     `apply.browser_close` span (outcome `left_running`, the error's class only, marked an error)
     and the proxy closes anyway, so it has no network; a failed start's close has the same limit.
-    Killing it waits on Paul (#678): `launch()` gives no process handle, and a browser
-    server's endpoint is disclosed at its own `GET /json`, so any local process could drive it.
+    It is never killed (NS-346, #678, decided as options 1 + 4): `launch()` gives no process
+    handle, and a browser server's endpoint is disclosed at its own `GET /json`, so any local
+    process could drive it. It stays until the worker restarts, cut off from the network, and the
+    session's optional `onLeftRunning` hook (the error's class only, called after the proxy closed; a hook
+    that throws or hangs is given up, its class on the span as `report_error`) lets the worker file one
+    `apply.browser_close` dead letter (`left_running`) a candidate per worker process
+    (`leftRunningLetter`, `wiring.ts`, keyed by the process's run), which says to restart.
 
   `launchGenericDriver` puts `createGenericDriver` on that session; its `AddressChecks.isPublicAddress`
   is also the proxy's rule. `deferredGenericDriver` (`browser/deferred.ts`) starts both only on
@@ -1319,8 +1324,10 @@ Exists now:
   stories `selectEvidence` finds by their parts (never their title) as proof, and answers only a brief
   `checkInterviewBrief` accepts (else `503 brief_unchecked`). Each line's sources are words (a
   posting's title, a resume line, a story's title), never an id; labels go through `postingText`,
-  and line text is shown whole since the check held it to `quotable`. The web page (3b), a site refresh (3c) and an off-by-default model summary are
-  later slices.
+  and line text is shown whole since the check held it to `quotable`. Since slice 3b the web
+  app's `/interviews` has "Show the brief" on each confirmed interview (`app/interviews/brief-preview.tsx`,
+  words in `src/interview-brief.ts`), fetched only when Paul asks. A site refresh (3c) and an off-by-default
+  model summary are later slices.
 - Recruiter grading (NS-167, REC-001/002), slice 1:
   - The `recruiter-extract` route (`packages/inbox`, `src/recruiter/`) reads a recruiter email's
     stated facts: title, seniority, company, place, remote kind, pay range, agency or in-house,
@@ -1478,6 +1485,10 @@ Exists now:
   says "New jobs from companies Northstar found on …"), under the same `source:<ats>` switch, so
   nothing a found board does can pause Paul's own boards; a gone board or our own refusal doesn't
   count against it either.
+  Since NS-357 slice 4 a board that is gone for good (`boardGone`, `boards/types.ts`: a 404 or 410,
+  or a safe-fetcher refusal every poll gets; never the HN thread) is quarantined on its second
+  failure in a row (`GONE_QUARANTINE_AFTER`) instead of after `QUARANTINE_AFTER`; the breaker
+  reporting is unchanged, and a feed's error carries its status.
   Since slice 4 Companies to watch says how many companies Northstar found and offers "Stop
   finding new companies" (or "Start…"): the API's `GET /settings/companies` adds `foundCount` and
   `discoveryOn` (the `source:discovery` switch), and the page flips it through
@@ -1695,7 +1706,8 @@ Exists now:
   `apply.submission`, `calendar.interview_detection`, since NS-213 slice 2
   `apply.signal_relay`, since NS-241 slice 4 `calendar.prep_write`, since NS-193 slice 3
   `push.notify`, since NS-281 `mail.draft_write`, `mail.nudge` and `pipeline.answer_draft`, and
-  since NS-280 `pipeline.job` and `pipeline.start`, and since NS-294 `jobs.poll`); a new producer adds its own.
+  since NS-280 `pipeline.job` and `pipeline.start`, since NS-294 `jobs.poll`, since NS-355
+  `calendar.prep_plan`, and since NS-346 `apply.browser_close`); a new producer adds its own.
 - Health and feed (NS-125, RES-013, OBS-002): `systemHealth` (`packages/domain`, `health.ts`)
   turns breakers, kill switches and board watches into `healthy / degraded / down` per subsystem
   with a plain reason, and `feedLine` (`feed.ts`) turns an event into one plain sentence from
@@ -2814,6 +2826,17 @@ Exists now:
   (a poll with postings, a failure or Paul's retry sets it back to 0; `source.polled` carries it
   as `empty`), and from `EMPTY_AFTER` (5, `packages/domain`) Status shows it as degraded ("…has
   shown no jobs 5 times in a row. It may have moved…"); it keeps being polled.
+  Since NS-355 (slice 2) also interview prep planning: `prepPlanWorkflow`
+  (`src/workflows/prep-plan.ts`, on `pipeline`, hourly, continuing as new after 100 passes) runs
+  `planPrep` (`src/activities/prep-plan.ts`, ports from `prepPlanPorts` in `wiring.ts`): the plan-and-file
+  half of `funnel prep`, now `planPrep` in `packages/funnel` with `storedPrepPorts`, over stored busy
+  time only (no Calendar read or write; approved plans still go to Google through `funnel prep`).
+  Off unless `WORKER_PREP_PLAN=on`; then `loadWorkerConfig` reads its settings as `config.prep`
+  and, like the command, needs `PREP_TIME_ZONE` or `ALERT_TIME_ZONE` (never the machine's zone: a
+  proposal is stored once per interview). A missing or bad one never stops the worker, starts no
+  loop and is named in the start log. With it on, `--busy-from-calendar` comes too late for
+  interviews the loop already planned. A pass answers counts only; one failing its 3 attempts is a `calendar.prep_plan` dead
+  letter (one per run). `ensureLoops` starts it while the settings read.
   Since NS-295 (slice 1) also the setup check, `pnpm beta:check` (`bin.ts check` → `src/check/`):
   `gatherFacts` (`facts.ts`, ports for the files, database and Temporal) reads only names, yes/no
   answers and counts (`settingNames` keeps the text before each `=` in `.env`; `settingsFacts`

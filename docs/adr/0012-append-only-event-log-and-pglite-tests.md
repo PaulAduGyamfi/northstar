@@ -1,6 +1,6 @@
 # ADR-0012 — Append-only domain event log, and PGlite for database tests
 
-**Status:** Proposed · **Date:** 2026-11-24
+**Status:** Accepted (Paul, 2026-12-09: "Your recommendation", in chat with the orchestrator; built and running) · **Date:** 2026-11-24
 
 ## Context
 Every agent and worker action must emit a domain event (OBS-001), and every application status

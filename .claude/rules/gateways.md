@@ -177,7 +177,10 @@ and never hand its `gmail.modify` token to code that reads mail.
   2 MB, 15 s). Never call `fetch` on a pasted link directly. Whole-board listings (NS-115,
   `boards/list.ts`) pass `BOARD_MAX_BYTES` (10 MB); nothing else does.
 - Board polling (`poll.ts`) never throws for one board: a failure is that board's result, it
-  backs off, and after 5 failures it is quarantined until Paul retries it (RES-002/003).
+  backs off, and after 5 failures it is quarantined until Paul retries it (RES-002/003). A board
+  gone for good (`boardGone`, NS-357: a 404 or 410, or a permanent `FetchRefused`; never the HN
+  thread) is quarantined on its second failure in a row; never name a failure that may pass (no
+  answer, 429, 5xx, a lookup) gone.
   Before each read it checks the `source:<ats>` kill switch and breaker (NS-147); a board held
   back is not recorded and stays due. Only the board read reports to the breaker, never a save.
   A pass reads only while it holds the candidate's board-poll lease (NS-356, `store.lease`):
@@ -277,9 +280,11 @@ For every gateway (the Apply Gateway now, the others when they land):
     connections only), service workers blocked, then `webRtcHeld` before any site is opened. Never
     start its browser another way, drop any of these, skip the WebRTC check, let a failed proxy
     start fall back to a browser without one, or take a replacement proxy from a caller (only
-    `proxyPorts` for tests). Don't switch it to `launchServer` unless Paul decides so on #678: its
+    `proxyPorts` for tests). Never switch it to `launchServer` (#678 decided against it): its
     endpoint path is served at `GET /json`, so any local process could drive the submission
-    browser (NS-343). The worker binds
+    browser (NS-343). A browser that won't close is left running, cut off by the closed proxy, and
+    reported through the session's `onLeftRunning` hook (the error's class only); never kill it
+    by a shell command or let the hook keep the proxy open (NS-346). The worker binds
     `genericAddressChecks` (`packages/sources`' real rules); never a looser stand-in.
   - **The proxy** (`browser/checking-proxy.ts`) takes only `CONNECT` to port 443, resolves once,
     through c-ares (never `dns.lookup`), requires every answer public and dials only checked

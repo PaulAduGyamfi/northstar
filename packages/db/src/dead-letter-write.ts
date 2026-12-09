@@ -62,6 +62,12 @@ export const DEAD_LETTER_KINDS = [
   // NS-320 slice 3: a pass of the worker's Gmail or Calendar reads with the stored grant that kept
   // failing (apps/worker google-reads.ts).
   "google.read_pass",
+  // NS-355 slice 2: a pass of the worker's interview prep planning that kept failing
+  // (apps/worker prep-plan.ts).
+  "calendar.prep_plan",
+  // NS-346: a general-filler browser that wouldn't close, left running until the worker restarts
+  // (apps/worker wiring.ts, leftRunningLetter), one a candidate per worker process.
+  "apply.browser_close",
 ] as const;
 export type DeadLetterKind = (typeof DEAD_LETTER_KINDS)[number];
 
