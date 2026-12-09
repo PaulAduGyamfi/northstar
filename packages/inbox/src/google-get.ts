@@ -62,6 +62,9 @@ const fault = (e: Error) => {
 // Errors where Google answered that the request is wrong (400, 401, 404, a 403 that isn't a rate
 // limit): the same request gets the same answer, so a caller shouldn't retry it (NS-357).
 const REFUSALS = new WeakSet<Error>();
+// Only these statuses: any other answer that isn't retried here (a 408, 409, 410 or redirect)
+// stays an ordinary error, which a caller retries as before.
+const REFUSAL_STATUSES = new Set([400, 401, 403, 404]);
 const refusal = (e: Error) => {
   REFUSALS.add(e);
   return e;
@@ -149,7 +152,8 @@ export function createGoogleGet(
         reason !== null &&
         RATE_LIMIT_REASONS.has(reason);
       if (!RETRYABLE.has(res.status) && !rateLimited) {
-        throw refusal(config.makeError(said, res.status));
+        const error = config.makeError(said, res.status);
+        throw REFUSAL_STATUSES.has(res.status) ? refusal(error) : error;
       }
       if (attempt >= MAX_RETRIES) {
         throw fault(config.makeError(`${said} after ${MAX_RETRIES} retries`, res.status));

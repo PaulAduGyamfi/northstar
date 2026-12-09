@@ -182,19 +182,21 @@ describe("Google refusals (NS-357)", () => {
     expect(marked).toEqual([true, true, true, true]);
   });
 
-  it("never marks the service's own trouble, a dropped connection or our own check", async () => {
+  it("never marks a 408 or 409, the service's own trouble, a dropped connection or our own check", async () => {
     const lasting503 = Array.from({ length: 6 }, () => json(503, {}));
     const dropped = Array.from({ length: 6 }, () => new TypeError("fetch failed"));
     const rateLimited = Array.from({ length: 6 }, () =>
       json(403, { error: { errors: [{ reason: "rateLimitExceeded" }] } }),
     );
     expect([
+      isGoogleRefusal(await thrown([json(408, {})])),
+      isGoogleRefusal(await thrown([json(409, {})])),
       isGoogleRefusal(await thrown(lasting503)),
       isGoogleRefusal(await thrown(dropped)),
       isGoogleRefusal(await thrown(rateLimited)),
       isGoogleRefusal(await thrown([], () => new ExampleError("not allowed", 0))),
       isGoogleRefusal(new ExampleError("Example answered 404", 404)),
-    ]).toEqual([false, false, false, false, false]);
+    ]).toEqual([false, false, false, false, false, false, false]);
   });
 });
 
