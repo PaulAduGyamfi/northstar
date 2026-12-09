@@ -36,6 +36,17 @@ export function peekActions(app: ApplicationView, postingUrl: string | null): Pe
   return actions;
 }
 
+// What comes next once an application has gone out (#574's walkthrough: a sent drawer ended at
+// "Sent" and never said what follows). Null while it is still on its way or closed.
+export function nextAfterSent(app: ApplicationView): string | null {
+  // An offer is the company's move to answer, not an interview to get ready for.
+  if (app.status === "offer") return null;
+  const chip = chipOf(app);
+  if (chip === "sent") return "Next: when the company writes back, you'll see it here.";
+  if (chip === "interview") return "Next: get ready for the interview. Interviews are under More.";
+  return null;
+}
+
 // Whether the drawer should ask for the questions Paul can answer in it.
 export function asksQuestions(app: ApplicationView): boolean {
   return app.progress?.needs != null && Object.hasOwn(app.progress.needs, "no_bank_answer");

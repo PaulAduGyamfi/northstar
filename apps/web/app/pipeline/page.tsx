@@ -86,8 +86,8 @@ export default async function PipelinePage({
       <div className="activity-heading">
         {showsView ? null : <h1>Applications</h1>}
         {shown !== "empty" && queue.kind === "ok" && queue.body.items.length > 0 ? (
-          <Link href={action.href} className="mode-link" aria-label={action.label}>
-            Review {queue.body.items.length}
+          <Link href={action.href} className="mode-link">
+            {action.label}
           </Link>
         ) : null}
       </div>

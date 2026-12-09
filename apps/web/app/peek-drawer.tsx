@@ -6,7 +6,7 @@ import { chipOf } from "../src/applications";
 import { waitedFor } from "../src/approvals";
 import { Unreadable } from "../src/cant-reach";
 import { apiFetch } from "../src/client-fetch";
-import { asksQuestions, fitWords, peekActions } from "../src/peek";
+import { asksQuestions, fitWords, nextAfterSent, peekActions } from "../src/peek";
 import { type ApplicationView, TimelineBody } from "../src/pipeline";
 import { journeySteps } from "../src/progress";
 import { QuestionsBody, type WaitingQuestion } from "../src/typed-answer";
@@ -74,8 +74,16 @@ export function PeekDrawer({
       onClose={onClose}
     >
       <div className="peek-sheet flex flex-col gap-5 p-5">
-        <div className="flex justify-center">
+        {/* Close at the top too (#574's walkthrough: the only one sat below the fold on a phone). */}
+        <div className="relative flex items-center justify-center">
           <span className="peek-handle h-1.5 w-10 rounded-full bg-raised" aria-hidden="true" />
+          <button
+            type="button"
+            className="peek-close absolute right-0 rounded-full border border-hairline bg-track px-4 text-sub font-medium text-ink hover:bg-hover"
+            onClick={() => dialog.current?.close()}
+          >
+            Close
+          </button>
         </div>
         {loaded.kind === "loading" ? (
           <p className="muted m-0" id={titleId}>
@@ -160,6 +168,8 @@ function PeekBody({
           </ol>
         </section>
       ) : null}
+
+      {nextAfterSent(app) ? <p className="m-0 text-sub text-muted">{nextAfterSent(app)}</p> : null}
 
       {questions && questions.length > 0 ? (
         <section className="needs-box flex flex-col gap-3 rounded-(--radius-card) border border-needs bg-needs-wash p-4">

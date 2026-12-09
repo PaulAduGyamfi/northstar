@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksQuestions, fitWords, opensPeek, peekActions } from "./peek";
+import { asksQuestions, fitWords, nextAfterSent, opensPeek, peekActions } from "./peek";
 import type { ApplicationView } from "./pipeline";
 
 // The peek drawer's plain rules (NS-366). Synthetic data only.
@@ -90,5 +90,27 @@ describe("opening the drawer from a row", () => {
       [false, false],
       [false, false],
     ]);
+  });
+});
+
+describe("what comes after sending", () => {
+  it("says a sent application's next step is the company writing back", () => {
+    expect(nextAfterSent(app("submitted"))).toBe(
+      "Next: when the company writes back, you'll see it here.",
+    );
+  });
+
+  it("points an application in its interviews to getting ready", () => {
+    expect(nextAfterSent(app("in_process"))).toBe(
+      "Next: get ready for the interview. Interviews are under More.",
+    );
+  });
+
+  it("says nothing for one still on its way or closed", () => {
+    expect([nextAfterSent(app("queued")), nextAfterSent(app("rejected"))]).toEqual([null, null]);
+  });
+
+  it("says nothing about getting ready once there is an offer", () => {
+    expect(nextAfterSent(app("offer"))).toBe(null);
   });
 });

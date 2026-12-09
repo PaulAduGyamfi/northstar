@@ -8,6 +8,7 @@ export const GUIDE_SECTIONS = {
   skills: "Add the skills you're building",
   notifications: "Turn on notifications",
   turningOn: "Turning things on",
+  stuck: "When something gets stuck",
 } as const;
 export type GuideSection = keyof typeof GUIDE_SECTIONS;
 

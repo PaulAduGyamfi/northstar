@@ -7,6 +7,7 @@ import { webConfig } from "../../src/config";
 import { DeadLettersBody } from "../../src/dead-letters";
 import { shortTime, statusView } from "../../src/health";
 import { SESSION_COOKIE } from "../../src/session";
+import { inGuide } from "../../src/setup-guide";
 import { SpendBody, spendView } from "../../src/spend";
 import { dotStatus, HealthBody, readApi, switchList } from "../../src/system";
 import { KillSwitches } from "./kill-switches";
@@ -35,7 +36,7 @@ export default async function HealthPage() {
           <Unreadable
             what="Your status"
             unreachable={result.kind === "unreachable"}
-            note="Nothing is lost. Restarting Northstar usually fixes this."
+            note={`Nothing is lost. If it keeps happening, ${inGuide("stuck")} says what to do.`}
           />
         </div>
       </AppShell>

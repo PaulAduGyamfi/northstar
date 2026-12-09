@@ -432,7 +432,7 @@ describe("one decision at a time (NS-296 slice 2)", () => {
 describe("the empty Queue (NS-296 slice 2)", () => {
   it("is calm and says where new requests show up", () => {
     expect(QUEUE_EMPTY).toBe(
-      "Nothing is waiting for you. When Northstar prepares something that needs your OK, it shows up here and on Today.",
+      "Nothing is waiting for you. When Northstar prepares something that needs your OK, it shows up here and on Activity.",
     );
   });
 });

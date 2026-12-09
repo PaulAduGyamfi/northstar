@@ -108,6 +108,16 @@ and everyday English throughout.
    - Size: Paul's own scale (2026-12-09: a 15px body and 44px taps, "let's not have stuff look
      jumbo") replaces this issue's 18px and 48px; `src/shell.test.tsx` holds it.
    - If nothing fails, the PR says so, and #574 can close.
+   What it changed (findings on #574, 2026-12-09): the drawer has Close at the top as well as the
+   bottom; a sent or interviewing application's drawer says what comes next (`nextAfterSent`);
+   the typed-answer button reads "Save my answer"; "Your activity can't be read" no longer sits
+   over "Nothing has happened yet" (`LiveFeed`'s `readable`); Status's unreadable note names the
+   guide's "When something gets stuck" (`inGuide("stuck")`) in place of "Restarting usually fixes
+   this"; the empty To approve page and "Needs your attention" say Activity, not Today; Activity's
+   link reads "See how Northstar is running"; Applications' review link says its whole label; a
+   row's second line wraps to two lines instead of being cut off (Account's descriptions).
+   Left for Paul (wording or order he approved): items 2, 3, 8, 9 and 11, and the feed line "The
+   application package needs you: N items", stored by `packages/db` when written.
 
 ## Rules
 - ADR-0038 (Proposed; relayed as Paul's decision of 2026-12-02, to be confirmed by him): the main

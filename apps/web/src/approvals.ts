@@ -460,7 +460,7 @@ export function alsoWaiting(n: number): string | null {
 
 // The Queue with nothing in it: calm, and where new requests come from (NS-296 slice 2).
 export const QUEUE_EMPTY =
-  "Nothing is waiting for you. When Northstar prepares something that needs your OK, it shows up here and on Today.";
+  "Nothing is waiting for you. When Northstar prepares something that needs your OK, it shows up here and on Activity.";
 
 // Whether the card shows its choices (NS-296 slice 2, the security review). Approve sits in one
 // place, so a request Paul hasn't opened never takes the card under his click: after a decision, or
