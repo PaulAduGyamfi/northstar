@@ -52,6 +52,11 @@ export const LOOP_ACTIVITIES: Record<string, Reading> = {
           : null,
     outcome: (r) => (field(r, "ran") === false && field(r, "why") !== "busy" ? "off" : "ran"),
   },
+  // Not set up (WORKER_PREP_PLAN off or no time zone): it planned nothing on purpose.
+  planPrep: {
+    loop: () => "prep_plan",
+    outcome: (r) => (field(r, "ran") === false && field(r, "why") !== "busy" ? "off" : "ran"),
+  },
   sweepStaleClaims: { loop: () => "stale_sweep", outcome: () => "ran" },
 };
 

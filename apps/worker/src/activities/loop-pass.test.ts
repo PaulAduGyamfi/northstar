@@ -84,6 +84,16 @@ describe("recordingLoopPasses (NS-351 slice 3)", () => {
     expect(recorded).toEqual([[ID, "notify", "off"]]);
   });
 
+  it("reads a prep pass that isn't set up as off", async () => {
+    const { wrapped, recorded } = harness({
+      planPrep: async () => ({ ran: false, why: "not_set_up" }),
+    });
+    await (wrapped.planPrep as (a: { candidateId: string }) => Promise<unknown>)({
+      candidateId: ID,
+    });
+    expect(recorded).toEqual([[ID, "prep_plan", "off"]]);
+  });
+
   it("never fails a pass when its record can't be stored, and logs the error's class", async () => {
     const { wrapped, errors } = harness({ sweepStaleClaims: async () => ({ closed: 2 }) }, true);
     const result = await (

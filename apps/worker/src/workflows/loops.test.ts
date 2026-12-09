@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_BOARD_POLL_INTERVAL_MINUTES } from "./board-poll.js";
 import { GOOGLE_READS_INTERVAL_MINUTES } from "./google-reads.js";
 import { DEFAULT_NOTIFY_INTERVAL_MINUTES } from "./notify.js";
+import { DEFAULT_PREP_PLAN_INTERVAL_MINUTES } from "./prep-plan.js";
 import { DEFAULT_RELAY_INTERVAL_MINUTES } from "./relay.js";
 import { DEFAULT_STARTER_INTERVAL_MINUTES } from "./starter.js";
 import { DEFAULT_SWEEP_INTERVAL_MINUTES } from "./sweep-plan.js";
@@ -18,6 +19,7 @@ describe("the loop catalog's minutes", () => {
       notify: LOOP_SPECS.notify.everyMinutes,
       google_inbox: LOOP_SPECS.google_inbox.everyMinutes,
       google_interviews: LOOP_SPECS.google_interviews.everyMinutes,
+      prep_plan: LOOP_SPECS.prep_plan.everyMinutes,
       stale_sweep: LOOP_SPECS.stale_sweep.everyMinutes,
     }).toEqual({
       board_poll: DEFAULT_BOARD_POLL_INTERVAL_MINUTES,
@@ -26,6 +28,7 @@ describe("the loop catalog's minutes", () => {
       notify: DEFAULT_NOTIFY_INTERVAL_MINUTES,
       google_inbox: GOOGLE_READS_INTERVAL_MINUTES.inbox,
       google_interviews: GOOGLE_READS_INTERVAL_MINUTES.interviews,
+      prep_plan: DEFAULT_PREP_PLAN_INTERVAL_MINUTES,
       stale_sweep: DEFAULT_SWEEP_INTERVAL_MINUTES,
     });
   });
