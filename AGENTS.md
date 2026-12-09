@@ -1520,6 +1520,23 @@ Exists now:
   app's "Send applications for me" (`/settings/send-for-me`, `src/send-for-me.ts`) words it. The
   APPLY-003 floor (a known job site, a form sent before), `declined_before` and the undo window are
   unchanged; factual answers still count as new (gaps 2 and 3 of `specs/NS-316/auto-policy.md`).
+  Since NS-352 (ADR-0043, Paul on 2026-12-09) a rule may also be of kind `prep_plan`, `answer` or
+  `follow_up_nudge` (`KindRule`: a name and an optional `maxPerDay`, no conditions; off until Paul
+  saves one). Which requests qualify is the Gate's call from storage, inside the filing transaction,
+  through `requestApprovalIfEligible` (`approval-write.ts`, exported from that file only):
+  - a prep plan filed by `requestPrepPlanApproval`;
+  - a model-drafted answer citing at least one of Paul's approved stories and only atoms of his
+    current resume import (`backedByPaulsRecord`), never one he typed;
+  - a reply whose body is exactly a nudge (`isNudgeBody`, `NUDGE_SENTENCES` moved to
+    `packages/domain`), citing and asking nothing, no Reply-To on another domain, answering an email
+    the company's own domain vouched for on an application in a nudge stage (`isEligibleNudge`).
+
+  `maxPerDay` counts that kind's approvals only (`policyApprovalsToday`'s `kind`). Migration 0132
+  lets the decision trigger accept those kinds (never an answer filed as `user`), and a deferred
+  constraint trigger (`approval_policy_nudge_check`) rolls back a policy approval of a reply
+  that isn't a nudge at commit, with the same pattern `isNudgeBody` accepts (a test holds them
+  equal). Saving "Send applications for me" keeps the other kinds' rules. No switches in the app yet
+  (slice 2).
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per
   dependency in `packages/db` (`dependency_breaker`, `breaker-write.ts`: `acquireCall`,

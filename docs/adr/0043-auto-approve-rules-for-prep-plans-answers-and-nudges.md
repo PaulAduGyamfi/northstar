@@ -64,11 +64,20 @@ item 8.
 
    `maxPerDay` counts today's live policy approvals of that rule's kind only, under the
    candidate's row lock, as NS-326 does for packages.
-4. **The database keeps a backstop.** A migration replaces the decision trigger's kind check. A
+4. **The database keeps a backstop.** Migration 0132 replaces the decision trigger's kind check. A
    policy decision is allowed on `application_package`, `prep_plan`, `answer` (never a request
-   filed by `user`) and `email_reply`; any other kind is refused as before. Plain code alone
-   keeps `email_reply` to nudges: a nudge's draft row is written after its request, so the
-   trigger can't see the body.
+   filed by `user`) and `email_reply`; any other kind is refused as before.
+
+   A reply's draft row is written after its request, in the same transaction, so the trigger can't
+   see the body when the decision goes in. A deferred constraint trigger
+   (`approval_policy_nudge_check`) checks at commit instead. A policy-approved email reply must
+   have a stored draft that:
+   - is exactly a nudge (the pattern `isNudgeBody` accepts, held equal by a test);
+   - cites nothing and asks nothing;
+   - has no Reply-To on another domain;
+   - answers an email the company's own domain vouched for.
+
+   Otherwise the whole filing rolls back.
 5. **Never auto-approvable, whatever the rules:**
    - `vault_reveal` (never filed through the queue at all);
    - any `email_reply` that isn't a nudge;
@@ -92,8 +101,8 @@ item 8.
 - + Each kind can be undone for 2 minutes, and each decision names its rule in the feed.
 - − An approved answer is reused on later applications without another look. Paul accepted that,
   and a package that reuses it still goes through the Gate.
-- − The trigger can't tell a nudge from any other reply. Code is the only guard there, held by
-  tests.
+- − The nudge's text lives twice, in `isNudgeBody` and the commit-time trigger's pattern. A test
+  reads the migration and holds them equal.
 
 ## Open questions
 - Whether Paul wants a minimum number of cited stories for answers (none today beyond one).

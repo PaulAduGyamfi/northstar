@@ -104,3 +104,24 @@ export function nudgesDue(
     (a, b) => b.silentDays - a.silentDays || a.applicationId.localeCompare(b.applicationId),
   );
 }
+
+// The one follow-up sentence per stage (RPL-004). Neither claims an interview took place or names
+// a role. Here, not in packages/profile, so the Gate can recognize a nudge by its body (ADR-0043).
+export const NUDGE_SENTENCES: Record<NudgeStage, string> = {
+  applied: "I'm following up on my application and would be glad to hear about next steps.",
+  interview:
+    "I'm following up on where things stand in the process and would be glad to hear about next steps.",
+};
+
+// Whether a stored reply body is exactly a nudge (ADR-0043 item 2): "Hi," or "Hi <Name>," with a
+// plain ASCII first name (the shape `greetingName` gives), one stage's sentence and "Thank you."
+// Anything else, a single extra space included, isn't one, so it waits for Paul.
+export function isNudgeBody(body: string): boolean {
+  for (const sentence of Object.values(NUDGE_SENTENCES)) {
+    for (const greeting of [/^Hi, /, /^Hi [A-Z][a-z]{1,39}, /]) {
+      const head = greeting.exec(body);
+      if (head && body.slice(head[0].length) === `${sentence} Thank you.`) return true;
+    }
+  }
+  return false;
+}

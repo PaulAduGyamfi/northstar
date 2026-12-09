@@ -156,3 +156,24 @@ describe("Send applications for me (NS-326)", () => {
     expect(JSON.parse((await get()).body)).toEqual({ on: false, rule: null, otherRules: 1 });
   });
 });
+
+describe("rules for other kinds (ADR-0043)", () => {
+  const prep: PolicyRule = { name: "Prep plans", kind: "prep_plan" };
+
+  it("keeps a prep plan rule when the application rule is turned on", async () => {
+    stored = [prep];
+    await post("/settings/send-for-me", { on: true, rule: RULE });
+    expect(saves.at(-1)?.map((r) => r.kind)).toEqual(["application_package", "prep_plan"]);
+  });
+
+  it("keeps a prep plan rule when the application rule is turned off", async () => {
+    stored = [prep];
+    await post("/settings/send-for-me", { on: false, rule: null });
+    expect(saves.at(-1)).toEqual([prep]);
+  });
+
+  it("doesn't count another kind's rule as a rule this page doesn't show", async () => {
+    stored = [prep];
+    expect(JSON.parse((await get()).body).otherRules).toBe(0);
+  });
+});

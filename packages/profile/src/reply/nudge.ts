@@ -1,6 +1,7 @@
 import {
   type InboundHeaders,
   type InvalidReply,
+  NUDGE_SENTENCES,
   type NudgeStage,
   parseReplyPackage,
   type ReplyPackage,
@@ -16,12 +17,9 @@ import { greetingName } from "./validate.js";
 // (ADR-0004). The envelope comes from the message being replied on, exactly as for a reply, and
 // fileReplyDraft files it as an `email_reply` for Paul's approval (ADR-0002).
 
-// The one follow-up sentence per stage. Neither claims an interview took place or names a role.
-export const NUDGE_SENTENCES: Record<NudgeStage, string> = {
-  applied: "I'm following up on my application and would be glad to hear about next steps.",
-  interview:
-    "I'm following up on where things stand in the process and would be glad to hear about next steps.",
-};
+// The one follow-up sentence per stage lives in packages/domain (ADR-0043), so the Gate can
+// recognize a nudge by its body; re-exported here under its old name.
+export { NUDGE_SENTENCES };
 
 // The nudge's whole body: a greeting (the sender's first name only when greetingName accepts it),
 // the stage's sentence and a thank-you.

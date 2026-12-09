@@ -23,9 +23,20 @@ export const APPROVAL_KINDS = [
 export const ApprovalKind = z.enum(APPROVAL_KINDS);
 export type ApprovalKind = z.infer<typeof ApprovalKind>;
 
-// Only application packages may ever be auto-approved (APPLY-004). New answers (ANS-005), email
-// replies (RPL-002) and outreach (OUT-005) always need Paul; so do profile PRs and plans.
-const AUTO_APPROVABLE: ReadonlySet<ApprovalKind> = new Set(["application_package"]);
+// The kinds a rule may approve besides application packages (ADR-0043, Paul on 2026-12-09): an
+// interview prep plan, a model-drafted answer banked for reuse and a follow-up nudge. Each is off
+// until Paul saves a rule for it, and which requests qualify is the Gate's call from storage
+// (`eligible` below), never the rule's or a producer's. Other email replies, outreach, profile
+// fixes, growth plans and vault reveals always need Paul.
+export const AUTO_KINDS = ["prep_plan", "answer", "follow_up_nudge"] as const;
+export type AutoKind = (typeof AUTO_KINDS)[number];
+
+// The request kind each of those rules can approve: a nudge is an email reply the Gate recognized.
+export const REQUEST_KIND_OF_AUTO: Record<AutoKind, ApprovalKind> = {
+  prep_plan: "prep_plan",
+  answer: "answer",
+  follow_up_nudge: "email_reply",
+};
 
 // Every decision takes effect this long after it is made; until then Paul can undo it (UX-016,
 // design research brief: ~2 min "undo send" before submit).
@@ -65,7 +76,7 @@ export type PackageFacts = z.infer<typeof PackageFacts>;
 
 // One of Paul's auto-approve rules (APPLY-004). A known adapter and a form seen before are always
 // required and not configurable: those are the APPLY-003 floor, not a preference.
-export const PolicyRule = z
+export const PackageRule = z
   .object({
     name: z.string().trim().min(1).max(80),
     kind: z.literal("application_package"),
@@ -79,7 +90,25 @@ export const PolicyRule = z
     maxPerDay: z.number().int().min(1).max(25).optional(),
   })
   .strict();
+export type PackageRule = z.infer<typeof PackageRule>;
+
+// A rule for one of the other kinds (ADR-0043): a name and an optional daily limit, no conditions.
+// The Gate decides which requests of its kind qualify.
+export const KindRule = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    kind: z.enum(AUTO_KINDS),
+    maxPerDay: z.number().int().min(1).max(25).optional(),
+  })
+  .strict();
+export type KindRule = z.infer<typeof KindRule>;
+
+export const PolicyRule = z.discriminatedUnion("kind", [PackageRule, KindRule]);
 export type PolicyRule = z.infer<typeof PolicyRule>;
+
+export function isPackageRule(rule: PolicyRule): rule is PackageRule {
+  return rule.kind === "application_package";
+}
 
 // A whole set of rules, saved and replaced together. Names identify the rule in decisions and in
 // the feed, so they must be unique.
@@ -125,17 +154,43 @@ export type PolicyOutcome =
         | { rule: string; failed: PolicyCondition[] }[];
     };
 
-// Decides whether a request may skip Paul. Default is always "wait": only an application package
-// with facts that satisfy every condition of at least one rule is auto-approved. The first
-// matching rule wins. `approvedToday` is how many live policy approvals the Gate counted today
-// (NS-326), for each rule's daily limit; the Gate counts them, so this stays plain code.
+// Decides whether a request may skip Paul. Default is always "wait". An application package is
+// approved only with facts that satisfy every condition of at least one package rule; one of the
+// ADR-0043 kinds only when the Gate found it `eligible` as that kind and a rule of that kind is
+// set. The first matching rule wins. `approvedToday` is how many live policy approvals of this
+// request's kind the Gate counted today (NS-326), for each rule's daily limit; the Gate counts
+// them, so this stays plain code.
 export function evaluatePolicies(
   kind: ApprovalKind,
   facts: PackageFacts | null,
   rules: readonly PolicyRule[],
   approvedToday = 0,
+  // The rule kind the Gate found this request eligible for, from storage; null when none.
+  eligible: AutoKind | null = null,
 ): PolicyOutcome {
-  if (!AUTO_APPROVABLE.has(kind)) return { auto: false, why: "never_auto" };
+  if (kind === "application_package") return evaluatePackage(facts, rules, approvedToday);
+  if (eligible === null || REQUEST_KIND_OF_AUTO[eligible] !== kind) {
+    return { auto: false, why: "never_auto" };
+  }
+  const mine = rules.filter((r) => r.kind === eligible);
+  if (mine.length === 0) return { auto: false, why: "no_policies" };
+  const misses: { rule: string; failed: PolicyCondition[] }[] = [];
+  for (const rule of mine) {
+    if (rule.maxPerDay !== undefined && approvedToday >= rule.maxPerDay) {
+      misses.push({ rule: rule.name, failed: ["daily_limit"] });
+      continue;
+    }
+    return { auto: true, rule: rule.name };
+  }
+  return { auto: false, why: misses };
+}
+
+function evaluatePackage(
+  facts: PackageFacts | null,
+  allRules: readonly PolicyRule[],
+  approvedToday: number,
+): PolicyOutcome {
+  const rules = allRules.filter(isPackageRule);
   if (rules.length === 0) return { auto: false, why: "no_policies" };
   if (facts === null) return { auto: false, why: "missing_facts" };
   const misses: { rule: string; failed: PolicyCondition[] }[] = [];
@@ -148,7 +203,7 @@ export function evaluatePolicies(
   return { auto: false, why: misses };
 }
 
-function failedConditions(rule: PolicyRule, facts: PackageFacts): PolicyCondition[] {
+function failedConditions(rule: PackageRule, facts: PackageFacts): PolicyCondition[] {
   const failed: PolicyCondition[] = [];
   // No score yet counts as a miss: a missing fact never approves.
   if (facts.fit === null || facts.fit < rule.minFit) failed.push("fit");

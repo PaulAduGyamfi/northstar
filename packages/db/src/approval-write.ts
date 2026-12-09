@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   ApprovalKind,
+  type AutoKind,
   type CandidateId,
   err,
   evaluatePolicies,
@@ -164,11 +165,19 @@ function traceIdOf(span: Span): string | null {
 // already hold a key-share lock on the candidate (their foreign keys), which UPDATE would wait on
 // across two filings and deadlock; NO KEY UPDATE still waits on another filing's same lock.
 // Exported for its own test only (not from the package's index).
-export async function policyApprovalsToday(tx: Tx, candidateId: CandidateId): Promise<number> {
+export async function policyApprovalsToday(
+  tx: Tx,
+  candidateId: CandidateId,
+  // ADR-0043: each kind's rules count that kind's approvals only. Packages are the default, the one
+  // kind a rule could approve before.
+  kind: ApprovalKind = "application_package",
+): Promise<number> {
   await tx.execute(sql`select 1 from candidate where id = ${candidateId} for no key update`);
   const result = (await tx.execute(sql`
     select count(*)::int as n from ${approvalDecision} d
+    join ${approvalRequest} r on r.id = d.request_id
     where d.candidate_id = ${candidateId}
+      and r.kind = ${kind}
       and d.decided_by = 'policy'
       and (d.decided_at at time zone 'UTC')::date = (northstar_gate_now() at time zone 'UTC')::date
       and not exists (select 1 from ${approvalUndo} u where u.decision_id = d.id)
@@ -443,6 +452,19 @@ export function requestApprovalWithFacts(
   return fileRequest(db, input, true, applicationId);
 }
 
+// ADR-0043's way in: a request the calling write path found eligible for one of the new rule
+// kinds, from storage, inside its own transaction (a prep plan from a stored proposal, an answer
+// citing Paul's approved stories, a reply that is exactly a nudge). Never with facts. Exported from
+// this module for prep-plan-write.ts, answer-draft-write.ts and reply-write.ts only, never from the
+// package's index, so no producer can mark its own request eligible.
+export function requestApprovalIfEligible(
+  db: Db,
+  input: RequestInputs,
+  eligible: AutoKind | null,
+): Promise<Result<RequestResult, RequestError>> {
+  return fileRequest(db, input, false, null, false, eligible);
+}
+
 // An answer Paul typed himself (NS-341): the one way besides his own edit (editRequest) that a
 // request is filed as `user`, so the Queue can say the words are his. Only an `answer`, never with
 // facts, and it waits for him like any answer. Exported from this module for
@@ -470,6 +492,8 @@ async function fileRequest(
   applicationId: string | null = null,
   // True only for requestTypedAnswer: Paul's own answer, filed as `user`.
   byPaul = false,
+  // ADR-0043: the rule kind the caller's write path found this request eligible for.
+  eligible: AutoKind | null = null,
 ): Promise<Result<RequestResult, RequestError>> {
   return inSpan("approval.request", { "northstar.approval.kind": input.kind }, async (span) => {
     const checked = RequestInput.safeParse(input);
@@ -492,7 +516,7 @@ async function fileRequest(
       return err({ kind: "InvalidRequest", fields: ["kind"] });
     }
     try {
-      return await requestOnce(db, span, input.candidateId, parsed.data, applicationId);
+      return await requestOnce(db, span, input.candidateId, parsed.data, applicationId, eligible);
     } catch (error) {
       const code = pgCode(error);
       // A concurrent call committed first. With the same key (23505), or with the same key and
@@ -500,7 +524,7 @@ async function fileRequest(
       // its replay; running again checks the key first and returns the first request, or
       // reports SubjectAlreadyRequested as a value when it was a different request.
       if (code === UNIQUE_VIOLATION || code === EXCLUSION_VIOLATION) {
-        return requestOnce(db, span, input.candidateId, parsed.data, applicationId);
+        return requestOnce(db, span, input.candidateId, parsed.data, applicationId, eligible);
       }
       throw error;
     }
@@ -513,6 +537,7 @@ async function requestOnce(
   candidateId: CandidateId,
   req: z.infer<typeof RequestInput>,
   applicationId: string | null,
+  eligible: AutoKind | null,
 ): Promise<Result<RequestResult, RequestError>> {
   return db.transaction(async (tx) => {
     const [existing] = await tx
@@ -586,11 +611,14 @@ async function requestOnce(
     // Only a rule with a daily limit needs today's count (NS-326); counted under the candidate's
     // row lock, so two filings at once can't both take the last place. Only a package can be
     // approved by a rule, so other kinds never take the lock.
+    // The rule kind that could approve this request: a package's own, or the one its write path
+    // found it eligible for (ADR-0043). Only that kind's rules and approvals count.
+    const ruleKind = req.kind === "application_package" ? "application_package" : eligible;
     const limited =
-      req.kind === "application_package" &&
-      (set?.rules ?? []).some((r) => r.maxPerDay !== undefined);
-    const approvedToday = limited ? await policyApprovalsToday(tx, candidateId) : 0;
-    let outcome = evaluatePolicies(req.kind, req.facts, set?.rules ?? [], approvedToday);
+      ruleKind !== null &&
+      (set?.rules ?? []).some((r) => r.kind === ruleKind && r.maxPerDay !== undefined);
+    const approvedToday = limited ? await policyApprovalsToday(tx, candidateId, req.kind) : 0;
+    let outcome = evaluatePolicies(req.kind, req.facts, set?.rules ?? [], approvedToday, eligible);
     if (
       outcome.auto &&
       ((await declinedBefore(tx, candidateId, req.subject)) ||
@@ -1267,6 +1295,8 @@ async function editOnce(
       idempotencyKey: `edit:${request.id}`,
     },
     // Same subject, which Paul just withdrew, so declinedBefore already keeps it waiting.
+    null,
+    // Paul's own edit is never eligible for an ADR-0043 rule: it waits for him.
     null,
   );
   if (!filed.ok || filed.value.decision !== null) throw new EditRollback({ kind: "NotPending" });

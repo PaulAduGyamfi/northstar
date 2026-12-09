@@ -10,7 +10,7 @@ import {
   decideApprovals,
   type RequestError,
   type RequestResult,
-  requestApproval,
+  requestApprovalIfEligible,
   requestTypedAnswer,
   withdrawApproval,
 } from "./approval-write.js";
@@ -149,9 +149,19 @@ async function fileDraft(
       contentSha256: sha,
       idempotencyKey: `answer:${d.answerId}:${sha}`,
     };
+    // A drafted answer may meet Paul's answer rule (ADR-0043) only when it is backed by his own
+    // record, checked here in this transaction; one he typed always waits for him.
+    const eligible =
+      !byPaul && (await backedByPaulsRecord(scoped, input.candidateId, d.storyIds, d.atomIds))
+        ? "answer"
+        : null;
     const filed = byPaul
       ? await requestTypedAnswer(scoped, request)
-      : await requestApproval(scoped, { ...request, kind: "answer", facts: null, actor: "system" });
+      : await requestApprovalIfEligible(
+          scoped,
+          { ...request, kind: "answer", facts: null, actor: "system" },
+          eligible,
+        );
     if (!filed.ok) return filed;
     let stored: boolean;
     try {
@@ -182,6 +192,40 @@ async function fileDraft(
     }
     return { ok: true as const, value: { ...filed.value, stored } };
   });
+}
+
+// Whether a drafted answer is backed by Paul's own record (ADR-0043 item 2): it cites at least
+// one story, every story it cites is one he approved, and every atom it cites is in his current
+// resume import. The draft already passed validateAnswerDraft (every sentence quotes what it
+// cites) before it was filed; this checks the citations still point at his record.
+async function backedByPaulsRecord(
+  db: Db,
+  candidateId: CandidateId,
+  storyIds: readonly string[],
+  atomIds: readonly string[],
+): Promise<boolean> {
+  const stories = [...new Set(storyIds)];
+  if (stories.length === 0) return false;
+  const approved = (await db.execute(sql`
+    select count(*)::int as n from story
+    where candidate_id = ${candidateId} and status = 'approved'
+      and id in (${sql.join(
+        stories.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      )})`)) as unknown as { rows: { n: number }[] };
+  if ((approved.rows[0]?.n ?? 0) !== stories.length) return false;
+  const atoms = [...new Set(atomIds)];
+  if (atoms.length === 0) return true;
+  // The resume only (NS-133): a LinkedIn or site import is also a current source.
+  const current = (await db.execute(sql`
+    select count(*)::int as n from experience_atom a
+    join profile_source s on s.id = a.source_id
+    where a.candidate_id = ${candidateId} and s.kind = 'resume' and s.superseded_at is null
+      and a.id in (${sql.join(
+        atoms.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      )})`)) as unknown as { rows: { n: number }[] };
+  return (current.rows[0]?.n ?? 0) === atoms.length;
 }
 
 // Whether an answer for this application and question is open: filed and not rejected (undone
