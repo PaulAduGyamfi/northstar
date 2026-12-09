@@ -18,10 +18,15 @@ aborted, so nothing reaches the network.
 
 ## Acceptance criteria
 - [ ] An apply URL off the adapter's hosts is refused (`DriverError`), and the browser makes no request.
-- [ ] A page script's main-frame navigation to another host is aborted by the driver. The route
-  never sees that document request, and the form is still read on the job site's page.
-- [ ] A server redirect from the job site's page to another host makes `open` refuse
-  (`DriverError`); no form is returned.
+- [ ] A page script's main-frame navigation to another host is aborted by the driver, so the
+  route never sees that document request. Chromium then shows its own error page, which isn't on
+  the job site, so `open` refuses (`DriverError`) instead of reading anything.
+- [ ] After a server redirect from the job site's page to another host, `open` never answers a
+  form. Playwright doesn't hand a fulfilled redirect's next hop to the route, and the driver's
+  guard doesn't see redirect hops either (`driver.ts`), so in this test the hop fails at a dead
+  loopback proxy. The driver's own off-host page check stays covered by the fake-page tests.
+- [ ] Nothing reaches the network: the route answers or aborts every request it sees, and the
+  browser's proxy is a loopback port nothing listens on, for any request the route doesn't get.
 - [ ] A positive control: the same page with no script opens as a form.
 - [ ] The browser is found as the beta test finds it (`NORTHSTAR_E2E_CHROMIUM`, the pre-installed
   one, else playwright-core's own build). With none, the tests are skipped locally, but in CI
