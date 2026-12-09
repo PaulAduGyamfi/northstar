@@ -97,6 +97,7 @@ describe("draftMissingAnswers", () => {
           confidence: 0.9,
           storyIds: [STORY],
           atomIds: [ATOM],
+          grounding: (drafted() as Extract<DraftResult, { kind: "drafted" }>).draft,
         },
       ],
       [
