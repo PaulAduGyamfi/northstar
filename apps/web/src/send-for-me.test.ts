@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   dayChoices,
   fitChoices,
+  KIND_KEYS,
+  KIND_WORDS,
+  KindsBody,
+  kindSaveBody,
+  kindSaveWords,
   otherRulesLine,
   previewLine,
   STARTING_RULE,
@@ -66,5 +71,37 @@ describe("send applications for me", () => {
       "That did not save. Pick each choice again, then save.",
       "That did not save. Try again in a minute.",
     ]);
+  });
+});
+
+describe("the other kinds' switches (NS-352 slice 2)", () => {
+  it("offers a switch for prep plans and follow-ups only", () => {
+    expect(KIND_KEYS).toEqual(["prep_plan", "follow_up_nudge"]);
+  });
+
+  it("says a follow-up only goes to Gmail drafts and Paul still sends it", () => {
+    expect(KIND_WORDS.follow_up_nudge.on).toBe(
+      "On. Follow-ups go to your Gmail drafts by themselves. You still send each one.",
+    );
+  });
+
+  it("reads the switches' answer as the server sends it", () => {
+    const body = {
+      prep_plan: { on: true, maxPerDay: 2 },
+      follow_up_nudge: { on: false, maxPerDay: null },
+    };
+    expect(KindsBody.parse(body)).toEqual(body);
+  });
+
+  it("sends the kind, its state and the limit", () => {
+    expect(JSON.parse(kindSaveBody("prep_plan", true, null))).toEqual({
+      kind: "prep_plan",
+      on: true,
+      maxPerDay: null,
+    });
+  });
+
+  it("words a refused save as a limit to pick again", () => {
+    expect(kindSaveWords(400)).toBe("That did not save. Pick the limit again, then save.");
   });
 });

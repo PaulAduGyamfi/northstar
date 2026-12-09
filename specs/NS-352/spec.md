@@ -21,6 +21,9 @@ and follow-up nudges, all off by default. Only application packages can be auto-
   commit a policy-approved reply that isn't such a nudge.
 - Undo window, `declined_before` and `verifyApproval` are unchanged.
 - Slice 2: the settings page and API switches, keeping the policy set whole.
+  `GET`/`POST /settings/send-for-me/kinds` turn one kind's rule on (with an optional daily limit,
+  under a fixed name per kind) or off, and keep the application rule and the other kind's rule.
+  The existing `GET /settings/send-for-me` answer is unchanged. No migration.
 
 ## Acceptance criteria
 - [ ] Each kind is approved by its rule when eligible and waits when not, or with no rule.

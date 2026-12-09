@@ -101,3 +101,47 @@ export function saveWords(status: number, on: boolean): string {
 
 // The body a save sends.
 export const saveBody = (on: boolean, rule: Rule) => JSON.stringify({ on, rule: on ? rule : null });
+
+// The other kinds Northstar may approve for Paul (ADR-0043, NS-352 slice 2): one switch each.
+export const KIND_KEYS = ["prep_plan", "follow_up_nudge"] as const;
+export type KindKey = (typeof KIND_KEYS)[number];
+
+const KindState = z.object({ on: z.boolean(), maxPerDay: z.number().int().nullable() });
+export type KindState = z.infer<typeof KindState>;
+export const KindsBody = z.object({ prep_plan: KindState, follow_up_nudge: KindState });
+
+// Each switch's words: what approving it does, and what it never does.
+export const KIND_WORDS: Record<
+  KindKey,
+  { title: string; what: string; limits: string; on: string; off: string }
+> = {
+  prep_plan: {
+    title: "Interview prep time",
+    what: "Northstar can add prep time before an interview without asking you first.",
+    limits: "It only does this for interviews you said are real, and only on its own calendar.",
+    on: "On. Prep time goes on your calendar by itself.",
+    off: "Off. Each prep plan waits for you under To approve.",
+  },
+  follow_up_nudge: {
+    title: "Follow-up emails",
+    what: "Northstar can say yes to a short follow-up when a company goes quiet.",
+    limits:
+      "It only does this for its own short note, to an email address at a company site you gave it.",
+    on: "On. Follow-ups go to your Gmail drafts by themselves. You still send each one.",
+    off: "Off. Each follow-up waits for you under To approve.",
+  },
+};
+
+export const KIND_UNDO = "You get two minutes to stop each one.";
+
+// What a switch's save answered, in words.
+export function kindSaveWords(status: number): string {
+  if (status === 200) return "Saved.";
+  if (status === 400) return "That did not save. Pick the limit again, then save.";
+  if (status === 401) return "You are signed out. Sign in again, then save.";
+  return "That did not save. Try again in a minute.";
+}
+
+// The body a switch's save sends.
+export const kindSaveBody = (kind: KindKey, on: boolean, maxPerDay: number | null) =>
+  JSON.stringify({ kind, on, maxPerDay });
