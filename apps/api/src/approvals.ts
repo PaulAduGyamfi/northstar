@@ -71,6 +71,10 @@ export type ApprovalPorts = {
     requestId: string;
     fields: Record<string, string>;
   }) => Promise<Result<EditResult, EditError>>;
+  // Which of these packages send an answer a rule banked (NS-365, ADR-0043 as amended by Paul):
+  // words nobody has read, so it is approved only on its own card with its answers shown, never
+  // in a batch or from the notification's Approve page. Required, so it can't be left unwired.
+  ruleBankedAnswers: (requestIds: string[]) => Promise<string[]>;
 };
 
 const PackageAnswers = z.object({
@@ -194,6 +198,9 @@ const Queue = z.object({
       site: z.object({ host: Host.nullable(), account: Account }).nullable(),
       // A routine request (NS-353): the Queue gathers these into its digest card.
       routine: z.boolean(),
+      // A package sending an answer a rule banked (NS-365): approved only on its own card, once
+      // Paul has shown its answers.
+      readAnswersFirst: z.boolean(),
     }),
   ),
 });
@@ -228,6 +235,11 @@ const Outcome = z.union([
       // approve_alone_site: an application for a site with no ready-made form is approved only on
       // its own card, where Paul read which site gets his details (NS-336).
       "approve_alone_site",
+      // approve_alone_answers: a package sending an answer a rule banked is approved only on its
+      // own card, with its answers shown (NS-365, ADR-0043 as amended).
+      "approve_alone_answers",
+      // read_answers_first: such a package, alone, whose answers this server hasn't shown Paul.
+      "read_answers_first",
     ]),
   }),
 ]);
@@ -257,7 +269,34 @@ const LowerUuid = z
   .string()
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 
-export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
+// How long a package's answers count as read after this server served them (NS-365), and how many
+// such marks it keeps. In memory only: a restart forgets them, so Paul shows the answers again.
+export const ANSWERS_READ_MS = 30 * 60 * 1000;
+const MAX_ANSWERS_READ = 500;
+
+export function approvalEndpoints(
+  ports: ApprovalPorts,
+  now: () => number = Date.now,
+): AnyEndpoint[] {
+  // Packages whose answers this server has served to Paul's session (GET /approvals/package or
+  // /approvals/generic-package), by lowercase request id, with when. A package sending an answer
+  // a rule banked is approved only once its answers were served (ADR-0046): the page's own hold
+  // on Approve is only a convenience, so the server holds the rule.
+  const answersRead = new Map<string, number>();
+  const markRead = (requestId: string) => {
+    const id = requestId.toLowerCase();
+    answersRead.delete(id);
+    answersRead.set(id, now());
+    // The oldest mark goes first once there are too many.
+    if (answersRead.size > MAX_ANSWERS_READ) {
+      const oldest = answersRead.keys().next().value;
+      if (oldest !== undefined) answersRead.delete(oldest);
+    }
+  };
+  const wasRead = (requestId: string) => {
+    const at = answersRead.get(requestId.toLowerCase());
+    return at !== undefined && now() - at <= ANSWERS_READ_MS;
+  };
   const list = endpoint({
     method: "GET",
     path: "/approvals",
@@ -304,6 +343,18 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }
+      // A package sending an answer a rule banked: its card asks Paul to read the answers before
+      // Approve (NS-365). A failed read fails the queue, as for sites: never a card without it.
+      let ruleBanked: Set<string>;
+      try {
+        ruleBanked = new Set(
+          await ports.ruleBankedAnswers(
+            pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
+          ),
+        );
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
       // Posting text: hidden characters removed and cut, as every page that shows it.
       const shown = (text: string | null | undefined) => (text ? postingText(text) || null : null);
       return {
@@ -319,6 +370,7 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
             company: shown(names.get(p.requestId)?.company),
             site: sites.get(p.requestId) ?? null,
             routine: routine.has(p.requestId),
+            readAnswersFirst: ruleBanked.has(p.requestId),
           })),
         },
       };
@@ -352,6 +404,13 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       const sites = approving ? await ports.sites(requestIds) : [];
       for (const site of sites) if (site.host === null) missingPackage.add(site.requestId);
       const aloneSite = new Set(requestIds.length > 1 ? sites.map((x) => x.requestId) : []);
+      // A package sending an answer a rule banked: never in a batch, and alone only once its
+      // answers were served to Paul (NS-365, ADR-0046).
+      const ruleBanked = approving ? await ports.ruleBankedAnswers(requestIds) : [];
+      const aloneAnswers = new Set(requestIds.length > 1 ? ruleBanked : []);
+      const unread = new Set(
+        requestIds.length === 1 ? ruleBanked.filter((id) => !wasRead(id)) : [],
+      );
       const outcomeOf = (id: string) =>
         missing.has(id)
           ? ("missing_draft" as const)
@@ -363,7 +422,11 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
                 ? ("approve_alone" as const)
                 : aloneSite.has(id)
                   ? ("approve_alone_site" as const)
-                  : null;
+                  : aloneAnswers.has(id)
+                    ? ("approve_alone_answers" as const)
+                    : unread.has(id)
+                      ? ("read_answers_first" as const)
+                      : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {
@@ -501,6 +564,7 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
     handler: async ({ requestId }) => {
       const found = await ports.readPackage(requestId);
       if (found === null) return { ok: false, status: 404, error: "not_found" };
+      markRead(requestId);
       // Field by field: nothing else from the stored package reaches the page.
       return {
         ok: true,
@@ -528,6 +592,7 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
     handler: async ({ requestId }) => {
       const found = await ports.readGenericPackage(requestId);
       if (found === null) return { ok: false, status: 404, error: "not_found" };
+      markRead(requestId);
       const fill = (f: (typeof found.fields)[number]["fill"]) =>
         f.from === "contact"
           ? { from: "contact" as const, field: f.field }
@@ -586,10 +651,12 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       let pending: PendingApproval[];
       let missing: string[];
       let sites: { requestId: string }[];
+      let ruleBanked: string[];
       try {
         pending = await ports.list("application_package");
         missing = await ports.missingPackages([requestId]);
         sites = await ports.sites([requestId]);
+        ruleBanked = await ports.ruleBankedAnswers([requestId]);
       } catch {
         // Storage couldn't be read: say so, never "not pending", and decide nothing.
         span.setAttribute("northstar.approve.outcome", "unavailable");
@@ -606,7 +673,8 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       }
       // An application for any career site (NS-336) is approved only on its Queue card, which names
       // the site that gets Paul's details (ADR-0034 item 5); this page doesn't.
-      if (sites.length > 0) {
+      // So is one sending an answer a rule banked: this page doesn't show the answers (NS-365).
+      if (sites.length > 0 || ruleBanked.length > 0) {
         span.setAttribute("northstar.approve.outcome", "approve_in_queue");
         return { ok: false, status: 409, error: "approve_in_queue" };
       }

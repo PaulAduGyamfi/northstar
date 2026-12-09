@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
-import type { CandidateId, Result } from "@northstar/domain";
-import { and, eq, inArray, notExists, sql } from "drizzle-orm";
+import {
+  AnswerDraft,
+  answerText,
+  atomEvidence,
+  type CandidateId,
+  type Result,
+  storyEvidence,
+  validateAnswerDraft,
+} from "@northstar/domain";
+import { and, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
 import { z } from "zod";
 import { answerDraft } from "./answer-draft-schema.js";
 import type { BankKind } from "./answer-schema.js";
@@ -10,15 +18,18 @@ import {
   decideApprovals,
   type RequestError,
   type RequestResult,
-  requestApproval,
+  requestApprovalIfEligible,
   requestTypedAnswer,
   withdrawApproval,
 } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { experienceAtom, profileSource } from "./profile-schema.js";
+import { story } from "./story-schema.js";
 
 // Answer drafts filed with the Approval Gate (NS-281 slice 3, ANS-004, ANS-005): a drafted answer
-// for a narrative form question waits for Paul as an `answer` request, and once he approves it the
-// stored draft is banked through saveApprovedAnswer (ANS-006). Nothing here drafts or submits.
+// for a narrative form question enters the `answer` Gate; a grounded draft may use Paul's optional
+// rule, while the rest wait for him. Once approved the stored draft is banked through
+// saveApprovedAnswer (ANS-006). Nothing here drafts or submits.
 // The texts are drafted from Paul's stories and atoms: never in an event, span or error.
 
 export type AnswerDraftInput = {
@@ -34,6 +45,9 @@ export type AnswerDraftInput = {
   confidence: number;
   storyIds: readonly string[];
   atomIds: readonly string[];
+  // A model draft's exact sentence/citation structure. Absent on older drafts and Paul-typed
+  // answers, which always wait for manual approval.
+  grounding?: AnswerDraft;
 };
 
 const Uuid = z.uuid();
@@ -49,6 +63,7 @@ const DraftShape = z.object({
   confidence: z.number().min(0).max(1),
   storyIds: z.array(Uuid).max(50),
   atomIds: z.array(Uuid).max(50),
+  grounding: AnswerDraft.optional(),
 });
 
 export type FiledAnswer = RequestResult & { stored: boolean };
@@ -58,8 +73,8 @@ export type FiledAnswer = RequestResult & { stored: boolean };
 // append-only, one per request, and the only thing bankApprovedAnswer reads. A new draft for the
 // same question (after a rejection, say) needs a new answer id: the answer id is unique here.
 // Files the draft with the Gate and stores it, in one transaction: Paul's Queue never holds an
-// answer request with nothing to show. The request carries no policy facts, so it always waits for
-// him (answers are never auto-approvable, ANS-005). Filing the same draft again stores nothing.
+// answer request with nothing to show. The request carries no policy facts; eligibility comes
+// from rechecking the stored evidence below. Filing the same draft again stores nothing.
 export function fileAnswerDraft(
   db: Db,
   input: AnswerDraftInput,
@@ -68,6 +83,86 @@ export function fileAnswerDraft(
   return fileDraft(db, input, false) as Promise<
     { ok: true; value: FiledAnswer } | { ok: false; error: RequestError }
   >;
+}
+
+// The worker's earlier validation is advisory. The Gate repeats it using stored evidence inside
+// the filing transaction, so stale stories or a superseded resume cannot earn policy approval.
+// Missing structure on an older draft leaves it in the manual queue.
+async function groundedInCurrentEvidence(
+  db: Db,
+  candidateId: CandidateId,
+  d: z.infer<typeof DraftShape>,
+): Promise<boolean> {
+  const grounding = d.grounding;
+  if (grounding?.followUps.length !== 0 || d.longText !== null) return false;
+  if (answerText(grounding) !== d.shortText) return false;
+  const cites = grounding.sentences.flatMap((sentence) => sentence.cites.map((cite) => cite.id));
+  if (cites.length === 0) return false;
+
+  const stories = [...new Set(d.storyIds)];
+  const atoms = [...new Set(d.atomIds)];
+  if (atoms.length > 0) {
+    // A resume import supersedes its old source in place. Keep the current source stable through
+    // the policy decision and draft insert, so that decision cannot cite a just-stale line.
+    await db.execute(sql`select id from profile_source
+      where candidate_id = ${candidateId} and kind = 'resume' and superseded_at is null
+      for share`);
+  }
+  const evidence = [
+    ...(stories.length === 0
+      ? []
+      : await db
+          .select({
+            id: story.id,
+            title: story.title,
+            situation: story.situation,
+            task: story.task,
+            action: story.action,
+            result: story.result,
+          })
+          .from(story)
+          .where(
+            and(
+              eq(story.candidateId, candidateId),
+              eq(story.status, "approved"),
+              inArray(story.id, stories),
+            ),
+          )
+    ).map(storyEvidence),
+    ...(atoms.length === 0
+      ? []
+      : await db
+          .select({ id: experienceAtom.id, sourceQuote: experienceAtom.sourceQuote })
+          .from(experienceAtom)
+          .innerJoin(profileSource, eq(experienceAtom.sourceId, profileSource.id))
+          .where(
+            and(
+              eq(experienceAtom.candidateId, candidateId),
+              eq(profileSource.candidateId, candidateId),
+              eq(profileSource.kind, "resume"),
+              isNull(profileSource.supersededAt),
+              inArray(experienceAtom.id, atoms),
+            ),
+          )
+    ).map(atomEvidence),
+  ];
+  const found = new Set(evidence.map((item) => item.id));
+  if (found.size !== stories.length + atoms.length) return false;
+  if (cites.some((id) => !found.has(id))) return false;
+  if (stories.some((id) => !cites.includes(id)) || atoms.some((id) => !cites.includes(id))) {
+    return false;
+  }
+  if (!validateAnswerDraft(grounding, evidence, null).ok) return false;
+  // The database's own rule (answer_grounding_ok, migration 0138), over exactly what is stored:
+  // the commit-time check runs the same function, so a draft this code passes but the database
+  // would refuse (a trailing line break, a ligature NFKC folds) waits for Paul instead of rolling
+  // the whole filing back.
+  const held = (await db.execute(sql`
+    select answer_grounding_ok(
+      ${candidateId}, ${JSON.stringify(grounding)}::jsonb, ${JSON.stringify(stories)}::jsonb,
+      ${JSON.stringify(atoms)}::jsonb, ${d.shortText}, ${d.longText}
+    ) as ok`)) as unknown as { rows: { ok: boolean }[] };
+  return held.rows[0]?.ok === true;
 }
 
 export type TypedAnswerInput = {
@@ -102,6 +197,7 @@ export function fileTypedAnswer(
       confidence: input.confidence,
       storyIds: [],
       atomIds: [],
+      grounding: undefined,
     },
     true,
   );
@@ -149,9 +245,24 @@ async function fileDraft(
       contentSha256: sha,
       idempotencyKey: `answer:${d.answerId}:${sha}`,
     };
+    let eligible = false;
+    if (!byPaul && d.grounding) {
+      try {
+        // A failed evidence read rolls back only this savepoint; filing can still wait for Paul.
+        eligible = await scoped.transaction((gate) =>
+          groundedInCurrentEvidence(gate as unknown as Db, input.candidateId, d),
+        );
+      } catch {
+        eligible = false;
+      }
+    }
     const filed = byPaul
       ? await requestTypedAnswer(scoped, request)
-      : await requestApproval(scoped, { ...request, kind: "answer", facts: null, actor: "system" });
+      : await requestApprovalIfEligible(
+          scoped,
+          { ...request, kind: "answer", facts: null, actor: "system" },
+          eligible ? "answer" : null,
+        );
     if (!filed.ok) return filed;
     let stored: boolean;
     try {
@@ -170,6 +281,7 @@ async function fileDraft(
           confidence: d.confidence,
           storyIds: [...new Set(d.storyIds)],
           atomIds: [...new Set(d.atomIds)],
+          grounding: d.grounding ?? null,
           contentSha256: sha,
         })
         .onConflictDoNothing({ target: answerDraft.requestId })

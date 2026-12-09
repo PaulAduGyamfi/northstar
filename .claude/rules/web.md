@@ -278,7 +278,15 @@ are CSS variables in `apps/web/app/globals.css`.
   `POST /approvals/approve`. Signed out it asks for the existing passkey sign-in, which approves
   nothing. Only an `application_package` push gets "Approve" and "See it" (`pushActions`).
   An any-career-site application (NS-336) is never approved there: the page doesn't name its site,
-  so the API answers `409 approve_in_queue` and the page sends Paul to To approve.
+  so the API answers `409 approve_in_queue` and the page sends Paul to To approve. Since NS-365 the
+  same goes for a package sending an answer a rule banked: the page doesn't show its answers.
+- A package sending an answer a rule banked (NS-365, ADR-0046) is approved only on its own card,
+  once its answers are shown. `GET /approvals` marks it `readAnswersFirst`; the card says why
+  (`READ_ANSWERS_FIRST`), and its Approve and the `a` key wait for "Show the answers"
+  (`mayApprove`, `PackagePreview`'s `onShown`). "Decide several at once" never lists it
+  (`batchItems`). The server holds the rule too: a batch is refused (`approve_alone_answers`), and
+  a lone approve is refused (`read_answers_first`) until the API itself served its answers
+  (`GET /approvals/package` or `/approvals/generic-package`, remembered 30 minutes in memory).
 - An "Answer" in the Queue (NS-281 slice 3b) shows its stored draft only when Paul asks ("Show
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,
