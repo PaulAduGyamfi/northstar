@@ -283,7 +283,7 @@ describe("safeFetch's refusal codes (NS-357)", () => {
     expect(await codeOf(deps, "not a link")).toBe("invalid_link");
     expect(await codeOf(deps, "http://jobs.example.com/1")).toBe("not_https");
     expect(await codeOf(deps, "https://www.linkedin.com/jobs/view/1")).toBe("prohibited");
-    expect(await codeOf(deps, "https://user:secret@jobs.example.com/1")).toBe("credentials");
+    expect(await codeOf(deps, "https://user:secret@example.com/1")).toBe("credentials");
     expect(await codeOf(deps, "https://127.0.0.1/1")).toBe("ip_literal");
     expect(await codeOf(deps, "https://nowhere.example.com/1")).toBe("not_found");
     expect(await codeOf(deps, "https://internal.example.com/1")).toBe("private_address");
