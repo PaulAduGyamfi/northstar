@@ -130,6 +130,7 @@ export default async function JobsPage({
                       </ul>
                     </details>
                   )}
+                  {j.sameCompany === null ? null : <span className="muted">{j.sameCompany}</span>}
                   {j.application !== null ? (
                     <span>
                       {j.application.words} <a href={j.application.link}>{SEE_IN_PIPELINE}</a>
@@ -169,6 +170,7 @@ export default async function JobsPage({
                   ) : a.queueId !== null ? (
                     <QueueButton jobId={a.queueId} label={a.title} />
                   ) : null}
+                  {a.sameCompany === null ? null : <span className="muted">{a.sameCompany}</span>}
                   {a.fill === null ? null : <FillDraftForm {...a.fill} />}
                 </li>
               ))}

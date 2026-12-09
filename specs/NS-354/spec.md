@@ -1,6 +1,6 @@
 # NS-354: Skip jobs at companies Paul already applied to, and show them
 
-Status: in progress
+Status: in review
 Issue: #716 (agent-filed, Parent: #493)
 Requirements: MAT-003, APPLY-001, UX-014
 Rules that apply: `.claude/rules/db.md`, `.claude/rules/web.md`, AGENTS.md product rules
@@ -33,10 +33,10 @@ it as "You already applied to this company", with "Prepare an application" to ov
 4. Docs: AGENTS.md, `.claude/rules/db.md`, `.claude/rules/web.md`.
 
 ## Acceptance criteria
-- [ ] A ready, queue-band job at a company with an open application isn't queued.
-- [ ] Once that application is closed, the job is queued again.
-- [ ] A job at a company whose only application is closed is queued as before.
-- [ ] Jobs marks the job and still offers "Prepare an application".
+- [x] A ready, queue-band job at a company with an open application isn't queued.
+- [x] Once that application is closed, the job is queued again.
+- [x] A job at a company whose only application is closed is queued as before.
+- [x] Jobs marks the job and still offers "Prepare an application".
 
 ## Out of scope
 - Matching companies by name across different company rows (only the same stored company).
