@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId } from "@northstar/domain";
+import { ApplicationId, CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
@@ -8,9 +8,15 @@ import { recordPostingCheck } from "./liveness-write.js";
 import { createApplication } from "./origin-write.js";
 import { profileSource } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
-import { countQueuedToday, MAX_QUEUE_READ, readQueueCandidates } from "./queue-read.js";
+import {
+  countQueuedToday,
+  MAX_QUEUE_READ,
+  readJobsAtAppliedCompanies,
+  readQueueCandidates,
+} from "./queue-read.js";
 import { candidate, company, domainEvent, job } from "./schema.js";
 import { createTestDb } from "./test/pglite.js";
+import { transitionApplication } from "./transition-application.js";
 
 // The queueing rule's reads (NS-280 slice 1) on PGlite. Synthetic jobs on example.com only.
 
@@ -56,13 +62,13 @@ afterEach(() => close());
 
 // A job, ready unless told otherwise, first seen `hoursAgo` hours ago.
 async function newJob(
-  options: { status?: "ready" | "draft"; hoursAgo?: number } = {},
+  options: { status?: "ready" | "draft"; hoursAgo?: number; companyId?: string } = {},
 ): Promise<string> {
   const [j] = await db
     .insert(job)
     .values({
       candidateId,
-      companyId,
+      companyId: options.companyId ?? companyId,
       title: "Backend Engineer",
       url: `https://jobs.example.com/${randomUUID()}`,
       status: options.status ?? "ready",
@@ -100,7 +106,11 @@ describe("readQueueCandidates (NS-280 slice 1)", () => {
   });
 
   it("lists the freshest job first", async () => {
-    const older = await newJob({ hoursAgo: 5 });
+    const [other] = await db
+      .insert(company)
+      .values({ candidateId, name: "Other Example" })
+      .returning();
+    const older = await newJob({ hoursAgo: 5, companyId: other?.id });
     const newer = await newJob({ hoursAgo: 1 });
     await score(older, "queue");
     await score(newer, "queue");
@@ -148,7 +158,14 @@ describe("readQueueCandidates (NS-280 slice 1)", () => {
   });
 
   it("reads at most MAX_QUEUE_READ jobs a pass", async () => {
-    for (let i = 0; i < MAX_QUEUE_READ + 1; i++) await score(await newJob(), "queue");
+    // Each at its own company, so the one-job-per-company rule (NS-354) holds none back.
+    for (let i = 0; i < MAX_QUEUE_READ + 1; i++) {
+      const [co] = await db
+        .insert(company)
+        .values({ candidateId, name: `Example ${i}` })
+        .returning();
+      await score(await newJob({ companyId: co?.id }), "queue");
+    }
     expect((await readQueueCandidates(db, candidateId)).length).toBe(MAX_QUEUE_READ);
   });
 });
@@ -203,5 +220,70 @@ describe("countQueuedToday (NS-280 slice 1)", () => {
       occurredAt: yesterday,
     });
     expect(await countQueuedToday(db, candidateId)).toBe(0);
+  });
+});
+
+describe("jobs at a company Paul already applied to (NS-354)", () => {
+  // An application to `jobId`, queued, as another path would make it.
+  async function applyTo(jobId: string): Promise<string> {
+    const r = await createApplication(db, {
+      candidateId,
+      jobId,
+      status: "queued",
+      startedBy: "outside",
+      idempotencyKey: randomUUID(),
+    });
+    if (!r.ok) throw new Error("no application");
+    return r.value.applicationId;
+  }
+
+  it("leaves out a queue-band job at a company with an open application, and marks it", async () => {
+    const appliedTo = await newJob();
+    const sameCompany = await newJob();
+    await score(sameCompany, "queue");
+    await applyTo(appliedTo);
+    expect([
+      await readQueueCandidates(db, candidateId),
+      [...(await readJobsAtAppliedCompanies(db, candidateId))],
+    ]).toEqual([[], [sameCompany]]);
+  });
+
+  it("queues it again once that application is closed", async () => {
+    const appliedTo = await newJob();
+    const sameCompany = await newJob();
+    await score(sameCompany, "queue");
+    const applicationId = await applyTo(appliedTo);
+    const moved = await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "queued",
+      to: "withdrawn",
+      actor: "user",
+      reason: "Withdrawn",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: randomUUID(),
+    });
+    expect([moved.ok, await readQueueCandidates(db, candidateId)]).toEqual([true, [sameCompany]]);
+  });
+
+  it("lists only the freshest of two new jobs at one company", async () => {
+    const older = await newJob({ hoursAgo: 5 });
+    const newer = await newJob({ hoursAgo: 1 });
+    await score(older, "queue");
+    await score(newer, "queue");
+    expect(await readQueueCandidates(db, candidateId)).toEqual([newer]);
+  });
+
+  it("still queues a job at another company", async () => {
+    const [other] = await db
+      .insert(company)
+      .values({ candidateId, name: "Other Example" })
+      .returning();
+    const appliedTo = await newJob();
+    const elsewhere = await newJob({ companyId: other?.id });
+    await score(elsewhere, "queue");
+    await applyTo(appliedTo);
+    expect(await readQueueCandidates(db, candidateId)).toEqual([elsewhere]);
   });
 });

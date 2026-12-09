@@ -2413,7 +2413,14 @@ Exists now:
   first, at most 50 a pass), becomes a `queued` application through `createApplication`
   (`startedBy: northstar`, key `job:<jobId>:queue`, so a repeat replays the first), at most the
   caller's `dailyCap` a UTC day by the Gate's clock (`countQueuedToday`; never over APPLY-007's 25,
-  `MAX_QUEUE_DAILY_CAP`). Since NS-293 Paul can queue a job himself: `queueJobForUser`
+  `MAX_QUEUE_DAILY_CAP`). Since NS-354 it also leaves out a job at a company Paul already applied
+  to (`readJobsAtAppliedCompanies`, `packages/db`, `queue-read.ts`, read-only: no application of
+  its own, and an application not yet closed for another job at the same stored company), so
+  nothing is tailored or sent to a model for it; once that application closes, the job can be
+  queued again. A pass also queues only the freshest of several new jobs at one company
+  (`readQueuePass`), and the pass's `QueueResult.sameCompany` counts every job held back. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
+  and Jobs says "You already applied to this company…" beside "Prepare an application", which
+  still queues it (Paul's override). Since NS-293 Paul can queue a job himself: `queueJobForUser`
   (`packages/db`, `queue-write.ts`) creates the same `queued` application (`startedBy: northstar`,
   event by `user`, the rule's own key `queueKey`, so the two never make two), refusing another
   candidate's job, a draft, a closed posting and a job that already has its one application;

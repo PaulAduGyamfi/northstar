@@ -344,6 +344,8 @@ are CSS variables in `apps/web/app/globals.css`.
   answer links to that row ("See it in Jobs", `jobHref`); a job he added never vanishes from Jobs.
   A draft's row (slice 3) fills its title and company only through `POST /jobs/fill`, checked
   first by `fillProblem` and worded by `fillResultWords`, then reloads to show where it stands.
+  A job at a company Paul already applied to (NS-354, the API's `appliedAtCompany`) says
+  `APPLIED_AT_COMPANY` and keeps "Prepare an application": his pick is the override.
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not

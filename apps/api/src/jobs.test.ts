@@ -52,6 +52,7 @@ let applied: Awaited<ReturnType<NonNullable<JobsPorts["applications"]>>>;
 let appliedFail: boolean;
 let queueAnswer: QueueAnswer | "throw";
 let queued: string[];
+let appliedAt: Set<string> | "throw";
 let fillAnswer: FillAnswer | "throw";
 let filled: unknown[];
 let scored: number;
@@ -71,6 +72,7 @@ beforeEach(async () => {
   queueAnswer = { kind: "added", applicationId: APP };
   queued = [];
   added = [];
+  appliedAt = new Set();
   fillAnswer = { kind: "ready" };
   filled = [];
   scored = 0;
@@ -83,6 +85,10 @@ beforeEach(async () => {
     applications: async () => {
       if (appliedFail) throw new Error("connection refused (secret detail)");
       return applied;
+    },
+    appliedCompanies: async () => {
+      if (appliedAt === "throw") throw new Error("connection refused (secret detail)");
+      return appliedAt;
     },
     fill: async (input) => {
       filled.push(input);
@@ -151,6 +157,7 @@ describe("GET /jobs", () => {
           rank: 1,
           id: "1",
           application: null,
+          appliedAtCompany: false,
           title: "Backend Engineer",
           company: "Initech",
           location: "New York, NY",
@@ -449,6 +456,41 @@ describe("POST /jobs/queue (NS-293)", () => {
   });
 });
 
+describe("jobs at a company Paul already applied to (NS-354)", () => {
+  it("marks those jobs, in the ranked list and under the jobs he added", async () => {
+    jobs = [job("1"), job("2")];
+    open = [
+      { id: "1", remote: null },
+      { id: "2", remote: null },
+    ];
+    added = [{ jobId: "2", addedAt: NOW }];
+    appliedAt = new Set(["2"]);
+    const res = await body();
+    expect([
+      res.jobs.map((j: { id: string; appliedAtCompany: boolean }) => [j.id, j.appliedAtCompany]),
+      res.added.map((a: { appliedAtCompany: boolean }) => a.appliedAtCompany),
+    ]).toEqual([
+      [
+        ["1", false],
+        ["2", true],
+      ],
+      [true],
+    ]);
+  });
+
+  it("still lists the jobs, none marked, when that read fails", async () => {
+    jobs = [job("1")];
+    open = [{ id: "1", remote: null }];
+    appliedAt = "throw";
+    const r = await get();
+    expect([
+      r.status,
+      JSON.parse(r.body).jobs.map((j: { appliedAtCompany: boolean }) => j.appliedAtCompany),
+      r.body.includes("secret"),
+    ]).toEqual([200, [false], false]);
+  });
+});
+
 describe("jobs Paul added (NS-338)", () => {
   const mine = (...ids: string[]) => ids.map((jobId) => ({ jobId, addedAt: NOW }));
 
@@ -461,6 +503,7 @@ describe("jobs Paul added (NS-338)", () => {
         id: "1",
         state: "ready",
         application: null,
+        appliedAtCompany: false,
         title: "Backend Engineer",
         company: "Initech",
         fit: { score: 80, band: "queue" },

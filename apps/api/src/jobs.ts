@@ -46,6 +46,9 @@ export type JobsPorts = {
   added?: () => Promise<{ jobId: string; addedAt: Date }[]>;
   // Paul's own "Queue it" (NS-293, queueJobForUser). Absent: POST /jobs/queue answers 503.
   queue?: (jobId: string) => Promise<QueueAnswer>;
+  // Jobs at a company with an open application for another job (NS-354, readJobsAtAppliedCompanies).
+  // Absent, or a failed read: no job is marked, and the list still shows.
+  appliedCompanies?: () => Promise<Set<string>>;
   // Paul fills a draft's title and company (NS-338 slice 3, setJobField). Absent: 503.
   fill?: (input: { jobId: string; title: string; company: string }) => Promise<FillAnswer>;
   // One Fit Score pass after a fill, as after `jobs set`; a failure never fails the fill.
@@ -91,6 +94,9 @@ const Job = z.object({
   id: z.string().min(1),
   // Its one application, if it has one: still in the pipeline (`open`) or finished.
   application: z.object({ id: z.string().min(1), open: z.boolean() }).nullable(),
+  // No application of its own, but an open one at the same company (NS-354): Northstar won't queue
+  // it, and Paul's "Prepare an application" still can.
+  appliedAtCompany: z.boolean(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   location: z.string().nullable(),
@@ -129,6 +135,7 @@ const Added = z.object({
   id: z.string().min(1),
   state: z.enum(["ready", "draft", "closed"]),
   application: z.object({ id: z.string().min(1), open: z.boolean() }).nullable(),
+  appliedAtCompany: z.boolean(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   fit: z.object({ score: z.number().int(), band: z.enum(["queue", "suggest", "skip"]) }).nullable(),
@@ -235,6 +242,12 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       } catch {
         applied = new Map();
       }
+      let appliedAt = new Set<string>();
+      try {
+        appliedAt = (await ports.appliedCompanies?.()) ?? new Set();
+      } catch {
+        appliedAt = new Set();
+      }
       let whys = new Map<string, FitWhy>();
       try {
         whys = await ports.why(shown.filter(({ j }) => j.fit !== null).map(({ j }) => j.id));
@@ -258,6 +271,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
               id: j.id,
               state,
               application: applied.get(j.id) ?? null,
+              appliedAtCompany: appliedAt.has(j.id),
               title: text(j.title),
               company: text(j.company),
               fit: j.fit ? { score: Math.round(j.fit.score), band: j.fit.band } : null,
@@ -276,6 +290,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
             rank: i + 1,
             id: j.id,
             application: applied.get(j.id) ?? null,
+            appliedAtCompany: appliedAt.has(j.id),
             title: text(j.title),
             company: text(j.company),
             location: text(j.location),

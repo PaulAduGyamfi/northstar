@@ -64,6 +64,7 @@ import {
   readInterviewAnswers,
   readJobApplications,
   readJobsAddedByUser,
+  readJobsAtAppliedCompanies,
   readLinkTargets,
   readNewestVoice,
   readOpenInterviewFor,
@@ -807,6 +808,8 @@ try {
     now: () => new Date(),
     // The jobs Paul added on "Add a job you found" (NS-338), whatever their status or score.
     added: async () => readJobsAddedByUser(db, await candidateId()),
+    // Jobs at a company Paul already applied to (NS-354): the queue skips them; the page says so.
+    appliedCompanies: async () => readJobsAtAppliedCompanies(db, await candidateId()),
     // "Apply to this job" (NS-293): only Paul's signed-in path reaches it, so the event is his.
     applications: async () => readJobApplications(db, await candidateId()),
     queue: async (jobId) => {

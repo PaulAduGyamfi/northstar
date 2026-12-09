@@ -15,7 +15,7 @@ import {
 const CANDIDATE = "00000000-0000-4000-8000-0000000000c1";
 const app = (n: number) => `00000000-0000-4000-8000-${n.toString().padStart(12, "0")}`;
 const SHA = "e".repeat(64);
-const QUEUED = { queued: 1, replayed: 0, capped: 0, missing: 0, taken: 0 };
+const QUEUED = { queued: 1, replayed: 0, capped: 0, missing: 0, taken: 0, sameCompany: 0 };
 
 function fakes(options: {
   on?: boolean;
