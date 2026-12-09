@@ -329,9 +329,23 @@ const bodies = {
   },
 };
 
+// A second argument picks a mode for the empty and broken screens (NS-328 slice 4k): "empty"
+// answers every list with nothing, and "broken" answers only the session, so every read fails.
+const mode = process.argv[3] ?? "full";
+const emptied = (body) =>
+  Object.fromEntries(
+    Object.entries(body).map(([key, value]) => [key, Array.isArray(value) ? [] : value]),
+  );
+const answer = (path) => {
+  const body = bodies[path];
+  if (mode === "broken") return path === "/me" ? body : undefined;
+  if (mode === "empty" && body && typeof body === "object") return emptied(body);
+  return body;
+};
+
 createServer((req, res) => {
   const path = (req.url ?? "/").split("?")[0];
-  const body = bodies[path];
+  const body = answer(path);
   res.writeHead(body ? 200 : 503, { "content-type": "application/json" });
   res.end(JSON.stringify(body ?? { error: "stand_in" }));
 }).listen(port, "127.0.0.1", () => console.log(`stand-in API on ${port}`));
