@@ -918,6 +918,13 @@ Exists now:
   `postingText` (control, formatting and blank-looking characters removed, at most 200
   characters). The page's "Directions" and
   "Proof to build" sections word it (`src/career-directions.ts`).
+  Since slice 14 each "What to build next" row has "Make it a growth track"
+  (`app/career-dna/make-track.tsx`, `trackFromGap`, `addTrackWords`): on Paul's click only, the
+  API's `POST /growth/tracks/add` (session only, `apps/api/src/growth-tracks.ts`) adds the row's
+  own words ("Build proof for Kafka"; `project` for a strength, `skill` for a job's ask) as a
+  backlogged track with a fresh key, through `checkTracks` and the same `setTracks` port as the
+  whole list; a name already there stores nothing (`already`), a 51st is `too_many`, and a name
+  over 120 characters gets no button. `evidenceGaps` then leaves that suggestion out. No migration.
   Since slice 10 also a jobs page: the API's `GET /jobs` (session only, `apps/api/src/jobs.ts`,
   read-only) answers ready jobs whose posting isn't known closed (`readScorableJobs`), in the
   queue's freshness × fit order (`queueScore`, at most 100), each with its title, company and place
@@ -2423,6 +2430,16 @@ Exists now:
   never counting as on). Since slice 5 the `jobs` command's embeddings and their threshold too
   (`embeddingSettings`, read at its start; the OpenAI key stays in the settings file, and the page
   says Northstar can't guess the threshold yet). Kill switches are unchanged.
+  Since NS-351 slice 3 Status also lists "What runs in the background": `WORKER_LOOPS` and `LOOP_SPECS`
+  (`packages/domain`, `worker-loops.ts`: each loop, how often it runs, the setting it reads; a
+  worker test holds the minutes equal to each workflow's own), each loop's last pass in
+  `worker_loop_pass` (`packages/db`, migration 0139: one row per candidate and loop, `ran`, `off` or
+  `failed`, overwritten every pass, state like `worker_heartbeat`; `recordLoopPass`,
+  `readLoopPasses`), written by the worker's loop activities wrapped where they are bound
+  (`recordingLoopPasses`, `apps/worker/src/activities/loop-pass.ts`; no workflow change, a failed
+  record logged by class and never failing the pass), served by the API's `GET /system/loops`
+  (session only, `apps/api/src/loops.ts`: either read failing is `503`, never a guess) and worded
+  by `loopRows` (`apps/web/src/loops.ts`; "Never yet" before a loop's first pass).
 - `docker-compose.yml` + `.env.example` (NS-104): the local stack. Named volumes only, ports on
   127.0.0.1, images pinned by digest. No host bind mounts, `privileged` or `build:` in it, ever.
   Editing any compose file with the editor asks Paul. The sandboxed shell can't write

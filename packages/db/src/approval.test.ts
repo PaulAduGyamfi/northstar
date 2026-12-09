@@ -27,7 +27,7 @@ import type { Db } from "./db.js";
 import * as dbIndex from "./index.js";
 import { candidate, domainEvent } from "./schema.js";
 import { type PackageFixture, packageFixture } from "./test/package-fixture.js";
-import { createTestDb, sqlState } from "./test/pglite.js";
+import { createReusableTestDb, sqlState } from "./test/pglite.js";
 
 const RESTRICT_VIOLATION = "23001";
 const CHECK_VIOLATION = "23514";
@@ -76,10 +76,16 @@ async function setClock(at: Date): Promise<void> {
   await db.execute(sql`select set_config('northstar.gate_test_now', ${at.toISOString()}, false)`);
 }
 
+// One database for the file, emptied before each test (NS-368): starting a fresh one per test
+// passed the 10 s hook limit on a busy CI runner.
+let reset: () => Promise<void>;
+beforeAll(async () => {
+  ({ db, reset, close } = await createReusableTestDb());
+});
+afterAll(() => close());
+
 beforeEach(async () => {
-  ({ db, close } = await createTestDb());
-  // PGlite starts on the first query. Finish startup before seeding the test candidate.
-  await db.execute(sql`select 1`);
+  await reset();
 });
 
 beforeEach(async () => {
@@ -90,9 +96,8 @@ beforeEach(async () => {
   await setClock(NOW);
 });
 
-afterEach(async () => {
+afterEach(() => {
   fixture = null;
-  await close();
 });
 
 const subject = () => `application:${randomUUID()}`;
