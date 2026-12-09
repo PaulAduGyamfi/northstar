@@ -7,6 +7,7 @@ import {
   hasBrief,
   REFRESH_LABEL,
   RefreshedBody,
+  refreshProblem,
   SITE_RESULTS,
   siteWords,
   sourceWords,
@@ -184,18 +185,44 @@ describe("hasBrief", () => {
 });
 
 describe("the website refresh", () => {
-  it("says the brief also used the company's own website once it was read", () => {
-    expect(briefIntro(brief, "read")[0]).toBe(
+  it("names the company's own website only when a line quotes it", () => {
+    const quoted: BriefBody = {
+      ...brief,
+      lines: [
+        ...brief.lines,
+        {
+          section: "about",
+          text: "Example Logistics ships same day.",
+          sources: [{ kind: "site", label: "https://example.com/" }],
+        },
+      ],
+    };
+    expect(briefIntro(quoted, "read")[0]).toBe(
       "Built from job postings at Example Logistics, its own website and your own resume and stories.",
     );
   });
 
-  it("says why the website wasn't read, and still says nothing was looked up", () => {
-    const lines = briefIntro(brief, "robots_disallow");
-    expect(lines.slice(0, 2)).toEqual([
-      "Built from job postings at Example Logistics and your own resume and stories. Nothing was looked up online.",
+  it("says when the website was read but had nothing to quote, never claiming it", () => {
+    expect(briefIntro(brief, "read").slice(0, 2)).toEqual([
+      "Built from job postings at Example Logistics and your own resume and stories.",
+      "Northstar read the company's website, but it said nothing to quote here.",
+    ]);
+  });
+
+  it("says why the website wasn't read, without saying nothing was looked up", () => {
+    expect(briefIntro(brief, "robots_disallow").slice(0, 2)).toEqual([
+      "Built from job postings at Example Logistics and your own resume and stories.",
       "The company's website asks tools like Northstar not to read it, so it wasn't read.",
     ]);
+  });
+
+  it("says a failed check left the brief on screen unchanged", () => {
+    const unchanged = "Northstar couldn't check what the website says, so the brief is unchanged.";
+    expect([
+      refreshProblem(503, "snapshot_refused"),
+      refreshProblem(503, "brief_unchecked"),
+    ]).toEqual([unchanged, unchanged]);
+    expect(refreshProblem(409, "busy")).toBe(briefProblem(409, "busy"));
   });
 
   it("words every reason the website wasn't read, never a code", () => {

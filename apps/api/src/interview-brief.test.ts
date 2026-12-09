@@ -420,6 +420,19 @@ describe("POST /interviews/brief/refresh", () => {
     expect([res.status, res.body]).toEqual([503, JSON.stringify({ error: "snapshot_refused" })]);
   });
 
+  it("stores nothing when the brief built with the page fails its check", async () => {
+    jobs = {
+      ...JOBS,
+      jobs: JOBS.jobs.map((j) => (j.id === JOB ? { ...j, title: "Platform\u00adEngineer" } : j)),
+    };
+    const res = await refresh(D1);
+    expect([res.status, res.body, saves]).toEqual([
+      503,
+      JSON.stringify({ error: "brief_unchecked" }),
+      [],
+    ]);
+  });
+
   it("says saved is false when the snapshot hadn't changed", async () => {
     saveAnswer = { ok: true, value: { stored: false } };
     const body = JSON.parse((await refresh(D1)).body);

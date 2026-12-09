@@ -9,6 +9,7 @@ import {
   briefSections,
   REFRESH_LABEL,
   RefreshedBody,
+  refreshProblem,
   SITE_REFRESH_TIMEOUT_MS,
   type SiteResult,
 } from "../../src/interview-brief";
@@ -62,7 +63,7 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
       const reply: unknown = await res.json().catch(() => null);
       const parsed = res.ok ? RefreshedBody.safeParse(reply) : null;
       if (!parsed?.success) {
-        setError(briefProblem(res.status, (reply as { error?: unknown } | null)?.error));
+        setError(refreshProblem(res.status, (reply as { error?: unknown } | null)?.error));
         return;
       }
       setBrief(parsed.data.brief);

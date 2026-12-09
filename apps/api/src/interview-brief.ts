@@ -64,8 +64,8 @@ export type SitePorts = {
 };
 
 // The most domains one refresh reads, in order, stopping at the first that reads. Each read can
-// take three 15-second fetches (robots.txt, the page, the www name's robots.txt), so two keep a
-// refresh under the web page's time limit.
+// take three fetches of up to 20 seconds (5 s of DNS, then 15 s: robots.txt, the page, the www
+// name's robots.txt), so two take at most about 120 s, under the web page's 130-second limit.
 export const SITE_TRIES = 2;
 
 // The reasons a refresh answers for the site, beside "read". The same words as SiteRefusal.
@@ -83,6 +83,11 @@ const SITE_RESULTS = [
   "fetch_refused",
   "unreachable",
 ] as const satisfies readonly ("read" | SiteRefusal)[];
+// Every SiteRefusal is listed: a new one fails the typecheck here, never a refresh at run time.
+const _everyRefusal: Exclude<SiteRefusal, (typeof SITE_RESULTS)[number]> extends never
+  ? true
+  : false = true;
+void _everyRefusal;
 
 const SECTIONS = ["role", "about", "roles", "stack", "match", "gap"] as const;
 
@@ -173,6 +178,11 @@ export function interviewBriefEndpoints(ports: BriefPorts): AnyEndpoint[] {
           if (result.ok) break;
         }
         const page = result.ok ? result.page : null;
+        // Build and check the brief with the page first: a brief the check refuses stores nothing.
+        const profile = await ports.profile();
+        const stories = await ports.stories();
+        const built = buildBrief(t.read, t.jobId, profile, stories, page ? [page] : []);
+        if (built === null) return { ok: false, status: 503, error: "brief_unchecked" };
         let saved = false;
         if (page) {
           const snapshot = buildCompanySnapshot({
@@ -185,10 +195,6 @@ export function interviewBriefEndpoints(ports: BriefPorts): AnyEndpoint[] {
           if (!kept.ok) return { ok: false, status: 503, error: "snapshot_refused" };
           saved = kept.value.stored;
         }
-        const profile = await ports.profile();
-        const stories = await ports.stories();
-        const built = buildBrief(t.read, t.jobId, profile, stories, page ? [page] : []);
-        if (built === null) return { ok: false, status: 503, error: "brief_unchecked" };
         return {
           ok: true,
           body: {

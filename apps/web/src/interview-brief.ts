@@ -94,8 +94,8 @@ export const RefreshedBody = z.object({
   brief: BriefBody,
 });
 
-// A site read can take three 15-second fetches for each of two web addresses: wait long enough.
-export const SITE_REFRESH_TIMEOUT_MS = 100_000;
+// A site read can take three 20-second fetches for each of two web addresses: wait long enough.
+export const SITE_REFRESH_TIMEOUT_MS = 130_000;
 
 export const REFRESH_LABEL = "Read the company's website";
 
@@ -117,14 +117,27 @@ export function siteWords(result: Exclude<SiteResult, "read">): string {
 }
 
 // What the brief says before its sections: whose brief it is, and anything left out. `site` is
-// what the last "Read the company's website" press found, if Paul pressed it.
+// what the last "Read the company's website" press found, if Paul pressed it. Whether the site is
+// named comes from the brief's own lines: a page read with nothing to quote isn't claimed.
 export function briefIntro(brief: BriefBody, site: SiteResult | null = null): string[] {
-  const lines = [
-    site === "read"
-      ? `Built from job postings at ${brief.company}, its own website and your own resume and stories.`
-      : `Built from job postings at ${brief.company} and your own resume and stories. Nothing was looked up online.`,
-  ];
-  if (site !== null && site !== "read") lines.push(siteWords(site));
+  const quotesSite = brief.lines.some((l) => l.sources.some((s) => s.kind === "site"));
+  const lines: string[] = [];
+  if (quotesSite) {
+    lines.push(
+      `Built from job postings at ${brief.company}, its own website and your own resume and stories.`,
+    );
+  } else if (site === null) {
+    lines.push(
+      `Built from job postings at ${brief.company} and your own resume and stories. Nothing was looked up online.`,
+    );
+  } else {
+    lines.push(`Built from job postings at ${brief.company} and your own resume and stories.`);
+    lines.push(
+      site === "read"
+        ? "Northstar read the company's website, but it said nothing to quote here."
+        : siteWords(site),
+    );
+  }
   if (!brief.lines.some((l) => l.section === "match")) {
     lines.push("Nothing on your resume matches this job's must-haves yet.");
   }
@@ -153,6 +166,15 @@ export function briefProblem(status: number, error: unknown): string {
     return "Northstar couldn't check every line of this brief, so it isn't shown.";
   }
   return "The brief couldn't be read right now. Try again in a minute.";
+}
+
+// Why a "Read the company's website" press changed nothing, in words. The brief already on screen
+// stays, so a check that failed says the brief is unchanged, not that it isn't shown.
+export function refreshProblem(status: number, error: unknown): string {
+  if (error === "snapshot_refused" || error === "brief_unchecked") {
+    return "Northstar couldn't check what the website says, so the brief is unchanged.";
+  }
+  return briefProblem(status, error);
 }
 
 // Only a confirmed interview gets a brief: an invite can come from anyone.

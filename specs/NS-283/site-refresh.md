@@ -35,7 +35,7 @@ site is read only when Paul presses the button, once per press.
      the page's text. The web page names the source "the company's own website", never its address.
 2. **Web** (`brief-preview.tsx`, `src/interview-brief.ts`):
    - An open brief gets "Read the company's website" (`refreshLabel`). It uses a longer time
-     limit (`SITE_REFRESH_TIMEOUT_MS`, 100 s).
+     limit (`SITE_REFRESH_TIMEOUT_MS`, 130 s).
    - The brief is replaced by the answer.
    - The intro says what it was built from. A refusal is worded by `siteWords`, never by code.
 3. **Docs:** AGENTS.md, `.claude/rules/api.md` and `.claude/rules/web.md` if they list endpoints,
