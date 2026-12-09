@@ -1,6 +1,6 @@
 # ADR-0042 — A local checking proxy for the general filler's browser
 
-**Status:** Proposed · **Date:** 2026-12-03 · **Amends:** ADR-0034 item 7 (its open question)
+**Status:** Accepted (Paul chose this option on 2026-12-03 and accepted it on 2026-12-09, the checking proxy, in chat with the orchestrator) · **Date:** 2026-12-03 · **Amends:** ADR-0034 item 7 (its open question)
 
 ## Context
 The general form filler (ADR-0034, NS-316) drives a real Chromium on a career site whose host

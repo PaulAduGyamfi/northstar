@@ -1,6 +1,6 @@
 # ADR-0044 — Per-route daily LLM spend caps (amends ADR-0021)
 
-**Status:** Proposed (agent, under ADR-0016) · **Date:** 2026-12-09
+**Status:** Accepted (Paul, 2026-12-09: "Do it at once", in chat with the orchestrator) · **Date:** 2026-12-09
 
 ## Context
 ADR-0021 caps LLM spend per day and month for all routes together. Each route priority
