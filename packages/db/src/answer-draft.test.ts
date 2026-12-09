@@ -267,8 +267,8 @@ describe("banking a rule's approval (NS-365 review)", () => {
       applicationId: input.applicationId,
       edited: false,
       confidence: input.confidence,
-      storyIds: input.storyIds,
-      atomIds: input.atomIds,
+      storyIds: [...input.storyIds],
+      atomIds: [...input.atomIds],
       traceId: null,
     };
     return { base, requestId: filed.value.requestId, decisionId: approved.decisionId };

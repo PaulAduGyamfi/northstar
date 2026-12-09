@@ -17,6 +17,7 @@ import {
   KIND_WORDS,
   MAX_ANSWER,
   MAX_REPLY_BODY,
+  mayApprove,
   nextRowIndex,
   PackageBody,
   packageEditBody,
@@ -28,6 +29,7 @@ import {
   type QueueKeyEvent,
   type QueueKeyState,
   queueKey,
+  READ_ANSWERS_FIRST,
   replyLines,
   secondsLeft,
   splitRoutine,
@@ -692,5 +694,41 @@ describe("the daily digest (NS-353)", () => {
       "1 quick item is waiting.",
       "3 quick items are waiting.",
     ]);
+  });
+});
+
+describe("a package sending an answer a rule banked (NS-365)", () => {
+  const item = (readAnswersFirst?: boolean) => ({
+    requestId: "r1",
+    kind: "application_package" as const,
+    subject: "application_package:r1",
+    requestedAt: "2026-12-09T12:00:00.000Z",
+    edited: false,
+    ...(readAnswersFirst === undefined ? {} : { readAnswersFirst }),
+  });
+
+  it("holds Approve until its answers were shown on the card", () => {
+    expect([
+      mayApprove(item(true), new Set()),
+      mayApprove(item(true), new Set(["other"])),
+      mayApprove(item(true), new Set(["r1"])),
+    ]).toEqual([false, false, true]);
+  });
+
+  it("never holds any other request, nor one from an API without the flag", () => {
+    expect([mayApprove(item(false), new Set()), mayApprove(item(), new Set())]).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  it("says one in a batch must be read and approved on its own", () => {
+    expect(summarizeOutcomes([{ requestId: "r1", outcome: "approve_alone_answers" }])).toBe(
+      "1 application has an answer no one has read: open it, read the answers and approve it on its own.",
+    );
+  });
+
+  it("says on the card why to read the answers first", () => {
+    expect(READ_ANSWERS_FIRST).toContain("Show the answers");
   });
 });

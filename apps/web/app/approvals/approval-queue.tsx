@@ -22,6 +22,7 @@ import {
   MAX_ANSWER,
   MAX_BATCH,
   MAX_REPLY_BODY,
+  mayApprove,
   nextRowIndex,
   type Outcome,
   type PackageAnswer,
@@ -34,6 +35,7 @@ import {
   QUEUE_KEYS_HINT,
   type QueueItem,
   queueKey,
+  READ_ANSWERS_FIRST,
   ReplyBody,
   replyLines,
   secondsLeft,
@@ -102,6 +104,9 @@ export function ApprovalQueue({
     return first === null || first.requestId === focusId ? null : first.requestId;
   });
   const [decidedLast, setDecidedLast] = useState(false);
+  // Packages whose answers Paul has shown on the card (NS-365): one with a rule-banked answer is
+  // approved only after that.
+  const [answersShown, setAnswersShown] = useState<ReadonlySet<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -338,7 +343,8 @@ export function ApprovalQueue({
     );
     if (action === null) return;
     event.preventDefault();
-    if (action === "approve" && current) void decide([current.requestId], "approve");
+    if (action === "approve" && current && mayApprove(current, answersShown))
+      void decide([current.requestId], "approve");
     else if (action === "decline") decline();
     else if (action === "undo" && open[0]) void undo(open[0]);
     else if (action === "next_row" || action === "previous_row") {
@@ -471,12 +477,14 @@ export function ApprovalQueue({
               ))
             : null}
           <p className="approve-means">{APPROVE_MEANS[current.kind]}</p>
+          {current.readAnswersFirst ? <p className="who-for">{READ_ANSWERS_FIRST}</p> : null}
           <RequestDetails
             item={current}
             onEdited={(newId, words) => {
               open_(newId);
               setMessage(words);
             }}
+            onAnswersShown={(id) => setAnswersShown((was) => new Set(was).add(id))}
           />
           {declining ? (
             <form
@@ -509,7 +517,7 @@ export function ApprovalQueue({
               <button
                 type="button"
                 className="primary"
-                disabled={busy}
+                disabled={busy || !mayApprove(current, answersShown)}
                 onClick={() => void decide([current.requestId], "approve")}
               >
                 <Icon name="check" />
@@ -631,9 +639,12 @@ type PreviewProps = {
 function RequestDetails({
   item,
   onEdited,
+  onAnswersShown,
 }: {
   item: QueueItem;
   onEdited: (newId: string, words: string) => void;
+  // A package's answers came on screen (NS-365).
+  onAnswersShown: (requestId: string) => void;
 }) {
   if (item.kind === "email_reply") {
     return (
@@ -655,6 +666,7 @@ function RequestDetails({
           requestId={item.requestId}
           isEdited={item.edited}
           onEdited={onEdited}
+          onShown={() => onAnswersShown(item.requestId)}
         />
       </>
     );
@@ -808,7 +820,12 @@ function ReplyPreview({ requestId, isEdited, onEdited }: PreviewProps) {
 // shown as plain text. "Edit" lets him change text answers; saving files the edit with the Gate
 // (POST /approvals/edit-package), which withdraws this request and files the edited package, every
 // answer then counting as new. Choice answers and the contact, resume and posting stay as filed.
-function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
+function PackagePreview({
+  requestId,
+  isEdited,
+  onEdited,
+  onShown,
+}: PreviewProps & { onShown: () => void }) {
   const router = useRouter();
   const [answers, setAnswers] = useState<PackageAnswer[] | null>(null);
   // An any-career-site application's view (NS-336): read when the request has no ready-made
@@ -833,6 +850,7 @@ function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
         return;
       }
       setAnswers(parsed.data.answers);
+      onShown();
     } catch (e) {
       setError(isTimeout(e) ? "No answer in time. Try again." : "Couldn't reach Northstar.");
     }
@@ -852,6 +870,7 @@ function PackagePreview({ requestId, isEdited, onEdited }: PreviewProps) {
       return;
     }
     setGeneric(parsed.data);
+    onShown();
   }
   async function save(original: PackageAnswer[], edited: ReadonlyMap<string, string>) {
     // Checked here first, so an empty or unchanged edit never reaches the Gate.

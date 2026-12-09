@@ -28,6 +28,7 @@ import { type BankClaim, requestPackageApproval } from "./package-approval.js";
 import { readPackageInputs } from "./package-read.js";
 import { experienceAtom, profileSource } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
+import { ruleBankedAnswerPackages } from "./rule-answer-read.js";
 import { application, company, job, jobSource } from "./schema.js";
 import { saveTailoredResume } from "./tailor-write.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
@@ -459,6 +460,21 @@ describe("requestPackageApproval", () => {
       claim("question_1", answerId),
     ]);
     expect(facts?.answers).toEqual([{ source: "new", freeTextWords: 7 }]);
+    // Paul approves it only on its own card, with its answers shown (ADR-0043 as amended).
+    const [stored] = await db
+      .select({ requestId: applicationPackage.requestId })
+      .from(applicationPackage)
+      .where(eq(applicationPackage.candidateId, candidateId));
+    if (!stored) throw new Error("no stored package");
+    expect(await ruleBankedAnswerPackages(db, candidateId, [stored.requestId])).toEqual([
+      stored.requestId,
+    ]);
+  });
+
+  it("names no package as holding a rule-banked answer while no rule banked one", async () => {
+    const filed = await request(pkg({ question_1: "I want to build at Example Corp." }));
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await ruleBankedAnswerPackages(db, candidateId, [filed.value.requestId])).toEqual([]);
   });
 
   it("counts a claim whose text differs from the banked answer as new", async () => {

@@ -97,6 +97,7 @@ beforeEach(async () => {
     // NS-336: no stored general filler packages unless a test sets them.
     readGenericPackage: async () => null,
     sites: async () => [],
+    ruleBankedAnswers: async () => [],
     editPackage: async (input) => {
       calls.push(["editPackage", input]);
       if (input.requestId === R1) {
@@ -133,6 +134,7 @@ beforeEach(async () => {
         readGenericPackage: (id) => ports.readGenericPackage(id),
         sites: (ids) => ports.sites(ids),
         editPackage: (input) => ports.editPackage(input),
+        ruleBankedAnswers: (ids) => ports.ruleBankedAnswers(ids),
       }),
     }),
   );
@@ -202,6 +204,7 @@ describe("GET /approvals", () => {
             company: null,
             site: null,
             routine: false,
+            readAnswersFirst: false,
           },
         ],
       },
@@ -559,6 +562,29 @@ describe("any-career-site packages in the queue (NS-336)", () => {
     ]);
   });
 
+  it("marks a package sending a rule-banked answer, to be read before approving (NS-365)", async () => {
+    ports.ruleBankedAnswers = async (ids) => ids.filter((id) => id === R1);
+    const res = await get("/approvals");
+    expect(JSON.parse(res.body).items[0].readAnswersFirst).toBe(true);
+  });
+
+  it("fails the queue when it can't tell which packages send a rule-banked answer (NS-365)", async () => {
+    ports.ruleBankedAnswers = async () => {
+      throw new Error("db down");
+    };
+    expect((await get("/approvals")).status).toBe(503);
+  });
+
+  it("approves a package sending a rule-banked answer only on its own, never in a batch (NS-365)", async () => {
+    ports.ruleBankedAnswers = async (ids) => ids.filter((id) => id === R2);
+    const batch = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
+    const outcomes = (
+      JSON.parse(batch.body) as { outcomes: { requestId: string; outcome: string }[] }
+    ).outcomes;
+    expect(outcomes.find((o) => o.requestId === R2)?.outcome).toBe("approve_alone_answers");
+    expect(calls).toContainEqual(["decide", { requestIds: [R1], decision: "approve" }]);
+  });
+
   it("approves an any-career-site application only on its own, never in a batch", async () => {
     ports.sites = async (ids) =>
       ids.includes(R2) ? [{ requestId: R2, host: "careers.example.com", account: null }] : [];
@@ -811,6 +837,16 @@ describe("POST /approvals/approve", () => {
 
   it("sends an application for a site's own form to To approve, which names the site, deciding nothing", async () => {
     ports.sites = async () => [{ requestId: R1, host: "careers.example.com", account: null }];
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
+      409,
+      "approve_in_queue",
+      0,
+    ]);
+  });
+
+  it("sends a package with a rule-banked answer to To approve, which shows its answers, deciding nothing (NS-365)", async () => {
+    ports.ruleBankedAnswers = async () => [R1];
     const res = await post("/approvals/approve", { requestId: R1 });
     expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
       409,

@@ -71,6 +71,10 @@ export type ApprovalPorts = {
     requestId: string;
     fields: Record<string, string>;
   }) => Promise<Result<EditResult, EditError>>;
+  // Which of these packages send an answer a rule banked (NS-365, ADR-0043 as amended by Paul):
+  // words nobody has read, so it is approved only on its own card with its answers shown, never
+  // in a batch or from the notification's Approve page. Required, so it can't be left unwired.
+  ruleBankedAnswers: (requestIds: string[]) => Promise<string[]>;
 };
 
 const PackageAnswers = z.object({
@@ -194,6 +198,9 @@ const Queue = z.object({
       site: z.object({ host: Host.nullable(), account: Account }).nullable(),
       // A routine request (NS-353): the Queue gathers these into its digest card.
       routine: z.boolean(),
+      // A package sending an answer a rule banked (NS-365): approved only on its own card, once
+      // Paul has shown its answers.
+      readAnswersFirst: z.boolean(),
     }),
   ),
 });
@@ -228,6 +235,9 @@ const Outcome = z.union([
       // approve_alone_site: an application for a site with no ready-made form is approved only on
       // its own card, where Paul read which site gets his details (NS-336).
       "approve_alone_site",
+      // approve_alone_answers: a package sending an answer a rule banked is approved only on its
+      // own card, with its answers shown (NS-365, ADR-0043 as amended).
+      "approve_alone_answers",
     ]),
   }),
 ]);
@@ -304,6 +314,18 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }
+      // A package sending an answer a rule banked: its card asks Paul to read the answers before
+      // Approve (NS-365). A failed read fails the queue, as for sites: never a card without it.
+      let ruleBanked: Set<string>;
+      try {
+        ruleBanked = new Set(
+          await ports.ruleBankedAnswers(
+            pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
+          ),
+        );
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
       // Posting text: hidden characters removed and cut, as every page that shows it.
       const shown = (text: string | null | undefined) => (text ? postingText(text) || null : null);
       return {
@@ -319,6 +341,7 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
             company: shown(names.get(p.requestId)?.company),
             site: sites.get(p.requestId) ?? null,
             routine: routine.has(p.requestId),
+            readAnswersFirst: ruleBanked.has(p.requestId),
           })),
         },
       };
@@ -352,6 +375,10 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       const sites = approving ? await ports.sites(requestIds) : [];
       for (const site of sites) if (site.host === null) missingPackage.add(site.requestId);
       const aloneSite = new Set(requestIds.length > 1 ? sites.map((x) => x.requestId) : []);
+      // A package sending an answer a rule banked: never in a batch (NS-365).
+      const aloneAnswers = new Set(
+        approving && requestIds.length > 1 ? await ports.ruleBankedAnswers(requestIds) : [],
+      );
       const outcomeOf = (id: string) =>
         missing.has(id)
           ? ("missing_draft" as const)
@@ -363,7 +390,9 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
                 ? ("approve_alone" as const)
                 : aloneSite.has(id)
                   ? ("approve_alone_site" as const)
-                  : null;
+                  : aloneAnswers.has(id)
+                    ? ("approve_alone_answers" as const)
+                    : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {
@@ -586,10 +615,12 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       let pending: PendingApproval[];
       let missing: string[];
       let sites: { requestId: string }[];
+      let ruleBanked: string[];
       try {
         pending = await ports.list("application_package");
         missing = await ports.missingPackages([requestId]);
         sites = await ports.sites([requestId]);
+        ruleBanked = await ports.ruleBankedAnswers([requestId]);
       } catch {
         // Storage couldn't be read: say so, never "not pending", and decide nothing.
         span.setAttribute("northstar.approve.outcome", "unavailable");
@@ -606,7 +637,8 @@ export function approvalEndpoints(ports: ApprovalPorts): AnyEndpoint[] {
       }
       // An application for any career site (NS-336) is approved only on its Queue card, which names
       // the site that gets Paul's details (ADR-0034 item 5); this page doesn't.
-      if (sites.length > 0) {
+      // So is one sending an answer a rule banked: this page doesn't show the answers (NS-365).
+      if (sites.length > 0 || ruleBanked.length > 0) {
         span.setAttribute("northstar.approve.outcome", "approve_in_queue");
         return { ok: false, status: 409, error: "approve_in_queue" };
       }
