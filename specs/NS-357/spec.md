@@ -1,6 +1,6 @@
 # NS-357: Permanent errors stop retrying and become visible
 
-Status: in progress (slices 1–3 merged in #754, #759 and #763; slice 4)
+Status: done (slices 1–4 merged in #754, #759, #763 and #768; then the Temporal-server test)
 Issue: #719 (agent-filed, Parent: #493)
 Requirements: RES-007 (dead letters), RES-006 (safe retries), OBS-001
 Rules that apply: ADR-0007, `.claude/rules/worker.md`, `.claude/rules/web.md`
@@ -83,16 +83,17 @@ hours of backoff before Paul saw it.
 - Companies to watch said "stopped after several tries", no longer true after one; it now says
   "stopped checking because its checks didn't work", and so does Status.
 
-**Later:** a Temporal-server test of the Google reads workflow's refused letter.
+**Last:** a Temporal-server test of the Google reads workflow's refused letter (`temporal.test.ts`):
+the real bundle and the real activity over fake ports, a Gmail reader's 404 every run. Test only.
 
 ## Acceptance criteria
 - [x] A Google refusal is marked, a fault isn't (tests).
 - [x] `permanentReason` names the two kinds and nothing else (tests).
 - [x] The activity throws a non-retryable `PermanentFailure` for a Google refusal and still a
       retryable one otherwise, a Claude refusal included (tests).
-- [ ] The workflow records `<what>_refused`: its pieces are unit-tested (`isPermanentFailure`, the
-      key, the activity's letter), and the bundle builds, but no test runs the workflow itself.
-      That needs Temporal's test server (`temporal.test.ts`, CI only); a later slice adds it.
+- [x] The workflow records `<what>_refused`: its pieces are unit-tested (`isPermanentFailure`, the
+      key, the activity's letter), and `temporal.test.ts` runs the workflow on Temporal's test
+      server: one try, one `refused` letter keyed by the run.
 - [x] The words exist and pass the plain-words and readability tests.
 - [x] AGENTS.md and the worker rule describe it.
 - [x] Slice 2: each refusal carries its code, and only `not_found` and `private_address` aren't
