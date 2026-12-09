@@ -344,6 +344,10 @@ async function driveGeneric(
   }
 }
 
+// The longest the account steps may take: sign-up or sign-in, one reset and the email check.
+// Inside the submission activity's 10 minutes, with room left for the form (SUBMIT_TIMEOUT_MS).
+export const ACCOUNT_STEPS_TIMEOUT_MS = 4 * 60_000;
+
 // The account steps' answer as the handoff's reason, or null to go on to the form. A challenge
 // keeps its own reason; every other stop, a wait or hold that came after the claim (a race the
 // precheck lost), and a thrown step are `account`. Only the error's class is kept (a port's
@@ -354,7 +358,9 @@ async function accountStop(
   span: Span,
 ): Promise<NeedsHumanReason | null> {
   try {
-    const outcome = await run(input);
+    // A hung account page must not outlast the activity (RES-005): past the limit the step is
+    // given up as `account`, and the caller closes the browser at once, which stops it there.
+    const outcome = await within(ACCOUNT_STEPS_TIMEOUT_MS, run(input));
     span.setAttribute("northstar.apply.account_outcome", outcome.kind);
     if (outcome.kind === "ready") return null;
     if (outcome.kind === "needs_human") {

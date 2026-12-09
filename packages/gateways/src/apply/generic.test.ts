@@ -5,7 +5,8 @@ import {
   type GenericFormPage,
   genericPackageSha256,
 } from "@northstar/domain";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ACCOUNT_STEPS_TIMEOUT_MS } from "./generic.js";
 import { genericDependency } from "./guard.js";
 import { NotApprovedError, submitApplication } from "./submit.js";
 import { fakeWorld } from "./test/fakes.js";
@@ -533,6 +534,47 @@ describe("submitApplication with an account step", () => {
       ["account", 0],
       ["account", 0],
     ]);
+  });
+
+  it("never asks the account steps anything when the Gate refuses the package", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const p = { ...pkg(), account: ACCOUNT };
+    const asked: string[] = [];
+    const refused = submitApplication(
+      {
+        ...world.ports,
+        accountSteps: {
+          precheck: async () => {
+            asked.push("precheck");
+            return "go";
+          },
+          run: async () => {
+            asked.push("run");
+            return { kind: "ready" };
+          },
+        },
+      },
+      { candidateId, decisionId: randomUUID(), package: p },
+    );
+    await expect(refused).rejects.toThrow(NotApprovedError);
+    expect([asked, world.submissions]).toEqual([[], []]);
+  });
+
+  it("gives up account steps that hang past their limit as account, with nothing filled", async () => {
+    vi.useFakeTimers();
+    try {
+      const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+      const pending = submitWith(world, { run: () => new Promise(() => {}) });
+      await vi.advanceTimersByTimeAsync(ACCOUNT_STEPS_TIMEOUT_MS + 1);
+      const { result } = await pending;
+      expect([reason(result), world.generic.fills, world.browserOrder]).toEqual([
+        "account",
+        [],
+        ["close"],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("hands a thrown account step off as account and closes the browser", async () => {

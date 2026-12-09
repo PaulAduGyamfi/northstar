@@ -226,6 +226,24 @@ engine into the submission and needs no new table or status, so it comes before 
   precheck lost to a race, and a thrown step hand off as `account`, before the form is opened, so
   nothing was sent. The span keeps the outcome, the stop's code and a thrown step's class only.
 - The tenant key is the loaded package's own (`pkg.account`), never anything else (3d-1's note).
+- The account steps have their own limit, `ACCOUNT_STEPS_TIMEOUT_MS` (4 minutes): past it they are
+  given up as `account` and the browser is closed at once, so a hung page can't outlast the
+  submission activity's 10 minutes (RES-005). The email check's 10-minute window doesn't fit
+  inside that. Workday's sender domains aren't recorded yet, so today every email check is a
+  handoff and nothing waits; 3d-2b sizes the activity's timeout before any wait is bound.
+- **Left for later, from the reviews:**
+  - 3d-2b binds `precheck` and `run` per call from the `account` they are given (the tenant key
+    and claim), never from the worker's own state, with a wiring test.
+  - A race the precheck loses (`go`, then `wait` or `held_back` after the claim) spends the
+    approval: the application goes to Paul as `account`. It fails closed. Its own reason code
+    needs a migration (3d-2c).
+  - An account stop keeps no "What the browser saw" record yet: `DIAGNOSTIC_STEPS` and its CHECK
+    have no `account` step, which needs a migration (3d-2c). A screenshot of an account page could
+    show Paul's email, so 3d-2c decides whether to keep one.
+  - A paused `account_create` holds back with no time, so the worker waits in 15-minute steps and
+    ends `gave_up_HeldBack` after its 20 waits, a visible dead letter. A used-up day says
+    `account_create` too, with the next UTC midnight (the worker's clock; an early wake is held
+    again by the database's count).
 - **3d-2b** (next, no migration): bind `accountSteps` in the worker. Give the generic driver an
   account-site view of its page (`createWorkdaySite`, guarded to the tenant's host like the
   filler), bind `dbAccountPorts` with the vault key and `createVerificationPort`, and bind
@@ -241,6 +259,7 @@ engine into the submission and needs no new table or status, so it comes before 
 - [x] A challenge keeps its reason; any other stop or a thrown step hands off as `account`, with
   nothing typed into the form and the browser closed.
 - [x] Unbound, a package with an account step is still refused right after the Gate.
+- [x] The Gate refusing asks the account steps nothing, and hung steps are given up at their limit.
 
 ### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
 Paul approved recording one public Workday career site on 2026-12-04
