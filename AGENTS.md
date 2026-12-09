@@ -2339,7 +2339,7 @@ Exists now:
   "Needs setting up" with words pointing to "Turning things on" in the setup guide (`inGuide`), the
   first linking to "What Northstar does for you", and Today's main button is "Set up sending"
   (`todayMain`'s `sendingBlocked`) once nothing is left to set up.
-  Since NS-367 (migration 0136) two more codes say the pool isn't running while sending may be
+  Since NS-367 (migration 0140) two more codes say the pool isn't running while sending may be
   on: `start_failed` (creating the pool threw; the next check tries again) and
   `setting_unreadable` (three failed reads of the setting in a row, with or without a running
   pool, which still stops; the next good read clears it). `systemHealth` shows each as down, of

@@ -29,7 +29,7 @@ what NS-360 set out to stop.
     `running` or `off` as usual.
 - `browserReadiness` (`heartbeat.ts`) maps them to readiness codes `start_failed` and
   `setting_unreadable`. `WORKER_READINESS` (`packages/domain`) lists them.
-- Migration 0136 widens `worker_heartbeat_readiness_known` to the four codes (still apply-browser
+- Migration 0140 widens `worker_heartbeat_readiness_known` to the four codes (still apply-browser
   only). `readWorkerHeartbeats` already drops a code it doesn't know.
 - `systemHealth`'s `fromWorker` shows each as `down`, of kind `worker`, ahead of "Turned off" and
   after the stale check, so a worker gone quiet still says "Not running: last seen …". Each part
