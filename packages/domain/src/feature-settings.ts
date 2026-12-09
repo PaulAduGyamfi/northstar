@@ -14,6 +14,8 @@ export const FEATURE_KEYS = [
   "follow_up_nudges",
   "job_embeddings",
   "duplicate_threshold",
+  // Since NS-351: checking the companies Paul watches, in place of `jobs run`.
+  "board_poll",
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -28,6 +30,8 @@ export type FeatureValue = boolean | number;
 
 export const FEATURE_SPECS: Readonly<Record<FeatureKey, FeatureSpec>> = {
   job_pipeline: { key: "job_pipeline", env: "WORKER_JOB_PIPELINE", kind: "switch", default: false },
+  // NS-351: the worker's board poll (NS-294), read on every pass like the job pipeline.
+  board_poll: { key: "board_poll", env: "WORKER_BOARD_POLL", kind: "switch", default: false },
   // APPLY-007: never more than 25 a day; 5 while Paul watches it (the worker's own default).
   queue_daily_cap: {
     key: "queue_daily_cap",
@@ -82,6 +86,9 @@ export const FEATURE_SPECS: Readonly<Record<FeatureKey, FeatureSpec>> = {
 // The settings whose readers read the stored value on every pass. The page shows only these, so
 // no switch on screen ever does nothing; each later slice adds its own (ADR-0035).
 export const LIVE_FEATURES: readonly FeatureKey[] = [
+  // Since NS-351: the worker's board poll reads it on every pass (board-poll.ts). First, since
+  // finding jobs is where everything else starts, and the page lists them in this order.
+  "board_poll",
   "job_pipeline",
   "queue_daily_cap",
   // Since NS-319 slice 2: the worker starts and stops its browser pool by it (browser-pool.ts).

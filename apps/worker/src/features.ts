@@ -44,3 +44,9 @@ export function applyBrowserOn(
     effectiveFeature("apply_browser", stored.apply_browser, envText.apply_browser).value === true
   );
 }
+
+// Checking the companies Paul watches in effect now (NS-351): his stored `board_poll` wins, else
+// WORKER_BOARD_POLL, else off. Read at the start of every board-poll pass, so no restart.
+export function boardPollOn(stored: StoredFeatures, envText: WorkerConfig["featureEnv"]): boolean {
+  return effectiveFeature("board_poll", stored.board_poll, envText.board_poll).value === true;
+}

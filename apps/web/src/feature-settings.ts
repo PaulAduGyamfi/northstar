@@ -9,6 +9,7 @@ import { inGuide } from "./setup-guide";
 // The settings this page can change: a copy of LIVE_FEATURES in packages/domain (the web app holds
 // no server package). A key the server sends that isn't here is left off the page.
 export const FEATURE_KEYS = [
+  "board_poll",
   "job_pipeline",
   "queue_daily_cap",
   "apply_browser",
@@ -57,6 +58,13 @@ export type FeatureWords = {
 };
 
 export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
+  board_poll: {
+    title: "Check company job lists for new jobs",
+    does: "Northstar checks the job lists of the companies you watch for new jobs. It scores each new job for how well it fits you.",
+    costs: "It costs nothing. It does not use paid AI.",
+    never:
+      "It never applies for a job. It may start watching a company it finds in a job, unless you stopped that under Companies to watch.",
+  },
   job_pipeline: {
     title: "Get applications ready for good jobs",
     does: "Northstar picks new jobs that fit you well. For each one, it makes your resume fit the job and fills in the form. Then it asks you to check it.",
@@ -176,6 +184,12 @@ export function featureSaveWords(
 ): string {
   if (status === 200) {
     if (!saved) return "Nothing changed.";
+    if (after?.key === "board_poll" && after.on === true) {
+      return "Saved. While Northstar is running, it starts within a minute. New jobs will show under Jobs.";
+    }
+    if (after?.key === "board_poll" && after.on === false) {
+      return "Saved. Northstar will stop checking company job lists. The jobs it saved stay under Jobs.";
+    }
     if (after?.key === "job_pipeline" && after.on === true) {
       return "Saved. While Northstar is running, it will start within 10 minutes. New applications will wait for you under To approve.";
     }

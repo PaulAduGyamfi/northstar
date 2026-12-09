@@ -36,6 +36,9 @@ export type CheckFacts = {
   settings: SettingsFacts;
   // A worker setting with a bad value: its name, "" when the error didn't name one, or null.
   badWorkerSetting: string | null;
+  // The ALERT_* setting whose value can't be used (NS-351): the worker still starts and checks
+  // job lists, but sends no fresh-job alerts. Its name only, never the value.
+  alertProblem: string | null;
   database: Reachable | "skipped";
   // How many migrations are applied (null: unknown) and committed; null when not read.
   migrations: { applied: number | null; expected: number } | null;
@@ -44,6 +47,8 @@ export type CheckFacts = {
   profile: ProfileFacts | null;
   flags: {
     boardPoll: boolean;
+    // Whether Paul set the board poll in the app (NS-351), which wins over the settings file.
+    boardPollInApp: boolean;
     jobPipeline: boolean;
     // Whether Paul set the job pipeline in the app (NS-319), which wins over the settings file.
     jobPipelineInApp: boolean;
@@ -98,6 +103,7 @@ export function checkItems(f: CheckFacts): CheckItem[] {
   return [
     ...settingsItems(f.settings),
     ...badSettingItems(f.badWorkerSetting),
+    ...alertItems(f.alertProblem),
     ...databaseItems(f),
     temporalItem(f.temporal),
     ...profileItems(f.profile),
@@ -135,6 +141,18 @@ export function renderProblems(
 }
 
 const TODO_HINT = "Some of Northstar isn't set up yet. To see what, run: pnpm beta:check";
+
+// Not a failure: the worker runs without alerts, so this is something to fix, not a stop.
+function alertItems(name: string | null): CheckItem[] {
+  if (name === null) return [];
+  return [
+    {
+      kind: "todo",
+      text: `The setting ${name} in .env.app has a value Northstar can't use, so it sends no fresh-job alerts.`,
+      fix: `Look up ${name} in .env.example and set it the way it shows, then stop Northstar with Ctrl-C and run: pnpm start`,
+    },
+  ];
+}
 
 function badSettingItems(name: string | null): CheckItem[] {
   if (name === null) return [];
@@ -381,15 +399,16 @@ function googleItems(p: ProfileFacts | null, setUp: boolean, claudeKey: boolean)
 }
 
 function flagItems(flags: CheckFacts["flags"]): CheckItem[] {
-  const line = (on: boolean, what: string, name: string, also = ""): CheckItem => ({
-    kind: "info",
-    text: on
-      ? `${what}: on (${name}=on in .env.app).`
-      : `${what}: off. To turn it on, set ${name}=on in .env.app${also}.`,
-  });
   return [
-    line(flags.boardPoll, "Checking your job boards for new jobs", "WORKER_BOARD_POLL"),
-    // Changed in the app since NS-319, so the fix is a page, not a settings file.
+    // Both changed in the app (NS-351, NS-319), so the fix is a page, not a settings file.
+    {
+      kind: "info",
+      text: flags.boardPoll
+        ? `Checking your job boards for new jobs: on (${
+            flags.boardPollInApp ? "turned on in the app" : "WORKER_BOARD_POLL=on in .env.app"
+          }).`
+        : 'Checking your job boards for new jobs: off. To turn it on, open Settings in Northstar, then "What Northstar does for you".',
+    },
     {
       kind: "info",
       text: flags.jobPipeline

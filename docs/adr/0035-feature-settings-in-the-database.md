@@ -74,3 +74,18 @@ whether Paul wants a feature at all; a kill switch pauses one that runs.
 - **One row per version of all settings (like `alert_setting`).** Rejected: a column per setting
   and a migration for each new one. One row per change of one key keeps the table the same as
   settings move over.
+
+## Amendment: the board poll (NS-351, 2026-12-09)
+Paul chose on #713 (Parent #493) to move the board poll into the app. This follows items 1–7, with
+one difference, recorded here:
+- `board_poll` (environment `WORKER_BOARD_POLL`, a switch, default off) joins the catalog and
+  `LIVE_FEATURES`, listed first: finding jobs is where everything else starts. Migration 0133
+  adds it to the table's key CHECK.
+- Per item 4, the worker's board poll runs always, and each pass reads `board_poll` first
+  (`boardPollOn`). Off, a pass reads nothing; a failed read fails the attempt and never counts
+  as on.
+- **The difference from item 2:** the fresh-job alert defaults (`ALERT_*`) are now read at start
+  whatever the setting, so a bad one can no longer stop the worker only when the poll is on. It
+  doesn't stop the worker at all. The poll still runs and scores, sends no alerts, and says which
+  setting is bad by name only, in a warning `pnpm start` shows and in `pnpm beta:check`. Stopping
+  the worker would stop every other loop for an alerts-only problem.

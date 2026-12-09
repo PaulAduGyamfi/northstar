@@ -81,6 +81,8 @@ const post = (body: unknown, withCookie = true): Promise<Sent> =>
   });
 
 const OFF_VIEW = [
+  // NS-351: checking the companies Paul watches, first.
+  { key: "board_poll", kind: "switch", on: false, setByYou: false },
   { key: "job_pipeline", kind: "switch", on: false, setByYou: false },
   { key: "queue_daily_cap", kind: "count", value: 3, min: 1, max: 25, setByYou: false },
   // NS-319 slice 2: sending applications, changed in the app too.
@@ -128,8 +130,8 @@ describe("changing a setting", () => {
       {
         saved: true,
         features: [
+          OFF_VIEW[0],
           { key: "job_pipeline", kind: "switch", on: true, setByYou: true },
-          OFF_VIEW[1],
           ...OFF_VIEW.slice(2),
         ],
       },
@@ -140,7 +142,7 @@ describe("changing a setting", () => {
   it("puts a setting back to its starting value with null", async () => {
     await post({ key: "queue_daily_cap", value: 9 });
     const res = await post({ key: "queue_daily_cap", value: null });
-    expect(JSON.parse(res.body).features[1]).toEqual(OFF_VIEW[1]);
+    expect(JSON.parse(res.body).features[2]).toEqual(OFF_VIEW[2]);
   });
 
   it("refuses a value out of bounds naming the setting only", async () => {
@@ -150,7 +152,7 @@ describe("changing a setting", () => {
 
   it("turns sending applications on from the app (NS-319 slice 2)", async () => {
     const res = await post({ key: "apply_browser", value: true });
-    expect([res.status, JSON.parse(res.body).features[2], saves]).toEqual([
+    expect([res.status, JSON.parse(res.body).features[3], saves]).toEqual([
       200,
       { key: "apply_browser", kind: "switch", on: true, setByYou: true },
       [["apply_browser", true]],
@@ -180,6 +182,15 @@ describe("changing a setting", () => {
         ["duplicate_threshold", 0.92],
         ["duplicate_threshold", 0.3],
       ],
+    ]);
+  });
+
+  it("turns checking company job lists on from the app (NS-351)", async () => {
+    const res = await post({ key: "board_poll", value: true });
+    expect([res.status, JSON.parse(res.body).features[0], saves]).toEqual([
+      200,
+      { key: "board_poll", kind: "switch", on: true, setByYou: true },
+      [["board_poll", true]],
     ]);
   });
 

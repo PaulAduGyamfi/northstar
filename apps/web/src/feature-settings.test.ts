@@ -30,6 +30,21 @@ describe("featureRows", () => {
     ]);
   });
 
+  it("words checking company job lists, which moved here from the settings file (NS-351)", () => {
+    const rows = featureRows({
+      features: [{ key: "board_poll", kind: "switch", on: false, setByYou: false }],
+    });
+    expect([
+      rows.map((r) => r.words.title),
+      featureSaveWords(200, true, { key: "board_poll", on: true }),
+      featureSaveWords(200, true, { key: "board_poll", on: false }),
+    ]).toEqual([
+      ["Check company job lists for new jobs"],
+      "Saved. While Northstar is running, it starts within a minute. New jobs will show under Jobs.",
+      "Saved. Northstar will stop checking company job lists. The jobs it saved stay under Jobs.",
+    ]);
+  });
+
   it("leaves out a setting this page doesn't know yet, never showing its code", () => {
     expect(
       featureRows({

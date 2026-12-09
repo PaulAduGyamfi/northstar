@@ -1,7 +1,7 @@
 import type { StoredFeatures } from "@northstar/db";
 import { showsSwitch } from "@northstar/domain";
 import { loadWorkerConfig } from "../config.js";
-import { answerDraftsOn, applyBrowserOn, jobPipelineSetting } from "../features.js";
+import { answerDraftsOn, applyBrowserOn, boardPollOn, jobPipelineSetting } from "../features.js";
 import type { CheckFacts, ProfileFacts, Reachable, SettingsFacts } from "./report.js";
 
 // What `pnpm beta:check` finds (NS-295), through ports so tests need no files, database or
@@ -114,12 +114,19 @@ export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
   return {
     settings,
     badWorkerSetting,
+    // A bad ALERT_* default no longer stops the worker (NS-351): say so here, by name only.
+    alertProblem: config?.boardPoll.alertProblem ?? null,
     database: db === null ? "skipped" : db.reach,
     migrations: db?.reach === "ok" ? db.migrations : null,
     temporal,
     profile: db?.reach === "ok" ? db.profile : null,
     flags: {
-      boardPoll: config?.boardPoll.on ?? false,
+      // Paul's setting in the app wins over the settings file (NS-351, ADR-0035).
+      boardPoll:
+        config === null
+          ? false
+          : boardPollOn(db?.reach === "ok" ? db.features : {}, config.featureEnv),
+      boardPollInApp: db?.reach === "ok" && typeof db.features.board_poll === "string",
       // Paul's setting in the app wins over the settings file (NS-319, ADR-0035).
       jobPipeline:
         config === null

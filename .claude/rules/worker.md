@@ -94,10 +94,11 @@ resend or a failed wait, never in Temporal's history, a span or an error. It bui
 reader through `pausableReads`: never take a reader from a caller. It opens no window when reads can't happen. No caller
 yet.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
-only while `WORKER_BOARD_POLL=on` (default off; its pass does nothing while off; never default it
-on): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
+only while the board poll is on (since NS-351 Paul's stored `board_poll`, read each pass by
+`boardPollOn`, else `WORKER_BOARD_POLL=on`; default off; its pass does nothing while off; a failed
+read retries the pass and never counts as on; never default it on; `ensureLoops` always starts it): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
 board only when its tier is due), then scoring, then the fresh-job alert pass (whose failure never
-fails the pass). It heartbeats every 20 s (2-minute `heartbeatTimeout`), and a second pass for
+fails the pass; a bad `ALERT_*` default skips alerts only, named in the start log). It heartbeats every 20 s (2-minute `heartbeatTimeout`), and a second pass for
 the same candidate in the same process reads nothing (`busy`). It runs on `pipeline`, not a
 `sourcing` queue: that queue needs its own heartbeat row (a migration) and pool limit, and waits
 for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. `ensureLoops`

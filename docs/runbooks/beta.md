@@ -121,11 +121,16 @@ Then open `http://northstar.localhost:3100`. That's it.
 ## Turning things on
 
 Everything starts off. Turn things on one at a time, and give each a day or two before the next.
-Each one is a line in `.env.app` (remove the `#` at the start and set it to `on`). After changing
-`.env.app`, stop Northstar with Ctrl-C and run `pnpm start` again.
+Most are switches in Northstar's **Settings**, under **What Northstar does for you**: they take
+effect with no restart. The rest are lines in `.env.app` (remove the `#` at the start and set it to
+`on`); after changing `.env.app`, stop Northstar with Ctrl-C and run `pnpm start` again.
 
-1. `WORKER_BOARD_POLL=on`: Northstar checks the job boards you watch for new jobs on its own,
-   scores them and tells you about fresh ones.
+1. Checking for new jobs: in Northstar, open **Settings**, then **What Northstar does for you**,
+   and tap **Turn it on** under "Check company job lists for new jobs". No file to edit and no
+   restart: it starts within a minute (NS-351). Northstar checks the job boards you watch for new
+   jobs on its own, scores them and tells you about fresh ones. With it on, close any
+   `jobs run` you left open in a terminal: both would read the same boards. (`WORKER_BOARD_POLL=on`
+   in `.env.app` still works as the starting setting; what you choose on the page wins.)
 2. Preparing applications: in Northstar, open **Settings**, then **What Northstar does for you**,
    and tap **Turn it on** under "Get applications ready for good jobs". No file to edit and no
    restart: it starts within 10 minutes (NS-319). For good matches, Northstar tailors your
