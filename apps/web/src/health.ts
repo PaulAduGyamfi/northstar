@@ -39,6 +39,8 @@ export function labelOf(p: PartState): string {
   if (p.kind === "switch") return "Paused";
   if (isStoppedBoard(p)) return "Stopped";
   if (p.kind === "worker") return "Not running";
+  // A sign-in Google stopped honouring (NS-360): only Paul connecting again fixes it.
+  if (p.kind === "connection") return "Needs reconnecting";
   return p.kind === "dependency" && p.health === "down" ? "Not answering" : "Having trouble";
 }
 
@@ -49,6 +51,7 @@ const isStoppedBoard = (p: PartState) =>
   p.kind === "board" && p.reason.startsWith("Stopped checking");
 
 const COMPANIES = { href: "/settings/companies", text: "Go to Companies to watch" };
+const RECONNECT = { href: "/settings/google", text: "Go to Gmail and Calendar" };
 
 // What a part's state means, by what kind of part it is: a switch someone paused, a background
 // process that isn't running, a company's job list, or an outside service that isn't answering.
@@ -57,6 +60,9 @@ export function meaningOf(part: PartState): string {
   if (part.kind === "switch") return `${name} is paused. You can resume it below.`;
   // The domain marks a background process only healthy or down (`fromWorker`).
   if (part.kind === "worker") return `${name} isn't running. It starts with Northstar.`;
+  if (part.kind === "connection") {
+    return "Google stopped letting Northstar read your Gmail and Calendar. New email and interviews wait until you connect them again.";
+  }
   if (part.kind === "board") {
     // Wording as on the Companies page (src/company-watch.ts), where Try again lives.
     return isStoppedBoard(part)
@@ -94,7 +100,7 @@ export function statusView(health: HealthView, timeText: (iso: string) => string
           : s.retryAt
             ? `${sentence(s.reason)} Next try at ${timeText(s.retryAt)}.`
             : sentence(s.reason),
-      link: isStoppedBoard(s) ? COMPANIES : null,
+      link: isStoppedBoard(s) ? COMPANIES : s.kind === "connection" ? RECONNECT : null,
     }));
   const paused = problems.filter((p) => p.label === "Paused").length;
   const needs = problems.length - paused;
