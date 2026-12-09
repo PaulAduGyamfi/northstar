@@ -10,11 +10,11 @@ import {
 } from "@northstar/db";
 import { Client, Connection } from "@temporalio/client";
 import { NativeConnection, Worker } from "@temporalio/worker";
-import { browserPool } from "./browser-pool.js";
+import { type BrowserPoolState, browserPool } from "./browser-pool.js";
 import { ensureLoops, temporalPort } from "./client.js";
 import { loadWorkerConfig } from "./config.js";
 import { applyBrowserOn } from "./features.js";
-import { startHeartbeats } from "./heartbeat.js";
+import { browserReadiness, startHeartbeats } from "./heartbeat.js";
 import { workerOptions } from "./pools.js";
 import { APPLY_BROWSER_QUEUE, PIPELINE_QUEUE } from "./queues.js";
 import { runPools, stopPools } from "./run-pools.js";
@@ -84,6 +84,8 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
       // (a submission under way finishes its steps: see browser-pool.ts) while it is off. Every submission still
       // needs the Gate's approval, and `auto_apply` still stops one at its next step.
       const browserActivities = activities.applyBrowser;
+      // The pool's newest state, for the readiness its beat carries (NS-360 slice 2).
+      let poolState: BrowserPoolState | null = null;
       const browser = browserPool({
         setting: async () =>
           applyBrowserOn(await readFeatureSettings(db, candidateId), config.featureEnv),
@@ -99,7 +101,10 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
         repeat: (fn, ms) => setInterval(fn, ms),
         cancel: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
         // One line per change, with no setting values.
-        onState: (state) => console.log(JSON.stringify({ msg: "apply-browser pool", state })),
+        onState: (state) => {
+          poolState = state;
+          console.log(JSON.stringify({ msg: "apply-browser pool", state }));
+        },
         onError: (errorClass) =>
           console.error(
             JSON.stringify({ level: "warn", msg: "apply-browser pool check failed", errorClass }),
@@ -134,7 +139,12 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
       const heartbeats = startHeartbeats(
         () => [
           { queue: PIPELINE_QUEUE, enabled: true, startedAt },
-          { queue: APPLY_BROWSER_QUEUE, enabled: browser.running(), startedAt },
+          {
+            queue: APPLY_BROWSER_QUEUE,
+            enabled: browser.running(),
+            startedAt,
+            readiness: browserReadiness(poolState, config.chromiumPath),
+          },
         ],
         {
           record: (beat) => recordWorkerHeartbeat(db, candidateId, beat),

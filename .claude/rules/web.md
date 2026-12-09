@@ -151,6 +151,10 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-360 Status lists the sign-in as "Gmail and Calendar" (kind `connection`): broken reads
   "Needs reconnecting" with a link to `/settings/google`, and Today's main button goes there
   ("Reconnect Gmail and Calendar") when that is the first thing left to set up.
+  Since NS-360 slice 2 a part of kind `setup` (the sending browser) reads "Needs setting up" with
+  `NO_BROWSER_MEANING` (down, linking to "What Northstar does for you") or `HEADLESS_MEANING`
+  (degraded), both pointing to the guide through `inGuide`, and Today's main button is "Set up
+  sending" (`sendingBlocked`, after setup and before handoffs).
 - Companies to watch (NS-330 slice 4) says how many companies Northstar found (`foundCountLine`)
   and has one "Stop/Start finding new companies" button (`DiscoveryToggle`), which only flips the
   `source:discovery` switch through `POST /system/kill-switches`, as the Status page does.

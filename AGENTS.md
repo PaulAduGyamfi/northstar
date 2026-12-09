@@ -1645,7 +1645,7 @@ Exists now:
   it. Since NS-219 `/health` shows it too: the API's `GET /system/spend` (session only,
   `apps/api/src/spend.ts`) gives today's and this month's spend, the caps and the priorities
   held back now (`pausedPriorities`, the gateway's own rule), and the "AI help costs" card (named so since NS-292) says it in
-  words (`src/spend.ts`). Since NS-362 (slice 2, ADR-0044, Proposed) a route may also have its own daily cap
+  words (`src/spend.ts`). Since NS-362 (slice 2, ADR-0044, Accepted) a route may also have its own daily cap
   (`LLM_ROUTE_DAILY_CAPS_USD`, `route=dollars` pairs, read by `loadLlmBudget` into
   `routeDailyUsd`): `spendHold` checks the global caps by priority, then the route's own cap at
   100 % whatever its priority (`HeldBack` by `budget`, `route_daily`), on its spend today
@@ -2226,7 +2226,16 @@ Exists now:
   while connected, down once broken ("Needs reconnecting" on Status, linking to Settings), and no
   part before Paul connects (connecting is his choice). Today's main button is "Reconnect Gmail and
   Calendar" when that is the first thing left to set up (`todayMain`'s `firstSetup`), with why
-  under it (`mainNote`).
+  under it (`mainNote`). Since slice 2 (migration 0134) the browser pool's beat also carries a
+  readiness code (`worker_heartbeat.readiness`, `WORKER_READINESS` in `packages/domain`, a CHECK
+  allowing it on the `apply-browser` row only): `no_browser` when sending is on but no Chromium is
+  named (the pool's `no_chromium` state), `headless_shell` when `WORKER_CHROMIUM_PATH` names
+  Playwright's headless shell (`browserReadiness`, `apps/worker/src/heartbeat.ts`, through
+  `isHeadlessShell`: the path's text only, never the path itself). `systemHealth` shows the
+  first as down and the second as degraded on `worker:apply-browser`, of kind `setup`; Status reads
+  "Needs setting up" with words pointing to "Turning things on" in the setup guide (`inGuide`), the
+  first linking to "What Northstar does for you", and Today's main button is "Set up sending"
+  (`todayMain`'s `sendingBlocked`) once nothing is left to set up.
   `pnpm beta:check` says whether the reads are set up (the client and `VAULT_MASTER_KEY_FILE`, names
   only) and whether Gmail and Calendar are connected, not connected or broken
   (`readGoogleGrantStatus`), each with the page that fixes it; never a value. The runbook's

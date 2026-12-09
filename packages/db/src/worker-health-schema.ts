@@ -20,10 +20,18 @@ export const workerHeartbeat = pgTable(
     startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
     // The database's clock at the last beat.
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+    // Why the browser pool can't fully run (NS-360 slice 2, WORKER_READINESS in packages/domain):
+    // a code from the worker's own settings, never a path; null when nothing is wrong.
+    readiness: text("readiness"),
   },
   (t) => [
     unique("worker_heartbeat_one_per_queue").on(t.candidateId, t.queue),
     // Only the queues that exist (apps/worker src/queues.ts).
     check("worker_heartbeat_queue_known", sql`${t.queue} in ('pipeline', 'apply-browser')`),
+    // Only the known codes, and only on the browser pool's row.
+    check(
+      "worker_heartbeat_readiness_known",
+      sql`${t.readiness} is null or (${t.readiness} in ('no_browser', 'headless_shell') and ${t.queue} = 'apply-browser')`,
+    ),
   ],
 );
