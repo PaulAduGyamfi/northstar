@@ -44,6 +44,10 @@ Greenhouse's answer, which every try gets again: too big a page, or too many red
   already counts a found board's refusal), and the form reads as `unreadable` at once. The run
   goes on, and the package step's existing `package.needs_human` (`no_form`) is the visible line,
   so no new words or letter are needed.
+- A `not_found` or `private_address` refusal still counts against the form read's breaker and is
+  retried, unlike `atsAnswered`, which counts every refusal as the ATS answering for a found board.
+  On purpose: the form host is fixed, so a lookup failure there is more likely our DNS than one
+  stale board's name. Don't align the two without deciding that again.
 
 **Later slices:** the board poll and answer drafts, each with its own words.
 

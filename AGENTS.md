@@ -2235,7 +2235,7 @@ Exists now:
     fresh access token may clear) is a permanent error (`permanentReason`,
     `apps/worker/src/permanent.ts`, which also names a non-retryable `LlmTransportError` for later
     slices, and since slice 2 a permanent `FetchRefused`, `fetch_refused`, which the job pipeline's
-    form read turns into an unreadable form). The reads activity throws only Google's as a non-retryable `PermanentFailure`, so it is
+    form read takes as an unreadable form, never a thrown failure or a letter). The reads activity throws only Google's as a non-retryable `PermanentFailure`, so it is
     tried once, and the workflow records its own letter, `<what>_refused` (one try, once per run),
     that says retrying won't help (`isPermanentFailure`, `src/workflows/permanent-failure.ts`).
   - `loadWorkerConfig` reads `googleReads`: the reads client (`loadGoogleReadsClient`, now in
