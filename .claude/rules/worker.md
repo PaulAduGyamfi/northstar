@@ -95,7 +95,9 @@ Since NS-357 an upstream answer that won't change on a retry (`permanentReason`,
 `PermanentFailure` (`PERMANENT`, `src/workflows/types.ts`, listed in the workflow's
 `nonRetryableErrorTypes` too) and becomes its own letter (`isPermanentFailure`). Today only the
 Google reads use it, for Google's refusals only (their letter names Google); add a kind there only for an answer that truly can't change, since anything
-not named stays retryable.
+not named stays retryable. `permanentReason` also names a permanent `FetchRefused`
+(`fetch_refused`, slice 2), which the job pipeline's form read takes as an unreadable form, never
+a thrown failure or a letter: Greenhouse answered, and the package step's needs-you line says so.
 Since NS-322 slice 5b the grant also serves the account steps' verification wait
 (`src/verification-port.ts`, `createVerificationPort`, ADR-0040 item 6's third use): read-only,
 for one window, the token held in memory per window (at most 8) and dropped at its end, on a

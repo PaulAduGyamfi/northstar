@@ -1,4 +1,5 @@
 import { LlmTransportError } from "@northstar/llm";
+import { FetchRefused } from "@northstar/sources";
 import { describe, expect, it } from "vitest";
 import { PERMANENT, permanentReason } from "./permanent.js";
 import { googleRefusal } from "./test/google-refusal.js";
@@ -22,6 +23,17 @@ describe("permanentReason", () => {
       permanentReason(await googleRefusal(401)),
       permanentReason(undefined),
     ]).toEqual([null, null, null, null, null]);
+  });
+
+  it("names a fetch refusal every try gets, never one a later lookup may clear (NS-357 slice 2)", () => {
+    expect([
+      permanentReason(new FetchRefused("the page is larger than 2 MB", "too_large")),
+      permanentReason(new FetchRefused("more than 5 redirects", "too_many_redirects")),
+      permanentReason(new FetchRefused("boards-api.example.com can't be found", "not_found")),
+      permanentReason(
+        new FetchRefused("x resolves to a private or local address", "private_address"),
+      ),
+    ]).toEqual(["fetch_refused", "fetch_refused", null, null]);
   });
 
   it("is the type workflows list as non-retryable", () => {

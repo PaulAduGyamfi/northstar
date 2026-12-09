@@ -38,9 +38,47 @@ export type Fetched = {
   redirects: number;
 };
 
-// A link Northstar won't fetch, with the reason in plain words (no page content).
+// Why a fetch was refused, as a fixed code (NS-357): a caller tells apart a refusal the same
+// link always gets from one a later try may not (a name that doesn't resolve now, or resolves to
+// a private address now, can change).
+export type FetchRefusedCode =
+  | "invalid_link"
+  | "not_https"
+  | "prohibited"
+  | "credentials"
+  | "ip_literal"
+  | "not_found"
+  | "private_address"
+  | "too_large"
+  | "too_many_redirects";
+
+// A link Northstar won't fetch, with the reason in plain words (no page content) and its code.
 export class FetchRefused extends Error {
   override name = "FetchRefused";
+  constructor(
+    message: string,
+    readonly code: FetchRefusedCode,
+  ) {
+    super(message);
+  }
+}
+
+// The same link gets the same refusal on every try: the link itself is refused, or the site
+// answered with too many redirects or too big a page. A name that doesn't resolve, or resolves to
+// a private address, may not on the next try (DNS changes), so it is not permanent. An allow-list:
+// a code added later stays retryable until someone decides it can't change.
+const PERMANENT_REFUSALS: ReadonlySet<FetchRefusedCode> = new Set<FetchRefusedCode>([
+  "invalid_link",
+  "not_https",
+  "prohibited",
+  "credentials",
+  "ip_literal",
+  "too_large",
+  "too_many_redirects",
+]);
+
+export function isPermanentRefusal(error: unknown): boolean {
+  return error instanceof FetchRefused && PERMANENT_REFUSALS.has(error.code);
 }
 
 // One `source.fetch` span per fetch (OBV-001): the host, final status, bytes and redirect count.
@@ -103,14 +141,14 @@ async function fetchHops(
     // A POST's redirect is returned as it is (see FetchOptions).
     if (!post && res.status >= 300 && res.status < 400 && location) {
       if (redirects >= MAX_REDIRECTS)
-        throw new FetchRefused(`more than ${MAX_REDIRECTS} redirects`);
+        throw new FetchRefused(`more than ${MAX_REDIRECTS} redirects`, "too_many_redirects");
       // Relative locations resolve against the current URL.
       url = new URL(location, url).toString();
       continue;
     }
     const declared = Number(res.headers.get("content-length"));
     if (Number.isFinite(declared) && declared > maxBytes) {
-      throw new FetchRefused(`the page is larger than ${mb(maxBytes)}`);
+      throw new FetchRefused(`the page is larger than ${mb(maxBytes)}`, "too_large");
     }
     return {
       url,
@@ -127,18 +165,19 @@ async function checkTarget(deps: FetchDeps, raw: string): Promise<void> {
   try {
     u = new URL(raw);
   } catch {
-    throw new FetchRefused("not a valid link");
+    throw new FetchRefused("not a valid link", "invalid_link");
   }
-  if (u.protocol !== "https:") throw new FetchRefused("only https links are fetched");
+  if (u.protocol !== "https:") throw new FetchRefused("only https links are fetched", "not_https");
   // Checked on every hop, so a short link or a redirect can't land on a prohibited site (ADR-0003).
   if (termsFor(raw).terms === "prohibited") {
-    throw new FetchRefused(`${u.hostname} doesn't allow automated reading`);
+    throw new FetchRefused(`${u.hostname} doesn't allow automated reading`, "prohibited");
   }
   if (u.username || u.password)
-    throw new FetchRefused("links with a user name or password are not fetched");
+    throw new FetchRefused("links with a user name or password are not fetched", "credentials");
   // URL keeps IPv6 literals in brackets.
   const host = u.hostname.replace(/^\[|\]$/g, "");
-  if (isIP(host) !== 0) throw new FetchRefused("links to an IP address are not fetched");
+  if (isIP(host) !== 0)
+    throw new FetchRefused("links to an IP address are not fetched", "ip_literal");
   let addresses: string[];
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -149,12 +188,12 @@ async function checkTarget(deps: FetchDeps, raw: string): Promise<void> {
       }),
     ]);
   } catch {
-    throw new FetchRefused(`${host} can't be found`);
+    throw new FetchRefused(`${host} can't be found`, "not_found");
   } finally {
     clearTimeout(timer);
   }
   if (addresses.length === 0 || !addresses.every(isPublicAddress)) {
-    throw new FetchRefused(`${host} resolves to a private or local address`);
+    throw new FetchRefused(`${host} resolves to a private or local address`, "private_address");
   }
 }
 
@@ -173,7 +212,7 @@ async function readCapped(res: Response, maxBytes: number): Promise<string> {
     total += value.byteLength;
     if (total > maxBytes) {
       await reader.cancel();
-      throw new FetchRefused(`the page is larger than ${mb(maxBytes)}`);
+      throw new FetchRefused(`the page is larger than ${mb(maxBytes)}`, "too_large");
     }
     chunks.push(value);
   }

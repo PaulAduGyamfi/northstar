@@ -1,7 +1,7 @@
 import type { JobFormQuestion, PipelineState } from "@northstar/db";
 import { err, ok } from "@northstar/domain";
 import type { PrepareResult } from "@northstar/pipeline";
-import type { GreenhouseFormRead, PollGuard } from "@northstar/sources";
+import { FetchRefused, type GreenhouseFormRead, type PollGuard } from "@northstar/sources";
 import { ApplicationFailure } from "@temporalio/common";
 import { describe, expect, it } from "vitest";
 import { createPipelineActivities, type PipelinePorts } from "./pipeline.js";
@@ -181,6 +181,32 @@ describe("readJobForm (NS-280 slice 2)", () => {
     expect([await failureOf(activities.readJobForm(args)), calls.reports]).toEqual([
       ["StepError", false],
       [["source:greenhouse", { ok: false, error: "TypeError" }, null]],
+    ]);
+  });
+
+  it("reads a refusal every try gets (too big, too many redirects) as unreadable at once, Greenhouse having answered (NS-357 slice 2)", async () => {
+    for (const code of ["too_large", "too_many_redirects"] as const) {
+      const { activities, calls } = fakes({
+        read: async () => {
+          throw new FetchRefused("refused", code);
+        },
+      });
+      expect([await activities.readJobForm(args), calls.reports]).toEqual([
+        { kind: "unreadable" },
+        [["source:greenhouse", { ok: true }, null]],
+      ]);
+    }
+  });
+
+  it("still retries a refusal a later lookup may clear, against the breaker", async () => {
+    const { activities, calls } = fakes({
+      read: async () => {
+        throw new FetchRefused("boards-api.example.com can't be found", "not_found");
+      },
+    });
+    expect([await failureOf(activities.readJobForm(args)), calls.reports]).toEqual([
+      ["StepError", false],
+      [["source:greenhouse", { ok: false, error: "FetchRefused" }, null]],
     ]);
   });
 
