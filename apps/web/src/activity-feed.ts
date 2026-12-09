@@ -93,3 +93,16 @@ export function showMoreLabel(total: number, shown: number): string | null {
   const left = total - shown;
   return left > 0 ? `Show more (${left})` : null;
 }
+
+// The line over "Needs your hands" (NS-366, after #749): a few answers for a form, a check only
+// Paul can pass, or both, from what the cards say. Never "a challenge" when it is answers.
+export function handsIntro(cards: readonly { missing?: unknown }[]): string {
+  const answers = cards.filter((c) => c.missing !== undefined).length;
+  if (answers === cards.length) {
+    return "Northstar needs a few answers from you to finish these. Open each page, fill them in, then say what happened.";
+  }
+  if (answers === 0) {
+    return "A check only you can pass stopped these. Open the page, finish it yourself, then say what happened.";
+  }
+  return "Each of these needs a few answers or a check only you can pass. Open the page, finish it, then say what happened.";
+}

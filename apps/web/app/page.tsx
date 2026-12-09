@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { operatingMode } from "../src/activity";
-import { companyPlace, newestMatches, postedAgo } from "../src/activity-feed";
+import { companyPlace, handsIntro, newestMatches, postedAgo } from "../src/activity-feed";
 import { AppShell } from "../src/app-shell";
 import { QueueBody, whoFor } from "../src/approvals";
 import { CantReach, Unreadable } from "../src/cant-reach";
@@ -233,10 +233,7 @@ export default async function ActivityPage() {
       {cards.length > 0 ? (
         <div className="card mt-8" id="needs-your-hands">
           <h2>Needs your hands</h2>
-          <p className="muted">
-            A check only you can pass stopped these. Open the page, finish it yourself, then say
-            what happened.
-          </p>
+          <p className="muted">{handsIntro(cards)}</p>
           <NeedsYourHands cards={cards} />
         </div>
       ) : null}

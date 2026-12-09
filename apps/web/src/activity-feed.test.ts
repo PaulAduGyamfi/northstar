@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   companyPlace,
+  handsIntro,
   newestMatches,
   postedAgo,
   rowPill,
@@ -106,5 +107,20 @@ describe("the Sent, In queue and Needs you switch", () => {
 
   it("offers Show more with how many are left, and nothing once all show", () => {
     expect([showMoreLabel(12, 5), showMoreLabel(5, 5)]).toEqual(["Show more (7)", null]);
+  });
+});
+
+describe("the line over Needs your hands", () => {
+  const answers = { missing: { labels: ["Portfolio link"], more: null } };
+  it("asks for answers when every card is a form missing answers", () => {
+    expect(handsIntro([answers])).toMatch(/^Northstar needs a few answers from you/);
+  });
+
+  it("speaks of a check only when no card is missing answers", () => {
+    expect(handsIntro([{}])).toMatch(/^A check only you can pass/);
+  });
+
+  it("names both when the cards are mixed", () => {
+    expect(handsIntro([answers, {}])).toMatch(/^Each of these needs a few answers or a check/);
   });
 });
