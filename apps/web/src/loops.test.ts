@@ -55,7 +55,7 @@ describe("loopRows", () => {
     });
     expect(rows.map((r) => [r.label, r.lines[1]])).toEqual([
       ["Running", "Last ran 2 minutes ago."],
-      ["Off", "Turned off. It last looked 4 minutes ago."],
+      ["Off", "Off or not set up yet. It last checked 4 minutes ago."],
       ["Having trouble", "Its last try didn't work, a minute ago. It will try again."],
     ]);
   });
@@ -64,6 +64,15 @@ describe("loopRows", () => {
     const [row] = loopRows({
       loops: [
         loop("board_poll", { outcome: "ran", minutesAgo: 1 }, { key: "board_poll", on: false }),
+      ],
+    });
+    expect(row?.label).toBe("Off");
+  });
+
+  it("reads a loop Paul turned off as off even when its last pass failed", async () => {
+    const [row] = loopRows({
+      loops: [
+        loop("board_poll", { outcome: "failed", minutesAgo: 1 }, { key: "board_poll", on: false }),
       ],
     });
     expect(row?.label).toBe("Off");

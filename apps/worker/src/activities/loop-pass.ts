@@ -21,6 +21,16 @@ type Reading = {
 const field = (value: unknown, key: string): unknown =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>)[key] : undefined;
 
+// The reasons a Google read asked nothing on purpose.
+const GOOGLE_OFF: ReadonlySet<unknown> = new Set(["not_set_up", "paused", "not_connected"]);
+
+function googleOutcome(r: unknown): LoopOutcome {
+  if (field(r, "ran") !== false) return "ran";
+  const why = field(r, "why");
+  if (why === "busy") return "ran";
+  return GOOGLE_OFF.has(why) ? "off" : "failed";
+}
+
 // Which activity is which loop's pass, and how its result reads. Any other activity is left as is.
 export const LOOP_ACTIVITIES: Record<string, Reading> = {
   // `{ on: false }` while Paul's setting is off; a pass another process held still ran.
@@ -41,8 +51,9 @@ export const LOOP_ACTIVITIES: Record<string, Reading> = {
       return idle === "off" || idle === "switched_off" ? "off" : "ran";
     },
   },
-  // Not set up, not connected, paused or held back: it asked Google nothing. A pass another one
-  // held (`busy`) still ran.
+  // Not set up, not connected or paused: off on purpose. A pass another one held (`busy`) still
+  // ran. A broken or unreadable grant, Google's token endpoint not answering or its breaker open
+  // is a problem Paul should see, so it reads as failed.
   readGoogle: {
     loop: (args) =>
       args.what === "inbox"
@@ -50,7 +61,7 @@ export const LOOP_ACTIVITIES: Record<string, Reading> = {
         : args.what === "interviews"
           ? "google_interviews"
           : null,
-    outcome: (r) => (field(r, "ran") === false && field(r, "why") !== "busy" ? "off" : "ran"),
+    outcome: googleOutcome,
   },
   // Not set up (WORKER_PREP_PLAN off or no time zone): it planned nothing on purpose.
   planPrep: {
@@ -68,7 +79,8 @@ class RecordTimedOut extends Error {}
 // argument object, as every loop's are: a wrapped activity must keep that one-object shape, since
 // the wrapper passes on its first argument only.
 // A record that takes longer than RECORD_LIMIT_MS is given up (logged as `RecordTimedOut`), so a
-// stuck write can never push a finished pass past its own time limit.
+// stuck write can never push a finished pass past its own time limit. The given-up write may still
+// land after a later pass's: the row then shows the older outcome until the next pass.
 export const RECORD_LIMIT_MS = 5_000;
 
 export function recordingLoopPasses<T extends Record<string, unknown>>(

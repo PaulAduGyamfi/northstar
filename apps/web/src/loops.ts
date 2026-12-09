@@ -89,7 +89,8 @@ export function loopRows(body: Loops): LoopRow[] {
     const outcome = Outcome.safeParse(pass.outcome);
     if (!outcome.success) continue;
     const ago = agoWords(pass.minutesAgo);
-    if (outcome.data === "failed") {
+    // Paul's setting turned off since the last pass wins over that pass's outcome.
+    if (outcome.data === "failed" && !settingOff) {
       rows.push({
         key: loop.key,
         name,
@@ -103,7 +104,7 @@ export function loopRows(body: Loops): LoopRow[] {
         name,
         label: "Off",
         health: "off",
-        lines: [every, `Turned off. It last looked ${ago}.`],
+        lines: [every, `Off or not set up yet. It last checked ${ago}.`],
       });
     } else {
       rows.push({

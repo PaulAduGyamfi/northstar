@@ -7,7 +7,7 @@ describe("the worker's loop catalog (NS-351 slice 3)", () => {
     expect(Object.keys(LOOP_SPECS).sort()).toEqual([...WORKER_LOOPS].sort());
   });
 
-  it("runs every loop at least once a minute and at most once a day", () => {
+  it("runs every loop at most once a minute and at least once a day", () => {
     const bad = WORKER_LOOPS.filter((loop) => {
       const m = LOOP_SPECS[loop].everyMinutes;
       return !Number.isInteger(m) || m < 1 || m > 1440;

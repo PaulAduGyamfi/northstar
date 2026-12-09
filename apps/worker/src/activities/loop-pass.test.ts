@@ -69,6 +69,63 @@ describe("recordingLoopPasses (NS-351 slice 3)", () => {
     ]);
   });
 
+  it("records a starter pass as ran, or off while the job pipeline is off", async () => {
+    let on = true;
+    const { wrapped, recorded } = harness({
+      startPipelines: async () => (on ? { on: true } : { on: false }),
+    });
+    const call = wrapped.startPipelines as (a: { candidateId: string }) => Promise<unknown>;
+    await call({ candidateId: ID });
+    on = false;
+    await call({ candidateId: ID });
+    expect(recorded).toEqual([
+      [ID, "job_pipeline", "ran"],
+      [ID, "job_pipeline", "off"],
+    ]);
+  });
+
+  it("records a relay pass that returns as ran", async () => {
+    const { wrapped, recorded } = harness({
+      relayPackageDecisions: async () => ({ signalled: 0, skipped: 0, failed: 0 }),
+    });
+    await (wrapped.relayPackageDecisions as (a: { candidateId: string }) => Promise<unknown>)({
+      candidateId: ID,
+    });
+    expect(recorded).toEqual([[ID, "decision_relay", "ran"]]);
+  });
+
+  it("reads a Google read that asked nothing on purpose as off, and one that hit a problem as failed", async () => {
+    const whys = [
+      "not_set_up",
+      "paused",
+      "not_connected",
+      "busy",
+      "broken",
+      "unreadable",
+      "unavailable",
+      "held_back",
+    ];
+    let next = 0;
+    const { wrapped, recorded } = harness({
+      readGoogle: async () => ({ ran: false, why: whys[next++] }),
+    });
+    const call = wrapped.readGoogle as (a: {
+      candidateId: string;
+      what: string;
+    }) => Promise<unknown>;
+    for (const _ of whys) await call({ candidateId: ID, what: "inbox" });
+    expect(recorded.map((r) => r[2])).toEqual([
+      "off",
+      "off",
+      "off",
+      "ran",
+      "failed",
+      "failed",
+      "failed",
+      "failed",
+    ]);
+  });
+
   it("reads a notifier pass with push switched off as off", async () => {
     const { wrapped, recorded } = harness({
       notifyHandoffs: async () => ({
