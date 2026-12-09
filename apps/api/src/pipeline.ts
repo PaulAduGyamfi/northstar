@@ -4,10 +4,15 @@ import type {
   ApplicationRow,
   TimelineItem,
 } from "@northstar/db";
-import { APPLICATION_STATUSES, FUNNEL_STAGES, type PipelineMetrics } from "@northstar/domain";
+import {
+  APPLICATION_STATUSES,
+  FUNNEL_STAGES,
+  type PipelineMetrics,
+  type StepStretch,
+} from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
-import { Progress, type ProgressView, progressOf } from "./progress.js";
+import { estimateOf, Progress, type ProgressView, progressOf } from "./progress.js";
 
 // The pipeline board and application timeline (NS-168, DSH-001, DSH-006): read-only views over
 // Paul's applications. Both need his session. Timeline lines come from feedLine in packages/db,
@@ -31,6 +36,10 @@ export type PipelinePorts = {
   // pipeline is on. Absent or failing: every item's progress is null and the page reads as before.
   progress?: (applicationIds: string[]) => Promise<Map<string, ApplicationProgressFacts>>;
   preparing?: () => Promise<boolean>;
+  // The time-left estimate (NS-337 slice 2): when each application's current step began, and how
+  // long each stretch usually takes. Absent or failing: no estimate, everything else as before.
+  stepStarts?: (applicationIds: string[]) => Promise<Map<string, Date>>;
+  usualMinutes?: () => Promise<Record<StepStretch, { minutes: number; measured: boolean }>>;
 };
 
 const Rate = z.object({
@@ -130,12 +139,19 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
   // timeline still answer.
   const progressFor = async (rows: ApplicationRow[]) => {
     const ids = rows.map((r) => r.applicationId);
-    const [facts, preparing] = await Promise.all([
+    const [facts, preparing, starts, usual] = await Promise.all([
       (ports.progress?.(ids) ?? Promise.resolve(null)).catch(() => null),
       (ports.preparing?.() ?? Promise.resolve(null)).catch(() => null),
+      (ports.stepStarts?.(ids) ?? Promise.resolve(null)).catch(() => null),
+      (ports.usualMinutes?.() ?? Promise.resolve(null)).catch(() => null),
     ]);
-    return (r: ApplicationRow) =>
-      facts === null ? null : progressOf(r.status, facts.get(r.applicationId), preparing);
+    return (r: ApplicationRow): ProgressView | null => {
+      if (facts === null) return null;
+      const view = progressOf(r.status, facts.get(r.applicationId), preparing);
+      if (view === null) return null;
+      const estimate = estimateOf(view, r.status, starts?.get(r.applicationId), usual);
+      return estimate === undefined ? view : { ...view, estimate };
+    };
   };
 
   const list = endpoint({

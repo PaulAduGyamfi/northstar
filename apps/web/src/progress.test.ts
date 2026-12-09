@@ -11,6 +11,8 @@ import {
   progressLine,
   progressPercent,
   stepLabel,
+  TAKING_LONGER,
+  timeLeftWords,
   WORKING_MAX,
   workingNow,
 } from "./progress";
@@ -315,5 +317,47 @@ describe("cardStep", () => {
       null,
       null,
     ]);
+  });
+});
+
+describe("timeLeftWords (NS-337 slice 2)", () => {
+  const START = Date.parse("2026-12-01T10:00:00.000Z");
+  const MIN = 60_000;
+  const working = (step: string, usualMinutes = 6) => ({
+    step,
+    needs: null,
+    estimate: { startedAt: "2026-12-01T10:00:00.000Z", usualMinutes },
+  });
+
+  it("says the usual minutes left, rounded to whole minutes", () => {
+    expect(timeLeftWords(working("filling"), START + 2.4 * MIN)).toBe("About 4 minutes left");
+  });
+
+  it("says about a minute in the last minute and a half", () => {
+    expect(timeLeftWords(working("sending", 2), START + MIN)).toBe("About a minute left");
+  });
+
+  it("says it is taking longer once the usual time has passed", () => {
+    expect(timeLeftWords(working("tailoring"), START + 9 * MIN)).toBe(TAKING_LONGER);
+  });
+
+  it("says nothing for a step that began over 6 hours ago, mostly waiting", () => {
+    expect(timeLeftWords(working("tailoring"), START + 7 * 60 * MIN)).toBe(null);
+  });
+
+  it("counts a start a little ahead of this browser's clock as just now", () => {
+    expect(timeLeftWords(working("filling"), START - MIN)).toBe("About 6 minutes left");
+  });
+
+  it("says nothing without an estimate, for a still step, or for a time it can't read", () => {
+    expect([
+      timeLeftWords(at("filling"), START),
+      timeLeftWords({ ...working("waiting") }, START),
+      timeLeftWords(
+        { step: "filling", needs: null, estimate: { startedAt: "soon", usualMinutes: 6 } },
+        START,
+      ),
+      timeLeftWords(null, START),
+    ]).toEqual([null, null, null, null]);
   });
 });

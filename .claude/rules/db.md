@@ -627,5 +627,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   application began and the
   `package.needs_human` reason codes and counts when that event is newer than its last
   `application.*` move. Codes and counts only.
+  `readStepStartedAt` (same file, NS-337 slice 2) gives when each of the candidate's own
+  applications began its current step: its newest status move (an `application.*` event with a
+  `to`), else its creation. Times only.
   `readApplicationHistories` (NS-208) gives each application's creation time, source, newest fit
   band, posting time and status moves (`application.*` events with a `to`), never names or text.

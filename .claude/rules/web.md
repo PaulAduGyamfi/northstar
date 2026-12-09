@@ -120,6 +120,10 @@ are CSS variables in `apps/web/app/globals.css`.
   It is also the bar in Today's `.work-rows`. An application's page asks for itself again every
   5 s only while working (`RefreshWhileWorking`: `refreshTick` skips while the tab is hidden or a
   refresh is still out, and stops after half an hour).
+  Since NS-337 slice 2 a working step's bar also says how much longer it usually takes
+  (`timeLeftWords`, from the API's `estimate`), worked out in the browser only (`TimeLeft`,
+  `now` starts null): never a negative number or a new guess past the usual time, only "Taking
+  longer than usual", and nothing for a step that began over 6 hours ago.
 - An application's page shows "What was sent" (NS-327 slice 2, `app/pipeline/[id]/what-was-sent.tsx`,
   words in `src/sent.ts`) from the API's `GET /applications/sent`, read apart so it fails alone:
   when and on which site (`sentLine`), whose OK (`approvedLine`), the job site's last page and the
