@@ -33,6 +33,10 @@ type FakeOptions = {
   // A view's items changed (a challenge, a second control).
   items?: (state: State, items: ViewItem[]) => ViewItem[];
   challenge?: boolean;
+  // The notice text shown on the second read and after (a page that changed it).
+  noticeLater?: string;
+  // The page leaves the tenant's host after this many fills.
+  leaveAfterFills?: number;
 };
 
 function fakePage(options: FakeOptions = {}) {
@@ -40,6 +44,8 @@ function fakePage(options: FakeOptions = {}) {
   const log: string[] = [];
   const values: Record<string, string> = {};
   let ticked = false;
+  let noticeReads = 0;
+  let fills = 0;
   const recorded: Record<State, (() => ViewItem[]) | null> = {
     none: null,
     choice: SIGN_IN_CHOICE,
@@ -81,6 +87,7 @@ function fakePage(options: FakeOptions = {}) {
       async fill(value) {
         log.push(`fill:${marker}`);
         values[marker] = value;
+        fills++;
       },
       async inputValue() {
         return marker === options.dropValue ? "" : (values[marker] ?? "");
@@ -97,8 +104,10 @@ function fakePage(options: FakeOptions = {}) {
       async isChecked() {
         return ticked;
       },
-      async textContent() {
+      async innerText() {
         log.push(`read:${marker}:${index}`);
+        noticeReads++;
+        if (noticeReads > 1 && options.noticeLater !== undefined) return options.noticeLater;
         return options.notice ?? NOTICE;
       },
       async evaluate<R>(fn: (root: WorkdayRoot) => R): Promise<R> {
@@ -109,7 +118,10 @@ function fakePage(options: FakeOptions = {}) {
     };
   };
   const page: WorkdayPage = {
-    url: () => options.url ?? URL_ON_SITE,
+    url: () =>
+      options.leaveAfterFills !== undefined && fills >= options.leaveAfterFills
+        ? "https://elsewhere.example.com/login"
+        : (options.url ?? URL_ON_SITE),
     locator: (selector) => locator(selector),
     async waitForTimeout() {},
   };
@@ -156,7 +168,9 @@ describe("createWorkdaySite", () => {
 
   it("fills sign-up, ticks the answered box, presses the shown target and hands the rest off", async () => {
     const fake = fakePage({ start: "create" });
-    const answer = await siteOn(fake.page).submitSignUp({
+    const site = siteOn(fake.page);
+    await site.openSignUp();
+    const answer = await site.submitSignUp({
       email: EMAIL,
       password: secret(),
       tick: ["createAccountCheckbox"],
@@ -164,12 +178,64 @@ describe("createWorkdaySite", () => {
     expect([answer, fake.log]).toEqual([
       { ok: false, unknown: true },
       [
+        "read:richText:1",
         "fill:email",
         "fill:password",
         "fill:verifyPassword",
+        "read:richText:1",
         "check:createAccountCheckbox",
         "click:click_filter",
       ],
+    ]);
+  });
+
+  it("ticks nothing and presses nothing when the notice changed since it was kept", async () => {
+    const fake = fakePage({ start: "create", noticeLater: "Different terms (synthetic)." });
+    const site = siteOn(fake.page);
+    await site.openSignUp();
+    const answer = await site.submitSignUp({
+      email: EMAIL,
+      password: secret(),
+      tick: ["createAccountCheckbox"],
+    });
+    expect([answer, fake.log.filter((l) => /^(check|click):/.test(l))]).toEqual([
+      { ok: false, unknown: true },
+      [],
+    ]);
+  });
+
+  it("ticks nothing when asked before any notice was read", async () => {
+    const fake = fakePage({ start: "create" });
+    const answer = await siteOn(fake.page).submitSignUp({
+      email: EMAIL,
+      password: secret(),
+      tick: ["createAccountCheckbox"],
+    });
+    expect([answer, fake.log.some((l) => l.startsWith("check:"))]).toEqual([
+      { ok: false, unknown: true },
+      false,
+    ]);
+  });
+
+  it("reads no notice when the browser counts more notices than the reader saw", async () => {
+    const fake = fakePage({
+      start: "create",
+      counts: { '[role="dialog"] [data-automation-id="richText"]': 3 },
+    });
+    const answer = await siteOn(fake.page).openSignUp();
+    expect([answer, fake.log.some((l) => l.startsWith("read:"))]).toEqual([
+      { ok: false, unknown: true },
+      false,
+    ]);
+  });
+
+  it("stops typing and presses nothing once the page leaves the tenant's host", async () => {
+    const fake = fakePage({ start: "sign_in", leaveAfterFills: 1 });
+    const answer = await siteOn(fake.page).signIn({ email: EMAIL, password: secret() });
+    expect([answer, fake.log, fake.values]).toEqual([
+      { ok: false, unknown: true },
+      ["fill:email"],
+      { email: EMAIL },
     ]);
   });
 

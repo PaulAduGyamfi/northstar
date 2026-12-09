@@ -34,7 +34,8 @@ export interface WorkdayLocator {
   click(): Promise<void>;
   check(): Promise<void>;
   isChecked(): Promise<boolean>;
-  textContent(): Promise<string | null>;
+  // The words a person sees, never hidden text.
+  innerText(): Promise<string>;
   evaluate<R>(fn: (root: WorkdayRoot) => R): Promise<R>;
 }
 export interface WorkdayPage {
@@ -86,11 +87,27 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
     onHost() ? page.locator(":root").evaluate(collectWorkdayView) : null;
 
   // Exactly one element by the browser's own count (it sees inside shadow roots, the reader
-  // doesn't), or null.
+  // doesn't), or null. Off the host, nothing: every type, tick and press goes through this, so the
+  // host is asked again right before each one.
   const only = async (selector: string): Promise<WorkdayLocator | null> => {
+    if (!onHost()) return null;
     const found = page.locator(selector);
     return (await found.count()) === 1 ? found : null;
   };
+
+  // The notice the check placed, as a person sees it, or null. The browser must count exactly as
+  // many notices in the dialog as the reader did, so a notice hidden in a shadow root can't shift
+  // which one is read.
+  const noticeText = async (answer: unknown, index: number): Promise<string | null> => {
+    const marker = WORKDAY_MARKERS.notice;
+    const items = (answer as { items: { marker: string }[] }).items;
+    const at = page.locator(inDialog(marker));
+    if ((await at.count()) !== items.filter((i) => i.marker === marker).length) return null;
+    // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees are what Paul agrees to, never text the page hides.
+    return (await at.nth(index).innerText()).trim();
+  };
+  // The notice text `openSignUp` handed the engine: the box is ticked only under that same text.
+  let shownNotice: string | null = null;
 
   // Something sits in the dialog's CAPTCHA slot or a frame: a challenge, whatever the view.
   const challenged = (answer: unknown): boolean => {
@@ -101,7 +118,7 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
   // Presses one opener and waits for the page to answer differently.
   const pressOpener = async (selector: string, before: string): Promise<boolean> => {
     const target = await only(selector);
-    if (!target) return false;
+    if (!target || !onHost()) return false;
     await target.click();
     for (let i = 0; i < VIEW_TRIES; i++) {
       await page.waitForTimeout(VIEW_WAIT_MS);
@@ -113,12 +130,12 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
   // Opens the dialog to the wanted view through the recorded openers, and checks it.
   const openTo = async (
     view: WorkdayView,
-  ): Promise<{ ok: true; check: Extract<ViewCheck, { ok: true }> } | Failed> => {
+  ): Promise<{ ok: true; check: Extract<ViewCheck, { ok: true }>; answer: unknown } | Failed> => {
     for (let pressed = 0; ; pressed++) {
       const answer = await read();
       if (!onHost()) return UNKNOWN;
       const check = checkWorkdayView(answer, view);
-      if (check.ok) return { ok: true, check };
+      if (check.ok) return { ok: true, check, answer };
       if (challenged(answer)) return CAPTCHA;
       if (pressed >= MAX_OPENERS) return UNKNOWN;
       const before = JSON.stringify(answer);
@@ -138,7 +155,7 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
   // Types into one field the check answered, and reads it back.
   const type = async (marker: string, value: string): Promise<boolean> => {
     const field = await only(inDialog(marker));
-    if (!field) return false;
+    if (!field || !onHost()) return false;
     await field.fill(value);
     return (await field.inputValue()) === value;
   };
@@ -149,7 +166,7 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
     const again = checkWorkdayView(await read(), view);
     if (!again.ok) return again.problem === "challenge" ? CAPTCHA : UNKNOWN;
     const target = await only(inDialog(again.press));
-    if (!target) return UNKNOWN;
+    if (!target || !onHost()) return UNKNOWN;
     await target.click();
     return UNKNOWN;
   };
@@ -166,8 +183,9 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
       const { check } = opened;
       if (check.consent === null || check.notice === null) return UNKNOWN;
       // The notice is the `richText` at the place the check answered, never the first one.
-      const at = page.locator(inDialog(WORKDAY_MARKERS.notice));
-      const text = ((await at.nth(check.notice).textContent()) ?? "").trim();
+      const text = await noticeText(opened.answer, check.notice);
+      if (text === null) return UNKNOWN;
+      shownNotice = text;
       const notice: Notice = {
         id: check.consent,
         // The account's terms box, by its own marker (ADR-0039 item 5).
@@ -187,17 +205,21 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
       const { check } = opened;
       if (!(await typeAll(type, check, email, password, true))) return UNKNOWN;
       // Re-read with the box still unticked (the check refuses a ticked one), then tick only the
-      // answered box when the engine kept its notice, and see it took.
-      const again = checkWorkdayView(await read(), "create_account");
+      // answered box when the engine kept its notice, only under the very text it kept (a page
+      // that changed its notice since gets nothing ticked), and see it took.
+      const answer = await read();
+      const again = checkWorkdayView(answer, "create_account");
       if (!again.ok) return again.problem === "challenge" ? CAPTCHA : UNKNOWN;
       if (again.consent !== null && tick.includes(again.consent)) {
+        if (again.notice === null || shownNotice === null) return UNKNOWN;
+        if ((await noticeText(answer, again.notice)) !== shownNotice) return UNKNOWN;
         const box = await only(inDialog(again.consent));
-        if (!box) return UNKNOWN;
+        if (!box || !onHost()) return UNKNOWN;
         await box.check();
         if (!(await box.isChecked())) return UNKNOWN;
       }
       const target = await only(inDialog(again.press));
-      if (!target) return UNKNOWN;
+      if (!target || !onHost()) return UNKNOWN;
       await target.click();
       return UNKNOWN;
     },

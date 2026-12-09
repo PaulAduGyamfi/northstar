@@ -118,7 +118,13 @@ accounts are used up) or `needs_human` with a reason code. It follows ADR-0039 i
   account's `terms` (an empty one is unclassified). Its links go to the company's own site, which
   ADR-0039 item 5 doesn't let the flow read, so the dialog's own words are what is kept.
 - The terms box is ticked only when the engine kept its notice, after the re-read (the check
-  refuses a ticked box), and must read back ticked. No other box is touched.
+  refuses a ticked box), only while the notice reads exactly as the text `openSignUp` handed the
+  engine, and must read back ticked. No other box is touched (security review of 3b).
+- The notice is read as the words a person sees (`innerText`), and only when the browser counts
+  as many notices in the dialog as the reader did, so one hidden in a shadow root can't shift it.
+- The host is asked again right before every type, tick and press, not only at each read. 3d must
+  still bind this to a browser whose guard stops navigation off the tenant's host, like the
+  general filler's.
 - **Unrecorded pages.** What Workday shows after a press (signed in, a wrong password, a lock,
   "check your email", "this account exists") isn't recorded. So every press answers `unknown`, which
   the engine hands to Paul: a sent sign-up moves the tenant to `needs_human`. Finishing a reset,
@@ -389,9 +395,9 @@ None in slice 1. ADR-0039 item 10 sets the later spans and events.
    box (`createAccountCheckbox`) on Workday sign-up, and only after its notice is decided and kept
    in `consent_record` under his consent policy (`decideConsent`, `recordConsent`). Marketing and
    every other optional box stay unticked. Slice 3 builds it and notes it in ADR-0039.
+2. ADR number: 0035 to 0038 are used on other open branches (ns-319, #583, ns-328-s4a), so this
+   one is 0039.
 4. What Workday shows after each press: signed in, a wrong password, a lock, "check your email"
    (and its sender domains, question 1), "this account exists", and the reset and code pages.
    Recording them means creating a real account on a Workday site under Paul's name, which only
    Paul can approve. Until then every press is a handoff (slice 3b).
-2. ADR number: 0035 to 0038 are used on other open branches (ns-319, #583, ns-328-s4a), so this
-   one is 0039.
