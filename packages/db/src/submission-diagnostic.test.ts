@@ -240,6 +240,29 @@ describe("submission_diagnostic's guards", () => {
     expect(state).toBe(CHECK_VIOLATION);
   });
 
+  it("refuses a step with an extra key or a code wrapped in an array, written directly", async () => {
+    const { submissionId } = await stopped();
+    const states: (string | null)[] = [];
+    for (const steps of [
+      [{ step: "open", outcome: "done", note: "Ada Example 555-0100" }],
+      [{ step: ["open", "free text"], outcome: "done" }],
+      [{ step: "open", outcome: ["done", "free text"] }],
+    ]) {
+      states.push(
+        await sqlState(
+          db.insert(submissionDiagnostic).values({
+            candidateId,
+            submissionId,
+            reason: "captcha",
+            steps: steps as unknown as SubmissionTrace["steps"],
+            capturedAt: NOW,
+          }),
+        ),
+      );
+    }
+    expect(states).toEqual([CHECK_VIOLATION, CHECK_VIOLATION, CHECK_VIOLATION]);
+  });
+
   it("refuses a screenshot whose hash isn't its own", async () => {
     const { submissionId } = await stopped();
     const state = await sqlState(

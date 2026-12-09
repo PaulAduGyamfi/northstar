@@ -33,7 +33,11 @@ const reasonList = sql.raw(NEEDS_HUMAN_REASONS.map((r) => `'${r}'`).join(", "));
 // A jsonpath filter that matches any step whose code isn't a fixed one (NS-358).
 const stepCodes = DIAGNOSTIC_STEPS.map((c) => `@.step == "${c}"`).join(" || ");
 const outcomeCodes = DIAGNOSTIC_OUTCOMES.map((c) => `@.outcome == "${c}"`).join(" || ");
-const badStep = sql.raw(`'$[*] ? (@.type() != "object" || !(${stepCodes}) || !(${outcomeCodes}))'`);
+// Lax mode unwraps arrays for comparisons, so each value's own type is checked too (`.type()` is
+// never unwrapped), and a key other than the two refuses the step: no free text rides along.
+const badStep = sql.raw(
+  `'$[*] ? (@.type() != "object" || @.step.type() != "string" || @.outcome.type() != "string" || exists(@.keyvalue() ? (@.key != "step" && @.key != "outcome")) || !(${stepCodes}) || !(${outcomeCodes}))'`,
+);
 
 export const SUBMISSION_STATUSES = ["in_progress", "submitted", "needs_human"] as const;
 export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];

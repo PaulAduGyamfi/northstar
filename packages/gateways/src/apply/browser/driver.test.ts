@@ -370,6 +370,27 @@ describe("screenshot (NS-358)", () => {
     ]).toEqual([[0x89, 0x50, 0x4e, 0x47], null, 1]);
   });
 
+  it("stops the driver, so a fill still running when the picture is taken never presses send", async () => {
+    const { page, driver } = greenhouseDriver();
+    await driver.open(URL_GH);
+    // The step timed out, and the gateway takes the picture while the fill is still at work.
+    page.before.set("fill", async () => {
+      await driver.screenshot?.();
+    });
+    await expect(
+      driver.fillAndSubmit(
+        [
+          { field: "first_name", value: "Ada" },
+          { field: "email", value: "ada@example.com" },
+        ],
+        [],
+      ),
+    ).rejects.toThrow("the driver was closed");
+    expect(page.actions.filter((a) => a.action === "click" || a.action === "fill")).toEqual([
+      { action: "fill", selector: `${FORM} >> [name="first_name"]`, value: "Ada" },
+    ]);
+  });
+
   it("answers null when the browser can't take one, never throwing", async () => {
     const { page, driver } = greenhouseDriver();
     await driver.open(URL_GH);

@@ -1,5 +1,5 @@
 {
-  "id": "60797d4f-a373-466c-ae2d-4b808d17a0a4",
+  "id": "bfe96a80-cf16-48a4-a4b4-9ee2608300b2",
   "prevId": "37702418-f400-4907-80b9-e34baeb6837b",
   "version": "7",
   "dialect": "postgresql",
@@ -4953,7 +4953,7 @@
         },
         "submission_diagnostic_steps_codes": {
           "name": "submission_diagnostic_steps_codes",
-          "value": "jsonb_typeof(\"submission_diagnostic\".\"steps\") = 'array'\n        and jsonb_array_length(\"submission_diagnostic\".\"steps\") <= 8\n        and not jsonb_path_exists(\"submission_diagnostic\".\"steps\", '$[*] ? (@.type() != \"object\" || !(@.step == \"open\" || @.step == \"fill\" || @.step == \"submit\" || @.step == \"close\") || !(@.outcome == \"done\" || @.outcome == \"challenge\" || @.outcome == \"changed\" || @.outcome == \"timed_out\" || @.outcome == \"failed\"))')"
+          "value": "jsonb_typeof(\"submission_diagnostic\".\"steps\") = 'array'\n        and jsonb_array_length(\"submission_diagnostic\".\"steps\") <= 8\n        and not jsonb_path_exists(\"submission_diagnostic\".\"steps\", '$[*] ? (@.type() != \"object\" || @.step.type() != \"string\" || @.outcome.type() != \"string\" || exists(@.keyvalue() ? (@.key != \"step\" && @.key != \"outcome\")) || !(@.step == \"open\" || @.step == \"fill\" || @.step == \"submit\" || @.step == \"close\") || !(@.outcome == \"done\" || @.outcome == \"challenge\" || @.outcome == \"changed\" || @.outcome == \"timed_out\" || @.outcome == \"failed\"))')"
         },
         "submission_diagnostic_screenshot_size": {
           "name": "submission_diagnostic_screenshot_size",

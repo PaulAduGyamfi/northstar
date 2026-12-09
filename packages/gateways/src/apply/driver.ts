@@ -51,6 +51,8 @@ export interface FormDriver {
   close(): Promise<void>;
   // The page as it looks now, a viewport PNG, for the record of a submission that stopped
   // (NS-358). Null once closed, before anything opened, or when the browser can't take one: it
-  // never acts on the page. Optional, so a driver without it records the steps only.
+  // never acts on the page, and it stops the driver first (every later action is refused, as
+  // after close), so a timed-out step still running can't press send before close. Call it only
+  // when the submission is ending. Optional, so a driver without it records the steps only.
   screenshot?(): Promise<Uint8Array | null>;
 }

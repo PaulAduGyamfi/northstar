@@ -195,6 +195,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   const timeout = options.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
   page.setDefaultTimeout(timeout);
   let closed = false;
+  // Set by `screenshot` (NS-358): from then on the driver takes no action, as after close, so a
+  // timed-out step still running never presses send before close.
+  let stopped = false;
   let routed = false;
   let blockQueryNavigation = false;
   // The form `open` read: its index, the page's form count, and the page as read.
@@ -202,7 +205,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     null;
 
   const guard = (): void => {
-    if (closed) throw new DriverError("the driver was closed");
+    if (closed || stopped) throw new DriverError("the driver was closed");
   };
 
   // What each host name resolves to, asked once per name for the session: a name that resolves
@@ -465,6 +468,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
 
     async screenshot() {
       if (closed) return null;
+      // Stop first: no step may act on the page once the picture is asked for.
+      stopped = true;
       try {
         return new Uint8Array(await page.screenshot({ fullPage: false, type: "png" }));
       } catch {

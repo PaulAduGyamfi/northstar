@@ -475,6 +475,23 @@ describe("blockedRequest", () => {
 });
 
 describe("screenshot (NS-358)", () => {
+  it("stops the driver, so a fill still running when the picture is taken never presses send", async () => {
+    const p = page(form, () => doc([[]], { text: "Thanks for applying" }));
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: HOST,
+      checks: checks(),
+    });
+    await driver.open(APPLY);
+    // The step timed out, and the gateway takes the picture while the fill is still at work.
+    p.before.set("fill", async () => {
+      await driver.screenshot?.();
+    });
+    await expect(driver.fillAndSubmit(FILLS, UPLOADS)).rejects.toThrow("the driver was closed");
+    expect(p.actions.some((a) => a.action === "click")).toBe(false);
+  });
+
   it("takes the viewport as a PNG, and nothing once the driver is closed", async () => {
     const driver = createGenericDriver({
       context: fakeContext(),
