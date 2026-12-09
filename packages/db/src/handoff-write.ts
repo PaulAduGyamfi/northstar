@@ -239,17 +239,11 @@ export async function resolveHandoff(
   );
 }
 
-// The ATS names in fixed words, for the feed line of a pre-fill.
-const ATS_WORDS: Record<ApplyAts, string> = {
-  greenhouse: "a Greenhouse",
-  lever: "a Lever",
-  ashby: "an Ashby",
-  smartrecruiters: "a SmartRecruiters",
-};
-
 // handoff.prefilled's feed line: its `reason`, built only from fixed words (no template in feed.ts).
-export function prefillReason(ats: ApplyAts): string {
-  return `Pre-filled ${ATS_WORDS[ats] ?? "a"} form for you to finish`;
+// It never names the job site's software (NS-328 slice 4j), so every site reads the same; the ATS
+// stays in the event's payload.
+export function prefillReason(_ats: ApplyAts): string {
+  return "Pre-filled the form on the company's job site for you to finish";
 }
 
 // A grant's key: 16 lowercase hex characters (the first of its SHA-256, from apps/api).

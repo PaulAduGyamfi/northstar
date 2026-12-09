@@ -132,9 +132,9 @@ describe("readFeed", () => {
     expect([first, second].map((page) => page.map((f) => f.line))).toEqual([
       ["You switched off sending messages to people", "You switched off sending applications"],
       [
-        "Stopped checking a Greenhouse board after 5 tries that didn't work",
-        "Couldn't read a Greenhouse board",
-        "You started watching a Greenhouse board (checked every 10 minutes)",
+        "Stopped checking a company's job list after 5 tries that didn't work",
+        "Couldn't check a company's job list",
+        "You started watching a company's job list (checked every 10 minutes)",
       ],
     ]);
   });

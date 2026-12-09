@@ -1369,8 +1369,8 @@ Exists now:
     board couldn't be stored). Links over 2,000 characters are never parsed.
   - `dbDiscover` binds the port to `discoverBoard` (`packages/db`, `watch-write.ts`). Under the
     candidate's row lock it adds a tier-3 watch with origin `northstar` (a `source.discovered`
-    event; feed "Northstar found a Lever board in a job posting and started checking it every
-    hour").
+    event; feed "Northstar found a company's job list in a job posting and started checking it
+    every hour").
   - At most `DISCOVERY_DAILY_CAP` (10) are added a UTC day. A board found once is never added
     again, even after Paul removes it: the append-only `board_discovery` log (migrations
     0119–0120).
@@ -1885,7 +1885,7 @@ Exists now:
   and one `verification_window_close` per window, and `verification_used_message` (one window per
   Gmail id). `dbWindowStore(db, candidateId)` serves `createStoredCatcher`. Closes and the resend
   write `verification.verified`, `verification.needs_human` or `verification.resend` (window id,
-  tenant, ATS, purpose and outcome only; feed "Verified email for Acme (Workday)"). Never a code,
+  tenant, ATS, purpose and outcome only; feed "Verified email for Acme"). Never a code,
   link, subject, body or address.
 - The tenant registry and consent policy (NS-124, ACC-001/006/008) in `packages/db`
   (`tenant-schema.ts`, `tenant-write.ts`, `consent-schema.ts`, `consent-write.ts`; append-only):

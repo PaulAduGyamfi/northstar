@@ -100,15 +100,15 @@ describe("inSentence (NS-308)", () => {
   });
 });
 
-describe("feed lines name boards by their site (NS-308)", () => {
-  it("uses the site's own name, and words for the two watches that aren't job sites", () => {
+describe("feed lines name a watched list in everyday words (NS-308, NS-328 slice 4j)", () => {
+  it("says a company's job list, never the site's software, and words for the two other watches", () => {
     const watched = (ats: string) =>
       feedLine({ type: "source.watched", actor: "user", reason: "", payload: { ats } });
     expect(["smartrecruiters", "hn_hiring", "feed", "nope"].map(watched)).toEqual([
-      "You started watching a SmartRecruiters board",
+      "You started watching a company's job list",
       "You started watching the Hacker News hiring posts",
       "You started watching a job feed",
-      "You started watching a board",
+      "You started watching a company's job list",
     ]);
   });
 });

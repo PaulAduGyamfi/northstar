@@ -617,9 +617,9 @@ describe("the beta loop end to end (NS-332)", () => {
       // Today's feed tells the story, newest first.
       expect(lines.slice(0, 14)).toEqual([
         "Sent the application",
-        "Submitted an application through a Greenhouse form",
+        "Submitted an application through the company's job site",
         "Sending the application",
-        "Sending an application through a Greenhouse form",
+        "Sending an application through the company's job site",
         "You turned on a Northstar feature",
         "You approved a request",
         "The application is waiting for your OK",

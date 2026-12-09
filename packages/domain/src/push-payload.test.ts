@@ -63,17 +63,17 @@ describe("encodePushPayload (NS-193, ADR-0032 item 4)", () => {
 });
 
 describe("pushWords (NS-193)", () => {
-  it("spells SmartRecruiters as the site does (NS-309)", () => {
+  it("never names the job site's software, for any site (NS-309, NS-328 slice 4j)", () => {
     expect(pushWords({ ...handoff, ats: "smartrecruiters", reason: "captcha" }).body).toBe(
-      "A SmartRecruiters form stopped at a CAPTCHA. Open Northstar to finish it.",
+      "The company's job site stopped at a CAPTCHA. Open Northstar to finish it.",
     );
   });
 
-  it("says which ATS form stopped and why, in the feed's own words", () => {
+  it("says where it stopped and why, in the feed's own words", () => {
     const words = pushWords(handoff);
     expect(words).toEqual({
       title: "Needs your hands",
-      body: "A Greenhouse form stopped at a CAPTCHA. Open Northstar to finish it.",
+      body: "The company's job site stopped at a CAPTCHA. Open Northstar to finish it.",
       tag: `handoff:${ID}`,
     });
     for (const ats of SUBMISSION_ATS) {
@@ -85,8 +85,9 @@ describe("pushWords (NS-193)", () => {
           reason: "",
           payload: { ats, reason },
         });
-        // "Needs your hands: a Greenhouse form stopped at a CAPTCHA" ↔ the push's body.
-        const fromFeed = feed.replace(/^Needs your hands: a/, "A");
+        // "Needs your hands: the company's job site stopped at a CAPTCHA" ↔ the push's body.
+        const rest = feed.replace(/^Needs your hands: /, "");
+        const fromFeed = rest.charAt(0).toUpperCase() + rest.slice(1);
         expect(pushWords(p).body).toBe(`${fromFeed}. Open Northstar to finish it.`);
       }
     }
