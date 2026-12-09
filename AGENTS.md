@@ -1386,10 +1386,11 @@ Exists now:
   prohibited site, the canonical URL as the board). `boards/feed.ts` reads it in one `safeFetch`
   (XML through `fast-xml-parser@5.12.1`, Paul's choice: entities never expanded, a DOCTYPE
   refused). Each item with an https link not on a prohibited site is one posting, with its date
-  and body (`cleanHtml`), and its title read by `readTitle` ("Role at Company", "Company: Role"; since NS-363,
-  only when neither fits, "Company - Role", "Company is hiring a Role" and "Role | Company |
-  Place"); anything else keeps no company and is saved as a draft. Since NS-363 an HN first line
-  with no `|` is split by spaced dashes (never ` / `), refusing lines that read as a sentence. No model reads it. The text rules HN and
+  and body (`cleanHtml`), and its title read by `readTitle` ("Role at Company", "Company: Role";
+  since NS-363, only when neither fits, "Company - Role", "Company is hiring a Role" and "Role |
+  Company | Place"); anything else keeps no company and is saved as a draft. Since NS-363 an HN
+  first line with no `|` is split by spaced dashes (never ` / `), refusing lines that read as a
+  sentence. No model reads it. The text rules HN and
   feeds share are in `boards/text.ts`. Behind `source:feed`. Since NS-288 (#477, slice 3 decided
   as "won't read") every YC host but `news.ycombinator.com` and every Work at a Startup host
   are `prohibited` in `terms.ts` (which also reads a host's trailing dot away): their terms haven't been read and Work at a Startup needs a

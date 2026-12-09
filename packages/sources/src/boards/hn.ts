@@ -134,9 +134,10 @@ export function readHead(head: string): {
   if (!piped && (MODE_WORD.test(company) || HIRING_TALK.test(company) || company.includes("/"))) {
     return none;
   }
-  // …and its role starts like a name, not a sentence ("we build tools for engineers").
+  // …and its role starts like a name, not a sentence ("we build tools for engineers"); one
+  // lowercase letter before a capital is still a name ("iOS Engineer").
   const titleIndex = rest.findIndex(
-    (p) => ROLE.test(p) && usable(p) && (piped || !/^[a-z]/.test(p)),
+    (p) => ROLE.test(p) && usable(p) && (piped || !/^[a-z]{2}/.test(p)),
   );
   if (titleIndex === -1) return none;
   const title = rest[titleIndex] ?? null;

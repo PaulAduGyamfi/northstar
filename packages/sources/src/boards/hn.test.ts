@@ -210,6 +210,7 @@ describe("readHead with dashes (NS-363)", () => {
       { company: "Acme", title: "Staff Software Engineer", location: "Remote (EU)" },
       { company: "Acme", title: "Staff Software Engineer", location: "Berlin" },
     ]);
+    expect(readHead("Acme - iOS Engineer - Remote").title).toBe("iOS Engineer");
   });
 
   it("keeps a slash inside a dash line's field, and reads a '|' line as before", () => {
