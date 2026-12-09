@@ -25,15 +25,16 @@ window. Routine items get one push a day instead of one per item.
 - `routineRequests` (`packages/db`, read-only) gives which of the given request ids are routine,
   from the stored rows only. `GET /approvals` gives each item `routine`. A failed read makes every
   item one by one, never routine.
-- The Queue opens with "Routine items" when any wait. It is one card listing each item's kind and
-  who it is for, with "Look at this one" for each. It has "Approve all N" and "Turn down all N…"
+- The Queue shows "Quick items" when any wait, before the one-by-one card. It is one card listing
+  each item's kind and who it is for, with "Look at this one" for each (`splitRoutine`,
+  `DigestCard`). It has "Approve all N" and "Turn down all N…"
   with a reason. Both go through the existing batch decide and show the same undo countdown.
   Routine items stay off the one-by-one card and rows unless Paul opens one, or a notification
   named it.
 
 **Slice 2: one push a day.** Routine requests are no longer pushed one by one. Once a UTC day,
 the notifier pushes one digest push for every routine request waiting and not yet claimed:
-"N routine items are waiting in To approve". It opens `/approvals`. Each request is claimed under
+"N quick items are waiting in To approve". It opens `/approvals`. Each request is claimed under
 its own key, all or nothing, as the overflow push is. No migration is needed.
 
 ## Acceptance criteria

@@ -67,6 +67,9 @@ const Item = z.object({
     })
     .nullable()
     .optional(),
+  // A routine request (NS-353): gathered into the digest card. Optional, so a page served before
+  // the API has it still reads the queue, every item one by one.
+  routine: z.boolean().optional(),
 });
 export type QueueItem = z.infer<typeof Item>;
 export const QueueBody = z.object({ items: z.array(Item) });
@@ -391,6 +394,31 @@ export const APPROVE_MEANS: Record<ApprovalKind, string> = {
   growth_plan: NOT_YET,
   vault_reveal: NOT_YET,
 };
+
+// The daily digest (NS-353): routine items (an answer, a follow-up email, prep times) go on one card
+// Paul approves or turns down together. An item he opened, or a notification named, leaves the
+// digest for the one-by-one card, so he reads it there; everything else stays one by one.
+export function splitRoutine(
+  items: readonly QueueItem[],
+  chosenId: string | null,
+  focusId: string | null,
+): { oneByOne: QueueItem[]; digest: QueueItem[] } {
+  const inDigest = (i: QueueItem) =>
+    i.routine === true && i.requestId !== chosenId && i.requestId !== focusId;
+  return {
+    oneByOne: items.filter((i) => !inDigest(i)),
+    digest: items.filter(inDigest),
+  };
+}
+
+export const DIGEST_TITLE = "Quick items";
+export const DIGEST_MEANS =
+  "These are saved answers, follow-up emails and prep times. Nothing here is sent by itself.";
+
+// The digest's own line: how many wait.
+export function digestLine(n: number): string {
+  return n === 1 ? "1 quick item is waiting." : `${n} quick items are waiting.`;
+}
 
 // The line above the rest of the list, or null when the card is the only one.
 export function alsoWaiting(n: number): string | null {

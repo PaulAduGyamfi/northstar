@@ -37,6 +37,7 @@ import {
   ReplyBody,
   replyLines,
   secondsLeft,
+  splitRoutine,
   summarizeOutcomes,
   undoErrorWords,
   waitedFor,
@@ -48,6 +49,7 @@ import { Icon } from "../../src/icons";
 import { REACH_FAILED } from "../../src/plain-words";
 import { hasPlanPreview } from "../../src/prep-plan";
 import { AnswerPreview } from "./answer-preview";
+import { DigestCard } from "./digest-card";
 import { PrepPlanPreview } from "./prep-plan-preview";
 import { ResumePreview } from "./resume-preview";
 
@@ -264,9 +266,11 @@ export function ApprovalQueue({
   const notificationLine = focusLine(live, focusId);
   const ids = live.map((i) => i.requestId);
   const chosen = ids.filter((id) => selected.has(id));
-  // One decision at a time (NS-296 slice 2): the card, then the rest as compact rows.
-  const current = currentRequest(live, chosenId, focusId);
-  const rest = live.filter((i) => i !== current);
+  // Everyday items go on the digest card (NS-353); the rest is one decision at a time (NS-296
+  // slice 2): the card, then compact rows.
+  const { oneByOne, digest } = splitRoutine(live, chosenId, focusId);
+  const current = currentRequest(oneByOne, chosenId, focusId);
+  const rest = oneByOne.filter((i) => i !== current);
   const card = current
     ? cardState(current.requestId, seenId, decidedLast, current.requestId === focusId)
     : null;
@@ -404,6 +408,13 @@ export function ApprovalQueue({
           </p>
         </div>
       ) : null}
+      <DigestCard
+        items={digest}
+        now={now}
+        busy={busy}
+        onOpen={open_}
+        onDecide={(ids, decision, reason) => void decide(ids, decision, reason)}
+      />
       {current && card?.kind === "next" ? (
         <section className="decision-card" aria-labelledby="decision-title">
           {card.line ? <p className="muted">{card.line}</p> : null}

@@ -6,6 +6,7 @@ import {
   cardState,
   changedAnswers,
   currentRequest,
+  digestLine,
   editableAnswers,
   editedRequestId,
   editProblem,
@@ -28,6 +29,7 @@ import {
   queueKey,
   replyLines,
   secondsLeft,
+  splitRoutine,
   summarizeOutcomes,
   undoErrorWords,
   undoLabel,
@@ -619,5 +621,41 @@ describe("who a request is for (NS-296 slice 2b)", () => {
       whoFor({ jobTitle: null, company: null }),
       whoFor({}),
     ]).toEqual(["Backend Engineer at Example Corp", "Example Corp", null, null]);
+  });
+});
+
+describe("the daily digest (NS-353)", () => {
+  const item = (requestId: string, routine?: boolean) => ({
+    requestId,
+    kind: "answer" as const,
+    subject: `answer:${requestId}`,
+    requestedAt: "2026-11-29T00:00:00Z",
+    edited: false,
+    ...(routine === undefined ? {} : { routine }),
+  });
+  const ids = (xs: readonly { requestId: string }[]) => xs.map((x) => x.requestId);
+
+  it("puts routine items in the digest and keeps the rest one by one, in order", () => {
+    const split = splitRoutine(
+      [item("a", true), item("b", false), item("c"), item("d", true)],
+      null,
+      null,
+    );
+    expect([ids(split.digest), ids(split.oneByOne)]).toEqual([
+      ["a", "d"],
+      ["b", "c"],
+    ]);
+  });
+
+  it("takes a routine item Paul opened, or a notification named, out of the digest", () => {
+    const split = splitRoutine([item("a", true), item("b", true), item("c", true)], "a", "c");
+    expect([ids(split.digest), ids(split.oneByOne)]).toEqual([["b"], ["a", "c"]]);
+  });
+
+  it("counts what waits in words", () => {
+    expect([digestLine(1), digestLine(3)]).toEqual([
+      "1 quick item is waiting.",
+      "3 quick items are waiting.",
+    ]);
   });
 });
