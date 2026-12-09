@@ -543,8 +543,8 @@ export async function readAccountTenant(
   });
 }
 
-// A submission claim still under way by the Gate's clock: the same rule the vault's account
-// opening and the stale-claim sweep use.
+// A submission claim still under way by the Gate's clock: the same rule as `liveClaim` in
+// vault-write.ts (the account opening and seal) and the stale-claim sweep; change them together.
 async function claimLive(tx: Tx, candidateId: CandidateId, claimId: string): Promise<boolean> {
   const [row] = await tx
     .select({ id: applySubmission.id })

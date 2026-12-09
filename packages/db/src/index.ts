@@ -919,6 +919,7 @@ export {
   type SealedSecret,
   type SealedVersion,
   type SecretNotFound,
+  storeAccountSecret,
   storeSealedSecret,
   VAULT_SUBSYSTEM,
   type VaultLocked,

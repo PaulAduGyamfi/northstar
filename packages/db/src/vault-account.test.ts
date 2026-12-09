@@ -14,6 +14,7 @@ import {
   ACCOUNT_SIGN_IN_PURPOSE,
   openAccountSecret,
   type SealedSecret,
+  storeAccountSecret,
   storeSealedSecret,
 } from "./vault-write.js";
 
@@ -242,5 +243,37 @@ describe("openAccountSecret", () => {
     expect(
       await openAccountSecret(db, { candidateId, tenantKey: TENANT, actor: "user", claimId }),
     ).toEqual({ ok: false, error: { kind: "InvalidVaultInput", field: "actor" } });
+  });
+});
+
+describe("storeAccountSecret", () => {
+  const storeFor = (claimId: string, tenantKey = TENANT) =>
+    storeAccountSecret(db, {
+      candidateId,
+      tenantKey,
+      actor: "agent:apply",
+      claimId,
+      sealed: sealed(),
+    });
+
+  it("stores the tenant's next version under the run's live claim", async () => {
+    await store();
+    const claimId = await claim((await approvedPackage()).decisionId);
+    const stored = await storeFor(claimId);
+    expect(stored.ok && stored.value.version).toBe(2);
+  });
+
+  it("refuses another tenant than the one the approved package names, storing nothing", async () => {
+    const claimId = await claim((await approvedPackage()).decisionId);
+    const stored = await storeFor(claimId, "workday:globex");
+    expect([stored, await db.select().from(vaultAccess)]).toEqual([
+      { ok: false, error: { kind: "NotThisAccount" } },
+      [],
+    ]);
+  });
+
+  it("refuses a claim that isn't live", async () => {
+    await approvedPackage();
+    expect(await storeFor(randomUUID())).toEqual({ ok: false, error: { kind: "ClaimNotLive" } });
   });
 });

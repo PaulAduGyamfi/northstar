@@ -2133,7 +2133,8 @@ Exists now:
   can't both take the last one (the lock is reasoned about; PGlite can't race it). The limit lives
   in `packages/domain`.
   Since slice 3d-1 the engine's ports are bound to the real write paths: `dbAccountPorts`
-  (`accounts/ports.ts`; the site and the verification wait stay the caller's) over
+  (`accounts/ports.ts`; the site and the verification wait stay the caller's; sealing through the
+  run-bound `storeAccountSecret`, as the opening is) over
   `readAccountTenant`, `countAccountsStartedToday` and `hasTenantSecret` (`packages/db`, read-only;
   a yes or no, never a byte). No caller yet: `submitGeneric` still refuses an account step until
   3d-2 adds the handoff stage and the move back to `queued` (a migration).

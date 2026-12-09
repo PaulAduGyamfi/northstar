@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   claimSubmission,
   type Db,
@@ -9,6 +9,7 @@ import {
   readAccountTenant,
   registerTenant,
   requestApproval,
+  setConsentPolicy,
   setKillSwitch,
   vaultAccess,
 } from "@northstar/db";
@@ -17,6 +18,7 @@ import { CandidateId, UNDO_WINDOW_MS } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { masterKeyFrom } from "../../vault/key.js";
 import type { VaultSecret } from "../../vault/secret.js";
+import { generateTenantPassword } from "../../vault/store.js";
 import { ACCOUNT_CREATE_SUBSYSTEM, dbAccountPorts } from "./ports.js";
 import { type AccountSite, type Notice, runAccountSteps } from "./run.js";
 import type { VerificationPort } from "./verification.js";
@@ -204,7 +206,7 @@ describe("the account steps on the real write paths", () => {
       candidateId,
       subsystem: ACCOUNT_CREATE_SUBSYSTEM,
       enabled: false,
-      actor: "user",
+      actor: "system",
       reason: "test",
     });
     const typed: string[] = [];
@@ -214,6 +216,99 @@ describe("the account steps on the real write paths", () => {
       { kind: "held_back", reason: "paused" },
       "none",
       [],
+    ]);
+  });
+
+  it("stops at the notice under ask per site, keeping no consent, and hands the tenant to Paul", async () => {
+    const claimId = await liveClaim("create");
+    await setConsentPolicy(db, { candidateId, policy: "ask_per_tenant" });
+    const typed: string[] = [];
+    const outcome = await runAccountSteps(
+      dbAccountPorts(
+        db,
+        KEY,
+        { candidateId, tenantKey: TENANT.tenantKey, claimId },
+        { site: fakeSite(typed), verification: verified },
+      ),
+      {
+        candidateId,
+        claimId,
+        account: {
+          tenantKey: TENANT.tenantKey,
+          mode: "create",
+          email: TENANT.accountEmail,
+          noticeSha256: createHash("sha256").update(TERMS.text, "utf8").digest("hex"),
+        },
+      },
+    );
+    const tenant = await readAccountTenant(db, candidateId, TENANT.tenantKey);
+    expect([outcome, await listConsentRecords(db, candidateId), tenant?.status, typed]).toEqual([
+      { kind: "needs_human", reason: "consent" },
+      [],
+      "needs_human",
+      [],
+    ]);
+  });
+});
+
+describe("dbAccountPorts", () => {
+  const portsFor = (tenantKey: string, claimId: string) =>
+    dbAccountPorts(
+      db,
+      KEY,
+      { candidateId, tenantKey, claimId },
+      { site: fakeSite([]), verification: verified },
+    );
+
+  it("answers daily_limit when the locked count finds today's starts used up, writing nothing", async () => {
+    const claimId = await liveClaim("create");
+    for (const n of [1, 2, 3]) {
+      const key = `workday:other${n}`;
+      await registerTenant(db, {
+        candidateId,
+        tenantKey: key,
+        tenantUrl: `https://other${n}.wd1.example.com/careers`,
+        accountEmail: TENANT.accountEmail,
+      });
+      await portsFor(key, claimId).beginCreation();
+    }
+    const begun = await portsFor(TENANT.tenantKey, claimId).beginCreation();
+    const tenant = await readAccountTenant(db, candidateId, TENANT.tenantKey);
+    expect([begun, tenant?.status]).toEqual([{ won: false, reason: "daily_limit" }, "none"]);
+  });
+
+  it("answers a plain loss to a second start on a tenant already started", async () => {
+    const claimId = await liveClaim("create");
+    const ports = portsFor(TENANT.tenantKey, claimId);
+    expect([await ports.beginCreation(), await ports.beginCreation()]).toEqual([
+      { won: true },
+      { won: false },
+    ]);
+  });
+
+  it("answers false for a move from a status that isn't current, writing nothing", async () => {
+    const claimId = await liveClaim("create");
+    const moved = await portsFor(TENANT.tenantKey, claimId).move(
+      "creating",
+      "verifying",
+      "signed_up",
+    );
+    const tenant = await readAccountTenant(db, candidateId, TENANT.tenantKey);
+    expect([moved, tenant?.status]).toEqual([false, "none"]);
+  });
+
+  it("seals nothing for a tenant the run's approved package doesn't name", async () => {
+    const claimId = await liveClaim("create");
+    await registerTenant(db, {
+      candidateId,
+      tenantKey: "workday:globex",
+      tenantUrl: "https://globex.wd1.example.com/careers",
+      accountEmail: TENANT.accountEmail,
+    });
+    const sealed = await portsFor("workday:globex", claimId).sealPassword(generateTenantPassword());
+    expect([sealed, await hasTenantSecret(db, candidateId, "workday:globex")]).toEqual([
+      false,
+      false,
     ]);
   });
 });

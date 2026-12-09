@@ -1,5 +1,11 @@
 import { randomInt } from "node:crypto";
-import type { InvalidVaultInput, SealedSecret } from "@northstar/db";
+import type {
+  ClaimNotLive,
+  InvalidVaultInput,
+  NotApproved,
+  NotThisAccount,
+  SealedSecret,
+} from "@northstar/db";
 import type { CandidateId, Result } from "@northstar/domain";
 import type { MasterKey } from "./key.js";
 import { sealSecret } from "./seal.js";
@@ -50,6 +56,49 @@ export async function storeTenantPassword(
     candidateId: input.candidateId,
     tenantKey: input.tenantKey,
     actor: input.actor,
+    sealed,
+  });
+}
+
+export type AccountStorePorts = {
+  storeAccountSecret: (input: {
+    candidateId: CandidateId;
+    tenantKey: string;
+    actor: string;
+    claimId: string;
+    sealed: SealedSecret;
+  }) => Promise<
+    Result<
+      { secretId: string; version: number },
+      InvalidVaultInput | ClaimNotLive | NotApproved | NotThisAccount
+    >
+  >;
+};
+
+// An account step's new password (NS-322 slice 3d-1): sealed here, stored only under the run's
+// live claim whose approved package names this tenant, as the opening is bound (slice 3c).
+export async function storeAccountPassword(
+  ports: AccountStorePorts,
+  masterKey: MasterKey,
+  input: {
+    candidateId: CandidateId;
+    tenantKey: string;
+    actor: string;
+    claimId: string;
+    password: VaultSecret;
+  },
+): Promise<
+  Result<
+    { secretId: string; version: number },
+    InvalidVaultInput | ClaimNotLive | NotApproved | NotThisAccount
+  >
+> {
+  const sealed = sealSecret(masterKey, input.candidateId, input.tenantKey, input.password);
+  return ports.storeAccountSecret({
+    candidateId: input.candidateId,
+    tenantKey: input.tenantKey,
+    actor: input.actor,
+    claimId: input.claimId,
     sealed,
   });
 }
