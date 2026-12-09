@@ -366,3 +366,36 @@ describe("the generic path's own guards", () => {
     expect(reasons).toEqual(["form_changed", "form_changed"]);
   });
 });
+
+describe("what the browser saw when a general filler submission stopped (NS-358)", () => {
+  it("keeps every step reached and the last page's screenshot, never the typed values", async () => {
+    const SHOT = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+    const world = fakeWorld({
+      genericOpen: form,
+      genericSubmit: thanks,
+      screenshot: async () => SHOT,
+    });
+    const p = pkg();
+    await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    expect([world.diagnostics.map((d) => [d.trace, d.screenshotPng]), world.browserOrder]).toEqual([
+      [
+        [
+          {
+            reason: "no_confirmation",
+            steps: [
+              { step: "open", outcome: "done" },
+              { step: "fill", outcome: "done" },
+              { step: "submit", outcome: "done" },
+            ],
+          },
+          SHOT,
+        ],
+      ],
+      ["screenshot", "close"],
+    ]);
+  });
+});

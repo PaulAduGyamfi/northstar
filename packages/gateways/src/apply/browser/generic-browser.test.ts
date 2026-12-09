@@ -473,3 +473,21 @@ describe("blockedRequest", () => {
     ).toEqual([true, true, true]);
   });
 });
+
+describe("screenshot (NS-358)", () => {
+  it("takes the viewport as a PNG, and nothing once the driver is closed", async () => {
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: page(),
+      host: HOST,
+      checks: checks(),
+    });
+    await driver.open(APPLY);
+    const before = await driver.screenshot?.();
+    await driver.close();
+    expect([before && [...before], await driver.screenshot?.()]).toEqual([
+      [0x89, 0x50, 0x4e, 0x47],
+      null,
+    ]);
+  });
+});

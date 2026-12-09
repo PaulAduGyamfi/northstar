@@ -35,4 +35,8 @@ export interface GenericFormDriver {
   ): Promise<GenericPageState>;
   // Ends the session and aborts any step still running.
   close(): Promise<void>;
+  // The page as it looks now, a viewport PNG, for the record of a submission that stopped
+  // (NS-358). Null once closed, before anything opened, or when the browser can't take one: it
+  // never acts on the page. Optional, so a driver without it records the steps only.
+  screenshot?(): Promise<Uint8Array | null>;
 }

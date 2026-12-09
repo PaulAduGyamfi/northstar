@@ -18,7 +18,7 @@ import {
   verifyApproval,
   withdrawApproval,
 } from "@northstar/db";
-import type { CallDecision, CallOutcome, CandidateId } from "@northstar/domain";
+import type { CallDecision, CallOutcome, CandidateId, SubmissionTrace } from "@northstar/domain";
 import type { OpenPorts } from "../vault/open.js";
 import type { StorePorts } from "../vault/store.js";
 import type { FormDriver } from "./driver.js";
@@ -78,6 +78,14 @@ export type ApplyPorts = {
   // step runs. Optional and side-effect free: it may only report, never decide, and a hook that
   // throws is ignored. Never passed a field value, URL or page.
   onStep?: (step: ApplyStep) => void;
+  // Keeps what the browser saw when a submission stopped (NS-358): the step trace and the last
+  // page's screenshot, in the local database only. Optional: unbound, nothing is kept, and the
+  // ending is recorded as before. Its failure never fails the ending.
+  recordDiagnostic?: (
+    candidateId: CandidateId,
+    submissionId: string,
+    diagnostic: { trace: SubmissionTrace; screenshotPng: Uint8Array | null },
+  ) => Promise<unknown>;
   // The stored kill switches and breakers (NS-206, RES-002/008), asked at the moment it acts.
   isSubsystemOn: (candidateId: CandidateId, subsystem: string) => Promise<boolean>;
   acquireCall: (candidateId: CandidateId, dependency: string) => Promise<CallDecision>;

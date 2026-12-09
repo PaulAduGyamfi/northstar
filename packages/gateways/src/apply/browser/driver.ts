@@ -382,6 +382,15 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       return snapshot(false);
     },
 
+    async screenshot() {
+      if (closed) return null;
+      try {
+        return new Uint8Array(await page.screenshot({ fullPage: false, type: "png" }));
+      } catch {
+        return null;
+      }
+    },
+
     async close() {
       if (closed) return;
       closed = true;

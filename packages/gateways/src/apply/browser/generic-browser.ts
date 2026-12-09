@@ -463,6 +463,15 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         : { kind: "challenge", challenge: after };
     },
 
+    async screenshot() {
+      if (closed) return null;
+      try {
+        return new Uint8Array(await page.screenshot({ fullPage: false, type: "png" }));
+      } catch {
+        return null;
+      }
+    },
+
     async close() {
       if (closed) return;
       closed = true;

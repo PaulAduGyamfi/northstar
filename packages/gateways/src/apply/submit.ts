@@ -5,17 +5,21 @@ import {
   type ApplicationStatus,
   type CallOutcome,
   type CandidateId,
+  type DiagnosticOutcome,
   err,
   type InvalidPackage,
+  keptScreenshot,
   type NeedsHumanReason,
   ok,
   packageSha256,
   packageSubject,
   parsePackage,
   type Result,
+  traceRecorder,
 } from "@northstar/domain";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { type AtsAdapter, adapterFor, hostAllowed } from "./adapters/index.js";
+import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
 import type { FormDriver, PageState, Upload } from "./driver.js";
 import { submitGeneric } from "./generic.js";
 import { admit, atsDependency } from "./guard.js";
@@ -231,10 +235,16 @@ async function submit(
   };
   // The ledger first (it frees the ATS lane), then the application. The apply URL (its host
   // already checked above) lets a challenge open a handoff Paul finishes by hand (NS-121).
-  const handOff = async (reason: NeedsHumanReason, from: ApplicationStatus | null) => {
+  const handOff = async (
+    reason: NeedsHumanReason,
+    from: ApplicationStatus | null,
+    diagnostic: Diagnostic | null = null,
+  ) => {
     const recorded = await ports.recordNeedsHuman(input.candidateId, id, reason, pkg.applyUrl);
     if (!recorded.ok) throw new ApplyInvariantError(`needs_human: ${recorded.error.kind}`);
     if (from !== null) await mustMove(from, "needs_human");
+    // What the browser saw (NS-358), after the ending is recorded so it can never hold it up.
+    if (diagnostic !== null) await keepDiagnostic(ports, input.candidateId, id, diagnostic, span);
     return ok({ outcome: "needs_human" as const, submissionId: id, reason, replayed: false });
   };
 
@@ -285,7 +295,7 @@ async function submit(
     stepReporter(ports.onStep),
   );
   if (driven.ats !== "unknown") await report(driven.ats);
-  if (driven.kind === "handoff") return handOff(driven.reason, "submitting");
+  if (driven.kind === "handoff") return handOff(driven.reason, "submitting", driven.diagnostic);
 
   // 8. Proof, then the status. Only this run holds a live claim (a replay leaves it alone until
   // it is stale), so the ledger refusing here means the invariant broke.
@@ -310,7 +320,7 @@ type Confirmed = Extract<PageState, { kind: "page" }>;
 // the browser failed in a way that says nothing about the ATS (unknown, not reported).
 type AtsReport = CallOutcome | "unknown";
 type Driven =
-  | { kind: "handoff"; reason: NeedsHumanReason; ats: AtsReport }
+  | { kind: "handoff"; reason: NeedsHumanReason; ats: AtsReport; diagnostic: Diagnostic }
   | {
       kind: "confirmed";
       page: Confirmed;
@@ -329,32 +339,54 @@ async function drive(
   coverLetter: Uint8Array | null,
   step: (s: ApplyStep) => void,
 ): Promise<Driven> {
-  // Every handoff below follows a page the ATS served, so it answered.
-  const handoff = (reason: NeedsHumanReason): Driven => ({ kind: "handoff", reason, ats: OK });
+  // The steps reached and how each ended (NS-358): fixed codes only, never a value or page text.
+  const trace = traceRecorder();
+  // The after-submit page's own screenshot, when it took one: the page Paul would see.
+  let pagePng: Uint8Array | null = null;
+  // Every handoff below follows a page the ATS served, so it answered. Its screenshot is taken
+  // before the browser closes (finally, below).
+  const handoff = async (reason: NeedsHumanReason, outcome: DiagnosticOutcome): Promise<Driven> => {
+    trace.end(outcome);
+    const screenshotPng = pagePng ?? (await lastScreenshot(driver));
+    return {
+      kind: "handoff",
+      reason,
+      ats: OK,
+      diagnostic: { trace: trace.read(reason), screenshotPng },
+    };
+  };
   try {
     step("open");
+    trace.start("open");
     const page = await within(OPEN_TIMEOUT_MS, driver.open(pkg.applyUrl));
-    if (page.kind === "challenge") return handoff(page.challenge);
+    if (page.kind === "challenge") return await handoff(page.challenge, "challenge");
     // A form after a redirect off the ATS's hosts is not the form Paul approved sending to.
-    if (page.kind !== "form" || !hostAllowed(adapter, page.url)) return handoff("form_changed");
+    if (page.kind !== "form" || !hostAllowed(adapter, page.url)) {
+      return await handoff("form_changed", "changed");
+    }
+    trace.end("done");
+    trace.start("fill");
     const plan = mapPackage(adapter, page.fields, pkg);
-    if (!plan.ok) return handoff(plan.error.kind);
+    if (!plan.ok) return await handoff(plan.error.kind, "changed");
     const uploads: Upload[] = [];
     for (const f of plan.value.files) {
       const file = f.kind === "resume" ? pkg.resume : pkg.coverLetter;
       const bytes = f.kind === "resume" ? resume : coverLetter;
-      if (file === null || bytes === null) return handoff("form_changed");
+      if (file === null || bytes === null) return await handoff("form_changed", "changed");
       uploads.push({ field: f.field, fileName: file.fileName, bytes });
     }
+    trace.end("done");
     step("submit");
+    trace.start("submit");
     const after = await within(SUBMIT_TIMEOUT_MS, driver.fillAndSubmit(plan.value.fills, uploads));
-    if (after.kind === "challenge") return handoff(after.challenge);
+    if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
+    if (after.kind === "page") pagePng = keptScreenshot(after.screenshotPng);
     if (
       after.kind !== "page" ||
       !hostAllowed(adapter, after.url) ||
       !adapter.isConfirmation(after)
     ) {
-      return handoff("no_confirmation");
+      return await handoff("no_confirmation", "done");
     }
     const fieldValues: Record<string, string | string[]> = {};
     for (const fill of plan.value.fills) {
@@ -367,10 +399,15 @@ async function drive(
     // answer in time. Anything else (a crashed tab) isn't the ATS's fault.
     const timedOut =
       error instanceof StepTimeout || (error instanceof Error && error.name === "TimeoutError");
+    trace.end(timedOut ? "timed_out" : "failed");
     return {
       kind: "handoff",
       reason: "driver_error",
       ats: timedOut ? { ok: false, error: "Timeout" } : "unknown",
+      diagnostic: {
+        trace: trace.read("driver_error"),
+        screenshotPng: await lastScreenshot(driver),
+      },
     };
   } finally {
     step("close");

@@ -540,3 +540,119 @@ describe("observability", () => {
     });
   });
 });
+
+describe("what the browser saw when a submission stopped (NS-358)", () => {
+  // A real PNG signature with a few bytes after it: synthetic, no page in it.
+  const SHOT = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7]);
+  const shot = async () => SHOT;
+  const diagnosticAttrs = () => {
+    const span = exporter.getFinishedSpans().find((s) => s.name === "apply.submit");
+    return [
+      span?.attributes["northstar.apply.diagnostic"],
+      span?.attributes["northstar.apply.diagnostic_error"],
+    ];
+  };
+
+  it("keeps the steps and the page's screenshot, taken before the browser closes", async () => {
+    const world = fakeWorld({
+      open: async () => ({ kind: "challenge", challenge: "captcha" }),
+      screenshot: shot,
+    });
+    const result = await run(world);
+    expect([
+      result.ok && result.value.outcome,
+      world.diagnostics.map((d) => [d.trace, d.screenshotPng]),
+      world.browserOrder,
+      diagnosticAttrs(),
+    ]).toEqual([
+      "needs_human",
+      [[{ reason: "captcha", steps: [{ step: "open", outcome: "challenge" }] }, SHOT]],
+      ["screenshot", "close"],
+      ["stored", undefined],
+    ]);
+  });
+
+  it("reads a submit the driver threw in as failed, after the steps that finished", async () => {
+    const world = fakeWorld({
+      open: form,
+      submit: async () => {
+        throw new Error("tab crashed");
+      },
+      screenshot: shot,
+    });
+    await run(world);
+    expect(world.diagnostics.map((d) => d.trace)).toEqual([
+      {
+        reason: "driver_error",
+        steps: [
+          { step: "open", outcome: "done" },
+          { step: "fill", outcome: "done" },
+          { step: "submit", outcome: "failed" },
+        ],
+      },
+    ]);
+  });
+
+  it("keeps the page after submit's own screenshot when no confirmation was recognized", async () => {
+    const world = fakeWorld({
+      open: form,
+      submit: async () => ({
+        kind: "page",
+        url: pkg.applyUrl,
+        html: "<p>Please fix the errors</p>",
+        screenshotPng: SHOT,
+      }),
+      screenshot: async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9]),
+    });
+    await run(world);
+    expect([
+      world.diagnostics.map((d) => [d.trace.reason, d.screenshotPng]),
+      world.browserOrder,
+    ]).toEqual([[["no_confirmation", SHOT]], ["close"]]);
+  });
+
+  it("keeps the steps alone when the screenshot fails, saying so on the span", async () => {
+    const world = fakeWorld({
+      open: async () => ({ kind: "challenge", challenge: "login" }),
+      screenshot: async () => {
+        throw new Error("target closed");
+      },
+    });
+    await run(world);
+    expect([world.diagnostics.map((d) => d.screenshotPng), diagnosticAttrs()]).toEqual([
+      [null],
+      ["trace_only", undefined],
+    ]);
+  });
+
+  it("records the ending even when the diagnostic can't be stored, naming only the error's class", async () => {
+    const world = fakeWorld({
+      open: async () => ({ kind: "challenge", challenge: "captcha" }),
+      screenshot: shot,
+      diagnosticStore: "throw",
+    });
+    const result = await run(world);
+    expect([
+      result.ok && result.value.outcome,
+      world.status(),
+      world.submissions.map((s) => s.reason),
+      diagnosticAttrs(),
+    ]).toEqual(["needs_human", "needs_human", ["captcha"], ["failed", "TypeError"]]);
+  });
+
+  it("keeps nothing for a submission that went out: its proof covers it", async () => {
+    const world = fakeWorld({ open: form, submit: confirmed, screenshot: shot });
+    await run(world);
+    expect([world.diagnostics, world.browserOrder]).toEqual([[], ["close"]]);
+  });
+
+  it("keeps nothing, and says so, while no store is bound", async () => {
+    const world = fakeWorld({
+      open: async () => ({ kind: "challenge", challenge: "captcha" }),
+      screenshot: shot,
+      diagnosticStore: "unbound",
+    });
+    await run(world);
+    expect([world.status(), diagnosticAttrs()]).toEqual(["needs_human", ["skipped", undefined]]);
+  });
+});
