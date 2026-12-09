@@ -1,6 +1,7 @@
 import type { recordDeadLetter } from "@northstar/db";
 import { CandidateId } from "@northstar/domain";
 import type { AlertConfig, PassSummary } from "@northstar/sources";
+import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ApplicationFailure } from "@temporalio/common";
 import { BOARD_POLL_ATTEMPTS } from "../workflows/types.js";
 import { BEAT_MS } from "./apply.js";
@@ -71,30 +72,35 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
   return {
     async pollBoards(args: { candidateId: string }): Promise<BoardPollPass> {
       const candidateId = candidate(args.candidateId);
-      // A setting that can't be read fails this attempt, as a database error does in the pass.
-      let on: boolean;
-      try {
-        on = await ports.isOn(candidateId);
-      } catch (error) {
-        throw ApplicationFailure.retryable(errorName(error), "BoardPollFailed");
-      }
-      if (!on) return { on: false };
-      if (running.has(candidateId)) return { on: true, busy: true };
-      running.add(candidateId);
-      // A heartbeat that can't be sent never changes the pass.
-      const tick = () => {
-        try {
-          ports.beat();
-        } catch {}
-      };
-      tick();
-      const handle = setInterval(tick, BEAT_MS);
-      try {
-        return await pass(candidateId, ports.alerts);
-      } finally {
-        clearInterval(handle);
-        running.delete(candidateId);
-      }
+      // One span per pass (OBS-001, NS-351): whether it ran and why alerts were skipped, fixed
+      // words only; a failure carries its error's class.
+      return trace
+        .getTracer("@northstar/worker")
+        .startActiveSpan("board_poll.pass", async (span) => {
+          try {
+            const result = await runPass(candidateId);
+            span.setAttribute("northstar.board_poll.on", result.on);
+            if (result.on && "busy" in result) span.setAttribute("northstar.board_poll.busy", true);
+            if (result.on && "alerted" in result) {
+              span.setAttribute("northstar.board_poll.alerted", result.alerted);
+              if (!result.alerted) {
+                span.setAttribute(
+                  "northstar.board_poll.alerts_skipped",
+                  ports.alerts === null ? "bad_alert_setting" : "alert_pass_failed",
+                );
+              }
+            }
+            return result;
+          } catch (error) {
+            span.setStatus({
+              code: SpanStatusCode.ERROR,
+              message: error instanceof ApplicationFailure ? error.message : errorName(error),
+            });
+            throw error;
+          } finally {
+            span.end();
+          }
+        });
     },
 
     // A pass that failed all its attempts (RES-007): one letter per workflow run.
@@ -104,6 +110,34 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
     },
   };
+
+  // The pass itself: the setting first, then the busy guard, then poll, score and alerts.
+  async function runPass(candidateId: CandidateId): Promise<BoardPollPass> {
+    // A setting that can't be read fails this attempt, as a database error does in the pass.
+    let on: boolean;
+    try {
+      on = await ports.isOn(candidateId);
+    } catch (error) {
+      throw ApplicationFailure.retryable(errorName(error), "BoardPollFailed");
+    }
+    if (!on) return { on: false };
+    if (running.has(candidateId)) return { on: true, busy: true };
+    running.add(candidateId);
+    // A heartbeat that can't be sent never changes the pass.
+    const tick = () => {
+      try {
+        ports.beat();
+      } catch {}
+    };
+    tick();
+    const handle = setInterval(tick, BEAT_MS);
+    try {
+      return await pass(candidateId, ports.alerts);
+    } finally {
+      clearInterval(handle);
+      running.delete(candidateId);
+    }
+  }
 
   // One pass: poll, score, then alerts.
   async function pass(

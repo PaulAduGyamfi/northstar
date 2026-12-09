@@ -36,6 +36,9 @@ export type CheckFacts = {
   settings: SettingsFacts;
   // A worker setting with a bad value: its name, "" when the error didn't name one, or null.
   badWorkerSetting: string | null;
+  // The ALERT_* setting whose value can't be used (NS-351): the worker still starts and checks
+  // job lists, but sends no fresh-job alerts. Its name only, never the value.
+  alertProblem: string | null;
   database: Reachable | "skipped";
   // How many migrations are applied (null: unknown) and committed; null when not read.
   migrations: { applied: number | null; expected: number } | null;
@@ -100,6 +103,7 @@ export function checkItems(f: CheckFacts): CheckItem[] {
   return [
     ...settingsItems(f.settings),
     ...badSettingItems(f.badWorkerSetting),
+    ...alertItems(f.alertProblem),
     ...databaseItems(f),
     temporalItem(f.temporal),
     ...profileItems(f.profile),
@@ -137,6 +141,18 @@ export function renderProblems(
 }
 
 const TODO_HINT = "Some of Northstar isn't set up yet. To see what, run: pnpm beta:check";
+
+// Not a failure: the worker runs without alerts, so this is something to fix, not a stop.
+function alertItems(name: string | null): CheckItem[] {
+  if (name === null) return [];
+  return [
+    {
+      kind: "todo",
+      text: `The setting ${name} in .env.app has a value Northstar can't use, so it sends no fresh-job alerts.`,
+      fix: `Look up ${name} in .env.example and set it the way it shows, then stop Northstar with Ctrl-C and run: pnpm start`,
+    },
+  ];
+}
 
 function badSettingItems(name: string | null): CheckItem[] {
   if (name === null) return [];

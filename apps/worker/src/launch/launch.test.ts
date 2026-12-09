@@ -289,6 +289,15 @@ describe("what pnpm start shows from the apps (NS-295 slice 2)", () => {
     ).toBe("[worker] worker stopped");
   });
 
+  it("shows the worker's warning that a bad ALERT_* setting turned alerts off (NS-351)", () => {
+    expect(
+      shownLine(
+        "worker",
+        '{"level":"warn","msg":"fresh-job alerts are off","reason":"ALERT_TIME_ZONE"}',
+      ),
+    ).toBe("[worker] fresh-job alerts are off (check the setting ALERT_TIME_ZONE)");
+  });
+
   it("keeps a structured warning without a reason as its message", () => {
     expect(shownLine("worker", '{"level":"warn","msg":"heartbeat failed","errorClass":"X"}')).toBe(
       "[worker] heartbeat failed",

@@ -62,7 +62,8 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
     title: "Check company job lists for new jobs",
     does: "Northstar checks the job lists of the companies you watch for new jobs. It scores each new job for how well it fits you.",
     costs: "It costs nothing. It does not use paid AI.",
-    never: "It never applies for a job. It only saves new jobs for you to see.",
+    never:
+      "It never applies for a job. It may start watching a company it finds in a job, unless you stopped that under Companies to watch.",
   },
   job_pipeline: {
     title: "Get applications ready for good jobs",

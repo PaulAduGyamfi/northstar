@@ -254,6 +254,17 @@ describe("the setup check's report (NS-295)", () => {
     ]).toEqual([true, true]);
   });
 
+  it("names a bad ALERT_* setting as something to fix, never its value, without failing (NS-351)", async () => {
+    const r = await report(ports({ env: { ...GOOD_ENV, ALERT_TIME_ZONE: SECRET } }));
+    expect([
+      r.failed,
+      r.text.includes(
+        "The setting ALERT_TIME_ZONE in .env.app has a value Northstar can't use, so it sends no fresh-job alerts.",
+      ),
+      r.text.includes(SECRET),
+    ]).toEqual([false, true, false]);
+  });
+
   it("shows the board poll by Paul's setting in the app, whatever the settings file says (NS-351)", async () => {
     const on = await report(
       ports({ database: async () => ({ ...READY_DB, features: { board_poll: "on" } }) }),

@@ -114,6 +114,8 @@ export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
   return {
     settings,
     badWorkerSetting,
+    // A bad ALERT_* default no longer stops the worker (NS-351): say so here, by name only.
+    alertProblem: config?.boardPoll.alertProblem ?? null,
     database: db === null ? "skipped" : db.reach,
     migrations: db?.reach === "ok" ? db.migrations : null,
     temporal,

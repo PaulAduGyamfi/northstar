@@ -115,10 +115,19 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
           // The settings file's value only: Paul's setting in the app wins on each pass (NS-319).
           jobPipelineEnv: config.jobPipeline.on,
           boardPollEnv: config.featureEnv.board_poll === "on",
-          // A bad ALERT_* default names its setting; the poll runs without alerts (NS-351).
-          alertProblem: config.boardPoll.alertProblem,
         }),
       );
+      // A bad ALERT_* default no longer stops the worker (NS-351): the poll runs without alerts.
+      // Said as a warning, so `pnpm start` shows it ("check the setting ALERT_…"), name only.
+      if (config.boardPoll.alertProblem !== null) {
+        console.error(
+          JSON.stringify({
+            level: "warn",
+            msg: "fresh-job alerts are off",
+            reason: config.boardPoll.alertProblem,
+          }),
+        );
+      }
       // Health shows each pool from these beats (NS-225 slice 3): the browser pool too while it is
       // off, as "turned off", so an earlier run's beat never reads as a pool that died.
       const startedAt = new Date();

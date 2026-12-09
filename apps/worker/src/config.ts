@@ -42,10 +42,10 @@ export type WorkerConfig = {
   // key and spend caps drafting runs with are read whenever a real key is set, so Paul can turn
   // drafting on in the app; null without one, and then nothing is drafted whatever the setting.
   draftingLlm: DraftingLlm | null;
-  // Board polling in the worker (NS-294): off until Paul turns it on. On, it reads each watched
-  // board when its tier says it is due, as `jobs run` does, then scores and runs the fresh-job
-  // alert pass with these ALERT_* defaults (Paul's stored alert settings still win, field by field).
-  // The board poll's alert defaults (NS-294). Since NS-351 whether it runs is Paul's `board_poll`
+  // The board poll's alert defaults (NS-294): its pass reads each watched board when its tier says
+  // it is due, as `jobs run` does, then scores and runs the fresh-job alert pass with these
+  // defaults (Paul's stored alert settings still win, field by field). Since NS-351 whether it runs
+  // is Paul's `board_poll`
   // setting, read on every pass (WORKER_BOARD_POLL is its starting setting in `featureEnv`), so
   // the ALERT_* defaults are read whatever it says. A bad one never stops the worker: the poll
   // still runs and scores, and only alerts wait (`alertProblem` names the setting, never a value).
