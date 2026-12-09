@@ -160,7 +160,10 @@ and never hand its `gmail.modify` token to code that reads mail.
   optional or marketing box.
   Hashing a notice takes the `richText` at the place the check answered, never the first one.
   The account steps run only through `runAccountSteps` (`accounts/run.ts`, NS-322 slice 3a), in
-  ADR-0039 item 3's order: registry first, then `beginAccountCreation` with the run's claim. Seal a
+  ADR-0039 item 3's order: registry first, then `beginAccountCreation` with the run's claim. A
+  password is opened only through `useAccountPassword` with the run's claim id (slice 3c), never
+  `useTenantPassword` under a decision id the caller names (a boundary test keeps
+  `useTenantPassword` and `openSealedSecret` to the vault's own files and `dbVaultPorts`). Seal a
   new password before the sign-up page is filled, and a reset's new password after its email came
   but before it is typed. Never create or reset for a `sign_in` package, or step on another run's
   live claim. Never put a password, email or code in its outcome, span or error.
@@ -177,6 +180,9 @@ and never hand its `gmail.modify` token to code that reads mail.
   backs off, and after 5 failures it is quarantined until Paul retries it (RES-002/003).
   Before each read it checks the `source:<ats>` kill switch and breaker (NS-147); a board held
   back is not recorded and stays due. Only the board read reports to the breaker, never a save.
+  A pass reads only while it holds the candidate's board-poll lease (NS-356, `store.lease`):
+  taken first, renewed before each board, released in a `finally`. Never read a board without
+  it, and never take it on the caller's clock (the database's `now()` decides expiry).
   A permissive feed is a watch too (NS-282): the HN "Who is hiring?" thread is read only through
   HN's public Algolia API, and its comments are untrusted text that plain code reads by HN's own
   first-line convention (a comment that doesn't follow it stays a draft); never a login, never

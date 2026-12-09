@@ -3,6 +3,7 @@ import { CandidateId } from "@northstar/domain";
 import type { GoogleReadToken, ReadAccess } from "@northstar/gateways";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ApplicationFailure } from "@temporalio/common";
+import { PERMANENT, permanentReason } from "../permanent.js";
 import { GOOGLE_READS_ATTEMPTS } from "../workflows/types.js";
 import { BEAT_MS } from "./apply.js";
 
@@ -13,8 +14,9 @@ import { BEAT_MS } from "./apply.js";
 // nothing. The token never leaves the ports: not in a result, error, log or Temporal's history.
 
 export type GoogleReadsWhat = "inbox" | "interviews";
-// Why a letter is recorded: every attempt failed, or the stored grant can't be opened.
-export type GoogleReadsLetterWhy = "failed" | "unreadable";
+// Why a letter is recorded: every attempt failed, the stored grant can't be opened, or (NS-357)
+// Google refused the read, so retrying wouldn't help.
+export type GoogleReadsLetterWhy = "failed" | "unreadable" | "refused";
 export const GOOGLE_READS_WHAT: readonly GoogleReadsWhat[] = ["inbox", "interviews"];
 
 export type GoogleReadsPorts = {
@@ -57,6 +59,15 @@ function readWhat(what: string): GoogleReadsWhat {
 const errorName = (error: unknown): string =>
   error instanceof Error ? error.constructor.name : "Unknown";
 
+// A failed step as Temporal sees it: tried once when Google refused the read (NS-357), else
+// retried with backoff. Only Google's refusal here: the letter this becomes says Google said no,
+// so another kind of permanent error (a Claude refusal) stays retryable until it has its own words.
+// The class name only, as before.
+const failure = (error: unknown): ApplicationFailure =>
+  permanentReason(error) === "google_refused"
+    ? ApplicationFailure.nonRetryable(errorName(error), PERMANENT)
+    : ApplicationFailure.retryable(errorName(error), "GoogleReadFailed");
+
 export function createGoogleReadsActivities(ports: GoogleReadsPorts) {
   // Passes running in this worker process, by candidate and kind: a pass that outlives its
   // timeout keeps running, and a retry must not read the same mail beside it.
@@ -78,13 +89,13 @@ export function createGoogleReadsActivities(ports: GoogleReadsPorts) {
       try {
         access = await ports.access(candidateId);
       } catch (error) {
-        throw ApplicationFailure.retryable(errorName(error), "GoogleReadFailed");
+        throw failure(error);
       }
       if (access.kind !== "ok") return { ran: false, why: access.kind };
       try {
         await ports.run(what, candidateId, access.token);
       } catch (error) {
-        throw ApplicationFailure.retryable(errorName(error), "GoogleReadFailed");
+        throw failure(error);
       }
       return { ran: true };
     } finally {
@@ -130,7 +141,9 @@ export function createGoogleReadsActivities(ports: GoogleReadsPorts) {
       const candidateId = candidate(args.candidateId);
       const what = readWhat(args.what);
       const why = args.why ?? "failed";
-      if (why !== "failed" && why !== "unreadable") throw invalid("why is failed or unreadable");
+      if (why !== "failed" && why !== "unreadable" && why !== "refused") {
+        throw invalid("why is failed, unreadable or refused");
+      }
       const result = await ports.recordLetter({ candidateId, what, key: args.key, why });
       if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
     },
@@ -149,8 +162,13 @@ export const googleReadsLetter = (
   candidateId,
   kind: "google.read_pass" as const,
   subject: `candidate:${candidateId}`,
-  reasonCode: why === "unreadable" ? "grant_unreadable" : `${what}_pass_failed`,
-  // An unreadable grant is one pass's answer, not an exhausted retry.
-  attempts: why === "unreadable" ? 1 : GOOGLE_READS_ATTEMPTS,
+  reasonCode:
+    why === "unreadable"
+      ? "grant_unreadable"
+      : why === "refused"
+        ? `${what}_refused`
+        : `${what}_pass_failed`,
+  // An unreadable grant and a refusal are one try's answer, not an exhausted retry.
+  attempts: why === "failed" ? GOOGLE_READS_ATTEMPTS : 1,
   idempotencyKey: key,
 });

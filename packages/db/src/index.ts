@@ -151,6 +151,13 @@ export {
   type StoredSuggestion,
   saveResumeAudit,
 } from "./audit-write.js";
+// One board poll pass at a time per candidate (NS-356).
+export * as boardPollLeaseSchema from "./board-poll-lease-schema.js";
+export {
+  POLL_LEASE_SECONDS,
+  releasePollLease,
+  takePollLease,
+} from "./board-poll-lease-write.js";
 export {
   acquireCall,
   type BreakerView,
@@ -784,6 +791,8 @@ export {
   requeueTurnedDown,
 } from "./requeue-write.js";
 export * as resilienceSchema from "./resilience-schema.js";
+// Which waiting requests To approve gathers into its daily digest (NS-353).
+export { routineRequests } from "./routine-read.js";
 export {
   MAX_RUN_STEPS,
   type RunCall,
@@ -891,9 +900,14 @@ export {
 // outside this package can't fetch them without an audit row and the kill-switch check.
 export { vaultAccess } from "./vault-schema.js";
 export {
+  ACCOUNT_SIGN_IN_PURPOSE,
+  type AccountOpenInput,
+  type ClaimNotLive,
   type InvalidVaultInput,
   type NotApproved,
+  type NotThisAccount,
   type OpenInput,
+  openAccountSecret,
   openSealedSecret,
   REVEAL_ACTOR,
   REVEAL_PURPOSE,

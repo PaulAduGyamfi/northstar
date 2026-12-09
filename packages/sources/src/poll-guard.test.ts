@@ -46,6 +46,7 @@ const globex: Watch = {
   lastPolledAt: null,
   lastSuccessAt: null,
   consecutiveFailures: 0,
+  consecutiveEmpty: 0,
   lastError: null,
   jobsFound: 0,
   origin: "paul",
@@ -67,6 +68,8 @@ function setup(page: Page) {
         recorded.push(result);
       },
       preferences: async () => null,
+      // The lease is always free here (NS-356 tests it in poll.test.ts).
+      lease: { take: async () => true, release: async () => undefined },
     },
   };
   return { deps, asked: web.asked, recorded };

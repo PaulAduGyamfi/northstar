@@ -1417,7 +1417,9 @@ Exists now:
   refused). Each item with an https link not on a prohibited site is one posting, with its date
   and body (`cleanHtml`), and its title read by `readTitle` ("Role at Company", "Company: Role";
   since NS-363, only when neither fits, "Company - Role", "Company is hiring a Role" and "Role |
-  Company | Place"); anything else keeps no company and is saved as a draft. Since NS-363 an HN
+  Company | Place"; since NS-364 never with a known place as the company, `isKnownPlace`, a
+  whole-field match on a fixed list in `boards/text.ts`); anything else keeps no company and is
+  saved as a draft. Since NS-363 an HN
   first line with no `|` is split by spaced dashes (never ` / `), refusing lines that read as a
   sentence. No model reads it. The text rules HN and
   feeds share are in `boards/text.ts`. Behind `source:feed`. Since NS-288 (#477, slice 3 decided
@@ -1577,6 +1579,16 @@ Exists now:
   u undo, j/k or the arrows between rows; nothing while typing, held, with a modifier, busy, in the
   reason form, inside "Decide several at once" or on a card Paul hasn't opened), and a
   notification's request waits behind "Show it" like any other. No inline edit or push approve yet.
+  Since NS-353 (slice 1) routine requests are gathered into one card: `routineRequests`
+  (`packages/db`, `routine-read.ts`, read-only, stored rows only) names the waiting answers with a
+  stored draft, prep plans with a stored plan, and replies whose stored draft is exactly a nudge
+  (`isNudgeBody`, no cites, follow-ups or Reply-To on another domain). `GET /approvals` gives each
+  item `routine` (a failed read makes none routine), and the Queue's "Quick items" card
+  (`app/approvals/digest-card.tsx`, `splitRoutine` and its words in `src/approvals.ts`) lists them
+  with "Look at this one" and approves or turns down all of them through `POST /approvals/decide`,
+  with the same undo; one Paul opened or a notification named goes on the one-by-one card. A
+  drafted answer is banked and later counts as reuse, so "Approve" waits until Paul has shown every
+  answer on the card (`digestActions`).
   Since NS-326 (#572, APPLY-004) Paul sets his auto-approve rule in the app: a rule may carry
   `maxPerDay` (1–25, optional; `PolicyRule`, no migration), and `requestApprovalWithFacts` counts
   today's live policy approvals (not undone, by the Gate's clock, under the candidate's row lock)
@@ -2116,8 +2128,16 @@ Exists now:
 
   What Workday shows after a press isn't recorded yet, so every press answers `unknown` and the
   engine hands it to Paul. Finishing a reset, typing a code and resending act on nothing, and no
-  sender domains are named. Recording those pages needs Paul (spec open question 4). The vault
-  opening bound to the package (3c) and the wiring in `submitGeneric` (3d) come next.
+  sender domains are named. Recording those pages needs Paul (spec open question 4).
+  Since slice 3c the vault opens a password for an account step only through the run itself:
+  `openAccountSecret` (`packages/db`, `vault-write.ts`; `useAccountPassword` in the gateway) takes
+  the run's claim id, never a decision id, and opens only while the claim is live (in progress,
+  younger than 15 minutes, held for share), its decision is a live approval, and that decision's
+  stored generic package is for the claim's application and names this tenant; the access is
+  recorded under that decision, to sign in only. `beginAccountCreation` counts today's starts under
+  a per-candidate lock and refuses past `MAX_NEW_TENANTS_PER_DAY` (3, `DailyLimit`), so two runs
+  can't both take the last one (the lock is reasoned about; PGlite can't race it). The limit lives
+  in `packages/domain`. The wiring in `submitGeneric` (3d) comes next.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:
@@ -2224,6 +2244,14 @@ Exists now:
   - A failure leaves only its error's class, on the pass's `google.read_pass` span too. A pass
     failing its 3 attempts is a `google.read_pass` dead letter, and so is a stored grant this
     worker can't open (`grant_unreadable`: its vault key isn't the API's), once per run.
+  - Since NS-357 (slice 1) a read Google refused (`isGoogleRefusal`, `packages/inbox`: a 400, 404
+    or a 403 that isn't a rate limit, marked where the shared GET throws it; never a 401, which a
+    fresh access token may clear) is a permanent error (`permanentReason`,
+    `apps/worker/src/permanent.ts`, which also names a non-retryable `LlmTransportError` for later
+    slices, and since slice 2 a permanent `FetchRefused`, `fetch_refused`, which the job pipeline's
+    form read takes as an unreadable form, never a thrown failure or a letter). The reads activity throws only Google's as a non-retryable `PermanentFailure`, so it is
+    tried once, and the workflow records its own letter, `<what>_refused` (one try, once per run),
+    that says retrying won't help (`isPermanentFailure`, `src/workflows/permanent-failure.ts`).
   - `loadWorkerConfig` reads `googleReads`: the reads client (`loadGoogleReadsClient`, now in
     `packages/domain`, shared with the API) and `VAULT_MASTER_KEY_FILE`.
   - `ensureLoops` starts interviews while both are set, and the inbox only with a Claude key too
@@ -2681,7 +2709,10 @@ Exists now:
   input the two ids only): for one application it runs `tailorResume` (`tailorForJob`, no toggles)
   and `readJobForm` (the job's first Greenhouse link through `readGreenhouseForm` and `saveJobForm`,
   behind the stored `source:greenhouse` switch and breaker; held back, a 429 or a 5xx fails the
-  attempt, retried for about 90 minutes, through `readGreenhouseFormResult`), both only while the
+  attempt, retried for about 90 minutes, through `readGreenhouseFormResult`; since NS-357 slice 2
+  a safe-fetcher refusal every try gets, too big or too many redirects (`isPermanentRefusal`,
+  `packages/sources`: `FetchRefused` now carries a `code`; a host that doesn't resolve now isn't
+  permanent), is Greenhouse answering and reads as unreadable at once), both only while the
   application is `queued`, then `preparePackage` (files
   with the Gate; at `awaiting_approval` it reads the newest round's stored hash through
   `readPipelineState`, `packages/db`, so a crashed run starts that round instead of filing again)
@@ -2746,6 +2777,16 @@ Exists now:
   stops the worker, but sends no alerts (`config.boardPoll.alertProblem`, named in the start log;
   the pass still polls and scores). Migration 0133 adds `board_poll` to `feature_setting`'s keys.
   Embeddings stay with the `jobs` CLI. Use the worker's poll or `jobs run`, not both at once.
+  Since NS-356 running both is safe anyway: `pollDue` takes the candidate's board-poll lease first
+  (`board_poll_lease`, `packages/db`, `board-poll-lease-write.ts`: `takePollLease` claims or renews
+  it for a random holder on the database's clock, `POLL_LEASE_SECONDS` 300; `releasePollLease`), renews
+  it before each board and releases it at the end, also after a failure. A pass that can't take it
+  reads nothing (`busy`: the worker answers `{ on: true, busy: true }`, `jobs poll` and `jobs run`
+  say another board poll is running), and one whose lease went to another pass stops before its
+  next board. A board that answers OK with no postings counts up `company_watch.consecutive_empty`
+  (a poll with postings, a failure or Paul's retry sets it back to 0; `source.polled` carries it
+  as `empty`), and from `EMPTY_AFTER` (5, `packages/domain`) Status shows it as degraded ("…has
+  shown no jobs 5 times in a row. It may have moved…"); it keeps being polled.
   Since NS-295 (slice 1) also the setup check, `pnpm beta:check` (`bin.ts check` → `src/check/`):
   `gatherFacts` (`facts.ts`, ports for the files, database and Temporal) reads only names, yes/no
   answers and counts (`settingNames` keeps the text before each `=` in `.env`; `settingsFacts`
@@ -2835,7 +2876,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs watch list` / `watch remove <id>` / `watch retry <id>` | each board's tier, status and last read; stop watching one; put a quarantined one back. Paul only |
 | repo root | `pnpm --filter @northstar/sources jobs prefs` / `jobs prefs set <field> <value>` | show the search preferences / change one (`titles`, `seniority`, `locations`, `remote`, `dealbreakers` as comma lists; `compFloor`, `compTarget` per year; `currency`; `queueAt`, `suggestAt` thresholds; `-` clears). A change stores a new version and re-scores every ready job at once. Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs score` / `jobs why <job-id>` | score every job not scored for the current preferences and resume (also runs after `jobs add`, `jobs set`, each poll pass and each browser capture) / a job's score with each matched requirement, its atom, and the unmatched ones. Paul only: prints his real profile |
-| repo root | `pnpm --filter @northstar/sources jobs poll` / `jobs run` | one pass over the due boards / poll once a minute until Ctrl-C. With the worker running and "Check company job lists for new jobs" on (NS-294; in Settings since NS-351, else `WORKER_BOARD_POLL=on`) the worker polls instead and `jobs run` isn't needed; don't run both. Paul only: real network and database |
+| repo root | `pnpm --filter @northstar/sources jobs poll` / `jobs run` | one pass over the due boards / poll once a minute until Ctrl-C. With the worker running and "Check company job lists for new jobs" on (NS-294; in Settings since NS-351, else `WORKER_BOARD_POLL=on`) the worker polls instead and `jobs run` isn't needed; running both is safe since NS-356 (one pass at a time: the other says another board poll is running). Paul only: real network and database |
 | repo root | `pnpm --filter @northstar/sources jobs form <job-id>` | read a saved Greenhouse job's application questions from its public API and store them with the job (a changed form is a new version; the same form stores nothing); prints counts and the required questions' labels. Paul only: real network and database |
 | repo root | `pnpm --filter @northstar/sources jobs alerts` / `jobs alerts set quiet <HH:MM-HH:MM\|off>` / `jobs alerts set zone <IANA zone>` / `jobs alerts set tier1 <true\|false>` / `jobs alerts reset quiet\|zone\|tier1` | show the fresh-job alert settings in effect and whether each is set here or the `ALERT_*` default / store one (checked like the env value; the next alert pass uses it, no restart) / put one back to its default. Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs domains` / `jobs domains add <company-id> <domain>` / `jobs domains remove <company-id> <domain>` | list each company with its id and mail domains / add or remove one (checked as a plain domain; one another company holds is refused; the mail-link step reads it each time; freemail, shared ATS and hosting domains and bare public suffixes are refused). Paul only: needs `DATABASE_URL` |
