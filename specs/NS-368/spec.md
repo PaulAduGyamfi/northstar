@@ -58,6 +58,14 @@ database per file by default:
 - Tests: every call in a file gets the same database, emptied; a schema change leads to a fresh one.
 - Full suite locally: 1452 tests, 426 s → 205 s; shuffled (seed 11), 1453 of 1453 pass.
 
+## Decision made without Paul: growth settings' order (after the third CI run)
+A warm shared database writes faster, and PGlite's clock ticks once a millisecond, so two
+`setGrowthSettings` calls could share a `created_at` and `readGrowthSettings` then picked the
+newest by a random id (`growth.test.ts` failed on CI). Not a test change: the write now stores
+each row strictly after the candidate's newest (`greatest(now(), max + 1 ms)`), so the last save
+always wins, with a test that saves five times in one transaction. No migration; the title said
+"no app code", and this is the one exception.
+
 ## Measured (locally)
 - The three files: 56 s on `main`, 19.6 s with this change (139 tests, all passing).
 - A reset takes about 100 ms, against 500–850 ms to start a database.
