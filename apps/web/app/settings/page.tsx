@@ -4,9 +4,11 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { CantReach } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
+import { Icon } from "../../src/icons";
 import { SESSION_COOKIE } from "../../src/session";
 import { SETTINGS_GROUPS } from "../../src/settings-index";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import styles from "./settings-index.module.css";
 
 // Asked for on every request: it needs Paul's session.
 export const dynamic = "force-dynamic";
@@ -20,25 +22,55 @@ export default async function SettingsPage() {
   const health = await readApi(deps, "/system/health", HealthBody);
   if (health.kind === "signed_out") redirect("/sign-in");
   return (
-    <AppShell current="/settings" health={dotStatus(health)}>
-      <div className="card">
-        <h1>Settings</h1>
-        {health.kind === "unreachable" ? (
-          <CantReach />
-        ) : (
-          SETTINGS_GROUPS.map((group) => (
-            <section key={group.heading}>
-              <h2>{group.heading}</h2>
-              <ul className="status-list">
-                {group.pages.map((page) => (
-                  <li key={page.href}>
-                    <Link href={page.href}>{page.title}</Link>
-                    <span className="muted">{page.line}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))
+    <AppShell current="/settings" health={dotStatus(health)} wide>
+      <div className={styles.page}>
+        <div className={styles.hero}>
+          <div className={styles.heading}>
+            <h1>Settings</h1>
+          </div>
+          {health.kind === "unreachable" ? <CantReach /> : null}
+        </div>
+        {health.kind === "unreachable" ? null : (
+          <div className={styles.groups}>
+            {SETTINGS_GROUPS.map((group, i) => (
+              <section key={group.heading} className={styles.group}>
+                <div className={styles.heading}>
+                  <span className="icon-chip">
+                    <Icon name={i === 0 ? "user" : "gear"} />
+                  </span>
+                  <h2>{group.heading}</h2>
+                </div>
+                <ul className={`grouped-list ${styles.rows}`}>
+                  {group.pages.map((page) => {
+                    const id = `setting-${page.href.slice("/settings/".length)}`;
+                    return (
+                      <li key={page.href}>
+                        <Link
+                          href={page.href}
+                          className={styles.link}
+                          aria-labelledby={`${id}-title`}
+                          aria-describedby={`${id}-description`}
+                        >
+                          <span className={styles.copy}>
+                            <span id={`${id}-title`} className={styles.title}>
+                              {page.title}
+                            </span>
+                            <span
+                              id={`${id}-description`}
+                              className={`muted ${styles.description}`}
+                            >
+                              {page.line}
+                            </span>
+                          </span>
+                          <Icon name="chevron" />
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
         )}
       </div>
     </AppShell>

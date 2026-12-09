@@ -7,6 +7,7 @@ import {
   type InboxApplicationView,
   InboxBody,
   kindWords,
+  letterWords,
   originBadge,
   type ProposalView,
   proposalDecided,
@@ -34,7 +35,7 @@ const APP: InboxApplicationView = {
       messages: 2,
       lastReceivedAt: "2026-11-25T12:00:00Z",
       step: "tag",
-      senderVerified: false,
+      vouchedBy: null,
       kind: null,
     },
     {
@@ -43,7 +44,7 @@ const APP: InboxApplicationView = {
       messages: 1,
       lastReceivedAt: "2026-11-25T13:59:30Z",
       step: "sender",
-      senderVerified: true,
+      vouchedBy: "company",
       kind: "interview_request",
     },
   ],
@@ -72,6 +73,14 @@ describe("threadRows", () => {
         kind: "They want to interview you",
       },
     ]);
+  });
+
+  it("warns when only the job site's mail vouched for the sender, never calling it the company (NS-345)", () => {
+    const thread = { ...(APP.threads[1] as InboxApplicationView["threads"][number]) };
+    const [row] = threadRows({ ...APP, threads: [{ ...thread, vouchedBy: "ats" }] }, NOW);
+    expect(row?.unverified).toBe(
+      "It came through the job site's mail, so Northstar can't be sure who sent it",
+    );
   });
 
   it("says a thread whose newest message was verification mail was left alone (NS-271)", () => {
@@ -153,6 +162,19 @@ describe("InboxBody", () => {
   });
 });
 
+describe("letterWords", () => {
+  it("says what each letter means, and shows an unknown one as it is", () => {
+    expect(["A", "B", "C", "D", "F", "E"].map(letterWords)).toEqual([
+      "Great fit (A)",
+      "Good fit (B)",
+      "Fair fit (C)",
+      "Poor fit (D)",
+      "Not for you (F)",
+      "E",
+    ]);
+  });
+});
+
 describe("gradeWords", () => {
   it("says the grade and each reason in words, and when there was little to go on", () => {
     expect([
@@ -160,9 +182,9 @@ describe("gradeWords", () => {
       gradeWords({ grade: "F", reasons: ["red_flag:upfront_fee"], confidence: "low" }),
       gradeWords({ grade: "C", reasons: ["mystery:code", "constructor"], confidence: "normal" }),
     ]).toEqual([
-      "Recruiter grade B: the title matches, no pay given",
-      "Recruiter grade F: asks for a fee (little to go on)",
-      "Recruiter grade C",
+      "Good fit (B): the title matches, no pay given",
+      "Not for you (F): asks for a fee (not much detail)",
+      "Fair fit (C)",
     ]);
   });
 
@@ -174,7 +196,7 @@ describe("gradeWords", () => {
         reasons: ["title:exact"],
         confidence: "normal",
       }),
-    ).toBe("Recruiter grade B (adjusted from C by your regrades): the title matches");
+    ).toBe("Good fit (B), changed from C by your own grades: the title matches");
   });
 
   it("has words for every reason a grade can give", () => {
@@ -237,8 +259,8 @@ describe("gradeWords", () => {
       NOW,
     );
     expect([rows.map((r) => r.grade ?? null), queued[0]?.grade]).toEqual([
-      ["Recruiter grade A: the title matches", null],
-      "Recruiter grade A: the title matches",
+      ["Great fit (A): the title matches", null],
+      "Great fit (A): the title matches",
     ]);
   });
 });

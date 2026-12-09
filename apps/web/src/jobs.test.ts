@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  addedRow,
+  addedStateWords,
   fitWords,
   type JobView,
+  jobAnchor,
   jobRow,
   jobsForRole,
   NO_JOBS,
@@ -296,5 +299,50 @@ describe("the jobs page for a first-time user (NS-301)", () => {
       "/settings/companies",
       false,
     ]);
+  });
+});
+
+describe("jobs Paul added (NS-338)", () => {
+  const mine = {
+    id: "4f1c2b3a-0000-4000-8000-000000000001",
+    state: "ready" as const,
+    application: null,
+    title: "Platform Engineer",
+    company: "Globex",
+    fit: { score: 88, band: "queue" as const },
+    url: "https://boards.greenhouse.io/globex/jobs/1",
+  };
+
+  it("words where each one stands: its score, none yet, a draft or a closed posting", () => {
+    expect([
+      addedStateWords(mine),
+      addedStateWords({ ...mine, fit: null }),
+      addedStateWords({ ...mine, state: "draft", title: null, fit: null }),
+      addedStateWords({ ...mine, state: "closed" }),
+    ]).toEqual([
+      "Fit 88 out of 100 · strong match",
+      "Not scored yet",
+      "Northstar couldn't read its title or company",
+      "The job posting has closed",
+    ]);
+  });
+
+  it("gives each row the anchor the add form links to, and offers to prepare only a ready job", () => {
+    const ready = addedRow(mine);
+    const draft = addedRow({ ...mine, state: "draft", title: null });
+    expect([ready.anchor, ready.queueId, draft.queueId, draft.title]).toEqual([
+      "job-4f1c2b3a-0000-4000-8000-000000000001",
+      mine.id,
+      null,
+      "Job without a title",
+    ]);
+  });
+
+  it("keeps only an id's safe characters in its anchor", () => {
+    expect(jobAnchor('x"><img src=y>')).toBe("job-ximgsrcy");
+  });
+
+  it("drops a link that isn't https", () => {
+    expect(addedRow({ ...mine, url: "javascript:alert(1)" }).link).toBe(null);
   });
 });

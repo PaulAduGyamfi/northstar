@@ -4,8 +4,10 @@ import { AppShell } from "../../../src/app-shell";
 import { CantReach, Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { ContactBody } from "../../../src/contact-settings";
+import { Icon } from "../../../src/icons";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import styles from "../profile-settings.module.css";
 import { ContactForm } from "./contact-form";
 
 // Asked for on every request: it needs Paul's session, and a save must show at once.
@@ -24,21 +26,30 @@ export default async function ContactSettingsPage() {
   if (contact.kind === "signed_out") redirect("/sign-in");
   return (
     <AppShell current="/settings/contact" health={dotStatus(health)}>
-      <div className="card">
-        <h1>Your contact details</h1>
-        {contact.kind === "unreachable" ? (
-          // The API is down: say so and show nothing else (web.md).
-          <CantReach />
-        ) : contact.kind !== "ok" ? (
-          <Unreadable what="Your contact details" />
-        ) : (
-          <>
+      <div className={styles.layout}>
+        <div className={`card ${styles.hero}`}>
+          <div className={styles.heading}>
+            <span className="icon-chip">
+              <Icon name="user" />
+            </span>
+            <h1>Your contact details</h1>
+          </div>
+          {contact.kind === "unreachable" ? (
+            // The API is down: say so and show nothing else (web.md).
+            <CantReach />
+          ) : contact.kind !== "ok" ? (
+            <Unreadable what="Your contact details" />
+          ) : (
             <p className="muted">
               These go into every application form. They stay in Northstar and go only into the
               applications it prepares for you.
             </p>
+          )}
+        </div>
+        {contact.kind !== "ok" ? null : (
+          <div className={`card ${styles.panel} ${styles.contact}`}>
             <ContactForm contact={contact.body.contact} />
-          </>
+          </div>
         )}
       </div>
     </AppShell>

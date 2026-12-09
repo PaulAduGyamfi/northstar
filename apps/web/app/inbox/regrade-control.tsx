@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import {
+  letterWords,
   REGRADE_LETTERS,
   type RegradeLetter,
   regradedMessage,
@@ -72,7 +73,7 @@ export function RegradeControl({
       >
         {REGRADE_LETTERS.map((l) => (
           <option key={l} value={l}>
-            {l}
+            {letterWords(l)}
           </option>
         ))}
       </select>
@@ -80,10 +81,10 @@ export function RegradeControl({
         type="button"
         className="secondary"
         disabled={busy}
-        aria-label={`Regrade: ${label}`}
+        aria-label={`Change my grade: ${label}`}
         onClick={() => void regrade()}
       >
-        Regrade
+        Change my grade
       </button>
       {message ? (
         <span className="muted" role="status">

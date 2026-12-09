@@ -9,6 +9,7 @@ import {
   changeBody,
   quietValue,
   saveWords,
+  zoneChoices,
 } from "../../../src/search-settings";
 
 // One alert setting's form (NS-199 slice 3): its input, Save and "Go back to the starting
@@ -104,13 +105,14 @@ export function AlertSettingForm({
         </fieldset>
       ) : field === "zone" ? (
         <label>
-          Your time zone, like Europe/London or Asia/Tokyo{" "}
-          <input
-            type="text"
-            value={zone}
-            maxLength={64}
-            onChange={(e) => setZone(e.target.value)}
-          />
+          The place whose time you live by{" "}
+          <select value={zone} onChange={(e) => setZone(e.target.value)}>
+            {zoneChoices(settings.timeZone).map((c) => (
+              <option key={c.zone} value={c.zone}>
+                {c.label}
+              </option>
+            ))}
+          </select>
         </label>
       ) : (
         <label>

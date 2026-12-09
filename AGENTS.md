@@ -218,7 +218,11 @@ Exists now:
   - Its options take only a test's proxy `lookup` and `connect` (`proxyPorts`), never another
     proxy.
   - Closing it closes the browser (waiting at most 10 s), then the proxy, and a failed start
-    leaves neither running.
+    leaves neither running. Since NS-343 a browser that won't close in time is recorded on an
+    `apply.browser_close` span (outcome `left_running`, the error's class only, marked an error)
+    and the proxy closes anyway, so it has no network; a failed start's close has the same limit.
+    Killing it waits on Paul (#678): `launch()` gives no process handle, and a browser
+    server's endpoint is disclosed at its own `GET /json`, so any local process could drive it.
 
   `launchGenericDriver` puts `createGenericDriver` on that session; its `AddressChecks.isPublicAddress`
   is also the proxy's rule. `deferredGenericDriver` (`browser/deferred.ts`) starts both only on
@@ -552,6 +556,20 @@ Exists now:
   `pipeline.answers_draft`: outcome, counts and reason codes only; `@northstar/worker` depends on
   `@opentelemetry/api` for them). Labels stay in the process: nothing about a question enters
   Temporal's history.
+  Since NS-341 (#663) Paul can type the answer himself: the application page's "answer N
+  questions" links to `/pipeline/<id>/answers` (`app/pipeline/[id]/answers/`, words in
+  `src/typed-answer.ts`), which lists `draftableForApplication`'s questions in the known
+  question's wording through the API's `GET /applications/questions` and saves one through
+  `POST /applications/answer` (session only, `apps/api/src/typed-answers.ts`; `@northstar/api`
+  now depends on `@northstar/pipeline`). The server reads the question again by field name,
+  refuses one not waiting, one with an open answer already (`already_waiting`, checked again under
+  the application's row lock), an answer over the form's limit and one naming the application's
+  company (`names_company`: a banked answer is reused on later applications, so the name is
+  written `{company}`), then files it with `fileTypedAnswer` (`packages/db`): the same `answer_draft`
+  row and Gate `answer` request under a fresh bank id, citing nothing, the request filed as `user`
+  through `requestTypedAnswer` (`approval-write.ts`, exported from that file only: answers only,
+  no facts). It waits in To approve, which says "You wrote this answer yourself." (`writtenByYou`
+  on `GET /approvals/answer`), and only Paul's approval there banks it. No migration.
 - The positioning thesis check (NS-127, DX-009): `checkThesis` in `packages/profile`
   (`thesis.ts`, plain code: one sentence, cites atoms, every number and capitalised name backed by
   the cited quotes, roles or skills, a plain "N years" by the roles' locked dates). Since NS-155
@@ -569,6 +587,10 @@ Exists now:
   (`invalid:unbacked_number,…`), never the word that failed; `resume_changed` when a cited line left
   the import. No drafting in the app. The web app's "Your one-line summary" (`/settings/thesis`,
   `src/thesis-settings.ts`), listed on `/settings`: Paul writes the sentence and ticks the lines.
+  Since NS-231, the CLI and worker tailor use an approved thesis verbatim for the resume summary
+  when its atom citations and wording pass the current master resume's thesis and resume checks.
+  The summary counts against the PDF page budget. If it cannot fit, the tailor fits the resume
+  without it.
 - Gap-to-proof (NS-196, DX-010), plain code, no model: Paul's independent work since his last role
   from his own file (`independent-work.ts`: `parseIndependentWork`, one `Title | YYYY-MM | YYYY-MM
   or present [| https link]` header and 1–6 `- ` lines per entry; any bad line stores nothing,
@@ -697,8 +719,9 @@ Exists now:
   claimed, before "Show the answers".
   Since slice 3 also follow-up nudges (RPL-004), plain code:
   - `nudgesDue` (`packages/domain`, `follow-up.ts`) picks the applications in `applied`
-    (`submitted`, `confirmed`) or `interview` (`in_process`) whose newest verified-sender linked
-    message is a `confirmation` or `info_other` (`NUDGE_AFTER_KINDS`: the company's turn), with no
+    (`submitted`, `confirmed`) or `interview` (`in_process`) whose newest linked message the
+    company's own domain vouched for (since NS-345 `verified_by = 'company'`; a job site's shared
+    mail domain or a link stored before migration 0131 doesn't count) is a `confirmation` or `info_other` (`NUDGE_AFTER_KINDS`: the company's turn), with no
     reply draft filed on it and no status move or such mail for the stage's days
     (`DEFAULT_NUDGE_DAYS` 7 and 5, `parseNudgeDays` 1–60).
   - `readNudgeCandidates` (`packages/db`, `nudge-read.ts`) reads ids and times for it, and since
@@ -1621,6 +1644,17 @@ Exists now:
   or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
   its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,
   `workingNow`, `src/working-now-poll.ts`) that asks again every 5 seconds.
+  Since NS-337 (slice 1) it moves: `ProgressBar` (`app/progress-bar.tsx`) shows how far along the
+  journey an application is (`progressPercent`: the reached step's place, 0 to 100, never moving
+  inside a step) as a bar with an accessible value and the same in words ("About 50% of the way"),
+  and, only while Northstar itself is moving it (`isWorking`: tailoring, filling, sending), a small
+  spinner, "Working…", a sheen on the bar and the journey's current step pulsing. It shows on each
+  "Working on now" row (in place of NS-340's plain bar, beside its avatar and badge), on My
+  applications cards with a working step, and on the application's
+  page, which asks for itself again every 5 seconds while working (`RefreshWhileWorking`: never
+  while hidden or while a refresh is out, and at most half an hour, `refreshTick`). All motion is in
+  NS-340's one `prefers-reduced-motion: no-preference` block: with reduced motion the same words
+  show, still. No time estimate yet (slice 2).
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its
   offset and its LLM call record copied field by field, plus totals; the API's `GET /feed/run`
@@ -2172,6 +2206,18 @@ Exists now:
   (`app/jobs/add-job-form.tsx`, words in `src/add-job.ts`) is on Jobs and on Today while the feed
   is empty; it asks for the description when told to and offers "Prepare an application" for a
   strong match while preparing is off.
+  Since NS-338 (slice 1) a saved or already saved job is remembered as Paul's own: one
+  `job.added_by_you` event per job (`recordJobAddedByUser`, `packages/db`, `job-added-write.ts`;
+  ids only, keyed per job, feed "You added a job"; a failed record never fails the save), and the
+  answer says `draft: true` for a job saved without its title or company. `GET /jobs` answers
+  `added`: the jobs he added (`readJobsAddedByUser`, newest first, at most 50) whatever their
+  status, score or place in the ranking, each with `state` (`ready`, `draft` or `closed`), its fit
+  or null, its application and link (null when the list can't be read). Since slice 2 Jobs shows
+  them first under "Added by you" (`addedRow`, `addedStateWords`, `src/jobs.ts`: its score, "Not
+  scored yet", "Northstar couldn't read its title or company" or "The job posting has closed"),
+  each row anchored `job-<id>` (`jobAnchor`, safe characters only) and outlined when opened on it
+  (`.added-job:target`), and the add form's answer links there ("See it in Jobs", `jobHref`); a
+  draft's answer says it is under Added by you instead of promising a score.
 - `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
   NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
   holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;
@@ -2209,7 +2255,9 @@ Exists now:
   over `readApplicationHistories`; the API's `GET /pipeline/metrics`). `wilson` lives in
   `packages/domain` (`stats.ts`); `packages/funnel` re-exports it. Since NS-165 also the Inbox tab
   (`/inbox`, INB-006): linked job-mail threads grouped by application with each one's origin badge
-  (INB-008), how each thread was linked, "sender not verified" and an "Open in Gmail" link, plus
+  (INB-008), how each thread was linked, a warning unless the company's own domain vouched for a
+  sender (since NS-345 `vouchedBy`: `company`, `ats` with its own words, or null) and an "Open in
+  Gmail" link, plus
   a "Needs you to link it" group (`readInboxThreads` in `packages/db`, the API's `GET /inbox`,
   `src/inbox.ts`). Each thread shows its newest classified kind (NS-261), or "Not classified yet".
   Since NS-262 Paul links a queued thread to one of his open applications, or dismisses it:

@@ -23,7 +23,7 @@ export type StarterPorts = {
   work: (candidateId: CandidateId) => Promise<PipelineWork>;
   startPipeline: (
     input: PipelineInput,
-    at: { round: number; day: string },
+    at: { round: number; day: string; resumeKey?: string },
   ) => Promise<Result<{ workflowId: string }, StartError>>;
   startSubmission: (input: SubmissionInput) => Promise<Result<{ workflowId: string }, StartError>>;
   // Today's UTC date, YYYY-MM-DD: the pipeline run's day (activities may read a clock).
@@ -147,7 +147,7 @@ export function createStarterActivities(ports: StarterPorts) {
         try {
           const started = await ports.startPipeline(
             { candidateId, applicationId: q.applicationId },
-            { round: q.rounds, day },
+            { round: q.rounds, day, ...(q.resumeKey ? { resumeKey: q.resumeKey } : {}) },
           );
           if (started.ok) pipelines.started++;
           else if (started.error.kind === "AlreadyStarted") pipelines.existing++;

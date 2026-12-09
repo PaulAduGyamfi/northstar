@@ -34,6 +34,9 @@ const STEP_WORDS: Record<string, string> = {
 const ADDS_TO_STATUS = new Set(["not_started", "tailoring", "filling", "needs_you"]);
 
 export function cardStep(progress: ProgressView | null | undefined): string | null {
+  if (progress?.step === "needs_you" && needsWords(progress.needs).length > 0) {
+    return progressLine(progress);
+  }
   return progress && ADDS_TO_STATUS.has(progress.step) ? stepLabel(progress) : null;
 }
 
@@ -61,10 +64,9 @@ const NEED_WORDS: Record<string, string> = {
   no_contact: "add your contact details",
   no_phone: "add your phone number",
   no_resume_file: "add your resume",
-  no_ats_source: "fill in this job's form yourself",
-  no_form: "fill in this job's form yourself",
   file_upload: "add a file the form asks for",
   cover_letter: "write a cover letter",
+  unmapped_required: "review a field Northstar cannot fill",
 };
 
 // The phrases for a stop, in a fixed order, each once; questions are counted together.
@@ -82,9 +84,21 @@ export function needsWords(needs: Record<string, number> | null): string[] {
   return phrases;
 }
 
+// Stops the app cannot clear with one of its known inputs.
+export function hasUnsupportedNeeds(needs: ProgressView["needs"]): boolean {
+  if (!needs || Object.keys(needs).every((code) => code === "inputs_changed")) return false;
+  return Object.keys(needs).some(
+    (code) =>
+      code !== "inputs_changed" &&
+      code !== "no_bank_answer" &&
+      !NEED_LINKS.some((link) => link.codes.includes(code)),
+  );
+}
+
 // Where Paul fixes each need himself, so a stop is never a dead end (NS-328 slice 4e). Only needs
-// a page of Northstar's own fixes: a question with no saved answer, or a form to fill in on the job
-// site, has no page here yet, so it gets no link rather than a guess.
+// a page of Northstar's own fixes: a form to fill in on the job site has no page here, so it gets
+// no link rather than a guess. A question with no saved answer links to the application's own
+// answers page (NS-341, below), which needs the application's id.
 const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
   {
     codes: ["no_contact", "no_phone"],
@@ -101,11 +115,21 @@ const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
 
 export function needsLinks(
   needs: Record<string, number> | null,
+  // NS-341: the application's own id, for its page of questions with no saved answer.
+  applicationId?: string,
 ): { href: string; label: string }[] {
   if (needs === null) return [];
-  return NEED_LINKS.filter((l) => l.codes.some((c) => Object.hasOwn(needs, c))).map(
+  const links = NEED_LINKS.filter((l) => l.codes.some((c) => Object.hasOwn(needs, c))).map(
     ({ href, label }) => ({ href, label }),
   );
+  // A question with no saved answer: Paul types it on the application's own page (NS-341).
+  if (applicationId !== undefined && Object.hasOwn(needs, "no_bank_answer")) {
+    links.push({
+      href: `/pipeline/${encodeURIComponent(applicationId)}/answers`,
+      label: "Type the answers it needs",
+    });
+  }
+  return links;
 }
 
 const joined = (phrases: string[]) =>
@@ -124,7 +148,20 @@ export function progressLine(progress: ProgressView | null | undefined): string 
     case "filling":
       return "Northstar is filling in the job's form.";
     case "needs_you": {
-      const phrases = needsWords(progress.needs);
+      const needs = progress.needs;
+      const phrases = needsWords(needs);
+      if (!phrases.length && needs && Object.hasOwn(needs, "no_ats_source"))
+        return "Northstar can't fill forms on this job site yet.";
+      if (!phrases.length && needs && Object.hasOwn(needs, "no_form"))
+        return "Northstar could not read this job's form.";
+      if (
+        phrases.length === 0 &&
+        progress.needs &&
+        Object.hasOwn(progress.needs, "invalid_package")
+      )
+        return "Northstar could not finish the form for this job.";
+      if (phrases.length === 0 && progress.needs && Object.hasOwn(progress.needs, "inputs_changed"))
+        return "Your details changed while Northstar worked. It can try again on its next pass.";
       return phrases.length === 0
         ? "Northstar needs something from you before it can go on."
         : `Northstar needs you to ${joined(phrases)}.`;
@@ -168,11 +205,38 @@ export function journeySteps(progress: ProgressView | null | undefined): Journey
   }));
 }
 
+// How far along the journey an application is (NS-337), as a whole percentage: the place of the
+// step it has reached, so it never moves inside a step and never runs ahead of what happened.
+// Null when it has no place on the journey (closed, or a step this page doesn't know).
+export function progressPercent(progress: ProgressView | null | undefined): number | null {
+  const steps = journeySteps(progress);
+  if (steps === null) return null;
+  const now = steps.findIndex((s) => s.state === "now");
+  // No step is "now" at the end of the journey: every one is done.
+  if (now < 0) return 100;
+  return Math.round((now / (steps.length - 1)) * 100);
+}
+
+export const percentWords = (percent: number): string =>
+  percent >= 100 ? "All the way" : `About ${percent}% of the way`;
+
 // What "Working on now" lists: applications Northstar itself is moving right now.
 const WORKING = new Set(["tailoring", "filling", "sending"]);
 export const WORKING_MAX = 5;
 
-export type WorkingItem = { applicationId: string; title: string; label: string };
+// Whether Northstar itself is moving this application right now (NS-337): only then does the page
+// show motion. A stop for Paul, or a wait for his OK, is still: nothing is happening.
+export const isWorking = (progress: ProgressView | null | undefined): boolean =>
+  progress !== null && progress !== undefined && WORKING.has(progress.step);
+
+export const WORKING_WORD = "Working…";
+
+export type WorkingItem = {
+  applicationId: string;
+  title: string;
+  label: string;
+  progress: ProgressView | null;
+};
 
 // Newest status change first (a step within a status doesn't reorder it), at most WORKING_MAX.
 export function workingNow(
@@ -191,6 +255,7 @@ export function workingNow(
       applicationId: a.applicationId,
       title: a.title,
       label: stepLabel(a.progress) ?? "",
+      progress: a.progress ?? null,
     }));
 }
 

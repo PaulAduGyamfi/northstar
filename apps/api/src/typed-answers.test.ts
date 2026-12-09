@@ -1,0 +1,197 @@
+import { createServer, type Server } from "node:http";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ApiConfig } from "./config.js";
+import { createApi } from "./server.js";
+import { createSessions } from "./sessions.js";
+import { portOf, type Sent, send } from "./test/http.js";
+import {
+  namesCompany,
+  type TypedAnswerPorts,
+  typedAnswerEndpoints,
+  type WaitingQuestion,
+} from "./typed-answers.js";
+
+// Answers Paul types for the questions an application stopped at (NS-341) over a real http server,
+// the pipeline's reader and the Gate faked. Synthetic text only.
+const HASH = "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef"; // sha256("test-key")
+const WEB = "http://northstar.localhost:3100";
+const APP = "00000000-0000-4000-8000-0000000000a1";
+
+const WHY: WaitingQuestion = {
+  fieldName: "question_7",
+  canonicalId: "why-this-company",
+  question: "Why do you want to work at the company?",
+  maxLength: 40,
+  confidence: 0.9,
+  kind: "company_specific",
+};
+const UNKNOWN_KIND: WaitingQuestion = {
+  ...WHY,
+  fieldName: "question_8",
+  canonicalId: "something-else",
+  kind: null,
+};
+
+let server: Server;
+let cookie: string;
+let questions: WaitingQuestion[];
+let waiting: Set<string>;
+let filed: unknown[];
+
+beforeEach(async () => {
+  questions = [WHY, UNKNOWN_KIND];
+  waiting = new Set();
+  filed = [];
+  const ports: TypedAnswerPorts = {
+    questions: async (id) => (id === APP ? questions : []),
+    waiting: async () => waiting,
+    company: async () => "Example Corp",
+    file: async (input) => {
+      filed.push(input);
+      return { ok: true };
+    },
+  };
+  const sessions = createSessions(() => 0);
+  cookie = `ns_session=${sessions.open().token}`;
+  server = createServer();
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const config: ApiConfig = { signinKeySha256: HASH, port: portOf(server), webOrigin: WEB };
+  server.on("request", createApi({ config, sessions, extra: typedAnswerEndpoints(ports) }));
+});
+
+afterEach(async () => {
+  await new Promise<void>((done) => server.close(() => done()));
+});
+
+const get = (withCookie = true): Promise<Sent> =>
+  send(server, {
+    method: "GET",
+    path: `/applications/questions?id=${APP}`,
+    headers: withCookie ? { cookie } : {},
+  });
+
+const save = (body: unknown, withCookie = true): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path: "/applications/answer",
+    headers: { "content-type": "application/json", origin: WEB, ...(withCookie ? { cookie } : {}) },
+    body: JSON.stringify(body),
+  });
+
+describe("typed answers (NS-341)", () => {
+  it("refuses both routes without Paul's session and files nothing", async () => {
+    const results = [
+      (await get(false)).status,
+      (await save({ applicationId: APP, fieldName: "question_7", text: "Hi" }, false)).status,
+    ];
+    expect([results, filed]).toEqual([[401, 401], []]);
+  });
+
+  it("lists the questions with a known kind in their own wording, marking one already waiting", async () => {
+    waiting = new Set(["why-this-company"]);
+    expect(JSON.parse((await get()).body)).toEqual({
+      questions: [
+        {
+          fieldName: "question_7",
+          question: "Why do you want to work at the company?",
+          maxLength: 40,
+          waiting: true,
+        },
+      ],
+    });
+  });
+
+  it("files Paul's trimmed answer with the question read on the server", async () => {
+    const res = await save({ applicationId: APP, fieldName: "question_7", text: "  I like it.  " });
+    expect([res.status, JSON.parse(res.body), filed]).toEqual([
+      200,
+      { status: "filed" },
+      [
+        {
+          applicationId: APP,
+          fieldName: "question_7",
+          canonicalId: "why-this-company",
+          kind: "company_specific",
+          confidence: 0.9,
+          text: "I like it.",
+        },
+      ],
+    ]);
+  });
+
+  it("refuses a field the application isn't waiting on, or one with no known kind", async () => {
+    const other = await save({ applicationId: APP, fieldName: "question_99", text: "Hi" });
+    const unknown = await save({ applicationId: APP, fieldName: "question_8", text: "Hi" });
+    expect([other.status, JSON.parse(other.body), unknown.status, filed]).toEqual([
+      404,
+      { error: "not_waiting" },
+      404,
+      [],
+    ]);
+  });
+
+  it("refuses an empty answer and one over the form's limit, by code only", async () => {
+    const empty = await save({ applicationId: APP, fieldName: "question_7", text: "   " });
+    const long = await save({ applicationId: APP, fieldName: "question_7", text: "x".repeat(41) });
+    expect([JSON.parse(empty.body), JSON.parse(long.body), filed]).toEqual([
+      { error: "invalid:empty" },
+      { error: "invalid:too_long" },
+      [],
+    ]);
+  });
+
+  it("refuses an answer that names the company, which would reach other companies' forms", async () => {
+    const named = await save({
+      applicationId: APP,
+      fieldName: "question_7",
+      text: "I want to join example corp.",
+    });
+    const slot = await save({
+      applicationId: APP,
+      fieldName: "question_7",
+      text: "I want to join {company}.",
+    });
+    expect([named.status, JSON.parse(named.body), slot.status, filed.length]).toEqual([
+      400,
+      { error: "invalid:names_company" },
+      200,
+      1,
+    ]);
+  });
+
+  it("finds the company's name only as a whole word", () => {
+    expect([
+      namesCompany("Acme's tools", "Acme"),
+      namesCompany("I like Acmeville", "Acme"),
+      namesCompany("anything", null),
+    ]).toEqual([true, false, false]);
+  });
+
+  it("refuses a save that lost the race to another for the same question", async () => {
+    const ports: TypedAnswerPorts = {
+      questions: async () => [WHY],
+      waiting: async () => new Set(),
+      company: async () => null,
+      file: async () => ({ ok: false, code: "AlreadyWaiting" }),
+    };
+    await new Promise<void>((done) => server.close(() => done()));
+    server = createServer();
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const sessions = createSessions(() => 0);
+    cookie = `ns_session=${sessions.open().token}`;
+    const config: ApiConfig = { signinKeySha256: HASH, port: portOf(server), webOrigin: WEB };
+    server.on("request", createApi({ config, sessions, extra: typedAnswerEndpoints(ports) }));
+    const res = await save({ applicationId: APP, fieldName: "question_7", text: "Hi" });
+    expect([res.status, JSON.parse(res.body)]).toEqual([409, { error: "already_waiting" }]);
+  });
+
+  it("refuses a second answer while one already waits for the question", async () => {
+    waiting = new Set(["why-this-company"]);
+    const res = await save({ applicationId: APP, fieldName: "question_7", text: "Hi" });
+    expect([res.status, JSON.parse(res.body), filed]).toEqual([
+      409,
+      { error: "already_waiting" },
+      [],
+    ]);
+  });
+});

@@ -69,6 +69,22 @@ describe("form controls on a phone", () => {
   });
 });
 
+describe("the Queue's keys on a phone", () => {
+  it("hides the key hint on a small screen that can't hover, but not on a zoomed-in computer", () => {
+    expect([
+      mediaBlock("max-width: 640px) and (hover: none", ".queue-keys").includes("display: none"),
+      // No width-only block names it: its rules would end before the next block starts.
+      /@media \(max-width: 640px\) \{[^@]*\.queue-keys/.test(CSS),
+    ]).toEqual([true, false]);
+  });
+});
+
+describe("the Queue's rows on a phone", () => {
+  it("wraps job titles and companies even when they have no spaces", () => {
+    expect(CSS.match(/\.queue-rest-text \{([^}]+)\}/)?.[1]).toContain("overflow-wrap: anywhere");
+  });
+});
+
 describe("tables on a phone", () => {
   it("every table under app/ is a stack-table, which turns its rows into cards", () => {
     const plain = TSX.filter(({ text }) => /<table(?![^>]*stack-table)/.test(text)).map(

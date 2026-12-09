@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { applicationLane, needsInput, operatingMode } from "../src/activity";
 import { AppShell } from "../src/app-shell";
 import { QueueBody, whoFor } from "../src/approvals";
 import { CantReach, Unreadable } from "../src/cant-reach";
@@ -8,21 +9,22 @@ import { webConfig } from "../src/config";
 import { DeadLettersBody } from "../src/dead-letters";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
 import { statusView } from "../src/health";
+import { Icon } from "../src/icons";
 import { InterviewsBody } from "../src/interviews";
+import { JobsBody, postedWords } from "../src/jobs";
 import { MetricsBody } from "../src/metrics";
-import { ApplicationsBody } from "../src/pipeline";
+import { ApplicationsBody, cardTitle, changedAgo, STATUS_WORDS } from "../src/pipeline";
+import { needsLinks } from "../src/progress";
+import { SendForMeBody } from "../src/send-for-me";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
 import { SetupBody, todaySetup } from "../src/setup";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
-import { problemLine, todayMain, todayTiles, upNextLine } from "../src/today";
+import { problemLine, todayMain, todayTiles } from "../src/today";
 import { TryAgain } from "../src/try-again";
-import { AddPasskey } from "./add-passkey";
-import { Greeting } from "./greeting";
 import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
 import { NeedsYourHands } from "./needs-your-hands";
 import { Notifications } from "./notifications";
-import { SignOutButton } from "./sign-out-button";
 import { ThisWeek } from "./this-week";
 import { WorkingNow } from "./working-now";
 
@@ -47,6 +49,8 @@ export default async function TodayPage() {
     metrics,
     interviews,
     applications,
+    sending,
+    jobs,
   ] = await Promise.all([
     readSession(deps),
     readApi(deps, "/system/health", HealthBody),
@@ -59,6 +63,8 @@ export default async function TodayPage() {
     readApi(deps, "/interviews", InterviewsBody),
     // "Working on now" (NS-318 slice 2b): the first answer, then the browser asks every 5 s.
     readApi(deps, "/applications", ApplicationsBody),
+    readApi(deps, "/settings/send-for-me", SendForMeBody),
+    readApi(deps, "/jobs", JobsBody),
   ]);
   // The number tiles (NS-328 slice 4d), counted from the same lists and report their pages show.
   const tiles = todayTiles(approvals, handoffs, metrics);
@@ -81,64 +87,139 @@ export default async function TodayPage() {
         ? statusView(health.body, () => "").needs
         : null,
   );
+  const sendingPaused =
+    health.kind === "ok" &&
+    health.body.subsystems.some(
+      (part) =>
+        part.kind === "switch" && part.subsystem === "auto_apply" && part.health !== "healthy",
+    );
+  const mode = operatingMode(
+    setupFacts.kind === "ok" ? setupFacts.body.running : null,
+    sending.kind === "ok" && health.kind === "ok" ? sending.body.on : null,
+    sendingPaused,
+    sending.kind === "ok" && sending.body.otherRules > 0,
+  );
+  const loaded = applications.kind === "ok" ? applications.body.items : null;
+  const queued = loaded?.filter((application) => applicationLane(application) === "queue").length;
+  const blockedApps = loaded?.filter(needsInput) ?? [];
+  const recentSent = loaded
+    ?.filter((application) => applicationLane(application) === "sent")
+    .slice(0, 4);
+  const now = Date.now();
   const view = todayView(session);
   if ("redirect" in view) redirect(view.redirect);
   if (view.render === "unreachable") {
     return (
       <AppShell current="/">
         <div className="card">
-          <h1>Today</h1>
+          <h1>Activity</h1>
           <CantReach />
         </div>
       </AppShell>
     );
   }
-  // Laid out like a dashboard (NS-328 slice 4d): a greeting, the one next step as the "Up next"
-  // card, three number tiles, setup while it isn't done, this week's interviews and the activity;
-  // the account sits beside them on a wide screen and below them on a phone.
   return (
-    <AppShell current="/" health={dotStatus(health)}>
-      <header className="today-head">
-        <Greeting />
-        {setup.kind === "read" ? <p className="running-line">{setup.running}</p> : null}
-        {/* A problem never hides behind "Northstar is running." (NS-328). */}
+    <AppShell current="/" health={dotStatus(health)} wide>
+      <header className="workspace-heading activity-heading">
+        <div>
+          <h1>Activity</h1>
+        </div>
+        <Link
+          href={
+            mode.label === "Sending paused" || mode.label === "Northstar is off"
+              ? "/health"
+              : "/settings/send-for-me"
+          }
+          className="mode-link"
+          data-live={mode.label === "Automatic sending on"}
+        >
+          <span className="mode-dot" aria-hidden="true" />
+          {mode.label}
+          <Icon name="chevron" />
+        </Link>
+      </header>
+      <div className="operating-note">
+        <p className="muted">{mode.detail}</p>
         {problem ? (
           <p>
-            {problem} <Link href="/health">See what to do</Link>
+            {problem} <Link href="/health">View system status</Link>
           </p>
         ) : null}
-      </header>
+      </div>
+      <ul className="activity-summary card">
+        <li>
+          <Link href="/pipeline?lane=sent">
+            <strong>
+              {tiles.find((tile) => tile.label === "Applications sent")?.value ?? "Unavailable"}
+            </strong>
+            <span>Applications sent</span>
+          </Link>
+        </li>
+        <li>
+          <Link href="/pipeline?lane=queue">
+            <strong>{queued ?? "Unavailable"}</strong>
+            <span>In this queue</span>
+          </Link>
+        </li>
+        <li>
+          <Link href="/approvals">
+            <strong>{approvals.kind === "ok" ? approvals.body.items.length : "Unavailable"}</strong>
+            <span>Awaiting review</span>
+          </Link>
+        </li>
+      </ul>
       <div className="today-grid">
         <div className="today-main">
-          <section className="card up-next" aria-labelledby="up-next">
-            <h2 id="up-next" className="eyebrow">
-              Up next
-            </h2>
-            <p className="up-next-line">{upNextLine(main, firstWaiting)}</p>
-            {/* The one next step that matters most (NS-328). */}
-            <p>
-              <Link href={main.href} className="primary">
-                {main.label}
-              </Link>
-            </p>
-          </section>
-          <ul className="tiles">
-            {tiles.map((tile) => (
-              <li key={tile.label} className="card tile">
-                {/* A tile with nothing to open (no handoffs waiting) is plain text, not a link. */}
-                {tile.href ? (
-                  <Link href={tile.href} className="tile-link">
-                    <TileBody value={tile.value} label={tile.label} />
+          {main.href !== "/jobs" || blockedApps.length > 0 ? (
+            <section className="attention-panel" aria-labelledby="attention-heading">
+              <h2 id="attention-heading">Needs your attention</h2>
+              <div className="grouped-list attention-list">
+                {main.href !== "/jobs" ? (
+                  <Link href={main.href} className="attention-row">
+                    <span className="list-symbol" data-tone="warn">
+                      <Icon name="inbox" />
+                    </span>
+                    <span>
+                      <strong>{main.label}</strong>
+                      {firstWaiting && main.href === "/approvals" ? (
+                        <small>{firstWaiting}</small>
+                      ) : null}
+                    </span>
+                    <Icon name="chevron" />
                   </Link>
-                ) : (
-                  <span className="tile-link">
-                    <TileBody value={tile.value} label={tile.label} />
-                  </span>
-                )}
-                <p className="muted tile-about">{tile.about}</p>
-              </li>
-            ))}
-          </ul>
+                ) : null}
+                {blockedApps.slice(0, 3).map((application) => {
+                  const base = `/pipeline/${encodeURIComponent(application.applicationId)}`;
+                  const fixes = needsLinks(
+                    application.progress?.needs ?? null,
+                    application.applicationId,
+                  );
+                  const answers = fixes.find((fix) => fix.href === `${base}/answers`);
+                  const action = answers ?? { href: base, label: "See what it needs" };
+                  return (
+                    <Link
+                      key={application.applicationId}
+                      href={action.href}
+                      className="attention-row"
+                    >
+                      <span className="list-symbol" data-tone="warn">
+                        <Icon name="alert" />
+                      </span>
+                      <span>
+                        <strong>{cardTitle(application)}</strong>
+                        <small>{action.label}</small>
+                      </span>
+                      <Icon name="chevron" />
+                    </Link>
+                  );
+                })}
+                {blockedApps.length > 3 ? (
+                  <Link href="/pipeline?lane=attention">See all that need you</Link>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
+
           {setup.kind === "unreadable" ? (
             <div className="card">
               <h2>Get started</h2>
@@ -161,7 +242,9 @@ export default async function TodayPage() {
                     <strong>{item.title}</strong>
                     <p className="muted">{item.why}</p>
                     {item.step.kind === "page" ? (
-                      <Link href={item.step.href}>{item.step.label}</Link>
+                      <Link href={item.step.href} className="link-arrow">
+                        {item.step.label}
+                      </Link>
                     ) : (
                       <>
                         <p>{item.step.label}</p>
@@ -198,19 +281,13 @@ export default async function TodayPage() {
               <NeedsYourHands cards={cards} />
             </div>
           ) : null}
-          <section className="card" aria-labelledby="working-now">
-            <h2 id="working-now">Working on now</h2>
-            {/* Always mounted, so polling picks the list up once the API can read it again; it
-                says the list can't be read until then. */}
-            <WorkingNow initial={applications.kind === "ok" ? applications.body.items : null} />
-          </section>
-          <section className="card" aria-labelledby="this-week">
-            <h2 id="this-week">This week</h2>
-            {interviews.kind === "ok" ? (
-              <ThisWeek items={interviews.body.items} />
-            ) : (
-              <Unreadable what="Your interviews" />
-            )}
+          <section className="activity-section" aria-labelledby="working-now">
+            <h2 id="working-now" className="card-title">
+              Application progress
+            </h2>
+            <div className="grouped-list progress-list">
+              <WorkingNow initial={applications.kind === "ok" ? applications.body.items : null} />
+            </div>
           </section>
           {/* Nothing has happened yet: offer the quickest way to start (NS-323). Up next keeps
               the page's one main button. */}
@@ -219,41 +296,87 @@ export default async function TodayPage() {
               <AddJobForm main={false} />
             </div>
           ) : null}
-          <div className="card">
-            <h2>Activity</h2>
+          <section className="activity-section activity-feed" aria-labelledby="recent-activity">
+            <h2 id="recent-activity">Recent activity</h2>
             {feed.kind === "ok" ? null : (
               <Unreadable what="Your activity" note="It fills in once it can." />
             )}
             {/* Always mounted, so polling picks the feed up once the API can read it again. */}
             <LiveFeed initial={feed.kind === "ok" ? feed.body.items : []} />
-          </div>
+          </section>
         </div>
         <aside className="today-side">
-          {/* Account and this browser's settings: needed rarely, so last and quiet (NS-296). */}
-          <div className="card">
-            <h2>Your account</h2>
-            {/* Web push (NS-193): a notification when something is waiting for Paul. The setup
-                checklist's "Turn on notifications" step links here. */}
+          {jobs.kind === "ok" && jobs.body.jobs.length > 0 ? (
+            <section className="activity-section" aria-labelledby="job-matches">
+              <h2 id="job-matches" className="card-title">
+                Jobs found for you
+              </h2>
+              <ul className="register-rows grouped-list">
+                {jobs.body.jobs.slice(0, 4).map((job) => (
+                  <li className="activity-job" key={job.id ?? job.rank}>
+                    <strong>{job.title ?? "Job opening"}</strong>
+                    <small>
+                      {[job.company, job.location, postedWords(job.ageHours)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  </li>
+                ))}
+              </ul>
+              <Link href="/jobs">See all jobs</Link>
+            </section>
+          ) : null}
+          {recentSent && recentSent.length > 0 ? (
+            <section className="activity-section" aria-labelledby="recent-sent">
+              <h2 id="recent-sent" className="card-title">
+                Latest sent updates
+              </h2>
+              <ul className="register-rows grouped-list">
+                {recentSent.map((application) => (
+                  <li key={application.applicationId}>
+                    <Link
+                      className="attention-row"
+                      href={`/pipeline/${encodeURIComponent(application.applicationId)}`}
+                    >
+                      <span>
+                        <strong>{cardTitle(application)}</strong>
+                        <small>
+                          {STATUS_WORDS[application.status]} ·{" "}
+                          {changedAgo(application.updatedAt, now)}
+                        </small>
+                      </span>
+                      <Icon name="chevron" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <Link href="/pipeline?lane=sent">See sent applications</Link>
+            </section>
+          ) : null}
+          <section className="activity-section" aria-labelledby="this-week">
+            <h2 id="this-week" className="card-title">
+              <Icon name="calendar" />
+              This week
+            </h2>
+            {interviews.kind === "ok" ? (
+              <ThisWeek items={interviews.body.items} />
+            ) : (
+              <Unreadable what="Your interviews" />
+            )}
+          </section>
+          {/* Web push (NS-193): a notification when something is waiting for Paul. The setup
+              checklist's "Turn on notifications" step links here. */}
+          <section className="activity-section" aria-labelledby="notifications-title">
+            <h2 id="notifications-title" className="card-title">
+              <Icon name="inbox" />
+              Notifications
+            </h2>
             <div id="notifications">
               <Notifications />
             </div>
-            <div className="account-actions">
-              <AddPasskey />
-              <SignOutButton />
-            </div>
-          </div>
+          </section>
         </aside>
       </div>
     </AppShell>
-  );
-}
-
-// A tile's big number (or, when it can't be read, a sentence) and what it counts.
-function TileBody({ value, label }: { value: string; label: string }) {
-  return (
-    <>
-      <span className={/^\d+$/.test(value) ? "tile-value" : "tile-value muted"}>{value}</span>
-      <span className="tile-label">{label}</span>
-    </>
   );
 }

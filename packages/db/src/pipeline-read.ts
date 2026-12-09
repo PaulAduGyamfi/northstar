@@ -121,10 +121,14 @@ export async function readApplicationTimeline(
   db: Db,
   candidateId: CandidateId,
   applicationId: string,
-): Promise<{ application: ApplicationRow; items: TimelineItem[] } | null> {
+): Promise<{
+  application: ApplicationRow;
+  items: TimelineItem[];
+  postingUrl: string;
+} | null> {
   return inSpan("db.pipeline.timeline", {}, async (span) => {
     const [row] = await db
-      .select(columns)
+      .select({ ...columns, postingUrl: job.url })
       .from(application)
       .innerJoin(job, eq(job.id, application.jobId))
       .leftJoin(company, eq(company.id, job.companyId))
@@ -154,8 +158,10 @@ export async function readApplicationTimeline(
       .orderBy(desc(domainEvent.position))
       .limit(MAX_TIMELINE);
     span.setAttribute("northstar.pipeline.events", events.length);
+    const { postingUrl, ...applicationRow } = row;
     return {
-      application: toRow(row),
+      application: toRow(applicationRow),
+      postingUrl,
       // Shown oldest first.
       items: events.reverse().map((e) => ({
         occurredAt: e.occurredAt,

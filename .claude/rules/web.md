@@ -6,6 +6,13 @@ paths:
 
 # Web app and UI kit (ADR-0009: B · Momentum)
 
+The current visual direction is [DESIGN.md](../../DESIGN.md), updated at Paul’s request for an
+Apple-inspired web UI. Its neutral surfaces, grouped lists, system typography and floating
+mobile navigation supersede the historical Momentum styling described below. Activity,
+Applications, Jobs and Settings are the primary tabs, with More for the remaining sections.
+Semantic tokens stay in `globals.css`; responsive workspace and material rules are in
+`app/workspace.css`. Applications keeps secondary filters and alternate views in View options.
+
 `apps/web` exists since NS-156 (a Next.js shell; Today, `/health` since NS-153, the Queue,
 `/approvals`, since NS-139, My applications ("the Pipeline" before NS-328), `/pipeline`, since NS-168, and Settings → Accounts,
 `/settings/accounts`, since NS-198, Settings → Search, `/settings/search`, since NS-199, and "Your
@@ -14,7 +21,8 @@ watch", `/settings/companies`, and "Answers for application forms", `/settings/a
 NS-298, all listed on `/settings` in two groups, "Your details" and "How Northstar works"
 (`SETTINGS_GROUPS`, `src/settings-index.ts`, NS-303: a test fails on a Settings page it doesn't
 list). Since NS-303 Accounts reads "Job site accounts" and Search "Fresh-job alerts", in everyday
-words. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
+words; since NS-328 slice 4h its time zone is picked from a fixed list of places (`ZONE_PLACES`,
+`src/search-settings.ts`) and shown as a place (`zoneWords`), never a zone code to type. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
 a big switch or picker per feature the server lists, each saying what it does, what it costs and
 what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off). A setup page saves
 only through its API session endpoint, which uses the CLI's own write path and checks, and says
@@ -34,8 +42,9 @@ are CSS variables in `apps/web/app/globals.css`.
 - A status is always shown in words as well as color (`.status-label`), never color alone.
 - Fonts are never downloaded at build time: the build runs offline in CI.
 
-- Every signed-in page renders through `AppShell` (`src/app-shell.tsx`, NS-292): the nav, its
-  health dot and `main.page`. Never render `PillNav` or a page's own `<main>` directly.
+- Every signed-in page renders through `AppShell` (`src/app-shell.tsx`, NS-292): since NS-340 a
+  `header.top-bar` with the brand, the nav and its health dot, and the account menu (`AccountMenu`:
+  Add a passkey, Sign out), then `main.page` (`wide` for a dashboard page). Never render `PillNav` or a page's own `<main>` directly.
 - Use the tokens and components in `docs/design/tokens.md`. No ad hoc colors, fonts or radii:
   every color is a `var(--…)` from `globals.css`, whose token blocks are the only place a hex
   color appears, and new spacing, type and motion use its `--space-*`, `--text-*` and motion
@@ -102,6 +111,15 @@ are CSS variables in `apps/web/app/globals.css`.
   (`src/working-now-poll.ts`: never while hidden or with a read still out; a 401 stops it), and says
   the list can't be read until it has read it, so "not working on anything" is never said without
   knowing. A card or row shows a step only where it says more than the status word (`cardStep`).
+  Since NS-337 an application's progress also shows as `ProgressBar` (`app/progress-bar.tsx`): a
+  `role="progressbar"` whose value and words come only from `progressPercent` (the reached step's
+  place on the journey; never a made-up or creeping number), with a spinner and `WORKING_WORD` only
+  while `isWorking`. A stop for Paul or a wait for his OK never spins. The fill's width is one of
+  the fixed `data-at` steps in CSS, never an inline style; every animation sits in NS-340's one
+  `prefers-reduced-motion: no-preference` block, so reduced motion shows the same words, still.
+  It is also the bar in Today's `.work-rows`. An application's page asks for itself again every
+  5 s only while working (`RefreshWhileWorking`: `refreshTick` skips while the tab is hidden or a
+  refresh is still out, and stops after half an hour).
 - An application's page shows "What was sent" (NS-327 slice 2, `app/pipeline/[id]/what-was-sent.tsx`,
   words in `src/sent.ts`) from the API's `GET /applications/sent`, read apart so it fails alone:
   when and on which site (`sentLine`), whose OK (`approvedLine`), the job site's last page and the
@@ -129,6 +147,11 @@ are CSS variables in `apps/web/app/globals.css`.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).
 - Celebrations follow the ladder in tokens.md only. Respect `prefers-reduced-motion`.
+- The finished look (NS-340, #661): use the classes and pieces in tokens.md's "The finished look"
+  (`.badge`, `.skeleton*`, `.toast`/`Toast`, `Icon`, `.icon-chip`, `.lift`, `.enter`,
+  `.link-arrow`, `.live-dot`, `CountUp`) before writing a new one. Every transition and animation
+  goes in the one `prefers-reduced-motion: no-preference` block; an icon is decoration only (its
+  words say the same), and a counting number keeps the real one in the server's page.
 - Rejections render as neutral "Closed" (`--closed`), never red. No guilt or loss copy (UX-045).
 - One status vocabulary everywhere, from the application state machine (UX-020).
 - Every score, skip and grade has a "why" (UX-014).
@@ -147,7 +170,8 @@ are CSS variables in `apps/web/app/globals.css`.
   and `n` "Not this one" only with focus on the card on a request Paul opened, `u` undo, `j`/`k`
   between rows (the arrows only once focus is on a row, so they still scroll the page); nothing
   while typing, held, with a modifier, mid-composition, busy, in the reason form or inside "Decide
-  several at once". A notification's request waits behind "Show it" like any other. Every "Show
+  several at once". The key hint is hidden on a small screen that can't hover (NS-328 slice 4g): a phone has no keys, a zoomed computer does.
+  A notification's request waits behind "Show it" like any other. Every "Show
   the …" view puts its buttons in one `.preview-actions` row (Show or Hide, then Edit), and none of
   them is a `.primary`: Approve stays the card's one main button.
 - Application statuses are shown only through `STATUS_WORDS` (`src/pipeline.ts`, UX-020): every
@@ -217,7 +241,14 @@ are CSS variables in `apps/web/app/globals.css`.
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,
   whether it is reused, and counts of what it cites, never an id. An approve of an answer with no
-  draft comes back `missing_answer` and stays in the queue. It has no Edit yet.
+  draft comes back `missing_answer` and stays in the queue. It has no Edit yet. An answer Paul
+  typed himself (NS-341, `writtenByYou`) reads "You wrote this answer yourself." in place of the
+  cites line: never claim it cites anything.
+- Typing an answer (NS-341, `/pipeline/<id>/answers`, `src/typed-answer.ts`): the questions come
+  only from `GET /applications/questions`, in the known question's own wording (never the
+  employer's label), and an answer is saved only through `POST /applications/answer`, which files
+  it for Paul's OK in To approve. The page says so; nothing is saved for later forms until he
+  approves it. The application page links to it from "answer N questions" (`needsLinks`).
 - The run inspector (NS-154) fetches a feed line's run (`GET /feed/run`) only when Paul asks, and
   shows it as plain text through `src/run.ts` (`callLine`, `totalsLine`).
 - Pipeline filters (NS-207) live in the URL (`parseFilters`, `filterQuery` in `src/pipeline.ts`)
@@ -269,7 +300,8 @@ are CSS variables in `apps/web/app/globals.css`.
   A thread whose newest decided message was verification mail left alone (NS-271, kind
   `verification`) reads "Email with a code or sign-in link, left alone".
   A thread's recruiter grade (NS-238) shows as words through `gradeWords`, with every reason
-  (UX-014); an unknown reason code is left out, never shown raw.
+  (UX-014); an unknown reason code is left out, never shown raw. A letter always comes with its
+  meaning (`letterWords`: "Good fit (B)", NS-328 slice 4g), in the grade, Paul's own and the picker.
 - "AI help costs" (NS-219 as Model spend, renamed in NS-292; on `/health`, `src/spend.ts`) shows spend against each cap and every
   paused kind of work in words (`spendView`), from the API's `GET /system/spend`, whose paused
   list comes from `pausedPriorities`, the gateway's own rule. Unreadable spend says so, never
@@ -298,6 +330,9 @@ are CSS variables in `apps/web/app/globals.css`.
   (`app/jobs/add-job-form.tsx`, `src/add-job.ts`): it saves only through `POST /jobs/add`, words
   each answer with `addedView`, and its button is the page's main one only when no other is.
   Never fetch the pasted link from the browser or show the server's ingest reason.
+  Since NS-338 Jobs lists every job Paul added first, under "Added by you" (`addedRow`), whatever
+  its state, each row anchored by `jobAnchor` (the id's safe characters only), and the add form's
+  answer links to that row ("See it in Jobs", `jobHref`); a job he added never vanishes from Jobs.
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not

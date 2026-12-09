@@ -95,6 +95,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   never a title, company or URL. `readAlertCandidates` (NS-199) reads only jobs that could still
   alert, fresh after the caller's `freshSince` (`coalesce(posted_at, first_seen_at)`, the age
   rule) or held and not yet sent; the window's length stays in `packages/sources`.
+  Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
+  (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
+  line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
+  job only) and read by `readJobsAddedByUser` (newest first, at most 50, ids and times).
   Paul's alert settings (NS-199 slice 2) are `alert_setting`, append-only (a trigger), written
   only through `alert-setting-write.ts`; the newest row is current, a null field means the
   `ALERT_*` default, and the same values store nothing. Its CHECKs are NULL-safe (a CHECK that
@@ -139,6 +143,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`answerContentSha256`), and the application is the candidate's own. The texts are drafted from
   Paul's stories and atoms: never in an event, span or error. Bank one only through
   `bankApprovedAnswer`, which calls `saveApprovedAnswer` (the approval verified again).
+  Since NS-341 a row may also hold an answer Paul typed himself (`fileTypedAnswer`): no cites,
+  a fresh bank id, and its request filed as `user` by `requestTypedAnswer`, the only path besides
+  `editRequest` that files a request as `user` (answers only, never facts; `requestApproval` still
+  refuses that actor). `readAnswerDraft` reports it as `writtenByPaul`.
 - Resilience state (NS-126, ADR-0007) is `dependency_breaker` (one row per dependency, written
   only through `breaker-write.ts`) and `kill_switch` (append-only, written only through
   `kill-switch-write.ts`; the newest row per subsystem is its state, no row means on). Breaker
@@ -387,8 +395,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   not undone, the request not withdrawn, and no `reply_draft_record` for that decision. Ids only,
   at most 50.
   `readNudgeCandidates` (`nudge-read.ts`, NS-237 slice 3) is the follow-up nudge check's
-  read-only reader: applications in a nudge stage, their last move, newest linked message from a
-  verified sender and whether a `reply_draft` is filed for it; ids and times only.
+  read-only reader: applications in a nudge stage, their last move, newest linked message the
+  company's own domain vouched for (`verified_by = 'company'`, NS-345) and whether a `reply_draft` is filed for it; ids and times only.
 - Mail tags and links (NS-158) are `mail_tag` (one tag per application or tenant, never reused)
   and `mail_link` (one decision per Gmail message: linked by a step, or queued with a reason),
   append-only, written only through `mail-link-write.ts`. They hold Gmail ids, tags, steps and
@@ -578,7 +586,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   ATS or `other`, creation days), applied as SQL parameters, and gives each row its job's newest
   fit score and band.
   `readInboxThreads` (NS-165, `inbox-read.ts`) groups `mail_link` rows by application and
-  thread (counts, newest time, newest step, any verified sender) with origins from
+  thread (counts, newest time, newest step, and `vouchedBy`: `company` if any message's sender passed on the company's own
+  domain, else `ats`, else null, NS-345) with origins from
   `readOrigins`; read-only, Gmail ids and flags only.
   `readQueueCandidates` and `countQueuedToday` (`queue-read.ts`, NS-280 slice 1) are the queueing
   rule's read-only readers: ready jobs whose newest score is `queue`, with no application and an

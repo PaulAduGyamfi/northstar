@@ -3,11 +3,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { SpanStatusCode, trace } from "@opentelemetry/api";
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from "@opentelemetry/sdk-trace-base";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { greenhouse } from "../adapters/greenhouse.js";
 import type { CheckingProxy } from "./checking-proxy.js";
 import type { AddressChecks } from "./generic-browser.js";
 import {
+  BROWSER_CLOSE_MS,
   type BrowserLauncher,
   GENERIC_BROWSER_ARGS,
   type GenericBrowserLauncher,
@@ -119,7 +126,10 @@ function runnablePage(evaluate: (arg: unknown) => Promise<unknown> = async () =>
   };
 }
 
-function fakeGenericLauncher(log: string[], fail?: "launch" | "newPage") {
+// How the fake browser answers `close()`: at once, never, or with an error.
+type Answer = "ok" | "hang" | "fail";
+
+function fakeGenericLauncher(log: string[], fail?: "launch" | "newPage", close: Answer = "ok") {
   const options: unknown[] = [];
   const launcher: GenericBrowserLauncher = {
     launch: async (o) => {
@@ -140,8 +150,11 @@ function fakeGenericLauncher(log: string[], fail?: "launch" | "newPage") {
             },
           };
         },
-        close: async () => {
+        close: () => {
           log.push("browser.close");
+          if (close === "hang") return new Promise<void>(() => {});
+          if (close === "fail") return Promise.reject(new TypeError("browser gone"));
+          return Promise.resolve();
         },
       };
     },
@@ -328,5 +341,100 @@ describe("webRtcHeld", () => {
 
   it("says yes when nothing reaches the local STUN port", async () => {
     expect(await webRtcHeld(runnablePage())).toBe(true);
+  });
+});
+
+describe("closing the general filler's browser (NS-343)", () => {
+  // launch.ts takes its tracer when it loads, and OpenTelemetry's proxy tracer keeps the first
+  // provider it delegates to: every test here shares this one exporter, reset after each.
+  const exporter = new InMemorySpanExporter();
+
+  afterEach(() => {
+    vi.useRealTimers();
+    trace.disable();
+    exporter.reset();
+  });
+
+  const traced = () =>
+    trace.setGlobalTracerProvider(
+      new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+    );
+  const closeSpans = () =>
+    exporter
+      .getFinishedSpans()
+      .filter((s) => s.name === "apply.browser_close")
+      .map((s) => [s.attributes, s.status.code]);
+
+  it("closes the proxy and records a browser left running when it won't close within the limit", async () => {
+    traced();
+    vi.useFakeTimers();
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log, undefined, "hang");
+    const session = await launchSession({}, launcher, startProxyInto(log));
+    const closing = session.close();
+    await vi.advanceTimersByTimeAsync(BROWSER_CLOSE_MS);
+    await closing;
+    expect([log.slice(4), closeSpans()]).toEqual([
+      ["browser.close", "proxy.close"],
+      [
+        [
+          {
+            "northstar.browser_close.error": "BrowserCloseTimeout",
+            "northstar.browser_close.outcome": "left_running",
+          },
+          SpanStatusCode.ERROR,
+        ],
+      ],
+    ]);
+  });
+
+  it("records a browser that closes in time as closed, with no error", async () => {
+    traced();
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log);
+    const session = await launchSession({}, launcher, startProxyInto(log));
+    await session.close();
+    expect([log.slice(4), closeSpans()]).toEqual([
+      ["browser.close", "proxy.close"],
+      [[{ "northstar.browser_close.outcome": "closed" }, SpanStatusCode.UNSET]],
+    ]);
+  });
+
+  it("records a failed close by its error's class only", async () => {
+    traced();
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log, undefined, "fail");
+    const session = await launchSession({}, launcher, startProxyInto(log));
+    await session.close();
+    expect(closeSpans()).toEqual([
+      [
+        {
+          "northstar.browser_close.error": "TypeError",
+          "northstar.browser_close.outcome": "left_running",
+        },
+        SpanStatusCode.ERROR,
+      ],
+    ]);
+  });
+
+  it("still closes the proxy within the limit when a failed start's browser won't close, and records it", async () => {
+    traced();
+    vi.useFakeTimers();
+    const log: string[] = [];
+    const { launcher } = fakeGenericLauncher(log, "newPage", "hang");
+    const starting = launchSession({}, launcher, startProxyInto(log)).catch(
+      (e: Error) => e.message,
+    );
+    await vi.advanceTimersByTimeAsync(BROWSER_CLOSE_MS);
+    expect([await starting, log]).toEqual([
+      "page crashed",
+      ["proxy.start", "launch", "newContext", "newPage", "browser.close", "proxy.close"],
+    ]);
+    expect(closeSpans().map(([attributes]) => attributes)).toEqual([
+      {
+        "northstar.browser_close.error": "BrowserCloseTimeout",
+        "northstar.browser_close.outcome": "left_running",
+      },
+    ]);
   });
 });

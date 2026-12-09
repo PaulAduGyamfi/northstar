@@ -81,7 +81,9 @@ default; NS-280; turned on in Settings → "What Northstar does for you" since N
 Score is in the queue band become queued applications (at most the page's daily limit, else `WORKER_QUEUE_DAILY_CAP`, a day,
 default 5, never over 25), and each one's resume is tailored, its Greenhouse form read, its
 package filed to your Queue (the **To approve** tab) and its submission run started, waiting for your approval (or one by
-an approval policy you set). To add a job you found, paste its link in "Add a job you found" on
+an approval policy you set). Your approved one-line summary can open the tailored resume when its
+citations still match your current resume and it fits on one page. To add a job you found, paste
+its link in "Add a job you found" on
 the Jobs page (NS-323); a sign-in site or a company's own page asks for the job description
 instead. You can also pick a job yourself: "Prepare an application" on the
 Jobs page (NS-293) adds it for the pipeline's next run (with `WORKER_JOB_PIPELINE=on`), outside the daily limit. An application whose package you turned down can be sent back with "Prepare it again" on

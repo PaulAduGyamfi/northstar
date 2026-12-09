@@ -5,8 +5,9 @@ import type {
   TailorInputError,
   TailorSummary,
 } from "@northstar/db";
+import { type DraftedThesis, thesisProblems } from "../thesis-draft.js";
 import { applySkillToggles, diffResume, type ResumeDiff } from "./diff.js";
-import { preSendScoreFromPdf, tailorToPages } from "./fit.js";
+import { type FittedResume, preSendScoreFromPdf, tailorToPages } from "./fit.js";
 import { renderResumePdf } from "./pdf.js";
 import { contactLines } from "./render.js";
 import type { PreSendScore } from "./score.js";
@@ -36,6 +37,8 @@ export type TailorRunDeps = {
   // Paul's stored contact details (readContact), or null before he sets them. They head every
   // tailored resume (NS-333), so an employer's copy says whose it is.
   readContact?: () => Promise<ResumeContact | null>;
+  // The newest approved positioning thesis (NS-231, DX-009).
+  readThesis?: () => Promise<DraftedThesis | null>;
 };
 
 export type TailorRun =
@@ -78,7 +81,8 @@ export async function tailorForJob(
     requirements: input.value.job.requirements,
     niceToHaves: input.value.job.niceToHaves,
   };
-  const fitted = await tailorToPages(master, job);
+  const thesis = await deps.readThesis?.();
+  const fitted = await fitWithThesis(master, job, thesis ?? null);
   const added = new Set(
     fitted.resume.skills.filter((s) => s.added).map((s) => s.name.toLowerCase()),
   );
@@ -119,6 +123,30 @@ export async function tailorForJob(
     version,
     saved,
   };
+}
+
+// Use the resume's own evidence snapshot so a re-import cannot mix one version's thesis
+// citations with another version's resume. The ordinary resume checks still apply.
+async function fitWithThesis(
+  master: MasterResume,
+  job: TailorJob,
+  thesis: DraftedThesis | null,
+): Promise<FittedResume> {
+  if (thesis === null) return tailorToPages(master, job);
+  const profile = {
+    roles: master.roles.map(({ isCurrent, ...role }) => ({ ...role, current: isCurrent })),
+    atoms: master.atoms.map(({ id, roleId, sourceQuote }) => ({ id, roleId, quote: sourceQuote })),
+    skills: master.skills,
+  };
+  if (thesisProblems(thesis, profile, new Date().toISOString().slice(0, 7)).length > 0) {
+    return tailorToPages(master, job);
+  }
+  const { text, atomIds } = thesis;
+  const fitted = await tailorToPages(master, job, { summary: [{ text, atomIds }] });
+  if (fitted.pdf.pages > 1 || !validateTailoredResume(fitted.resume, master, job).ok) {
+    return tailorToPages(master, job);
+  }
+  return fitted;
 }
 
 // Counts and flags for the event: never a line, skill or requirement.

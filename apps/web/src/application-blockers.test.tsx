@@ -1,0 +1,96 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, expect, it, vi } from "vitest";
+import ApplicationPage from "../app/pipeline/[id]/page";
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => ({ value: "s".repeat(43) }) }),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+
+const id = "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01";
+const postingUrl = "https://jobs.example.com/role";
+const now = "2026-11-25T12:00:00.000Z";
+
+afterEach(() => vi.unstubAllGlobals());
+
+async function page(status: string, progress: unknown, items: unknown[] = []) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      switch (new URL(url).pathname) {
+        case "/applications/timeline":
+          return Response.json({
+            application: {
+              applicationId: id,
+              jobTitle: "Engineer",
+              company: "Example",
+              ats: "greenhouse",
+              status,
+              fitScore: null,
+              fitBand: null,
+              createdAt: now,
+              updatedAt: now,
+              progress,
+            },
+            items: [],
+            postingUrl,
+          });
+        case "/applications/questions":
+          return Response.json({
+            questions: [
+              {
+                fieldName: "question_1",
+                question: "Why do you want this job?",
+                maxLength: 300,
+                waiting: false,
+                draft: { requestId: id, text: "I build tools that help teams work together." },
+              },
+            ],
+          });
+        case "/handoffs":
+          return Response.json({ items });
+        default:
+          return new Response(null, { status: 404 });
+      }
+    }),
+  );
+  return renderToStaticMarkup(await ApplicationPage({ params: Promise.resolve({ id }) }));
+}
+
+it("shows fixes for missing details and required fields on the same application", async () => {
+  const html = await page("queued", {
+    step: "needs_you",
+    needs: { no_phone: 1, no_bank_answer: 1, unmapped_required: 1 },
+  });
+  expect(html).toContain("add your phone number");
+  expect(html).toContain("review a field Northstar cannot fill");
+  expect(html).toContain('href="/settings/contact"');
+  expect(html).toContain("Why do you want this job?");
+  expect(html).toContain("I build tools that help teams work together.");
+  expect(html).toContain("Approve this answer");
+  expect(html).not.toContain(`href="${postingUrl}"`);
+});
+
+it("shows only this application's handoff and asks the user to check an uncertain send", async () => {
+  const item = {
+    handoffId: id,
+    applicationId: id,
+    applyUrl: postingUrl,
+    ats: "greenhouse",
+    reason: "no_confirmation",
+    createdAt: now,
+  };
+  const html = await page("needs_human", { step: "your_hands", needs: null }, [
+    item,
+    { ...item, applicationId: "other", applyUrl: "https://other.example.com/form" },
+  ]);
+  expect(html).toContain("the site gave no clear receipt");
+  expect(html).toContain("Check the site or your email before you send it again.");
+  expect(html).toContain(`href="${postingUrl}"`);
+  expect(html).toContain("I submitted it");
+  expect(html).toContain("I gave up");
+  expect(html).not.toContain("Pre-fill");
+  expect(html).not.toContain("other.example.com");
+});
