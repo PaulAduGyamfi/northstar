@@ -45,6 +45,13 @@ export const NEEDS_CODES = [
   "missing_slot",
   "unsafe_company",
   "not_a_choice",
+  // NS-339: the general form filler's stops (NS-316 slices 8a and 8b), so the page can word them.
+  "unmapped_required",
+  "invalid_package",
+  "no_apply_page",
+  "browser_off",
+  "page_challenge",
+  "not_a_form",
 ] as const;
 const KNOWN = new Set<string>(NEEDS_CODES);
 

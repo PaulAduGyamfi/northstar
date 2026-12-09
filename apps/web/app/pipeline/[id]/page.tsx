@@ -14,6 +14,7 @@ import {
   TimelineBody,
 } from "../../../src/pipeline";
 import {
+  fallbackLink,
   hasUnsupportedNeeds,
   isWorking,
   journeySteps,
@@ -69,6 +70,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       ? await readApi(deps, `/applications/questions?id=${id}`, QuestionsBody)
       : null;
   const links = needsLinks(needs);
+  // A stop with no reason the page can name still points somewhere (NS-339): Status.
+  const fallback = application?.progress?.step === "needs_you" ? fallbackLink(needs) : null;
+  if (fallback !== null) links.push(fallback);
   return (
     <AppShell current="/pipeline" health={dotStatus(health)}>
       <p>

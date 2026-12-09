@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApplicationsBody, tableRows } from "./pipeline";
 import {
   cardStep,
+  fallbackLink,
   isWorking,
   journeySteps,
   NOTHING_WORKING,
@@ -77,6 +78,67 @@ describe("needsLinks", () => {
     expect([needsLinks({ no_bank_answer: 2, no_form: 1, brand_new: 1 }), needsLinks(null)]).toEqual(
       [[], []],
     );
+  });
+});
+
+describe("every stop says what it needs and where to go (NS-339)", () => {
+  // Each reason code: the sentence on the page, and the button under it.
+  it.each([
+    ["no_contact", "Northstar needs you to add your contact details.", "/settings/contact"],
+    ["no_phone", "Northstar needs you to add your phone number.", "/settings/contact"],
+    ["no_resume_file", "Northstar needs you to add your resume.", "/settings/resume"],
+    ["no_setting", "Northstar needs you to answer 1 question.", "/settings/answers"],
+    ["no_qualifier", "Northstar needs you to answer 1 question.", "/settings/answers"],
+    ["form_mismatch", "Northstar needs you to answer 1 question.", "/settings/answers"],
+    ["no_bank_answer", "Northstar needs you to answer 1 question.", "/pipeline/app-1/answers"],
+    [
+      "browser_off",
+      "Sending applications is paused, so Northstar can't open the job site.",
+      "/health",
+    ],
+  ])("%s has a sentence and a link", (code, sentence, href) => {
+    const needs = { [code]: 1 };
+    expect([progressLine(at("needs_you", needs)), needsLinks(needs, "app-1")[0]?.href]).toEqual([
+      sentence,
+      href,
+    ]);
+  });
+
+  // Each reason the job site itself must answer: a sentence, and no Status fallback, since the
+  // page names the reason and says what is beyond Northstar (`hasUnsupportedNeeds`).
+  it.each([
+    ["no_ats_source", "Northstar can't fill forms on this job site yet."],
+    ["no_form", "Northstar could not read this job's form."],
+    ["invalid_package", "Northstar could not finish the form for this job."],
+    ["no_apply_page", "Northstar could not find where to apply for this job."],
+    ["page_challenge", "The job site asked for a check only you can pass."],
+    ["not_a_form", "Northstar could not find a form to fill on the job site."],
+    ["unmapped_required", "Northstar needs you to review a field Northstar cannot fill."],
+    ["file_upload", "Northstar needs you to add a file the form asks for."],
+    ["cover_letter", "Northstar needs you to write a cover letter."],
+    ["not_matched", "Northstar needs you to answer 1 question."],
+    ["too_long", "Northstar needs you to answer 1 question."],
+    ["missing_slot", "Northstar needs you to answer 1 question."],
+    ["unsafe_company", "Northstar needs you to answer 1 question."],
+    ["not_a_choice", "Northstar needs you to answer 1 question."],
+    [
+      "inputs_changed",
+      "Your details changed while Northstar worked. It can try again on its next pass.",
+    ],
+  ])("%s has its own sentence", (code, sentence) => {
+    const needs = { [code]: 1 };
+    expect([progressLine(at("needs_you", needs)), fallbackLink(needs)]).toEqual([sentence, null]);
+  });
+
+  it("sends a stop whose reasons are all unknown to Status", () => {
+    expect(fallbackLink({ brand_new: 1 })).toEqual({
+      href: "/health",
+      label: "See what needs a look",
+    });
+  });
+
+  it("sends a stop with no reasons to Status", () => {
+    expect(fallbackLink(null)?.href).toBe("/health");
   });
 });
 
