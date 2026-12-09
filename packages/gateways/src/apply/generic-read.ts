@@ -102,13 +102,22 @@ async function readOnce(
   } catch (error) {
     // Only a timeout counts against the host's breaker, as for a submission: a browser that
     // crashed or refused the page is this machine's problem, not the site's.
-    if (error instanceof StepTimeout) await report({ ok: false, error: "StepTimeout" });
+    // The same rule as submitGeneric: our own step limit or Playwright's own timeout.
+    const timedOut =
+      error instanceof StepTimeout || (error instanceof Error && error.name === "TimeoutError");
+    if (timedOut) await report({ ok: false, error: "StepTimeout" });
     // The driver's own refusal of the page: Paul's to look at, never retried.
     if (error instanceof DriverError) return { kind: "bad_url" };
     // A browser that can't hold WebRTC to the proxy (a headless shell): this machine's setting,
     // so the same as no browser. Matched by name, so this file never loads the launcher.
     if (error instanceof Error && error.name === "UnsafeBrowser") {
       return { kind: "off", what: "browser" };
+    }
+    // The driver's guard aborting the page's own navigation off the apply host (a careers page
+    // that sends the browser to another site): the same page every time, so no form here, never a
+    // retry. Our own abort code (route.abort("blockedbyclient")), read from Playwright's message.
+    if (error instanceof Error && error.message.includes("net::ERR_BLOCKED_BY_CLIENT")) {
+      return { kind: "not_a_form" };
     }
     throw error;
   } finally {

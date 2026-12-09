@@ -187,7 +187,13 @@ describe("submitApplication with a general filler package", () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const p = pkg();
     const decisionId = world.approveGeneric(p);
-    const changed = { ...p, firstPage: { ...p.firstPage, fields: p.firstPage.fields.slice(0, 2) } };
+    const changed = {
+      ...p,
+      firstPage: {
+        ...p.firstPage,
+        fields: p.firstPage.fields.filter((f) => f.locator !== "authorized"),
+      },
+    };
     await expect(
       submitApplication(world.ports, { candidateId, decisionId, package: changed }),
     ).rejects.toThrow(NotApprovedError);
@@ -201,7 +207,13 @@ describe("submitApplication with a general filler package", () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const p = pkg();
     const decisionId = world.approveGeneric(p);
-    const changed = { ...p, firstPage: { ...p.firstPage, fields: p.firstPage.fields.slice(0, 2) } };
+    const changed = {
+      ...p,
+      firstPage: {
+        ...p.firstPage,
+        fields: p.firstPage.fields.filter((f) => f.locator !== "authorized"),
+      },
+    };
     await expect(
       submitApplication(world.ports, { candidateId, decisionId, package: changed }),
     ).rejects.toThrow(NotApprovedError);

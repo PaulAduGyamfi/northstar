@@ -254,8 +254,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   Never relax any of these to fill a form.
   Its one read before approval (slice 8b) is `readGenericPage` (`src/apply/generic-read.ts`): one
   open and a close, behind the same switches and the host's breaker as `submitGeneric`, typing,
-  uploading and pressing nothing. Only a timeout counts against the breaker. A driver refusal is
-  `bad_url` (never retried), and a browser that fails the WebRTC check is `off`. Never let it fill
+  uploading and pressing nothing. Only a timeout counts against the breaker (ours or Playwright's,
+  as for a submission). A driver refusal is `bad_url` (never retried), a navigation its guard
+  stopped off the apply host is `not_a_form`, and a browser that fails the WebRTC check is `off`. Never let it fill
   or press, and never read a page with no browser bound through the checking proxy.
 - Job sources declare their terms status (`official-api`, `public-feed`, `user-session-capture`,
   `prohibited`). `prohibited` can't be enabled.

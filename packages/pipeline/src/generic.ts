@@ -9,6 +9,7 @@ import {
   type GenericFormPage,
   genericPackageSha256,
   type InvalidGenericPackage,
+  isApplicationShaped,
   isDisguisedLabel,
   isKnownWording,
   isNegatedQuestion,
@@ -76,6 +77,9 @@ export const GENERIC_NEEDS_CODES = [
   "cover_letter",
   "no_phone",
   "unmapped_required",
+  // A form that takes neither the resume nor Paul's name and email: a newsletter box or a search,
+  // never an application (isApplicationShaped). The same code as a page with no form.
+  "not_a_form",
 ] as const;
 export type GenericNeedsCode = (typeof GENERIC_NEEDS_CODES)[number];
 export type GenericNeedsHuman = {
@@ -391,6 +395,10 @@ export function buildGenericPackage(
   const checked = checkFieldMap(input.page, picks, input);
   const reasons = needsCodes(input.page, checked, input);
   if (Object.keys(reasons).length > 0) return err({ kind: "NeedsHuman", reasons });
+  // Checked before parsing so it reads as Paul's code, not a bad package; the schema refuses it too.
+  if (!isApplicationShaped(checked.fields)) {
+    return err({ kind: "NeedsHuman", reasons: { not_a_form: 1 } });
+  }
   const parsed = parseGenericPackage({
     packageId: input.packageId,
     applicationId: input.applicationId,

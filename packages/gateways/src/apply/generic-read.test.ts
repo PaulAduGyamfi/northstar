@@ -144,6 +144,30 @@ describe("readGenericPage", () => {
     ]);
   });
 
+  it("counts Playwright's own timeout against the host's breaker, as a submission does", async () => {
+    const world = fakeWorld({
+      genericOpen: async () => {
+        const error = new Error("timed out");
+        error.name = "TimeoutError";
+        throw error;
+      },
+    });
+    await expect(readGenericPage(world.ports, { candidateId, applyUrl: URL })).rejects.toThrow(
+      "timed out",
+    );
+    expect(world.reports.map((r) => r.outcome)).toEqual([{ ok: false, error: "StepTimeout" }]);
+  });
+
+  it("reads a page whose navigation the guard stopped off the apply host as no form", async () => {
+    const world = fakeWorld({
+      genericOpen: async () => {
+        throw new Error("page.goto: net::ERR_BLOCKED_BY_CLIENT at https://jobs.example.org/");
+      },
+    });
+    const read = await readGenericPage(world.ports, { candidateId, applyUrl: URL });
+    expect([read, world.reports, world.driverCalls.close]).toEqual([{ kind: "not_a_form" }, [], 1]);
+  });
+
   it("reads nothing with no browser bound", async () => {
     const world = fakeWorld({});
     const read = await readGenericPage(world.ports, { candidateId, applyUrl: URL });

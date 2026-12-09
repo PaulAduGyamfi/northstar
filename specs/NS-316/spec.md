@@ -492,6 +492,13 @@ As built, 8b:
   Reading also stops while sending is paused, since it opens an untrusted page.
 - The apply page is the job's own posting URL (its first non-ATS source). A posting whose form sits
   behind an "Apply" link reads as `not_a_form`; following that link is a later slice.
+- A page whose map takes neither the resume nor Paul's first name, last name and email is no
+  application (`isApplicationShaped`): `not_a_form`, and the package schema refuses it (review).
+- A careers page that sends the browser to another site (the guard aborts it) reads as
+  `not_a_form`, never a retry (review).
+- Open from the reviews: the first source is picked without the terms check (the driver still
+  refuses a prohibited site, as `no_apply_page`); a transient driver refusal (a DNS failure, a page
+  changing while read) also reads as `no_apply_page` until the next day's run.
 - `prepareGenericPackage` (`packages/pipeline`) shares `fileRound` with the deterministic producer,
   so round ids, the two moves and a crashed round's resume are the same code.
 - The worker's `preparePackage` activity answers `generic` and the workflow runs

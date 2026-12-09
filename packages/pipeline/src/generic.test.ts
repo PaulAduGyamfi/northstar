@@ -401,6 +401,28 @@ describe("buildGenericPackage", () => {
       first.value.sha256,
     ]).toEqual([["fn", "cv"], [], second.value.sha256]);
   });
+
+  it("reads a form with only an email box as no application, never filing Paul's address", () => {
+    const p = page(field({ locator: "email", label: "Email address" }));
+    expect(build(p)).toEqual({
+      ok: false,
+      error: { kind: "NeedsHuman", reasons: { not_a_form: 1 } },
+    });
+  });
+
+  it("builds a form with no resume field when it takes Paul's first name, last name and email", () => {
+    const p = page(
+      field({ locator: "fn", label: "First name" }),
+      field({ locator: "ln", label: "Last name" }),
+      field({ locator: "em", label: "Email" }),
+    );
+    const built = build(p);
+    expect(built.ok && built.value.package.firstPage.fields.map((f) => f.locator)).toEqual([
+      "fn",
+      "ln",
+      "em",
+    ]);
+  });
 });
 
 describe("a built package at the Gate", () => {

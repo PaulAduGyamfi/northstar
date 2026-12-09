@@ -276,7 +276,8 @@ Exists now:
     page once and closes it, typing and pressing nothing. It sits behind the same `auto_apply` and
     `adapter:generic` switches and the apply host's breaker as a submission (only a timeout counts
     against it). It answers a form, a challenge, no form (another host, or a form posting
-    elsewhere), a URL it may not open (the driver's own refusal included), sending off (no browser,
+    elsewhere, or a page its guard stopped from leaving the apply host), a URL it may not open (the
+    driver's own refusal included), sending off (no browser,
     or one that can't hold WebRTC to the proxy) or held back. Its `apply.generic_read` span holds
     the outcome only.
   - **The producer.** `prepareGenericPackage` (`packages/pipeline`, `prepare-generic.ts`) opens
@@ -284,7 +285,10 @@ Exists now:
     and files through `requestGenericPackageApproval` in the deterministic producer's own round
     (`fileRound`, now shared: the same package ids, moves and crash resume). Anything else is
     `package.needs_human` with `no_apply_page`, `browser_off`, `page_challenge`, `not_a_form` or
-    8a's codes, recorded again when the page's fields change.
+    8a's codes, recorded again when the page's fields change. A map that takes neither the resume
+    nor Paul's first name, last name and email is no application (`isApplicationShaped`,
+    `packages/domain`: a newsletter or search box) and is `not_a_form`; the package schema refuses
+    it too, so the Gate never files one.
   - **The worker.** `preparePackage` answers `generic` for such a job. The `preparePackage`
     activity hands it to `prepareGenericPackage` on the `apply-browser` pool (the visit opens an
     untrusted page) only while a browser can run (`genericReady`: sending on and
