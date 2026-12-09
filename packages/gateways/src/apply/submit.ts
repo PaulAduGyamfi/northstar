@@ -231,8 +231,18 @@ async function submit(
   };
   // The ledger first (it frees the ATS lane), then the application. The apply URL (its host
   // already checked above) lets a challenge open a handoff Paul finishes by hand (NS-121).
-  const handOff = async (reason: NeedsHumanReason, from: ApplicationStatus | null) => {
-    const recorded = await ports.recordNeedsHuman(input.candidateId, id, reason, pkg.applyUrl);
+  const handOff = async (
+    reason: NeedsHumanReason,
+    from: ApplicationStatus | null,
+    missing?: string[],
+  ) => {
+    const recorded = await ports.recordNeedsHuman(
+      input.candidateId,
+      id,
+      reason,
+      pkg.applyUrl,
+      missing,
+    );
     if (!recorded.ok) throw new ApplyInvariantError(`needs_human: ${recorded.error.kind}`);
     if (from !== null) await mustMove(from, "needs_human");
     return ok({ outcome: "needs_human" as const, submissionId: id, reason, replayed: false });
@@ -285,7 +295,7 @@ async function submit(
     stepReporter(ports.onStep),
   );
   if (driven.ats !== "unknown") await report(driven.ats);
-  if (driven.kind === "handoff") return handOff(driven.reason, "submitting");
+  if (driven.kind === "handoff") return handOff(driven.reason, "submitting", driven.missing);
 
   // 8. Proof, then the status. Only this run holds a live claim (a replay leaves it alone until
   // it is stale), so the ledger refusing here means the invariant broke.
@@ -310,7 +320,8 @@ type Confirmed = Extract<PageState, { kind: "page" }>;
 // the browser failed in a way that says nothing about the ATS (unknown, not reported).
 type AtsReport = CallOutcome | "unknown";
 type Driven =
-  | { kind: "handoff"; reason: NeedsHumanReason; ats: AtsReport }
+  // `missing`: the required fields' names the package didn't fill (NS-361), on that stop only.
+  | { kind: "handoff"; reason: NeedsHumanReason; ats: AtsReport; missing?: string[] }
   | {
       kind: "confirmed";
       page: Confirmed;
@@ -338,7 +349,10 @@ async function drive(
     // A form after a redirect off the ATS's hosts is not the form Paul approved sending to.
     if (page.kind !== "form" || !hostAllowed(adapter, page.url)) return handoff("form_changed");
     const plan = mapPackage(adapter, page.fields, pkg);
-    if (!plan.ok) return handoff(plan.error.kind);
+    if (!plan.ok) {
+      if (plan.error.kind !== "unmapped_required") return handoff(plan.error.kind);
+      return { kind: "handoff", reason: "unmapped_required", ats: OK, missing: plan.error.fields };
+    }
     const uploads: Upload[] = [];
     for (const f of plan.value.files) {
       const file = f.kind === "resume" ? pkg.resume : pkg.coverLetter;

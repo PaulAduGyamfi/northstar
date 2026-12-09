@@ -110,6 +110,18 @@ describe("readHandoffsToNotify (NS-193 slice 3)", () => {
     ]);
   });
 
+  it("leaves out a handoff for required fields, so it never holds back a challenge (NS-361)", async () => {
+    const { submissionId } = await inProgress();
+    await recordNeedsHuman(db, candidateId, submissionId, "unmapped_required", APPLY_URL, ["q"]);
+    // Past the gap between two submissions, so the challenge's claim is taken too.
+    const later = new Date(NOW.getTime() + 5 * 60_000).toISOString();
+    await db.execute(sql`select set_config('northstar.gate_test_now', ${later}, false)`);
+    const challenge = await openHandoff();
+    expect((await readHandoffsToNotify(db, candidateId)).map((h) => h.handoffId)).toEqual([
+      challenge,
+    ]);
+  });
+
   it("leaves out a handoff Paul resolved", async () => {
     const handoffId = await openHandoff();
     // "gave_up" needs no status move first ("submitted" waits for needs_human), so the

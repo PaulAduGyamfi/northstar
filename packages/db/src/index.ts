@@ -342,10 +342,13 @@ export {
 export { HANDOFF_OUTCOMES, type HandoffOutcome } from "./handoff-schema.js";
 export {
   CHALLENGE_REASONS,
+  HANDOFF_REASONS,
   type HandoffView,
   listOpenHandoffs,
+  type MissingFields,
   type Resolved,
   type ResolveError,
+  readHandoffMissingFields,
   recordHandoffPrefill,
   resolveHandoff,
 } from "./handoff-write.js";

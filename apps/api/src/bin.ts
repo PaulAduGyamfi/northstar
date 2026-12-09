@@ -57,6 +57,7 @@ import {
   readGrowthKeysEverUsed,
   readGrowthSettings,
   readGrowthTracks,
+  readHandoffMissingFields,
   readHandoffPackage,
   readInboxThreads,
   readIndependentWork,
@@ -389,6 +390,7 @@ try {
   // the application through transitionApplication, the one write path for status changes.
   const handoffs = handoffEndpoints({
     listOpen: async () => listOpenHandoffs(db, await candidateId()),
+    missing: async () => readHandoffMissingFields(db, await candidateId()),
     resolve: async (handoffId, outcome) =>
       resolveHandoff(db, { candidateId: await candidateId(), handoffId, outcome }),
     markSubmitted: async (applicationId, idempotencyKey) =>

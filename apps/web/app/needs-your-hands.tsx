@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
-import type { HandoffCard } from "../src/handoffs";
+import { ANSWERS_HREF, type HandoffCard, MISSING_WORDS } from "../src/handoffs";
 import { REACH_FAILED } from "../src/plain-words";
 import { PrefillCode } from "./prefill-code";
 
@@ -69,6 +69,25 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
               <span className="status-label" data-on={false}>
                 Needs your hands
               </span>
+              {card.missing ? (
+                <span className="handoff-missing">
+                  {card.missing.labels.length > 0 ? (
+                    <>
+                      <span>{MISSING_WORDS.lead}</span>
+                      <ul>
+                        {card.missing.labels.map((label) => (
+                          <li key={label}>{label}</li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                  {card.missing.more ? <span>{card.missing.more}</span> : null}
+                  <span className="muted">{MISSING_WORDS.none}</span>
+                  <a className="link-arrow" href={ANSWERS_HREF}>
+                    {MISSING_WORDS.save}
+                  </a>
+                </span>
+              ) : null}
             </span>
             <span>
               {card.href ? (

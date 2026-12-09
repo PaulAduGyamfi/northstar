@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import type { HandoffOutcome, HandoffView } from "@northstar/db";
+import type { HandoffOutcome, HandoffView, MissingFields } from "@northstar/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { type HandoffPorts, handoffEndpoints, handoffSubmittedKey } from "./handoffs.js";
@@ -34,6 +34,8 @@ let movedKeys: Set<string>;
 let moveFails: boolean;
 let open: HandoffView[];
 let leftNeedsHuman: boolean;
+let missingFields: Map<string, MissingFields>;
+let missingFails: boolean;
 
 beforeEach(async () => {
   stored = new Map();
@@ -42,8 +44,14 @@ beforeEach(async () => {
   moveFails = false;
   open = [OPEN];
   leftNeedsHuman = false;
+  missingFields = new Map();
+  missingFails = false;
   const ports: HandoffPorts = {
     listOpen: async () => open,
+    missing: async () => {
+      if (missingFails) throw new Error("read failed");
+      return missingFields;
+    },
     resolve: async (handoffId, outcome) => {
       if (handoffId !== HANDOFF) return { ok: false, error: { kind: "NotFound" } };
       if (leftNeedsHuman && outcome === "submitted" && !stored.has(handoffId)) {
@@ -184,5 +192,53 @@ describe("POST /handoffs/resolve", () => {
     expect((await resolve({ handoffId: HANDOFF, outcome: "withdrawn" })).status).toBe(400);
     expect((await resolve({ handoffId: "1 or 1=1", outcome: "gave_up" })).status).toBe(400);
     expect(stored.size).toBe(0);
+  });
+});
+
+describe("the fields a handoff still needs (NS-361)", () => {
+  const unmapped: HandoffView = { ...OPEN, reason: "unmapped_required" };
+
+  it("lists each missing field's label and counts the unnamed ones", async () => {
+    open = [unmapped];
+    missingFields = new Map([[HANDOFF, { labels: ["Why Globex?", "Start date"], unnamed: 2 }]]);
+    const body = JSON.parse((await list()).body);
+    expect(body.items[0].missing).toEqual({ labels: ["Why Globex?", "Start date"], others: 2 });
+  });
+
+  it("removes hidden characters from a label and drops one left empty", async () => {
+    open = [unmapped];
+    missingFields = new Map([[HANDOFF, { labels: ["Start\u200b date", "\u200b"], unnamed: 0 }]]);
+    const body = JSON.parse((await list()).body);
+    expect(body.items[0].missing).toEqual({ labels: ["Start date"], others: 0 });
+  });
+
+  it("shows at most ten labels and counts the rest", async () => {
+    open = [unmapped];
+    const labels = Array.from({ length: 13 }, (_, i) => `Question ${i + 1}`);
+    missingFields = new Map([[HANDOFF, { labels, unnamed: 1 }]]);
+    const body = JSON.parse((await list()).body);
+    expect(body.items[0].missing).toEqual({ labels: labels.slice(0, 10), others: 4 });
+  });
+
+  it("cuts a label full of emoji to fit, rather than failing the list", async () => {
+    open = [unmapped];
+    missingFields = new Map([[HANDOFF, { labels: ["😀".repeat(150)], unnamed: 0 }]]);
+    const res = await list();
+    expect([res.status, JSON.parse(res.body).items[0].missing.labels[0].length]).toEqual([
+      200, 200,
+    ]);
+  });
+
+  it("gives no missing fields for a challenge", async () => {
+    missingFields = new Map([[HANDOFF, { labels: ["Start date"], unnamed: 0 }]]);
+    const body = JSON.parse((await list()).body);
+    expect(body.items[0]).not.toHaveProperty("missing");
+  });
+
+  it("still lists the handoff when the missing fields can't be read", async () => {
+    open = [unmapped];
+    missingFails = true;
+    const res = await list();
+    expect([res.status, JSON.parse(res.body).items[0].missing]).toEqual([200, undefined]);
   });
 });

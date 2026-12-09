@@ -174,6 +174,9 @@ are CSS variables in `apps/web/app/globals.css`.
 - One status vocabulary everywhere, from the application state machine (UX-020).
 - Every score, skip and grade has a "why" (UX-014).
 - No secrets in client code. The browser talks only to the API.
+- A handoff for required fields (NS-361) lists the form's questions as plain text from the API's
+  `missing` (the employer's words, already cleaned by `postingText`) and links to "Answers for
+  application forms"; never a field name or a value.
 - A link to a page outside Northstar (an apply URL in "Needs your hands", NS-121) goes through
   `safeHref` (https only) and opens in a new tab with `rel="noopener noreferrer"`.
 - Approvals are decided only through the API's session endpoints (`/approvals/*`, NS-139). An

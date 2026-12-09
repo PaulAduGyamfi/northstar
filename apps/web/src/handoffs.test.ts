@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANSWERS_HREF,
   countdown,
   grantMessage,
   type HandoffItem,
   handoffCards,
+  moreLine,
   prefillCode,
   safeHref,
   secondsLeft,
@@ -135,5 +137,39 @@ describe("grantMessage", () => {
       "The application changed after you approved it, so it can't be filled in.",
       "Couldn't get a pre-fill code. Try again.",
     ]);
+  });
+});
+
+describe("the fields a handoff still needs (NS-361)", () => {
+  it("lists the form's questions on a stop for required fields", () => {
+    const [card] = handoffCards([
+      item({ reason: "unmapped_required", missing: { labels: ["Start date"], others: 0 } }),
+    ]);
+    expect(card?.missing).toEqual({ labels: ["Start date"], more: null });
+  });
+
+  it("counts the questions it couldn't name", () => {
+    const [card] = handoffCards([
+      item({ reason: "unmapped_required", missing: { labels: ["Start date"], others: 2 } }),
+    ]);
+    expect(card?.missing?.more).toBe("And 2 more.");
+  });
+
+  it("says how many answers the form needs when it named none", () => {
+    expect([moreLine(0, 1), moreLine(0, 3)]).toEqual([
+      "The form still needs one answer.",
+      "The form still needs 3 answers.",
+    ]);
+  });
+
+  it("shows no question list on a challenge, whatever the API sends", () => {
+    const [card] = handoffCards([
+      item({ reason: "captcha", missing: { labels: ["Start date"], others: 0 } }),
+    ]);
+    expect(card).not.toHaveProperty("missing");
+  });
+
+  it("links to the saved answers page", () => {
+    expect(ANSWERS_HREF).toBe("/settings/answers");
   });
 });
