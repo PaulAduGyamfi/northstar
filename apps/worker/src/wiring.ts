@@ -52,7 +52,14 @@ import {
   takePollLease,
 } from "@northstar/db";
 import { CandidateId } from "@northstar/domain";
-import { loadInboxSteps, runInboxWith, runInterviewsWith } from "@northstar/funnel";
+import {
+  loadInboxSteps,
+  type PrepConfig,
+  planPrep,
+  runInboxWith,
+  runInterviewsWith,
+  storedPrepPorts,
+} from "@northstar/funnel";
 import {
   type AddressChecks,
   type ApplyPorts,
@@ -140,6 +147,11 @@ import {
 } from "./activities/google-reads.js";
 import { createNotifyActivities } from "./activities/notify.js";
 import { createPipelineActivities, type PipelinePorts } from "./activities/pipeline.js";
+import {
+  createPrepPlanActivities,
+  type PrepPlanPorts,
+  prepPlanLetter,
+} from "./activities/prep-plan.js";
 import { createRelayActivities, dbReadSignals } from "./activities/relay.js";
 import {
   createStarterActivities,
@@ -173,7 +185,8 @@ export type PoolActivities = {
     ReturnType<typeof createPipelineActivities> &
     ReturnType<typeof createStarterActivities> &
     ReturnType<typeof createBoardPollActivities> &
-    ReturnType<typeof createGoogleReadsActivities>;
+    ReturnType<typeof createGoogleReadsActivities> &
+    ReturnType<typeof createPrepPlanActivities>;
   // Null while no Chromium is named (WORKER_CHROMIUM_PATH): nothing can be submitted. Bound
   // whenever one is, and run only while sending is on (browser-pool.ts, NS-319 slice 2).
   applyBrowser:
@@ -189,7 +202,10 @@ export function workerActivities(
   db: Db,
   config: Pick<WorkerConfig, "chromiumPath" | "applyLimits" | "push"> &
     Partial<
-      Pick<WorkerConfig, "draftingLlm" | "boardPoll" | "featureEnv" | "googleReads" | "embedding">
+      Pick<
+        WorkerConfig,
+        "draftingLlm" | "boardPoll" | "featureEnv" | "googleReads" | "embedding" | "prep"
+      >
     >,
   launch: typeof launchFormDriver = launchFormDriver,
   beat: (step: BeatStep) => void = (step) => Context.current().heartbeat(step),
@@ -242,6 +258,9 @@ export function workerActivities(
         () => Context.current().heartbeat(),
       ),
     ),
+    // Interview prep planning (NS-355 slice 2): registered always; a pass plans nothing while the
+    // prep settings are bad.
+    ...createPrepPlanActivities(prepPlanPorts(db, config.prep?.config ?? null)),
   };
   const chromium = config.chromiumPath;
   if (chromium === null) return { pipeline, applyBrowser: null };
@@ -859,6 +878,19 @@ export function boardPollPorts(
       console.error(JSON.stringify({ level: "warn", msg: "alert pass failed", errorClass })),
     beat: () => Context.current().heartbeat(),
     recordLetter: ({ candidateId, key }) => recordDeadLetter(db, boardPollLetter(candidateId, key)),
+  };
+}
+
+// The prep planning loop's ports (NS-355 slice 2): `funnel prep`'s planning over what is stored,
+// with the worker's clock and no Calendar read (busy time is stored interviews and plans only).
+export function prepPlanPorts(db: Db, config: PrepConfig | null): PrepPlanPorts {
+  return {
+    plan:
+      config === null
+        ? null
+        : (candidateId) =>
+            planPrep({ config, now: () => new Date(), ...storedPrepPorts(db, candidateId) }),
+    recordLetter: ({ candidateId, key }) => recordDeadLetter(db, prepPlanLetter(candidateId, key)),
   };
 }
 

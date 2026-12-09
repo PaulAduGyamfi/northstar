@@ -10,6 +10,7 @@ import {
   type PrepRunDeps,
   type PrepRunReport,
   planLine,
+  planPrep,
   prepCommand,
   runPrep,
 } from "./prep.js";
@@ -177,6 +178,28 @@ describe("runPrep: proposing and filing", () => {
     expect([r.timeZone, r.newPlans]).toEqual([
       "UTC",
       [{ interviewStart: new Date("2026-12-01T15:00:00Z"), blocks }],
+    ]);
+  });
+});
+
+describe("planPrep: planning and filing only (NS-355 slice 2)", () => {
+  it("proposes and files the same plans as a run, and never asks consent or reads approved plans", async () => {
+    let approvedReads = 0;
+    const f = fake({
+      interviews: async () => [interview(1, "confirmed"), interview(2, null)],
+      approved: async () => {
+        approvedReads++;
+        return [plan(1)];
+      },
+    });
+    const r = await planPrep(f.deps);
+    expect([f.proposed, f.filed, r.filed, f.consents(), approvedReads, f.written]).toEqual([
+      [uuid(1)],
+      [`p-${uuid(1)}`],
+      1,
+      0,
+      0,
+      [],
     ]);
   });
 });

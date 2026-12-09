@@ -216,6 +216,33 @@ describe("ensureLoops' Google reads (NS-320 slice 3)", () => {
   });
 });
 
+describe("ensureLoops' prep planning (NS-355 slice 2)", () => {
+  const off = { push: null } as const;
+  const prepConfig = {
+    timeZone: "UTC",
+    workingHours: { start: 540, end: 1020 },
+    bufferMinutes: 15,
+  };
+  const prepStarts = (t: ReturnType<typeof fakeTemporal>) =>
+    t.starts
+      .filter((s) => (s as { workflowType: string }).workflowType === "prepPlanWorkflow")
+      .map((s) => (s as { workflowId: string }).workflowId);
+
+  it("starts the one prep planning loop while the prep settings read", async () => {
+    const t = fakeTemporal();
+    await ensureLoops(t.port, { ...off, prep: { config: prepConfig, problem: null } }, [CANDIDATE]);
+    expect(prepStarts(t)).toEqual(["prep-plan"]);
+  });
+
+  it("starts no prep planning while a prep setting is bad", async () => {
+    const t = fakeTemporal();
+    await ensureLoops(t.port, { ...off, prep: { config: null, problem: "PREP_WORKING_HOURS" } }, [
+      CANDIDATE,
+    ]);
+    expect(prepStarts(t)).toEqual([]);
+  });
+});
+
 describe("startSubmission", () => {
   it("starts the package round's workflow with ids and the hash only", async () => {
     const t = fakeTemporal();
