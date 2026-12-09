@@ -1,6 +1,6 @@
 # NS-338: Show where a job you added went
 
-Status: slice 1 in progress
+Status: slice 1 merged (#677); slice 2 in review
 Issue: #659 (agent-filed, Parent: #493)
 Requirements: SRC-001, UX-014, OBS-001
 Rules that apply: `.claude/rules/db.md`, `.claude/rules/web.md`, AGENTS.md product rules
@@ -24,11 +24,12 @@ Why it can vanish today (`GET /jobs`, `apps/api/src/jobs.ts`):
   only, keyed per job, by `user`; feed "You added a job").
 - Jobs lists every job Paul added at the top, under "Added by you", whatever its status, score,
   role or place in the ranking: newest first, at most 50. Each row shows its state in words:
-  ready (with its score, or "Not scored yet"), "Missing its title or company", or "The posting
-  has closed". A ready job keeps its place in the ranked list too.
-- After a save, the answer says where the job is and takes Paul there: "Saved. See it in Jobs"
-  links to that job's row (`/jobs#job-<id>`), which is highlighted. A draft says "Northstar
-  couldn't read the title or company" and links to its row, where Paul can fill them in.
+  ready (with its score, or "Not scored yet"), "Northstar couldn't read its title or company", or
+  "The job posting has closed". A ready job keeps its place in the ranked list too.
+- After a save, the answer says where the job is and takes Paul there: a "See it in Jobs" link to
+  that job's row (`/jobs#job-<id>`), which is outlined. A draft's answer says "Northstar couldn't
+  read its title or company. It is under Added by you in Jobs." with the same link; slice 3 lets
+  Paul fill them in there.
 - Paul fills a draft's title and company in the app through `setJobField` (the CLI's `jobs set`
   write path); once both are there the job becomes ready and is scored.
 
@@ -56,7 +57,7 @@ Why it can vanish today (`GET /jobs`, `apps/api/src/jobs.ts`):
 - [x] A draft is listed with `state: draft`, and `POST /jobs/add` answers `draft: true`.
 - [x] Adding an already saved job records nothing twice and still lists it.
 - [x] A job Paul added that ranks past the top 100 still shows under `added`.
-- [ ] After a save the page links to the job's row (slice 2).
+- [x] After a save the page links to the job's row (slice 2).
 - [ ] Paul can fill a draft's title and company in the app (slice 3).
 
 ## Out of scope

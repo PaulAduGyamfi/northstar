@@ -44,10 +44,24 @@ const Job = z.object({
 });
 export type JobView = z.infer<typeof Job>;
 
+// A job Paul added himself (NS-338): shown whatever its state, so a job he added never vanishes.
+const AddedJob = z.object({
+  id: z.string(),
+  state: z.enum(["ready", "draft", "closed"]),
+  application: z.object({ id: z.string(), open: z.boolean() }).nullable(),
+  title: z.string().nullable(),
+  company: z.string().nullable(),
+  fit: z.object({ score: z.number(), band: z.enum(["queue", "suggest", "skip"]) }).nullable(),
+  url: z.string().nullable(),
+});
+export type AddedJobView = z.infer<typeof AddedJob>;
+
 export const JobsBody = z.object({
   role: z.string().nullable(),
   jobs: z.array(Job),
   more: z.boolean(),
+  // Null when the API couldn't read them; missing from an API served before NS-338.
+  added: z.array(AddedJob).nullable().optional(),
 });
 export type JobsView = z.infer<typeof JobsBody>;
 
@@ -171,8 +185,9 @@ export type JobRow = {
 
 // One job in words: what it is, where, how fresh and how well it fits.
 export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
-  const place = [j.company, j.location, j.remote === null ? null : REMOTE_WORDS[j.remote]].filter(
-    (p): p is string => p !== null,
+  const mode = j.remote === null ? null : REMOTE_WORDS[j.remote];
+  const place = [j.company, j.location, mode === j.location ? null : mode].filter(
+    (x): x is string => x !== null,
   );
   return {
     key: String(j.rank),
@@ -230,7 +245,7 @@ export const WATCH_COMPANIES = "Choose companies to watch";
 export const WATCH_COMPANIES_LINK = "/settings/companies";
 // The page's intro once there are jobs.
 export const JOBS_INTRO =
-  "Jobs from the companies you watch, newest and best-matching first. Pick one to have Northstar prepare an application: nothing is sent until you approve it.";
+  "Jobs from companies you watch, shown by freshness and fit. Open a job to see the posting.";
 export const NO_ROLE_JOBS = "No ready jobs in this role right now.";
 // The page's one line when no job can get a score until Paul adds something (NS-312): the
 // sentence itself is the link, so its words aren't said twice.
@@ -245,3 +260,48 @@ const SCORE_HELP: Record<"resume" | "preferences", ScoreHelp> = {
 export const scoreHelp = (jobs: readonly JobView[], block: ScoreBlock): ScoreHelp | null =>
   block !== null && jobs.some((j) => j.fit === null) ? SCORE_HELP[block] : null;
 export const MORE_JOBS = "Showing the first 100: the freshest and best-fitting.";
+
+// "Added by you" (NS-338): every job Paul added, at the top of Jobs, whatever its state.
+export const ADDED_HEADING = "Added by you";
+
+// The page's anchor for one job, from its id's safe characters only: "See it in Jobs" links here.
+export const jobAnchor = (id: string): string => `job-${id.replace(/[^A-Za-z0-9-]/g, "")}`;
+
+// Where a job Paul added stands, in words.
+export function addedStateWords(a: AddedJobView): string {
+  if (a.state === "draft") return "Northstar couldn't read its title or company";
+  if (a.state === "closed") return "The job posting has closed";
+  if (a.fit === null) return "Not scored yet";
+  return `Fit ${a.fit.score} out of 100 · ${BAND_WORDS[a.fit.band]}`;
+}
+
+export type AddedRow = {
+  key: string;
+  anchor: string;
+  title: string;
+  where: string;
+  state: string;
+  link: string | null;
+  queueId: string | null;
+  application: { words: string; link: string } | null;
+};
+
+// One job Paul added in words: its name, company, where it stands and what he can do next.
+export function addedRow(a: AddedJobView): AddedRow {
+  return {
+    key: a.id,
+    anchor: jobAnchor(a.id),
+    title: a.title ?? "Job without a title",
+    where: a.company ?? "Company unknown",
+    state: addedStateWords(a),
+    link: safeLink(a.url),
+    // Only a ready job can be prepared; a draft or closed posting can't get an application.
+    queueId: a.state === "ready" && a.application === null ? a.id : null,
+    application: a.application
+      ? {
+          words: a.application.open ? APPLYING : APPLIED_BEFORE,
+          link: `/pipeline/${encodeURIComponent(a.application.id)}`,
+        }
+      : null,
+  };
+}

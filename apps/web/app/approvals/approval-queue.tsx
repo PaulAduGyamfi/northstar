@@ -16,6 +16,8 @@ import {
   editedRequestId,
   editProblem,
   editResultWords,
+  focusLine,
+  KIND_ICONS,
   KIND_WORDS,
   MAX_ANSWER,
   MAX_BATCH,
@@ -42,6 +44,7 @@ import {
 } from "../../src/approvals";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import { GenericPackageBody, genericLines, siteLines } from "../../src/generic-package";
+import { Icon } from "../../src/icons";
 import { REACH_FAILED } from "../../src/plain-words";
 import { hasPlanPreview } from "../../src/prep-plan";
 import { AnswerPreview } from "./answer-preview";
@@ -70,13 +73,10 @@ type Batch = {
 export function ApprovalQueue({
   items,
   focusId = null,
-  emptyLine = QUEUE_EMPTY,
 }: {
   items: QueueItem[];
   // A request a notification opened (NS-204): shown on the card behind "Show it", never decided.
   focusId?: string | null;
-  // What to say when nothing is waiting (the page's notification line, else the calm empty line).
-  emptyLine?: string;
 }) {
   const router = useRouter();
   // "Decide several at once" starts with nothing ticked: a notification never pre-selects (NS-296).
@@ -261,6 +261,7 @@ export function ApprovalQueue({
 
   // What still waits: the list less what Paul just decided here.
   const live = items.filter((i) => !decidedIds.has(i.requestId));
+  const notificationLine = focusLine(live, focusId);
   const ids = live.map((i) => i.requestId);
   const chosen = ids.filter((id) => selected.has(id));
   // One decision at a time (NS-296 slice 2): the card, then the rest as compact rows.
@@ -353,6 +354,24 @@ export function ApprovalQueue({
 
   return (
     <>
+      <div className="page-title">
+        <h1>Waiting for your OK</h1>
+        {live.length > 0 ? (
+          <span className="badge" data-tone="info">
+            {live.length} waiting
+          </span>
+        ) : null}
+      </div>
+      {live.length > 0 ? (
+        <p className="muted">
+          These items wait for your OK. You can undo a choice for two minutes.
+        </p>
+      ) : null}
+      {live.length > 0 && notificationLine !== null ? (
+        <p className="muted" role="status">
+          {notificationLine}
+        </p>
+      ) : null}
       {message ? <p role="status">{message}</p> : null}
       {error ? (
         <p className="error" role="alert">
@@ -376,16 +395,26 @@ export function ApprovalQueue({
       ) : null}
       {live.length === 0 ? (
         // Nothing waits (or Paul just decided the last one): calm, and focusable after a decision.
-        <p className="muted" role="status" id="queue-empty" tabIndex={-1}>
-          {decidedLast ? QUEUE_EMPTY : emptyLine}
-        </p>
+        <div className="empty-state">
+          <span className="icon-chip" data-tone="good">
+            <Icon name="check" />
+          </span>
+          <p className="muted empty-line" role="status" id="queue-empty" tabIndex={-1}>
+            {decidedLast ? QUEUE_EMPTY : (notificationLine ?? QUEUE_EMPTY)}
+          </p>
+        </div>
       ) : null}
       {current && card?.kind === "next" ? (
         <section className="decision-card" aria-labelledby="decision-title">
           {card.line ? <p className="muted">{card.line}</p> : null}
-          <h2 id="decision-title" tabIndex={-1}>
-            Next up: {KIND_WORDS[current.kind]}
-          </h2>
+          <div className="decision-head">
+            <span className="icon-chip">
+              <Icon name={KIND_ICONS[current.kind]} />
+            </span>
+            <h2 id="decision-title" tabIndex={-1}>
+              Next up: {KIND_WORDS[current.kind]}
+            </h2>
+          </div>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
           <div className="decision-actions">
             <button
@@ -405,14 +434,21 @@ export function ApprovalQueue({
           aria-current={current.requestId === focusId ? "true" : undefined}
           aria-labelledby="decision-title"
         >
-          <p className="muted">
-            {current.requestId === focusId ? "From your notification · " : ""}Waiting{" "}
-            {waitedFor(current.requestedAt, now)}
-            {current.edited ? ` · ${EDITED_MARK}` : ""}
-          </p>
-          <h2 id="decision-title" tabIndex={-1}>
-            {KIND_WORDS[current.kind]}
-          </h2>
+          <div className="decision-head">
+            <span className="icon-chip">
+              <Icon name={KIND_ICONS[current.kind]} />
+            </span>
+            <div>
+              <p className="muted decision-wait">
+                {current.requestId === focusId ? "From your notification · " : ""}Waiting{" "}
+                {waitedFor(current.requestedAt, now)}
+                {current.edited ? ` · ${EDITED_MARK}` : ""}
+              </p>
+              <h2 id="decision-title" tabIndex={-1}>
+                {KIND_WORDS[current.kind]}
+              </h2>
+            </div>
+          </div>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
           {current.site
             ? siteLines(current.site).map((line) => (
@@ -421,7 +457,7 @@ export function ApprovalQueue({
                 </p>
               ))
             : null}
-          <p>{APPROVE_MEANS[current.kind]}</p>
+          <p className="approve-means">{APPROVE_MEANS[current.kind]}</p>
           <RequestDetails
             item={current}
             onEdited={(newId, words) => {
@@ -463,6 +499,7 @@ export function ApprovalQueue({
                 disabled={busy}
                 onClick={() => void decide([current.requestId], "approve")}
               >
+                <Icon name="check" />
                 Approve
               </button>
               <button type="button" className="secondary" disabled={busy} onClick={decline}>
@@ -479,14 +516,17 @@ export function ApprovalQueue({
           <h2 className="queue-rest-title">{alsoWaiting(rest.length)}</h2>
           <ul className="queue-rest">
             {rest.map((item) => (
-              <li key={item.requestId}>
-                <span>
+              <li key={item.requestId} className="queue-row">
+                <span className="icon-chip">
+                  <Icon name={KIND_ICONS[item.kind]} />
+                </span>
+                <span className="queue-rest-text">
                   <strong>{KIND_WORDS[item.kind]}</strong>
                   {whoFor(item) ? <> for {whoFor(item)}</> : null}{" "}
                   <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
                   {item.edited ? <span className="muted"> · {EDITED_MARK}</span> : null}
                 </span>
-                <button type="button" className="secondary" onClick={() => open_(item.requestId)}>
+                <button type="button" className="quiet" onClick={() => open_(item.requestId)}>
                   Look at this one
                 </button>
               </li>

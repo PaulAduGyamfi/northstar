@@ -395,8 +395,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   not undone, the request not withdrawn, and no `reply_draft_record` for that decision. Ids only,
   at most 50.
   `readNudgeCandidates` (`nudge-read.ts`, NS-237 slice 3) is the follow-up nudge check's
-  read-only reader: applications in a nudge stage, their last move, newest linked message from a
-  verified sender and whether a `reply_draft` is filed for it; ids and times only.
+  read-only reader: applications in a nudge stage, their last move, newest linked message the
+  company's own domain vouched for (`verified_by = 'company'`, NS-345) and whether a `reply_draft` is filed for it; ids and times only.
 - Mail tags and links (NS-158) are `mail_tag` (one tag per application or tenant, never reused)
   and `mail_link` (one decision per Gmail message: linked by a step, or queued with a reason),
   append-only, written only through `mail-link-write.ts`. They hold Gmail ids, tags, steps and
@@ -579,15 +579,15 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `reviewVoiceProfile`; `readNewestVoice` also gives the newest version's measurements and its
   newest review's kept phrases.
 - The pipeline reads (NS-168, `pipeline-read.ts`) are read-only: `listApplications` and
-  `readApplicationTimeline`, and (NS-339) `readApplicationJobLink`: the job's apply link, else its
-  posting link, https only, for applying by hand (Paul opens it; nothing fetches it). A timeline is the application's own events plus events whose payload
+  `readApplicationTimeline`. A timeline is the application's own events plus events whose payload
   names it (`applicationId`); its lines come only from `feedLine`. So an event about an
   application should carry `applicationId` in its payload.
   Since NS-207 `listApplications` takes an optional filter (company part, fit band, the job's
   ATS or `other`, creation days), applied as SQL parameters, and gives each row its job's newest
   fit score and band.
   `readInboxThreads` (NS-165, `inbox-read.ts`) groups `mail_link` rows by application and
-  thread (counts, newest time, newest step, any verified sender) with origins from
+  thread (counts, newest time, newest step, and `vouchedBy`: `company` if any message's sender passed on the company's own
+  domain, else `ats`, else null, NS-345) with origins from
   `readOrigins`; read-only, Gmail ids and flags only.
   `readQueueCandidates` and `countQueuedToday` (`queue-read.ts`, NS-280 slice 1) are the queueing
   rule's read-only readers: ready jobs whose newest score is `queue`, with no application and an

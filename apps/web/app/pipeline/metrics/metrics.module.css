@@ -1,0 +1,52 @@
+.layout {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.layout > :global(.card) {
+  margin: 0;
+}
+
+.hero {
+  background: linear-gradient(120deg, var(--hero-from), var(--hero-to));
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.heading > :global(.icon-chip) {
+  flex-shrink: 0;
+}
+
+.heading h1 {
+  margin: 0;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  margin-top: var(--space-2);
+  font-weight: 600;
+}
+
+.panel h2 {
+  margin-top: 0;
+}
+
+.rows {
+  margin: 0;
+}
+
+.rows > li {
+  padding: var(--space-3) 0;
+}
+
+.breakdown + .breakdown {
+  margin-top: var(--space-4);
+}

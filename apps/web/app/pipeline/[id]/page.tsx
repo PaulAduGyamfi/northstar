@@ -5,7 +5,7 @@ import { AppShell } from "../../../src/app-shell";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { feedDays, whenWords } from "../../../src/feed-cards";
-import { safeHref } from "../../../src/handoffs";
+import { HandoffsBody, handoffCards } from "../../../src/handoffs";
 import {
   cardTitle,
   detailAction,
@@ -13,10 +13,21 @@ import {
   STATUS_WORDS,
   TimelineBody,
 } from "../../../src/pipeline";
-import { journeySteps, needsActions, progressLine } from "../../../src/progress";
+import {
+  hasUnsupportedNeeds,
+  isWorking,
+  journeySteps,
+  needsLinks,
+  progressLine,
+} from "../../../src/progress";
 import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import { QuestionsBody } from "../../../src/typed-answer";
+import { NeedsYourHands } from "../../needs-your-hands";
+import { ProgressBar } from "../../progress-bar";
+import { RefreshWhileWorking } from "../../refresh-while-working";
+import { TypedAnswerForm } from "./answers/typed-answer-form";
 import { PrepareAgain } from "./prepare-again";
 import { WhatWasSent } from "./what-was-sent";
 
@@ -45,6 +56,19 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       : Promise.resolve({ kind: "error" as const, status: 404 }),
   ]);
   if (found.kind === "signed_out") redirect("/sign-in");
+  const application = found.kind === "ok" ? found.body.application : null;
+  const handoffs =
+    application?.status === "needs_human" ? await readApi(deps, "/handoffs", HandoffsBody) : null;
+  const cards =
+    handoffs?.kind === "ok"
+      ? handoffCards(handoffs.body.items.filter((item) => item.applicationId === id))
+      : [];
+  const needs = application?.progress?.step === "needs_you" ? application.progress.needs : null;
+  const questions =
+    needs && Object.hasOwn(needs, "no_bank_answer")
+      ? await readApi(deps, `/applications/questions?id=${id}`, QuestionsBody)
+      : null;
+  const links = needsLinks(needs);
   return (
     <AppShell current="/pipeline" health={dotStatus(health)}>
       <p>
@@ -59,37 +83,60 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <span className="status-label status-word">
                 {STATUS_WORDS[found.body.application.status]}
               </span>{" "}
-              {nextStep(found.body.application.status, found.body.canPrepareAgain)}
+              {handoffs
+                ? null
+                : nextStep(found.body.application.status, found.body.canPrepareAgain)}
             </p>
             {/* Where it is right now (NS-318 slice 2b): a sentence, then the steps it goes
                 through with this one marked. Nothing when the API couldn't say. */}
-            {progressLine(found.body.application.progress) ? (
+            {!handoffs && progressLine(found.body.application.progress) ? (
               <p>{progressLine(found.body.application.progress)}</p>
             ) : null}
-            {/* Each thing it needs, in a sentence with a button to where Paul gives it (NS-339). */}
-            {(() => {
-              const progress = found.body.application.progress;
-              if (progress?.step !== "needs_you") return null;
-              // The browser checks the link again: https only, or no button.
-              const link = found.body.jobLink ? safeHref(found.body.jobLink) : null;
-              const actions = needsActions(progress.needs, id, link);
-              return (
-                <ul className="need-actions">
-                  {actions.map((a) => (
-                    <li key={a.sentence}>
-                      <p>{a.sentence}</p>
-                      {a.link === null ? null : a.link.external ? (
-                        <a href={a.link.href} target="_blank" rel="noopener noreferrer">
-                          {a.link.label}
-                        </a>
-                      ) : (
-                        <Link href={a.link.href}>{a.link.label}</Link>
-                      )}
+            {links.length > 0 ? (
+              <ul className="need-links">
+                {links.map((link) => (
+                  <li key={link.href}>
+                    <Link href={link.href}>{link.label}</Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {questions?.kind === "ok" && questions.body.questions.length > 0 ? (
+              <section>
+                <h2>Answers this job needs</h2>
+                <p>
+                  Review each draft or add your own answer. Save it by choosing Approve this answer.
+                </p>
+                <p>Where the company name goes, use {"{company}"}.</p>
+                <ul className="typed-answers">
+                  {questions.body.questions.map((question) => (
+                    <li
+                      key={`${question.fieldName}:${question.draft?.requestId ?? ""}:${question.waiting}`}
+                    >
+                      <TypedAnswerForm applicationId={id} question={question} inline />
                     </li>
                   ))}
                 </ul>
-              );
-            })()}
+              </section>
+            ) : questions && questions.kind !== "ok" ? (
+              <Unreadable
+                what="The questions for this job"
+                unreachable={questions.kind === "unreachable"}
+              />
+            ) : null}
+            {hasUnsupportedNeeds(needs) ? (
+              <p>Some steps on this form are beyond what Northstar can fill.</p>
+            ) : null}
+            {handoffs && handoffs.kind !== "ok" ? (
+              <Unreadable
+                what="The steps for this job"
+                unreachable={handoffs.kind === "unreachable"}
+              />
+            ) : cards.length > 0 ? (
+              <NeedsYourHands cards={cards} />
+            ) : handoffs ? (
+              <p className="muted">There are no open steps for this job.</p>
+            ) : null}
             {(() => {
               // A turned-down application isn't waiting for an OK: its sentence above says so,
               // and a journey marking "Waiting for your OK" would contradict it.
@@ -97,19 +144,31 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 found.body.canPrepareAgain === true
                   ? null
                   : journeySteps(found.body.application.progress);
+              const progress = found.body.application.progress;
               return steps ? (
-                <ol className="journey" aria-label="Where this application is">
-                  {steps.map((s) => (
-                    <li
-                      key={s.label}
-                      className={`journey-step journey-${s.state}`}
-                      aria-current={s.state === "now" ? "step" : undefined}
-                    >
-                      {s.label}
-                      {s.state === "done" ? <span className="visually-hidden"> (done)</span> : null}
-                    </li>
-                  ))}
-                </ol>
+                <>
+                  {/* How far along, moving while Northstar works on it (NS-337), and the page
+                      asked for again every 5 seconds meanwhile so the next step shows. */}
+                  <ProgressBar progress={progress} />
+                  {isWorking(progress) ? <RefreshWhileWorking /> : null}
+                  <ol
+                    className={isWorking(progress) ? "journey journey-working" : "journey"}
+                    aria-label="Where this application is"
+                  >
+                    {steps.map((s) => (
+                      <li
+                        key={s.label}
+                        className={`journey-step journey-${s.state}`}
+                        aria-current={s.state === "now" ? "step" : undefined}
+                      >
+                        {s.label}
+                        {s.state === "done" ? (
+                          <span className="visually-hidden"> (done)</span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ol>
+                </>
               ) : null;
             })()}
             {(() => {

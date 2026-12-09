@@ -446,7 +446,7 @@ describe("recordPackageNeedsHuman", () => {
       .where(eq(domainEvent.type, "package.needs_human"));
     if (!row) throw new Error("no event");
     expect(feedLine({ ...row, payload: row.payload as Record<string, unknown> })).toBe(
-      "The application package needs you: 1 item",
+      "Check this application for phone number",
     );
   });
 

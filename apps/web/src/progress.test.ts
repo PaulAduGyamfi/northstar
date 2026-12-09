@@ -1,16 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { ApplicationsBody, tableRows } from "./pipeline";
 import {
-  APPLY_YOURSELF,
   cardStep,
+  isWorking,
   journeySteps,
-  NO_LINK_LINE,
   NOTHING_WORKING,
-  needsActions,
   needsLinks,
   needsWords,
+  percentWords,
   progressLine,
-  SOMETHING_ELSE,
+  progressPercent,
   stepLabel,
   WORKING_MAX,
   workingNow,
@@ -42,7 +41,7 @@ describe("needsWords", () => {
   it("names each known need once and counts the questions together", () => {
     expect(
       needsWords({ no_phone: 1, no_form: 1, no_ats_source: 1, no_bank_answer: 2, no_setting: 1 }),
-    ).toEqual(["add your phone number", "fill in this job's form yourself", "answer 3 questions"]);
+    ).toEqual(["add your phone number", "answer 3 questions"]);
   });
 
   it("leaves out a code it has no words for", () => {
@@ -78,97 +77,6 @@ describe("needsLinks", () => {
     expect([needsLinks({ no_bank_answer: 2, no_form: 1, brand_new: 1 }), needsLinks(null)]).toEqual(
       [[], []],
     );
-  });
-});
-
-describe("needsActions (NS-339)", () => {
-  const SITE = "https://boards.example.com/acme/jobs/1";
-  const one = (code: string, link: string | null = SITE) =>
-    needsActions({ [code]: 1 }, "app-1", link);
-  const site = { href: SITE, label: APPLY_YOURSELF, external: true };
-
-  // Every reason code the API passes on, with its sentence and where its button goes.
-  it.each([
-    ["no_contact", "Northstar needs your name and email for the form.", "/settings/contact"],
-    ["no_phone", "The form asks for a phone number, and none is saved.", "/settings/contact"],
-    ["no_resume_file", "Northstar needs your resume to send with it.", "/settings/resume"],
-    [
-      "no_setting",
-      "The form asks a common question you haven't answered yet.",
-      "/settings/answers",
-    ],
-    [
-      "no_qualifier",
-      "The form asks a common question you haven't answered yet.",
-      "/settings/answers",
-    ],
-    [
-      "form_mismatch",
-      "The form asks a common question you haven't answered yet.",
-      "/settings/answers",
-    ],
-    ["no_bank_answer", "The form asks 1 question with no saved answer.", "/pipeline/app-1/answers"],
-    ["no_ats_source", "Northstar can't fill in this job site's form yet.", SITE],
-    ["no_form", "Northstar can't fill in this job site's form yet.", SITE],
-    ["unmapped_required", "The form has a box Northstar can't fill in.", SITE],
-    ["not_matched", "The form asks a question only you can answer on the job site.", SITE],
-    ["too_long", "The form asks a question only you can answer on the job site.", SITE],
-    ["missing_slot", "The form asks a question only you can answer on the job site.", SITE],
-    ["unsafe_company", "The form asks a question only you can answer on the job site.", SITE],
-    ["not_a_choice", "The form asks a question only you can answer on the job site.", SITE],
-    ["file_upload", "The form asks for a file Northstar can't add.", SITE],
-    ["cover_letter", "The form asks for a cover letter.", SITE],
-  ])("%s says what it needs and where to give it", (code, sentence, href) => {
-    const [action] = one(code);
-    expect([action?.sentence, action?.link?.href]).toEqual([sentence, href]);
-  });
-
-  it("says a round whose inputs changed goes again by itself, with no button", () => {
-    expect(one("inputs_changed")).toEqual([
-      {
-        sentence: "Something changed while Northstar was working. It will try again by itself.",
-        link: null,
-      },
-    ]);
-  });
-
-  it("gives an unknown code a sentence and a link to Status, never the code", () => {
-    expect(needsActions({ brand_new: 2 }, "app-1", SITE)).toEqual([
-      {
-        sentence: SOMETHING_ELSE,
-        link: { href: "/health", label: "See what needs a look", external: false },
-      },
-    ]);
-  });
-
-  it("gives a stop with no details the same way forward", () => {
-    expect(needsActions(null, "app-1", null)[0]?.link?.href).toBe("/health");
-  });
-
-  it("puts one job-site button on the last job-site sentence", () => {
-    expect(needsActions({ no_form: 1, file_upload: 1, cover_letter: 1 }, "app-1", SITE)).toEqual([
-      { sentence: "Northstar can't fill in this job site's form yet.", link: null },
-      { sentence: "The form asks for a file Northstar can't add.", link: null },
-      { sentence: "The form asks for a cover letter.", link: site },
-    ]);
-  });
-
-  it("without a job link still says where to apply, with no broken button", () => {
-    expect(one("no_form", null)).toEqual([
-      { sentence: `Northstar can't fill in this job site's form yet. ${NO_LINK_LINE}`, link: null },
-    ]);
-  });
-
-  it("counts the questions with no saved answer", () => {
-    expect(needsActions({ no_bank_answer: 3 }, "app-1", SITE)[0]?.sentence).toBe(
-      "The form asks 3 questions with no saved answer.",
-    );
-  });
-
-  it("lists Northstar's own pages before the job site", () => {
-    expect(
-      needsActions({ no_form: 1, no_phone: 1 }, "app-1", SITE).map((a) => a.link?.href),
-    ).toEqual(["/settings/contact", SITE]);
   });
 });
 
@@ -234,6 +142,59 @@ describe("journeySteps", () => {
 
   it("has no journey for a closed application or an unknown step", () => {
     expect([journeySteps(at("closed")), journeySteps(at("brand_new"))]).toEqual([null, null]);
+  });
+});
+
+// How far along an application is (NS-337): only ever the place of the step it has reached.
+describe("progressPercent", () => {
+  it("gives each step on the journey its share, from found to sent", () => {
+    expect(
+      ["found", "matched", "tailoring", "filling", "waiting", "sending", "sent"].map((s) =>
+        progressPercent(at(s)),
+      ),
+    ).toEqual([0, 17, 33, 50, 67, 83, 100]);
+  });
+
+  it("puts a stop for Paul where the journey puts it", () => {
+    expect(["not_started", "needs_you", "your_hands"].map((s) => progressPercent(at(s)))).toEqual([
+      33, 50, 83,
+    ]);
+  });
+
+  it("counts interviewing and an offer as the whole way", () => {
+    expect([progressPercent(at("interviewing")), progressPercent(at("offer"))]).toEqual([100, 100]);
+  });
+
+  it("has no percentage for a closed application, an unknown step or none at all", () => {
+    expect([
+      progressPercent(at("closed")),
+      progressPercent(at("brand_new")),
+      progressPercent(null),
+    ]).toEqual([null, null, null]);
+  });
+});
+
+describe("percentWords", () => {
+  it("says the share in words, and the whole way at the end", () => {
+    expect([percentWords(0), percentWords(50), percentWords(100)]).toEqual([
+      "About 0% of the way",
+      "About 50% of the way",
+      "All the way",
+    ]);
+  });
+});
+
+describe("isWorking", () => {
+  it("is true only while Northstar itself is moving the application", () => {
+    expect(
+      ["tailoring", "filling", "sending", "waiting", "needs_you", "your_hands", "sent"].map((s) =>
+        isWorking(at(s)),
+      ),
+    ).toEqual([true, true, true, false, false, false, false]);
+  });
+
+  it("is false when the step couldn't be read", () => {
+    expect([isWorking(null), isWorking(undefined)]).toEqual([false, false]);
   });
 });
 

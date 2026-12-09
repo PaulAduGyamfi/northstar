@@ -1,23 +1,8 @@
 import type { IconName } from "./icons";
-import { journeySteps, stepLabel } from "./progress";
 
 // The finished Today (NS-340, issue 661): plain helpers behind its pictures. Each picture is
-// decoration only: the words beside it say the same, so a screen reader loses nothing.
-
-// The steps "Working on now" lists, by the label the row shows.
-const WORKING_STEPS = ["tailoring", "filling", "sending"] as const;
-
-// Where a step sits on the journey (found … sent), as the place of its bar's end: 1 to 7. Null for
-// a label that isn't a working step, which then shows no bar.
-export function journeyPlace(label: string): number | null {
-  for (const step of WORKING_STEPS) {
-    if (stepLabel({ step, needs: null }) !== label) continue;
-    const steps = journeySteps({ step, needs: null });
-    const now = steps?.findIndex((s) => s.state === "now") ?? -1;
-    return now < 0 ? null : now + 1;
-  }
-  return null;
-}
+// decoration only: the words beside it say the same, so a screen reader loses nothing. A working
+// row's bar is NS-337's `ProgressBar` (`progressPercent` in `src/progress.ts`).
 
 // The company's first letter for a row's round picture, from "Title at Company".
 export function initialOf(title: string): string {

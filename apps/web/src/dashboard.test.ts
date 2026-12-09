@@ -1,21 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { dayChip, funnelBars, initialOf, journeyPlace, kindIcon } from "./dashboard";
+import { dayChip, funnelBars, initialOf, kindIcon } from "./dashboard";
 
-// The finished Today's pictures (NS-340, issue 661): plain helpers, each tested on its own.
-
-describe("a working row's progress bar", () => {
-  it("ends at each working step's place on the seven-step journey", () => {
-    expect([
-      journeyPlace("Tailoring your resume"),
-      journeyPlace("Filling in the form"),
-      journeyPlace("Sending"),
-    ]).toEqual([3, 4, 6]);
-  });
-
-  it("shows no bar for a label that isn't a working step", () => {
-    expect(journeyPlace("Something else")).toBe(null);
-  });
-});
+// The finished Today's pictures (NS-340, issue 661): plain helpers, each tested on its own. A
+// working row's bar is NS-337's, tested in progress.test.ts and progress-bar.test.tsx.
 
 describe("a row's round picture", () => {
   it("takes the company's first letter from a card title", () => {

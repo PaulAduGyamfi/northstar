@@ -64,7 +64,7 @@ export async function readPipelineState(
 //   run once Temporal forgets the closed one (its dev server keeps closed runs about a day); a run
 //   started within the hour is still known to Temporal, which refuses the duplicate start.
 export type PipelineWork = {
-  toPrepare: { applicationId: string; rounds: number }[];
+  toPrepare: { applicationId: string; rounds: number; resumeKey?: string }[];
   openRounds: { applicationId: string; packageSha256: string }[];
 };
 
@@ -75,7 +75,29 @@ export const OPEN_ROUND_APPROVED_HOURS = 1;
 
 export async function readPipelineWork(db: Db, candidateId: CandidateId): Promise<PipelineWork> {
   const prepareRows = await db
-    .select({ id: application.id })
+    .select({
+      id: application.id,
+      // Only effective, live approvals can wake preparation. The workflow banks them before use.
+      answer: sql<string | null>`(
+        select d.id from answer_draft a
+        join approval_decision d on d.request_id = a.request_id and d.candidate_id = a.candidate_id
+        where a.application_id = ${application}."id" and a.candidate_id = ${candidateId}
+          and d.decision = 'approved' and d.effective_at <= northstar_gate_now()
+          and not exists (select 1 from approval_undo u where u.decision_id = d.id)
+          and not exists (select 1 from approval_withdrawal w where w.request_id = a.request_id)
+        order by d.effective_at desc, d.id desc limit 1
+      )`,
+      profile: sql<string | null>`(
+        select max(e.position)::text from domain_event e
+        where e.candidate_id = ${candidateId}
+          and e.type in ('profile.contact_set', 'profile.setting_set', 'profile.imported')
+          and e.position > (
+            select min(s.position) from domain_event s
+            where s.candidate_id = e.candidate_id and s.type = 'package.needs_human'
+              and s.aggregate = 'application:' || ${application}."id"::text
+          )
+      )`,
+    })
     .from(application)
     .where(
       and(
@@ -89,7 +111,8 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
   const toPrepare: PipelineWork["toPrepare"] = [];
   for (const row of prepareRows) {
     const { rounds } = await readPackageRounds(db, candidateId, row.id);
-    toPrepare.push({ applicationId: row.id, rounds });
+    const resumeKey = [row.answer, row.profile].filter(Boolean).join(":");
+    toPrepare.push({ applicationId: row.id, rounds, ...(resumeKey ? { resumeKey } : {}) });
   }
   // The same cast as package-signal-read.ts: both drivers hand back `{ rows }`.
   // The newest stored package is taken across both package tables (NS-316): when it is a general

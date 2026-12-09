@@ -1,13 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { ApplicationId, CandidateId } from "@northstar/domain";
-import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
-import {
-  listApplications,
-  readApplicationJobLink,
-  readApplicationTimeline,
-} from "./pipeline-read.js";
+import { listApplications, readApplicationTimeline } from "./pipeline-read.js";
 import { application, domainEvent, job } from "./schema.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 import { transitionApplication } from "./transition-application.js";
@@ -102,6 +97,11 @@ describe("listApplications", () => {
 });
 
 describe("readApplicationTimeline", () => {
+  it("returns the job's posting link on its application timeline", async () => {
+    const timeline = await readApplicationTimeline(db, candidateId, applicationId);
+    expect(timeline?.postingUrl).toBe("https://jobs.example.com/backend-engineer");
+  });
+
   it("collects the application's own events and events naming it, oldest first, as feed lines", async () => {
     await move(applicationId, "queued", "package_ready");
     await eventNaming(applicationId, "handoff.opened");
@@ -131,48 +131,5 @@ describe("readApplicationTimeline", () => {
     const other = await seedApplication(db, "queued");
     expect(await readApplicationTimeline(db, candidateId, other.applicationId)).toBeNull();
     expect(await readApplicationTimeline(db, candidateId, randomUUID())).toBeNull();
-  });
-});
-
-describe("readApplicationJobLink (NS-339)", () => {
-  const jobOf = async (id: string) => {
-    const [row] = await db
-      .select({ jobId: application.jobId })
-      .from(application)
-      .where(eq(application.id, id));
-    if (!row) throw new Error("no application");
-    return row.jobId;
-  };
-
-  it("gives the job's posting link when it has no apply link", async () => {
-    expect(await readApplicationJobLink(db, candidateId, applicationId)).toBe(
-      "https://jobs.example.com/backend-engineer",
-    );
-  });
-
-  it("gives the apply link first", async () => {
-    await db
-      .update(job)
-      .set({ applyUrl: "https://jobs.example.com/backend-engineer/apply" })
-      .where(eq(job.id, await jobOf(applicationId)));
-    expect(await readApplicationJobLink(db, candidateId, applicationId)).toBe(
-      "https://jobs.example.com/backend-engineer/apply",
-    );
-  });
-
-  it("never gives a plain http link", async () => {
-    await db
-      .update(job)
-      .set({ url: "http://jobs.example.com/backend-engineer" })
-      .where(eq(job.id, await jobOf(applicationId)));
-    expect(await readApplicationJobLink(db, candidateId, applicationId)).toBeNull();
-  });
-
-  it("gives nothing for another candidate's application or an unknown one", async () => {
-    const other = await seedApplication(db, "queued");
-    expect([
-      await readApplicationJobLink(db, candidateId, other.applicationId),
-      await readApplicationJobLink(db, candidateId, randomUUID()),
-    ]).toEqual([null, null]);
   });
 });

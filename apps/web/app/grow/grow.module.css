@@ -1,0 +1,182 @@
+.page {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.page > :global(.card) + :global(.card) {
+  margin-top: 0;
+}
+
+.hero {
+  background: linear-gradient(120deg, var(--hero-from), var(--hero-to));
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.heading > :global(.icon-chip) {
+  flex-shrink: 0;
+}
+
+.heading h1,
+.heading h2 {
+  margin: 0;
+}
+
+.hero > p,
+.settings > p {
+  margin: var(--space-3) 0 0;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 600;
+}
+
+.weekActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.weekActions p {
+  margin: var(--space-2) 0 0;
+}
+
+.weekActions p:empty {
+  margin: 0;
+}
+
+.checkIn form,
+.settings form {
+  margin-top: var(--space-4);
+}
+
+.trackGrid {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+
+.trackGrid > .track {
+  min-width: 0;
+  margin: 0;
+}
+
+.trackMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.progress {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+  font-weight: 600;
+}
+
+.progress progress {
+  width: 100%;
+  height: var(--space-3);
+  accent-color: var(--action);
+}
+
+.facts {
+  margin: var(--space-4) 0 0;
+  padding-inline-start: var(--space-5);
+}
+
+.facts li + li {
+  margin-top: var(--space-1);
+}
+
+.editor {
+  min-width: 0;
+}
+
+.editorCard,
+.milestones {
+  min-width: 0;
+  margin: 0 0 var(--space-4);
+}
+
+.editorCard legend {
+  max-width: 100%;
+  padding-inline: var(--space-2);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.milestones {
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+}
+
+.editor button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.editor > button + button {
+  margin-inline-start: var(--space-2);
+}
+
+.milestones > div + div,
+.milestones > div + button {
+  margin-top: var(--space-2);
+}
+
+@media (min-width: 700px) {
+  .checkInFields {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: var(--space-4);
+  }
+
+  .editorFields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    margin-bottom: var(--space-4);
+  }
+
+  .editorFields > :global(.field) {
+    margin: 0;
+  }
+
+  .settings form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 0 var(--space-4);
+  }
+
+  .settings button {
+    grid-column: 1;
+    justify-self: start;
+  }
+
+  .settings form > p {
+    grid-column: 1 / -1;
+  }
+}

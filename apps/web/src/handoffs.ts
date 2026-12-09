@@ -23,6 +23,7 @@ export type HandoffCard = {
   title: string;
   href: string | null;
   prefill: boolean;
+  checkSubmission?: boolean;
 };
 
 // The challenge codes (NEEDS_HUMAN_REASONS) in plain words.
@@ -31,6 +32,12 @@ const REASONS: Record<string, string> = {
   login: "a sign-in",
   mfa: "a verification code",
   account: "an account sign-up",
+  unmapped_required: "required fields still need answers",
+  form_changed: "the form changed",
+  no_confirmation: "the site gave no clear receipt",
+  driver_error: "the browser stopped",
+  outcome_unknown: "Northstar could not tell if it was sent",
+  status_conflict: "the status changed before sending",
 };
 
 // Only an https link is ever put in an href: the API and the database refuse anything else, and
@@ -55,12 +62,16 @@ export function handoffCards(items: HandoffItem[]): HandoffCard[] {
         : ATS_NAME.test(h.ats)
           ? `${h.ats[0]?.toUpperCase()}${h.ats.slice(1)}`
           : "Application";
-    const why = REASONS[h.reason] ?? "a check only you can pass";
+    const why = Object.hasOwn(REASONS, h.reason) ? REASONS[h.reason] : "a check only you can pass";
+    const checkSubmission = ["no_confirmation", "driver_error", "outcome_unknown"].includes(
+      h.reason,
+    );
     return {
       handoffId: h.handoffId,
       title: `${form} form: ${why}`,
       href: safeHref(h.applyUrl),
-      prefill: h.ats !== "generic",
+      prefill: h.ats !== "generic" && !checkSubmission,
+      ...(checkSubmission ? { checkSubmission } : {}),
     };
   });
 }

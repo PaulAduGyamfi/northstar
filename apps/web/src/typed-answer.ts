@@ -11,6 +11,7 @@ export const QuestionsBody = z.object({
       question: z.string(),
       maxLength: z.number().int().nullable(),
       waiting: z.boolean(),
+      draft: z.object({ requestId: z.string(), text: z.string() }).optional(),
     }),
   ),
 });

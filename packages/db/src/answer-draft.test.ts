@@ -11,6 +11,7 @@ import {
   readAnswerDraft,
   readAnswerDraftKeys,
   readApprovedAnswerDrafts,
+  reviewApplicationAnswer,
 } from "./answer-draft-write.js";
 import { readBankAnswer } from "./answer-write.js";
 import { approvalRequest } from "./approval-schema.js";
@@ -22,6 +23,7 @@ import {
   withdrawApproval,
 } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { readPipelineWork } from "./pipeline-state-read.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
 
 // Answer drafts filed with the Gate and banked once approved (NS-281 slice 3) on PGlite.
@@ -78,6 +80,30 @@ async function approve(requestId: string): Promise<string> {
 }
 
 const later = () => setGateClock(db, new Date(T0.getTime() + AFTER_UNDO));
+
+it("uses an edited approval to resume the same application after the undo window", async () => {
+  const input = draft();
+  const filed = await fileAnswerDraft(db, input);
+  if (!filed.ok) throw new Error(filed.error.kind);
+  const text = "I helped a team move its billing tools.";
+  expect(
+    await reviewApplicationAnswer(db, {
+      ...input,
+      requestId: filed.value.requestId,
+      text,
+    }),
+  ).toBe(true);
+  expect((await readPipelineWork(db, candidateId)).toPrepare[0]?.resumeKey).toBeUndefined();
+  await later();
+  const [approved] = await readApprovedAnswerDrafts(db, candidateId);
+  if (!approved) throw new Error("Missing edited approval");
+  expect(approved.requestId).not.toBe(filed.value.requestId);
+  expect((await readPipelineWork(db, candidateId)).toPrepare[0]?.resumeKey).toBe(
+    approved.decisionId,
+  );
+  expect((await bankApprovedAnswer(db, { candidateId, ...approved })).ok).toBe(true);
+  expect((await readBankAnswer(db, candidateId, input.canonicalId))?.shortText).toBe(text);
+});
 
 describe("fileAnswerDraft", () => {
   it("files the draft as a pending answer request and stores what Paul approves", async () => {

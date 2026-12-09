@@ -4,8 +4,10 @@ import { AppShell } from "../../../src/app-shell";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { FactsBody } from "../../../src/facts-settings";
+import { Icon } from "../../../src/icons";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import styles from "../profile-settings.module.css";
 import { FactsForm } from "./facts-form";
 
 // Asked for on every request: it needs Paul's session, and a save must show at once.
@@ -23,18 +25,27 @@ export default async function FactsSettingsPage() {
   if (facts.kind === "signed_out") redirect("/sign-in");
   return (
     <AppShell current="/settings/facts" health={dotStatus(health)}>
-      <div className="card">
-        <h1>Your past jobs</h1>
-        {facts.kind !== "ok" ? (
-          <Unreadable what="Your past jobs" unreachable={facts.kind === "unreachable"} />
-        ) : (
-          <>
+      <div className={styles.layout}>
+        <div className={`card ${styles.hero}`}>
+          <div className={styles.heading}>
+            <span className="icon-chip">
+              <Icon name="briefcase" />
+            </span>
+            <h1>Your past jobs</h1>
+          </div>
+          {facts.kind !== "ok" ? (
+            <Unreadable what="Your past jobs" unreachable={facts.kind === "unreachable"} />
+          ) : (
             <p className="muted">
               Add each job the way your employer's records show it. Northstar checks your resume
               against this list, and never changes it.
             </p>
+          )}
+        </div>
+        {facts.kind !== "ok" ? null : (
+          <div className={`card ${styles.panel} ${styles.facts}`}>
             <FactsForm positions={facts.body.positions} />
-          </>
+          </div>
         )}
       </div>
     </AppShell>

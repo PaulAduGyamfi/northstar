@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Unreadable } from "../src/cant-reach";
 import { apiFetch } from "../src/client-fetch";
-import { initialOf, journeyPlace } from "../src/dashboard";
+import { initialOf } from "../src/dashboard";
 import { type ApplicationView, cardTitle } from "../src/pipeline";
 import { NOTHING_WORKING, type WorkingItem, workingNow } from "../src/progress";
 import { workingNowPoller } from "../src/working-now-poll";
+import { ProgressBar } from "./progress-bar";
 
 // "Working on now" on Today (NS-318 slice 2b): the applications Northstar is moving right now,
 // asked for again every 5 seconds (GET /applications) through workingNowPoller's rules.
@@ -46,30 +47,24 @@ export function WorkingList({ shown }: { shown: WorkingItem[] | null }) {
   if (shown.length === 0) return <p className="muted">{NOTHING_WORKING}</p>;
   return (
     <ul className="work-rows">
-      {shown.map((w) => {
-        // How far along its journey it is, as a bar (NS-340); the label says the same in words.
-        const place = journeyPlace(w.label);
-        return (
-          <li key={w.applicationId} className="work-row">
-            <span className="avatar" aria-hidden="true">
-              {initialOf(w.title)}
-            </span>
-            <span className="work-main">
-              <Link href={`/pipeline/${w.applicationId}`} className="work-title">
-                {w.title}
-              </Link>
-              {place === null ? null : (
-                <span className="journey-bar" data-place={place} aria-hidden="true">
-                  <span className="journey-fill" />
-                </span>
-              )}
-            </span>
-            <span className="badge progress-now" data-tone="info">
-              {w.label}
-            </span>
-          </li>
-        );
-      })}
+      {shown.map((w) => (
+        <li key={w.applicationId} className="work-row">
+          <span className="avatar" aria-hidden="true">
+            {initialOf(w.title)}
+          </span>
+          <span className="work-main">
+            <Link href={`/pipeline/${w.applicationId}`} className="work-title">
+              {w.title}
+            </Link>
+            {/* How far along, moving while it works (NS-337, in place of NS-340's plain bar);
+                the 5-second poll moves it on. */}
+            <ProgressBar progress={w.progress} />
+          </span>
+          <span className="badge progress-now" data-tone="info">
+            {w.label}
+          </span>
+        </li>
+      ))}
     </ul>
   );
 }

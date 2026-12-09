@@ -45,8 +45,6 @@ export const NEEDS_CODES = [
   "missing_slot",
   "unsafe_company",
   "not_a_choice",
-  // A required box the general form filler couldn't fill (NS-316's producer, NS-339).
-  "unmapped_required",
 ] as const;
 const KNOWN = new Set<string>(NEEDS_CODES);
 

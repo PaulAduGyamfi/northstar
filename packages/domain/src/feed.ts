@@ -418,6 +418,24 @@ const TEMPLATES: Record<string, Template> = {
   "story.approved": () => "You approved a story for your story bank",
   "story.interview_abandoned": () => "You skipped a resume line in the story interview",
   "thesis.approved": () => "You approved your one-line pitch",
+  "package.needs_human": (p) => {
+    const reasons = p.reasons;
+    if (!reasons || typeof reasons !== "object") return "Open the application to see what stopped";
+    const codes = Object.keys(reasons);
+    const details = [
+      codes.includes("no_contact") && "contact details",
+      codes.includes("no_phone") && "phone number",
+      codes.includes("no_resume_file") && "resume",
+      codes.includes("no_bank_answer") && "answers for this job",
+      codes.some((code) => ["no_setting", "no_qualifier", "form_mismatch"].includes(code)) &&
+        "saved answers for job forms",
+      codes.includes("cover_letter") && "cover letter",
+      codes.includes("file_upload") && "a file the job asks for",
+    ].filter(Boolean);
+    return details.length > 0
+      ? `Check this application for ${details.join(", ")}`
+      : "Open the application to see what stopped";
+  },
   "answer.approved": () => "You approved an answer to reuse on applications",
   "profile.setting_set": () => "You updated your answers for application forms",
   "answer.factual_used": () =>

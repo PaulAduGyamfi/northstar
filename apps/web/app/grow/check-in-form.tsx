@@ -5,6 +5,7 @@ import { type FormEvent, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import { checkInBody, growMessage } from "../../src/grow";
 import { REACH_FAILED } from "../../src/plain-words";
+import styles from "./grow.module.css";
 
 // GRW-005's 10-second check-in: a track, minutes and an optional percent. One idempotency key per
 // form, so a double submit stores one check-in; a new key only after one was saved.
@@ -58,35 +59,43 @@ export function CheckInForm({ tracks }: { tracks: { key: string; name: string }[
 
   return (
     <form onSubmit={(e) => void submit(e)}>
-      <label htmlFor="check-in-key">Skill</label>
-      <select id="check-in-key" name="key" className="field" required>
-        {tracks.map((t) => (
-          <option key={t.key} value={t.key}>
-            {t.name}
-          </option>
-        ))}
-      </select>
-      <label htmlFor="check-in-minutes">Minutes</label>
-      <input
-        id="check-in-minutes"
-        name="minutes"
-        className="field"
-        type="number"
-        min={1}
-        max={600}
-        step={1}
-        required
-      />
-      <label htmlFor="check-in-percent">Percent done (optional)</label>
-      <input
-        id="check-in-percent"
-        name="percent"
-        className="field"
-        type="number"
-        min={0}
-        max={100}
-        step="any"
-      />
+      <div className={styles.checkInFields}>
+        <div>
+          <label htmlFor="check-in-key">Skill</label>
+          <select id="check-in-key" name="key" className="field" required>
+            {tracks.map((t) => (
+              <option key={t.key} value={t.key}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="check-in-minutes">Minutes</label>
+          <input
+            id="check-in-minutes"
+            name="minutes"
+            className="field"
+            type="number"
+            min={1}
+            max={600}
+            step={1}
+            required
+          />
+        </div>
+        <div>
+          <label htmlFor="check-in-percent">Percent done (optional)</label>
+          <input
+            id="check-in-percent"
+            name="percent"
+            className="field"
+            type="number"
+            min={0}
+            max={100}
+            step="any"
+          />
+        </div>
+      </div>
       {error ? (
         <p className="error" role="alert">
           {error}

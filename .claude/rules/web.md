@@ -6,6 +6,13 @@ paths:
 
 # Web app and UI kit (ADR-0009: B · Momentum)
 
+The current visual direction is [DESIGN.md](../../DESIGN.md), updated at Paul’s request for an
+Apple-inspired web UI. Its neutral surfaces, grouped lists, system typography and floating
+mobile navigation supersede the historical Momentum styling described below. Activity,
+Applications, Jobs and Settings are the primary tabs, with More for the remaining sections.
+Semantic tokens stay in `globals.css`; responsive workspace and material rules are in
+`app/workspace.css`. Applications keeps secondary filters and alternate views in View options.
+
 `apps/web` exists since NS-156 (a Next.js shell; Today, `/health` since NS-153, the Queue,
 `/approvals`, since NS-139, My applications ("the Pipeline" before NS-328), `/pipeline`, since NS-168, and Settings → Accounts,
 `/settings/accounts`, since NS-198, Settings → Search, `/settings/search`, since NS-199, and "Your
@@ -14,7 +21,8 @@ watch", `/settings/companies`, and "Answers for application forms", `/settings/a
 NS-298, all listed on `/settings` in two groups, "Your details" and "How Northstar works"
 (`SETTINGS_GROUPS`, `src/settings-index.ts`, NS-303: a test fails on a Settings page it doesn't
 list). Since NS-303 Accounts reads "Job site accounts" and Search "Fresh-job alerts", in everyday
-words. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
+words; since NS-328 slice 4h its time zone is picked from a fixed list of places (`ZONE_PLACES`,
+`src/search-settings.ts`) and shown as a place (`zoneWords`), never a zone code to type. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
 a big switch or picker per feature the server lists, each saying what it does, what it costs and
 what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off). A setup page saves
 only through its API session endpoint, which uses the CLI's own write path and checks, and says
@@ -55,9 +63,7 @@ are CSS variables in `apps/web/app/globals.css`.
   `min-width: 0` so they can shrink (NS-328 slice 4e). A form drawn once per item (a feature, an
   alert setting) never uses `.primary` (`page-actions.test.ts`). Times and dates show in words
   ("3 hours", "Nov 23, 2026", `calendarDay` in `src/day-words.ts`), never "h" or a raw date.
-  An application that needs Paul gives each need a sentence and a button (`needsActions`, NS-339):
-  a page of Northstar's that fixes it, else the job's own link (`jobLink`, through `safeHref`, a new
-  tab), else Status; an unknown code is never shown raw and never left without a way forward.
+  An application that needs Paul links each need to the page that fixes it (`needsLinks`).
 - Plain words (NS-292 slice 4, #493): every visible string makes sense to someone who has never
   seen a terminal. No engineering word (package, gate, kill switch, breaker, dead letter, worker,
   atom, tenant, ATS, API, pnpm and the rest of `BANNED` in `src/plain-words.test.ts`, which fails
@@ -105,6 +111,15 @@ are CSS variables in `apps/web/app/globals.css`.
   (`src/working-now-poll.ts`: never while hidden or with a read still out; a 401 stops it), and says
   the list can't be read until it has read it, so "not working on anything" is never said without
   knowing. A card or row shows a step only where it says more than the status word (`cardStep`).
+  Since NS-337 an application's progress also shows as `ProgressBar` (`app/progress-bar.tsx`): a
+  `role="progressbar"` whose value and words come only from `progressPercent` (the reached step's
+  place on the journey; never a made-up or creeping number), with a spinner and `WORKING_WORD` only
+  while `isWorking`. A stop for Paul or a wait for his OK never spins. The fill's width is one of
+  the fixed `data-at` steps in CSS, never an inline style; every animation sits in NS-340's one
+  `prefers-reduced-motion: no-preference` block, so reduced motion shows the same words, still.
+  It is also the bar in Today's `.work-rows`. An application's page asks for itself again every
+  5 s only while working (`RefreshWhileWorking`: `refreshTick` skips while the tab is hidden or a
+  refresh is still out, and stops after half an hour).
 - An application's page shows "What was sent" (NS-327 slice 2, `app/pipeline/[id]/what-was-sent.tsx`,
   words in `src/sent.ts`) from the API's `GET /applications/sent`, read apart so it fails alone:
   when and on which site (`sentLine`), whose OK (`approvedLine`), the job site's last page and the
@@ -315,6 +330,9 @@ are CSS variables in `apps/web/app/globals.css`.
   (`app/jobs/add-job-form.tsx`, `src/add-job.ts`): it saves only through `POST /jobs/add`, words
   each answer with `addedView`, and its button is the page's main one only when no other is.
   Never fetch the pasted link from the browser or show the server's ingest reason.
+  Since NS-338 Jobs lists every job Paul added first, under "Added by you" (`addedRow`), whatever
+  its state, each row anchored by `jobAnchor` (the id's safe characters only), and the add form's
+  answer links to that row ("See it in Jobs", `jobHref`); a job he added never vanishes from Jobs.
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not

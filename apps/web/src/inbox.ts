@@ -25,7 +25,7 @@ const Thread = z.object({
   messages: z.number(),
   lastReceivedAt: z.string(),
   step: z.enum(["tag", "thread", "sender", "paul"]),
-  senderVerified: z.boolean(),
+  vouchedBy: z.enum(["company", "ats"]).nullable(),
   kind: z.string().nullable(),
   recruiterGrade: Grade.optional(),
 });
@@ -153,7 +153,8 @@ export type ThreadRow = {
   messages: string;
   received: string;
   linked: string;
-  // "sender not verified" when no message's sender was verified (INB-011), else "".
+  // Why Northstar can't vouch for the sender (INB-011, NS-345): "" only when the company's own
+  // domain vouched for a message; a job site's shared mail domain vouches for every company on it.
   unverified: string;
   kind: string;
   // The recruiter grade in words (NS-238); absent when the thread has none.
@@ -161,6 +162,14 @@ export type ThreadRow = {
   // Paul's own letter in words (NS-238 item 3); absent until he regrades.
   paulGrade?: string;
 };
+
+// Only the company's own domain is trusted (NS-345, the rule status moves follow), so only it
+// shows no warning.
+const UNVERIFIED_WORDS = {
+  company: "",
+  ats: "It came through the job site's mail, so Northstar can't be sure who sent it",
+  none: "Northstar couldn't confirm who sent it",
+} as const;
 
 const messages = (n: number) => `${n} ${n === 1 ? "message" : "messages"}`;
 const received = (at: string, nowMs: number) => {
@@ -180,7 +189,7 @@ export function threadRows(a: InboxApplicationView, nowMs: number): ThreadRow[] 
     messages: messages(t.messages),
     received: received(t.lastReceivedAt, nowMs),
     linked: `Linked ${STEP_WORDS[t.step]}`,
-    unverified: t.senderVerified ? "" : "Northstar couldn't confirm who sent it",
+    unverified: UNVERIFIED_WORDS[t.vouchedBy ?? "none"],
     // Classification arrives with the mail-link loop (#224).
     kind: kindWords(t.kind),
     ...(t.recruiterGrade ? { grade: gradeWords(t.recruiterGrade) } : {}),

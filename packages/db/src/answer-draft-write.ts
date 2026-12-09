@@ -7,10 +7,12 @@ import type { BankKind } from "./answer-schema.js";
 import { answerContentSha256, type SaveAnswerError, saveApprovedAnswer } from "./answer-write.js";
 import { approvalRequest } from "./approval-schema.js";
 import {
+  decideApprovals,
   type RequestError,
   type RequestResult,
   requestApproval,
   requestTypedAnswer,
+  withdrawApproval,
 } from "./approval-write.js";
 import type { Db } from "./db.js";
 
@@ -318,6 +320,78 @@ export async function readAnswerDraftKeys(
     canonicalId: r.canonical_id,
     open: r.open,
   }));
+}
+
+// Session callers scope this to one application. A decided answer remains visible until
+// preparation picks it up, but can no longer be changed from the answer box.
+export async function readApplicationAnswerDrafts(db: Db, candidateId: CandidateId, id: string) {
+  const result = (await db.execute(sql`
+    select distinct on (ad.canonical_id) ad.canonical_id as "canonicalId",
+      ad.request_id as "requestId", ad.short_text as text, (d.id is not null) as approved
+    from answer_draft ad
+    left join approval_decision d on d.request_id = ad.request_id
+      and not exists (select 1 from approval_undo u where u.decision_id = d.id)
+    where ad.candidate_id = ${candidateId} and ad.application_id = ${id}
+      and (d.id is null or d.decision = 'approved')
+      and not exists (select 1 from approval_withdrawal w where w.request_id = ad.request_id)
+    order by ad.canonical_id, ad.created_at desc, ad.id desc
+  `)) as unknown as {
+    rows: { canonicalId: string; requestId: string; text: string; approved: boolean }[];
+  };
+  return result.rows;
+}
+
+class AnswerReviewConflict extends Error {}
+
+// Approve the exact draft or replace it with Paul's wording and approve that in one transaction.
+export async function reviewApplicationAnswer(
+  db: Db,
+  input: TypedAnswerInput & { requestId?: string | undefined },
+): Promise<boolean> {
+  try {
+    return await db.transaction(async (tx) => {
+      const scoped = tx as unknown as Db;
+      await tx.execute(sql`select 1 from application
+        where id = ${input.applicationId} and candidate_id = ${input.candidateId} for no key update`);
+      const current = (
+        await readApplicationAnswerDrafts(scoped, input.candidateId, input.applicationId)
+      ).find((draft) => draft.canonicalId === input.canonicalId);
+      if (current?.requestId !== input.requestId) return false;
+      if (current?.approved) return current.text === input.text;
+      let requestId = current?.requestId;
+      if (!current || current.text !== input.text) {
+        if (current) {
+          await tx.execute(
+            sql`select 1 from approval_request where id = ${current.requestId} for update`,
+          );
+          const fresh = (
+            await readApplicationAnswerDrafts(scoped, input.candidateId, input.applicationId)
+          ).find((draft) => draft.requestId === current.requestId);
+          if (!fresh || fresh.approved) return false;
+          const withdrawn = await withdrawApproval(scoped, {
+            candidateId: input.candidateId,
+            requestId: current.requestId,
+            by: "user",
+          });
+          if (!withdrawn.ok) return false;
+        }
+        const filed = await fileTypedAnswer(scoped, input);
+        if (!filed.ok) throw new AnswerReviewConflict();
+        requestId = filed.value.requestId;
+      }
+      if (!requestId) return false;
+      const decision = await decideApprovals(scoped, {
+        candidateId: input.candidateId,
+        requestIds: [requestId],
+        decision: "approve",
+      });
+      if (!decision.ok || !decision.value[0]?.result.ok) throw new AnswerReviewConflict();
+      return true;
+    });
+  } catch (error) {
+    if (error instanceof AnswerReviewConflict) return false;
+    throw error;
+  }
 }
 
 // At most this many approved drafts a run, newest first.

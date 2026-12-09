@@ -33,8 +33,8 @@ import {
   queueJobForUser,
   readAlertSettings,
   readAnswerDraftKeys,
+  readApplicationAnswerDrafts,
   readApplicationHistories,
-  readApplicationJobLink,
   readApplicationProgress,
   readApplicationTimeline,
   readApprovalPolicies,
@@ -103,6 +103,7 @@ import {
   resolveDeadLetter,
   resolveHandoff,
   retryWatch,
+  reviewApplicationAnswer,
   reviewVoiceProfile,
   saveApprovedStory,
   saveApprovedThesis,
@@ -451,6 +452,9 @@ try {
   // Answers Paul types for the questions an application stopped at (NS-341): the pipeline's own
   // reader of those questions, and the Gate's `answer` request filed as his. Behind his session.
   const typedAnswers = typedAnswerEndpoints({
+    drafts: async (id) => readApplicationAnswerDrafts(db, await candidateId(), id),
+    review: async (input) =>
+      reviewApplicationAnswer(db, { ...input, candidateId: await candidateId() }),
     questions: async (applicationId) => {
       const qs = await draftableForApplication(db, {
         candidateId: await candidateId(),
@@ -540,7 +544,6 @@ try {
     metrics: async () => pipelineMetrics(await readApplicationHistories(db, await candidateId())),
     // "Prepare it again" (NS-293): only Paul's signed-in path reaches it, so the move is his.
     canPrepareAgain: async (id) => canPrepareAgain(db, await candidateId(), id),
-    jobLink: async (id) => readApplicationJobLink(db, await candidateId(), id),
     requeue: async (id) => {
       const r = await requeueTurnedDown(db, await candidateId(), id);
       if (r.ok) return "queued";

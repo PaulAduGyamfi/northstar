@@ -121,10 +121,14 @@ export async function readApplicationTimeline(
   db: Db,
   candidateId: CandidateId,
   applicationId: string,
-): Promise<{ application: ApplicationRow; items: TimelineItem[] } | null> {
+): Promise<{
+  application: ApplicationRow;
+  items: TimelineItem[];
+  postingUrl: string;
+} | null> {
   return inSpan("db.pipeline.timeline", {}, async (span) => {
     const [row] = await db
-      .select(columns)
+      .select({ ...columns, postingUrl: job.url })
       .from(application)
       .innerJoin(job, eq(job.id, application.jobId))
       .leftJoin(company, eq(company.id, job.companyId))
@@ -154,8 +158,10 @@ export async function readApplicationTimeline(
       .orderBy(desc(domainEvent.position))
       .limit(MAX_TIMELINE);
     span.setAttribute("northstar.pipeline.events", events.length);
+    const { postingUrl, ...applicationRow } = row;
     return {
-      application: toRow(row),
+      application: toRow(applicationRow),
+      postingUrl,
       // Shown oldest first.
       items: events.reverse().map((e) => ({
         occurredAt: e.occurredAt,
@@ -164,29 +170,6 @@ export async function readApplicationTimeline(
         line: feedLine({ type: e.type, actor: e.actor, reason: e.reason, payload: e.payload }),
       })),
     };
-  });
-}
-
-// Where Paul applies by hand for one application (NS-339): the job's apply link, else its posting
-// link, https only; null when neither is https or the application isn't this candidate's. Paul
-// opens it himself; nothing here fetches it.
-export async function readApplicationJobLink(
-  db: Db,
-  candidateId: CandidateId,
-  applicationId: string,
-): Promise<string | null> {
-  return inSpan("db.pipeline.job_link", {}, async () => {
-    const [row] = await db
-      .select({ url: job.url, applyUrl: job.applyUrl })
-      .from(application)
-      .innerJoin(job, and(eq(job.id, application.jobId), eq(job.candidateId, candidateId)))
-      .where(and(eq(application.id, applicationId), eq(application.candidateId, candidateId)));
-    if (!row) return null;
-    // The apply link first: it is the form itself. A plain http link is never offered.
-    for (const link of [row.applyUrl, row.url]) {
-      if (link?.startsWith("https://")) return link;
-    }
-    return null;
   });
 }
 

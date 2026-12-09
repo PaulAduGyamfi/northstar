@@ -3,6 +3,9 @@
 // No icon font and no dependency: each is a few strokes on a 24-unit grid.
 
 const PATHS = {
+  search: "M10.5 3.5a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M16 16l4.5 4.5",
+  activity: "M3 12h4l3-7 4 14 3-7h4",
+  grid: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
   check: "M5 12.5l4.5 4.5L19 7.5",
   clock: "M12 7v5l3 2 M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18",
   alert:
@@ -18,7 +21,7 @@ const PATHS = {
   sparkle:
     "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z",
   user: "M12 12a4 4 0 1 0 0-8a4 4 0 1 0 0 8 M4.5 20a7.5 7.5 0 0 1 15 0",
-  gear: "M12 15a3 3 0 1 0 0-6a3 3 0 1 0 0 6 M12 2v3 M12 19v3 M4.2 4.2l2.1 2.1 M17.7 17.7l2.1 2.1 M2 12h3 M19 12h3 M4.2 19.8l2.1-2.1 M17.7 6.3l2.1-2.1",
+  gear: "M9.5 3h5l.5 2 2 1.2 2-.5 2.5 4.3L20 11.5v2l1.5 1.5-2.5 4.3-2-.5-2 1.2-.5 2h-5L9 20l-2-1.2-2 .5L2.5 15 4 13.5v-2L2.5 10 5 5.7l2 .5L9 5z M12 8.5a4 4 0 1 0 0 8a4 4 0 1 0 0-8",
   chevron: "M9 6l6 6-6 6",
 } as const;
 
