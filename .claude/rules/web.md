@@ -139,7 +139,9 @@ are CSS variables in `apps/web/app/globals.css`.
   changes Paul's auto-approve rule only through the API's `/settings/send-for-me` session routes,
   which check it with the Gate's own parser. The page says what always holds (a known job site, a
   form sent before, the two-minute stop) and that settings answers still wait; it never offers to
-  loosen those. "Check what it would have sent" saves nothing.
+  loosen those. "Check what it would have sent" saves nothing. Since NS-352 slice 2 it also has one
+  switch per other kind (`KindSwitch`, `/settings/send-for-me/kinds`): a rule only says yes for
+  Paul, so the words never claim a calendar or Gmail write happens by itself.
 - Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google

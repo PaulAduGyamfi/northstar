@@ -1590,8 +1590,13 @@ Exists now:
   (`policyApprovalsToday`'s `kind`). Migration 0132 lets the decision trigger accept those kinds,
   and a deferred constraint trigger (`approval_policy_nudge_check`) rolls back a policy approval of
   a reply that isn't such a nudge at commit, with the same pattern `isNudgeBody` accepts (a test
-  holds them equal). Saving "Send applications for me" keeps the other kinds' rules. No switches
-  in the app yet (slice 2).
+  holds them equal). Saving "Send applications for me" keeps the other kinds' rules. Since slice 2 that page
+  has a switch per kind ("Interview prep time", "Follow-up emails", each with a daily limit): the
+  API's `GET`/`POST /settings/send-for-me/kinds` (session only, `apps/api/src/send-for-me.ts`)
+  replace only that kind's rule (`KIND_RULE_NAMES`; off drops it), check the whole set with
+  `parsePolicySet` and keep every other rule; the web app's `KindSwitch`
+  (`app/settings/send-for-me/kind-switch.tsx`, words in `src/send-for-me.ts`) says what each does
+  and that a follow-up only reaches Gmail drafts.
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per
   dependency in `packages/db` (`dependency_breaker`, `breaker-write.ts`: `acquireCall`,

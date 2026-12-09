@@ -4,10 +4,17 @@ import { AppShell } from "../../../src/app-shell";
 import { CantReach, Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { Icon } from "../../../src/icons";
-import { otherRulesLine, SEND_WORDS, SendForMeBody } from "../../../src/send-for-me";
+import {
+  KIND_KEYS,
+  KindsBody,
+  otherRulesLine,
+  SEND_WORDS,
+  SendForMeBody,
+} from "../../../src/send-for-me";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import styles from "../profile-settings.module.css";
+import { KindSwitch } from "./kind-switch";
 import { SendForMeForm } from "./send-for-me-form";
 import sendStyles from "./send-settings.module.css";
 
@@ -20,8 +27,9 @@ export const dynamic = "force-dynamic";
 export default async function SendForMePage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [settings, health] = await Promise.all([
+  const [settings, kinds, health] = await Promise.all([
     readApi(deps, "/settings/send-for-me", SendForMeBody),
+    readApi(deps, "/settings/send-for-me/kinds", KindsBody),
     readApi(deps, "/system/health", HealthBody),
   ]);
   if (settings.kind === "signed_out") redirect("/sign-in");
@@ -60,6 +68,16 @@ export default async function SendForMePage() {
             <div className={`card ${styles.panel} ${sendStyles.controls}`}>
               <SendForMeForm on={settings.body.on} rule={settings.body.rule} />
             </div>
+            {/* The other kinds Northstar may approve for Paul (ADR-0043), one switch each. */}
+            {kinds.kind === "ok" ? (
+              KIND_KEYS.map((kind) => (
+                <div key={kind} className={`card ${styles.panel} ${sendStyles.controls}`}>
+                  <KindSwitch kind={kind} state={kinds.body[kind]} />
+                </div>
+              ))
+            ) : (
+              <Unreadable what="The other switches" />
+            )}
           </>
         ) : null}
       </div>
