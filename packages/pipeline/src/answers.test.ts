@@ -333,14 +333,12 @@ describe("draftMissingAnswers when storing a draft fails", () => {
 });
 
 describe("draftMissingAnswers when the model refuses a request (NS-357)", () => {
-  it("gives up on that question as model_refused and drafts the next one", async () => {
-    let n = 0;
+  it("gives up on that question as model_refused and stops the run there", async () => {
     const refusal = new Error("refused");
     const f = fakes({
-      draft: async () => {
-        n++;
-        if (n === 1) throw refusal;
-        return drafted();
+      draft: async (request) => {
+        f.asked.push(request);
+        throw refusal;
       },
       isRefusal: (error) => error === refusal,
     });
@@ -348,11 +346,18 @@ describe("draftMissingAnswers when the model refuses a request (NS-357)", () => 
       applicationId: APP,
       questions: [question("why-this-company"), question("why-this-role")],
     });
-    expect([report.gaveUp, report.needsHuman, report.filed, report.stoppedBy]).toEqual([
+    expect([
+      report.gaveUp,
+      report.needsHuman,
+      report.filed,
+      report.stoppedBy,
+      f.asked.length,
+    ]).toEqual([
       [{ answerId: answerIdFor(APP, "why-this-company"), reason: "model_refused" }],
       { model_refused: 1 },
+      0,
+      "refused",
       1,
-      null,
     ]);
   });
 

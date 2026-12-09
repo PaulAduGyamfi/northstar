@@ -53,8 +53,10 @@ Greenhouse's answer, which every try gets again: too big a page, or too many red
 (`stoppedBy: "failed"`), so a question Claude refuses every time was asked again on every later
 run, unseen.
 - `AnswerDrafterPorts` (`packages/pipeline`) gains an optional `isRefusal`. A thrown error it
-  names gives up on that question (`model_refused`, counted under `needsHuman`), and drafting goes
-  on to the next one. Any other error still stops the run as before.
+  names gives up on that question (`model_refused`, counted under `needsHuman`) and stops the run
+  (`stoppedBy: "refused"`): a refusal caused by what every request shares (the evidence, a bug in
+  how it is built) then costs one letter a run, not one per question. Any other error still stops
+  the run with no letter, as before.
 - The worker binds it to `isRequestRefusal` (`src/permanent.ts`): a non-retryable
   `LlmTransportError` of 400, 413 or 422, which the same request gets again. 401, 403 and 404 are
   the key or the model, the same for every question, so they still stop drafting.
@@ -78,7 +80,7 @@ run, unseen.
       permanent (tests).
 - [x] Slice 2: the form read takes a permanent refusal as unreadable with a breaker success, and
       still retries a `not_found` one against the breaker (tests).
-- [x] Slice 3: a refused draft gives up on its question and drafts the next, and any other error
+- [x] Slice 3: a refused draft gives up on its question and stops the run, and any other error
       still stops with no letter (tests); `isRequestRefusal` names only 400, 413 and 422 (tests);
       the words pass the plain-words and readability tests.
 
