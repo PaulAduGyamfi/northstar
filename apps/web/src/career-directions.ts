@@ -113,7 +113,8 @@ export const NO_REPORT_GAPS = "More suggestions appear once your Career DNA is b
 // Making a suggestion a growth track (NS-130 slice 14, DNA-006): only on Paul's click, through
 // the API's `POST /growth/tracks/add`, which checks and stores it like "Your skills and projects".
 export const MAKE_TRACK = "Make it a growth track";
-// The tracks file's longest name: a longer suggestion gets no button, never a cut name.
+// The tracks file's longest name (packages/profile's growth file, and the API's `Name` in
+// growth-tracks.ts): a longer suggestion gets no button, never a cut name.
 const MAX_TRACK_NAME = 120;
 
 // The track a suggestion becomes, named with the row's own words: a strength to show is a project,

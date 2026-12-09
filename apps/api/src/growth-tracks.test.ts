@@ -270,12 +270,19 @@ describe("POST /growth/tracks/add", () => {
     expect([res.status, JSON.parse(res.body)]).toEqual([200, { status: "added" }]);
     expect(saved).toHaveLength(1);
     const [kept, added] = saved[0] ?? [];
-    expect(kept).toMatchObject({
+    // Every field of the stored track comes back as it was, through the file's own parser.
+    expect(kept).toEqual({
       key: "cloud-cert",
       name: "Cloud certification",
+      type: "cert",
       status: "active",
+      priority: 4,
+      target: "2027-02-01",
+      untouchedDays: 7,
+      next: { title: "Practice exam 1", minutes: 60 },
+      goal: "Pass the associate exam",
+      milestones: [{ title: "Exam booked", doneOn: null }],
     });
-    expect(kept?.milestones).toEqual([{ title: "Exam booked", doneOn: null }]);
     expect(added).toMatchObject({
       key: "build-proof-for-kubernetes-2",
       name: "Build proof for Kubernetes",

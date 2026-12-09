@@ -45,6 +45,11 @@ on "Your skills and projects". One click should make it a track, and only his cl
   track added on another page meanwhile can be dropped by the slower save, as with two tabs of
   "Your skills and projects". One person's app: accepted.
 
+- A done or paused track with the same name: the API answers `already` and adds nothing, so the
+  suggestion stays (only active and planned tracks cover one) and the answer links to "Your skills
+  and projects", where Paul can start that track again. Two tracks with one name would confuse
+  the plan.
+
 ## Observability
 The endpoint's `api.request` span; an error's class only (`growth.error`), never the name.
 
