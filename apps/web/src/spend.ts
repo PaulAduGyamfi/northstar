@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ROUTES } from "./plain-words";
 
 // Model spend on Health (NS-219, RES-009, ADR-0021): the API's spend against the caps and the
 // route priorities held back now, in plain words. Which routes each priority covers mirrors the
@@ -15,6 +16,21 @@ export const SpendBody = z.object({
       priority: z.enum(["low", "normal", "fresh"]),
       cap: z.enum(["daily", "monthly"]),
     }),
+  ),
+  // Each route's calls and spend, its own daily cap and whether that cap holds it (NS-362); null
+  // when the server couldn't read it.
+  routes: z.nullable(
+    z.array(
+      z.object({
+        route: z.string(),
+        todayCalls: z.number(),
+        todayUsd: z.number(),
+        monthCalls: z.number(),
+        monthUsd: z.number(),
+        dailyCapUsd: z.number().nullable(),
+        paused: z.boolean(),
+      }),
+    ),
   ),
 });
 export type Spend = z.infer<typeof SpendBody>;
@@ -37,8 +53,31 @@ const usageLine = (label: string, spent: number, cap: number | null, kind: strin
     ? `${label}: ${dollars(spent)} (no ${kind} limit)`
     : `${label}: ${dollars(spent)} of your ${dollars(cap)} ${kind} limit`;
 
-// Usage lines, one line per paused priority, and a one-line summary.
-export function spendView(s: Spend): { usage: string[]; paused: string[]; summary: string } {
+// A route's work in words (its name is a code nobody reads); an unknown one is "Other AI help".
+const workOf = (route: string) =>
+  Object.hasOwn(ROUTES, route) ? (ROUTES[route] ?? "Other AI help") : "Other AI help";
+
+// The summary when each kind of help's own limit couldn't be checked.
+export const ROUTES_UNKNOWN =
+  "Nothing is paused by your total limits. Limits for each kind of help can't be checked now.";
+
+const uses = (n: number) => (n === 1 ? "1 use" : `${n} uses`);
+
+// One line per route (NS-362): what it spent today and this month, and its own limit if it has one.
+function routeLine(r: NonNullable<Spend["routes"]>[number]): string {
+  const spent = `${workOf(r.route)}: ${dollars(r.todayUsd)} today in ${uses(r.todayCalls)}, ${dollars(r.monthUsd)} this month in ${uses(r.monthCalls)}.`;
+  return r.dailyCapUsd === null
+    ? spent
+    : `${spent} Its own daily limit is ${dollars(r.dailyCapUsd)}.`;
+}
+
+// Usage lines, one line per paused priority or route, each route's line, and a one-line summary.
+export function spendView(s: Spend): {
+  usage: string[];
+  paused: string[];
+  routes: string[] | null;
+  summary: string;
+} {
   const paused = s.paused.map(({ priority, cap }) => {
     const when = cap === "daily" ? "Today's" : "This month's";
     // A daily hold lifts tomorrow only if the monthly cap won't still hold this priority then.
@@ -49,15 +88,26 @@ export function spendView(s: Spend): { usage: string[]; paused: string[]; summar
     const resumes = cap === "daily" && !monthlyHolds ? "daily" : "monthly";
     return `${WORK[priority]} is paused: ${when.toLowerCase()} spend reached ${SHARE[priority]} ${cap} limit. It starts again when the ${resumes} limit resets, or sooner if you raise it.`;
   });
+  // A route held by its own limit; the daily limits reset together (ADR-0021).
+  for (const r of s.routes ?? []) {
+    if (!r.paused) continue;
+    paused.push(
+      `${workOf(r.route)} is paused: it reached its own daily limit. It starts again when the daily limit resets, or sooner if you raise it.`,
+    );
+  }
   return {
     usage: [
       usageLine("Today", s.todayUsd, s.dailyCapUsd, "daily"),
       usageLine("This month", s.monthUsd, s.monthlyCapUsd, "monthly"),
     ],
     paused,
+    routes: s.routes === null ? null : s.routes.map(routeLine),
+    // Without the routes' spend, a route's own limit may be holding it: never say nothing is paused.
     summary:
-      paused.length === 0
-        ? "Nothing is paused."
-        : "Some AI help is paused because it reached your spending limit.",
+      paused.length > 0
+        ? "Some AI help is paused because it reached your spending limit."
+        : s.routes === null
+          ? ROUTES_UNKNOWN
+          : "Nothing is paused.",
   };
 }
