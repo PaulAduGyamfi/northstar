@@ -4,7 +4,6 @@ import {
   mainNote,
   problemLine,
   RECONNECT_WHY,
-  SET_UP_SENDING_WHY,
   scheduleDay,
   todayCounts,
   todayMain,
@@ -105,10 +104,9 @@ describe("sending with no browser on Today (NS-360 slice 2)", () => {
   });
 
   it("says why under the button, pointing to the setup guide", () => {
-    expect([mainNote(todayMain(0, 0, 0, null, true), null), SET_UP_SENDING_WHY]).toEqual([
+    expect(mainNote(todayMain(0, 0, 0, null, true), null)).toBe(
       'Sending is on, but Northstar has no browser to send with. See "Turning things on" in the setup guide.',
-      SET_UP_SENDING_WHY,
-    ]);
+    );
   });
 });
 

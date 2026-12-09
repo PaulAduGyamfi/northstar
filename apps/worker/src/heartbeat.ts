@@ -4,8 +4,8 @@
 // as the pool not running, which is the honest reading.
 
 import type { WorkerReadiness } from "@northstar/domain";
+import { isHeadlessShell } from "./browser-path.js";
 import type { BrowserPoolState } from "./browser-pool.js";
-import { isHeadlessShell } from "./check/facts.js";
 
 export const HEARTBEAT_MS = 30_000;
 
