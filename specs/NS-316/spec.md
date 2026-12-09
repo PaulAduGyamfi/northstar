@@ -515,6 +515,12 @@ As built, 8c:
   `readDecisionPackage` loads a generic package (checked by `genericPackageSha256` and its
   application), so an approved generic round reaches `submitGeneric` like any round.
 - A test files a generic package under a rule that would approve anything: it waits for Paul.
+- From the security review, outside the plan: `submitGeneric` refuses a package with an account
+  step right after the Gate (`AccountStepNotBuilt`, allowlisted in the worker's ending reasons),
+  a second guard behind the Queue's `missingPackages`, until ADR-0039's flow is built.
+- On the first starter pass after deploy, a generic round Paul approved under 8b more than an
+  hour and under a week before becomes one `pipeline.round` letter (`round_never_started`), like
+  any missed round: it is never started late.
 - 8b's four "not yet" tests (no run started, no package for the submission reader, the starter
   skipping a generic round) now assert the started run and the loaded package.
 

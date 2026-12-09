@@ -132,7 +132,8 @@ Exists now:
   filled, the resume's own name), requires an apply URL on one of the job's own source hosts,
   Paul's contact and the newest tailored PDF, derives `adapter: generic`, `formSeenBefore: false`
   and every value `new` (so no policy approves it), and stores it in its own append-only
-  `generic_application_package` (the deterministic readers never see it). Its caller is the job
+  `generic_application_package` (the deterministic readers never see it, but for
+  `readDecisionPackage` since slice 8c). Its caller is the job
   pipeline's producer (slice 8b, below).
   Since slice 6 the Apply Gateway takes one too (`packages/gateways`, `src/apply/generic.ts`):
   `submitApplication` sends a package whose `ats` is `generic` to `submitGeneric`, which checks
@@ -143,8 +144,8 @@ Exists now:
   `GenericFormDriver` (an optional port; unbound, it is `HeldBack` with nothing claimed). A form
   whose field list doesn't hash to the approved first page is `form_changed` before anything is
   typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). No confirmation is
-  recognized yet: after submit every ending is a handoff (`no_confirmation` unless a challenge). No
-  real generic driver and no caller yet.
+  recognized yet: after submit every ending is a handoff (`no_confirmation` unless a challenge). Its
+  driver is bound since slice 7c, and the submission activity reaches it since slice 8c.
   Since its safety slice the readers can't miss a generic package. The Queue never approves an
   `application_package` request with no stored package of either kind (`missing_package`,
   `missingPackages`). Since NS-336 it shows a generic one: `readGenericPackageView` (`packages/db`,

@@ -153,17 +153,15 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
   // too: its submission loads the package from either table (readDecisionPackage).
   const result = (await db.execute(sql`
     with stored as (
-      select application_id, content_sha256, request_id, candidate_id, created_at, id,
-             false as generic
+      select application_id, content_sha256, request_id, candidate_id, created_at, id
       from application_package where candidate_id = ${candidateId}
       union all
-      select application_id, content_sha256, request_id, candidate_id, created_at, id,
-             true as generic
+      select application_id, content_sha256, request_id, candidate_id, created_at, id
       from generic_application_package where candidate_id = ${candidateId}
     ),
     newest as (
       select distinct on (p.application_id) p.application_id, p.content_sha256, p.request_id,
-             p.candidate_id, p.generic
+             p.candidate_id
       from stored p
       join application a on a.id = p.application_id and a.candidate_id = p.candidate_id
       where a.status = 'awaiting_approval'
