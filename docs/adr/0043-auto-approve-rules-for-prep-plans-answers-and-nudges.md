@@ -78,6 +78,10 @@ item 8.
      vouched for, on an application in a nudge stage.
 
    Otherwise the whole filing rolls back.
+
+   A prep plan has no database-side eligibility check beyond its kind: only
+   `requestPrepPlanApproval` marks one eligible. It files from a stored proposal of a confirmed,
+   current interview, and the plan writes only to Northstar's own calendar.
 5. **Never auto-approvable, whatever the rules:**
    - `vault_reveal` (never filed through the queue at all);
    - any `email_reply` that isn't a nudge;

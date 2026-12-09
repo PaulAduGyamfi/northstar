@@ -453,10 +453,10 @@ export function requestApprovalWithFacts(
 }
 
 // ADR-0043's way in: a request the calling write path found eligible for one of the new rule
-// kinds, from storage, inside its own transaction (a prep plan from a stored proposal, an answer
-// citing Paul's approved stories, a reply that is exactly a nudge). Never with facts. Exported from
-// this module for prep-plan-write.ts, answer-draft-write.ts and reply-write.ts only, never from the
-// package's index, so no producer can mark its own request eligible.
+// kinds, from storage, inside its own transaction (a prep plan from a stored proposal, a reply that
+// is exactly a nudge to the company's own domain). Never with facts. Exported from this module for
+// prep-plan-write.ts and reply-write.ts only, never from the package's index, so no producer can
+// mark its own request eligible.
 export function requestApprovalIfEligible(
   db: Db,
   input: RequestInputs,
