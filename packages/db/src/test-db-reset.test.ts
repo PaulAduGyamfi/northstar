@@ -85,7 +85,7 @@ describe("createReusableTestDb's reset", () => {
   });
 
   it("matches a fresh database, which the migrations leave with no rows in any table", async () => {
-    const fresh = await createTestDb();
+    const fresh = await createReusableTestDb();
     try {
       const tables = (await fresh.db.execute(
         sql`select quote_ident(tablename) as name from pg_tables where schemaname = 'public'`,
@@ -101,5 +101,29 @@ describe("createReusableTestDb's reset", () => {
     } finally {
       await fresh.close();
     }
+  });
+
+  it("gives every createTestDb call in a file the same database, emptied first", async () => {
+    const first = await createTestDb();
+    await seedApplication(first.db, "queued");
+    const before = await first.db.select().from(candidate);
+    const second = await createTestDb();
+    expect([
+      before.length,
+      second.db === first.db,
+      await second.db.select().from(candidate),
+    ]).toEqual([1, true, []]);
+  });
+
+  it("starts a fresh database after a test that changed the schema", async () => {
+    const first = await createTestDb();
+    await first.db.execute(
+      sql`create function zz_left_behind() returns int language sql as 'select 1'`,
+    );
+    const second = await createTestDb();
+    const left = (await second.db.execute(
+      sql`select count(*)::int as n from pg_proc where proname = 'zz_left_behind'`,
+    )) as unknown as { rows: { n: number }[] };
+    expect([second.db === first.db, left.rows[0]?.n]).toEqual([false, 0]);
   });
 });

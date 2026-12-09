@@ -38,6 +38,26 @@ start can pass 10 s.
   - a fresh database has no rows in any table, the assumption the truncate rests on.
 - The one test that switches a table's triggers off turns them back on in a `finally`.
 
+## Slice 2: every packages/db file (after #775's first CI run)
+The first CI run of this branch timed out in a fourth file, `tenant.test.ts`: any file starting a
+database per test can pass the limit on a busy runner. So `packages/db`'s own tests now share one
+database per file by default:
+- `vitest.config.ts` adds a setup file (`src/test/share-db-setup.ts`) that calls
+  `shareTestDbPerFile()` and closes the shared database after each file's last test.
+- `createTestDb()` then returns that file's one database, reset first; its `close` does nothing.
+  Other packages' tests (which don't load the setup file) keep a fresh database per call.
+- The reset also undoes a test's `SET ROLE` first (`reset session authorization`, `reset role`).
+- A test can change the database itself, not just its rows: `app-role.test.ts` grants and switches
+  roles, `transition-application.test.ts` adds a trigger, `migration-state.test.ts` drops a
+  function. So after each reset `createTestDb` compares a fingerprint of the structure (tables,
+  columns, constraints, triggers and whether each is on, functions, roles, memberships, grants, the
+  current user) with the one taken when the database started. If they differ, it closes that
+  database and starts a fresh one for the next test.
+- The one test that closes its database on purpose to make a write fail (`thesis.test.ts`) uses
+  `createIsolatedTestDb()`, always a fresh database of its own. No assertion changes.
+- Tests: every call in a file gets the same database, emptied; a schema change leads to a fresh one.
+- Full suite locally: 1452 tests, 426 s → 205 s; shuffled (seed 11), 1453 of 1453 pass.
+
 ## Measured (locally)
 - The three files: 56 s on `main`, 19.6 s with this change (139 tests, all passing).
 - A reset takes about 100 ms, against 500–850 ms to start a database.
