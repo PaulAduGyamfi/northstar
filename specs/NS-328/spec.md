@@ -83,6 +83,14 @@ and everyday English throughout.
    dropdown of places ("Chicago, United States", `ZONE_PLACES`, `zoneChoices`) instead of a code to
    type, and the setting reads as a place (`zoneWords`); a zone not on the list keeps its city's
    name. The API's check is unchanged.
+4j. **Activity without job-site names (Paul's answer on #656, 2026-12-03):** feed lines, the
+   handoff notification and the pre-fill line never name the site's software ("Read a Greenhouse
+   board" becomes "Checked a company's job list: 2 new of 14 jobs"; "a Greenhouse form" becomes "the
+   company's job site"; "Verified email for Acme (Workday)" becomes "Verified email for Acme").
+   Health and safety-switch lines keep the part's name. Lines stored before this keep their words
+   (events are append-only). A board event holds no
+   company name (`packages/db` rule), so naming "Example Corp" needs the watch to know its company:
+   a follow-up.
 5. **Persona walkthrough:** a reviewer plays a 13-year-old and an 80-year-old over screenshots of
    five tasks; fix where they get stuck.
 

@@ -135,7 +135,7 @@ describe("createStoredCatcher", () => {
       expect([result.kind, result.secret.reveal(), result.feedLine]).toEqual([
         "code",
         CODE,
-        "Verified email for Acme (Workday)",
+        "Verified email for Acme",
       ]);
     }
     expect(store.rows.get(w.id)?.closed).toBe("verified");
@@ -183,7 +183,7 @@ describe("createStoredCatcher", () => {
     expect(result).toMatchObject({
       status: "needs_human",
       reason: "link_host_not_allowed",
-      feedLine: "Couldn't verify email for Acme (Workday): needs your hands",
+      feedLine: "Couldn't verify email for Acme: needs your hands",
     });
   });
 

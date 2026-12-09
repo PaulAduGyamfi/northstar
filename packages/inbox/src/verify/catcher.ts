@@ -127,10 +127,11 @@ function allowlist(entries: readonly string[], what: string): readonly string[] 
   return Object.freeze(out);
 }
 
-// Feed lines name the tenant and ATS only, never the code, link or address (VER-005).
-const verifiedLine = (w: VerificationWindow) => `Verified email for ${w.tenant} (${w.ats})`;
+// Feed lines name the employer only (never the job site's software, NS-328 slice 4j), never the
+// code, link or address (VER-005).
+const verifiedLine = (w: VerificationWindow) => `Verified email for ${w.tenant}`;
 const handoffLine = (w: VerificationWindow) =>
-  `Couldn't verify email for ${w.tenant} (${w.ats}): needs your hands`;
+  `Couldn't verify email for ${w.tenant}: needs your hands`;
 
 export { handoffLine, verifiedLine };
 
