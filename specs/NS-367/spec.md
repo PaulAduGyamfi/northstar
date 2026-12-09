@@ -1,6 +1,6 @@
 # NS-367: Status shows sending as stopped when its pool can't start or its setting can't be read
 
-Status: draft
+Status: approved (autonomous lane, ADR-0016)
 Requirements: RES-013, OBS-002
 Rules that apply: ADR-0007 (fail small), ADR-0035 (feature settings), `.claude/rules/worker.md`,
 `.claude/rules/db.md`, `.claude/rules/web.md`. Parent: #752 (found by the security review of #751,
@@ -44,16 +44,16 @@ what NS-360 set out to stop.
     for now; it starts again once they can be read. No link.
 
 ## Acceptance criteria
-- [ ] A pool whose create throws while the setting is on reports `start_failed`, then `running`
+- [x] A pool whose create throws while the setting is on reports `start_failed`, then `running`
       once a later create succeeds (browser-pool test).
-- [ ] Three failed reads report `setting_unreadable`, with or without a running pool; a running
+- [x] Three failed reads report `setting_unreadable`, with or without a running pool; a running
       pool is still stopped; the next good read reports `running` or `off` (browser-pool test).
-- [ ] `browserReadiness` maps both states (heartbeat test).
-- [ ] The database accepts both codes on the apply-browser row and refuses them on `pipeline`
+- [x] `browserReadiness` maps both states (heartbeat test).
+- [x] The database accepts both codes on the apply-browser row and refuses them on `pipeline`
       (db test on PGlite with the migration).
-- [ ] `systemHealth` shows each as down with its words and `cause`, and a stale beat as not
+- [x] `systemHealth` shows each as down with its words and `cause`, and a stale beat as not
       running (domain test).
-- [ ] The API passes `cause` through, and the Status page words each with its link or none (api
+- [x] The API passes `cause` through, and the Status page words each with its link or none (api
       and web tests). Plain-words and readability tests still pass.
 
 ## Failure modes
