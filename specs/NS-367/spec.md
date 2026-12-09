@@ -38,8 +38,8 @@ what NS-360 set out to stop.
   - setting_unreadable: "Northstar can't read whether sending is on, so it stopped sending"
 - The API's `GET /system/health` passes `cause` on (optional, the two codes only).
 - The Status page words each (`meaningOf`, `apps/web/src/health.ts`):
-  - start_failed: the worker can't start its browser; the window where Paul started Northstar says why, and `pnpm beta:check`
-    checks the settings. Link: "What Northstar does for you", where sending can be turned off.
+  - start_failed: the worker can't start its browser; the window where Paul started Northstar says why (its error's class only).
+    Link: "What Northstar does for you", where sending can be turned off.
   - setting_unreadable: Northstar can't read its settings from the database, so sending stopped
     for now; it starts again once they can be read. No link.
 
