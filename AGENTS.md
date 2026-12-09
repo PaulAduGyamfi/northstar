@@ -1645,7 +1645,7 @@ Exists now:
   it. Since NS-219 `/health` shows it too: the API's `GET /system/spend` (session only,
   `apps/api/src/spend.ts`) gives today's and this month's spend, the caps and the priorities
   held back now (`pausedPriorities`, the gateway's own rule), and the "AI help costs" card (named so since NS-292) says it in
-  words (`src/spend.ts`). Since NS-362 (slice 2, ADR-0044, Proposed) a route may also have its own daily cap
+  words (`src/spend.ts`). Since NS-362 (slice 2, ADR-0044, Accepted) a route may also have its own daily cap
   (`LLM_ROUTE_DAILY_CAPS_USD`, `route=dollars` pairs, read by `loadLlmBudget` into
   `routeDailyUsd`): `spendHold` checks the global caps by priority, then the route's own cap at
   100 % whatever its priority (`HeldBack` by `budget`, `route_daily`), on its spend today
@@ -1853,6 +1853,15 @@ Exists now:
   `GET /handoffs` and `POST /handoffs/resolve`, and Today shows a "Needs your hands" card. Paul's
   "I submitted it" moves the application `needs_human` → `submitted` once
   (`application:<id>:handoff:<handoffId>:submitted`).
+  Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`: the form asked for
+  required fields the approved package didn't fill). The gateway passes the missing fields' names
+  to `recordNeedsHuman`, and the `apply_submission.needs_human` event keeps them as
+  `missingFields`: at most 20 names, never a value; a name with a control character is dropped.
+  `readHandoffMissingFields` (`packages/db`, read-only) names each one by the job's newest stored
+  form label and counts the rest. `GET /handoffs` gives such an item `missing` (labels through
+  `postingText`, at most 10, then a count; a failed read just leaves it off). The card lists the
+  questions and links to "Answers for application forms" (`MISSING_WORDS`,
+  `apps/web/src/handoffs.ts`). Push stays challenge-only.
   Since NS-192 (slice 1) the package itself is stored: `requestPackageApproval` files the Gate
   request and stores the package in append-only `application_package` (`packages/db`,
   `application-package-schema.ts`) in one transaction. Its foreign key pins the request's id,
@@ -2093,8 +2102,18 @@ Exists now:
     verification is a handoff (`verify_email`).
   - **Spans:** `apply.account_step` holds the step, outcome and reason only.
 
-  The Workday site port (3b), the vault opening bound to the package (3c) and the wiring in
-  `submitGeneric` (3d) come next.
+  Since slice 3b the Workday side of it exists (`accounts/workday-site.ts`, `createWorkdaySite`,
+  no caller). It reaches each view through the recorded openers only (never a third-party
+  sign-in) and acts only on a view `checkWorkdayView` recognized, on the tenant's exact host:
+  - each target is exactly one match by the browser's own count;
+  - each typed value is read back, and the view is read again before the press;
+  - the terms box is ticked only when the engine kept its notice, and the notice is the dialog's
+    own words at the answered place.
+
+  What Workday shows after a press isn't recorded yet, so every press answers `unknown` and the
+  engine hands it to Paul. Finishing a reset, typing a code and resending act on nothing, and no
+  sender domains are named. Recording those pages needs Paul (spec open question 4). The vault
+  opening bound to the package (3c) and the wiring in `submitGeneric` (3d) come next.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:
@@ -2216,7 +2235,16 @@ Exists now:
   while connected, down once broken ("Needs reconnecting" on Status, linking to Settings), and no
   part before Paul connects (connecting is his choice). Today's main button is "Reconnect Gmail and
   Calendar" when that is the first thing left to set up (`todayMain`'s `firstSetup`), with why
-  under it (`mainNote`).
+  under it (`mainNote`). Since slice 2 (migration 0134) the browser pool's beat also carries a
+  readiness code (`worker_heartbeat.readiness`, `WORKER_READINESS` in `packages/domain`, a CHECK
+  allowing it on the `apply-browser` row only): `no_browser` when sending is on but no Chromium is
+  named (the pool's `no_chromium` state), `headless_shell` when `WORKER_CHROMIUM_PATH` names
+  Playwright's headless shell (`browserReadiness`, `apps/worker/src/heartbeat.ts`, through
+  `isHeadlessShell`: the path's text only, never the path itself). `systemHealth` shows the
+  first as down and the second as degraded on `worker:apply-browser`, of kind `setup`; Status reads
+  "Needs setting up" with words pointing to "Turning things on" in the setup guide (`inGuide`), the
+  first linking to "What Northstar does for you", and Today's main button is "Set up sending"
+  (`todayMain`'s `sendingBlocked`) once nothing is left to set up.
   `pnpm beta:check` says whether the reads are set up (the client and `VAULT_MASTER_KEY_FILE`, names
   only) and whether Gmail and Calendar are connected, not connected or broken
   (`readGoogleGrantStatus`), each with the page that fixes it; never a value. The runbook's

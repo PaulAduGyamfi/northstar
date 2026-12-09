@@ -1,6 +1,6 @@
 # NS-360: Status shows Google and browser readiness
 
-Status: in progress (slice 1)
+Status: in progress (slice 2)
 Issue: #722 (agent-filed, Parent: #493)
 Requirements: RES-013 (health in plain words), OBS-002, UX-013
 Rules that apply: ADR-0007, ADR-0040, ADR-0042, `.claude/rules/web.md`, `.claude/rules/db.md`,
@@ -40,6 +40,11 @@ both on Status, and Today's one main button should take him straight to the fix.
 - `systemHealth` shows `no_browser` as down and `headless_shell` as degraded on
   `worker:apply-browser`, with words that point to the setup guide (`inGuide`).
 - Today's "Up next" points to the guide when sending is on and can't run.
+- As built: both codes are a part of a new kind, `setup` (a setting Paul changes), so Status reads
+  "Needs setting up" rather than "Not running". A worker gone quiet still reads as not running,
+  whatever its last code; a pool turned off with a headless shell named reads as turned off (only
+  sending needs the browser). Today's button is "Set up sending" (to Status), after anything left
+  to set up and before handoffs and approvals, with why under it naming the guide's section.
 
 ## Acceptance criteria
 - [x] Slice 1: `systemHealth` gives each grant state its health and words (tests).
@@ -48,8 +53,8 @@ both on Status, and Today's one main button should take him straight to the fix.
       to Settings (tests); part names stay in parity.
 - [x] Slice 1: Today's main button is "Reconnect Gmail and Calendar" when that is what's left
       first (test).
-- [ ] Slice 2: the heartbeat's readiness code is stored, read and shown (tests).
-- [ ] Plain-words, readability and phone tests pass; AGENTS.md and rules describe it.
+- [x] Slice 2: the heartbeat's readiness code is stored, read and shown (tests).
+- [x] Plain-words, readability and phone tests pass; AGENTS.md and rules describe it.
 
 ## Failure modes
 A grant that can't be read fails the health read as a whole, as a breaker or switch read does, and

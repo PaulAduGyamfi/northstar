@@ -11,6 +11,8 @@ const Item = z.object({
   reason: z.string(),
   applyUrl: z.string(),
   createdAt: z.string(),
+  // Only on a stop for required fields (NS-361): the labels the form still needs, and how many more.
+  missing: z.object({ labels: z.array(z.string()), others: z.number().int().min(0) }).optional(),
 });
 export type HandoffItem = z.infer<typeof Item>;
 export const HandoffsBody = z.object({ items: z.array(Item) });
@@ -24,7 +26,28 @@ export type HandoffCard = {
   href: string | null;
   prefill: boolean;
   checkSubmission?: boolean;
+  // The form's questions Northstar had no answer for (NS-361), in the employer's words.
+  missing?: { labels: string[]; more: string | null };
 };
+
+// Where Paul saves answers so the same question goes faster next time.
+export const ANSWERS_HREF = "/settings/answers";
+export const MISSING_WORDS = {
+  lead: "The form still needs answers to these:",
+  none: "Northstar has no saved answer for these. Answer them on the job site.",
+  save: "Save answers for next time",
+} as const;
+
+// The count line under the labels, or the whole line when the form named none.
+export function moreLine(named: number, others: number): string | null {
+  if (others === 0) return null;
+  if (named === 0) {
+    return others === 1
+      ? "The form still needs one answer."
+      : `The form still needs ${others} answers.`;
+  }
+  return others === 1 ? "And one more." : `And ${others} more.`;
+}
 
 // The challenge codes (NEEDS_HUMAN_REASONS) in plain words.
 const REASONS: Record<string, string> = {
@@ -72,6 +95,14 @@ export function handoffCards(items: HandoffItem[]): HandoffCard[] {
       href: safeHref(h.applyUrl),
       prefill: h.ats !== "generic" && !checkSubmission,
       ...(checkSubmission ? { checkSubmission } : {}),
+      ...(h.reason === "unmapped_required" && h.missing
+        ? {
+            missing: {
+              labels: h.missing.labels,
+              more: moreLine(h.missing.labels.length, h.missing.others),
+            },
+          }
+        : {}),
     };
   });
 }

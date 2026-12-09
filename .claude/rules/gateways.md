@@ -164,6 +164,8 @@ and never hand its `gmail.modify` token to code that reads mail.
   new password before the sign-up page is filled, and a reset's new password after its email came
   but before it is typed. Never create or reset for a `sign_in` package, or step on another run's
   live claim. Never put a password, email or code in its outcome, span or error.
+  Workday's side is `createWorkdaySite` (slice 3b). Never give it a marker, a result page or a
+  sender domain no recording shows: until one is recorded, a press answers `unknown` (Paul's).
   The reader's counts don't see inside shadow roots, so at action time "exactly one match" is
   Playwright's own locator count (a strict locator), never only the reader's. A marker comes only from a recorded page; change `WORKDAY_MARKERS` only with a new
   recording, never from a live site's guess.
@@ -227,7 +229,8 @@ For every gateway (the Apply Gateway now, the others when they land):
 - Adapters fail into quarantine and assisted apply, never into a silent drop.
 - No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. A challenge
   returns `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
-  `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121).
+  `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121) or on
+  `unmapped_required` (NS-361), passing the missing fields' names only, never a value.
 - Human pacing: one submission at a time per ATS domain, with daily caps.
 - A general filler package (NS-316 slice 6, ADR-0034) goes only through `submitGeneric`
   (`src/apply/generic.ts`), in the deterministic path's order: the apply host by `genericHost`

@@ -87,6 +87,9 @@ export default async function ActivityPage() {
     handoffs.kind === "ok" ? handoffs.body.items.length : null,
     approvals.kind === "ok" ? approvals.body.items.length : null,
     setup.kind === "read" ? (setup.left[0]?.key ?? null) : null,
+    // Sending is on with no browser to send with (NS-360 slice 2).
+    health.kind === "ok" &&
+      health.body.subsystems.some((part) => part.kind === "setup" && part.health === "down"),
   );
   const firstWaiting =
     approvals.kind === "ok" && approvals.body.items[0] ? whoFor(approvals.body.items[0]) : null;

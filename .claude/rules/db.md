@@ -165,7 +165,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `dependency_breaker` (no trigger), written only through `worker-health-write.ts`
   (`recordWorkerHeartbeat`; `readWorkerHeartbeats`), `last_seen_at` and its age on the database's
   clock (`started_at` is the worker's own clock, read by nothing yet). Queue names
-  and times only; no event (a beat every 30 s would flood the feed).
+  and times only; no event (a beat every 30 s would flood the feed). Since NS-360 slice 2
+  (migration 0134) also `readiness`: a code from `WORKER_READINESS` (`packages/domain`), allowed
+  on the `apply-browser` row only by a CHECK, never a path; null when nothing is wrong.
 - Dead letters (NS-175, RES-007) are `dead_letter` and `dead_letter_resolution`, append-only
   (triggers), written only through `dead-letter-write.ts`. They hold a kind, a subject id, a
   reason code and an attempt count: never a payload, error message, URL or text (CHECKs enforce
@@ -564,6 +566,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `handoff.prefilled` (by `user`; the application id, ATS and the package's field count, never a
   value; keyed per grant, so a replay stores nothing; its feed line is a fixed-word `reason`) for
   the candidate's own handoff and that handoff's own application.
+  Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`), and that stop's
+  `apply_submission.needs_human` event keeps `missingFields` (the form's field names only, at most
+  20, `keptMissingFields`), read back with the job's stored form labels by
+  `readHandoffMissingFields`; never a value.
 - The tenant registry (NS-124) is `employer_tenant` (one per candidate and tenant key, never
   changed) and `tenant_account_status` (append-only; the newest row is the account's status, none
   means `none`), written only through `tenant-write.ts`. Start an account only with

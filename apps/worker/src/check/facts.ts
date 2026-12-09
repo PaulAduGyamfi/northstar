@@ -1,8 +1,12 @@
 import type { StoredFeatures } from "@northstar/db";
 import { showsSwitch } from "@northstar/domain";
+import { isHeadlessShell } from "../browser-path.js";
 import { loadWorkerConfig } from "../config.js";
 import { answerDraftsOn, applyBrowserOn, boardPollOn, jobPipelineSetting } from "../features.js";
 import type { CheckFacts, ProfileFacts, Reachable, SettingsFacts } from "./report.js";
+
+// The setup check's own tests and callers still import it from here.
+export { isHeadlessShell };
 
 // What `pnpm beta:check` finds (NS-295), through ports so tests need no files, database or
 // Temporal. Every reader here hands back names, yes/no answers and counts only: a setting's value
@@ -181,12 +185,4 @@ export function switchList(
 export function settingOf(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
   return /^[A-Z][A-Z0-9_]{2,}\b/.exec(message)?.[0] ?? "";
-}
-
-// Playwright's headless shell ignores the WebRTC flag the general filler needs (ADR-0042), so
-// every general-filler session there is refused. Its install path names it, with a hyphen
-// (`chrome-headless-shell`) or an underscore (the `chromium_headless_shell-<rev>` folder and its
-// symlink, the older `headless_shell` binary); the file is never run.
-export function isHeadlessShell(path: string): boolean {
-  return /headless[-_]shell/i.test(path);
 }

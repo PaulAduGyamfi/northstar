@@ -148,7 +148,11 @@ effect with no restart. The rest are lines in `.env.app` (remove the `#` at the 
    a rule you set to approve some for you) can now be sent, but only while **Sending
    applications** on the Status page isn't paused. It also needs `WORKER_CHROMIUM_PATH` in
    `.env.app`, the place Chromium is installed; that one stays in the file, so ask for help with
-   this step. (`WORKER_APPLY_BROWSER=on` still works as the starting setting.) Resume **Sending applications** last, when you're ready. Applications you approved
+   this step. It must be full Chromium, not Playwright's smaller "headless shell": that one sends
+   on job sites Northstar knows but can't fill forms on other career sites, and the Status page
+   says "Needs setting up" while it is named. After you set or change it, stop Northstar with
+   Ctrl-C and run `pnpm start` again. (`WORKER_APPLY_BROWSER=on` still works as the starting
+   setting.) Resume **Sending applications** last, when you're ready. Applications you approved
    while it was paused waited for a while; any that gave up show under **Needs your attention**.
 
 5. Reading Gmail and Calendar on their own: Northstar checks your inbox every 15 minutes and your

@@ -157,6 +157,10 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-360 Status lists the sign-in as "Gmail and Calendar" (kind `connection`): broken reads
   "Needs reconnecting" with a link to `/settings/google`, and Today's main button goes there
   ("Reconnect Gmail and Calendar") when that is the first thing left to set up.
+  Since NS-360 slice 2 a part of kind `setup` (the sending browser) reads "Needs setting up" with
+  `NO_BROWSER_MEANING` (down, linking to "What Northstar does for you") or `HEADLESS_MEANING`
+  (degraded), both pointing to the guide through `inGuide`, and Today's main button is "Set up
+  sending" (`sendingBlocked`, after setup and before handoffs).
 - Companies to watch (NS-330 slice 4) says how many companies Northstar found (`foundCountLine`)
   and has one "Stop/Start finding new companies" button (`DiscoveryToggle`), which only flips the
   `source:discovery` switch through `POST /system/kill-switches`, as the Status page does.
@@ -176,6 +180,9 @@ are CSS variables in `apps/web/app/globals.css`.
 - One status vocabulary everywhere, from the application state machine (UX-020).
 - Every score, skip and grade has a "why" (UX-014).
 - No secrets in client code. The browser talks only to the API.
+- A handoff for required fields (NS-361) lists the form's questions as plain text from the API's
+  `missing` (the employer's words, already cleaned by `postingText`) and links to "Answers for
+  application forms"; never a field name or a value.
 - A link to a page outside Northstar (an apply URL in "Needs your hands", NS-121) goes through
   `safeHref` (https only) and opens in a new tab with `rel="noopener noreferrer"`.
 - Approvals are decided only through the API's session endpoints (`/approvals/*`, NS-139). An

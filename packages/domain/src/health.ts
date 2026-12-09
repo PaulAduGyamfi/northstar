@@ -13,15 +13,30 @@ export type HealthInput = {
   watches: { id: string; ats: string; status: string; consecutiveFailures: number }[];
   // The worker process's pools (NS-225 slice 3): each queue's last heartbeat, as seconds before
   // the database's now, and whether the pool was turned on. Absent before any worker ran.
-  workers?: { queue: string; enabled: boolean; secondsSinceSeen: number }[];
+  // Since NS-360 slice 2 the browser pool's beat may also say why sending can't fully run
+  // (`readiness`); null or absent when nothing is wrong with its setup.
+  workers?: {
+    queue: string;
+    enabled: boolean;
+    secondsSinceSeen: number;
+    readiness?: WorkerReadiness | null;
+  }[];
   // The stored Gmail and Calendar sign-in (NS-320, NS-360): its state only, never its bytes.
   // Absent when the caller didn't read it.
   google?: "connected" | "broken" | "not_connected";
 };
 
+// Why the apply-browser pool can't fully run (NS-360 slice 2), from the worker's own settings:
+// sending is on but no browser is named (`no_browser`: nothing can be sent), or the browser named
+// is Playwright's headless shell (`headless_shell`: known job sites work, other career sites'
+// forms don't, ADR-0042). The worker_heartbeat CHECK lists the same codes.
+export const WORKER_READINESS = ["no_browser", "headless_shell"] as const;
+export type WorkerReadiness = (typeof WORKER_READINESS)[number];
+
 export type SubsystemHealth = {
   subsystem: string;
-  kind: "dependency" | "switch" | "board" | "worker" | "connection";
+  // `setup` (NS-360 slice 2): a part that works only once Paul changes a setting.
+  kind: "dependency" | "switch" | "board" | "worker" | "connection" | "setup";
   health: Health;
   reason: string;
   // When a paused dependency will be tried again; null otherwise.
@@ -96,11 +111,34 @@ function ago(seconds: number): string {
 
 function fromWorker(w: NonNullable<HealthInput["workers"]>[number]): SubsystemHealth {
   const base = { subsystem: `worker:${w.queue}`, kind: "worker" as const, retryAt: null };
+  const stale = w.secondsSinceSeen > WORKER_STALE_SECONDS;
+  const notRunning = {
+    ...base,
+    health: "down" as const,
+    reason: `Not running: last seen ${ago(w.secondsSinceSeen)}`,
+  };
+  const setup = { ...base, kind: "setup" as const };
+  // Sending is on, but the pool can't start without a browser (NS-360 slice 2): a fault Paul fixes
+  // in his settings, so it is never read as "turned off". A worker gone quiet says that first.
+  if (w.readiness === "no_browser") {
+    if (stale) return notRunning;
+    return {
+      ...setup,
+      health: "down",
+      reason: "Sending applications is on, but no browser is set up for it",
+    };
+  }
   // Turned off by Paul's setting (WORKER_APPLY_BROWSER): not a fault, so not a red mark.
   if (!w.enabled)
     return { ...base, health: "healthy", reason: "Turned off in Northstar's settings" };
-  if (w.secondsSinceSeen > WORKER_STALE_SECONDS) {
-    return { ...base, health: "down", reason: `Not running: last seen ${ago(w.secondsSinceSeen)}` };
+  if (stale) return notRunning;
+  // Known job sites still work: only other career sites' forms can't be filled.
+  if (w.readiness === "headless_shell") {
+    return {
+      ...setup,
+      health: "degraded",
+      reason: "Running, but its browser can't fill forms on other career sites",
+    };
   }
   return { ...base, health: "healthy", reason: "Running" };
 }

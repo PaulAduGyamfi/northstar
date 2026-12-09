@@ -739,6 +739,25 @@ select.field {
   flex-basis: 100%;
 }
 
+/* The questions a handoff's form still needs (NS-361): a plain list under the card's title, not
+   rows of the switch list it sits in. */
+.handoff-missing {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.handoff-missing ul {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.switch-list .handoff-missing li {
+  display: list-item;
+  padding: 0;
+  border-top: none;
+}
+
 /* No text on a screen is monospace (NS-328, issue 574): a command to type or a password to copy reads
    in the body's font like everything else, so nothing looks like a log. */
 code,
