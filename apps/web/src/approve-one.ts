@@ -35,8 +35,9 @@ export function approveErrorWords(status: number, code: unknown): string {
   if (code === "not_pending") return NOT_WAITING;
   if (code === "missing_package")
     return "This application can't be shown, so it can't be approved here.";
-  // An application for any job site's own form is approved only in To approve, which names the site.
+  // Some applications are approved only in To approve: one for a job site's own form (the card
+  // names the site), or one with an answer no one has read (NS-365: the card shows the answers).
   if (code === "approve_in_queue")
-    return "This one goes to a job site's own form. Approve it in To approve, where you can see the site.";
+    return "Approve this one in To approve. There you can see where it goes and read its answers first.";
   return "That didn't go through. Nothing was approved. Try again.";
 }

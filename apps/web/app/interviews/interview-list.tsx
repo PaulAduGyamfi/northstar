@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
+import { hasBrief } from "../../src/interview-brief";
 import {
   DECISION_LABELS,
   decidedMessage,
@@ -13,6 +14,7 @@ import {
   waitingFirst,
 } from "../../src/interviews";
 import { REACH_FAILED } from "../../src/plain-words";
+import { BriefPreview } from "./brief-preview";
 
 const CHOICES: readonly InterviewDecision[] = ["confirmed", "dismissed"];
 
@@ -80,6 +82,9 @@ export function Interviews({ items }: { items: InterviewItem[] }) {
                   </button>
                 ))}
               </span>
+            ) : null}
+            {hasBrief(item.decision) ? (
+              <BriefPreview detectionId={item.detectionId} what={row.what} />
             ) : null}
           </li>
         );

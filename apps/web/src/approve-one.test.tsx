@@ -62,7 +62,7 @@ describe("approveErrorWords", () => {
 
   it("sends an application for a site's own form to To approve, where the site is named", () => {
     expect(approveErrorWords(409, "approve_in_queue")).toBe(
-      "This one goes to a job site's own form. Approve it in To approve, where you can see the site.",
+      "Approve this one in To approve. There you can see where it goes and read its answers first.",
     );
   });
 });

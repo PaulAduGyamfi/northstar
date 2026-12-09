@@ -24,3 +24,17 @@ export function permanentReason(error: unknown): PermanentReason | null {
   if (isPermanentRefusal(error)) return "fetch_refused";
   return null;
 }
+
+// Claude refusing this request itself (NS-357 slice 3): a 400, 413 or 422, which the same request
+// gets again. Unlike `model_refused` this leaves out 401, 403 and 404 (the key or the model, the
+// same for every request), so a caller can give up on one item and go on to the next.
+const REQUEST_REFUSALS = new Set([400, 413, 422]);
+
+export function isRequestRefusal(error: unknown): boolean {
+  return (
+    error instanceof LlmTransportError &&
+    !error.retryable &&
+    error.status !== null &&
+    REQUEST_REFUSALS.has(error.status)
+  );
+}

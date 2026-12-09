@@ -85,12 +85,17 @@ export {
   claimSubmission,
   DEFAULT_DAILY_CAP,
   DEFAULT_MIN_GAP_MS,
+  type DiagnosticError,
+  type DiagnosticInput,
+  type DiagnosticView,
   type Existing,
   listHalfClosedClaims,
   listStaleClaims,
   type NotInProgress,
   type ProofInput,
   type ProofView,
+  readDiagnostic,
+  recordDiagnostic,
   recordNeedsHuman,
   recordSubmitted,
   type SubmissionView,
@@ -671,6 +676,7 @@ export {
   claimApprovalNotifications,
   MAX_APPROVAL_PUSHES_PER_PASS,
   MAX_APPROVALS_READ,
+  quickItemsPushedToday,
   readApprovalsToNotify,
   recordApprovalPushResult,
 } from "./push-approval-write.js";
@@ -793,6 +799,8 @@ export {
 export * as resilienceSchema from "./resilience-schema.js";
 // Which waiting requests To approve gathers into its daily digest (NS-353).
 export { routineRequests } from "./routine-read.js";
+// Waiting packages that send an answer a rule banked (NS-365, ADR-0043 as amended): alone only.
+export { ruleBankedAnswerPackages } from "./rule-answer-read.js";
 export {
   MAX_RUN_STEPS,
   type RunCall,

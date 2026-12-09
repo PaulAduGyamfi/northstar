@@ -22,6 +22,7 @@ export const RULE_NAME = "Strong matches";
 export const KIND_RULE_NAMES: Record<AutoKind, string> = {
   prep_plan: "Prep plans",
   follow_up_nudge: "Follow-up emails",
+  answer: "Grounded answers",
 };
 
 export type SendForMePorts = {
@@ -54,7 +55,11 @@ const View = z.object({
 });
 
 const KindState = z.object({ on: z.boolean(), maxPerDay: z.number().int().nullable() });
-const KindsView = z.object({ prep_plan: KindState, follow_up_nudge: KindState });
+const KindsView = z.object({
+  prep_plan: KindState,
+  follow_up_nudge: KindState,
+  answer: KindState,
+});
 
 // Each other kind's switch: on when a rule of that kind is stored, whatever its name.
 function kindsView(rules: PolicyRule[]): z.infer<typeof KindsView> {
@@ -62,7 +67,11 @@ function kindsView(rules: PolicyRule[]): z.infer<typeof KindsView> {
     const rule = rules.find((r) => r.kind === kind);
     return { on: rule !== undefined, maxPerDay: rule?.maxPerDay ?? null };
   };
-  return { prep_plan: stateOf("prep_plan"), follow_up_nudge: stateOf("follow_up_nudge") };
+  return {
+    prep_plan: stateOf("prep_plan"),
+    follow_up_nudge: stateOf("follow_up_nudge"),
+    answer: stateOf("answer"),
+  };
 }
 
 const Preview = z.object({

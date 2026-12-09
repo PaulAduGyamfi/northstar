@@ -47,6 +47,7 @@ import {
   readContact,
   readCurrentThesis,
   readDedupeCandidates,
+  readDiagnostic,
   readEmploymentFacts,
   readFeatureSettings,
   readFeed,
@@ -201,6 +202,7 @@ import {
 import { consentEndpoints } from "./consent.js";
 import { contactEndpoints } from "./contact.js";
 import { deadLetterEndpoints } from "./dead-letters.js";
+import { diagnosticEndpoints } from "./diagnostic.js";
 import { employmentFactsEndpoints } from "./employment-facts.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
 import { CALLBACK_PATH, createPendingConsents, googleConnectEndpoints } from "./google-connect.js";
@@ -551,6 +553,10 @@ try {
   const sent = sentEndpoints({
     read: async (id) => readSentApplication(db, await candidateId(), id),
     answers: async (requestId) => readPackageAnswers(db, await candidateId(), requestId),
+  });
+  // What the browser saw when a submission stopped (NS-358), read-only.
+  const diagnostic = diagnosticEndpoints({
+    read: async (id) => readDiagnostic(db, await candidateId(), id),
   });
   // A prep plan as the Queue shows it (NS-241 slice 6), read-only.
   const prepPlan = prepPlanEndpoints({
@@ -945,6 +951,7 @@ try {
       ...approvals,
       ...packageResume,
       ...sent,
+      ...diagnostic,
       ...prepPlan,
       ...pipeline,
       ...inbox,

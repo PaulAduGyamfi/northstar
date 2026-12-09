@@ -213,6 +213,28 @@ const KINDS: Record<string, KindWords> = {
         "Noted. Northstar still reads again on its next round. To stop it, disconnect in Settings, Gmail and Calendar.",
     },
   },
+  // NS-346: a browser that wouldn't close after an application on a company's own site. It is cut
+  // off from the internet and stays until Northstar restarts, so restarting is the fix.
+  "apply.browser_close": {
+    what: "Closing the browser after an application",
+    next: {
+      retry: "Nothing to try again. Stop Northstar and start it again to clear the stuck browser.",
+      skip: "The stuck browser stays until Northstar next restarts. It can't reach the internet.",
+      hand_off:
+        "Noted. Stop Northstar and start it again when you can. The stuck browser can't reach the internet.",
+    },
+  },
+  // NS-355 slice 2: a pass of the worker's interview prep planning. It plans again every hour, so
+  // resolving only records Paul's choice.
+  "calendar.prep_plan": {
+    what: "Planning prep time for your interviews",
+    next: {
+      retry: "The next round, within the hour, plans them again on its own.",
+      skip: "Nothing more is done about this round. The next one still runs.",
+      hand_off:
+        "Noted. Northstar still plans again on its next round. You can also plan prep yourself in your own calendar.",
+    },
+  },
   // NS-281 slice 3c-2: a form question the job pipeline couldn't draft an answer to. Later runs
   // pass over it until Paul retries it.
   "pipeline.answer_draft": {
@@ -280,6 +302,8 @@ const REASONS: Record<string, string> = {
   round_never_started: "it never started sending in time",
   inbox_pass_failed: "none of the tries at reading your Gmail worked",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
+  plan_pass_failed: "none of the tries at planning prep time worked",
+  left_running: "a browser didn't close, so it is still open but cut off from the internet",
   grant_unreadable:
     "your saved Google sign-in can't be opened, so connect Gmail and Calendar again in Settings",
   // NS-357: Google refused the read itself, so it was tried once.
@@ -291,6 +315,8 @@ const REASONS: Record<string, string> = {
   provenance: "the draft said something your stories and resume don't",
   voice: "the draft used a phrase you keep deleting",
   follow_ups: "the draft needed more from you first",
+  // NS-357: Claude refused the request itself, so drafting it again won't help.
+  model_refused: "the AI said no to drafting this answer, so trying again won't help",
   answer_refused: "Northstar's approval check refused the answer",
   file_failed: "the drafted answer couldn't be stored",
   answer_draft_failed: "drafting answers failed or ran out of time",

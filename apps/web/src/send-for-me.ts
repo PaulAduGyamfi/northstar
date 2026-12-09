@@ -103,12 +103,16 @@ export function saveWords(status: number, on: boolean): string {
 export const saveBody = (on: boolean, rule: Rule) => JSON.stringify({ on, rule: on ? rule : null });
 
 // The other kinds Northstar may approve for Paul (ADR-0043, NS-352 slice 2): one switch each.
-export const KIND_KEYS = ["prep_plan", "follow_up_nudge"] as const;
+export const KIND_KEYS = ["prep_plan", "follow_up_nudge", "answer"] as const;
 export type KindKey = (typeof KIND_KEYS)[number];
 
 const KindState = z.object({ on: z.boolean(), maxPerDay: z.number().int().nullable() });
 export type KindState = z.infer<typeof KindState>;
-export const KindsBody = z.object({ prep_plan: KindState, follow_up_nudge: KindState });
+export const KindsBody = z.object({
+  prep_plan: KindState,
+  follow_up_nudge: KindState,
+  answer: KindState,
+});
 
 // Each switch's words: what approving it does, and what it never does.
 export const KIND_WORDS: Record<
@@ -129,6 +133,14 @@ export const KIND_WORDS: Record<
       "It only does this for its own short note, to an email address at a company site you gave it.",
     on: "On. Northstar says yes to each follow-up for you. You still send each one yourself.",
     off: "Off. Each follow-up waits for you under To approve.",
+  },
+  answer: {
+    title: "Grounded answers",
+    what: "Northstar can save a new drafted answer when each sentence quotes your stories or your resume.",
+    limits:
+      "Answers you type or edit still wait for you. You read a saved answer before any application sends it.",
+    on: "On. Northstar saves grounded draft answers for you after two minutes.",
+    off: "Off. Every drafted answer waits for you under To approve.",
   },
 };
 

@@ -5,6 +5,7 @@ import {
   googleReadsRefusedKey,
   googleReadsUnreadableKey,
   planSweep,
+  prepPlanFailureKey,
   relayFailureKey,
 } from "./sweep-plan.js";
 
@@ -78,6 +79,16 @@ describe("the Google reads letters' keys (NS-357)", () => {
       "google_reads:inbox:run-1",
       "google_reads:inbox:run-1:unreadable",
       "google_reads:inbox:run-1:refused",
+    ]);
+  });
+});
+
+describe("prepPlanFailureKey (NS-355 slice 2)", () => {
+  it("names one letter per run, in the shape the letter activity accepts", () => {
+    const key = prepPlanFailureKey("0f1e2d3c-4b5a-4968-8776-655443322110");
+    expect([key, /^prep_plan:[A-Za-z0-9-]+$/.test(key)]).toEqual([
+      "prep_plan:0f1e2d3c-4b5a-4968-8776-655443322110",
+      true,
     ]);
   });
 });

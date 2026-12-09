@@ -4,8 +4,14 @@ import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { bundleWorkflowCode, Worker, type WorkflowBundleWithSourceMap } from "@temporalio/worker";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SubmitArgs } from "./activities/apply.js";
+import {
+  createGoogleReadsActivities,
+  type GoogleReadsLetterWhy,
+  type GoogleReadsPorts,
+} from "./activities/google-reads.js";
 import { submissionWorkflowId, temporalPort } from "./client.js";
 import { APPLY_BROWSER_QUEUE, PIPELINE_QUEUE } from "./queues.js";
+import { googleRefusal } from "./test/google-refusal.js";
 import type { ProbeActivities } from "./test/not-found-probe.js";
 import type { SubmissionInput } from "./workflows/submission.js";
 import type { SubmissionResult, SubmitStep } from "./workflows/types.js";
@@ -258,6 +264,66 @@ describe("temporalPort on a real Temporal server (#195's leftover)", () => {
         }),
       );
       expect(answer).toEqual({ delivered: false, waiting: false });
+    },
+    LONG,
+  );
+});
+
+describe("the Google reads workflow on a real Temporal server (NS-357)", () => {
+  it(
+    "tries a read Google refused once and records one refused letter for the run",
+    async () => {
+      // The real activity over fake ports: connected, and every run refused by Google (a real
+      // Gmail reader's 404, marked where it is thrown). No database, grant or network.
+      const refusal = await googleRefusal(404);
+      let runs = 0;
+      const letters: { what: string; key: string; why: GoogleReadsLetterWhy }[] = [];
+      let lettered: () => void = noop;
+      const firstLetter = new Promise<void>((resolve) => {
+        lettered = resolve;
+      });
+      const ports: GoogleReadsPorts = {
+        ready: () => true,
+        access: async () => ({ kind: "ok", token: {} as never }),
+        run: async () => {
+          runs++;
+          throw refusal;
+        },
+        beat: noop,
+        recordLetter: async ({ what, key, why }) => {
+          letters.push({ what, key, why });
+          lettered();
+          return { ok: true } as never;
+        },
+      };
+      const worker = await Worker.create({
+        connection: env.nativeConnection,
+        taskQueue: PIPELINE_QUEUE,
+        workflowBundle: bundle,
+        maxCachedWorkflows: 0,
+        activities: createGoogleReadsActivities(ports),
+      });
+      const handle = await env.client.workflow.start("googleReadsWorkflow", {
+        taskQueue: PIPELINE_QUEUE,
+        workflowId: "ns-357-google-reads-refused",
+        args: [{ candidateIds: [CANDIDATE], what: "interviews" }],
+      });
+      // The run never ends by itself: the worker stops once the first letter lands (the run then
+      // sleeps to its next pass), and the test ends the run. That sleep never fires: the test
+      // server skips time only while a client awaits a result, so a retried read would also take
+      // real seconds (30 s, then 60 s) and arrive as runs: 3 with a "failed" letter.
+      await worker.runUntil(firstLetter);
+      await handle.terminate("test over");
+      expect({ runs, letters }).toEqual({
+        runs: 1,
+        letters: [
+          {
+            what: "interviews",
+            key: `google_reads:interviews:${handle.firstExecutionRunId}:refused`,
+            why: "refused",
+          },
+        ],
+      });
     },
     LONG,
   );

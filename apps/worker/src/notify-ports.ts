@@ -6,6 +6,7 @@ import {
   claimHandoffNotification,
   type Db,
   isSubsystemOn,
+  quickItemsPushedToday,
   readApprovalsToNotify,
   readFreshAlertsToNotify,
   readHandoffsToNotify,
@@ -16,6 +17,7 @@ import {
   recordDeadLetter,
   recordPushResult,
   removePushSubscription,
+  routineRequests,
 } from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
 import { createPushSender, PUSH_SUBSYSTEM, type VapidConfig } from "@northstar/gateways";
@@ -65,6 +67,10 @@ export function dbNotifyPorts(db: Db, vapid: VapidConfig | null): NotifyPorts {
     recordApproval: async (candidateId, input) => {
       await recordApprovalPushResult(db, { candidateId, ...input });
     },
+    routine: (candidateId, requestIds) => routineRequests(db, candidateId, requestIds),
+    quickItemsToday: (candidateId) => quickItemsPushedToday(db, candidateId),
+    onRoutineError: (errorClass) =>
+      console.error(JSON.stringify({ level: "warn", msg: "routine read failed", errorClass })),
     removeGone: async (candidateId, subscriptionId) => {
       await removePushSubscription(db, candidateId, { subscriptionId }, "gone");
     },

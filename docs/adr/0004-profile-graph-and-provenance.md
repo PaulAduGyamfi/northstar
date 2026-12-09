@@ -1,6 +1,6 @@
 # ADR-0004 — Candidate Profile Graph and provenance-anchored generation
 
-**Status:** Proposed · **Date:** 2026-11-24
+**Status:** Accepted (Paul, 2026-12-09: "Your recommendation", in chat with the orchestrator; built and running) · **Date:** 2026-11-24
 
 ## Context
 Resumes, answers, replies, outreach and profile copy are all generated in the user's name. The product owner wants these based on "my real experiences" and "in my voice." Fabricated claims are a career risk (background checks, interviews that probe the claim).

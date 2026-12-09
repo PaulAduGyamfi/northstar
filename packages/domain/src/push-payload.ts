@@ -65,6 +65,18 @@ export const ApprovalsWaitingPush = z
   .strict();
 export type ApprovalsWaitingPush = z.infer<typeof ApprovalsWaitingPush>;
 
+// Quick items (NS-353): the routine requests waiting in To approve (answers, follow-up emails,
+// prep times), pushed together at most once a day instead of one by one. How many, nothing else; a
+// tap opens To approve, where they sit on one card. It names no request and approves nothing.
+export const QuickItemsPush = z
+  .object({
+    v: z.literal(1),
+    kind: z.literal("quick_items"),
+    count: z.number().int().min(1).max(MAX_WAITING_MORE),
+  })
+  .strict();
+export type QuickItemsPush = z.infer<typeof QuickItemsPush>;
+
 // The oldest age a fresh-job push names: an alert is for a job under an hour old, but one held for
 // quiet hours goes out later (packages/sources alerts.ts), so a day is the bound.
 export const MAX_FRESH_AGE_MINUTES = 24 * 60;
@@ -86,6 +98,7 @@ export const PushPayload = z.discriminatedUnion("kind", [
   HandoffPush,
   ApprovalPush,
   ApprovalsWaitingPush,
+  QuickItemsPush,
   FreshJobPush,
 ]);
 export type PushPayload = z.infer<typeof PushPayload>;
@@ -146,6 +159,15 @@ export function pushWords(payload: PushPayload): PushWords {
       tag: "approvals_waiting",
     };
   }
+  if (payload.kind === "quick_items") {
+    const n = payload.count;
+    return {
+      title: "Quick items to approve",
+      body: `${n} quick ${n === 1 ? "item is" : "items are"} waiting. Open To approve to look at them.`,
+      // One tag for every day's push: a newer one replaces the older instead of stacking.
+      tag: "quick_items",
+    };
+  }
   if (payload.kind === "fresh_job") {
     return {
       title: "A fresh job fits you",
@@ -177,7 +199,9 @@ const REQUEST_WORDS: Record<PushRequestKind, string> = {
 // open Today, where "Needs your hands" and the feed live.
 export function pushPath(payload: PushPayload): string {
   if (payload.kind === "approval") return `/approvals?request=${payload.id}`;
-  return payload.kind === "approvals_waiting" ? "/approvals" : "/";
+  return payload.kind === "approvals_waiting" || payload.kind === "quick_items"
+    ? "/approvals"
+    : "/";
 }
 
 // An application's notification has two buttons (NS-325, ADR-0041): "Approve" opens the approve

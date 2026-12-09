@@ -10,6 +10,7 @@ import {
   PUSH_CHALLENGES,
   PUSH_REQUEST_KINDS,
   type PushPayload,
+  pushActions,
   pushPath,
   pushWords,
 } from "./push-payload.js";
@@ -235,5 +236,37 @@ describe("ageText (moved from packages/db, NS-199)", () => {
       "47 h ago",
       "3 days ago",
     ]);
+  });
+});
+
+describe("the quick-items push (NS-353)", () => {
+  it("is a count only, opening To approve with one replacing tag and no buttons", () => {
+    const one = { v: 1, kind: "quick_items", count: 1 } as const;
+    const many = { v: 1, kind: "quick_items", count: 4 } as const;
+    expect([
+      encodePushPayload(many),
+      pushWords(one),
+      pushWords(many).body,
+      pushPath(many),
+      pushActions(many),
+    ]).toEqual([
+      '{"v":1,"kind":"quick_items","count":4}',
+      {
+        title: "Quick items to approve",
+        body: "1 quick item is waiting. Open To approve to look at them.",
+        tag: "quick_items",
+      },
+      "4 quick items are waiting. Open To approve to look at them.",
+      "/approvals",
+      [],
+    ]);
+  });
+
+  it("refuses a count out of range or any extra field", () => {
+    expect([
+      encodePushPayload({ v: 1, kind: "quick_items", count: 0 }),
+      encodePushPayload({ v: 1, kind: "quick_items", count: 201 }),
+      encodePushPayload({ v: 1, kind: "quick_items", count: 2, id: "x" }),
+    ]).toEqual([null, null, null]);
   });
 });
