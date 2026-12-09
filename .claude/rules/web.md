@@ -24,7 +24,7 @@ list). Since NS-303 Accounts reads "Job site accounts" and Search "Fresh-job ale
 words; since NS-328 slice 4h its time zone is picked from a fixed list of places (`ZONE_PLACES`,
 `src/search-settings.ts`) and shown as a place (`zoneWords`), never a zone code to type. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
 a big switch or picker per feature the server lists, each saying what it does, what it costs and
-what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off). A setup page saves
+what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off; since NS-351 slice 2 it opens with "How much Northstar does for you", three autonomy presets (`PresetPicker`, `PRESETS` a copy of `AUTONOMY_PRESETS` held by the parity test) chosen only through `POST /settings/features/preset`, and an unknown preset name reads as Custom). A setup page saves
 only through its API session endpoint, which uses the CLI's own write path and checks, and says
 what to fix for each refused field, never a code. `packages/ui` doesn't exist yet: if you are
 about to create it outside its ticket, stop and ask Paul. Until it lands, the color tokens

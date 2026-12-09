@@ -25,7 +25,7 @@ or when each last ran.
 - `pnpm beta:check` reports the app's setting.
 
 **Slice 2: autonomy presets.**
-- `AUTONOMY_PRESETS` in `packages/domain` lists three presets, each a full set of values for the
+- `AUTONOMY_PRESETS` in `packages/domain` (`autonomy-presets.ts`, `PRESET_VALUES`) lists three presets, each a full set of values for the
   settings it governs:
   - **Observe & draft:** watch companies, prepare applications and draft answers and replies, all
     waiting for Paul's OK. Nothing is sent.
@@ -33,7 +33,7 @@ or when each last ran.
   - **High throughput:** the same, with the daily limit raised to APPLY-007's 25.
 - `presetOf(values)` names the preset the effective values match, else "Custom".
 - The API's `POST /settings/features/preset` (session only) stores every value of the chosen
-  preset in one transaction (`setFeatureSettings`), each as its own `features.setting_changed`
+  preset in one transaction (`setFeaturePreset`), each as its own `features.setting_changed`
   event, and adds one `features.preset_chosen` event (the preset's key only).
 - "What Northstar does for you" opens with the mode picker: three cards, the current one marked,
   or "Custom" when a setting was changed after. The separate settings stay below, unchanged.

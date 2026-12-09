@@ -123,6 +123,7 @@ import {
   setConsentPolicy,
   setContact,
   setEmploymentFacts,
+  setFeaturePreset,
   setFeatureSetting,
   setGrowthSettings,
   setGrowthTracks,
@@ -445,6 +446,12 @@ try {
     read: async () => readFeatureSettings(db, await candidateId()),
     save: async (key, value) =>
       setFeatureSetting(db, { candidateId: await candidateId(), key, value }),
+    choosePreset: async (preset) => {
+      const result = await setFeaturePreset(db, { candidateId: await candidateId(), preset });
+      // The route's schema already holds the preset to the known three.
+      if (!result.ok) throw new Error("unknown preset");
+      return result;
+    },
   });
   // "Send applications for me" (NS-326): Paul's auto-approve rule, stored through the Gate's own
   // `setApprovalPolicies` as a whole set, behind his session; the preview is read-only.

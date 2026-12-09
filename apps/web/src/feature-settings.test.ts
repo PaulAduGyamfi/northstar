@@ -6,6 +6,9 @@ import {
   featureBody,
   featureRows,
   featureSaveWords,
+  presetInUse,
+  presetLine,
+  presetSaveWords,
   shareChoices,
   shareStateWords,
   sourceWords,
@@ -210,6 +213,44 @@ describe("featureSaveWords", () => {
       "That did not save. Reload this page, then try again.",
       "That did not save because you are signed out. Sign in, then try again.",
       "That did not save. Wait a moment, then try again.",
+    ]);
+  });
+});
+
+describe("the autonomy presets' words (NS-351 slice 2)", () => {
+  it("names the one in use, and calls anything else your own mix", () => {
+    expect([
+      presetLine("assisted"),
+      presetLine("custom"),
+      presetLine("something_new"),
+      presetLine(undefined),
+    ]).toEqual([
+      "You are using Assisted apply.",
+      "You are using your own mix of the settings below (Custom).",
+      "You are using your own mix of the settings below (Custom).",
+      "You are using your own mix of the settings below (Custom).",
+    ]);
+  });
+
+  it("says what a choice did, and when nothing changed", () => {
+    expect([
+      presetSaveWords(200, 8, "throughput"),
+      presetSaveWords(200, 0, "observe"),
+      presetSaveWords(401, null, "observe"),
+      presetSaveWords(503, null, "observe"),
+    ]).toEqual([
+      "Saved. You are now using High throughput. It takes effect within a few minutes.",
+      "Observe and draft was already in use. Nothing changed.",
+      "That did not save because you are signed out. Sign in, then try again.",
+      "That did not save. Wait a moment, then try again.",
+    ]);
+  });
+
+  it("reads the server's preset leniently, an unknown one as no preset", () => {
+    expect([presetInUse("observe"), presetInUse("custom"), presetInUse("x")]).toEqual([
+      "observe",
+      null,
+      null,
     ]);
   });
 });
