@@ -25,6 +25,9 @@ export const TIER_MINUTES: Record<1 | 2 | 3, number> = { 1: 10, 2: 20, 3: 60 };
 export const MAX_BACKOFF_MINUTES = 6 * 60;
 // Quarantine (RES-003): skipped until Paul runs `jobs watch retry`.
 export const QUARANTINE_AFTER = 5;
+// A board gone for good (NS-357, `boardGone`) is quarantined once it fails this many times in a
+// row, the last one gone.
+export const GONE_QUARANTINE_AFTER = 2;
 // Boards Northstar found itself (NS-317, NS-330) read a pass, after all of Paul's own due boards:
 // the low-priority lane. A pass runs every minute (`jobs run`, the worker's board poll), so this is
 // at most 300 found-board reads an hour. The rest stay due for a later pass.
@@ -198,7 +201,7 @@ function pausedSpan(watch: Watch, admission: Admission & { ok: false }): void {
 // `empty` (NS-356): the board answered with no postings at all. Only an OK poll counts toward the
 // empty streak; a failure or a poll with postings starts it again.
 // `gone` (NS-357): the board read failed in a way every later poll gets too (`boardGone`), so it
-// is quarantined at once instead of after QUARANTINE_AFTER failures.
+// is quarantined after GONE_QUARANTINE_AFTER failures instead of QUARANTINE_AFTER.
 export function nextState(
   watch: Watch,
   ok: boolean,
@@ -219,7 +222,12 @@ export function nextState(
   const wait = Math.min(base * 2 ** failures, MAX_BACKOFF_MINUTES);
   return {
     nextPollAt: addMinutes(now, wait),
-    status: gone || failures >= QUARANTINE_AFTER ? "quarantined" : "backing_off",
+    // A gone answer quarantines on the second failure in a row, so one stray 404 (a deploy, a CDN
+    // blip) still heals by itself after one backoff, as posting liveness wants two answers.
+    status:
+      (gone && failures >= GONE_QUARANTINE_AFTER) || failures >= QUARANTINE_AFTER
+        ? "quarantined"
+        : "backing_off",
     consecutiveFailures: failures,
     consecutiveEmpty: 0,
   };
@@ -283,7 +291,8 @@ function pollBoard(
             // any board, but doesn't count against the found boards' own breaker either (NS-330).
             // Gone for good (NS-357): quarantined at once by the caller. Paul's own gone board
             // still counts against the ATS's breaker, as NS-330 decided.
-            gone = boardGone(error);
+            // Never the HN thread: its 404 is Algolia's search, not a board that left (NS-357).
+            gone = watch.ats !== "hn_hiring" && boardGone(error);
             const answered = watch.origin === "northstar" && atsAnswered(error);
             await report(answered ? { ok: true } : { ok: false, error: errorName(error) });
             throw error;

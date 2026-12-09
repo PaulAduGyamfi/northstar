@@ -70,8 +70,10 @@ hours of backoff before Paul saw it.
 - `boardGone` (`packages/sources`, `boards/types.ts`): a `BoardUnavailable` with status 404 or
   410, or a permanent `FetchRefused` (`isPermanentRefusal`). No answer, 429, 5xx, an unknown shape
   and a name that doesn't resolve now are not gone.
-- `pollDue` passes it to `nextState`, which quarantines such a board on its first failure (its
-  failure count is still the real one). Status and Companies to watch already show a quarantined
+- `pollDue` passes it to `nextState`, which quarantines such a board on its second failure in a
+  row (`GONE_QUARANTINE_AFTER`, 2) instead of its fifth: one stray 404 (a deploy, a CDN blip) still
+  heals after one backoff, as posting liveness wants two closed answers. The HN thread is never
+  gone: its 404 is Algolia's search, not a board that left. Status and Companies to watch already show a quarantined
   board, with Try again. The `source.poll` span gains `source.gone`.
 - A feed's error status now travels on its `BoardUnavailable` (`feed.ts`), as the ATS readers'
   already does.
@@ -79,7 +81,7 @@ hours of backoff before Paul saw it.
   NS-330 test pins; a found board's doesn't. Whether one gone board of Paul's should count toward
   pausing all his boards on that ATS is Paul's call (#719 follow-up).
 - Companies to watch said "stopped after several tries", no longer true after one; it now says
-  "stopped checking because its checks didn't work".
+  "stopped checking because its checks didn't work", and so does Status.
 
 **Later:** a Temporal-server test of the Google reads workflow's refused letter.
 
@@ -101,8 +103,8 @@ hours of backoff before Paul saw it.
       still stops with no letter (tests); `isRequestRefusal` names only 400, 413 and 422 (tests);
       the words pass the plain-words and readability tests.
 - [x] Slice 4: `boardGone` names 404, 410 and permanent refusals only (tests); a 404 board is
-      quarantined on its first poll and a 503 board only backs off (tests); a feed's 404 carries
-      its status (test).
+      quarantined on its second failure in a row, a first 404 and a 503 only back off, and the HN
+      thread's 404 never counts (tests); a feed's 404 carries its status (test).
 
 ## Failure modes
 An error the classifier doesn't know stays retryable, as today: being wrongly retried is safer

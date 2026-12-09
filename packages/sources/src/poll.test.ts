@@ -450,6 +450,14 @@ describe("pollDue for the HN Who is hiring? thread (NS-282)", () => {
     expect(w.jobs).toHaveLength(2);
   });
 
+  it("never counts the thread as gone when Algolia answers 404 (NS-357)", async () => {
+    const w = world({ [SEARCH]: { status: 404, body: "not found" } }, [
+      { ...hn(), consecutiveFailures: 1 },
+    ]);
+    await pollDue(w.deps, T0);
+    expect(w.recorded.map((r) => r.next.status)).toEqual(["backing_off"]);
+  });
+
   it("isn't fetched while source:hn_hiring is switched off", async () => {
     const w = world(pages, [hn()]);
     w.g.off.add("source:hn_hiring");
@@ -508,11 +516,11 @@ describe("nextState", () => {
     expect(minutes).toEqual([120, 240, 360, 360, 360, 360]);
   });
 
-  it("quarantines a board gone for good on its first failure (NS-357)", () => {
-    expect(nextState(watch({ consecutiveFailures: 0 }), false, T0, false, true)).toMatchObject({
-      status: "quarantined",
-      consecutiveFailures: 1,
-    });
+  it("quarantines a board gone for good on its second failure in a row, not its first (NS-357)", () => {
+    expect([
+      nextState(watch({ consecutiveFailures: 0 }), false, T0, false, true).status,
+      nextState(watch({ consecutiveFailures: 1 }), false, T0, false, true).status,
+    ]).toEqual(["backing_off", "quarantined"]);
   });
 
   it("quarantines a board on its fifth consecutive failure", () => {
@@ -786,17 +794,22 @@ describe("pollDue for boards Northstar found (NS-330)", () => {
     expect([summary.paused, w.recorded.map((r) => r.watchId)]).toEqual([1, ["w-globex"]]);
   });
 
-  it("quarantines a board that answers 404 at once, and only backs off one that answers 503 (NS-357)", async () => {
-    const gone = world({ [GH]: { status: 404, body: "gone" } }, [watch({})]);
-    const busy = world({ [GH]: { status: 503, body: "busy" } }, [watch({})]);
-    const a = await pollDue(gone.deps, T0);
-    const b = await pollDue(busy.deps, T0);
-    expect([
-      a.quarantined,
-      gone.recorded.map((r) => [r.next.status, r.next.consecutiveFailures]),
-      b.quarantined,
-      busy.recorded.map((r) => [r.next.status, r.next.consecutiveFailures]),
-    ]).toEqual([1, [["quarantined", 1]], 0, [["backing_off", 1]]]);
+  it("quarantines a board that answers 404 on its second failure in a row, and only backs off one that answers 503 (NS-357)", async () => {
+    const gone = world({ [GH]: { status: 404, body: "gone" } }, [
+      watch({ consecutiveFailures: 1 }),
+    ]);
+    const blip = world({ [GH]: { status: 404, body: "gone" } }, [watch({})]);
+    const busy = world({ [GH]: { status: 503, body: "busy" } }, [
+      watch({ consecutiveFailures: 1 }),
+    ]);
+    await pollDue(gone.deps, T0);
+    await pollDue(blip.deps, T0);
+    await pollDue(busy.deps, T0);
+    expect(
+      [gone, blip, busy].map((w) =>
+        w.recorded.map((r) => [r.next.status, r.next.consecutiveFailures]),
+      ),
+    ).toEqual([[["quarantined", 2]], [["backing_off", 1]], [["backing_off", 2]]]);
   });
 
   it("still counts Paul's own board that is gone against its breaker", async () => {
