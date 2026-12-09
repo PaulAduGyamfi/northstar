@@ -26,7 +26,7 @@ One system that **finds jobs, applies to them, runs your inbox, and keeps your p
 | [.claude/](.claude/) | Agent harness: settings, hooks (`bash .claude/hooks/test-hooks.sh`), reviewer subagents, `/ticket` `/verify` `/adr` skills, path rules |
 | [specs/](specs/) | Ticket specs (`NS-NNN`) and templates |
 | [apps/api/](apps/api/) | The local API the web app and extension talk to (127.0.0.1, Paul's sign-in and passkeys) |
-| [apps/web/](apps/web/) | The web app: Today, To approve (the Queue), Jobs, My applications, Inbox, and under More: Grow, Interviews, Career DNA, Status, Settings |
+| [apps/web/](apps/web/) | The web app, in an obsidian dark look with a three-tab dock: Activity, Applications and Account, and under More: To approve (the Queue), Jobs, Inbox, Interviews, Grow, Career DNA, Status |
 | [apps/extension/](apps/extension/) | "Save to Northstar" Chrome extension: save a job page or every job on a list page, pre-fill a handed-off form |
 | [apps/worker/](apps/worker/) | The worker process: Temporal workflows (the job pipeline and its starter, the board poll, submission, the stale-claim sweep, the decision relay) and their pools |
 | [packages/domain/](packages/domain/) | Pure rules: application states, approval policy, growth planner, interview prep, metrics |
@@ -87,7 +87,7 @@ its link in "Add a job you found" on
 the Jobs page (NS-323); a sign-in site or a company's own page asks for the job description
 instead. You can also pick a job yourself: "Prepare an application" on the
 Jobs page (NS-293) adds it for the pipeline's next run (with `WORKER_JOB_PIPELINE=on`), outside the daily limit. An application whose package you turned down can be sent back with "Prepare it again" on
-its page in My applications; the new version always waits for your approval. A job that needs something from you (a missing setting, answer or
+its page in Applications; the new version always waits for your approval. A job that needs something from you (a missing setting, answer or
 file) says so on its timeline instead, and is tried again the next day. With
 answer drafts on too (Settings → "What Northstar does for you", or `WORKER_ANSWER_DRAFTS=on`; off by default; NS-281, NS-319), a required question with no answer of yours
 in the bank gets a drafted answer from your approved stories and resume lines, sent to your Queue

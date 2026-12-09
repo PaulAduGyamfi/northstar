@@ -1,26 +1,29 @@
-import { ApplicationsBody, cardTitle } from "./pipeline";
-import { type WorkingItem, workingNow } from "./progress";
+import { ApplicationsBody, type ApplicationView } from "./pipeline";
 
-// One tick of Today's "Working on now" poll (NS-318 slice 2b), as plain code over ports so its
-// rules are tested without a browser: nothing asked while the tab is hidden or a request is still
-// out (so an older answer can't land over a newer one), a 401 stops asking for good, and a failed
-// or malformed answer keeps what's shown.
-export type PollPorts = {
+// One tick of a poll of GET /applications (NS-318 slice 2b; since NS-366 Activity's feed and
+// Applications' Live and List views), as plain code over ports so its rules are tested without a
+// browser: nothing asked while the tab is hidden or a request is still out (so an older answer
+// can't land over a newer one), a 401 stops asking for good, and a failed or malformed answer keeps
+// what's shown.
+export type ApplicationsPollPorts = {
   fetch: (path: string) => Promise<Response>;
+  // What it asks for: the page's own filters, which the API applies (NS-207; web.md). Default:
+  // every application.
+  path?: string;
   hidden: () => boolean;
-  show: (items: WorkingItem[]) => void;
+  show: (items: ApplicationView[]) => void;
   // Called once on a 401: the page stops its timer.
   signedOut: () => void;
 };
 
-export function workingNowPoller(ports: PollPorts) {
+export function applicationsPoller(ports: ApplicationsPollPorts) {
   let stopped = false;
   let inFlight = false;
   const tick = async () => {
     if (stopped || inFlight || ports.hidden()) return;
     inFlight = true;
     try {
-      const res = await ports.fetch("/api/applications");
+      const res = await ports.fetch(ports.path ?? "/api/applications");
       if (stopped) return;
       if (res.status === 401) {
         stopped = true;
@@ -29,8 +32,7 @@ export function workingNowPoller(ports: PollPorts) {
       }
       if (!res.ok) return;
       const body = ApplicationsBody.safeParse(await res.json());
-      if (body.success && !stopped)
-        ports.show(workingNow(body.data.items.map((a) => ({ ...a, title: cardTitle(a) }))));
+      if (body.success && !stopped) ports.show(body.data.items);
     } catch {
       // The server is briefly unreachable: keep what's shown, try again next tick.
     } finally {

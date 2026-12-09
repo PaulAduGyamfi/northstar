@@ -97,7 +97,10 @@ describe("the design tokens", () => {
     for (const name of scales) expect(LIGHT.has(name), name).toBe(true);
   });
 
-  // NS-328 slice 3 (issue 574): big enough for an 80-year-old to read and press.
+  // NS-328 slice 3 (issue 574) set a large-type floor; NS-366 moves it to Paul's own sizes. His
+  // words, 2026-12-09: "Things are too jumbo, I think it because of that 80 year old comment let's
+  // not have stuff look jumbo". The test still holds a floor, roomy lines, bigger headings and a
+  // tap size; only the numbers changed.
   const RULES = CSS.slice(CSS.indexOf("}", darkStart) + 1).replace(/\/\*[\s\S]*?\*\//g, "");
   // Every rule as its selectors and its declarations, in file order.
   const blocks = [...RULES.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map((m) => ({
@@ -105,7 +108,7 @@ describe("the design tokens", () => {
     body: m[2] ?? "",
   }));
 
-  it("set body text at 18px with roomy lines, nothing under 14px, headings bigger, and a 48px tap size", () => {
+  it("set body text at 15px with roomy lines, nothing under 12px, headings bigger, and a 44px tap size", () => {
     const sizes = [...LIGHT]
       .filter(([k]) => k.startsWith("--text-"))
       .map(([, v]) => Number.parseFloat(v));
@@ -130,9 +133,9 @@ describe("the design tokens", () => {
       // Sizes come only from the tokens: no px or em font size, shorthand included.
       fixedFontSizes: /font(-size)?:\s*[\d.]+(px|em|rem)/.test(RULES),
     }).toEqual({
-      body: 18,
-      smallest: 14,
-      tap: 48,
+      body: 15,
+      smallest: 12,
+      tap: 44,
       bodyRule: true,
       lineHeight: true,
       h1: true,

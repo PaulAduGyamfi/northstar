@@ -64,7 +64,8 @@ describe("the nav", () => {
     expect(lit("/grow")).toBe(true);
     expect(lit("/settings/search")).toBe(false);
     expect(lit("/inbox")).toBe(true);
-    expect(lit("/jobs")).toBe(false);
+    expect(lit("/jobs")).toBe(true);
+    expect(lit("/settings")).toBe(false);
     expect(lit("/pipeline/metrics")).toBe(false);
     expect(lit("/")).toBe(false);
   });
@@ -73,19 +74,20 @@ describe("the nav", () => {
     expect(renderToStaticMarkup(<PillNav current="/interviews" />)).toContain(
       '<span class="visually-hidden">, you are on Interviews</span>',
     );
-    expect(renderToStaticMarkup(<PillNav current="/jobs" />)).not.toContain("you are on");
+    expect(renderToStaticMarkup(<PillNav current="/pipeline" />)).not.toContain("you are on");
   });
 
-  it("puts the four main destinations on the main bar, with other tools under More", () => {
-    expect([TABS.map((t) => t.label), MORE[0]?.label]).toEqual([
-      ["Activity", "Applications", "Jobs", "Settings"],
-      "To approve",
+  // NS-366 (issue 746): Paul's dock has three tabs; Jobs and every other page sit under More.
+  it("puts Paul's three tabs on the dock, with every other page under More", () => {
+    expect([TABS.map((t) => t.label), MORE.map((m) => m.label)]).toEqual([
+      ["Activity", "Applications", "Account"],
+      ["To approve", "Jobs", "Inbox", "Interviews", "Grow", "Career DNA", "Status"],
     ]);
   });
 
   it("files a path under its own section only, never one that merely starts the same way", () => {
     expect(sectionOf("/pipeline/metrics")?.label).toBe("Applications");
-    expect(sectionOf("/settings/accounts")?.label).toBe("Settings");
+    expect(sectionOf("/settings/accounts")?.label).toBe("Account");
     expect(sectionOf("/")?.label).toBe("Activity");
     expect(sectionOf("/jobsearch")).toBeNull();
     expect(sectionOf("/sign-in")).toBeNull();
