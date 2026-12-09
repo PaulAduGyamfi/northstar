@@ -2211,6 +2211,12 @@ Exists now:
   - A failure leaves only its error's class, on the pass's `google.read_pass` span too. A pass
     failing its 3 attempts is a `google.read_pass` dead letter, and so is a stored grant this
     worker can't open (`grant_unreadable`: its vault key isn't the API's), once per run.
+  - Since NS-357 (slice 1) a read Google refused (`isGoogleRefusal`, `packages/inbox`: an answer
+    the shared GET doesn't retry, marked where it is thrown) is a permanent error
+    (`permanentReason`, `apps/worker/src/permanent.ts`; also a Claude refusal, a non-retryable
+    `LlmTransportError`). The activity throws it as a non-retryable `PermanentFailure`, so it is
+    tried once, and the workflow records its own letter, `<what>_refused` (one try, once per run),
+    that says retrying won't help (`isPermanentFailure`, `src/workflows/permanent-failure.ts`).
   - `loadWorkerConfig` reads `googleReads`: the reads client (`loadGoogleReadsClient`, now in
     `packages/domain`, shared with the API) and `VAULT_MASTER_KEY_FILE`.
   - `ensureLoops` starts interviews while both are set, and the inbox only with a Claude key too

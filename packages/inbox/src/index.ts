@@ -21,6 +21,8 @@ export {
   type GmailClient,
   type GmailDeps,
   GmailError,
+  // Google answered that a read is wrong (NS-357): a caller doesn't retry it.
+  isGoogleRefusal,
   type MessageHeaders,
   type ReplyHeaders,
   senderDomain,

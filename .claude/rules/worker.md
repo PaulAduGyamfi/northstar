@@ -90,6 +90,12 @@ is off, nothing is connected, the grant is broken or the `google` breaker is ope
 stops a pass under way (`pausableReads`: each Gmail and Calendar read asks the switch first). A
 grant the worker can't open is one `grant_unreadable` letter a run, never a silent skip. It runs
 `runInboxWith` and `runInterviewsWith`, the commands' own code: never fork their steps here.
+Since NS-357 an upstream answer that won't change on a retry (`permanentReason`,
+`src/permanent.ts`: a Google refusal, a non-retryable Claude error) is thrown as a non-retryable
+`PermanentFailure` (`PERMANENT`, `src/workflows/types.ts`, listed in the workflow's
+`nonRetryableErrorTypes` too) and becomes its own letter (`isPermanentFailure`). Today only the
+Google reads use it; add a kind there only for an answer that truly can't change, since anything
+not named stays retryable.
 Since NS-322 slice 5b the grant also serves the account steps' verification wait
 (`src/verification-port.ts`, `createVerificationPort`, ADR-0040 item 6's third use): read-only,
 for one window, the token held in memory per window (at most 8) and dropped at its end, on a

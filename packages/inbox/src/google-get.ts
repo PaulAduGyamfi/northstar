@@ -59,6 +59,19 @@ const fault = (e: Error) => {
   return e;
 };
 
+// Errors where Google answered that the request is wrong (400, 401, 404, a 403 that isn't a rate
+// limit): the same request gets the same answer, so a caller shouldn't retry it (NS-357).
+const REFUSALS = new WeakSet<Error>();
+const refusal = (e: Error) => {
+  REFUSALS.add(e);
+  return e;
+};
+
+// Whether an error is Google refusing a read (NS-357): never a fault, a check of our own, or a
+// body that wasn't JSON. Marked where it is thrown, never guessed from a status or message.
+export const isGoogleRefusal = (error: unknown): boolean =>
+  error instanceof Error && REFUSALS.has(error);
+
 // Google's fixed reason code for an error (e.g. accessNotConfigured, SERVICE_DISABLED,
 // insufficientPermissions), so Paul can tell a disabled API from a missing scope. Only a plain
 // code word is returned: the error's message text can echo request details and is never read.
@@ -135,7 +148,9 @@ export function createGoogleGet(
         (res.status === 403 || res.status === 429) &&
         reason !== null &&
         RATE_LIMIT_REASONS.has(reason);
-      if (!RETRYABLE.has(res.status) && !rateLimited) throw config.makeError(said, res.status);
+      if (!RETRYABLE.has(res.status) && !rateLimited) {
+        throw refusal(config.makeError(said, res.status));
+      }
       if (attempt >= MAX_RETRIES) {
         throw fault(config.makeError(`${said} after ${MAX_RETRIES} retries`, res.status));
       }

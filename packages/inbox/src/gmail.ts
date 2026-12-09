@@ -1,6 +1,11 @@
 import type { CallGuard } from "@northstar/llm";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { createGoogleGet } from "./google-get.js";
+
+// Google answered that a read is wrong (NS-357), re-exported here: only the two readers import
+// the shared GET (its boundary test).
+export { isGoogleRefusal } from "./google-get.js";
+
 import type { GmailAccess } from "./oauth.js";
 import { GMAIL_AUTHSERV } from "./prefilter.js";
 

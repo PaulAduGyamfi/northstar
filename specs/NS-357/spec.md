@@ -33,12 +33,12 @@ that trying again won't help.
 form read, the board poll and answer drafts), each with its own words.
 
 ## Acceptance criteria
-- [ ] A Google refusal is marked, a fault isn't (tests).
-- [ ] `permanentReason` names the two kinds and nothing else (tests).
-- [ ] The activity throws a non-retryable `PermanentFailure` for a refusal and still a retryable
+- [x] A Google refusal is marked, a fault isn't (tests).
+- [x] `permanentReason` names the two kinds and nothing else (tests).
+- [x] The activity throws a non-retryable `PermanentFailure` for a refusal and still a retryable
       one otherwise (tests). The workflow records `<what>_refused` (bundle test).
-- [ ] The words exist and pass the plain-words and readability tests.
-- [ ] AGENTS.md and the worker rule describe it.
+- [x] The words exist and pass the plain-words and readability tests.
+- [x] AGENTS.md and the worker rule describe it.
 
 ## Failure modes
 An error the classifier doesn't know stays retryable, as today: being wrongly retried is safer

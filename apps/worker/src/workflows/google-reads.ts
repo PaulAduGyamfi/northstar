@@ -8,8 +8,14 @@ import {
 } from "@temporalio/workflow";
 import type { GoogleReadsActivities } from "../activities/google-reads.js";
 import { PIPELINE_QUEUE } from "../queues.js";
-import { googleReadsFailureKey, googleReadsUnreadableKey, planSweep } from "./sweep-plan.js";
-import { GOOGLE_READS_ATTEMPTS } from "./types.js";
+import { isPermanentFailure } from "./permanent-failure.js";
+import {
+  googleReadsFailureKey,
+  googleReadsRefusedKey,
+  googleReadsUnreadableKey,
+  planSweep,
+} from "./sweep-plan.js";
+import { GOOGLE_READS_ATTEMPTS, PERMANENT } from "./types.js";
 
 // Reading Gmail and Calendar on their own (NS-320 slice 3, ADR-0040 item 6), on a durable
 // interval: the inbox every 15 minutes, interview detection every hour. One workflow per kind;
@@ -39,7 +45,8 @@ const { readGoogle } = proxyActivities<GoogleReadsActivities>({
     initialInterval: "30 seconds",
     backoffCoefficient: 2,
     maximumAttempts: GOOGLE_READS_ATTEMPTS,
-    nonRetryableErrorTypes: ["InvalidInput"],
+    // NS-357: a permanent answer is tried once (the activity also throws it as non-retryable).
+    nonRetryableErrorTypes: ["InvalidInput", PERMANENT],
   },
 });
 
@@ -77,11 +84,16 @@ export async function googleReadsWorkflow(input: GoogleReadsInput): Promise<neve
         }
       } catch (error) {
         if (isCancellation(error)) throw error;
-        // Every attempt failed: a dead letter makes it visible, and the next pass reads again.
+        // Google refused the read (NS-357): tried once, and its own letter says retrying won't
+        // help. Otherwise every attempt failed. Either way the next pass reads again.
+        const refused = isPermanentFailure(error);
         await recordGoogleReadsFailure({
           candidateId,
           what: input.what,
-          key: googleReadsFailureKey(input.what, runId),
+          key: refused
+            ? googleReadsRefusedKey(input.what, runId)
+            : googleReadsFailureKey(input.what, runId),
+          ...(refused ? { why: "refused" } : {}),
         });
       }
     }
