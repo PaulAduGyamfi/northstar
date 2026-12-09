@@ -192,22 +192,26 @@ async function step<T extends AccountOutcome | "again" | null>(
   });
 }
 
+// An outcome reached without a step of its own still gets its span (ADR-0039 item 10).
+const ended = (name: string, outcome: AccountOutcome): Promise<AccountOutcome> =>
+  step(name, async () => outcome);
+
 export async function runAccountSteps(
   ports: AccountPorts,
   input: AccountInput,
 ): Promise<AccountOutcome> {
   const tenant = await ports.readTenant();
   // Registry first (ADR-0039 item 3): the tenant must be the one the package names.
-  if (!tenant) return stop("not_registered");
-  if (tenant.paulOwned) return stop("paul_owned");
-  if (tenant.email !== input.account.email) return stop("account_changed");
+  if (!tenant) return ended("registry", stop("not_registered"));
+  if (tenant.paulOwned) return ended("registry", stop("paul_owned"));
+  if (tenant.email !== input.account.email) return ended("registry", stop("account_changed"));
   if (tenant.status === "needs_human" || tenant.status === "locked") {
-    return stop("account_needs_you");
+    return ended("registry", stop("account_needs_you"));
   }
   // A `sign_in` package never creates or resets (ADR-0039 item 1): anything but an account that
   // is ready stops before a key is pressed.
   if (input.account.mode === "sign_in") {
-    if (tenant.status !== "active") return stop("account_changed");
+    if (tenant.status !== "active") return ended("registry", stop("account_changed"));
     return signIn(ports, input, tenant.status, { mayReset: false });
   }
   switch (tenant.status) {
@@ -234,12 +238,12 @@ async function resume(
     return signIn(ports, input, tenant.status, { mayReset: true });
   }
   // Another run is creating it right now: never step on it (ACC-006).
-  if (tenant.startClaimLive) return { kind: "wait" };
+  if (tenant.startClaimLive) return ended("resume", { kind: "wait" });
   // A crashed run's account: its password was sealed before the sign-up went out, so sign in
   // with it. Never create a second one.
   if (tenant.hasPassword) return signIn(ports, input, tenant.status, { mayReset: true });
   // No password and nobody left to finish it.
-  return stop("account_incomplete");
+  return ended("resume", stop("account_incomplete"));
 }
 
 async function startAccount(ports: AccountPorts, input: AccountInput): Promise<AccountOutcome> {
@@ -255,13 +259,15 @@ async function startAccount(ports: AccountPorts, input: AccountInput): Promise<A
   if (begun.won) return createAccount(ports, input);
   // Another run started it first (ACC-006): read it again and never create.
   const now = await ports.readTenant();
-  if (!now || now.paulOwned || now.email !== input.account.email) return stop("account_changed");
+  if (!now || now.paulOwned || now.email !== input.account.email) {
+    return ended("start", stop("account_changed"));
+  }
   if (now.status === "active") return signIn(ports, input, "active", { mayReset: true });
   if (now.status === "creating" || now.status === "verifying") {
     // The winner's claim isn't this run's, so `resume` signs in or waits, never creates.
     return resume(ports, input, now);
   }
-  return stop("account_needs_you");
+  return ended("start", stop("account_needs_you"));
 }
 
 // Which boxes to tick, each notice kept first (ACC-008, ADR-0039 item 5). Null: tick these;
@@ -302,6 +308,12 @@ async function decideNotices(
 }
 
 async function createAccount(ports: AccountPorts, input: AccountInput): Promise<AccountOutcome> {
+  // Asked again here, not only before the start: a pause that lands after another attempt
+  // started, or a run going on under its own claim, still creates nothing (ADR-0039 item 9).
+  // Nothing is sealed or sent yet, so the tenant stays as it is.
+  if (!(await ports.accountCreateOn())) {
+    return ended("seal", { kind: "held_back", reason: "paused" });
+  }
   const password = ports.newPassword();
   // Sealed before the sign-up page is filled, so a crash after sending never loses it.
   const sealed = await step("seal", async () =>
@@ -401,7 +413,7 @@ async function signIn(
   options: SignInOptions,
 ): Promise<AccountOutcome> {
   const password = await ports.openPassword("sign_in");
-  if (!password) return stop("vault");
+  if (!password) return ended("sign_in", stop("vault"));
   return signInWith(ports, input, status, password, { ...options, verified: false });
 }
 
@@ -448,8 +460,10 @@ async function signInWith(
 }
 
 async function failSignIn(ports: AccountPorts, status: AccountStatus): Promise<AccountOutcome> {
-  await ports.move(status, "needs_human", "sign_in_failed");
-  return stop("sign_in_failed");
+  return step("sign_in_failed", async () => {
+    await ports.move(status, "needs_human", "sign_in_failed");
+    return stop("sign_in_failed");
+  });
 }
 
 async function resetPassword(

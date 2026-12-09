@@ -53,7 +53,7 @@ parts, each green on its own:
 
 #### Slice 3a: the account-step engine (no migration, no caller)
 `runAccountSteps(ports, input)` (`packages/gateways`, `src/apply/accounts/run.ts`) takes the
-package's `account` part, the run's claim id and decision id, and answers `ready` (signed in, go on
+package's `account` part and the run's claim id (the decision id is 3c's vault binding), and answers `ready` (signed in, go on
 to the form), `wait` (another run is creating this account), `held_back` (paused, or today's new
 accounts are used up) or `needs_human` with a reason code. It follows ADR-0039 item 3's order:
 - **Registry first.** No tenant, another account email, or a tenant Paul ever marked his own stops
@@ -63,6 +63,8 @@ accounts are used up) or `needs_human` with a reason code. It follows ADR-0039 i
 - **`create` package:**
   - `active`: sign in. Nothing is created, so a status that moved forward since filing doesn't
     stop the run.
+  - Every path that creates asks `account_create` first, a run going on under its own claim
+    included.
   - `none`: only while `account_create` is on and fewer than `MAX_NEW_TENANTS_PER_DAY` (3)
     accounts were started today (else `held_back`), `beginAccountCreation` with the claim. A lost
     race reads the tenant again and never creates.

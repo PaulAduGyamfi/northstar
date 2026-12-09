@@ -459,9 +459,10 @@ describe("runAccountSteps", () => {
   it("moves the tenant to Paul when the reset password fails too", async () => {
     const w = world({ status: "active", hasPassword: true });
     w.signIn = [{ ok: true, value: "wrong_password" }];
-    expect([await run(w, "create"), w.tenant.status]).toEqual([
+    expect([await run(w, "create"), w.tenant.status, w.log.includes("site.finishReset")]).toEqual([
       { kind: "needs_human", reason: "sign_in_failed" },
       "needs_human",
+      true,
     ]);
   });
 
@@ -493,6 +494,79 @@ describe("runAccountSteps", () => {
     expect([await run(w, "sign_in"), SITE_STEPS(w)]).toEqual([
       { kind: "ready" },
       ["site.signIn", "site.enterVerification", "site.signIn"],
+    ]);
+  });
+
+  it("makes one account when two runs on one new tenant run at once", async () => {
+    const w = world();
+    const outcomes = await Promise.all([run(w, "create", CLAIM), run(w, "create", OTHER_CLAIM)]);
+    expect([outcomes.map((o) => o.kind).sort(), w.created]).toEqual([["ready", "wait"], 1]);
+  });
+
+  it("signs in on a second run after a first created the account, creating nothing more", async () => {
+    const w = world();
+    await run(w, "create", CLAIM);
+    expect([await run(w, "create", OTHER_CLAIM), w.created]).toEqual([{ kind: "ready" }, 1]);
+  });
+
+  it("signs in when the run that won the start already finished the account", async () => {
+    const w = world({ status: "active", hasPassword: true });
+    w.staleRead = { ...w.tenant, status: "none", hasPassword: false };
+    expect([await run(w, "create"), w.created, w.log.includes("site.signIn")]).toEqual([
+      { kind: "ready" },
+      0,
+      true,
+    ]);
+  });
+
+  it("creates nothing under its own claim while account creation is paused", async () => {
+    const w = world({ status: "creating", startedByClaim: CLAIM, startClaimLive: true });
+    w.accountCreateOn = false;
+    expect([await run(w, "create"), w.log.includes("sealPassword"), SITE_STEPS(w)]).toEqual([
+      { kind: "held_back", reason: "paused" },
+      false,
+      [],
+    ]);
+  });
+
+  it("seals no new password when the reset email never comes", async () => {
+    const w = world({ status: "active", hasPassword: true });
+    w.signIn = [{ ok: true, value: "wrong_password" }];
+    w.waits = [{ status: "needs_human", windowId: "w1", reason: "no_email" }];
+    expect([
+      await run(w, "create"),
+      w.log.includes("site.requestReset"),
+      w.log.includes("sealPassword"),
+    ]).toEqual([{ kind: "needs_human", reason: "verify_email" }, true, false]);
+  });
+
+  it("hands a wrong password to Paul without a reset when no email can be read", async () => {
+    const w = world({ status: "active", hasPassword: true });
+    w.signIn = [{ ok: true, value: "wrong_password" }];
+    w.senderDomains = [];
+    expect([await run(w, "create"), w.tenant.status, w.log.includes("site.requestReset")]).toEqual([
+      { kind: "needs_human", reason: "sign_in_failed" },
+      "needs_human",
+      false,
+    ]);
+  });
+
+  it("holds a reset back while account creation is paused", async () => {
+    const w = world({ status: "active", hasPassword: true });
+    w.signIn = [{ ok: true, value: "wrong_password" }];
+    w.accountCreateOn = false;
+    expect([await run(w, "create"), w.log.includes("site.requestReset")]).toEqual([
+      { kind: "held_back", reason: "paused" },
+      false,
+    ]);
+  });
+
+  it("hands a locked account that wasn't active yet to Paul, not to locked", async () => {
+    const w = world({ status: "verifying", startedByClaim: OTHER_CLAIM, hasPassword: true });
+    w.signIn = [{ ok: true, value: "locked" }];
+    expect([await run(w, "create"), w.tenant.status]).toEqual([
+      { kind: "needs_human", reason: "locked" },
+      "needs_human",
     ]);
   });
 
