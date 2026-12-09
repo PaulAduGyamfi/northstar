@@ -1,6 +1,6 @@
 # NS-322: Create and sign in to accounts on Workday-style career sites
 
-Status: slices 1, 2a, 2b and 2c merged; slice 5a (Settings: accounts Paul already has) in progress
+Status: slices 1, 2a, 2b, 2c, 5a and 5b merged; slice 2d (Workday's recorded account pages) in progress
 Requirements: ACC-001…008, VER-001…007, CRD-002…005, APPLY-002, APPLY-006
 Rules that apply: ADR-0039 (Accepted, Paul, 2026-12-02), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
 ADR-0017, ADR-0024, ADR-0028, ADR-0034, `.claude/rules/gateways.md`
@@ -37,6 +37,39 @@ Later slices, each after Paul accepts the ADR:
    reset. Blocked by NS-320 (#566) for the automatic part.
 5. Settings → Accounts: "I already have an account here", and the account handoff's "Show the
    password" and "I'm done" (UI to the #574 standard).
+
+### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
+Paul approved recording one public Workday career site on 2026-12-04
+(`specs/NS-322/recorded-workday.md`: GET only, nothing typed, structure only). It answered
+ADR-0039's open question 2 (the notice is in the page without pressing anything) and the
+forgot-password markers of question 1. Sender domains and link hosts still need a real email.
+- `accounts/workday.ts` (plain code, no browser): `WORKDAY_MARKERS`, the `data-automation-id`s of
+  the four views (the sign-in choice, sign-in with email, forgot password, create account) and the
+  buttons that open them.
+- `collectWorkdayView`, self-contained in the page like `collectPage`: the one `role="dialog"`'s
+  elements (tag, type, marker, name, role, required, checked, editable, shown), how often each
+  marker a step acts on appears in the whole page, and how much sits in the dialog's CAPTCHA slot
+  or frames. No dialog, or two, is `null`.
+- `checkWorkdayView(answer, view)` in Node:
+  - the view's own fields, each exactly once in the dialog and in the whole page, of its type and
+    shown;
+  - exactly one shown `click_filter` press target (a `div` with `role="button"`), and the view's
+    own hidden submit, no other view's;
+  - on create, the one unticked agreement box, and the notice: exactly one `richText` between the
+    last password field and the box (never the password rules above the fields), answered by its
+    place;
+  - nothing in the CAPTCHA slot and no frame in the dialog (a challenge, ADR-0003);
+  - no other control to fill or tick, native or built by a script (`role="checkbox"`,
+    `combobox`, `textbox`…, `contenteditable`), shown or not; the honeypot (`beecatcher`) is
+    never a field.
+
+  It answers the markers to act on, whether the box is marked required, and the notice's place,
+  never a value. Slice 3 acts only inside the one dialog (`[role="dialog"] [data-automation-id=…]`,
+  exactly one match), reads the view again right before it types or presses (NS-256), and checks
+  the page's own "Sign In" (outside any dialog) by its own count. `findOpener` takes only the
+  dialog's openers and needs a shown button.
+- The recorded views as synthetic fixtures (`accounts/test/workday-recorded.ts`), checked by a
+  test, as NS-142 did. No caller: the run's account steps (slice 3) press and type.
 
 ### Slice 2a: Paul's "I already have an account here" mark (no migration)
 Owner since 2026-12-03: agent 4, branch `ns-322-2`. The orchestrator split the files: this ticket owns
@@ -162,6 +195,17 @@ through `pausableReads` and the `gmail` breaker; reads paused or held back durin
   account steps, which make that handoff.
 
 ## Acceptance criteria
+Slice 2d:
+- [x] Each recorded view is recognized as itself and never as another (`workday.test.ts`).
+- [x] A doubled, mistyped or hidden field, a second press target, two views' submits, a missing
+      agreement box or notice, and any other control to fill are refused.
+- [x] The robots-only field is never a field, though it shows on every view.
+- [x] A marker that appears again outside the dialog, a challenge, a script-built control, a
+      hidden or ticked box, and a missing notice with the password rules still there are refused
+      (both reviews of 2d).
+- [x] The reader, run from its own source, reads only one open dialog, stops one past its limit,
+      and reports hidden elements as hidden.
+
 Slice 5b:
 - [x] With reads paused, `open` opens no window and reads nothing (`verification-port.test.ts`).
 - [x] A code mail ends the wait `verified` with the token swapped at `open`, once.
@@ -227,8 +271,14 @@ None in slice 1. ADR-0039 item 10 sets the later spans and events.
 - Third-party sign-in (ACC-010).
 
 ## Open questions
-1. Workday's verification sender domains, link hosts and forgot-password markers, and whether its
-   sign-up notices can be read without pressing anything (ADR-0039's open questions 1 and 2):
-   from a recording.
+1. Workday's verification sender domains and link hosts (ADR-0039's open question 1): from a real
+   email. Its forgot-password markers and notice (question 2: readable without pressing anything)
+   come from the 2026-12-04 recording (slice 2d).
+3. The recorded agreement box ("I agree") shows no required mark, and ADR-0039 item 5 never ticks
+   an optional box. Answered by Paul in this ticket's session on 2026-12-09: "Northstar may tick
+   the Workday terms box after recording the notice." So Northstar may tick that one account-terms
+   box (`createAccountCheckbox`) on Workday sign-up, and only after its notice is decided and kept
+   in `consent_record` under his consent policy (`decideConsent`, `recordConsent`). Marketing and
+   every other optional box stay unticked. Slice 3 builds it and notes it in ADR-0039.
 2. ADR number: 0035 to 0038 are used on other open branches (ns-319, #583, ns-328-s4a), so this
    one is 0039.

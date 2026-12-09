@@ -1947,7 +1947,21 @@ Exists now:
     `503 unavailable`. `GET /accounts` gives each tenant `paulOwned` (`listTenants`), and the page reads
     it "Your own account. Northstar won't make one here." with no Reveal password.
 
-  No account creation, sign-in or Workday adapter yet: they need the browser driver (NS-142).
+  Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
+  `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
+  `data-automation-id`s, from one public career site Paul approved recording on 2026-12-04, GET
+  only, structure only: `specs/NS-322/recorded-workday.md`), `collectWorkdayView` (self-contained in
+  the page: the one `role="dialog"`'s elements as plain descriptors, null without exactly one
+  dialog, plus page-wide counts of the markers a step acts on and the dialog's CAPTCHA slot) and
+  `checkWorkdayView` (the sign-in, forgot-password or create-account view's own fields, each once
+  in the dialog and in the page and of its type, one shown `click_filter` press target, the view's
+  own hidden submit and no other's, on sign-up the one unticked agreement box and the notice found
+  by its place; a challenge, or any other control to fill or tick, native or script-built, refuses;
+  the robots-only `beecatcher` field is never a field). Paul allowed ticking that one agreement
+  box, which the site doesn't mark required, only after its notice is decided and recorded
+  (2026-12-09); every other optional box stays unticked. The recorded views are synthetic
+  fixtures (`accounts/test/workday-recorded.ts`). No account creation or sign-in runs yet: the
+  run's account steps (slice 3) press and type.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:
