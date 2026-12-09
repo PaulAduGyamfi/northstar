@@ -1,10 +1,12 @@
 # Design tokens & components — B · Momentum (ADR-0009)
 
-> Current web direction (December 2026): the user requested an Apple-inspired redesign.
-> [DESIGN.md](../../DESIGN.md) and the semantic tokens in `apps/web/app/globals.css` now govern
-> web colors and materials: neutral light/black dark surfaces, system fonts, large titles,
-> grouped lists, an inset desktop sidebar and a floating phone tab bar. The older Momentum
-> palette and decorative hero descriptions below are historical, not the current web target.
+> Current web direction (NS-366, issue #746, ADR-0045): Paul's obsidian dark look.
+> [DESIGN.md](../../DESIGN.md) and the tokens in `apps/web/app/globals.css` now govern web
+> colors: canvas `#0D0D0F`, surface `#141417`, track `#18181C`, hover `#1E1E24`, raised `#26262C`,
+> 8% white hairlines; green `#34C759` sent, cyan `#38BDF8` in the queue, amber `#F59E0B` needs
+> you, grey `#8E8E93` closed; a near-white main button. Inter (bundled), Tailwind utilities on
+> these tokens (`app/tailwind.css`), Lucide icons and a floating three-tab dock (Activity,
+> Applications, Account). The Momentum palette and the Apple-inspired look below are historical.
 > Existing approval, contrast, reduced-motion and touch-size requirements still apply.
 
 
@@ -104,9 +106,9 @@ inline SVG in `apps/web` (no dependency), in tokens only, both themes:
   `warn | good`); `.skeleton`, `.skeleton-line` (`data-size` `title | short`) and
   `.skeleton-block`; `.toast`; `.enter` (its children rise in one after another).
 - **React pieces:** `Icon` (`src/icons.tsx`: check, clock, alert, arrow, send, hand, inbox,
-  calendar, briefcase, sparkle; hidden from screen readers), `CountUp` (`src/count-up.tsx`: the
-  real number in the server's page), `Toast` (`src/toast.tsx`: a status message that leaves after
-  4 s), and `NavSlide` (`src/nav-slide.tsx`: the active lavender pill slides from the last tab).
+  calendar, briefcase, sparkle; hidden from screen readers) and `Toast` (`src/toast.tsx`: a status
+  message that leaves after 4 s). `CountUp` and `NavSlide` were removed in NS-366 with the old
+  Today and nav; the new pieces are `src/ui.tsx` and `src/segmented.tsx`.
 - **Loading:** skeletons in the page's shape, never a spinner (`app/loading.tsx`).
 - **Shell:** every page has a top bar (`.top-bar`) with Northstar's mark and name (`.brand`) and
   the nav. It stays at the top on desktop with a translucent surface. The nav sits at the bottom

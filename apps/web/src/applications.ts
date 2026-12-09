@@ -1,0 +1,115 @@
+import { segmentOf } from "./activity-feed";
+import type { ApplicationView } from "./pipeline";
+import { isWorking } from "./progress";
+
+// Applications (NS-366, issue 746), as plain code: the status chips over the List, and the Live
+// view's round marks. Everything comes from GET /applications; nothing here makes up a number.
+
+// Paul's chips: All, Applied, In queue, Needs you, Interview, Rejected, in the app's own words
+// (UX-020: one status vocabulary, "Sent" as on Activity; UX-045: an ending reads "Closed").
+export const CHIPS = [
+  { key: "all", label: "All" },
+  { key: "sent", label: "Sent" },
+  { key: "queue", label: "In queue" },
+  { key: "needs", label: "Needs you" },
+  { key: "interview", label: "Interviewing" },
+  { key: "closed", label: "Closed" },
+] as const;
+export type ChipKey = (typeof CHIPS)[number]["key"];
+
+// The chip an application sits under (besides All). Interviewing and an offer have their own.
+export function chipOf(app: ApplicationView): Exclude<ChipKey, "all"> {
+  if (app.status === "in_process" || app.status === "offer") return "interview";
+  return segmentOf(app) ?? "closed";
+}
+
+export function chipCounts(apps: readonly ApplicationView[]): Record<ChipKey, number> {
+  const counts: Record<ChipKey, number> = {
+    all: apps.length,
+    sent: 0,
+    queue: 0,
+    needs: 0,
+    interview: 0,
+    closed: 0,
+  };
+  for (const app of apps) counts[chipOf(app)] += 1;
+  return counts;
+}
+
+// The List: one chip's applications whose company or role holds the search words, the most
+// recently changed first.
+export function listRows(
+  apps: readonly ApplicationView[],
+  chip: ChipKey,
+  search: string,
+): ApplicationView[] {
+  const words = search.trim().toLocaleLowerCase("en");
+  return apps
+    .filter((app) => chip === "all" || chipOf(app) === chip)
+    .filter(
+      (app) =>
+        words === "" ||
+        [app.company, app.jobTitle].some((part) => part?.toLocaleLowerCase("en").includes(words)),
+    )
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+}
+
+// The Live view's three colors: being sent (green), being prepared (cyan: tailoring or filling
+// in the form) and stopped for Paul (amber).
+export type LiveTone = "sending" | "preparing" | "needs";
+export const LIVE_LEGEND: readonly { tone: LiveTone; label: string }[] = [
+  { tone: "sending", label: "Sending" },
+  { tone: "preparing", label: "Preparing" },
+  { tone: "needs", label: "Needs you" },
+];
+
+// Where an application is in the Live view, from the API's step: null when Northstar isn't
+// moving it and it isn't stopped for Paul.
+export function liveTone(app: ApplicationView): LiveTone | null {
+  const step = app.progress?.step;
+  if (step === "sending") return "sending";
+  if (isWorking(app.progress)) return "preparing";
+  if (step === "needs_you" || step === "your_hands") return "needs";
+  return null;
+}
+
+// The most marks the cluster draws; the rows under it list every one.
+export const MAX_MARKS = 10;
+const SIZES = ["lg", "md", "sm", "md", "lg", "sm", "md", "lg", "sm", "md"] as const;
+
+export type LiveMark = {
+  application: ApplicationView;
+  tone: LiveTone;
+  // One of MAX_MARKS fixed places round the centre (CSS `.live-mark[data-slot]`), spread evenly.
+  slot: number;
+  size: (typeof SIZES)[number];
+};
+
+// The cluster: what Northstar is working on first, then what waits for Paul, each the most
+// recently changed first, spread evenly over the fixed places.
+export function liveMarks(apps: readonly ApplicationView[]): LiveMark[] {
+  const order: Record<LiveTone, number> = { sending: 0, preparing: 0, needs: 1 };
+  const live = apps
+    .map((application) => ({ application, tone: liveTone(application) }))
+    .filter((m): m is { application: ApplicationView; tone: LiveTone } => m.tone !== null)
+    .sort(
+      (a, b) =>
+        order[a.tone] - order[b.tone] ||
+        Date.parse(b.application.updatedAt) - Date.parse(a.application.updatedAt),
+    )
+    .slice(0, MAX_MARKS);
+  return live.map((m, i) => {
+    const slot = Math.floor((i * MAX_MARKS) / live.length);
+    return { ...m, slot, size: SIZES[slot] ?? "md" };
+  });
+}
+
+// The centre's count: how many Northstar is moving right now (never the ones waiting for Paul).
+export function workingCount(apps: readonly ApplicationView[]): number {
+  return apps.filter((app) => isWorking(app.progress)).length;
+}
+
+// What the centre says under the number.
+export function workingWords(count: number): string {
+  return count === 1 ? "application" : "applications";
+}

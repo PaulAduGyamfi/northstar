@@ -14,11 +14,6 @@ textarea {
 .card {
   border: 0;
 }
-.grouped-list {
-  background: var(--surface);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-}
 .workspace-heading {
   margin-bottom: var(--space-7);
 }
@@ -65,191 +60,15 @@ textarea {
 .mode-link[data-live="true"] .mode-dot {
   background: var(--success-text);
 }
-.activity-heading:has(+ .operating-note) {
-  margin-bottom: var(--space-2);
-}
-.operating-note p {
-  margin: 0;
-  max-width: 65ch;
-  font-size: var(--text-sm);
-}
-.activity-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  list-style: "";
-  margin: var(--space-7) 0 var(--space-8);
-  padding: var(--space-5) 0;
-}
-.activity-summary li + li {
-  border-left: 1px solid var(--line);
-}
-.activity-summary a {
-  display: grid;
-  gap: var(--space-1);
-  min-height: var(--tap);
-  padding: var(--space-1) var(--space-6);
-  color: var(--ink);
-  text-decoration: none;
-  border-radius: var(--radius-tile);
-}
-.activity-summary strong {
-  font-size: var(--text-display);
-  font-weight: 600;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.035em;
-}
-.activity-summary span {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.activity-summary a:hover {
-  background: var(--surface-2);
-}
-.today-grid {
-  gap: var(--space-8);
-}
-.today-main,
-.today-side {
-  gap: var(--space-7);
-}
-.activity-section,
-.attention-panel {
+.activity-section {
   min-width: 0;
 }
-.activity-section > h2,
-.attention-panel > h2 {
+.activity-section > h2 {
   margin: 0 0 var(--space-3);
   padding-inline: var(--space-1);
   letter-spacing: -0.025em;
   font-size: var(--text-lg);
   font-weight: 600;
-}
-.attention-list {
-  padding-inline: var(--space-5);
-}
-.attention-row {
-  display: flex;
-  min-height: var(--tap);
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  color: var(--ink);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.attention-row > span:not(.list-symbol) {
-  flex: 1;
-  min-width: 0;
-}
-.attention-row > .icon {
-  width: var(--space-4);
-  height: var(--space-4);
-  color: var(--muted);
-}
-.activity-section .attention-row {
-  padding-block: var(--space-4);
-}
-.attention-panel .attention-row {
-  padding-block: var(--space-4);
-}
-.attention-panel .attention-row + .attention-row {
-  border-top: 1px solid var(--line);
-}
-.attention-row strong {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  line-height: 1.35;
-}
-.attention-row small {
-  display: block;
-  margin-top: var(--space-1);
-  color: var(--muted);
-  font-size: var(--text-xs);
-  line-height: 1.4;
-}
-.list-symbol {
-  display: grid;
-  place-items: center;
-  width: var(--space-7);
-  height: var(--space-7);
-  flex: none;
-  border-radius: var(--radius-tile);
-  color: var(--action);
-  background: color-mix(in srgb, var(--action) 9%, var(--surface));
-}
-.list-symbol[data-tone="warn"] {
-  color: var(--coral-text);
-  background: color-mix(in srgb, var(--coral) 16%, var(--surface));
-}
-.list-symbol .icon {
-  width: var(--space-5);
-  height: var(--space-5);
-}
-.progress-list {
-  padding: var(--space-5);
-}
-.progress-list > p {
-  margin: 0;
-  font-size: var(--text-sm);
-}
-.work-rows {
-  margin: 0;
-}
-.work-row {
-  display: grid;
-  grid-template-columns: var(--space-8) minmax(0, 1fr);
-  padding: 0;
-  margin: 0;
-  gap: var(--space-3);
-}
-.work-row + .work-row {
-  margin-top: var(--space-5);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--line);
-}
-.work-row:hover {
-  background: transparent;
-}
-.work-row .avatar {
-  align-self: start;
-  width: var(--space-8);
-  height: var(--space-8);
-  border-radius: var(--radius-tile);
-  background: var(--surface-2);
-  color: var(--ink);
-  box-shadow: none;
-  font-weight: 500;
-}
-.work-title {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--ink);
-  text-decoration: none;
-}
-.work-title:hover {
-  color: var(--action);
-}
-.work-row > .badge {
-  grid-column: 2;
-  justify-self: start;
-  margin: 0;
-  padding: 0;
-  color: var(--muted);
-  background: transparent;
-  font-weight: 400;
-}
-.work-row > .badge::before {
-  display: none;
-}
-.work-main .progress-track {
-  height: var(--space-1);
-}
-.work-main .progress-words {
-  font-size: var(--text-xs);
-}
-.activity-feed .feed-days {
-  margin: 0;
 }
 .activity-feed .feed-title {
   font-size: var(--text-sm);
@@ -263,14 +82,6 @@ textarea {
 .activity-feed .tl-body .muted {
   font-size: var(--text-xs);
 }
-.register-rows {
-  list-style: "";
-  margin: 0;
-  padding: 0;
-}
-.activity-section > .register-rows {
-  padding-inline: var(--space-5);
-}
 .activity-section > a {
   display: inline-flex;
   align-items: center;
@@ -278,23 +89,6 @@ textarea {
   margin-top: var(--space-1);
   font-size: var(--text-sm);
   text-decoration: none;
-}
-.activity-section :where(.register-rows) > li + li {
-  border-top: 1px solid var(--line);
-}
-.activity-job {
-  padding-block: var(--space-4);
-  overflow-wrap: anywhere;
-}
-.activity-job strong {
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.activity-job small {
-  display: block;
-  margin-top: var(--space-1);
-  color: var(--muted);
-  font-size: var(--text-xs);
 }
 .workspace-links {
   display: flex;
@@ -327,13 +121,6 @@ textarea {
   color: var(--action);
   font-size: var(--text-sm);
 }
-.register-tools {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-4);
-  margin-bottom: var(--space-5);
-}
 .register-search {
   position: relative;
   display: flex;
@@ -355,126 +142,6 @@ textarea {
   background: var(--surface-2);
   box-shadow: none;
   font-size: var(--text-sm);
-}
-.register-tabs {
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
-  border: 0;
-  margin: 0;
-  padding: var(--space-1);
-  gap: var(--space-1);
-  background: var(--surface-2);
-  border-radius: var(--radius-tile);
-}
-.register-tabs button {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  border: 0;
-  border-radius: var(--space-2);
-  background: transparent;
-  color: var(--muted);
-  box-shadow: none;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 1.3;
-}
-.register-tabs button[aria-pressed="true"] {
-  background: var(--nav-active);
-  color: var(--ink);
-  box-shadow: var(--shadow-press);
-}
-.application-register > .register-rows {
-  padding-inline: var(--space-6);
-}
-.register-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 10rem) auto;
-  gap: var(--space-4);
-  min-height: var(--tap);
-  padding-block: var(--space-5);
-  align-items: center;
-  color: var(--ink);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.application-register :where(.register-rows) li + li {
-  border-top: 1px solid var(--line);
-}
-.register-monogram {
-  display: grid;
-  place-items: center;
-  width: var(--tap);
-  height: var(--tap);
-  background: var(--surface-2);
-  border-radius: var(--radius-tile);
-  font-size: var(--text-lg);
-  font-weight: 500;
-}
-.register-job,
-.register-status {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-1);
-}
-.register-job strong {
-  font-size: var(--text-md);
-  font-weight: 600;
-}
-.register-job span,
-.register-status span,
-.register-status time {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.register-status {
-  justify-items: end;
-  text-align: right;
-  font-size: var(--text-xs);
-}
-.register-status strong {
-  font-weight: 500;
-}
-.register-status[data-lane="attention"] strong {
-  color: var(--coral-text);
-}
-.register-status[data-lane="sent"] strong {
-  color: var(--success-text);
-}
-.attention-row:hover strong,
-.register-row:hover strong:first-child {
-  color: var(--action);
-}
-.register-tabs button span {
-  font-variant-numeric: tabular-nums;
-}
-.register-row > .icon {
-  width: var(--space-4);
-  height: var(--space-4);
-  color: var(--muted);
-}
-.register-empty {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-3);
-  padding: var(--space-8) var(--space-3);
-  text-align: center;
-}
-.register-empty h2 {
-  margin: 0;
-}
-.register-empty-icon {
-  display: grid;
-  place-items: center;
-  width: var(--tap);
-  height: var(--tap);
-  border-radius: var(--radius-tile);
-  background: var(--surface-2);
-  color: var(--muted);
 }
 .settings-back {
   display: inline-flex;
@@ -566,164 +233,117 @@ textarea {
   border-radius: var(--radius-pill);
   box-shadow: none;
 }
+/* The shell (NS-366, issue 746): the mark and the account menu along the top, and the floating
+   glass dock at the bottom at every width (no desktop sidebar). Content stays solid; only the
+   dock is translucent. */
+.top-bar {
+  position: relative;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-6);
+  background: transparent;
+  border: 0;
+  /* A filtered ancestor would anchor the fixed dock to this header instead of the window. */
+  backdrop-filter: none;
+}
+.top-bar .pill-nav {
+  position: fixed;
+  z-index: 20;
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  left: var(--space-3);
+  right: var(--space-3);
+  display: grid;
+  /* "Applications" is the longest word: its tab gets the most room (it fits a 320px phone). */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  gap: var(--space-1);
+  width: auto;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: var(--space-1);
+  border: 1px solid var(--chrome-edge);
+  border-radius: var(--radius-pill);
+  background: var(--chrome);
+  box-shadow: var(--shadow-chrome);
+  backdrop-filter: blur(24px) saturate(1.5);
+}
+.pill-nav > a,
+.pill-nav > .more-menu > summary {
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  font-size: var(--text-xs);
+  line-height: 1.2;
+  min-height: calc(var(--tap) + var(--space-3));
+  border-radius: var(--radius-pill);
+  text-align: center;
+}
+.pill-nav > a[aria-current="page"],
+.pill-nav > .more-menu > summary[data-active="true"] {
+  color: var(--ink);
+  background: var(--nav-active);
+}
+.pill-nav > .more-menu > summary::after {
+  display: none;
+}
+.pill-nav > .more-menu > summary {
+  width: 100%;
+}
+/* The dock sits at the bottom, so More's list opens upward, on the right. */
+.pill-nav .more-menu ul {
+  top: auto;
+  bottom: calc(100% + var(--space-4));
+  right: 0;
+  min-width: 200px;
+  background: var(--surface);
+  border-color: var(--hairline);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-hero);
+}
+.pill-nav .more-menu ul a[aria-current="page"] {
+  color: var(--ink);
+  background: var(--nav-active);
+}
+.pill-nav .more-menu ul a:hover {
+  background: var(--hover);
+}
+/* The health dot sits on the dock's right edge on a wide screen; a phone has Status in More. */
+.pill-nav .health-dot {
+  display: none;
+}
+.top-bar + .page {
+  padding-top: var(--space-4);
+  padding-inline: var(--space-5);
+  /* pb-28 in Paul's spec: room above the dock, plus the phone's own bottom edge. */
+  padding-bottom: calc(112px + env(safe-area-inset-bottom));
+}
 @media (min-width: 1000px) {
-  .top-bar {
-    position: fixed;
-    inset: var(--space-3) auto var(--space-3) var(--space-3);
-    width: 224px;
-    align-items: stretch;
-    justify-content: flex-start;
-    flex-direction: column;
-    gap: var(--space-7);
-    padding: var(--space-5) var(--space-3);
-    border: 1px solid var(--chrome-edge);
-    border-radius: var(--radius-hero);
-    background: var(--chrome);
-    backdrop-filter: blur(24px) saturate(1.4);
-  }
-  .top-bar > .brand {
-    padding-inline: var(--space-2);
-    font-size: var(--text-lg);
-  }
-  .top-bar > .pill-nav {
-    align-items: stretch;
-    flex-direction: column;
-    width: 100%;
-    background: transparent;
-    border: 0;
-    padding: 0;
-    gap: var(--space-1);
-  }
-  .pill-nav > a,
-  .pill-nav > .more-menu > summary {
-    justify-content: flex-start;
-    width: 100%;
-    gap: var(--space-3);
-    border-radius: var(--radius-tile);
-    font-size: var(--text-sm);
-  }
-  .pill-nav > a[aria-current="page"] {
-    box-shadow: var(--shadow-press);
-  }
-  .pill-nav > .more-menu > ul {
-    right: auto;
-    left: 0;
-    min-width: 100%;
-    max-height: 44vh;
-    overflow: auto;
+  .top-bar .pill-nav {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.8fr) auto;
+    max-width: 500px;
   }
   .pill-nav .health-dot {
-    justify-content: flex-start;
-    min-height: var(--tap);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--tap);
+    border-radius: var(--radius-pill);
     background: transparent;
-    margin-top: var(--space-6);
-  }
-  .pill-nav .health-dot .health-name {
-    display: inline;
-    color: var(--muted);
-    font-size: var(--text-xs);
-  }
-  .top-bar > .account-menu {
-    margin-top: auto;
-    width: max-content;
-  }
-  .top-bar .account-menu-panel {
-    inset: auto auto calc(100% + var(--space-2)) 0;
   }
   .top-bar + .page {
-    width: calc(100% - 248px);
-    max-width: 960px;
-    margin: 0 auto;
-    margin-left: max(248px, calc((100% - 712px) / 2));
-    padding: var(--space-8);
-  }
-  .top-bar + .page-wide {
-    max-width: 1200px;
-    margin-left: max(248px, calc((100% - 952px) / 2));
-  }
-  .today-grid {
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  }
-  .register-tools {
-    flex-direction: row-reverse;
-    align-items: center;
-    justify-content: space-between;
+    padding-inline: var(--space-8);
   }
   .register-search {
     flex: 1 1 12rem;
     max-width: 19rem;
   }
-  .register-tabs {
-    flex: 1 1 24rem;
-  }
 }
 @media (max-width: 999px) {
   .top-bar {
-    position: relative;
-    /* A filtered ancestor would anchor the fixed dock to this scrolling header. */
-    backdrop-filter: none;
     padding: var(--space-3) var(--space-5);
-    background: transparent;
-    border: 0;
-  }
-  .top-bar .pill-nav {
-    position: fixed;
-    z-index: 20;
-    bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
-    left: var(--space-3);
-    right: var(--space-3);
-    display: grid;
-    grid-template-columns: 0.85fr 1.5fr 0.72fr 1fr 0.7fr;
-    gap: 0;
-    width: auto;
-    max-width: 540px;
-    margin: 0 auto;
-    padding: var(--space-1);
-    border: 1px solid var(--chrome-edge);
-    border-radius: var(--space-8);
-    background: var(--chrome);
-    box-shadow: var(--shadow-chrome);
-    backdrop-filter: blur(24px) saturate(1.5);
-  }
-  .pill-nav > a,
-  .pill-nav > .more-menu > summary {
-    flex-direction: column;
-    justify-content: center;
-    gap: var(--space-1);
-    padding: var(--space-2) 0;
-    font-size: var(--text-xs);
-    line-height: 1.2;
-    min-height: calc(var(--tap) + var(--space-3));
-    border-radius: var(--radius-pill);
-    text-align: center;
-  }
-  .pill-nav > .more-menu > summary::after {
-    display: none;
-  }
-  .pill-nav > .more-menu > summary {
-    width: 100%;
-  }
-  .pill-nav .more-menu ul {
-    top: auto;
-    bottom: calc(100% + var(--space-4));
-    right: 0;
-  }
-  .pill-nav .health-dot {
-    display: none;
-  }
-  .top-bar + .page {
-    padding-top: var(--space-4);
-    padding-inline: var(--space-5);
-    padding-bottom: calc(120px + env(safe-area-inset-bottom));
   }
   .brand {
     font-size: var(--text-md);
-  }
-  .today-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .activity-summary {
-    margin-block: var(--space-6) var(--space-7);
   }
 }
 @media (max-width: 520px) {
@@ -743,63 +363,6 @@ textarea {
   .activity-heading .mode-link {
     justify-self: start;
   }
-  .today-main,
-  .today-side {
-    gap: var(--space-6);
-  }
-  .attention-panel .attention-row {
-    padding-block: var(--space-3);
-  }
-  .activity-summary {
-    margin-bottom: var(--space-6);
-    padding-block: var(--space-4);
-  }
-  .activity-summary a {
-    padding: var(--space-1) var(--space-3);
-  }
-  .activity-summary strong {
-    font-size: var(--text-xl);
-  }
-  .attention-list,
-  .activity-section > .register-rows {
-    padding-inline: var(--space-4);
-  }
-  .register-row {
-    grid-template-columns: auto minmax(0, 1fr) minmax(0, 5.5rem);
-    gap: var(--space-3);
-  }
-  .register-row {
-    position: relative;
-    padding-right: var(--space-2);
-  }
-  .register-row > .icon {
-    position: absolute;
-    right: calc(-1 * var(--space-2));
-    top: calc(50% - var(--space-2));
-    width: var(--space-3);
-    height: var(--space-4);
-  }
-  .register-monogram {
-    width: var(--space-8);
-    height: var(--space-8);
-  }
-  .register-job strong {
-    font-size: var(--text-sm);
-  }
-  .application-register > .register-rows {
-    padding-inline: var(--space-4);
-  }
-  .register-tabs {
-    gap: 0;
-  }
-  .register-tabs button:nth-of-type(2) {
-    flex: 1.35;
-  }
-  .register-tabs button {
-    flex-direction: column;
-    white-space: nowrap;
-    padding-inline: var(--space-1);
-  }
   .workspace-links {
     gap: var(--space-4);
   }
@@ -813,16 +376,8 @@ textarea {
     left: var(--space-2);
     right: var(--space-2);
   }
-  .attention-list .list-symbol {
-    display: none;
-  }
-  .register-monogram {
-    width: var(--space-7);
-    height: var(--space-7);
-  }
 }
 @media (prefers-contrast: more) {
-  .grouped-list,
   .card {
     border: 1px solid var(--line-strong);
   }
@@ -833,4 +388,195 @@ textarea {
     border-color: var(--line-strong);
     backdrop-filter: none;
   }
+}
+
+/* NS-366 rows (src/ui.tsx `ListRow`): the last row of a list has no hairline under it. */
+.row-list > li:last-child .list-row-body {
+  border-bottom: 0;
+}
+/* A row that opens something: the whole row is the target, lit on hover. */
+.row-link {
+  border-radius: var(--radius-tile);
+}
+
+/* Activity's "Live" chip (NS-366): its dot is green only while Northstar is moving an application. */
+.live-chip-dot {
+  background: var(--faint);
+}
+.live-chip[data-working="true"] .live-chip-dot {
+  background: var(--success);
+}
+
+/* The peek drawer (NS-366, app/peek-drawer.tsx): a sheet from the bottom on a phone, centred
+   lower on a wide screen, over the page dimmed and blurred. */
+.peek {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: 560px;
+  max-height: 88vh;
+  margin: 0 auto;
+  padding: 0;
+  overflow-y: auto;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-bottom: 0;
+  border-radius: var(--radius-hero) var(--radius-hero) 0 0;
+  box-shadow: var(--shadow-hero);
+}
+.peek::backdrop {
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  backdrop-filter: blur(6px);
+}
+.peek-sheet {
+  padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
+}
+.peek-steps [data-state="done"] .peek-step-dot {
+  background: var(--success);
+}
+.peek-steps [data-state="now"] .peek-step-dot {
+  background: var(--sky);
+}
+/* The answer form in the drawer: the question over a full-width box. */
+.needs-box label {
+  display: block;
+  margin-bottom: var(--space-2);
+}
+.needs-box textarea {
+  width: 100%;
+}
+.peek-steps [data-state="next"] .peek-step-dot {
+  background: var(--line-strong);
+}
+.peek-steps[data-needs="true"] [data-state="now"] .peek-step-dot {
+  background: var(--coral);
+}
+.peek-action {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-decoration: none;
+}
+.peek-action:hover {
+  background: var(--hover);
+}
+
+/* The Live view (NS-366, app/pipeline/applications-view.tsx): round marks on ten fixed places
+   round a centre that counts what Northstar is working on now. */
+.live-cluster {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+.live-centre {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 38%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: 0 0 48px color-mix(in srgb, var(--success) 22%, transparent);
+  text-align: center;
+  line-height: 1.2;
+}
+.live-mark {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--hairline);
+  border-radius: 50%;
+  background: var(--surface-2);
+  box-shadow: var(--shadow-lift);
+}
+.live-mark[data-size="lg"] {
+  width: 68px;
+  height: 68px;
+}
+.live-mark[data-size="sm"] {
+  width: 48px;
+  height: 48px;
+}
+/* The status dot on the mark's shoulder, in its color: green sending, cyan preparing, amber
+   needs you. The mark's words (for screen readers) say the same. */
+.live-mark::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+}
+.live-mark[data-tone="sending"]::after,
+.live-dot-key[data-tone="sending"] {
+  background: var(--success);
+}
+.live-mark[data-tone="preparing"]::after,
+.live-dot-key[data-tone="preparing"] {
+  background: var(--sky);
+}
+.live-mark[data-tone="needs"]::after,
+.live-dot-key[data-tone="needs"] {
+  background: var(--coral);
+}
+.live-mark[data-slot="0"] {
+  left: 50.0%;
+  top: 12.0%;
+}
+.live-mark[data-slot="1"] {
+  left: 72.3%;
+  top: 19.3%;
+}
+.live-mark[data-slot="2"] {
+  left: 86.1%;
+  top: 38.3%;
+}
+.live-mark[data-slot="3"] {
+  left: 86.1%;
+  top: 61.7%;
+}
+.live-mark[data-slot="4"] {
+  left: 72.3%;
+  top: 80.7%;
+}
+.live-mark[data-slot="5"] {
+  left: 50.0%;
+  top: 88.0%;
+}
+.live-mark[data-slot="6"] {
+  left: 27.7%;
+  top: 80.7%;
+}
+.live-mark[data-slot="7"] {
+  left: 13.9%;
+  top: 61.7%;
+}
+.live-mark[data-slot="8"] {
+  left: 13.9%;
+  top: 38.3%;
+}
+.live-mark[data-slot="9"] {
+  left: 27.7%;
+  top: 19.3%;
 }

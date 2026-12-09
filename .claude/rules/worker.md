@@ -40,7 +40,9 @@ key (`apply_handoff:<id>`, `job:<id>` or, since NS-204 slice 2, `approval:<id>`)
 unknown kind is never guessed into one. Since NS-204 slice 2 the pass also pushes requests newly
 waiting in the Queue, between handoffs and fresh jobs (`src/activities/notify-approvals.ts`): at
 most 5 alone a pass, then the rest claimed and covered by one `approvals_waiting` push, so each
-request is pushed once; a push never approves.
+request is pushed once; a push never approves. Since NS-353 routine requests (`routineRequests`: answers, prep plans,
+nudge replies) are left out of those pushes and share one `quick_items` push at most once a UTC day
+(`quickItemsPushedToday`); a failed routine read pushes them one by one rather than not at all.
 Since NS-280 slice 2 the job pipeline (`src/workflows/pipeline.ts`, `src/activities/pipeline.ts`)
 takes one application from queued to a filed package and its submission run: ids only in
 history, tailor and form only while `queued`, the form read behind `source:greenhouse`, and a
@@ -95,7 +97,12 @@ Since NS-357 an upstream answer that won't change on a retry (`permanentReason`,
 `PermanentFailure` (`PERMANENT`, `src/workflows/types.ts`, listed in the workflow's
 `nonRetryableErrorTypes` too) and becomes its own letter (`isPermanentFailure`). Today only the
 Google reads use it, for Google's refusals only (their letter names Google); add a kind there only for an answer that truly can't change, since anything
-not named stays retryable.
+not named stays retryable. `permanentReason` also names a permanent `FetchRefused`
+(`fetch_refused`, slice 2), which the job pipeline's form read takes as an unreadable form, never
+a thrown failure or a letter: Greenhouse answered, and the package step's needs-you line says so.
+Answer drafts (slice 3) bind `isRequestRefusal` (400, 413 or 422 only, never the key's or the
+model's 401, 403 or 404) as the drafter's `isRefusal`: that question becomes a `model_refused`
+letter and the run stops, so a cause every question shares costs one letter a run.
 Since NS-322 slice 5b the grant also serves the account steps' verification wait
 (`src/verification-port.ts`, `createVerificationPort`, ADR-0040 item 6's third use): read-only,
 for one window, the token held in memory per window (at most 8) and dropped at its end, on a
@@ -111,7 +118,10 @@ fails the pass; a bad `ALERT_*` default skips alerts only, named in the start lo
 the same candidate in the same process reads nothing (`busy`); since NS-356 so does a pass while
 another process (`jobs run`) holds the database board-poll lease (`pollDue`'s `busy`). It runs on `pipeline`, not a
 `sourcing` queue: that queue needs its own heartbeat row (a migration) and pool limit, and waits
-for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. `ensureLoops`
+for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. Since NS-355 a pass
+with a real OpenAI key (`config.embedding`) runs job embeddings last (`embedForPass`): Paul's
+setting read each pass, nothing sent unless it is on with a threshold, one client per candidate
+behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
 Since NS-295 `bin.ts check` runs the setup check (`src/check/`, `pnpm beta:check`): read-only,
 it connects as the app and never creates the candidate; it handles names, yes/no answers and counts

@@ -333,6 +333,50 @@ describe("draftMissingAnswers when storing a draft fails", () => {
   });
 });
 
+describe("draftMissingAnswers when the model refuses a request (NS-357)", () => {
+  it("gives up on that question as model_refused and stops the run there", async () => {
+    const refusal = new Error("refused");
+    const f = fakes({
+      draft: async (request) => {
+        f.asked.push(request);
+        throw refusal;
+      },
+      isRefusal: (error) => error === refusal,
+    });
+    const report = await draftMissingAnswers(f.ports, {
+      applicationId: APP,
+      questions: [question("why-this-company"), question("why-this-role")],
+    });
+    expect([
+      report.gaveUp,
+      report.needsHuman,
+      report.filed,
+      report.stoppedBy,
+      f.asked.length,
+    ]).toEqual([
+      [{ answerId: answerIdFor(APP, "why-this-company"), reason: "model_refused" }],
+      { model_refused: 1 },
+      0,
+      "refused",
+      1,
+    ]);
+  });
+
+  it("still stops on any other error, with no letter", async () => {
+    const f = fakes({
+      draft: async () => {
+        throw new TypeError("socket");
+      },
+      isRefusal: () => false,
+    });
+    const report = await draftMissingAnswers(f.ports, {
+      applicationId: APP,
+      questions: [question("why-this-company"), question("why-this-role")],
+    });
+    expect([report.gaveUp, report.stoppedBy]).toEqual([[], "failed"]);
+  });
+});
+
 describe("answerIdFor", () => {
   it("gives the same uuid for the same application and question, and another for another", () => {
     const a = answerIdFor(APP, "why-this-company");

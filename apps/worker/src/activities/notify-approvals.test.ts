@@ -3,6 +3,7 @@ import {
   APPROVAL_PUSH_WINDOW_HOURS,
   type Db,
   decideApprovals,
+  fileAnswerDraft,
   type LivePushSubscription,
   listOpenDeadLetters,
   MAX_APPROVAL_PUSHES_PER_PASS,
@@ -12,11 +13,12 @@ import {
   subscribePush,
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
-import { CandidateId, type PushPayload } from "@northstar/domain";
+import { CandidateId, MAX_WAITING_MORE, type PushPayload } from "@northstar/domain";
 import { PushError, PushHeldBack, type PushResult } from "@northstar/gateways";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { dbNotifyPorts } from "../notify-ports.js";
 import { type NotifyPorts, notifyPass } from "./notify.js";
+import { pushApprovals } from "./notify-approvals.js";
 
 // The notifier's approval step (NS-204 slice 2) on the real write paths (PGlite), with the push
 // service faked: nothing leaves the process. Synthetic requests and invented keys only.
@@ -27,11 +29,13 @@ let db: Db;
 let close: () => Promise<void>;
 let candidateId: CandidateId;
 let clock: Date;
+let applicationId: string;
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
   const seeded = await seedApplication(db, "awaiting_approval");
   candidateId = CandidateId.parse(seeded.candidateId);
+  applicationId = seeded.applicationId;
   clock = NOW;
   await setGateClock(db, clock);
 });
@@ -299,5 +303,141 @@ describe("notifyPass and the approval push window (#180 follow-up)", () => {
       true,
       [{ v: 1, kind: "approval", id: fresh, request: "email_reply" }],
     ]);
+  });
+});
+
+// A drafted answer waiting for Paul: routine, so it waits for the day's quick-items push.
+let answers = 0;
+async function routineAnswer(): Promise<string> {
+  clock = new Date(clock.getTime() + 1000);
+  await setGateClock(db, clock);
+  answers += 1;
+  const filed = await fileAnswerDraft(db, {
+    candidateId,
+    answerId: randomUUID(),
+    applicationId,
+    fieldName: `question_${answers}`,
+    canonicalId: "why-this-company",
+    kind: "company_specific",
+    shortText: "I led a billing migration and want to do that work here.",
+    longText: null,
+    confidence: 0.9,
+    storyIds: [],
+    atomIds: [],
+  });
+  if (!filed.ok) throw new Error(filed.error.kind);
+  return filed.value.requestId;
+}
+
+describe("notifyPass and quick items (NS-353)", () => {
+  it("pushes routine requests together in one quick-items push, never one by one", async () => {
+    const reply = await waiting();
+    await routineAnswer();
+    await routineAnswer();
+    await subscribe();
+    const { ports: p, sent } = ports();
+    await notifyPass(p, candidateId);
+    expect([payloads(sent), await pushEvents()]).toEqual([
+      [
+        { v: 1, kind: "approval", id: reply, request: "email_reply" },
+        { v: 1, kind: "quick_items", count: 2 },
+      ],
+      [
+        ["push.sent", `approval:${reply}`],
+        ["push.sent", `candidate:${candidateId}`],
+      ],
+    ]);
+  });
+
+  it("pushes quick items at most once a day: later ones wait unclaimed for the next day", async () => {
+    await routineAnswer();
+    await subscribe();
+    const { ports: p, sent } = ports();
+    await notifyPass(p, candidateId);
+    const later = await routineAnswer();
+    await notifyPass(p, candidateId);
+    expect([
+      payloads(sent),
+      (await p.approvalsToNotify(candidateId)).map((r) => r.requestId),
+    ]).toEqual([[{ v: 1, kind: "quick_items", count: 1 }], [later]]);
+  });
+
+  it("pushes routine requests one by one when the routine read fails, rather than never", async () => {
+    const answer = await routineAnswer();
+    await subscribe();
+    const { ports: base, sent } = ports();
+    const p: NotifyPorts = {
+      ...base,
+      routine: async () => {
+        throw new Error("db down");
+      },
+    };
+    await notifyPass(p, candidateId);
+    expect(payloads(sent)).toEqual([{ v: 1, kind: "approval", id: answer, request: "answer" }]);
+  });
+});
+
+describe("pushApprovals' quick-items step (NS-353)", () => {
+  it("logs the routine read's error class when it fails", async () => {
+    await routineAnswer();
+    await subscribe();
+    const { ports: base } = ports();
+    const logged: string[] = [];
+    const p: NotifyPorts = {
+      ...base,
+      routine: async () => {
+        throw new TypeError("db down");
+      },
+      onRoutineError: (errorClass) => logged.push(errorClass),
+    };
+    await notifyPass(p, candidateId);
+    expect(logged).toEqual(["TypeError"]);
+  });
+
+  it("records the quick-items push with its own feed words", async () => {
+    await routineAnswer();
+    await subscribe();
+    const { ports: p } = ports();
+    await notifyPass(p, candidateId);
+    const reasons = (await readEventsAfter(db, candidateId, 0n, 500))
+      .map((e) => e.event)
+      .filter((e) => e.type === "push.sent")
+      .map((e) => e.reason);
+    expect(reasons).toEqual(["Sent you a notification: quick items are waiting for your approval"]);
+  });
+
+  it("claims no quick item when push is switched off before the quick claims", async () => {
+    const answer = await routineAnswer();
+    await subscribe();
+    const { ports: base } = ports();
+    const outcome = await pushApprovals({ ...base, isOn: async () => false }, candidateId, () =>
+      Promise.resolve(true),
+    );
+    expect([outcome, (await base.approvalsToNotify(candidateId)).map((r) => r.requestId)]).toEqual([
+      "switched_off",
+      [answer],
+    ]);
+  });
+
+  it("claims at most MAX_WAITING_MORE quick items for one push", async () => {
+    const ids = Array.from({ length: MAX_WAITING_MORE + 1 }, () => randomUUID());
+    const claimed: string[][] = [];
+    const { ports: base } = ports();
+    await pushApprovals(
+      {
+        ...base,
+        approvalsToNotify: async () => ids.map((requestId) => ({ requestId, kind: "answer" })),
+        routine: async () => ids,
+        quickItemsToday: async () => false,
+        isOn: async () => true,
+        claimApprovals: async (_candidate, requestIds) => {
+          claimed.push(requestIds);
+          return [];
+        },
+      },
+      candidateId,
+      () => Promise.resolve(true),
+    );
+    expect(claimed.map((c) => c.length)).toEqual([MAX_WAITING_MORE]);
   });
 });

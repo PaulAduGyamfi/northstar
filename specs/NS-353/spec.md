@@ -35,7 +35,9 @@ window. Routine items get one push a day instead of one per item.
   approved unread: the card offers "Show the answer" on each, and Approve waits until every
   answer on it was shown (`digestActions`).
 
-**Slice 2: one push a day.** Routine requests are no longer pushed one by one. Once a UTC day,
+**Slice 2: one push a day.** (A routine request filed just after the day's push waits until the
+next day's; if no pass reaches it within the 24-hour push window it gets no push at all, though it
+still waits in To approve.) Routine requests are no longer pushed one by one. Once a UTC day,
 the notifier pushes one digest push for every routine request waiting and not yet claimed:
 "N quick items are waiting in To approve". It opens `/approvals`. Each request is claimed under
 its own key, all or nothing, as the overflow push is. No migration is needed.
@@ -48,7 +50,7 @@ its own key, all or nothing, as the overflow push is. No migration is needed.
 - [ ] The digest card lists only routine items. Its buttons decide them all through
   `/approvals/decide`. Routine items leave the one-by-one card and rows unless opened (web tests).
 - [ ] Plain-words and readability tests pass for the new words.
-- [ ] Slice 2: routine requests get no single push. One digest push a day covers the routine
+- [x] Slice 2: routine requests get no single push. One digest push a day covers the routine
   requests waiting, each claimed once (worker and db tests).
 
 ## Failure modes

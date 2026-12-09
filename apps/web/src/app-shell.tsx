@@ -31,7 +31,7 @@ export function AppShell({
       <main className={wide ? "page page-wide" : "page"}>
         {current.startsWith("/settings/") ? (
           <Link className="settings-back" href="/settings">
-            Back to Settings
+            Back to Account
           </Link>
         ) : null}
         {children}

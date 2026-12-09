@@ -1,6 +1,6 @@
 # NS-357: Permanent errors stop retrying and become visible
 
-Status: in progress (slice 1)
+Status: in progress (slices 1–2 merged in #754 and #759; slice 3)
 Issue: #719 (agent-filed, Parent: #493)
 Requirements: RES-007 (dead letters), RES-006 (safe retries), OBS-001
 Rules that apply: ADR-0007, `.claude/rules/worker.md`, `.claude/rules/web.md`
@@ -32,8 +32,39 @@ that trying again won't help.
   "Needs your attention" words it as Google refusing the read, so trying again won't help, and
   points Paul to Gmail and Calendar in Settings.
 
-**Later slices:** the same type for the other activities' permanent answers (the job pipeline's
-form read, the board poll and answer drafts), each with its own words.
+**Slice 2: the job pipeline's form read.** A 4xx from Greenhouse already reads as an unreadable
+form, never retried. What is still retried for about 90 minutes is the safe fetcher refusing
+Greenhouse's answer, which every try gets again: too big a page, or too many redirects.
+- `FetchRefused` (`packages/sources`) carries a fixed `code` (`invalid_link`, `not_https`,
+  `prohibited`, `credentials`, `ip_literal`, `not_found`, `private_address`, `too_large`,
+  `too_many_redirects`), and `isPermanentRefusal` says whether a retry gets the same refusal:
+  every code but `not_found` and `private_address`, since DNS can change.
+- `permanentReason` names it `fetch_refused`.
+- `readJobForm` takes it as Greenhouse answering: its breaker hears success (as `atsAnswered`
+  already counts a found board's refusal), and the form reads as `unreadable` at once. The run
+  goes on, and the package step's existing `package.needs_human` (`no_form`) is the visible line,
+  so no new words or letter are needed.
+- A `not_found` or `private_address` refusal still counts against the form read's breaker and is
+  retried, unlike `atsAnswered`, which counts every refusal as the ATS answering for a found board.
+  On purpose: the form host is fixed, so a lookup failure there is more likely our DNS than one
+  stale board's name. Don't align the two without deciding that again.
+
+**Slice 3: answer drafts.** A draft call that throws stops drafting for the run with no letter
+(`stoppedBy: "failed"`), so a question Claude refuses every time was asked again on every later
+run, unseen.
+- `AnswerDrafterPorts` (`packages/pipeline`) gains an optional `isRefusal`. A thrown error it
+  names gives up on that question (`model_refused`, counted under `needsHuman`) and stops the run
+  (`stoppedBy: "refused"`): a refusal caused by what every request shares (the evidence, a bug in
+  how it is built) then costs one letter a run, not one per question. Any other error still stops
+  the run with no letter, as before.
+- The worker binds it to `isRequestRefusal` (`src/permanent.ts`): a non-retryable
+  `LlmTransportError` of 400, 413 or 422, which the same request gets again. 401, 403 and 404 are
+  the key or the model, the same for every question, so they still stop drafting.
+- The worker's existing step turns it into a `pipeline.answer_draft` letter, passed over until
+  Paul retries it. "Needs your attention" words it: "the AI said no to drafting this answer, so
+  trying again won't help".
+
+**Later slices:** the board poll.
 
 ## Acceptance criteria
 - [x] A Google refusal is marked, a fault isn't (tests).
@@ -45,6 +76,13 @@ form read, the board poll and answer drafts), each with its own words.
       That needs Temporal's test server (`temporal.test.ts`, CI only); a later slice adds it.
 - [x] The words exist and pass the plain-words and readability tests.
 - [x] AGENTS.md and the worker rule describe it.
+- [x] Slice 2: each refusal carries its code, and only `not_found` and `private_address` aren't
+      permanent (tests).
+- [x] Slice 2: the form read takes a permanent refusal as unreadable with a breaker success, and
+      still retries a `not_found` one against the breaker (tests).
+- [x] Slice 3: a refused draft gives up on its question and stops the run, and any other error
+      still stops with no letter (tests); `isRequestRefusal` names only 400, 413 and 422 (tests);
+      the words pass the plain-words and readability tests.
 
 ## Failure modes
 An error the classifier doesn't know stays retryable, as today: being wrongly retried is safer

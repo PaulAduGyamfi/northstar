@@ -4,12 +4,16 @@ paths:
   - "packages/ui/**"
 ---
 
-# Web app and UI kit (ADR-0009: B · Momentum)
+# Web app and UI kit (ADR-0045: obsidian dark, amending ADR-0009 and ADR-0038)
 
-The current visual direction is [DESIGN.md](../../DESIGN.md), updated at Paul’s request for an
-Apple-inspired web UI. Its neutral surfaces, grouped lists, system typography and floating
-mobile navigation supersede the historical Momentum styling described below. Activity,
-Applications, Jobs and Settings are the primary tabs, with More for the remaining sections.
+The current visual direction is [DESIGN.md](../../DESIGN.md): since NS-366 (issue #746) Paul's
+obsidian dark look, one theme, Inter from `app/fonts/` through `next/font/local` (never
+downloaded), Tailwind CSS on the tokens (`app/tailwind.css`: its theme holds only Northstar's
+tokens, no reset; never add an ad hoc color, size or font to it) and Lucide icons
+(`lucide-react`, decoration only beside their words). It supersedes the Apple-inspired and
+Momentum styling described below. The floating dock has three tabs, Activity, Applications and
+Account, with More for the rest. Build new screens from `src/ui.tsx` (`StatusPill`, `Monogram`,
+`ListRow`, `RowList`, `SectionHeader`, `PillLink`) and `src/segmented.tsx` (`Segmented`).
 Semantic tokens stay in `globals.css`; responsive workspace and material rules are in
 `app/workspace.css`. Applications keeps secondary filters and alternate views in View options.
 
@@ -50,9 +54,10 @@ are CSS variables in `apps/web/app/globals.css`.
   color appears, and new spacing, type and motion use its `--space-*`, `--text-*` and motion
   tokens. No inline `style={…}`: add a class.
   `src/shell.test.tsx` checks all of this, the AA text colors and the `:focus-visible` ring.
-- Navigation (NS-292 slice 2, UX-013; NS-328 for the set): the five tabs (Today, To approve, Jobs,
-  My applications, Inbox) stay fixed, and "Pipeline" is never a word on screen (the route stays
-  `/pipeline`); the page's one `.primary` is calm blue (`--action`, ADR-0038), never coral; every other page goes in `MORE`
+- Navigation (NS-292 slice 2, UX-013; NS-366 for the set): the dock's three tabs (Activity,
+  Applications, Account) stay fixed, and "Pipeline" is never a word on screen (the route stays
+  `/pipeline`); the page's one `.primary` is the near-white `--action` (ADR-0045, keeping
+  ADR-0038's 7:1 and never amber or coral); every other page goes in `MORE`
   (`src/pill-nav.tsx`) and passes its own path as `current`, so `sectionOf` marks exactly one tab
   or "More" entry. A new page needs a nav entry or a section that owns its path:
   `src/nav.test.tsx` fails otherwise. On a phone the health dot is hidden; Status is in "More".
@@ -90,8 +95,9 @@ are CSS variables in `apps/web/app/globals.css`.
   failing sentence; never add to `EVERYDAY` to pass one unless the word is truly everyday.
   `globals.css` uses no monospace (code, kbd, pre and samp take the body's font), and no page
   writes a raw ISO date or `toISOString()` into its text.
-  Since slice 3 the type scale is 14 · 16 · 18 · 22 · 30 · 36 (`--text-md`, the body, is 18px) and
-  `--tap` (48px) is the least height of every button, field, folded section, show-more summary,
+  Since NS-366 the type scale is Paul's own, 12 · 13 · 15 · 22 · 26 · 32 (`--text-md`, the body, is
+  15px; he asked on 2026-12-09 that nothing look "jumbo", replacing NS-328 slice 3's 18px floor), and
+  `--tap` (44px) is the least height of every button, field, folded section, show-more summary,
   menu item and nav tab, held by `src/shell.test.tsx` (which also fails on a later rule that shrinks
   one or sets it back to `block`); size text only with the tokens, never a px or em font size.
   A link that stands alone as an action is made a full tap tall in slice 4.
@@ -111,11 +117,12 @@ are CSS variables in `apps/web/app/globals.css`.
   application's timeline stay line by line.
   Since slice 2b-2 an application's step (the API's `progress`) shows in words only through
   `src/progress.ts` (`stepLabel`, `progressLine`, `needsWords`, `journeySteps`, `workingNow`):
-  codes are read as text and an unknown one is left out, never shown raw. Today's "Working on now"
-  (`app/working-now.tsx`) polls `GET /applications` every 5 s through `workingNowPoller`
-  (`src/working-now-poll.ts`: never while hidden or with a read still out; a 401 stops it), and says
-  the list can't be read until it has read it, so "not working on anything" is never said without
-  knowing. A card or row shows a step only where it says more than the status word (`cardStep`).
+  codes are read as text and an unknown one is left out, never shown raw. Since NS-366 Activity's
+  feed and Applications' Live and List views poll `GET /applications` every 5 s through
+  `applicationsPoller` (`src/working-now-poll.ts`: never while hidden or with a read still out; a
+  401 stops it; Applications asks for its own filtered path, so a poll never drops a filter), and a
+  list that couldn't be read says so until it has read it, so "not working on anything" is never
+  said without knowing. A card or row shows a step only where it says more than the status word (`cardStep`).
   Since NS-337 an application's progress also shows as `ProgressBar` (`app/progress-bar.tsx`): a
   `role="progressbar"` whose value and words come only from `progressPercent` (the reached step's
   place on the journey; never a made-up or creeping number), with a spinner and `WORKING_WORD` only
@@ -161,13 +168,15 @@ are CSS variables in `apps/web/app/globals.css`.
 - A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
   `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
   fails on a pointer written by hand or a section the guide has no heading for.
-- Light and night themes both work. WCAG 2.2 AA contrast. Never put lime text on a light background.
+- One obsidian theme (ADR-0045): the light and night token blocks hold the same values. WCAG 2.2 AA
+  contrast.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).
 - Celebrations follow the ladder in tokens.md only. Respect `prefers-reduced-motion`.
 - The finished look (NS-340, #661): use the classes and pieces in tokens.md's "The finished look"
   (`.badge`, `.skeleton*`, `.toast`/`Toast`, `Icon`, `.icon-chip`, `.lift`, `.enter`,
-  `.link-arrow`, `.live-dot`, `CountUp`) before writing a new one. Every transition and animation
+  `.link-arrow`, `.live-dot`, and since NS-366 `src/ui.tsx`'s `StatusPill`, `Monogram`, `ListRow`,
+  `RowList`, `SectionHeader`, `PillLink` and `src/segmented.tsx`'s `Segmented`) before writing a new one. Every transition and animation
   goes in the one `prefers-reduced-motion: no-preference` block; an icon is decoration only (its
   words say the same), and a counting number keeps the real one in the server's page.
 - Rejections render as neutral "Closed" (`--closed`), never red. No guilt or loss copy (UX-045).
@@ -284,11 +293,22 @@ are CSS variables in `apps/web/app/globals.css`.
   isn't built has no row (NS-296). Today opens with whether Northstar is running and, until
   everything is set up, "Get started" (`todaySetup`, `src/setup.ts`, from `GET /setup`: yes-or-no
   facts only). Notifications are one button whose words follow this browser's state
-  (`pushControl`, `pushedHere` in `src/push.ts`). Since NS-328 slice 4d Today is laid out as a dashboard: `Greeting`,
-  the "Up next" card with the page's one `.primary` (`upNextLine`), number tiles (`todayTiles`: the
-  two `todayCounts`, then applications sent; no reply tile until replies are recorded, #224), setup,
-  "This week" (`ThisWeek`: interviews in the next 7 days, worked out in the browser only), then
-  Activity; "Your account" in `.today-side`. An unreadable handoff list gets its own card.
+  (`pushControl`, `pushedHere` in `src/push.ts`). Since NS-366 Activity follows Paul's order: "New
+  jobs found for you" (`newestMatches`: scored, not weak, newest first, at most 5) with "See all your
+  jobs", then Sent · In queue · Needs you (`SEGMENTS`, `segmentCounts`, `rowPill` in
+  `src/activity-feed.ts`; a count it couldn't read is left out, never 0), then Up next with the
+  page's one `.primary`, setup, Needs your hands (`handsIntro`: answers, a check, or both), how
+  Northstar is running, What happened, "This week" (`ThisWeek`, worked out in the browser only) and
+  Notifications. An unreadable handoff list gets its own card.
+- The peek drawer (NS-366, `app/peek-drawer.tsx`, `src/peek.ts`) is a native modal `<dialog>`
+  (Escape and a Close button close it; an action closes it too). It reads only
+  `GET /applications/timeline` and, when the application waits on questions,
+  `GET /applications/questions`, and offers only what the app already has (`peekActions`): its own
+  pages, To approve, Needs your hands, the job posting through `safeHref` (new tab,
+  `noopener noreferrer`) and the typed-answer form, which files for Paul's OK in To approve. It never
+  approves or sends. A row opens it on a plain click only (`opensPeek`); a modified click follows the
+  link. Applications' Live view (`src/applications.ts`) counts only what Northstar is moving now
+  (`workingCount`) and draws at most `MAX_MARKS` marks on fixed CSS places, never inline styles.
 - Pipeline metrics (NS-208, `/pipeline/metrics`, `src/metrics.ts`): every rate shows its count,
   and one with too few data points reads "3 of 5, too few yet for a percentage", never a
   percentage (DX-003, NS-312).
@@ -405,4 +425,5 @@ are CSS variables in `apps/web/app/globals.css`.
   push's "Approve" button, which only opens the approve page (see that bullet). Every other push
   has no buttons. Since NS-204 slice 2 the overflow push (`approvals_waiting`, a count only) opens
   `/approvals`; `notificationclick` takes only `/`, `/approvals`, `/approvals?request=<uuid>` and,
-  from "Approve" only, `/approvals/approve?request=<uuid>`.
+  from "Approve" only, `/approvals/approve?request=<uuid>`. Since NS-353 the day's quick-items push (`quick_items`,
+  a count only, its words a copy of `pushWords` held by the parity test) opens `/approvals` too.
