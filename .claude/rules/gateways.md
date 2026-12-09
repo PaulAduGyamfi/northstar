@@ -152,8 +152,11 @@ and never hand its `gmail.modify` token to code that reads mail.
   the expected view, and only through the markers it answers, scoped to the one dialog
   (`[role="dialog"] [data-automation-id="…"]`, exactly one match) and read again right before each
   press or keystroke: press its `click_filter`, never the hidden submit behind it, never fill the
-  robots-only `beecatcher` field, never tick a box the check didn't answer (nor its agreement box
-  while `consentRequired` is false, until Paul decides), and never sign in through a third party.
+  robots-only `beecatcher` field, never tick a box the check didn't answer, and never sign in
+  through a third party. The answered agreement box (`createAccountCheckbox`) may be ticked though
+  Workday doesn't mark it required (Paul, 2026-12-09, `specs/NS-322/spec.md` open question 3), but
+  only after its notice is decided by `decideConsent` and kept by `recordConsent`; never any other
+  optional or marketing box.
   Hashing a notice takes the `richText` at the place the check answered, never the first one.
   The reader's counts don't see inside shadow roots, so at action time "exactly one match" is
   Playwright's own locator count (a strict locator), never only the reader's. A marker comes only from a recorded page; change `WORKDAY_MARKERS` only with a new

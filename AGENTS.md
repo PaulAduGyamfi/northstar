@@ -1951,8 +1951,9 @@ Exists now:
   in the dialog and in the page and of its type, one shown `click_filter` press target, the view's
   own hidden submit and no other's, on sign-up the one unticked agreement box and the notice found
   by its place; a challenge, or any other control to fill or tick, native or script-built, refuses;
-  the robots-only `beecatcher` field is never a field). Whether to tick the agreement box, which
-  the site doesn't mark required, is Paul's call before slice 3. The recorded views are synthetic
+  the robots-only `beecatcher` field is never a field). Paul allowed ticking that one agreement
+  box, which the site doesn't mark required, only after its notice is decided and recorded
+  (2026-12-09); every other optional box stays unticked. The recorded views are synthetic
   fixtures (`accounts/test/workday-recorded.ts`). No account creation or sign-in runs yet: the
   run's account steps (slice 3) press and type.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`

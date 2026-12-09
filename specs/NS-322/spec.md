@@ -275,7 +275,10 @@ None in slice 1. ADR-0039 item 10 sets the later spans and events.
    email. Its forgot-password markers and notice (question 2: readable without pressing anything)
    come from the 2026-12-04 recording (slice 2d).
 3. The recorded agreement box ("I agree") shows no required mark, and ADR-0039 item 5 never ticks
-   an optional box. May Northstar tick Workday's agreement box after deciding its notice? Paul's
-   call before slice 3; the checker passes on `consentRequired` so either answer can be built.
+   an optional box. Answered by Paul in this ticket's session on 2026-12-09: "Northstar may tick
+   the Workday terms box after recording the notice." So Northstar may tick that one account-terms
+   box (`createAccountCheckbox`) on Workday sign-up, and only after its notice is decided and kept
+   in `consent_record` under his consent policy (`decideConsent`, `recordConsent`). Marketing and
+   every other optional box stay unticked. Slice 3 builds it and notes it in ADR-0039.
 2. ADR number: 0035 to 0038 are used on other open branches (ns-319, #583, ns-328-s4a), so this
    one is 0039.
