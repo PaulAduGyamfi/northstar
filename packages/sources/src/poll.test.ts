@@ -458,6 +458,12 @@ describe("pollDue for the HN Who is hiring? thread (NS-282)", () => {
     expect(w.recorded.map((r) => r.next.status)).toEqual(["backing_off"]);
   });
 
+  it("still counts Algolia's 404 against source:hn_hiring's breaker (NS-357)", async () => {
+    const w = world({ [SEARCH]: { status: 404, body: "not found" } }, [hn()]);
+    await pollDue(w.deps, T0);
+    expect(w.g.reports.map((r) => r.outcome.ok)).toEqual([false]);
+  });
+
   it("isn't fetched while source:hn_hiring is switched off", async () => {
     const w = world(pages, [hn()]);
     w.g.off.add("source:hn_hiring");
@@ -812,8 +818,14 @@ describe("pollDue for boards Northstar found (NS-330)", () => {
     ).toEqual([[["quarantined", 2]], [["backing_off", 1]], [["backing_off", 2]]]);
   });
 
-  it("still counts Paul's own board that is gone against its breaker", async () => {
+  it("never counts Paul's own board that is gone against its breaker (Paul, 2026-12-09)", async () => {
     const w = world({ [GH]: { status: 404, body: "gone" } }, [watch({})]);
+    await pollDue(w.deps, T0);
+    expect(w.g.reports.map((r) => r.outcome.ok)).toEqual([true]);
+  });
+
+  it("still counts Paul's own board's 503 against its breaker", async () => {
+    const w = world({ [GH]: { status: 503, body: "down" } }, [watch({})]);
     await pollDue(w.deps, T0);
     expect(w.g.reports.map((r) => r.outcome.ok)).toEqual([false]);
   });
