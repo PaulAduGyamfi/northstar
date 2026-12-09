@@ -79,7 +79,7 @@ export function meaningOf(part: PartState): string {
   if (part.kind === "board") {
     // Wording as on the Companies page (src/company-watch.ts), where Try again lives.
     return isStoppedBoard(part)
-      ? `Northstar stopped checking ${lower(name)} after several tries that didn't work. Choose Try again for it on Companies to watch.`
+      ? `Northstar stopped checking ${lower(name)} because its checks didn't work. Choose Try again for it on Companies to watch.`
       : `${name}: the last checks didn't work. Northstar keeps trying, less often for now.`;
   }
   return part.health === "down"

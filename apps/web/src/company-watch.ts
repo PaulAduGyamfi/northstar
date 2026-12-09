@@ -93,7 +93,7 @@ export function watchLines(w: WatchRow): { status: string; detail: string } {
   if (w.status === "quarantined")
     return {
       status: "Stopped",
-      detail: `Northstar stopped after several tries that didn't work. Choose Try again to check it again now. ${jobs(w.jobsFound)}.`,
+      detail: `Northstar stopped checking because its checks didn't work. Choose Try again to check it again now. ${jobs(w.jobsFound)}.`,
     };
   if (w.status === "backing_off")
     return {

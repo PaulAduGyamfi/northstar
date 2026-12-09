@@ -195,6 +195,12 @@ describe("listBoard refuses a feed it can't read safely (NS-282 slice 2)", () =>
     await expect(listBoard(deps, board, NOW)).rejects.toThrow("the feed answered 500");
   });
 
+  it("carries the feed's status, so a gone feed can be told from a failing one (NS-357)", async () => {
+    const { deps } = fakeWeb({ [FEED]: { status: 404, body: "gone" } });
+    const error = await listBoard(deps, board, NOW).catch((e: unknown) => e);
+    expect(error instanceof BoardUnavailable && error.status).toBe(404);
+  });
+
   it("refuses a feed that redirects to a site whose terms forbid automated reads", async () => {
     const { deps } = fakeWeb({
       [FEED]: { status: 301, location: "https://www.linkedin.com/jobs/feed" },

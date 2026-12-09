@@ -1,6 +1,6 @@
 # NS-357: Permanent errors stop retrying and become visible
 
-Status: in progress (slices 1–2 merged in #754 and #759; slice 3)
+Status: in progress (slices 1–3 merged in #754, #759 and #763; slice 4)
 Issue: #719 (agent-filed, Parent: #493)
 Requirements: RES-007 (dead letters), RES-006 (safe retries), OBS-001
 Rules that apply: ADR-0007, `.claude/rules/worker.md`, `.claude/rules/web.md`
@@ -64,7 +64,26 @@ run, unseen.
   Paul retries it. "Needs your attention" words it: "the AI said no to drafting this answer, so
   trying again won't help".
 
-**Later slices:** the board poll.
+**Slice 4: the board poll.** A board read that fails backs off and is quarantined after
+`QUARANTINE_AFTER` (5) failures. A board that is gone answers the same on every poll, so it took
+hours of backoff before Paul saw it.
+- `boardGone` (`packages/sources`, `boards/types.ts`): a `BoardUnavailable` with status 404 or
+  410, or a permanent `FetchRefused` (`isPermanentRefusal`). No answer, 429, 5xx, an unknown shape
+  and a name that doesn't resolve now are not gone.
+- `pollDue` passes it to `nextState`, which quarantines such a board on its second failure in a
+  row (`GONE_QUARANTINE_AFTER`, 2) instead of its fifth: one stray 404 (a deploy, a CDN blip) still
+  heals after one backoff, as posting liveness wants two closed answers. The HN thread is never
+  gone: its 404 is Algolia's search, not a board that left. Status and Companies to watch already show a quarantined
+  board, with Try again. The `source.poll` span gains `source.gone`.
+- A feed's error status now travels on its `BoardUnavailable` (`feed.ts`), as the ATS readers'
+  already does.
+- The breaker is unchanged: Paul's own gone board still counts against `source:<ats>`, as an
+  NS-330 test pins; a found board's doesn't. Whether one gone board of Paul's should count toward
+  pausing all his boards on that ATS is Paul's call (#719 follow-up).
+- Companies to watch said "stopped after several tries", no longer true after one; it now says
+  "stopped checking because its checks didn't work", and so does Status.
+
+**Later:** a Temporal-server test of the Google reads workflow's refused letter.
 
 ## Acceptance criteria
 - [x] A Google refusal is marked, a fault isn't (tests).
@@ -83,6 +102,9 @@ run, unseen.
 - [x] Slice 3: a refused draft gives up on its question and stops the run, and any other error
       still stops with no letter (tests); `isRequestRefusal` names only 400, 413 and 422 (tests);
       the words pass the plain-words and readability tests.
+- [x] Slice 4: `boardGone` names 404, 410 and permanent refusals only (tests); a 404 board is
+      quarantined on its second failure in a row, a first 404 and a 503 only back off, and the HN
+      thread's 404 never counts (tests); a feed's 404 carries its status (test).
 
 ## Failure modes
 An error the classifier doesn't know stays retryable, as today: being wrongly retried is safer
