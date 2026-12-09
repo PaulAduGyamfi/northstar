@@ -378,6 +378,15 @@ Exists now:
   (gitignored). The CLI can't run them yet: it only reads the public `cases.jsonl`. CI runs
   `eval --all` (replay only). Since NS-135 also `handwrite-bin` for a new route's hand-written
   fixtures (ADR-0016 item 8), marked `handWritten` until Paul records real ones.
+  Since NS-362 (slice 1) the gate also watches cost: `--update-baseline` writes the run's
+  `inputTokens`, `outputTokens` and `costUsd` into `baseline.json` (optional fields, so older
+  baselines still read), and `compareToBaseline` fails a run whose total tokens or cost rose more
+  than `COST_RISE_LIMIT` (25 %) above them, naming which and by how much. A drop never fails, an
+  unknown cost is never failed on cost, and a baseline without them is gated on passes only, so
+  each route's cost gate starts at its next re-baseline. Re-baseline with `--record
+  --update-baseline`, so the baseline's cost comes from the same run as the fixtures CI replays (a
+  separate live run can differ in cache use alone). A route still on hand-written fixtures (zero
+  tokens) always replays under its baseline, so its cost gate waits for real recordings.
 - `packages/prompts/` (NS-110): versioned prompt files (`prompts/<route>/vN.md`), locked by
   hash in `prompts.lock.json`. A test fails if a committed version changes; write `vN+1`.
 - `packages/profile/` (NS-110): resume (TXT/MD/DOCX/PDF) → profile graph via the

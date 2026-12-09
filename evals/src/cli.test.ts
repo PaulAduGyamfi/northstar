@@ -110,6 +110,10 @@ describe("eval cli", () => {
       model: "claude-opus-5-5",
       promptVersion: 1,
       date: "2026-11-25",
+      // The run's tokens and cost, so later runs are gated on them (NS-362).
+      inputTokens: 300,
+      outputTokens: 30,
+      costUsd: 0.0018,
     });
   });
 
