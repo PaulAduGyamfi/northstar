@@ -239,6 +239,52 @@ export async function setJobField(
   });
 }
 
+// "Fill it in" on a draft in the app (NS-338 slice 3): Paul's title and company for a job saved
+// as a draft, through setJobField, the `jobs set` write path. Only a draft: a ready job's fields
+// stay with `jobs set`. One transaction holding the job's row lock, so a save that makes it ready
+// meanwhile can't be overwritten, and a refused title leaves the company unwritten too. Company
+// first, so the title completes it and `job.draft_completed` is written once.
+export type FillDraftError = { kind: "NotFound" } | { kind: "NotDraft" } | SetFieldError;
+
+// Carries a refused field out of the transaction, so the company written before it rolls back.
+class FillRefused extends Error {
+  constructor(readonly refusal: SetFieldError) {
+    super("FillRefused");
+  }
+}
+
+export async function fillDraftJob(
+  db: Db,
+  input: { candidateId: CandidateId; jobId: string; title: string; company: string },
+): Promise<Result<{ status: "draft" | "ready" }, FillDraftError>> {
+  try {
+    return await db.transaction(async (tx) => {
+      const [current] = await tx
+        .select({ status: job.status })
+        .from(job)
+        .where(and(eq(job.id, input.jobId), eq(job.candidateId, input.candidateId)))
+        .for("update");
+      if (!current) return err({ kind: "NotFound" } as const);
+      if (current.status !== "draft") return err({ kind: "NotDraft" } as const);
+      // setJobField's own transaction runs as a savepoint inside this one.
+      const scoped = tx as unknown as Db;
+      const base = { candidateId: input.candidateId, jobId: input.jobId };
+      const company = await setJobField(scoped, {
+        ...base,
+        field: "company",
+        value: input.company,
+      });
+      if (!company.ok) throw new FillRefused(company.error);
+      const title = await setJobField(scoped, { ...base, field: "title", value: input.title });
+      if (!title.ok) throw new FillRefused(title.error);
+      return ok({ status: title.value.status });
+    });
+  } catch (error) {
+    if (error instanceof FillRefused) return err(error.refusal);
+    throw error;
+  }
+}
+
 export type DedupeCandidate = {
   jobId: string;
   company: string | null;

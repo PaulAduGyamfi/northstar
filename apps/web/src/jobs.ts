@@ -284,6 +284,8 @@ export type AddedRow = {
   link: string | null;
   queueId: string | null;
   application: { words: string; link: string } | null;
+  // A draft: Paul fills in its title and company here (NS-338 slice 3), starting from what it has.
+  fill: { jobId: string; title: string; company: string } | null;
 };
 
 // One job Paul added in words: its name, company, where it stands and what he can do next.
@@ -303,5 +305,35 @@ export function addedRow(a: AddedJobView): AddedRow {
           link: `/pipeline/${encodeURIComponent(a.application.id)}`,
         }
       : null,
+    fill:
+      a.state === "draft" ? { jobId: a.id, title: a.title ?? "", company: a.company ?? "" } : null,
   };
+}
+
+// "Fill it in" on a draft (NS-338 slice 3): its title and company, then Northstar scores it.
+export const FILL_HEADING = "Add its title and company";
+export const FILL_TITLE = "Job title";
+export const FILL_COMPANY = "Company";
+export const FILL_BUTTON = "Save";
+// The API's own limit for each (POSTING_TEXT_MAX).
+export const FILL_MAX = 200;
+
+// What's wrong with Paul's two values before anything is sent, or null.
+export function fillProblem(title: string, company: string): string | null {
+  if (title.trim() === "" || company.trim() === "")
+    return "Add both the job title and the company.";
+  if (title.trim().length > FILL_MAX || company.trim().length > FILL_MAX) {
+    return "Use 200 characters or fewer for each.";
+  }
+  return null;
+}
+
+// The API's answer to a fill, in words.
+export function fillResultWords(status: number | null, code: unknown): string {
+  if (status === 200 && code === "ready") return "Saved. Northstar is scoring this job now.";
+  if (status === 200) return "Saved, but Northstar still needs its title and company.";
+  if (status === 400) return "Northstar couldn't use that. Check the title and company.";
+  if (status === 404) return "This job isn't saved any more.";
+  if (code === "not_draft") return "This job already has its title and company.";
+  return "Northstar couldn't save that just now. Nothing is lost. Try again.";
 }

@@ -1,6 +1,6 @@
 # NS-338: Show where a job you added went
 
-Status: slice 1 merged (#677); slice 2 in review
+Status: slices 1 (#677) and 2 (#683) merged; slice 3 in review
 Issue: #659 (agent-filed, Parent: #493)
 Requirements: SRC-001, UX-014, OBS-001
 Rules that apply: `.claude/rules/db.md`, `.claude/rules/web.md`, AGENTS.md product rules
@@ -48,8 +48,12 @@ Why it can vanish today (`GET /jobs`, `apps/api/src/jobs.ts`):
 2. **Web.** Jobs' "Added by you" section, each row with its state in words and an `id` anchor,
    highlighted when the page opens on it; the add form's answer links there ("See it in Jobs", or
    the draft's line).
-3. **Fill a draft in the app.** `POST /jobs/fill` (session only) sets title and company through
-   `setJobField`, then one scoring pass; the draft's row has a small form.
+3. **Fill a draft in the app.** `POST /jobs/fill` (session only; each value trimmed, 1–200
+   characters, no hidden characters) fills a draft only, through `fillDraftJob` (`packages/db`:
+   one transaction under the job's row lock, company then title through `setJobField`, so `job.draft_completed` is written once; a job
+   that isn't a draft is refused, `409 not_draft`), then one scoring pass whose failure never
+   fails the fill. The draft's row has "Add its title and company" (`FillDraftForm`), which
+   checks both values first and reloads the page after a fill.
 
 ## Acceptance criteria
 - [x] A ready, scored job Paul added is listed under `added` with `state: ready` and its score.
@@ -58,7 +62,7 @@ Why it can vanish today (`GET /jobs`, `apps/api/src/jobs.ts`):
 - [x] Adding an already saved job records nothing twice and still lists it.
 - [x] A job Paul added that ranks past the top 100 still shows under `added`.
 - [x] After a save the page links to the job's row (slice 2).
-- [ ] Paul can fill a draft's title and company in the app (slice 3).
+- [x] Paul can fill a draft's title and company in the app (slice 3).
 
 ## Out of scope
 - Marking jobs Paul saved with the browser extension (a follow-up: the same event from its

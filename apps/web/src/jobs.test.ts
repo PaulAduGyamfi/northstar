@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   addedRow,
   addedStateWords,
+  fillProblem,
+  fillResultWords,
   fitWords,
   type JobView,
   jobAnchor,
@@ -344,5 +346,56 @@ describe("jobs Paul added (NS-338)", () => {
 
   it("drops a link that isn't https", () => {
     expect(addedRow({ ...mine, url: "javascript:alert(1)" }).link).toBe(null);
+  });
+});
+
+describe("filling a draft in (NS-338 slice 3)", () => {
+  const draft = {
+    id: "4f1c2b3a-0000-4000-8000-000000000002",
+    state: "draft" as const,
+    application: null,
+    title: null,
+    company: "Globex",
+    fit: null,
+    url: null,
+  };
+
+  it("offers the form on a draft only, starting from what it already has", () => {
+    expect([
+      addedRow(draft).fill,
+      addedRow({ ...draft, state: "ready", title: "Platform Engineer" }).fill,
+    ]).toEqual([{ jobId: draft.id, title: "", company: "Globex" }, null]);
+  });
+
+  it("asks for both values, each under the limit, before sending anything", () => {
+    expect([
+      fillProblem(" ", "Globex"),
+      fillProblem("Platform Engineer", "x".repeat(201)),
+      fillProblem("Platform Engineer", "Globex"),
+    ]).toEqual([
+      "Add both the job title and the company.",
+      "Use 200 characters or fewer for each.",
+      null,
+    ]);
+  });
+
+  it("words each answer, and never promises a score it didn't get", () => {
+    expect([
+      fillResultWords(200, "ready"),
+      fillResultWords(200, "draft"),
+      fillResultWords(400, "bad_request"),
+      fillResultWords(404, "not_found"),
+      fillResultWords(409, "not_draft"),
+      fillResultWords(503, "unavailable"),
+      fillResultWords(null, null),
+    ]).toEqual([
+      "Saved. Northstar is scoring this job now.",
+      "Saved, but Northstar still needs its title and company.",
+      "Northstar couldn't use that. Check the title and company.",
+      "This job isn't saved any more.",
+      "This job already has its title and company.",
+      "Northstar couldn't save that just now. Nothing is lost. Try again.",
+      "Northstar couldn't save that just now. Nothing is lost. Try again.",
+    ]);
   });
 });
