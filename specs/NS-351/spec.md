@@ -29,12 +29,13 @@ or when each last ran.
   settings it governs:
   - **Observe & draft:** watch companies, prepare applications and draft answers and replies, all
     waiting for Paul's OK. Nothing is sent.
-  - **Assisted apply:** the same, and Northstar sends an application once Paul approves it.
+  - **Assisted apply:** the same, and Northstar sends an application once Paul approves it, or a rule he set in
+    "Send applications for me" does.
   - **High throughput:** the same, with the daily limit raised to APPLY-007's 25.
 - `presetOf(values)` names the preset the effective values match, else "Custom".
 - The API's `POST /settings/features/preset` (session only) stores every value of the chosen
   preset in one transaction (`setFeaturePreset`), each as its own `features.setting_changed`
-  event, and adds one `features.preset_chosen` event (the preset's key only).
+  event, and adds one `features.preset_chosen` event (the preset's key and how many settings changed).
 - "What Northstar does for you" opens with the mode picker: three cards, the current one marked,
   or "Custom" when a setting was changed after. The separate settings stay below, unchanged.
 - Embeddings and their threshold are never touched by a preset: they need a key and a measured

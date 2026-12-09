@@ -154,6 +154,28 @@ describe("setFeaturePreset (NS-351 slice 2)", () => {
     expect([stored.job_embeddings, stored.duplicate_threshold]).toEqual(["on", undefined]);
   });
 
+  it("stores none of a preset's settings when its last write fails", async () => {
+    // A test-only trigger refuses the choice's own event, the transaction's last write.
+    await db.execute(sql`create function refuse_preset_event() returns trigger language plpgsql as $$
+      begin
+        if new.type = 'features.preset_chosen' then raise exception 'refused for the test'; end if;
+        return new;
+      end $$`);
+    await db.execute(
+      sql`create trigger refuse_preset_event before insert on domain_event for each row execute function refuse_preset_event()`,
+    );
+    try {
+      await expect(setFeaturePreset(db, { candidateId, preset: "assisted" })).rejects.toThrow();
+      expect([
+        await readFeatureSettings(db, candidateId),
+        (await events("features.setting_changed")).length,
+      ]).toEqual([{}, 0]);
+    } finally {
+      await db.execute(sql`drop trigger refuse_preset_event on domain_event`);
+      await db.execute(sql`drop function refuse_preset_event()`);
+    }
+  });
+
   it("refuses a preset it doesn't know, storing nothing", async () => {
     const result = await setFeaturePreset(db, { candidateId, preset: "everything" });
     expect([result, await readFeatureSettings(db, candidateId)]).toEqual([

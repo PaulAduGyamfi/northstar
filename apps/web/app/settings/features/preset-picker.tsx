@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 import {
+  PRESET_COST,
   PRESET_PROMISE,
   PRESET_WORDS,
   PRESETS,
@@ -72,6 +73,7 @@ export function PresetPicker({ preset }: { preset: string | undefined }) {
           </li>
         ))}
       </ul>
+      <p className="feature-text">{PRESET_COST}</p>
       <p className="feature-text">{PRESET_PROMISE}</p>
       {/* One message area that stays mounted, so the refresh after a choice keeps it on screen. */}
       <p role="status">{message}</p>

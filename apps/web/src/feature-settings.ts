@@ -257,17 +257,21 @@ export const PRESET_WORDS: Record<PresetKey, PresetWords> = {
   },
   assisted: {
     title: "Assisted apply",
-    does: "The same, and Northstar sends each application after you approve it. It gets up to 10 ready a day.",
+    does: "The same, and Northstar sends each application once you approve it, or a rule you set does. It gets up to 10 ready a day.",
   },
   throughput: {
     title: "High throughput",
-    does: "The same, with up to 25 applications ready a day. Each one still needs your OK.",
+    does: "The same, with up to 25 applications ready a day. Each one still needs your OK or your rule.",
   },
 };
 
 // What always holds, whichever one Paul picks.
 export const PRESET_PROMISE =
-  "No choice here sends anything you did not approve. Your safety switches stay as they are.";
+  "No choice here changes your rules for sending or your safety switches.";
+
+// Every choice turns on drafting and grading, which use paid AI help.
+export const PRESET_COST =
+  "Every choice has Northstar write answers and replies and sort job emails. That uses paid AI help.";
 
 const isPreset = (p: string | undefined): p is PresetKey =>
   p !== undefined && (PRESETS as readonly string[]).includes(p);
