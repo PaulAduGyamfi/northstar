@@ -338,6 +338,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Its proof is read for the page only through `readSentApplication` (`sent-read.ts`, NS-327,
   read-only, the candidate's own application and its `submitted` row), whose one caller, the API's
   `GET /applications/sent`, words it field by field.
+  What the browser saw when a submission stopped (NS-358, migration 0136) is
+  `submission_diagnostic`, one per submission, append-only (a trigger), written only through
+  `recordDiagnostic` (`apply-write.ts`) for a `needs_human` row whose reason is the trace's own,
+  under the submission's row lock. CHECKs hold the steps to `DIAGNOSTIC_STEPS` and
+  `DIAGNOSTIC_OUTCOMES` codes and the screenshot to a hash of its own bytes within 5 MiB. The
+  screenshot can show Paul's typed details: read it only through `readDiagnostic` (the
+  candidate's own application) and never put a byte of it, or the trace, in an event, span or log.
   `@northstar/db/testing` exports the PGlite test helpers to other packages' tests.
 - The credential vault (NS-122, ADR-0010) is `vault_secret` and `vault_access`, append-only
   (triggers), written only through `vault-write.ts`. It holds sealed bytes only: never put a

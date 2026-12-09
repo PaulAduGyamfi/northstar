@@ -1764,7 +1764,12 @@ Exists now:
   verified approval throws `NotApprovedError`), re-hashes the package and its files, claims the
   submission once in `packages/db` (`apply-write.ts`: idempotency key, requisition dedupe,
   one in progress per ATS, 90 s gap, 25 a day), drives the form through a `FormDriver`, and
-  stores proof (`submission_proof`, append-only). Anything it can't finish is `needs_human`
+  stores proof (`submission_proof`, append-only). Since NS-358 a submission that stops after the
+  browser opened keeps what the browser saw: each step's fixed code and the last page's screenshot,
+  taken before the browser closes, stored after the ending in append-only `submission_diagnostic`
+  (migration 0136, `recordDiagnostic`; best effort, the span says only whether it was kept), shown
+  on the application's page as "What the browser saw" through the API's
+  `GET /applications/diagnostic` (session only), linked from the "Needs your hands" card. Anything it can't finish is `needs_human`
   with a reason code, never retried blindly: a repeated call finds a live claim `InProgress`,
   and only a claim older than 15 minutes becomes `needs_human` (`outcome_unknown`). The
   requisition is the posting id read from the apply URL. Since NS-143, `sweepStaleClaims`

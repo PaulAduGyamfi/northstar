@@ -1530,6 +1530,15 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   background: var(--surface-2);
   overflow-wrap: anywhere;
 }
+/* "What the browser saw" (NS-358): the last page's picture, never wider than its column. */
+.browser-saw {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+}
 .sent-answers div {
   padding: var(--space-3) 0;
   border-top: 1px solid var(--line);

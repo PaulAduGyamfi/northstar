@@ -60,3 +60,10 @@ pre-approval read (slice 8b's `readGenericPage`).
   `packages/domain`; the drivers' optional `screenshot()`; `drive` and `driveGeneric` record the
   trace and take the screenshot before the browser closes; `keepDiagnostic` behind the optional
   `recordDiagnostic` port. Nothing is stored until slice 2 binds the port (the migration).
+- Slice 2 (migration 0136): append-only `submission_diagnostic` with CHECKs on the step codes,
+  the screenshot's size and its own hash; `recordDiagnostic` (only a `needs_human` row whose reason
+  is the trace's, under its row lock; a repeat answers the first row) and `readDiagnostic` in
+  `apply-write.ts`; `dbPorts` binds the gateway's port, and a refusal shows on the span as
+  `failed` with its code. The API's `GET /applications/diagnostic` (session only, the screenshot
+  as base64); the application page's "What the browser saw" while it waits for Paul's hands, and a
+  link to it from the "Needs your hands" card.

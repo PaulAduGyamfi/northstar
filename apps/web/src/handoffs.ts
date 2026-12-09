@@ -24,6 +24,8 @@ export type HandoffCard = {
   handoffId: string;
   title: string;
   href: string | null;
+  // The application's own page, at what the browser saw when it stopped (NS-358).
+  sawHref: string;
   prefill: boolean;
   checkSubmission?: boolean;
   // The form's questions Northstar had no answer for (NS-361), in the employer's words.
@@ -76,6 +78,13 @@ export function safeHref(url: string): string | null {
 
 const ATS_NAME = /^[a-z][a-z0-9]*$/;
 
+// The application's page, opened at "What the browser saw" (NS-358). The id is encoded, so an odd
+// one can only ever name a path under /pipeline/.
+export const BROWSER_SAW_ID = "browser-saw";
+export function browserSawHref(applicationId: string): string {
+  return `/pipeline/${encodeURIComponent(applicationId)}#${BROWSER_SAW_ID}`;
+}
+
 export function handoffCards(items: HandoffItem[]): HandoffCard[] {
   return items.map((h) => {
     // A job site the general filler opened (NS-316 slice 6) has no product name to show.
@@ -93,6 +102,7 @@ export function handoffCards(items: HandoffItem[]): HandoffCard[] {
       handoffId: h.handoffId,
       title: `${form} form: ${why}`,
       href: safeHref(h.applyUrl),
+      sawHref: browserSawHref(h.applicationId),
       prefill: h.ats !== "generic" && !checkSubmission,
       ...(checkSubmission ? { checkSubmission } : {}),
       ...(h.reason === "unmapped_required" && h.missing
