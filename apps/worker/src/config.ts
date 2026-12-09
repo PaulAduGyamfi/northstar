@@ -42,10 +42,14 @@ export type WorkerConfig = {
   // key and spend caps drafting runs with are read whenever a real key is set, so Paul can turn
   // drafting on in the app; null without one, and then nothing is drafted whatever the setting.
   draftingLlm: DraftingLlm | null;
-  // Board polling in the worker (NS-294): off until Paul turns it on. On, it reads each watched
-  // board when its tier says it is due, as `jobs run` does, then scores and runs the fresh-job
-  // alert pass with these ALERT_* defaults (Paul's stored alert settings still win, field by field).
-  boardPoll: { on: false } | { on: true; alerts: AlertConfig };
+  // The board poll's alert defaults (NS-294): its pass reads each watched board when its tier says
+  // it is due, as `jobs run` does, then scores and runs the fresh-job alert pass with these
+  // defaults (Paul's stored alert settings still win, field by field). Since NS-351 whether it runs
+  // is Paul's `board_poll`
+  // setting, read on every pass (WORKER_BOARD_POLL is its starting setting in `featureEnv`), so
+  // the ALERT_* defaults are read whatever it says. A bad one never stops the worker: the poll
+  // still runs and scores, and only alerts wait (`alertProblem` names the setting, never a value).
+  boardPoll: { alerts: AlertConfig | null; alertProblem: string | null };
   // The environment's text for each feature setting Paul can change in the app (NS-319,
   // ADR-0035): the starting setting, which his stored value overrides on every pass. Non-secret
   // values only (on, off, a number); unset keys are absent.
@@ -138,18 +142,19 @@ function jobPipeline(env: Record<string, string | undefined>): WorkerConfig["job
   return { on: true, dailyCap };
 }
 
-// Read only while board polling is on: the ALERT_* defaults matter only to its alert pass. The
-// machine's own zone is the default zone, as for the jobs CLI.
+// The board poll's settings (NS-294; NS-351). WORKER_BOARD_POLL must still read on or off: a bad
+// value stops the worker at start (ADR-0035 item 2). The machine's own zone is the default zone,
+// as for the jobs CLI.
 function boardPoll(
   env: Record<string, string | undefined>,
   machineZone: string,
 ): WorkerConfig["boardPoll"] {
   const value = raw(env, "WORKER_BOARD_POLL") ?? "off";
-  if (value === "off") return { on: false };
-  if (value !== "on") throw new Error("WORKER_BOARD_POLL: on or off");
+  if (value !== "on" && value !== "off") throw new Error("WORKER_BOARD_POLL: on or off");
   const alerts = loadAlertConfig(env, machineZone);
-  if (!alerts.ok) throw new Error(`${alerts.setting}: not a valid value; see .env.example`);
-  return { on: true, alerts: alerts.value };
+  return alerts.ok
+    ? { alerts: alerts.value, alertProblem: null }
+    : { alerts: null, alertProblem: alerts.setting };
 }
 
 export type DraftingLlm = { llm: LlmConfig; budget: LlmBudget };
@@ -168,6 +173,7 @@ function draftingLlm(
     budget: loadLlmBudget({
       LLM_DAILY_CAP_USD: env.LLM_DAILY_CAP_USD,
       LLM_MONTHLY_CAP_USD: env.LLM_MONTHLY_CAP_USD,
+      LLM_ROUTE_DAILY_CAPS_USD: env.LLM_ROUTE_DAILY_CAPS_USD,
     }),
   };
 }
@@ -183,6 +189,7 @@ function answerDrafts(env: Record<string, string | undefined>): WorkerConfig["an
     budget: loadLlmBudget({
       LLM_DAILY_CAP_USD: env.LLM_DAILY_CAP_USD,
       LLM_MONTHLY_CAP_USD: env.LLM_MONTHLY_CAP_USD,
+      LLM_ROUTE_DAILY_CAPS_USD: env.LLM_ROUTE_DAILY_CAPS_USD,
     }),
   };
 }

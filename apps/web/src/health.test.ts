@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { labelOf, meaningOf, STATUS_EMPTY, shortTime, statusView } from "./health";
+import {
+  HEADLESS_MEANING,
+  labelOf,
+  meaningOf,
+  NO_BROWSER_MEANING,
+  STATUS_EMPTY,
+  shortTime,
+  statusView,
+} from "./health";
 import type { HealthView } from "./system";
 
 // The Status page's top card (NS-302). Synthetic parts only.
@@ -224,5 +232,50 @@ describe("the Gmail and Calendar sign-in (NS-360)", () => {
       () => "",
     );
     expect(view.working).toEqual(["Gmail and Calendar"]);
+  });
+});
+
+describe("the sending browser's setup (NS-360 slice 2)", () => {
+  const view = (health: "down" | "degraded") =>
+    statusView(
+      {
+        overall: "degraded",
+        subsystems: [part("worker:apply-browser", "setup", health, "Server reason")],
+      },
+      () => "",
+    ).problems[0];
+
+  it("says sending has no browser, points to the guide and links to where sending turns off", () => {
+    const row = view("down");
+    expect([row?.label, row?.meaning, row?.link]).toEqual([
+      "Needs setting up",
+      'Sending is on, but Northstar has no browser to send with. Set one up as "Turning things on" in the setup guide says.',
+      { href: "/settings/features", text: "Go to What Northstar does for you" },
+    ]);
+  });
+
+  it("says a headless shell can't fill other career sites' forms, with no link", () => {
+    const row = view("degraded");
+    expect([row?.label, row?.meaning, row?.link]).toEqual([
+      "Needs setting up",
+      HEADLESS_MEANING,
+      null,
+    ]);
+  });
+
+  it("counts both as needing a look", () => {
+    expect(
+      statusView(
+        {
+          overall: "degraded",
+          subsystems: [part("worker:apply-browser", "setup", "down")],
+        },
+        () => "",
+      ).needs,
+    ).toBe(1);
+  });
+
+  it("keeps the down meaning in one place", () => {
+    expect(NO_BROWSER_MEANING).toContain('"Turning things on" in the setup guide');
   });
 });

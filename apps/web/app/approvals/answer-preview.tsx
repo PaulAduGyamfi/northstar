@@ -6,7 +6,14 @@ import { apiFetch, isTimeout } from "../../src/client-fetch";
 
 // "Show the answer" for one answer request (NS-281 slice 3b): fetched only when Paul asks, shown as
 // plain text. Read-only: approving or rejecting stays the queue's own buttons.
-export function AnswerPreview({ requestId }: { requestId: string }) {
+// `onShown` lets the digest card know Paul has read it (NS-353).
+export function AnswerPreview({
+  requestId,
+  onShown,
+}: {
+  requestId: string;
+  onShown?: (requestId: string) => void;
+}) {
   const [answer, setAnswer] = useState<AnswerBody | null>(null);
   const [error, setError] = useState<string | null>(null);
   async function show() {
@@ -25,6 +32,7 @@ export function AnswerPreview({ requestId }: { requestId: string }) {
         return;
       }
       setAnswer(parsed.data);
+      onShown?.(requestId);
     } catch (e) {
       setError(isTimeout(e) ? "No answer in time. Try again." : "Couldn't reach Northstar.");
     }

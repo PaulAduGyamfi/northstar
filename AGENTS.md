@@ -1577,6 +1577,16 @@ Exists now:
   u undo, j/k or the arrows between rows; nothing while typing, held, with a modifier, busy, in the
   reason form, inside "Decide several at once" or on a card Paul hasn't opened), and a
   notification's request waits behind "Show it" like any other. No inline edit or push approve yet.
+  Since NS-353 (slice 1) routine requests are gathered into one card: `routineRequests`
+  (`packages/db`, `routine-read.ts`, read-only, stored rows only) names the waiting answers with a
+  stored draft, prep plans with a stored plan, and replies whose stored draft is exactly a nudge
+  (`isNudgeBody`, no cites, follow-ups or Reply-To on another domain). `GET /approvals` gives each
+  item `routine` (a failed read makes none routine), and the Queue's "Quick items" card
+  (`app/approvals/digest-card.tsx`, `splitRoutine` and its words in `src/approvals.ts`) lists them
+  with "Look at this one" and approves or turns down all of them through `POST /approvals/decide`,
+  with the same undo; one Paul opened or a notification named goes on the one-by-one card. A
+  drafted answer is banked and later counts as reuse, so "Approve" waits until Paul has shown every
+  answer on the card (`digestActions`).
   Since NS-326 (#572, APPLY-004) Paul sets his auto-approve rule in the app: a rule may carry
   `maxPerDay` (1–25, optional; `PolicyRule`, no migration), and `requestApprovalWithFacts` counts
   today's live policy approvals (not undone, by the Gate's clock, under the candidate's row lock)
@@ -1645,7 +1655,15 @@ Exists now:
   it. Since NS-219 `/health` shows it too: the API's `GET /system/spend` (session only,
   `apps/api/src/spend.ts`) gives today's and this month's spend, the caps and the priorities
   held back now (`pausedPriorities`, the gateway's own rule), and the "AI help costs" card (named so since NS-292) says it in
-  words (`src/spend.ts`). Each worker pool also has a limit (`apps/worker/src/pools.ts`:
+  words (`src/spend.ts`). Since NS-362 (slice 2, ADR-0044, Accepted) a route may also have its own daily cap
+  (`LLM_ROUTE_DAILY_CAPS_USD`, `route=dollars` pairs, read by `loadLlmBudget` into
+  `routeDailyUsd`): `spendHold` checks the global caps by priority, then the route's own cap at
+  100 % whatever its priority (`HeldBack` by `budget`, `route_daily`), on its spend today
+  (`readRouteSpendToday`, the meter's `routeSpentToday`; a meter without it holds a capped route
+  back). The embedding client uses the same rule. `GET /system/spend` also answers each route's
+  calls and spend today and this month (`readLlmSpendByRoute`, dearest first), its own cap and
+  whether that cap holds it now, and the card lists them under "What each kind of help cost" in
+  the route's words (`ROUTES`). Each worker pool also has a limit (`apps/worker/src/pools.ts`:
   `loadPoolLimits` reads `WORKER_PIPELINE_CONCURRENCY`, default 4, at most 16, and
   `WORKER_APPLY_BROWSER_CONCURRENCY`, default 1, at most 4; `workerOptions` gives a pool's
   Temporal options: the limit on activities, at least 2 workflow tasks), for the worker process
@@ -1845,6 +1863,15 @@ Exists now:
   `GET /handoffs` and `POST /handoffs/resolve`, and Today shows a "Needs your hands" card. Paul's
   "I submitted it" moves the application `needs_human` → `submitted` once
   (`application:<id>:handoff:<handoffId>:submitted`).
+  Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`: the form asked for
+  required fields the approved package didn't fill). The gateway passes the missing fields' names
+  to `recordNeedsHuman`, and the `apply_submission.needs_human` event keeps them as
+  `missingFields`: at most 20 names, never a value; a name with a control character is dropped.
+  `readHandoffMissingFields` (`packages/db`, read-only) names each one by the job's newest stored
+  form label and counts the rest. `GET /handoffs` gives such an item `missing` (labels through
+  `postingText`, at most 10, then a count; a failed read just leaves it off). The card lists the
+  questions and links to "Answers for application forms" (`MISSING_WORDS`,
+  `apps/web/src/handoffs.ts`). Push stays challenge-only.
   Since NS-192 (slice 1) the package itself is stored: `requestPackageApproval` files the Gate
   request and stores the package in append-only `application_package` (`packages/db`,
   `application-package-schema.ts`) in one transaction. Its foreign key pins the request's id,
@@ -2063,6 +2090,40 @@ Exists now:
   (2026-12-09); every other optional box stays unticked. The recorded views are synthetic
   fixtures (`accounts/test/workday-recorded.ts`). No account creation or sign-in runs yet: the
   run's account steps (slice 3) press and type.
+  Since slice 3a the account-step engine exists, as plain code over ports with no caller
+  (`accounts/run.ts`, `runAccountSteps`, ADR-0039 item 3). It answers `ready`, `wait`,
+  `held_back` or `needs_human` with a reason code:
+  - **Registry first:** a missing tenant, another email, Paul's own mark, or `needs_human` or
+    `locked` stops before anything is typed. A `sign_in` package goes on only for an `active`
+    tenant, and never creates or resets.
+  - **Create:** only while `account_create` is on and fewer than `MAX_NEW_TENANTS_PER_DAY` (3)
+    started today, through `beginAccountCreation` with the run's claim. The new password is
+    sealed before the sign-up page is filled. Each notice is decided by `decideConsent` under
+    Paul's policy (under "ask per site" only the notice whose SHA-256 the package pinned) and kept
+    by `recordConsent` before its box is ticked; marketing, unclassified and optional boxes stay
+    unticked, except one the platform allows. The verification window opens before the sign-up is
+    sent. A sign-up that stops before its email check moves the tenant to `needs_human`, so no
+    later run takes it for a crashed run's account.
+  - **Another run's account:** a live claim waits; a crashed run's sealed password signs in,
+    never creating again; one with no password continues only under its own claim.
+  - **Sign-in problems:** a wrong password resets once in a `create` run, the new password sealed
+    after the email came and before it is typed. Failing again, or a lock, goes to Paul.
+  - **Verification:** with no known sender domain (Workday's aren't recorded yet) or no reads,
+    verification is a handoff (`verify_email`).
+  - **Spans:** `apply.account_step` holds the step, outcome and reason only.
+
+  Since slice 3b the Workday side of it exists (`accounts/workday-site.ts`, `createWorkdaySite`,
+  no caller). It reaches each view through the recorded openers only (never a third-party
+  sign-in) and acts only on a view `checkWorkdayView` recognized, on the tenant's exact host:
+  - each target is exactly one match by the browser's own count;
+  - each typed value is read back, and the view is read again before the press;
+  - the terms box is ticked only when the engine kept its notice, and the notice is the dialog's
+    own words at the answered place.
+
+  What Workday shows after a press isn't recorded yet, so every press answers `unknown` and the
+  engine hands it to Paul. Finishing a reset, typing a code and resending act on nothing, and no
+  sender domains are named. Recording those pages needs Paul (spec open question 4). The vault
+  opening bound to the package (3c) and the wiring in `submitGeneric` (3d) come next.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:
@@ -2169,6 +2230,13 @@ Exists now:
   - A failure leaves only its error's class, on the pass's `google.read_pass` span too. A pass
     failing its 3 attempts is a `google.read_pass` dead letter, and so is a stored grant this
     worker can't open (`grant_unreadable`: its vault key isn't the API's), once per run.
+  - Since NS-357 (slice 1) a read Google refused (`isGoogleRefusal`, `packages/inbox`: a 400, 404
+    or a 403 that isn't a rate limit, marked where the shared GET throws it; never a 401, which a
+    fresh access token may clear) is a permanent error (`permanentReason`,
+    `apps/worker/src/permanent.ts`, which also names a non-retryable `LlmTransportError` for later
+    slices). The reads activity throws only Google's as a non-retryable `PermanentFailure`, so it is
+    tried once, and the workflow records its own letter, `<what>_refused` (one try, once per run),
+    that says retrying won't help (`isPermanentFailure`, `src/workflows/permanent-failure.ts`).
   - `loadWorkerConfig` reads `googleReads`: the reads client (`loadGoogleReadsClient`, now in
     `packages/domain`, shared with the API) and `VAULT_MASTER_KEY_FILE`.
   - `ensureLoops` starts interviews while both are set, and the inbox only with a Claude key too
@@ -2184,7 +2252,16 @@ Exists now:
   while connected, down once broken ("Needs reconnecting" on Status, linking to Settings), and no
   part before Paul connects (connecting is his choice). Today's main button is "Reconnect Gmail and
   Calendar" when that is the first thing left to set up (`todayMain`'s `firstSetup`), with why
-  under it (`mainNote`).
+  under it (`mainNote`). Since slice 2 (migration 0134) the browser pool's beat also carries a
+  readiness code (`worker_heartbeat.readiness`, `WORKER_READINESS` in `packages/domain`, a CHECK
+  allowing it on the `apply-browser` row only): `no_browser` when sending is on but no Chromium is
+  named (the pool's `no_chromium` state), `headless_shell` when `WORKER_CHROMIUM_PATH` names
+  Playwright's headless shell (`browserReadiness`, `apps/worker/src/heartbeat.ts`, through
+  `isHeadlessShell`: the path's text only, never the path itself). `systemHealth` shows the
+  first as down and the second as degraded on `worker:apply-browser`, of kind `setup`; Status reads
+  "Needs setting up" with words pointing to "Turning things on" in the setup guide (`inGuide`), the
+  first linking to "What Northstar does for you", and Today's main button is "Set up sending"
+  (`todayMain`'s `sendingBlocked`) once nothing is left to set up.
   `pnpm beta:check` says whether the reads are set up (the client and `VAULT_MASTER_KEY_FILE`, names
   only) and whether Gmail and Calendar are connected, not connected or broken
   (`readGoogleGrantStatus`), each with the page that fixes it; never a value. The runbook's
@@ -2218,7 +2295,16 @@ Exists now:
   follow the stored value, today `job_pipeline`, `queue_daily_cap`, since slice 2 `apply_browser`,
   since slice 3 `answer_drafts` and since slice 4 `recruiter_extract`, `recruiter_replies` and
   `follow_up_nudges`, and since slice 5 `job_embeddings` and
-  `duplicate_threshold`, a `share` shown as a whole number out of 100). Stored in append-only
+  `duplicate_threshold`, a `share` shown as a whole number out of 100, and since NS-351
+  `board_poll`, listed first). Since NS-351 slice 2 also autonomy presets (`autonomy-presets.ts`:
+  `AUTONOMY_PRESETS`, `PRESET_VALUES`, `presetOf`): Observe and draft, Assisted apply and High
+  throughput, each a full set of values for `PRESET_KEYS` (every live setting but embeddings and
+  their threshold), stored by `setFeaturePreset` (`packages/db`: each changed key its own row and
+  event, plus one `features.preset_chosen`, in one transaction; the same preset again stores
+  nothing), chosen through the API's `POST /settings/features/preset` (session only), whose views
+  name the preset in effect or `custom`, and picked on the page's "How much Northstar does for you"
+  (`app/settings/features/preset-picker.tsx`, words in `src/feature-settings.ts`). A preset never
+  touches the auto-approve rule, the Gate, `auto_apply` or a safety switch. Stored in append-only
   `feature_setting` (`packages/db`, `feature-setting-write.ts`: `setFeatureSetting`,
   `readFeatureSettings`; `features.setting_changed` by `user`, the key and value only). The API's
   `GET` and `POST /settings/features` (session only, `apps/api/src/feature-settings.ts`; a refusal
@@ -2646,14 +2732,27 @@ Exists now:
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):
-  while `WORKER_BOARD_POLL=on` (`loadWorkerConfig`, default off; on, it also reads the `ALERT_*`
-  defaults) a pass runs `pollDue` (`packages/sources`, the same function and stored `source:<ats>`
+  while the board poll is on (since NS-351 Paul's `board_poll` setting in the app, read each pass
+  by `boardPollOn`, `src/features.ts`, else `WORKER_BOARD_POLL=on`; default off; a failed read
+  retries the pass) a pass runs `pollDue` (`packages/sources`, the same function and stored `source:<ats>`
   switches, breakers, backoff and quarantine as `jobs run`, so each board is read only when its
   tier says it is due), then `scorePending`, then `alertPass` (an alert pass that throws is logged
   by class and never fails the pass). Off, the pass does nothing. A pass that fails its 3 attempts
-  is a `jobs.poll` dead letter (one per run). `main.ts` starts it only while on, through
-  `ensureLoops` (`src/client.ts`, which now starts every long-running workflow by its setting).
+  is a `jobs.poll` dead letter (one per run). Since NS-351 `ensureLoops` (`src/client.ts`) always
+  starts it, and the `ALERT_*` defaults are read at start whatever the setting: a bad one no longer
+  stops the worker, but sends no alerts (`config.boardPoll.alertProblem`, named in the start log;
+  the pass still polls and scores). Migration 0133 adds `board_poll` to `feature_setting`'s keys.
   Embeddings stay with the `jobs` CLI. Use the worker's poll or `jobs run`, not both at once.
+  Since NS-356 running both is safe anyway: `pollDue` takes the candidate's board-poll lease first
+  (`board_poll_lease`, `packages/db`, `board-poll-lease-write.ts`: `takePollLease` claims or renews
+  it for a random holder on the database's clock, `POLL_LEASE_SECONDS` 300; `releasePollLease`), renews
+  it before each board and releases it at the end, also after a failure. A pass that can't take it
+  reads nothing (`busy`: the worker answers `{ on: true, busy: true }`, `jobs poll` and `jobs run`
+  say another board poll is running), and one whose lease went to another pass stops before its
+  next board. A board that answers OK with no postings counts up `company_watch.consecutive_empty`
+  (a poll with postings, a failure or Paul's retry sets it back to 0; `source.polled` carries it
+  as `empty`), and from `EMPTY_AFTER` (5, `packages/domain`) Status shows it as degraded ("…has
+  shown no jobs 5 times in a row. It may have moved…"); it keeps being polled.
   Since NS-295 (slice 1) also the setup check, `pnpm beta:check` (`bin.ts check` → `src/check/`):
   `gatherFacts` (`facts.ts`, ports for the files, database and Temporal) reads only names, yes/no
   answers and counts (`settingNames` keeps the text before each `=` in `.env`; `settingsFacts`
@@ -2743,7 +2842,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs watch list` / `watch remove <id>` / `watch retry <id>` | each board's tier, status and last read; stop watching one; put a quarantined one back. Paul only |
 | repo root | `pnpm --filter @northstar/sources jobs prefs` / `jobs prefs set <field> <value>` | show the search preferences / change one (`titles`, `seniority`, `locations`, `remote`, `dealbreakers` as comma lists; `compFloor`, `compTarget` per year; `currency`; `queueAt`, `suggestAt` thresholds; `-` clears). A change stores a new version and re-scores every ready job at once. Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs score` / `jobs why <job-id>` | score every job not scored for the current preferences and resume (also runs after `jobs add`, `jobs set`, each poll pass and each browser capture) / a job's score with each matched requirement, its atom, and the unmatched ones. Paul only: prints his real profile |
-| repo root | `pnpm --filter @northstar/sources jobs poll` / `jobs run` | one pass over the due boards / poll once a minute until Ctrl-C. With the worker running and `WORKER_BOARD_POLL=on` (NS-294) the worker polls instead and `jobs run` isn't needed; don't run both. Paul only: real network and database |
+| repo root | `pnpm --filter @northstar/sources jobs poll` / `jobs run` | one pass over the due boards / poll once a minute until Ctrl-C. With the worker running and "Check company job lists for new jobs" on (NS-294; in Settings since NS-351, else `WORKER_BOARD_POLL=on`) the worker polls instead and `jobs run` isn't needed; running both is safe since NS-356 (one pass at a time: the other says another board poll is running). Paul only: real network and database |
 | repo root | `pnpm --filter @northstar/sources jobs form <job-id>` | read a saved Greenhouse job's application questions from its public API and store them with the job (a changed form is a new version; the same form stores nothing); prints counts and the required questions' labels. Paul only: real network and database |
 | repo root | `pnpm --filter @northstar/sources jobs alerts` / `jobs alerts set quiet <HH:MM-HH:MM\|off>` / `jobs alerts set zone <IANA zone>` / `jobs alerts set tier1 <true\|false>` / `jobs alerts reset quiet\|zone\|tier1` | show the fresh-job alert settings in effect and whether each is set here or the `ALERT_*` default / store one (checked like the env value; the next alert pass uses it, no restart) / put one back to its default. Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs domains` / `jobs domains add <company-id> <domain>` / `jobs domains remove <company-id> <domain>` | list each company with its id and mail domains / add or remove one (checked as a plain domain; one another company holds is refused; the mail-link step reads it each time; freemail, shared ATS and hosting domains and bare public suffixes are refused). Paul only: needs `DATABASE_URL` |
@@ -2761,7 +2860,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/db db:generate` | new migration from `packages/db/src/schema.ts` (no database needed); prints "No schema changes" when migrations match |
 | repo root | `pnpm --filter @northstar/db db:migrate` | apply pending migrations as the tables' owner, `DATABASE_MIGRATION_URL`, which Node loads from the root `.env` (Paul, outside the sandbox, stack up). Builds `domain` and `db` first. The apps use `DATABASE_URL`, the `northstar_app` role (NS-212) |
 | repo root | `pnpm --filter @northstar/api start` | build and run the API on 127.0.0.1:`NORTHSTAR_API_PORT` (8787), reading the root `.env.app`; refuses to start until `NORTHSTAR_SIGNIN_KEY_SHA256` and `DATABASE_URL` are set (Paul) |
-| repo root | `pnpm --filter @northstar/worker start` | build and run the worker process (NS-225): connects to Temporal on this machine (`TEMPORAL_ADDRESS`, default 127.0.0.1:7233; stack up) and runs the `pipeline` pool, plus the `apply-browser` pool only while sending applications is on (Settings → "What Northstar does for you", else `WORKER_APPLY_BROWSER=on`; checked every 30 s, no restart, NS-319) and `WORKER_CHROMIUM_PATH` names the installed Chromium (checked at start whenever it is set); reads the root `.env.app` like the API and needs `DATABASE_URL`. At start it ensures the stale-claim sweep and the package decision relay run, the handoff notifier (NS-193) while the `PUSH_VAPID_*` settings are set, the board poll (NS-294) while `WORKER_BOARD_POLL=on` (off by default: checks your watched boards on their own schedule, scores and alerts, in place of `jobs run`), and the job pipeline's starter (NS-280) while `WORKER_JOB_PIPELINE=on` (off by default; `WORKER_QUEUE_DAILY_CAP`, default 5): it queues ready jobs in the queue band, files their packages to the Queue and starts their submission runs, which wait for Paul's approval or one by a policy he set. With answer drafts on too (Settings → "What Northstar does for you", else `WORKER_ANSWER_DRAFTS=on`; off by default; needs `ANTHROPIC_API_KEY`), a package that stops at a question the bank can't answer gets a drafted answer sent to the Queue (about 10 a day). Turning it off stops new runs; runs already started finish, and `auto_apply` off stops any submission at once. Paul only: real database and Temporal; agents never run it |
+| repo root | `pnpm --filter @northstar/worker start` | build and run the worker process (NS-225): connects to Temporal on this machine (`TEMPORAL_ADDRESS`, default 127.0.0.1:7233; stack up) and runs the `pipeline` pool, plus the `apply-browser` pool only while sending applications is on (Settings → "What Northstar does for you", else `WORKER_APPLY_BROWSER=on`; checked every 30 s, no restart, NS-319) and `WORKER_CHROMIUM_PATH` names the installed Chromium (checked at start whenever it is set); reads the root `.env.app` like the API and needs `DATABASE_URL`. At start it ensures the stale-claim sweep and the package decision relay run, the handoff notifier (NS-193) while the `PUSH_VAPID_*` settings are set, the board poll (NS-294), which acts only while "Check company job lists for new jobs" is on (Settings → "What Northstar does for you" since NS-351, checked every pass, else `WORKER_BOARD_POLL=on`; off by default: checks your watched boards on their own schedule, scores and alerts, in place of `jobs run`), and the job pipeline's starter (NS-280) while `WORKER_JOB_PIPELINE=on` (off by default; `WORKER_QUEUE_DAILY_CAP`, default 5): it queues ready jobs in the queue band, files their packages to the Queue and starts their submission runs, which wait for Paul's approval or one by a policy he set. With answer drafts on too (Settings → "What Northstar does for you", else `WORKER_ANSWER_DRAFTS=on`; off by default; needs `ANTHROPIC_API_KEY`), a package that stops at a question the bank can't answer gets a drafted answer sent to the Queue (about 10 a day). Turning it off stops new runs; runs already started finish, and `auto_apply` off stops any submission at once. Paul only: real database and Temporal; agents never run it |
 | repo root | `pnpm --filter @northstar/web build` / `pnpm --filter @northstar/web start` | build and serve the web app on 127.0.0.1:3100; open it at `http://northstar.localhost:3100` (`NORTHSTAR_WEB_ORIGIN`, ADR-0018). It doesn't read the root `.env` or `.env.app`: export `NORTHSTAR_API_ORIGIN` (default `http://127.0.0.1:8787`) in the shell before build and start if the API's port changed. `pnpm --filter @northstar/web dev` while developing |
 | repo root | `pnpm --filter @northstar/extension build` | build the browser extension into `apps/extension/dist`; load that folder in `chrome://extensions` ("Load unpacked"), then paste the extension token in its options (Paul). The API needs `NORTHSTAR_EXTENSION_TOKEN_SHA256` and `DATABASE_URL` for captures |
 

@@ -1,6 +1,6 @@
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { z } from "zod";
-import { budgetHold, type LlmBudget, type SpendMeter } from "../budget.js";
+import { isCapped, type LlmBudget, type SpendMeter, spendHold } from "../budget.js";
 import { admit, type CallGuard, type GuardOutcome, HeldBack } from "../guard.js";
 
 // The embeddings client (NS-129, ADR-0033): one request shape, to one host, with plain fetch and
@@ -118,11 +118,11 @@ export function createEmbedClient(deps: {
           // call back (fail safe), as the chat gateway does.
           {
             const { caps, meter } = deps.budget;
-            if (caps.dailyUsd !== null || caps.monthlyUsd !== null) {
+            if (isCapped(caps, EMBED_ROUTE)) {
               let cap: string | null;
               try {
                 cap = (await flush(meter))
-                  ? budgetHold(await meter.spent(), caps, EMBED_PRIORITY)
+                  ? await spendHold(caps, meter, EMBED_ROUTE, EMBED_PRIORITY)
                   : "unrecorded";
               } catch (error) {
                 cap = "unknown";

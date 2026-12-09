@@ -32,6 +32,7 @@ import {
   recordFreshAlert,
   recordPostingCheck,
   recordRescore,
+  releasePollLease,
   removeWatch,
   retryWatch,
   saveFitScore,
@@ -44,6 +45,7 @@ import {
   setCompanyDomain,
   setJobField,
   soleCandidate,
+  takePollLease,
   withdrawClosedApplications,
 } from "@northstar/db";
 import {
@@ -87,6 +89,7 @@ const { db, close } = connectDb(loadDbConfig(process.env));
 const llmBudget = loadLlmBudget({
   LLM_DAILY_CAP_USD: process.env.LLM_DAILY_CAP_USD,
   LLM_MONTHLY_CAP_USD: process.env.LLM_MONTHLY_CAP_USD,
+  LLM_ROUTE_DAILY_CAPS_USD: process.env.LLM_ROUTE_DAILY_CAPS_USD,
 });
 // Set on `jobs run`'s first wait (waitOrStop below). Declared before main runs: a `let` declared
 // later in the module isn't initialized yet while the top-level await is still running.
@@ -321,6 +324,11 @@ try {
                 savePollResult(db, { candidateId, watchId: w.id, now, result, next }),
               // A found board saves only postings matching Paul (NS-330).
               preferences: () => readPreferences(db, candidateId),
+              // One pass at a time across `jobs run` and the worker (NS-356).
+              lease: {
+                take: (holder) => takePollLease(db, candidateId, holder),
+                release: (holder) => releasePollLease(db, candidateId, holder),
+              },
             },
           },
           new Date(),

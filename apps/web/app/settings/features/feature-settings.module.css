@@ -27,3 +27,38 @@
   min-width: 0;
   max-width: 100%;
 }
+
+/* The autonomy presets (NS-351 slice 2): three choices side by side, one column on a phone. */
+.presets {
+  padding: var(--space-5);
+}
+
+.presets h2 {
+  margin-top: 0;
+}
+
+.presetList {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.preset {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+}
+
+.preset h3 {
+  margin-top: 0;
+}
+
+.presetInUse {
+  border-color: var(--action);
+  background: var(--surface-2);
+}

@@ -24,7 +24,7 @@ list). Since NS-303 Accounts reads "Job site accounts" and Search "Fresh-job ale
 words; since NS-328 slice 4h its time zone is picked from a fixed list of places (`ZONE_PLACES`,
 `src/search-settings.ts`) and shown as a place (`zoneWords`), never a zone code to type. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
 a big switch or picker per feature the server lists, each saying what it does, what it costs and
-what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off). A setup page saves
+what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off; since NS-351 slice 2 it opens with "How much Northstar does for you", three autonomy presets (`PresetPicker`, `PRESETS` a copy of `AUTONOMY_PRESETS` held by the parity test) chosen only through `POST /settings/features/preset`, and an unknown preset name reads as Custom). A setup page saves
 only through its API session endpoint, which uses the CLI's own write path and checks, and says
 what to fix for each refused field, never a code. `packages/ui` doesn't exist yet: if you are
 about to create it outside its ticket, stop and ask Paul. Until it lands, the color tokens
@@ -151,6 +151,10 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-360 Status lists the sign-in as "Gmail and Calendar" (kind `connection`): broken reads
   "Needs reconnecting" with a link to `/settings/google`, and Today's main button goes there
   ("Reconnect Gmail and Calendar") when that is the first thing left to set up.
+  Since NS-360 slice 2 a part of kind `setup` (the sending browser) reads "Needs setting up" with
+  `NO_BROWSER_MEANING` (down, linking to "What Northstar does for you") or `HEADLESS_MEANING`
+  (degraded), both pointing to the guide through `inGuide`, and Today's main button is "Set up
+  sending" (`sendingBlocked`, after setup and before handoffs).
 - Companies to watch (NS-330 slice 4) says how many companies Northstar found (`foundCountLine`)
   and has one "Stop/Start finding new companies" button (`DiscoveryToggle`), which only flips the
   `source:discovery` switch through `POST /system/kill-switches`, as the Status page does.
@@ -170,6 +174,9 @@ are CSS variables in `apps/web/app/globals.css`.
 - One status vocabulary everywhere, from the application state machine (UX-020).
 - Every score, skip and grade has a "why" (UX-014).
 - No secrets in client code. The browser talks only to the API.
+- A handoff for required fields (NS-361) lists the form's questions as plain text from the API's
+  `missing` (the employer's words, already cleaned by `postingText`) and links to "Answers for
+  application forms"; never a field name or a value.
 - A link to a page outside Northstar (an apply URL in "Needs your hands", NS-121) goes through
   `safeHref` (https only) and opens in a new tab with `rel="noopener noreferrer"`.
 - Approvals are decided only through the API's session endpoints (`/approvals/*`, NS-139). An
@@ -185,6 +192,12 @@ are CSS variables in `apps/web/app/globals.css`.
   between rows (the arrows only once focus is on a row, so they still scroll the page); nothing
   while typing, held, with a modifier, mid-composition, busy, in the reason form or inside "Decide
   several at once". The key hint is hidden on a small screen that can't hover (NS-328 slice 4g): a phone has no keys, a zoomed computer does.
+  Since NS-353 everyday items (the API's `routine`: an answer, a prep plan, a reply that is exactly
+  a nudge) sit on one "Quick items" card (`DigestCard`, `splitRoutine`), decided together only
+  through `POST /approvals/decide` with the same undo; an application or any other reply never
+  joins it, and one Paul opens or a notification names leaves it for the one-by-one card. Its
+  Approve waits until every drafted answer on it was shown (`digestActions`), and its list is
+  `digest-rows`, which the row keys skip.
   A notification's request waits behind "Show it" like any other. Every "Show
   the …" view puts its buttons in one `.preview-actions` row (Show or Hide, then Edit), and none of
   them is a `.primary`: Approve stays the card's one main button.
@@ -319,7 +332,9 @@ are CSS variables in `apps/web/app/globals.css`.
 - "AI help costs" (NS-219 as Model spend, renamed in NS-292; on `/health`, `src/spend.ts`) shows spend against each cap and every
   paused kind of work in words (`spendView`), from the API's `GET /system/spend`, whose paused
   list comes from `pausedPriorities`, the gateway's own rule. Unreadable spend says so, never
-  "nothing is paused".
+  "nothing is paused". Since NS-362 it also lists each route's spend in the route's own words
+  (`ROUTES`; an unknown route is "Other AI help", never its code), and a route its own daily limit
+  holds is a paused line.
 - The Career DNA page (NS-130 slice 8, `/career-dna`, `src/career-dna.ts`) is read-only: each
   dimension's band in words with its evidence count (`dimensionRow`) and what changed
   (`changeSummary`). The report holds scores and counts only: never fetch or show atom or story

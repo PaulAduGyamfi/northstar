@@ -19,7 +19,10 @@ Gate's decision as a signal, ensure the one sweep). The workflow id is not the d
 guard (Temporal forgets closed runs after retention): the Apply Gateway's claim is, so never drop
 it trusting the id. Since slice 3 each pool beats every 30 s (`src/heartbeat.ts`) into
 `worker_heartbeat`, which Health reads; a new queue beats too (add it to the table's CHECK and
-`WORKER_QUEUES`). Since slice 4 the submit activity heartbeats Temporal every 20 s and on each
+`WORKER_QUEUES`). Since NS-360 slice 2 the browser pool's beat also carries its readiness
+(`browserReadiness`: `no_browser` from the pool's `no_chromium` state, `headless_shell` from
+`isHeadlessShell` on `WORKER_CHROMIUM_PATH`'s text), so Status says what to set up without
+reading a file; never put the path in the beat. Since slice 4 the submit activity heartbeats Temporal every 20 s and on each
 browser step (2-minute `heartbeatTimeout`; the gateway's claim, not the timeout, stops a second
 submission); a heartbeat carries the step name only, never a
 value. Since NS-213 slice 2 the package decision relay (`src/workflows/relay.ts`,
@@ -87,6 +90,12 @@ is off, nothing is connected, the grant is broken or the `google` breaker is ope
 stops a pass under way (`pausableReads`: each Gmail and Calendar read asks the switch first). A
 grant the worker can't open is one `grant_unreadable` letter a run, never a silent skip. It runs
 `runInboxWith` and `runInterviewsWith`, the commands' own code: never fork their steps here.
+Since NS-357 an upstream answer that won't change on a retry (`permanentReason`,
+`src/permanent.ts`: a Google refusal, a non-retryable Claude error) is thrown as a non-retryable
+`PermanentFailure` (`PERMANENT`, `src/workflows/types.ts`, listed in the workflow's
+`nonRetryableErrorTypes` too) and becomes its own letter (`isPermanentFailure`). Today only the
+Google reads use it, for Google's refusals only (their letter names Google); add a kind there only for an answer that truly can't change, since anything
+not named stays retryable.
 Since NS-322 slice 5b the grant also serves the account steps' verification wait
 (`src/verification-port.ts`, `createVerificationPort`, ADR-0040 item 6's third use): read-only,
 for one window, the token held in memory per window (at most 8) and dropped at its end, on a
@@ -94,11 +103,13 @@ resend or a failed wait, never in Temporal's history, a span or an error. It bui
 reader through `pausableReads`: never take a reader from a caller. It opens no window when reads can't happen. No caller
 yet.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
-only while `WORKER_BOARD_POLL=on` (default off; its pass does nothing while off; never default it
-on): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
+only while the board poll is on (since NS-351 Paul's stored `board_poll`, read each pass by
+`boardPollOn`, else `WORKER_BOARD_POLL=on`; default off; its pass does nothing while off; a failed
+read retries the pass and never counts as on; never default it on; `ensureLoops` always starts it): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
 board only when its tier is due), then scoring, then the fresh-job alert pass (whose failure never
-fails the pass). It heartbeats every 20 s (2-minute `heartbeatTimeout`), and a second pass for
-the same candidate in the same process reads nothing (`busy`). It runs on `pipeline`, not a
+fails the pass; a bad `ALERT_*` default skips alerts only, named in the start log). It heartbeats every 20 s (2-minute `heartbeatTimeout`), and a second pass for
+the same candidate in the same process reads nothing (`busy`); since NS-356 so does a pass while
+another process (`jobs run`) holds the database board-poll lease (`pollDue`'s `busy`). It runs on `pipeline`, not a
 `sourcing` queue: that queue needs its own heartbeat row (a migration) and pool limit, and waits
 for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.

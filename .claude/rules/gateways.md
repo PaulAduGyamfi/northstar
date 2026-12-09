@@ -159,6 +159,13 @@ and never hand its `gmail.modify` token to code that reads mail.
   only after its notice is decided by `decideConsent` and kept by `recordConsent`; never any other
   optional or marketing box.
   Hashing a notice takes the `richText` at the place the check answered, never the first one.
+  The account steps run only through `runAccountSteps` (`accounts/run.ts`, NS-322 slice 3a), in
+  ADR-0039 item 3's order: registry first, then `beginAccountCreation` with the run's claim. Seal a
+  new password before the sign-up page is filled, and a reset's new password after its email came
+  but before it is typed. Never create or reset for a `sign_in` package, or step on another run's
+  live claim. Never put a password, email or code in its outcome, span or error.
+  Workday's side is `createWorkdaySite` (slice 3b). Never give it a marker, a result page or a
+  sender domain no recording shows: until one is recorded, a press answers `unknown` (Paul's).
   The reader's counts don't see inside shadow roots, so at action time "exactly one match" is
   Playwright's own locator count (a strict locator), never only the reader's. A marker comes only from a recorded page; change `WORKDAY_MARKERS` only with a new
   recording, never from a live site's guess.
@@ -170,6 +177,9 @@ and never hand its `gmail.modify` token to code that reads mail.
   backs off, and after 5 failures it is quarantined until Paul retries it (RES-002/003).
   Before each read it checks the `source:<ats>` kill switch and breaker (NS-147); a board held
   back is not recorded and stays due. Only the board read reports to the breaker, never a save.
+  A pass reads only while it holds the candidate's board-poll lease (NS-356, `store.lease`):
+  taken first, renewed before each board, released in a `finally`. Never read a board without
+  it, and never take it on the caller's clock (the database's `now()` decides expiry).
   A permissive feed is a watch too (NS-282): the HN "Who is hiring?" thread is read only through
   HN's public Algolia API, and its comments are untrusted text that plain code reads by HN's own
   first-line convention (a comment that doesn't follow it stays a draft); never a login, never
@@ -222,7 +232,8 @@ For every gateway (the Apply Gateway now, the others when they land):
 - Adapters fail into quarantine and assisted apply, never into a silent drop.
 - No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. A challenge
   returns `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
-  `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121).
+  `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121) or on
+  `unmapped_required` (NS-361), passing the missing fields' names only, never a value.
 - Human pacing: one submission at a time per ATS domain, with daily caps.
 - A general filler package (NS-316 slice 6, ADR-0034) goes only through `submitGeneric`
   (`src/apply/generic.ts`), in the deterministic path's order: the apply host by `genericHost`

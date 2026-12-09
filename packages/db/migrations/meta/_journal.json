@@ -932,6 +932,27 @@
       "when": 1796812360945,
       "tag": "0132_policy_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1796815000112,
+      "tag": "0133_feature_setting_board_poll",
+      "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1796816886406,
+      "tag": "0134_worker_heartbeat_readiness",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1796818860380,
+      "tag": "0135_board_poll_lease",
+      "breakpoints": true
     }
   ]
 }

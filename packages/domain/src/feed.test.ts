@@ -36,6 +36,12 @@ describe("feedLine: human handoffs (NS-121)", () => {
     );
   });
 
+  it("says a handoff for required fields stopped at a question, not a check (NS-361)", () => {
+    expect(feedLine(ev("handoff.opened", { reason: "unmapped_required" }))).toBe(
+      "Needs your hands: a form stopped at a required question it can't answer",
+    );
+  });
+
   it("says what Paul did with a handoff", () => {
     expect(feedLine(ev("handoff.resolved", { outcome: "submitted" }, { actor: "user" }))).toBe(
       "You finished an application by hand",

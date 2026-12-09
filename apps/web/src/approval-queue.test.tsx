@@ -157,3 +157,61 @@ describe("the Queue's keys and focus (NS-296 slice 3)", () => {
     ).toBe(true);
   });
 });
+
+describe("the daily digest card (NS-353)", () => {
+  const routine = (requestId: string, kind: QueueItem["kind"]): QueueItem => ({
+    ...item(requestId, kind),
+    routine: true,
+  });
+  const mixed = [
+    item("11111111-1111-4111-8111-111111111111", "application_package"),
+    routine("22222222-2222-4222-8222-222222222222", "email_reply"),
+    routine("33333333-3333-4333-8333-333333333333", "prep_plan"),
+  ];
+
+  it("gathers routine items on one card, off the one-by-one card and rows", () => {
+    const html = renderToStaticMarkup(<ApprovalQueue items={mixed} />);
+    expect([
+      html.includes('<h2 id="digest-title">Quick items</h2>'),
+      html.includes("2 quick items are waiting."),
+      html.includes(">Approve all 2</button>"),
+      html.includes(">Turn down all 2…</button>"),
+      html.includes('<h2 id="decision-title" tabindex="-1">Application</h2>'),
+      // The one-by-one rows hold nothing more: both others are in the digest.
+      html.includes("more is waiting") || html.includes("more are waiting"),
+      html.match(/class="primary"/g)?.length,
+    ]).toEqual([true, true, true, true, true, false, 1]);
+  });
+
+  it("offers each drafted answer's text and holds Approve until it is read", () => {
+    const html = renderToStaticMarkup(
+      <ApprovalQueue
+        items={[
+          item("11111111-1111-4111-8111-111111111111", "application_package"),
+          routine("33333333-3333-4333-8333-333333333333", "answer"),
+        ]}
+      />,
+    );
+    const digest = html.slice(html.indexOf('id="digest-title"'));
+    expect([
+      digest.includes(">Show the answer</button>"),
+      digest.includes("Read the answer first"),
+      /<button type="button" class="secondary" disabled="">.*?Approve it<\/button>/.test(digest),
+      digest.includes('class="queue-rest digest-rows"'),
+    ]).toEqual([true, true, true, true]);
+  });
+
+  it("shows no digest card when nothing routine waits", () => {
+    expect(render()).not.toContain("digest-title");
+  });
+
+  it("puts a notification's routine request on the one-by-one card, not in the digest", () => {
+    const html = renderToStaticMarkup(
+      <ApprovalQueue items={mixed} focusId="33333333-3333-4333-8333-333333333333" />,
+    );
+    expect([
+      html.includes("1 quick item is waiting."),
+      html.includes(">Approve it</button>"),
+    ]).toEqual([true, true]);
+  });
+});

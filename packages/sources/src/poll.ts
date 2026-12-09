@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type {
   DedupeCandidate,
   NextState,
@@ -48,6 +49,14 @@ export type PollDeps = FetchDeps & {
     record: (watch: Watch, now: Date, result: PollResult, next: NextState) => Promise<void>;
     // Paul's search preferences (NS-330): a found board saves only postings matching them.
     preferences: () => Promise<PreferenceValues | null>;
+    // One pass at a time per candidate (NS-356): `jobs run` and the worker's board poll both call
+    // pollDue, from different processes. `take` claims or renews the lease for this holder on the
+    // database's clock and answers false while another holder's lease is live; `release` gives it
+    // back. A holder that dies leaves a lease that expires on its own.
+    lease: {
+      take: (holder: string) => Promise<boolean>;
+      release: (holder: string) => Promise<void>;
+    };
   };
 };
 
@@ -60,9 +69,41 @@ export type PassSummary = {
   paused?: number;
   // Found boards due but left for a later pass (FOUND_POLLS_PER_PASS); set only when there was one.
   deferred?: number;
+  // Another pass held the lease (NS-356): this one read nothing, or stopped before the next board.
+  busy?: true;
 };
 
-export async function pollDue(deps: PollDeps, now: Date): Promise<PassSummary> {
+export function pollDue(deps: PollDeps, now: Date): Promise<PassSummary> {
+  return trace
+    .getTracer("@northstar/sources")
+    .startActiveSpan("source.poll_pass", async (span): Promise<PassSummary> => {
+      try {
+        const holder = randomUUID();
+        // A take that throws fails the pass: nothing is ever read without the lease.
+        if (!(await deps.store.lease.take(holder))) {
+          span.setAttribute("source.lease", "busy");
+          return { boards: 0, added: 0, failed: 0, quarantined: 0, busy: true };
+        }
+        span.setAttribute("source.lease", "taken");
+        try {
+          const summary = await pollHeld(deps, now, holder);
+          if (summary.busy) span.setAttribute("source.lease", "lost");
+          span.setAttribute("source.boards", summary.boards);
+          return summary;
+        } finally {
+          // A release that fails leaves the lease to expire (POLL_LEASE_SECONDS) and never fails
+          // the pass; its error's name goes on the span.
+          await deps.store.lease.release(holder).catch((error: unknown) => {
+            span.setAttribute("source.lease_release_failed", errorName(error));
+          });
+        }
+      } finally {
+        span.end();
+      }
+    });
+}
+
+async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<PassSummary> {
   const all = await deps.store.due(now);
   // Paul's own boards first, then at most FOUND_POLLS_PER_PASS of the ones Northstar found.
   const found = all.filter((w) => w.origin === "northstar");
@@ -79,7 +120,15 @@ export async function pollDue(deps: PollDeps, now: Date): Promise<PassSummary> {
     return prefs;
   };
   // One board at a time: a pass is small, and it keeps each ATS at one request at a time.
-  for (const watch of due) {
+  for (const [i, watch] of due.entries()) {
+    // Renewed before each board after the first, so a long pass keeps its lease, and a pass whose
+    // lease lapsed and was taken by another stops instead of reading beside it.
+    if (i > 0 && !(await deps.store.lease.take(holder))) {
+      summary.busy = true;
+      // Only the boards this pass got to; the rest are the other pass's to read.
+      summary.boards = i;
+      break;
+    }
     const admission = await admit(deps.guard, watch);
     if (!admission.ok) {
       // Not read and not recorded: the board stays due, its own backoff untouched, and it is
@@ -97,7 +146,7 @@ export async function pollDue(deps: PollDeps, now: Date): Promise<PassSummary> {
           })()
         : null;
     const result = await pollBoard(deps, watch, admission, now, keep);
-    const next = nextState(watch, result.outcome === "ok", now);
+    const next = nextState(watch, result.outcome === "ok", now, result.seen === 0);
     await deps.store.record(watch, now, result, next);
     summary.added += result.added;
     if (result.outcome === "failed") summary.failed++;
@@ -146,15 +195,25 @@ function pausedSpan(watch: Watch, admission: Admission & { ok: false }): void {
 }
 
 // When the board is next due and in what state, from this poll's outcome.
-export function nextState(watch: Watch, ok: boolean, now: Date): NextState {
+// `empty` (NS-356): the board answered with no postings at all. Only an OK poll counts toward the
+// empty streak; a failure or a poll with postings starts it again.
+export function nextState(watch: Watch, ok: boolean, now: Date, empty = false): NextState {
   const base = TIER_MINUTES[watch.tier];
-  if (ok) return { nextPollAt: addMinutes(now, base), status: "ok", consecutiveFailures: 0 };
+  if (ok) {
+    return {
+      nextPollAt: addMinutes(now, base),
+      status: "ok",
+      consecutiveFailures: 0,
+      consecutiveEmpty: empty ? watch.consecutiveEmpty + 1 : 0,
+    };
+  }
   const failures = watch.consecutiveFailures + 1;
   const wait = Math.min(base * 2 ** failures, MAX_BACKOFF_MINUTES);
   return {
     nextPollAt: addMinutes(now, wait),
     status: failures >= QUARANTINE_AFTER ? "quarantined" : "backing_off",
     consecutiveFailures: failures,
+    consecutiveEmpty: 0,
   };
 }
 

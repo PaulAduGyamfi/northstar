@@ -202,7 +202,9 @@ const TEMPLATES: Record<string, Template> = {
   },
   "handoff.opened": (p) => {
     const reason = name(p, "reason");
-    const challenge = (reason && CHALLENGE_WORDS[reason]) ?? "a check";
+    // A challenge, or (NS-361) a required question the approved package didn't answer.
+    const challenge =
+      (reason && Object.hasOwn(STOP_WORDS, reason) ? STOP_WORDS[reason] : undefined) ?? "a check";
     return `Needs your hands: ${form(p)} stopped at ${challenge}`;
   },
   "handoff.resolved": (p, e) => {

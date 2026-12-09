@@ -2,7 +2,7 @@
 
 (Answers are decided here but not built yet: see item 7.)
 
-**Status:** Proposed (records Paul's decision of 2026-12-09; agent, under ADR-0016) · **Date:** 2026-12-09
+**Status:** Accepted (Paul, 2026-12-09, in chat with the orchestrator) · **Date:** 2026-12-09
 
 ## Context
 Today only an application package can be approved by one of Paul's rules. ADR-0017 item 8 says so,

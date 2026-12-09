@@ -151,6 +151,13 @@ export {
   type StoredSuggestion,
   saveResumeAudit,
 } from "./audit-write.js";
+// One board poll pass at a time per candidate (NS-356).
+export * as boardPollLeaseSchema from "./board-poll-lease-schema.js";
+export {
+  POLL_LEASE_SECONDS,
+  releasePollLease,
+  takePollLease,
+} from "./board-poll-lease-write.js";
 export {
   acquireCall,
   type BreakerView,
@@ -231,6 +238,7 @@ export {
   type FeatureRefusal,
   readFeatureSettings,
   type StoredFeatures,
+  setFeaturePreset,
   setFeatureSetting,
 } from "./feature-setting-write.js";
 export {
@@ -341,10 +349,13 @@ export {
 export { HANDOFF_OUTCOMES, type HandoffOutcome } from "./handoff-schema.js";
 export {
   CHALLENGE_REASONS,
+  HANDOFF_REASONS,
   type HandoffView,
   listOpenHandoffs,
+  type MissingFields,
   type Resolved,
   type ResolveError,
+  readHandoffMissingFields,
   recordHandoffPrefill,
   resolveHandoff,
 } from "./handoff-write.js";
@@ -780,6 +791,8 @@ export {
   requeueTurnedDown,
 } from "./requeue-write.js";
 export * as resilienceSchema from "./resilience-schema.js";
+// Which waiting requests To approve gathers into its daily digest (NS-353).
+export { routineRequests } from "./routine-read.js";
 export {
   MAX_RUN_STEPS,
   type RunCall,
@@ -808,7 +821,10 @@ export { REQUIRED_FACTUAL_FIELDS, readSetupFacts, type SetupFacts } from "./setu
 export {
   countRouteCallsToday,
   dbSpendMeter,
+  type RouteSpend,
   readLlmSpend,
+  readLlmSpendByRoute,
+  readRouteSpendToday,
   recordLlmSpend,
 } from "./spend-write.js";
 export * as storySchema from "./story-schema.js";

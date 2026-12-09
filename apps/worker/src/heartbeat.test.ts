@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Beat, HEARTBEAT_MS, startHeartbeats } from "./heartbeat.js";
+import { type Beat, browserReadiness, HEARTBEAT_MS, startHeartbeats } from "./heartbeat.js";
 
 // The worker's heartbeats (NS-225 slice 3), on fake timers.
 
@@ -110,5 +110,30 @@ describe("startHeartbeats", () => {
     await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
     hb.stop();
     expect(calls).toBe(2);
+  });
+});
+
+describe("browserReadiness (NS-360 slice 2)", () => {
+  it("says no browser when sending is on with none named, whatever the path", () => {
+    expect([
+      browserReadiness("no_chromium", null),
+      browserReadiness("no_chromium", "/opt/chrome"),
+    ]).toEqual(["no_browser", "no_browser"]);
+  });
+
+  it("says headless shell when the named browser is Playwright's headless shell, running or off", () => {
+    const shell = "/ms-playwright/chromium_headless_shell-1100/chrome-linux/headless_shell";
+    expect([
+      browserReadiness("running", shell),
+      browserReadiness("off", shell),
+      browserReadiness(null, shell),
+    ]).toEqual(["headless_shell", "headless_shell", "headless_shell"]);
+  });
+
+  it("says nothing for full Chromium, or when no browser is named and sending is off", () => {
+    expect([
+      browserReadiness("running", "/opt/pw-browsers/chromium"),
+      browserReadiness("off", null),
+    ]).toEqual([null, null]);
   });
 });

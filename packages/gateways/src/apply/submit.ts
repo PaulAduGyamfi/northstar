@@ -239,8 +239,15 @@ async function submit(
     reason: NeedsHumanReason,
     from: ApplicationStatus | null,
     diagnostic: Diagnostic | null = null,
+    missing?: string[],
   ) => {
-    const recorded = await ports.recordNeedsHuman(input.candidateId, id, reason, pkg.applyUrl);
+    const recorded = await ports.recordNeedsHuman(
+      input.candidateId,
+      id,
+      reason,
+      pkg.applyUrl,
+      missing,
+    );
     if (!recorded.ok) throw new ApplyInvariantError(`needs_human: ${recorded.error.kind}`);
     if (from !== null) await mustMove(from, "needs_human");
     // What the browser saw (NS-358), after the ending is recorded so it can never hold it up.
@@ -295,7 +302,9 @@ async function submit(
     stepReporter(ports.onStep),
   );
   if (driven.ats !== "unknown") await report(driven.ats);
-  if (driven.kind === "handoff") return handOff(driven.reason, "submitting", driven.diagnostic);
+  if (driven.kind === "handoff") {
+    return handOff(driven.reason, "submitting", driven.diagnostic, driven.missing);
+  }
 
   // 8. Proof, then the status. Only this run holds a live claim (a replay leaves it alone until
   // it is stale), so the ledger refusing here means the invariant broke.
@@ -320,7 +329,14 @@ type Confirmed = Extract<PageState, { kind: "page" }>;
 // the browser failed in a way that says nothing about the ATS (unknown, not reported).
 type AtsReport = CallOutcome | "unknown";
 type Driven =
-  | { kind: "handoff"; reason: NeedsHumanReason; ats: AtsReport; diagnostic: Diagnostic }
+  // `missing`: the required fields' names the package didn't fill (NS-361), on that stop only.
+  | {
+      kind: "handoff";
+      reason: NeedsHumanReason;
+      ats: AtsReport;
+      diagnostic: Diagnostic;
+      missing?: string[];
+    }
   | {
       kind: "confirmed";
       page: Confirmed;
@@ -345,7 +361,11 @@ async function drive(
   let pagePng: Uint8Array | null = null;
   // Every handoff below follows a page the ATS served, so it answered. Its screenshot is taken
   // before the browser closes (finally, below).
-  const handoff = async (reason: NeedsHumanReason, outcome: DiagnosticOutcome): Promise<Driven> => {
+  const handoff = async (
+    reason: NeedsHumanReason,
+    outcome: DiagnosticOutcome,
+    missing?: string[],
+  ): Promise<Driven> => {
     trace.end(outcome);
     const screenshotPng = pagePng ?? (await lastScreenshot(driver));
     return {
@@ -353,6 +373,7 @@ async function drive(
       reason,
       ats: OK,
       diagnostic: { trace: trace.read(reason), screenshotPng },
+      ...(missing === undefined ? {} : { missing }),
     };
   };
   try {
@@ -367,7 +388,10 @@ async function drive(
     trace.end("done");
     trace.start("fill");
     const plan = mapPackage(adapter, page.fields, pkg);
-    if (!plan.ok) return await handoff(plan.error.kind, "changed");
+    if (!plan.ok) {
+      const missing = plan.error.kind === "unmapped_required" ? plan.error.fields : undefined;
+      return await handoff(plan.error.kind, "changed", missing);
+    }
     const uploads: Upload[] = [];
     for (const f of plan.value.files) {
       const file = f.kind === "resume" ? pkg.resume : pkg.coverLetter;

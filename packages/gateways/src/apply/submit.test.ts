@@ -478,6 +478,41 @@ describe("needs_human", () => {
     ]).toEqual([reason, "needs_human", "needs_human", 0, 1]);
   });
 
+  it("passes the missing required fields' names to the handoff record (NS-361)", async () => {
+    const world = fakeWorld({
+      open: async () => ({
+        kind: "form",
+        url: APPLY_URLS.greenhouse,
+        fields: [
+          ...FORMS.greenhouse,
+          { name: "question_8", type: "text", required: true },
+          { name: "question_7", type: "text", required: true },
+        ],
+      }),
+      submit: confirmed,
+    });
+    const seen: unknown[] = [];
+    const record = world.ports.recordNeedsHuman;
+    world.ports.recordNeedsHuman = (c, id, reason, url, missing) => {
+      seen.push([reason, url, missing]);
+      return record(c, id, reason, url, missing);
+    };
+    await run(world);
+    expect(seen).toEqual([["unmapped_required", pkg.applyUrl, ["question_7", "question_8"]]]);
+  });
+
+  it("passes no field names for a challenge", async () => {
+    const world = fakeWorld({ open: async () => ({ kind: "challenge", challenge: "captcha" }) });
+    const seen: unknown[] = [];
+    const record = world.ports.recordNeedsHuman;
+    world.ports.recordNeedsHuman = (c, id, reason, url, missing) => {
+      seen.push(missing);
+      return record(c, id, reason, url, missing);
+    };
+    await run(world);
+    expect(seen).toEqual([undefined]);
+  });
+
   it("ends a submit that never returns as driver_error after its time limit", async () => {
     vi.useFakeTimers();
     try {

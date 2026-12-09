@@ -151,13 +151,11 @@ describe("loadWorkerConfig", () => {
     );
   });
 
-  it("keeps the board poll off by default, and on reads the ALERT_* defaults (NS-294)", () => {
+  it("reads the ALERT_* defaults for the board poll, which Paul turns on in the app (NS-351)", () => {
     expect([
       loadWorkerConfig({}, "UTC").boardPoll,
-      loadWorkerConfig({ WORKER_BOARD_POLL: "on" }, "UTC").boardPoll,
       loadWorkerConfig(
         {
-          WORKER_BOARD_POLL: "on",
           ALERT_QUIET_HOURS: "off",
           ALERT_TIME_ZONE: "America/New_York",
           ALERT_TIER1_IN_QUIET_HOURS: "false",
@@ -165,29 +163,33 @@ describe("loadWorkerConfig", () => {
         "UTC",
       ).boardPoll,
     ]).toEqual([
-      { on: false },
       {
-        on: true,
         alerts: {
           quiet: { start: 22 * 60, end: 7 * 60 },
           timeZone: "UTC",
           tier1InQuietHours: true,
         },
+        alertProblem: null,
       },
-      { on: true, alerts: { quiet: null, timeZone: "America/New_York", tier1InQuietHours: false } },
+      {
+        alerts: { quiet: null, timeZone: "America/New_York", tier1InQuietHours: false },
+        alertProblem: null,
+      },
     ]);
   });
 
-  it("reads no ALERT_* setting while the board poll is off", () => {
-    expect(loadWorkerConfig({ ALERT_TIME_ZONE: "Not/AZone" }, "UTC").boardPoll).toEqual({
-      on: false,
-    });
+  it("keeps WORKER_BOARD_POLL as the starting setting the app's setting falls back to", () => {
+    expect([
+      loadWorkerConfig({}, "UTC").featureEnv.board_poll,
+      loadWorkerConfig({ WORKER_BOARD_POLL: "on" }, "UTC").featureEnv.board_poll,
+    ]).toEqual([undefined, "on"]);
   });
 
-  it("refuses a bad ALERT_* setting by name while the board poll is on, without echoing it", () => {
-    expect(() =>
-      loadWorkerConfig({ WORKER_BOARD_POLL: "on", ALERT_TIME_ZONE: "Not/AZone" }, "UTC"),
-    ).toThrow(/^ALERT_TIME_ZONE: not a valid value; see \.env\.example$/);
+  it("names a bad ALERT_* setting without its value and starts anyway, sending no alerts", () => {
+    expect(loadWorkerConfig({ ALERT_TIME_ZONE: "Not/AZone" }, "UTC").boardPoll).toEqual({
+      alerts: null,
+      alertProblem: "ALERT_TIME_ZONE",
+    });
   });
 
   it("refuses any other value for the board poll", () => {
@@ -220,6 +222,18 @@ describe("loadWorkerConfig", () => {
     expect(
       loadWorkerConfig({ ANTHROPIC_API_KEY: "test-key", LLM_MONTHLY_CAP_USD: "40" }).draftingLlm,
     ).toEqual({ llm: { apiKey: "test-key" }, budget: { dailyUsd: null, monthlyUsd: 40 } });
+  });
+
+  it("reads each route's own daily cap with the spend caps (NS-362)", () => {
+    expect(
+      loadWorkerConfig({
+        ANTHROPIC_API_KEY: "test-key",
+        LLM_ROUTE_DAILY_CAPS_USD: "answer-draft=1.50",
+      }).draftingLlm,
+    ).toEqual({
+      llm: { apiKey: "test-key" },
+      budget: { dailyUsd: null, monthlyUsd: null, routeDailyUsd: { "answer-draft": 1.5 } },
+    });
   });
 
   it("refuses a malformed spend cap at start whenever a key is set, even while drafting is off", () => {

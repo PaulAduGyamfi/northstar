@@ -53,3 +53,6 @@ export const googleReadsFailureKey = (what: string, runId: string): string =>
 // A stored grant the worker can't open: one letter per run, apart from a failed pass's.
 export const googleReadsUnreadableKey = (what: string, runId: string): string =>
   `google_reads:${what}:${runId}:unreadable`;
+// Google refused a read (NS-357): one letter per run, apart from the others.
+export const googleReadsRefusedKey = (what: string, runId: string): string =>
+  `google_reads:${what}:${runId}:refused`;

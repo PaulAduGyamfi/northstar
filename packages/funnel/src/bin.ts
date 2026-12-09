@@ -93,6 +93,7 @@ try {
         caps: loadLlmBudget({
           LLM_DAILY_CAP_USD: process.env.LLM_DAILY_CAP_USD,
           LLM_MONTHLY_CAP_USD: process.env.LLM_MONTHLY_CAP_USD,
+          LLM_ROUTE_DAILY_CAPS_USD: process.env.LLM_ROUTE_DAILY_CAPS_USD,
         }),
         meter: dbSpendMeter(db, () => candidateId),
       },

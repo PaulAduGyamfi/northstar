@@ -33,6 +33,8 @@ describe("one main action per page", () => {
 // item, so the page would have several (NS-328 slice 4e). These never use the main style.
 const REPEATED = [
   "settings/features/feature-form.tsx",
+  // One "Use this" per preset: the page's main button stays the settings' own.
+  "settings/features/preset-picker.tsx",
   "settings/search/alert-setting-form.tsx",
   // The planner's settings sit under the tracks form, whose Save is the page's main button.
   "grow/tracks/settings-form.tsx",

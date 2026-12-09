@@ -45,7 +45,7 @@ describe("recordWorkerHeartbeat", () => {
     const rows = await db.select().from(workerHeartbeat);
     expect([rows.length, await readWorkerHeartbeats(db, candidateId)]).toEqual([
       1,
-      [{ queue: "pipeline", enabled: true, secondsSinceSeen: 0 }],
+      [{ queue: "pipeline", enabled: true, secondsSinceSeen: 0, readiness: null }],
     ]);
   });
 
@@ -67,6 +67,64 @@ describe("recordWorkerHeartbeat", () => {
       startedAt: STARTED,
     });
     expect(await readWorkerHeartbeats(db, candidateId)).toEqual([]);
+  });
+});
+
+describe("the browser pool's readiness (NS-360 slice 2)", () => {
+  it("stores the code with the beat and clears it on a later beat with none", async () => {
+    const beat = (readiness: "no_browser" | "headless_shell" | null) =>
+      recordWorkerHeartbeat(db, candidateId, {
+        queue: "apply-browser",
+        enabled: false,
+        startedAt: STARTED,
+        readiness,
+      });
+    await beat("no_browser");
+    const first = (await readWorkerHeartbeats(db, candidateId))[0]?.readiness;
+    await beat(null);
+    const second = (await readWorkerHeartbeats(db, candidateId))[0]?.readiness;
+    expect([first, second]).toEqual(["no_browser", null]);
+  });
+
+  it("refuses an unknown code, and any code on the pipeline pool's row", async () => {
+    const refused = async (queue: "pipeline" | "apply-browser", readiness: string) =>
+      recordWorkerHeartbeat(db, candidateId, {
+        queue,
+        enabled: true,
+        startedAt: STARTED,
+        readiness: readiness as never,
+      }).then(
+        () => false,
+        () => true,
+      );
+    expect([
+      await refused("apply-browser", "broken"),
+      await refused("pipeline", "no_browser"),
+    ]).toEqual([true, true]);
+  });
+
+  it("shows a pool with no browser as needing setup, and a headless shell as degraded", async () => {
+    await recordWorkerHeartbeat(db, candidateId, {
+      queue: "apply-browser",
+      enabled: false,
+      startedAt: STARTED,
+      readiness: "no_browser",
+    });
+    const read = async () =>
+      (await readSystemHealth(db, candidateId)).subsystems
+        .filter((s) => s.subsystem === "worker:apply-browser")
+        .map((s) => [s.kind, s.health, s.reason]);
+    const noBrowser = await read();
+    await recordWorkerHeartbeat(db, candidateId, {
+      queue: "apply-browser",
+      enabled: true,
+      startedAt: STARTED,
+      readiness: "headless_shell",
+    });
+    expect([noBrowser, await read()]).toEqual([
+      [["setup", "down", "Sending applications is on, but no browser is set up for it"]],
+      [["setup", "degraded", "Running, but its browser can't fill forms on other career sites"]],
+    ]);
   });
 });
 
