@@ -20,9 +20,14 @@ Test-only: no product code changes.
 - Chromium's own local network access checks also stop a public page reaching loopback, so a zero
   could come from them and not from the proxy. The session is therefore launched exactly as the
   worker launches it (the same checking proxy, bypass rule and `GENERIC_BROWSER_ARGS`), with one
-  addition: `--disable-features=LocalNetworkAccessChecks`. The test wraps Playwright's `chromium`
-  launcher and appends only that flag, so the proxy is the only thing that can stand in the way.
-- Positive control: the same probe in the same Chromium, with the same flag and no proxy
+  addition: `LocalNetworkAccessChecks` among the disabled features. Playwright already passes its
+  own `--disable-features=<list>` and Chromium keeps only the last such switch, so the test reads
+  that list from `chrome://version` and passes it plus the feature as the last switch (Playwright's
+  `HttpsUpgrades` checked still off). The proxy is then the only thing that can stand in the way.
+- The UDP stand-in listens on the TCP stand-ins' own port, so a probe that went out over TCP
+  instead would be counted too.
+- Positive control: the same probe in the same Chromium, with the same args, context options and
+  feature list and no proxy
   (`--no-proxy-server`, so the machine's own proxy settings don't apply either), sees datagrams
   reach the local listener. Without it, a zero could not mean anything, as with the WebRTC control.
 

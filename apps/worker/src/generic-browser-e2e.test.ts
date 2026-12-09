@@ -2,6 +2,7 @@ import { createSocket, type Socket as UdpSocket } from "node:dgram";
 import { existsSync } from "node:fs";
 import { type AddressInfo, createServer, type Server } from "node:net";
 import {
+  GENERIC_BROWSER_ARGS,
   type GenericBrowser,
   type GenericBrowserLauncher,
   launchGenericBrowser,
@@ -16,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // The general filler's browser in a real Chromium (NS-316 slice 7c, ADR-0042 item 8): every
 // connection goes through the session's checking proxy, so neither a direct request to this
 // machine nor a career site's redirect hop to it ever reaches a local service, and WebRTC can't go
-// around the proxy either. Local listeners stand in for those services and count every connection
+// around the proxy either, nor WebTransport (NS-342). Local listeners stand in for those services and count every connection
 // (or UDP packet) at the socket, so a TLS attempt that would never parse as HTTP still counts. The
 // first page is answered by a browser route (never the network), the way a hostile site would
 // answer. Only `packages/sources`' real address rule decides. The proxy resolves no name and dials
@@ -71,7 +72,9 @@ beforeEach(async () => {
   udp.on("message", () => {
     reached++;
   });
-  await new Promise<void>((resolve) => udp.bind(0, "127.0.0.1", () => resolve()));
+  // UDP on the TCP stand-ins' own port, so a WebTransport probe to it would be counted whether it
+  // went out over UDP or TCP.
+  await new Promise<void>((resolve) => udp.bind(port, "127.0.0.1", () => resolve()));
   udpPort = udp.address().port;
   // The same UDP port on ::1 when this machine has IPv6 loopback, for WebTransport's [::1] form.
   const sixUdp = createSocket("udp6");
@@ -100,14 +103,46 @@ afterEach(async () => {
 // zero behind them could be theirs, not the proxy's. This feature, turned off, is the one thing a
 // WebTransport case adds to the browser (found on Chromium 1243: with only it off and no proxy, the
 // probe below sends QUIC datagrams to a local port; with it on, nothing).
-const NO_LOCAL_NETWORK_CHECKS = "--disable-features=LocalNetworkAccessChecks";
+const LOCAL_NETWORK_CHECKS = "LocalNetworkAccessChecks";
 
-// The session's own launch, word for word (the checking proxy, its bypass rule and
-// GENERIC_BROWSER_ARGS), with only that flag appended.
-const withoutLocalNetworkChecks: GenericBrowserLauncher = {
-  launch: (options) =>
-    chromium.launch({ ...options, args: [...options.args, NO_LOCAL_NETWORK_CHECKS] }),
-} as GenericBrowserLauncher;
+// Playwright starts Chromium with its own `--disable-features=<list>`, and Chromium keeps only the
+// last of a repeated switch (on Chromium 1243 a second one turned Playwright's HttpsUpgrades back
+// on). So the list is read from the browser's own chrome://version once, and the last switch is
+// that whole list plus the feature (checked on Chromium 1243: HttpsUpgrades stays off).
+type ChecksOff = { ignoreDefaultArgs: string[]; args: string[] };
+let checksOff: Promise<ChecksOff> | null = null;
+function localNetworkChecksOff(): Promise<ChecksOff> {
+  checksOff ??= (async () => {
+    if (CHROMIUM === null) throw new Error("no Chromium for the general filler: install it first");
+    const browser = await chromium.launch({ headless: true, executablePath: CHROMIUM });
+    try {
+      const page = await browser.newPage();
+      await page.goto("chrome://version");
+      const line = (await page.locator("#command_line").textContent()) ?? "";
+      const own = line.split(/\s+/).find((arg) => arg.startsWith("--disable-features="));
+      // A Playwright that passes no list leaves nothing to keep.
+      return own === undefined
+        ? { ignoreDefaultArgs: [], args: [`--disable-features=${LOCAL_NETWORK_CHECKS}`] }
+        : { ignoreDefaultArgs: [own], args: [`${own},${LOCAL_NETWORK_CHECKS}`] };
+    } finally {
+      await browser.close();
+    }
+  })();
+  return checksOff;
+}
+
+// The session's own launch (the checking proxy, its bypass rule and GENERIC_BROWSER_ARGS) with only
+// that feature added to Playwright's disabled ones.
+function withoutLocalNetworkChecks(off: ChecksOff): GenericBrowserLauncher {
+  return {
+    launch: (options) =>
+      chromium.launch({
+        ...options,
+        ignoreDefaultArgs: off.ignoreDefaultArgs,
+        args: [...options.args, ...off.args],
+      }),
+  };
+}
 
 async function start(launcher?: GenericBrowserLauncher): Promise<GenericBrowser> {
   if (CHROMIUM === null) throw new Error("no Chromium for the general filler: install it first");
@@ -372,12 +407,12 @@ describe("the general filler's browser behind its checking proxy", () => {
     async () => {
       // The session as the worker launches it, with only Chromium's local network checks off, so
       // the checking proxy is the one thing between the page and this machine.
-      const s = await start(withoutLocalNetworkChecks);
+      const s = await start(withoutLocalNetworkChecks(await localNetworkChecksOff()));
       const page = s.page as unknown as Page;
       await openSitePage(s.context as unknown as Context, page);
       const outcomes = await page.evaluate(probeWebTransport, transportUrls());
       // Each attempt really ran (the browser has WebTransport) and never opened, and not one UDP
-      // datagram or TCP connection reached this machine.
+      // datagram or TCP connection reached the target port or the other stand-ins.
       expect([outcomes.map((o) => o === "failed" || o === "timeout"), reached]).toEqual([
         transportUrls().map(() => true),
         0,
@@ -389,17 +424,23 @@ describe("the general filler's browser behind its checking proxy", () => {
   it.runIf(RUNS)(
     "sees WebTransport reach a local port with no proxy, so its zero above means something",
     async () => {
-      // The positive control: the same Chromium, the same probe and the same flag, with no proxy
-      // at all (`--no-proxy-server`, so this machine's own proxy settings don't apply either).
+      // The positive control: the same Chromium, args, context options, probe and feature list,
+      // with no proxy at all (`--no-proxy-server`, so this machine's own proxy settings don't
+      // apply either).
       if (CHROMIUM === null)
         throw new Error("no Chromium for the general filler: install it first");
+      const off = await localNetworkChecksOff();
       const browser = await chromium.launch({
         headless: true,
         executablePath: CHROMIUM,
-        args: ["--no-proxy-server", NO_LOCAL_NETWORK_CHECKS],
+        ignoreDefaultArgs: off.ignoreDefaultArgs,
+        args: [...GENERIC_BROWSER_ARGS, "--no-proxy-server", ...off.args],
       });
       try {
-        const context = await browser.newContext();
+        const context = await browser.newContext({
+          acceptDownloads: false,
+          serviceWorkers: "block",
+        });
         const page = (await context.newPage()) as unknown as Page;
         await openSitePage(context as unknown as Context, page);
         const outcomes = await page.evaluate(probeWebTransport, [
