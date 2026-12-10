@@ -190,6 +190,9 @@ proxy resolves and dials nothing, so it never touches the network. Since NS-342 
 page's WebTransport sends no UDP datagram to a local listener; that case turns off Chromium's
 `LocalNetworkAccessChecks` so only the proxy stands in the way, and keeps a positive control with no
 proxy. Never turn that feature off in the product's own launch.
+Since NS-372 `src/loop-faults.test.ts` injects one fault at a time into the same loop (its harness
+in `src/test/loop-harness.ts`): each fault must end visibly, send nothing twice and recover. Like
+the beta test, never loosen it to get green; a bug it finds gets its own issue.
 Other domains' workflows arrive with their tickets.
 
 Rules:

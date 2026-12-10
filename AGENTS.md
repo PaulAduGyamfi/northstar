@@ -3068,6 +3068,13 @@ Exists now:
   build, which CI installs) and fails rather than skips in CI without one. For it
   `@northstar/worker` has dev dependencies on `@northstar/api` (which exports those endpoint
   factories) and `playwright-core` (test-only: no `src/` code imports it).
+  Since NS-372 (slice 1) also `src/loop-faults.test.ts`, the fault-injection test over
+  `src/test/loop-harness.ts` (the beta test's synthetic profile, board and fakes, with a fault
+  switch per ATS call): the board read and the form read failing (5xx and no answer), a paused
+  `source:greenhouse`, `auto_apply` or `adapter:greenhouse`, the same approval relayed twice and a
+  posting that closes before submit, each checked to end visibly (a letter, a breaker or switch on
+  Status, the withdrawal), to send nothing twice and to recover once the fault clears. No browser:
+  its launcher refuses; the submit faults in a real browser are slice 2.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):
