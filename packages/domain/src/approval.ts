@@ -43,7 +43,7 @@ export const REQUEST_KIND_OF_AUTO: Record<AutoKind, ApprovalKind> = {
 // ADR-0053 (Paul, 2026-12-10): the kinds whose content is fixed text Northstar drafts nothing in.
 // Each has a built-in rule with no policy set, on unless Paul pauses its switch (a kill switch with
 // no row is on, as ADR-0050's PROFILE_SEND_SWITCH). Paul's own saved rule for the kind is tried
-// first; a paused switch keeps the kind waiting, his rule included. Migration 0156's checks know
+// first; a paused switch keeps the kind waiting, his rule included. Migration 0158's checks know
 // each rule by its name and its switch by its subsystem.
 export const DEFAULT_ON_KINDS = ["prep_plan", "follow_up_nudge", "recruiter_reply"] as const;
 export type DefaultOnKind = (typeof DEFAULT_ON_KINDS)[number];

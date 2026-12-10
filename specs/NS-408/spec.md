@@ -51,7 +51,7 @@ only once Paul saved one:
 
    `RECRUITER_REPLY_SENTENCES`, `recruiterReplyKind` and the body builder move to `packages/domain`
    (`recruiter-reply.ts`). `packages/profile` re-exports them under the same names.
-5. **The database matches the code** (migration 0156):
+5. **The database matches the code** (migration 0158):
    - `approval_decision_policy_fields` allows a policy decision with no set under exactly these
      names and ADR-0050's.
    - A deferred `approval_policy_builtin_check` holds each built-in decision to its own request

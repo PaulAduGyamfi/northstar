@@ -314,10 +314,10 @@ describe("the decision trigger", () => {
 
 describe("the database's nudge check (ADR-0043 item 4)", () => {
   // The pattern the commit-time trigger holds a policy-approved reply to, read from the migration
-  // that last defined it (0156 since NS-408, which kept 0132's nudge pattern).
+  // that last defined it (0158 since NS-408, which kept 0132's nudge pattern).
   function migrationPattern(): string {
     const text = readFileSync(
-      fileURLToPath(new URL("../migrations/0156_builtin_kind_rules.sql", import.meta.url)),
+      fileURLToPath(new URL("../migrations/0158_builtin_kind_rules.sql", import.meta.url)),
       "utf8",
     );
     const found = /rd\.body ~ '((?:[^']|'')*)'/.exec(text);

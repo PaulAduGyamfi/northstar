@@ -95,7 +95,7 @@ export async function regradeRecruiterMessage(
 
 // ADR-0053: the replies to this message a recruiter reply rule approved (its newest live decision,
 // not withdrawn, not yet in Gmail drafts) whose sentence the message's current letter no longer
-// takes, by the database's own rule (recruiter_reply_fits, migration 0156). Each is withdrawn as
+// takes, by the database's own rule (recruiter_reply_fits, migration 0158). Each is withdrawn as
 // Paul's, since his regrade is why: readApprovedReplies would leave it out anyway, and this puts
 // it in the feed instead of letting it vanish.
 async function withdrawUnfitReplies(

@@ -16,7 +16,7 @@ export function recruiterReplyKind(grade: RecruiterGradeLetter): RecruiterReplyK
 }
 
 // One sentence per kind that gets a reply. None uses a commitment word (isCommitmentWord: so no
-// "decline", "pay", "start" or "available"), a number or a link (a test checks). Migration 0156's
+// "decline", "pay", "start" or "available"), a number or a link (a test checks). Migration 0158's
 // commit-time check spells them again; a test holds the two equal.
 export const RECRUITER_REPLY_SENTENCES: Record<Exclude<RecruiterReplyKind, "archive">, string> = {
   interested: "I'm interested in this role and would be glad to learn more about it.",

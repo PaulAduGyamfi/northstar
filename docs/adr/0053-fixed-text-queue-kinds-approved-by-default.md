@@ -53,7 +53,7 @@ This amends ADR-0043 items 1, 2, 4 and 5.
    - the reply cites nothing, asks nothing and has no Reply-To on another domain.
 
    A reply that is a nudge stays the nudge kind, decided first, as before.
-3. **The database keeps the backstop** (migration 0156).
+3. **The database keeps the backstop** (migration 0158).
    - `approval_decision_policy_fields` allows no policy set only under the three names above and
      ADR-0050's.
    - A deferred `approval_policy_builtin_check` refuses, at commit, a built-in decision of another

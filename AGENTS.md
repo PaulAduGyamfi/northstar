@@ -2331,7 +2331,7 @@ Exists now:
     feed line ("Approved automatically: …", `BUILT_IN_FEED`).
   - A nudge and a recruiter reply count their daily limits apart (`policyApprovalsToday`'s rule
     names).
-  - Migration 0156 lets the decision CHECK take those names with no set. Its deferred
+  - Migration 0158 lets the decision CHECK take those names with no set. Its deferred
     `approval_policy_builtin_check` holds a fixed-text kind's policy decision to its request kind
     and its unpaused switch, and `approval_policy_nudge_check` now takes a policy-approved reply
     only in its rule's kind's fixed shape: a saved rule's kind from the stored set, a built-in

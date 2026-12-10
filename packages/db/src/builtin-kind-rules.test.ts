@@ -449,9 +449,9 @@ async function fileReplyFor(r: ReplyPackage, message: string): Promise<string> {
   return fileReply({ ...r, gmailMessageId: message, threadId: "18c3f0a2b4d6e8cc" });
 }
 
-// --- The database's own checks (migration 0156) ---
+// --- The database's own checks (migration 0158) ---
 
-const MIGRATION = "../migrations/0156_builtin_kind_rules.sql";
+const MIGRATION = "../migrations/0158_builtin_kind_rules.sql";
 const migration = () => readFileSync(fileURLToPath(new URL(MIGRATION, import.meta.url)), "utf8");
 
 describe("the database's checks of the built-in rules (ADR-0053 item 3)", () => {

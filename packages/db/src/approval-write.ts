@@ -756,7 +756,7 @@ async function requestOnce(
     ) {
       outcome = { auto: false, why: "reworded_resume" };
     }
-    // A built-in rule lives in no policy set (migrations 0155 and 0156 allow only those names with
+    // A built-in rule lives in no policy set (migrations 0155 and 0158 allow only those names with
     // none).
     if (!outcome.auto || (!set && !builtIn)) {
       return ok({ requestId: row.id, outcome, decision: null, replayed: false });
