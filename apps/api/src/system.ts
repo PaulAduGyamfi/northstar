@@ -12,6 +12,9 @@ import { errorClassOf } from "./prefill.js";
 
 export type SystemPorts = {
   health: () => Promise<SystemHealth>;
+  // How many stuck items wait under "Needs your attention" (open dead letters): the same list
+  // Status counts, so the nav's dot never says everything works above one (#794).
+  stuckCount: () => Promise<number>;
   // Newest first, before a position (or from the newest).
   feedBefore: (before: bigint | undefined, limit: number) => Promise<FeedItem[]>;
   // Oldest first, after a position: what a live feed adds.
@@ -124,6 +127,28 @@ function codeOf(error: unknown): string | undefined {
   }
 }
 
+// How many stuck items wait, or null when the list can't be read (logged by the error's class
+// only). The parts' health still answers: one failed read never hides the rest of Status.
+async function stuckOf(ports: SystemPorts): Promise<number | null> {
+  try {
+    return await ports.stuckCount();
+  } catch (error) {
+    console.error(
+      JSON.stringify({ level: "error", msg: "stuck items read failed", ...errorFacts(error) }),
+    );
+    return null;
+  }
+}
+
+// The overall level with stuck items folded in: healthy only while none waits. A list that can't
+// be read isn't "nothing stuck" either, as Status's headline says (#945). A worse level stays.
+export function withStuck(
+  overall: SystemHealth["overall"],
+  stuck: number | null,
+): SystemHealth["overall"] {
+  return overall === "healthy" && stuck !== 0 ? "degraded" : overall;
+}
+
 const Flip = z.object({
   subsystem: z.string().min(1).max(100),
   enabled: z.boolean(),
@@ -159,7 +184,10 @@ export function systemEndpoints(ports: SystemPorts): AnyEndpoint[] {
         ...s,
         retryAt: s.retryAt?.toISOString() ?? null,
       }));
-      return { ok: true, body: { overall: h.overall, subsystems } };
+      return {
+        ok: true,
+        body: { overall: withStuck(h.overall, await stuckOf(ports)), subsystems },
+      };
     },
   });
 

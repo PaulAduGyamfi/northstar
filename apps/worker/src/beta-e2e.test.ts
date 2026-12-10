@@ -18,6 +18,7 @@ import {
   type Db,
   fitSchema,
   listApplications,
+  listOpenDeadLetters,
   loadApplyLimits,
   PREFERENCE_DEFAULTS,
   readApplicationTimeline,
@@ -289,6 +290,7 @@ function startApi(db: Db, candidateId: CandidateId) {
         }),
         ...systemEndpoints({
           health: async () => readSystemHealth(db, candidateId),
+          stuckCount: async () => (await listOpenDeadLetters(db, candidateId)).length,
           feedBefore: async (before, limit) => readFeed(db, candidateId, { before, limit }),
           feedAfter: async (after, limit) => readFeedAfter(db, candidateId, { after, limit }),
           feedNames: async (aggregates) => readFeedNames(db, candidateId, aggregates),

@@ -61,6 +61,8 @@ are CSS variables in `apps/web/app/globals.css`.
   (`src/pill-nav.tsx`) and passes its own path as `current`, so `sectionOf` marks exactly one tab
   or "More" entry. A new page needs a nav entry or a section that owns its path:
   `src/nav.test.tsx` fails otherwise. On a phone the health dot is hidden; Status is in "More".
+  The dot reads the API's `overall`, which counts stuck items too (#794): never "All working"
+  while one waits under "Needs your attention".
 - Phone width (NS-292 slice 5): no page scrolls sideways at 390 or 320 wide. A table is a
   `stack-table` with a `data-label` on every cell (its rows become cards under 640px); a filter
   form is `.filters` (fields wrap). `src/phone.test.tsx` checks both. A dropdown, file picker or

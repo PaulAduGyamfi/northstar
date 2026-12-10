@@ -2216,6 +2216,10 @@ Exists now:
   and `company` (or `null`), read per page by `readFeedNames` from Paul's own job rows for
   `job:<id>` and `application:<id>` aggregates; never stored in events or put in the line text.
   The web feed shows them after the line as plain text (`feedSubject`).
+  Since #794's health-dot fix `GET /system/health` folds stuck items into `overall` (`withStuck`,
+  `apps/api/src/system.ts`, through the `stuckCount` port over `listOpenDeadLetters`): healthy
+  only while no dead letter waits and the list could be read, so the nav's dot never says "All
+  working" above one; a worse level stays.
   Since NS-328 (slice 2) the feed on Today and an application's "What happened" read as cards by
   day (`feedDays`, `src/feed-cards.ts`): Today, Yesterday, a weekday, then a date; neighbors of
   the same kind on one day fold into one card with a plain sum ("Northstar saved 3 new jobs") and

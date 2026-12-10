@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
-import { errorFacts, jobKeyOf, type SystemPorts, systemEndpoints } from "./system.js";
+import { errorFacts, jobKeyOf, type SystemPorts, systemEndpoints, withStuck } from "./system.js";
 import { portOf, type Sent, send } from "./test/http.js";
 
 // The System Health, feed and kill-switch endpoints over a real http server, with the database
@@ -45,6 +45,7 @@ let server: Server;
 let cookie: string;
 let calls: unknown[];
 let health: () => Promise<SystemHealth>;
+let stuckCount: () => Promise<number>;
 let switchResult: SetKillSwitchResult;
 let page: FeedItem[];
 let feedNames: SystemPorts["feedNames"];
@@ -52,11 +53,13 @@ let feedNames: SystemPorts["feedNames"];
 beforeEach(async () => {
   calls = [];
   health = async () => HEALTH;
+  stuckCount = async () => 0;
   switchResult = { ok: true, changed: true };
   page = [item(9n, "You switched off auto_apply"), item(8n, "Paused anthropic")];
   feedNames = async () => new Map();
   const ports: SystemPorts = {
     health: () => health(),
+    stuckCount: () => stuckCount(),
     feedBefore: async (before, limit) => {
       calls.push(["before", before, limit]);
       return page;
@@ -213,6 +216,65 @@ describe("GET /system/health", () => {
     }
     expect(lines.map((l) => JSON.parse(l))).toEqual([
       { level: "error", msg: "health read failed", error: "Error", code: "28P01" },
+    ]);
+  });
+});
+
+describe("GET /system/health with stuck items (#794)", () => {
+  const ALL_WORKING: SystemHealth = {
+    overall: "healthy",
+    subsystems: [
+      {
+        subsystem: "gmail",
+        kind: "dependency",
+        health: "healthy",
+        reason: "Working",
+        retryAt: null,
+      },
+    ],
+  };
+  const overallOf = async () => JSON.parse((await get("/system/health")).body).overall;
+
+  it("says needs a look while a stuck item waits, though every part works", async () => {
+    health = async () => ALL_WORKING;
+    stuckCount = async () => 1;
+    expect(await overallOf()).toBe("degraded");
+  });
+
+  it("says healthy when every part works and nothing is stuck", async () => {
+    health = async () => ALL_WORKING;
+    expect(await overallOf()).toBe("healthy");
+  });
+
+  it("never says healthy when the stuck list can't be read, and still answers the parts", async () => {
+    health = async () => ALL_WORKING;
+    stuckCount = async () => {
+      throw new Error("connection refused at postgres://user:secret@db");
+    };
+    const errors: unknown[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((line) => {
+      errors.push(line);
+    });
+    try {
+      const res = await get("/system/health");
+      expect([
+        res.status,
+        JSON.parse(res.body).overall,
+        JSON.parse(res.body).subsystems.length,
+      ]).toEqual([200, "degraded", 1]);
+      expect(String(errors[0])).not.toContain("secret");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("withStuck", () => {
+  it("keeps a worse level as it is, whatever the stuck count", () => {
+    expect([withStuck("down", 3), withStuck("down", null), withStuck("degraded", 0)]).toEqual([
+      "down",
+      "down",
+      "degraded",
     ]);
   });
 });

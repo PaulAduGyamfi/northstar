@@ -424,6 +424,8 @@ try {
   // kill-switch write path. A flip from the app is always Paul's (actor "user", ADR-0002).
   const system = systemEndpoints({
     health: async () => readSystemHealth(db, await candidateId()),
+    // The list "Needs your attention" shows, counted: GET /dead-letters reads the same.
+    stuckCount: async () => (await listOpenDeadLetters(db, await candidateId())).length,
     feedBefore: async (before, limit) => readFeed(db, await candidateId(), { before, limit }),
     feedAfter: async (after, limit) => readFeedAfter(db, await candidateId(), { after, limit }),
     // Names from Paul's own job rows only, read per page and never stored (NS-189).
