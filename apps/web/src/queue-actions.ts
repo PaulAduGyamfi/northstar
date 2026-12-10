@@ -3,8 +3,13 @@
 // with. They go only through the API's `POST /applications/remove` and `/applications/keep`.
 
 // The statuses an application is still in the queue in: not yet sent (queued, being prepared,
-// or waiting for Paul's OK). A copy of packages/db's `IN_QUEUE`.
-const IN_QUEUE: ReadonlySet<string> = new Set(["queued", "package_ready", "awaiting_approval"]);
+// or waiting for Paul's OK). A copy of packages/domain's `IN_QUEUE`, held equal by
+// `queue-actions-parity.test.ts`.
+export const IN_QUEUE: ReadonlySet<string> = new Set([
+  "queued",
+  "package_ready",
+  "awaiting_approval",
+]);
 export const inQueue = (status: string): boolean => IN_QUEUE.has(status);
 
 export const KEEP_BUTTON = "Star it";

@@ -4,6 +4,7 @@ import {
   type ApplicationStatus,
   type CandidateId,
   err,
+  IN_QUEUE,
   ok,
   type Result,
 } from "@northstar/domain";
@@ -29,11 +30,8 @@ import { transitionApplication } from "./transition-application.js";
 // newest current, with no table. The starter prepares starred applications first
 // (`readPipelineWork`).
 
-export const IN_QUEUE: readonly ApplicationStatus[] = [
-  "queued",
-  "package_ready",
-  "awaiting_approval",
-];
+// The statuses still in the queue live in packages/domain, so the web app's copy is checked.
+export { IN_QUEUE };
 
 export type QueueActionRefusal =
   | { kind: "NotFound" }

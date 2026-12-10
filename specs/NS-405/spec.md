@@ -111,6 +111,11 @@ Queued and preparing applications in the order they'll go, with Remove and Keep.
 - The API's own `api.request` span.
 - No event: the page is read-only.
 
+- **Slice 2: Remove races a package being filed.** The job pipeline may file a package for Paul's
+  OK after Remove closed the application's open requests. That card stays in To approve, but
+  nothing can be sent from it: the application is withdrawn, so every submission's move to sending
+  is refused before a browser opens. Pressing Remove again closes it (the replay closes what is
+  open).
 - **Slice 2: the move fails.** Remove answers 503. A second click finishes it, since the move and
   the closing of requests each replay. A request Paul already decided is left as it is.
 
