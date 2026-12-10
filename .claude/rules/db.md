@@ -126,6 +126,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Since slice 2b-1 `requestPackageApproval` takes a package's `coverLetter` only when its SHA-256 is
   `readPackageInputs`' `coverLetterSha256` (the Gate derives it; never the producer's word), and the
   Queue reads a package's letter only through `package-cover-letter-read.ts` (read-only).
+  Letters Northstar drafted (NS-390 slice 3, migration 0146) are `cover_letter`, one per candidate
+  and application, append-only (a trigger), written only through `cover-letter-draft-write.ts`
+  (`saveDraftedCoverLetter`, under the application's row lock; a second save stores nothing). The
+  PDF is a `stored_file` row (a composite foreign key) and the text is drafted from Paul's
+  stories: `cover_letter.drafted` carries the application and row ids only. `readPackageInputs`
+  takes it only when Paul has no current letter of his own, and only while its file is stored.
   Files Paul adds for one application's other upload fields (NS-374, #794 item 11) have no table
   either: each PDF is a `stored_file` row, and each field's file is the newest
   `package.file_added` event by `user` on `application:<id>` (the field name, SHA-256 and size
@@ -256,6 +262,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `setContact` checks them with `ContactDetails` (`packages/domain`) and the CHECKs' bounds before
   insert, refusing by field name. Names, email and phone are Paul's data: `profile.contact_set`
   carries the row id and a phone flag only.
+  His postal address (NS-391, migration 0145) is `profile_address`, append-only (a trigger),
+  written only through `address-write.ts` (`setAddress`, `readAddress`): the newest row is current,
+  the same address stores nothing, `PostalAddress` (`packages/domain`) and the CHECKs refuse by
+  field name. It is Paul's data: `profile.address_set` carries the row id only, never a place.
 - Tailored resumes (NS-146) are `tailored_resume`, one row per version per job, append-only (a
   trigger), written only through `tailor-write.ts`; `readTailorInput` reads the current resume
   import (`kind = 'resume'`) and a ready job. The stored resume, validation and score hold Paul's
@@ -339,7 +349,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   locators or the account's email; `genericPackageSites` gives each one's host (null when it can't
   be shown, never a throw) and account mode for the card, since NS-322 `missingPackages` treats
   one with an account step like any other stored generic package (the card words the step), and `readPackageResume` finds its
-  resume.
+  resume. Since NS-162 slice 3a Paul's tick of later-page values is the one other write:
+  `tickGenericLaterValues` (`generic-package-tick.ts`) stores the edited package behind the
+  request `editRequest` files, in the same transaction; `readGenericTickContext` is its
+  server-side reader.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
   transaction; `saveTailoredResume` and, since NS-390 slice 2a, `setCoverLetter`). CHECKs make the hash the bytes' own

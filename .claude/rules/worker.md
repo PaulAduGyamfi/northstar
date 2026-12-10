@@ -86,6 +86,12 @@ for Paul (never auto-approved). A question it gave up on is a `pipeline.answer_d
 over until Paul retries it. Banking and drafting each record a span (`pipeline.answers_bank`,
 `pipeline.answers_draft`; counts and codes only). Labels and drafts stay in the activity: never in
 a workflow input, result or error.
+Since NS-390 slice 3 the same draft step first drafts a cover letter, only while
+`WORKER_COVER_LETTERS=on` and a Claude key is set (`config.coverLetters`, never default it on): at
+most `MAX_COVER_LETTER_CALLS_PER_DAY` a UTC day, once per application, a `pipeline.cover_letter`
+letter when it gives up, and its failure only marks its span, never the answer drafts. A stored
+letter makes the run prepare the package once more (`reprepare`, behind
+`patched("ns-390-letter-reprepare")`); never a second draft in the same run.
 Since NS-320 slice 3 Gmail and Calendar are read with Paul's stored read-only grant
 (`src/workflows/google-reads.ts`, `src/activities/google-reads.ts`, ADR-0040): the inbox every 15
 minutes and interview detection hourly, on `pipeline` like the board poll, started only while the
@@ -130,7 +136,9 @@ another process (`jobs run`) holds the database board-poll lease (`pollDue`'s `b
 for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. Since NS-355 a pass
 with a real OpenAI key (`config.embedding`) runs job embeddings last (`embedForPass`): Paul's
 setting read each pass, nothing sent unless it is on with a threshold, one client per candidate
-behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll. Since
+behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll.
+Since NS-374 item 25 an alert or embedding pass that throws is also one `jobs.poll` letter a step a
+UTC day (`stepLetter`, best effort): never only a log line, and never a failed poll. Since
 NS-379 the pass keeps scoring's answer (`scoring`, `scored`; codes and a count only): never throw
 it away, since a pass with no resume or preferences scores nothing. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
@@ -194,6 +202,10 @@ Since NS-372 `src/loop-faults.test.ts` and `src/loop-faults-browser.test.ts` (re
 pages in `src/test/ats-pages.ts`) inject one fault at a time into the same loop (its harness in
 `src/test/loop-harness.ts`): each fault must end visibly, send nothing twice and recover. Like
 the beta test, never loosen it to get green; a bug it finds gets its own issue.
+Since NS-374 (#794 item 8) `src/greenhouse-current-board.test.ts` drives the same loop against
+Greenhouse's current board shape (`board: "current"`: fields with ids only, a react-select
+dropdown, a get form its own script sends). Keep that stub on the 2026-12-02 recording's
+structure. Change it only with a new recording, never to make the driver pass.
 Other domains' workflows arrive with their tickets.
 
 Rules:

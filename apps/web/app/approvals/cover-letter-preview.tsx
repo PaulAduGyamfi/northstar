@@ -19,7 +19,15 @@ import { pdfBytes } from "../../src/resume-preview";
 // 2b): the PDF itself, fetched only when he asks. Shown from a blob: URL typed application/pdf,
 // kept in this component only and revoked when it is hidden or the card goes; never a data: URL,
 // storage or the page's URL. Read-only: approving stays the queue's own buttons.
-export function CoverLetterPreview({ requestId }: { requestId: string }) {
+// `onShown` (NS-390 slice 3): the letter reached the page, so a package sending one Northstar drafted
+// may now be approved (the API holds the same rule).
+export function CoverLetterPreview({
+  requestId,
+  onShown,
+}: {
+  requestId: string;
+  onShown?: () => void;
+}) {
   const [body, setBody] = useState<LetterBody | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const [unreadable, setUnreadable] = useState(false);
@@ -54,6 +62,7 @@ export function CoverLetterPreview({ requestId }: { requestId: string }) {
         return;
       }
       setBody(parsed.data);
+      if (parsed.data.pdfBase64 !== null) onShown?.();
     } catch (e) {
       setError(isTimeout(e) ? "No answer in time. Try again." : "Couldn't reach Northstar.");
     }

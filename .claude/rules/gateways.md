@@ -253,8 +253,11 @@ For every gateway (the Apply Gateway now, the others when they land):
   words the browser showed (`innerText`, read by `readShownWords` right after submit and checked
   by `shownWords`), through `shownText`: never the saved HTML, where a page script can hide or
   fake what a person sees. Never read a marker from `html`, never use `textContent` (it keeps
-  hidden text), and never trust the reader's answer unchecked. Lever's and Ashby's still match on
-  less, since neither site can submit yet (#794 items 5 and 7); tighten them before either can.
+  hidden text), and never trust the reader's answer unchecked. Lever's still matches on less,
+  since it can't submit yet (#794 item 5); tighten it before it can. Ashby's (NS-401 slice 3) needs
+  the posting's `/application` path, and the general filler's `isAshbyConfirmation` also needs that
+  exact approved page, its form and submit button gone, and the words shown after the click but
+  not before it: never relax any of these.
 - No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. A challenge
   returns `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121), on
@@ -292,9 +295,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   action behind the driver's guard. Never hand the steps another page or a host the package
   doesn't name.
   Its browser is a `GenericFormDriver` bound to the apply host alone; the read form must hash to
-  the approved first page (`fieldListSha256`) before anything is typed. Until a confirmation
-  recognizer exists every ending after submit is a handoff: never record a generic submission as
-  submitted on a guess. Its page reader (slice 7a) is `collectGenericPage`, self-contained like
+  the approved first page (`fieldListSha256`) before anything is typed. Every ending after submit is a
+  handoff except Ashby's confirmation (`isAshbyConfirmation`, NS-401 slice 3): never record a
+  generic submission as submitted on a guess, and add another site's only from a real page. Its page reader (slice 7a) is `collectGenericPage`, self-contained like
   `collectPage` (a test runs it from its own source), checked by `checkGenericCollected`. A
   label with a hidden character or lookalike letters is read as none. An option it can't show
   refuses the whole form, never dropped, since options are picked by place. Comboboxes, submits
@@ -313,6 +316,13 @@ For every gateway (the Apply Gateway now, the others when they land):
   terms notice kept by `recordConsent` before its box is ticked, never the notice's own "Agree",
   the verification window opened before Next (which sends the email), only a code typed, never a
   link opened, and never the email, notice or code in an outcome, span or error.
+  Its sections (slice 3c) are filled only through `fillOracleSections` and
+  `planOracleSection`: every value from the approved package's `laterPageValues` (within
+  `maxUses`) or its signature, an employer question only through the `KeyForQuestion` port and
+  only with an exact Yes or No the page offers, every value read back and the section read again
+  before Next. A required field nothing fills, an answer the site kept and saved tiles from an
+  earlier application all stop before Submit; never press Submit there, never
+  guess a field the recording doesn't name, and never type into one the plan didn't name.
   On `jobs.ashbyhq.com` the general driver fills that page (slice 2b) only through the reader's
   locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`
   (`browser/ashby-fill.ts`: inside the application container only). It presses a Yes/No button
@@ -371,7 +381,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   stops at `MAX_GENERIC_PAGES` and within `GENERIC_RUN_BUDGET_MS`, counted from the claim. A key's
   uses count page 1's map too. Since slice 2 the producer lists only Paul's plain settings
   (`LATER_PAGE_PLAIN_FIELDS`), and the Gate refuses any key `laterValueNeedsTick` names (APPLY-012,
-  keyed and eligibility settings, banked answers) until Paul can tick it in To approve. Never fill a later page from anything but the list, and never press a
+  keyed and eligibility settings, banked answers) unless Paul ticked it: only his edit,
+  `tickGenericLaterValues`, derives a package with `{ ticked: true }`. Never set that option on any
+  other path. Never fill a later page from anything but the list, and never press a
   page that takes nothing from it (a newsletter box on a thank-you page).
   Its one read before approval (slice 8b) is `readGenericPage` (`src/apply/generic-read.ts`): one
   open and a close, behind the same switches and the host's breaker as `submitGeneric`, typing,

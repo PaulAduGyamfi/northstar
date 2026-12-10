@@ -35,11 +35,21 @@ export type BoardPollPorts = {
   // pass runs, so only a worker that died times out, and a timed-out attempt is cancelled rather
   // than left running beside its retry. It carries no detail.
   beat: () => void;
+  // A letter for the whole pass (its retries ran out), or for one step after scoring that threw
+  // (NS-374 item 25: the alert or embedding pass), which the wiring words by `step`.
   recordLetter: (letter: {
     candidateId: CandidateId;
     key: string;
+    step?: StepLetter;
   }) => ReturnType<typeof recordDeadLetter>;
+  // A step letter that couldn't be recorded, by error class: logged, never a failed poll.
+  onLetterError?: (errorClass: string) => void;
+  // The clock for a step letter's UTC day; tests pass their own.
+  now?: () => Date;
 };
+
+// The steps after scoring whose failure is a letter of its own (NS-374 item 25).
+export type StepLetter = "alert" | "embed";
 
 // What the embedding step did: off (Paul's setting), blocked (on, but no threshold yet), failed
 // (it threw), stopped (the request was held back or failed: nothing stored, the next pass
@@ -195,6 +205,7 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       // An alert pass never fails the poll (scoreThenAlert's rule): the next pass retries it.
       alerted = false;
       ports.onAlertError(errorName(error));
+      await stepLetter(candidateId, "alert");
     }
     // Last, as the `jobs` command does: never fails the pass, and the next pass retries.
     const embed = ports.embed ? await embedStep(candidateId, ports.embed) : undefined;
@@ -220,7 +231,23 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       return await embed(candidateId);
     } catch (error) {
       ports.onEmbedError?.(errorName(error));
+      await stepLetter(candidateId, "embed");
       return { kind: "failed" };
+    }
+  }
+
+  // A step after scoring that threw (NS-374 item 25): one letter a step a UTC day, so a step that
+  // fails every minute shows under "Needs your attention" once a day instead of only in the log.
+  // Best effort: a letter that can't be recorded is logged by class and never fails the poll (the
+  // boards were read and scored); the next failing pass tries again.
+  async function stepLetter(candidateId: CandidateId, step: StepLetter): Promise<void> {
+    const day = (ports.now?.() ?? new Date()).toISOString().slice(0, 10);
+    const key = `jobs.poll:${candidateId}:${step}_pass_failed:${day}`;
+    try {
+      const result = await ports.recordLetter({ candidateId, key, step });
+      if (!result.ok) ports.onLetterError?.("InvalidDeadLetter");
+    } catch (error) {
+      ports.onLetterError?.(errorName(error));
     }
   }
 }
@@ -228,11 +255,12 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
 export type BoardPollActivities = ReturnType<typeof createBoardPollActivities>;
 
 // The letter's fields (kind, subject, code, attempts), kept here so the wiring and tests agree.
-export const boardPollLetter = (candidateId: CandidateId, key: string) => ({
+// A step letter (NS-374 item 25) names its step and is one try's answer, not an exhausted retry.
+export const boardPollLetter = (candidateId: CandidateId, key: string, step?: StepLetter) => ({
   candidateId,
   kind: "jobs.poll" as const,
   subject: `candidate:${candidateId}`,
-  reasonCode: "poll_pass_failed",
-  attempts: BOARD_POLL_ATTEMPTS,
+  reasonCode: step === undefined ? "poll_pass_failed" : `${step}_pass_failed`,
+  attempts: step === undefined ? BOARD_POLL_ATTEMPTS : 1,
   idempotencyKey: key,
 });

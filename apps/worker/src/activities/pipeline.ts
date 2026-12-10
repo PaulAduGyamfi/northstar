@@ -64,6 +64,10 @@ export type PipelinePorts = {
   // (draftableForApplication, then runAnswerDrafts), or does nothing while WORKER_ANSWER_DRAFTS is
   // off. The questions are read from storage here, so nothing about them enters Temporal's history.
   draftAnswers: (candidateId: CandidateId, applicationId: string) => Promise<void>;
+  // Drafts and stores a cover letter for a queued application whose form requires its upload when
+  // Paul has none of his own (NS-390 slice 3), or does nothing while WORKER_COVER_LETTERS is off.
+  // "drafted" only when a letter was stored now, so the run prepares the package again.
+  draftLetter: (candidateId: CandidateId, applicationId: string) => Promise<"drafted" | "none">;
   start: (input: SubmissionInput) => Promise<Result<{ workflowId: string }, StartError>>;
   recordLetter: (letter: {
     candidateId: CandidateId;
@@ -184,12 +188,17 @@ export function createPipelineActivities(ports: PipelinePorts) {
     // stopped at. Its own activity, with a timeout that fits the model calls and no retry (a retry
     // overlapping a timed-out attempt would pay for the same calls twice). Drafts then wait in
     // Paul's Queue, and once he approves them the next run's package uses them.
-    async draftAnswers(args: PipelineInput): Promise<{ kind: "drafted" | "skipped" }> {
+    // NS-390 slice 3: the same step drafts a cover letter first, when the form requires one Paul
+    // has no letter for; `letter: "drafted"` tells the run to prepare the package again.
+    async draftAnswers(
+      args: PipelineInput,
+    ): Promise<{ kind: "drafted" | "skipped"; letter?: "drafted" | "none" }> {
       const { candidateId, applicationId } = ids(args);
       const state = await ports.state(candidateId, applicationId);
       if (state?.status !== "queued") return { kind: "skipped" };
+      const letter = await ports.draftLetter(candidateId, applicationId);
       await ports.draftAnswers(candidateId, applicationId);
-      return { kind: "drafted" };
+      return { kind: "drafted", letter };
     },
 
     async startSubmission(args: PipelineInput & { packageSha256: string }): Promise<StartStep> {

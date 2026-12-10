@@ -498,6 +498,9 @@ export async function listTenants(db: Db, candidateId: CandidateId): Promise<Ten
 export type AccountTenantView = {
   status: AccountStatus;
   email: string;
+  // The site the tenant was registered on (`https://<host>/`): the Gate files a package only for
+  // an apply URL on this same host (`deriveAccount`), so the producer checks it first (NS-322).
+  tenantUrl: string;
   paulOwned: boolean;
   // The claim whose run moved it `none` → `creating` most recently, or null.
   startedByClaim: string | null;
@@ -514,7 +517,11 @@ export async function readAccountTenant(
   if (!TENANT_KEY.test(tenantKey)) return null;
   return db.transaction(async (tx) => {
     const [tenant] = await tx
-      .select({ id: employerTenant.id, email: employerTenant.accountEmail })
+      .select({
+        id: employerTenant.id,
+        email: employerTenant.accountEmail,
+        url: employerTenant.tenantUrl,
+      })
       .from(employerTenant)
       .where(
         and(eq(employerTenant.candidateId, candidateId), eq(employerTenant.tenantKey, tenantKey)),
@@ -536,6 +543,7 @@ export async function readAccountTenant(
     return {
       status: await currentStatus(tx, tenant.id),
       email: tenant.email,
+      tenantUrl: tenant.url,
       paulOwned: await everPaulOwned(tx, tenant.id),
       startedByClaim,
       startClaimLive: startedByClaim !== null && (await claimLive(tx, candidateId, startedByClaim)),

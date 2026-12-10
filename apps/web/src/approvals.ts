@@ -77,6 +77,9 @@ const Item = z.object({
   // Optional, so a page served before the API has it still reads the queue.
   // `current` while it is still his letter, `changed` once he removed or replaced it.
   coverLetter: z.enum(["current", "changed"]).nullable().optional(),
+  // The letter is one Northstar drafted (NS-390 slice 3): Approve waits until Paul has shown it.
+  // Optional, so a page served before the API has it still reads the queue.
+  coverLetterDrafted: z.boolean().optional(),
 });
 export type QueueItem = z.infer<typeof Item>;
 
@@ -94,9 +97,15 @@ export function batchItems<T extends QueueItem>(items: readonly T[]): T[] {
 }
 
 // Never for a package whose cover letter Paul has since removed or replaced (NS-390): the API
-// refuses it too, so the card offers only "Not this one".
-export function mayApprove(item: QueueItem, shownIds: ReadonlySet<string>): boolean {
+// refuses it too, so the card offers only "Not this one". A package sending a letter Northstar
+// drafted waits until he has shown the letter (NS-390 slice 3).
+export function mayApprove(
+  item: QueueItem,
+  shownIds: ReadonlySet<string>,
+  lettersShown: ReadonlySet<string> = new Set(),
+): boolean {
   if (item.coverLetter === "changed") return false;
+  if (item.coverLetterDrafted === true && !lettersShown.has(item.requestId)) return false;
   return item.readAnswersFirst !== true || shownIds.has(item.requestId);
 }
 export const QueueBody = z.object({ items: z.array(Item) });
@@ -132,6 +141,8 @@ export const Outcome = z.union([
       "letter_changed",
       // approve_alone_letter: a package sending a cover letter is approved only on its own card.
       "approve_alone_letter",
+      // read_letter_first: a package sending a letter Northstar drafted, whose letter wasn't shown.
+      "read_letter_first",
     ]),
   }),
 ]);
@@ -202,6 +213,7 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   ).length;
   const aloneLetter = outcomes.filter((o) => o.outcome === "approve_alone_letter").length;
   const oldLetter = outcomes.filter((o) => o.outcome === "letter_changed").length;
+  const unreadLetter = outcomes.filter((o) => o.outcome === "read_letter_first").length;
   const parts: string[] = [];
   if (approved > 0) parts.push(`Approved ${approved}.`);
   if (rejected > 0) parts.push(`Turned down ${rejected}.`);
@@ -230,6 +242,11 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   if (aloneLetter > 0) {
     parts.push(
       `${aloneLetter} ${aloneLetter === 1 ? "application sends" : "applications send"} your cover letter: open ${aloneLetter === 1 ? "it" : "each"} and approve ${aloneLetter === 1 ? "it" : "each"} on its own.`,
+    );
+  }
+  if (unreadLetter > 0) {
+    parts.push(
+      `${unreadLetter} ${unreadLetter === 1 ? "application sends" : "applications send"} a cover letter Northstar wrote: show ${unreadLetter === 1 ? "it" : "each"}, read it and approve ${unreadLetter === 1 ? "it" : "each"} on its own.`,
     );
   }
   if (oldLetter > 0) {

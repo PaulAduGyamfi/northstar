@@ -276,3 +276,53 @@ describe("runPipeline starting a general filler round's submission (NS-316 slice
     ]);
   });
 });
+
+describe("runPipeline's prepare-again after a cover letter (NS-390 slice 3)", () => {
+  // A package that stops, then files once the letter is stored.
+  function stopsThenFiles(reprepare: boolean, letter: "drafted" | "none", second?: PackageStep) {
+    const f = fakeSteps({});
+    let prepares = 0;
+    f.steps.prepare = async () => {
+      prepares++;
+      f.ran.push("prepare");
+      return prepares === 1
+        ? { kind: "needs_human" }
+        : (second ?? { kind: "filed", packageSha256: SHA });
+    };
+    f.steps.draft = async () => ({ kind: "drafted", letter });
+    if (reprepare) f.steps.reprepare = true;
+    return f;
+  }
+
+  it("prepares once more and starts the round when the draft step stored a letter", async () => {
+    const f = stopsThenFiles(true, "drafted");
+    expect([await runPipeline(f.steps), f.ran]).toEqual([
+      { kind: "submission_started", packageSha256: SHA },
+      ["tailor", "form", "prepare", "prepare", "start:true"],
+    ]);
+  });
+
+  it("prepares once only: a package that still stops waits for Paul", async () => {
+    const f = stopsThenFiles(true, "drafted", { kind: "needs_human" });
+    expect([await runPipeline(f.steps), f.ran]).toEqual([
+      { kind: "needs_human" },
+      ["tailor", "form", "prepare", "prepare"],
+    ]);
+  });
+
+  it("never prepares again without a stored letter, or in a run from before the change", async () => {
+    const none = stopsThenFiles(true, "none");
+    const older = stopsThenFiles(false, "drafted");
+    expect([
+      await runPipeline(none.steps),
+      none.ran,
+      await runPipeline(older.steps),
+      older.ran,
+    ]).toEqual([
+      { kind: "needs_human" },
+      ["tailor", "form", "prepare"],
+      { kind: "needs_human" },
+      ["tailor", "form", "prepare"],
+    ]);
+  });
+});

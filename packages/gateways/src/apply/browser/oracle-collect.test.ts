@@ -182,6 +182,7 @@ describe.runIf(RUNS)("checkOracleView on views built like the recording", () => 
       last: false,
       blocks: ["tile-profile-items", "skill"],
       fields: [],
+      savedItems: 1,
     });
   });
 
@@ -216,6 +217,7 @@ describe.runIf(RUNS)("checkOracleView on views built like the recording", () => 
         label: "Are you legally authorized to work in the country of this job?",
         options: ["Yes", "No"],
         maxLength: null,
+        filled: false,
       },
       expect.objectContaining({ locator: "300000222-2", kind: "yes_no" }),
     ]);
