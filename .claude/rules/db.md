@@ -352,7 +352,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   through `apply-write.ts`. A trigger lets a submission row finish only once, and proof is
   append-only. `listStaleClaims` reads the claims in progress past `CLAIM_STALE_AFTER_MS` by the
   database clock, and `listHalfClosedClaims` (NS-177) the `outcome_unknown` rows whose
-  application is still `awaiting_approval` or `submitting`. A composite foreign key keeps a
+  application is still `awaiting_approval` or `submitting`. `listHalfFinishedClaims` (NS-376)
+  reads the ended rows (submitted, or needs_human but for `outcome_unknown` and `status_conflict`)
+  whose application is still `submitting` by that claim's own move (its newest status move carries
+  the gateway's key), with `submittedVia` from the decision, at most 50. A composite foreign key keeps a
   row's application within its candidate; `claimSubmission` takes its cap and gap only as `ApplyLimits`
   (`apply-config.ts`). Its events carry ids, the ATS and reason codes, never field values, URLs
   or HTML.

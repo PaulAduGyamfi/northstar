@@ -497,4 +497,33 @@ describe("submitApplication keeping its proof and its move after a failure (NS-3
       ["application.submitting", "application.needs_human"],
     ]);
   });
+
+  it("answers a refused proof write after one try, without writing again", async () => {
+    const decisionId = await approve();
+    const real = ports();
+    let calls = 0;
+    const refusing = {
+      ...real,
+      recordSubmitted: async () => {
+        calls++;
+        return { ok: false as const, error: { kind: "NotInProgress" as const } };
+      },
+    };
+    await expect(
+      submitApplication(refusing, { candidateId, decisionId, package: pkg }),
+    ).rejects.toThrow("submitted: NotInProgress");
+    expect(calls).toBe(1);
+  });
+
+  it("leaves the claim in progress for the sweep when every proof write fails", async () => {
+    const decisionId = await approve();
+    const failing = { ...ports(), recordSubmitted: () => Promise.reject(new Error("db down")) };
+    await expect(
+      submitApplication(failing, { candidateId, decisionId, package: pkg }),
+    ).rejects.toThrow("db down");
+    expect([proofKept(), await ledger()]).toEqual([
+      "none",
+      [{ status: "in_progress", reason: null }],
+    ]);
+  });
 });

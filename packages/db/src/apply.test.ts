@@ -16,9 +16,11 @@ import {
   recordNeedsHuman,
   recordSubmitted,
 } from "./apply-write.js";
-import { decideApprovals, requestApproval } from "./approval-write.js";
+import { approvalDecision } from "./approval-schema.js";
+import { decideApprovals, requestApproval, setApprovalPolicies } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { application, domainEvent, job } from "./schema.js";
+import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
 import { transitionApplication } from "./transition-application.js";
 
@@ -421,6 +423,42 @@ describe("listHalfFinishedClaims (NS-376)", () => {
     });
     if (!moved.ok) throw new Error(moved.error.kind);
   }
+
+  it("lists a submitted claim under a rule's approval as sent automatically", async () => {
+    await setApprovalPolicies(db, {
+      candidateId,
+      rules: [
+        {
+          name: "Strong matches",
+          kind: "application_package",
+          minFit: 85,
+          allowHighConfidenceAnswers: false,
+          maxFreeTextWords: 100,
+        },
+      ],
+    });
+    const fx = await packageFixture(db, candidateId, { now: NOW });
+    const filed = await fx.file({ packageId: randomUUID() });
+    if (!filed.ok || !filed.value.outcome.auto) throw new Error("not approved by the rule");
+    const [decision] = await db
+      .select({ id: approvalDecision.id })
+      .from(approvalDecision)
+      .where(eq(approvalDecision.decidedBy, "policy"));
+    if (!decision) throw new Error("no policy decision");
+    // Past the pacing gap the fixture's filing time leaves.
+    await setClock(after(10 * 60_000));
+    const id = await claimOk({
+      candidateId,
+      applicationId: fx.applicationId,
+      decisionId: decision.id,
+      ats: "greenhouse",
+      postingId: randomUUID(),
+    });
+    await move(fx.applicationId, "awaiting_approval", "submitting", applyKey(fx.applicationId, id));
+    await recordSubmitted(db, candidateId, id, proof);
+    const half = await listHalfFinishedClaims(db, candidateId);
+    expect(half.map((h) => [h.submission.submissionId, h.submittedVia])).toEqual([[id, "auto"]]);
+  });
 
   it("leaves out an old stop once a later move took the application back to submitting", async () => {
     const { id, applicationId } = await submittingClaim();
