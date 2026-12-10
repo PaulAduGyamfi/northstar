@@ -331,6 +331,31 @@ Exists now:
     `genericPackageSha256` and its application, and the Apply Gateway sends it to `submitGeneric`.
   - No policy approves one: every value is `new` (a test files one under a rule that would approve
     anything).
+
+  Since NS-162 (#113, item 2 slice 1, ADR-0034 item 6) a run goes on to later pages:
+  - **The driver.** After a press the generic driver reads the page again. A form on the apply
+    host comes back as a form and is opened for the next press, under `open`'s reads and NS-256's
+    checks.
+  - **The mapper.** The Apply Gateway's optional `mapLaterPage` port is bound by the worker to
+    `mapStoredLaterPage` (`packages/pipeline`, `later-page.ts`). That is code's own label reading
+    (`codePicks`, `checkFieldMap`) over the stored context with the package's own contact and
+    resume. It keeps only keys on the approved `laterPageValues`, each exactly its approved value
+    (a choice only an equal option, never a Yes/No first-word pick), once a page and within
+    `maxUses` (counted by `valueKeyId`, `packages/domain`).
+  - **The loop.** `driveGeneric` presses a later page only when it isn't a page already pressed
+    (its field-list hash) or page 1 back with any of its controls, every required field mapped and
+    at least one field takes a listed value. It checks the mapper's answer again
+    (`laterMapProblem`: listed keys, exact values, once a page, `maxUses`, `mapProblems`); a
+    breach presses nothing (`driver_error`). Each press is recorded first. The run stops at
+    `MAX_GENERIC_PAGES`, within one `GENERIC_RUN_BUDGET_MS` (8 minutes from the claim, account
+    steps included, below the activity and the claim lease). A slow mapper or a step the budget cut
+    short never counts against the host's breaker. Ashby's page is one page: nothing after its
+    press is read as a later form.
+  - **Endings.** A required field the list can't fill is `unmapped_required` with its name.
+    Anything else after a press is still a handoff (`no_confirmation`): no confirmation is
+    recognized until a real one is recorded.
+  - **Still inert.** The producer still files an empty list, so every later page stops for Paul
+    until a slice fills it. `apply.submit` carries `northstar.apply.pages`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.

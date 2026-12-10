@@ -6,7 +6,7 @@ import {
   genericPackageSha256,
 } from "@northstar/domain";
 import { describe, expect, it, vi } from "vitest";
-import { ACCOUNT_STEPS_TIMEOUT_MS } from "./generic.js";
+import { ACCOUNT_STEPS_TIMEOUT_MS, GENERIC_RUN_BUDGET_MS } from "./generic.js";
 import { genericDependency } from "./guard.js";
 import { NotApprovedError, submitApplication } from "./submit.js";
 import { type FakeWorld, fakeWorld } from "./test/fakes.js";
@@ -707,5 +707,266 @@ describe("recording the press before a general filler's click (NS-389)", () => {
       result.ok && result.value.outcome === "needs_human" && result.value.reason,
       world.driverCalls.submit,
     ]).toEqual(["driver_error", 0]);
+  });
+});
+
+describe("a general filler form's later pages (NS-162, ADR-0034 item 6)", () => {
+  const PHONE = { source: "contact", field: "phone" } as const;
+  const SECOND: GenericFormPage = {
+    actionHost: HOST,
+    method: "post",
+    fields: [
+      {
+        locator: "phone",
+        kind: "text",
+        required: true,
+        label: "Phone number",
+        options: [],
+        maxLength: 40,
+      },
+    ],
+  };
+  const THIRD: GenericFormPage = {
+    actionHost: HOST,
+    method: "post",
+    fields: [
+      {
+        locator: "notes",
+        kind: "textarea",
+        required: false,
+        label: "Anything else?",
+        options: [],
+        maxLength: null,
+      },
+      { ...SECOND.fields[0], locator: "mobile" } as GenericFormPage["fields"][number],
+    ],
+  };
+  const laterPkg = () =>
+    pkg({ laterPageValues: [{ key: PHONE, value: "+1 555 0100", maxUses: 2 }] });
+  const asForm = (p: GenericFormPage) => async () => ({
+    kind: "form" as const,
+    url: `https://${HOST}/jobs/42/apply/next`,
+    page: p,
+  });
+  // The pages each press lands on, in order; the last one repeats.
+  const pagesAfter = (
+    ...after: (() => Promise<
+      Awaited<ReturnType<typeof thanks>> | Awaited<ReturnType<ReturnType<typeof asForm>>>
+    >)[]
+  ) => {
+    let n = 0;
+    return () => {
+      const next = after[Math.min(n, after.length - 1)];
+      n += 1;
+      if (next === undefined) throw new Error("no page scripted");
+      return next();
+    };
+  };
+  // A stand-in for the worker's mapper: each listed field whose label names a phone takes the
+  // listed phone, once a page, within its uses.
+  const mapPhone: NonNullable<FakeWorld["ports"]["mapLaterPage"]> = async ({
+    page,
+    values,
+    used,
+  }) => {
+    const listed = values.find((v) => v.key.source === "contact" && v.key.field === "phone");
+    const fields = [];
+    const missing: string[] = [];
+    let taken = false;
+    for (const f of page.fields) {
+      const ok =
+        listed !== undefined &&
+        !taken &&
+        /phone/i.test(f.label ?? "") &&
+        (used.get("contact:phone") ?? 0) < listed.maxUses;
+      if (ok) {
+        taken = true;
+        fields.push({ locator: f.locator, key: PHONE, optionIndex: null, value: listed.value });
+      } else if (f.required) missing.push(f.locator);
+    }
+    return { fields, missing };
+  };
+  const run = async (
+    world: FakeWorld,
+    p: GenericApplicationPackage,
+    // null: no mapper bound, as before this slice.
+    mapLaterPage: FakeWorld["ports"]["mapLaterPage"] | null = mapPhone,
+  ) => {
+    const result = await submitApplication(
+      { ...world.ports, ...(mapLaterPage === null ? {} : { mapLaterPage }) },
+      { candidateId, decisionId: world.approveGeneric(p), package: p },
+    );
+    return result.ok && result.value.outcome === "needs_human" ? result.value.reason : null;
+  };
+
+  it("hands a later page to Paul as before when no mapper is bound", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(SECOND)) });
+    const reason = await run(world, laterPkg(), null);
+    expect([reason, world.driverCalls.submit]).toEqual(["no_confirmation", 1]);
+  });
+
+  it("hands a later page to Paul as before when the package lists no later-page values", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(SECOND)) });
+    const reason = await run(world, pkg());
+    expect([reason, world.driverCalls.submit]).toEqual(["no_confirmation", 1]);
+  });
+
+  it("fills a later page from the approved list and presses it once, recording the press first", async () => {
+    const world = fakeWorld({
+      genericOpen: form,
+      genericSubmit: pagesAfter(asForm(SECOND), thanks),
+    });
+    const reason = await run(world, laterPkg());
+    expect([
+      reason,
+      world.driverCalls.submit,
+      world.generic.fills.slice(2),
+      world.presses.map((p) => p.submitsBefore),
+    ]).toEqual([
+      "no_confirmation",
+      2,
+      [{ locator: "phone", kind: "text", value: "+1 555 0100", optionIndex: null }],
+      [0, 1],
+    ]);
+  });
+
+  it("goes on to a third page while the key has uses left", async () => {
+    const world = fakeWorld({
+      genericOpen: form,
+      genericSubmit: pagesAfter(asForm(SECOND), asForm(THIRD), thanks),
+    });
+    const reason = await run(world, laterPkg());
+    expect([reason, world.driverCalls.submit, world.generic.fills.at(-1)?.locator]).toEqual([
+      "no_confirmation",
+      3,
+      "mobile",
+    ]);
+  });
+
+  it("stops at a required field the list can't fill, naming it, and presses nothing more", async () => {
+    const world = fakeWorld({
+      genericOpen: form,
+      genericSubmit: pagesAfter(asForm(SECOND), asForm(THIRD)),
+    });
+    const reason = await run(
+      world,
+      pkg({ laterPageValues: [{ key: PHONE, value: "+1 555 0100", maxUses: 1 }] }),
+    );
+    expect([reason, world.driverCalls.submit, world.missingFields.at(-1)]).toEqual([
+      "unmapped_required",
+      2,
+      ["mobile"],
+    ]);
+  });
+
+  it("never presses a later page that asks nothing from the list", async () => {
+    const optional: GenericFormPage = {
+      ...THIRD,
+      fields: [THIRD.fields[0] as GenericFormPage["fields"][number]],
+    };
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(optional)) });
+    const reason = await run(world, laterPkg());
+    expect([reason, world.driverCalls.submit]).toEqual(["no_confirmation", 1]);
+  });
+
+  it("never presses page 1 again when the site shows it after the press", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(form) });
+    const reason = await run(world, laterPkg());
+    expect([reason, world.driverCalls.submit]).toEqual(["no_confirmation", 1]);
+  });
+
+  it("stops after MAX_GENERIC_PAGES pages, pressing nothing more", async () => {
+    // A new page each time (another locator), so only the page limit stops the run.
+    let n = 0;
+    const world = fakeWorld({
+      genericOpen: form,
+      genericSubmit: () => {
+        n += 1;
+        return asForm({
+          ...SECOND,
+          fields: [
+            { ...SECOND.fields[0], locator: `phone_${n}` } as GenericFormPage["fields"][number],
+          ],
+        })();
+      },
+    });
+    const reason = await run(
+      world,
+      pkg({ laterPageValues: [{ key: PHONE, value: "+1 555 0100", maxUses: 10 }] }),
+    );
+    expect([reason, world.driverCalls.submit]).toEqual(["no_confirmation", 10]);
+  });
+
+  it("hands off as a driver error, pressing nothing more, when the mapper throws", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(SECOND)) });
+    const reason = await run(world, laterPkg(), async () => {
+      throw new TypeError("store down");
+    });
+    expect([reason, world.driverCalls.submit]).toEqual(["driver_error", 1]);
+  });
+
+  it("presses nothing more once the run's time budget is spent", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const world = fakeWorld({
+        genericOpen: form,
+        genericSubmit: pagesAfter(asForm(SECOND)),
+      });
+      const reason = await run(world, laterPkg(), async (input) => {
+        vi.setSystemTime(Date.now() + GENERIC_RUN_BUDGET_MS);
+        return mapPhone(input);
+      });
+      expect([reason, world.driverCalls.submit, world.reports]).toEqual(["driver_error", 1, []]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("presses nothing when the mapper answers a value the list doesn't hold", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(SECOND)) });
+    const reason = await run(world, laterPkg(), async () => ({
+      fields: [{ locator: "phone", key: PHONE, optionIndex: null, value: "+1 555 9999" }],
+      missing: [],
+    }));
+    expect([reason, world.driverCalls.submit, world.presses.length]).toEqual([
+      "driver_error",
+      1,
+      1,
+    ]);
+  });
+
+  it("presses nothing when the mapper answers a key the list doesn't hold", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(SECOND)) });
+    const reason = await run(world, laterPkg(), async () => ({
+      fields: [
+        {
+          locator: "phone",
+          key: { source: "contact", field: "email" },
+          optionIndex: null,
+          value: "ada@example.com",
+        },
+      ],
+      missing: [],
+    }));
+    expect([reason, world.driverCalls.submit]).toEqual(["driver_error", 1]);
+  });
+
+  it("never presses page 1 again when the site shows it with a field more", async () => {
+    const again: GenericFormPage = {
+      ...PAGE,
+      fields: [...PAGE.fields, ...SECOND.fields],
+    };
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(again)) });
+    const reason = await run(world, laterPkg());
+    expect([reason, world.driverCalls.submit]).toEqual(["no_confirmation", 1]);
+  });
+
+  it("never presses a later page twice when the site shows it again after its press", async () => {
+    const world = fakeWorld({
+      genericOpen: form,
+      genericSubmit: pagesAfter(asForm(SECOND), asForm(SECOND)),
+    });
+    const reason = await run(world, laterPkg());
+    expect([reason, world.driverCalls.submit]).toEqual(["no_confirmation", 2]);
   });
 });

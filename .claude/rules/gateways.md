@@ -358,6 +358,14 @@ For every gateway (the Apply Gateway now, the others when they land):
     this; a resource another site embeds from those hosts loads cookie-free in the fresh context.
 
   Never relax any of these to fill a form.
+  Later pages (NS-162, ADR-0034 item 6) are filled only through the `mapLaterPage` port, from the
+  package's approved `laterPageValues`. Each value must be exactly the approved one (a choice only
+  an equal option), used once a page and within `maxUses`. A later page is pressed only when every
+  required field mapped and at least one field takes a listed value, never when it is a page already
+  pressed or page 1 back with any of its controls, and each press is recorded first. The gateway
+  checks the mapper's answer again (`laterMapProblem`) and presses nothing on a breach. The run
+  stops at `MAX_GENERIC_PAGES` and within `GENERIC_RUN_BUDGET_MS`, counted from the claim. Never fill a later page from anything but the list, and never press a
+  page that takes nothing from it (a newsletter box on a thank-you page).
   Its one read before approval (slice 8b) is `readGenericPage` (`src/apply/generic-read.ts`): one
   open and a close, behind the same switches and the host's breaker as `submitGeneric`, typing,
   uploading and pressing nothing. Only a timeout counts against the breaker (ours or Playwright's,

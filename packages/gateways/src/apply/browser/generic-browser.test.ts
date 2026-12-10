@@ -635,3 +635,67 @@ describe("the account view (NS-322 slice 3d-2b)", () => {
     expect(account.actions).toEqual([]);
   });
 });
+
+describe("a later page after a press (NS-162, ADR-0034 item 6)", () => {
+  const later = () =>
+    doc(
+      [
+        [
+          el("input", { name: "phone", type: "text", required: "" }, { label: "Phone number" }),
+          el("button", { type: "submit" }),
+        ],
+      ],
+      { formAttrs: { method: "post" } },
+    );
+
+  it("reports a form after the press as a form, read as open reads one", async () => {
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: page(form, later),
+      host: HOST,
+      checks: checks(),
+    });
+    await driver.open(APPLY);
+    const after = await driver.fillAndSubmit(FILLS, UPLOADS);
+    expect(
+      after.kind === "form" && [after.url, after.page.fields.map((f) => [f.locator, f.label])],
+    ).toEqual([`https://${HOST}/thanks`, [["phone", "Phone number"]]]);
+  });
+
+  it("fills and presses the later form next, inside that form, with the checks before the click", async () => {
+    const p = page(form, later);
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: HOST,
+      checks: checks(),
+    });
+    await driver.open(APPLY);
+    await driver.fillAndSubmit(FILLS, UPLOADS);
+    await driver.fillAndSubmit(
+      [{ locator: "phone", kind: "text", value: "+1 555 0100", optionIndex: null }],
+      [],
+    );
+    expect([
+      p.actions.filter((a) => a.action === "click").length,
+      p.actions.filter((a) => a.action === "fill").at(-1),
+    ]).toEqual([
+      2,
+      { action: "fill", selector: 'xpath=//form >> nth=0 >> [name="phone"]', value: "+1 555 0100" },
+    ]);
+  });
+
+  it("still reports a page with no form as another page", async () => {
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: page(form, () => doc([[]], { text: "Thanks for applying" })),
+      host: HOST,
+      checks: checks(),
+    });
+    await driver.open(APPLY);
+    expect(await driver.fillAndSubmit(FILLS, UPLOADS)).toEqual({
+      kind: "page",
+      url: `https://${HOST}/thanks`,
+    });
+  });
+});
