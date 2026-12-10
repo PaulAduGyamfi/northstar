@@ -23,9 +23,18 @@ export const capture =
   (path: string): string | null =>
     pattern.exec(path)?.[1]?.toLowerCase() ?? null;
 
-// Lower-cased page text without tags, for marker checks.
+// Elements whose contents a person never reads on the page (NS-387): a script's strings, a
+// style sheet, an unrendered template, and what shows only when scripts are off.
+const UNSEEN = /<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+// One left unclosed hides the rest of the page from the browser too.
+const UNSEEN_TO_END = /<(script|style|template|noscript)\b[\s\S]*$/i;
+
+// Lower-cased visible page text, for marker checks: words inside the elements above never count,
+// so a confirmation phrase in a script can't pass for a confirmation page.
 export const pageText = (html: string): string =>
   html
+    .replace(UNSEEN, " ")
+    .replace(UNSEEN_TO_END, " ")
     .replace(/<[^>]*>/g, " ")
     .replace(/\s+/g, " ")
     .toLowerCase();

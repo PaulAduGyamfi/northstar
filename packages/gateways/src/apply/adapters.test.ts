@@ -1,5 +1,6 @@
 import { APPLY_ATS, DETERMINISTIC_ADAPTER_ATS } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
+import { pageText } from "./adapters/adapter.js";
 import { ADAPTER_ATS, adapterFor, hostAllowed } from "./adapters/index.js";
 import { mapPackage } from "./map.js";
 import { CONFIRMATIONS, COVER, FORMS, makePackage, sha } from "./test/fixtures.js";
@@ -160,6 +161,50 @@ describe("mapPackage", () => {
       ok: false,
       error: { kind: "form_changed", fields: ["coverLetter"] },
     });
+  });
+});
+
+describe("Greenhouse's confirmation check (NS-387)", () => {
+  const gh = adapterFor("greenhouse");
+  const formUrl = "https://boards.greenhouse.io/examplecorp/jobs/4001";
+  const doneUrl = `${formUrl}/confirmation`;
+
+  it("doesn't take a form page whose text thanks applicants for a confirmation", () => {
+    expect(
+      gh.isConfirmation({
+        url: formUrl,
+        html: "<html><body><p>Thank you for applying to Example Corp.</p><form></form></body></html>",
+      }),
+    ).toBe(false);
+  });
+
+  it("doesn't take the confirmation path when its only thanks is inside a script", () => {
+    expect(
+      gh.isConfirmation({
+        url: doneUrl,
+        html: '<html><body><script>window.msg = "Thank you for applying";</script><form></form></body></html>',
+      }),
+    ).toBe(false);
+  });
+
+  it("takes the confirmation path with the thanks in the page's visible text", () => {
+    expect(
+      gh.isConfirmation({
+        url: doneUrl,
+        html: "<html><body><h1>Thank you for applying.</h1></body></html>",
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("pageText (NS-387)", () => {
+  it("leaves out the words inside script, style, template and noscript elements", () => {
+    expect(
+      pageText(
+        '<p>Shown</p><script type="text/javascript">hidden one</script><style>hidden two</style>' +
+          "<template><p>hidden three</p></template><NOSCRIPT>hidden four</NOSCRIPT><p>Also shown</p>",
+      ),
+    ).toBe(" shown also shown ");
   });
 });
 

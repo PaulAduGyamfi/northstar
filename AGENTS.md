@@ -1880,7 +1880,9 @@ Exists now:
   GET only): it has no form element, so the driver hands off there as well; name and email match by
   name and the resume input only by id (`_systemfield_resume`); phone is the board's own question,
   not a system field, so neither the adapter nor the extension fills `_systemfield_phone` any more. All confirmation markers stay hand-written
-  (recording one needs a submission). The package schema and its hash
+  (recording one needs a submission). Since NS-387 Greenhouse's needs the `/confirmation` path and
+  the visible words, as SmartRecruiters' does, and `pageText` drops script, style, template and
+  noscript contents, so a phrase in a script or a job description never records `submitted`. The package schema and its hash
   are in `packages/domain` (`apply-package.ts`). Its tests run on fakes and, through `dbPorts`,
   on the real write paths: `@northstar/db/testing` exports `createTestDb` and friends for that.
   Since NS-142 (slice 1, ADR-0028, Accepted) also the browser driver, `src/apply/browser/`:

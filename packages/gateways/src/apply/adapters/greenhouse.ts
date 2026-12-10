@@ -5,7 +5,7 @@ import { type AtsAdapter, capture, pageText } from "./adapter.js";
 // recorded form (NS-142 slice 2, `test/recorded.ts`): the current board has them as ids, with no
 // name attribute. Since NS-316 the driver finds such a field by its id, and fills its react-select
 // dropdowns. The confirmation markers are still hand-written: recording a confirmation page needs
-// a submission.
+// a submission (#794 item 8).
 export const greenhouse: AtsAdapter = {
   ats: "greenhouse",
   hosts: ["boards.greenhouse.io", "job-boards.greenhouse.io"],
@@ -19,7 +19,10 @@ export const greenhouse: AtsAdapter = {
   postingIdOf: capture(/^\/[^/]+\/jobs\/(\d+)\/?$/),
   resumeField: "resume",
   coverLetterField: "cover_letter",
+  // The confirmation page AND its message (NS-387), as SmartRecruiters' marker: the words alone
+  // could be the employer's description or a form shown again after a failed submit, and either
+  // would record a false "submitted". A real page that misses ends as a handoff Paul sees.
   isConfirmation: ({ url, html }) =>
-    new URL(url).pathname.endsWith("/confirmation") ||
+    new URL(url).pathname.endsWith("/confirmation") &&
     pageText(html).includes("thank you for applying"),
 };

@@ -240,6 +240,11 @@ For every gateway (the Apply Gateway now, the others when they land):
 - Timeouts, jittered retries and a circuit breaker per dependency (each ATS domain, Gmail,
   Calendar, GitHub). Breaker state shows up in the health model.
 - Adapters fail into quarantine and assisted apply, never into a silent drop.
+- Greenhouse's and SmartRecruiters' confirmation markers need the confirmation page's URL and its
+  visible words (NS-387); a new or changed marker must too. Never text alone, which a job
+  description or a re-shown form can carry, and never words inside a script, style, template or
+  noscript (`pageText` drops them). Lever's and Ashby's still match on less, since neither site
+  can submit yet (#794 items 5 and 7); tighten them before either can.
 - No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. A challenge
   returns `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121) or on
