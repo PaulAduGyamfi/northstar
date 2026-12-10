@@ -2645,6 +2645,17 @@ Exists now:
   reads as `other`). Each only within 24 hours by the Gate's clock (a reply received and sorted
   in it). The worker's pass pushes them after waiting requests and before fresh jobs;
   their letters are on `application:<id>` and `mail_classification:<id>`, and `sw.js` mirrors both.
+  Since its last part (migration 0152) also "needs your attention": `AttentionPush`
+  (`{ v, kind: "attention", count }`, at most `MAX_ATTENTION_PER_PUSH`, 50; "N things need you in
+  Northstar", opening Status, `/health`, one replacing tag). It counts the candidate's events from
+  the last 24 hours by the Gate's clock that wait for Paul: a dead letter (never `push.notify`, so a
+  failed push never pushes again), `mail.status_proposed`, `package.needs_human` (never
+  `apply_by_hand`) and `google.grant_broken` (`push-attention-write.ts`, `packages/db`:
+  `readAttentionToNotify`, `claimAttentionNotifications`, all or nothing under a per-candidate
+  lock, key `attention_event:<event id>:notify`, `recordAttentionPushResult`, one event on
+  `candidate:<id>`). One push covers them all, at most one an hour (`ATTENTION_PUSH_GAP_MINUTES`,
+  from the newest such claim by the database clock); events in between wait for the next. The
+  worker's pass sends it last, after fresh jobs; its letters are on `candidate:<id>`.
 - Verification windows (NS-151, VER-001…006) in `packages/db` (`verification-schema.ts`,
   `verification-write.ts`, append-only): `verification_window`, one `verification_window_restart`
   and one `verification_window_close` per window, and `verification_used_message` (one window per

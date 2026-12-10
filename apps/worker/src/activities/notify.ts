@@ -24,8 +24,8 @@ import { pushApprovals } from "./notify-approvals.js";
 
 // The notifier's activities (NS-193 slice 3, ADR-0032 item 6; NS-199 item 1 slice 2; NS-204
 // slice 2; NS-374 item 23): one pass that pushes each new open handoff, each request newly waiting
-// in the Queue, each company's reply, each application Northstar sent and each new fresh-job alert
-// to Paul's browsers, at most once, and the dead letter for a pass
+// in the Queue, each company's reply, each application Northstar sent, each new fresh-job alert and
+// what needs his attention to Paul's browsers, at most once, and the dead letter for a pass
 // that kept failing (RES-007). A push only shows fixed words and opens Today or the Queue: it
 // acts on nothing, and never approves.
 //
@@ -56,6 +56,17 @@ export type NotifyPorts = {
   claimReply: (candidateId: CandidateId, replyId: string) => Promise<EventClaimResult>;
   appliedToNotify: (candidateId: CandidateId) => Promise<AppliedToNotify[]>;
   claimApplied: (candidateId: CandidateId, applicationId: string) => Promise<EventClaimResult>;
+  // Things that need Paul (NS-374 item 23): the reader keeps to the kinds that wait for him, within
+  // a day, and lists nothing within an hour of the last such push. The claims are all or nothing.
+  attentionToNotify: (candidateId: CandidateId) => Promise<Array<{ eventId: string }>>;
+  claimAttention: (
+    candidateId: CandidateId,
+    eventIds: string[],
+  ) => Promise<Array<{ notificationId: string; eventId: string }>>;
+  recordAttention: (
+    candidateId: CandidateId,
+    input: { covered: Array<{ notificationId: string; eventId: string }> } & PushCounts,
+  ) => Promise<void>;
   // Requests waiting in the Queue (NS-204): the reader leaves out reveals, policy approvals and
   // anything Paul decided, withdrew or edited.
   approvalsToNotify: (candidateId: CandidateId) => Promise<ApprovalToNotify[]>;
@@ -103,7 +114,8 @@ export type NotifyCounts = {
 const HANDOFF_REASONS: ReadonlySet<string> = new Set(PUSH_HANDOFF_REASONS);
 // A claim's key names what it was for (PUSH_ITEM_KEY_PATTERN in packages/db): the dead letter's
 // subject is that entity, `apply_handoff:<id>`, `job:<id>`, `approval:<id>`, `application:<id>`
-// or `mail_classification:<id>`.
+// or `mail_classification:<id>`. An attention claim names an event, not an entity Paul knows: its
+// letter is on Paul's own aggregate, `candidate:<id>`, as the push itself was.
 const STALE_SUBJECT: ReadonlyArray<readonly [RegExp, string]> = [
   [/^apply_handoff:([0-9a-f-]{36}):notify$/, "apply_handoff"],
   [/^job_fresh_alert:([0-9a-f-]{36}):notify$/, "job"],
@@ -112,7 +124,9 @@ const STALE_SUBJECT: ReadonlyArray<readonly [RegExp, string]> = [
   [/^mail_reply:([0-9a-f-]{36}):notify$/, "mail_classification"],
 ];
 
-function staleSubject(itemKey: string): string | null {
+const ATTENTION_KEY = /^attention_event:[0-9a-f-]{36}:notify$/;
+function staleSubject(itemKey: string, candidateId: CandidateId): string | null {
+  if (ATTENTION_KEY.test(itemKey)) return `candidate:${candidateId}`;
   for (const [pattern, prefix] of STALE_SUBJECT) {
     const id = pattern.exec(itemKey)?.[1];
     if (id) return `${prefix}:${id}`;
@@ -202,7 +216,7 @@ export async function notifyPass(
 
   // Claims left without a result by a run that died: reported once each, never re-sent.
   for (const claim of await ports.stale(candidateId)) {
-    const subject = staleSubject(claim.itemKey);
+    const subject = staleSubject(claim.itemKey, candidateId);
     // A key of a kind this version doesn't know is never guessed into a subject.
     if (!subject) continue;
     await ports.deadLetter(candidateId, {
@@ -304,6 +318,27 @@ export async function notifyPass(
       letterSubject: `job:${alert.jobId}`,
     });
     if (!go) return counts;
+  }
+
+  // Last, things that need Paul (NS-374 item 23): stuck work, an email to decide, a package stopped
+  // for him, a broken Google sign-in. All of them in one push, at most once an hour, so a bad hour
+  // is one notification. It opens Status and names nothing.
+  const attention = await ports.attentionToNotify(candidateId);
+  if (attention.length > 0) {
+    if (!(await ports.isOn(candidateId))) return { ...counts, idle: "switched_off" };
+    const covered = await ports.claimAttention(
+      candidateId,
+      attention.map((a) => a.eventId),
+    );
+    const [first] = covered;
+    if (first) {
+      await pushOne({
+        notificationId: first.notificationId,
+        payload: { v: 1, kind: "attention", count: covered.length },
+        record: (c) => ports.recordAttention(candidateId, { covered, ...c }),
+        letterSubject: `candidate:${candidateId}`,
+      });
+    }
   }
   return counts;
 }
