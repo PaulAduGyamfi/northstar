@@ -3034,7 +3034,28 @@ Exists now:
   `POST /applications/applied-by-hand` and `GET /applications/by-hand-resume` (session only,
   `apps/api/src/by-hand.ts`; the job's newest tailored PDF, named by `resumeFileName`) serve the
   page's "I applied" and "Download your resume for this job" (`by-hand-actions.tsx`, words in
-  `src/by-hand.ts`). The extension filling by label (ADR-0048) is NS-402.
+  `src/by-hand.ts`).
+  Since NS-402 (#853, slice 3, ADR-0048) the extension fills such a form by label. The
+  application page's "Fill the form with the extension" (`ByHandCode`, `app/prefill-code.tsx`) asks
+  the API's `POST /applications/by-hand-grant` (session only, `apps/api/src/by-hand-fill.ts`) for a
+  grant, only while the newest stop is `apply_by_hand` and the job has a by-hand posting
+  (`readByHandTarget`, `packages/db`, `by-hand-fill-write.ts`). The grant is ADR-0029's kind (random,
+  hashed in memory, one application, single use, 2 minutes, at most 20), in its own store
+  (`createByHandGrants`), so neither kind's code opens the other's read. Paul pastes
+  `<applicationId>.<grant>` into the popup. A tab on a by-hand site sends it to
+  `POST /applications/by-hand-values` (`auth: "extension"`), any other tab to the handoff read
+  (`runPrefill`). That read uses up the grant, checks the target again and writes one
+  `by_hand.prefilled` event (`recordByHandPrefill`: by `user`, ids and counts, keyed per grant,
+  never `application.*`, which would clear the stop). Only then does it answer the site, Paul's
+  stored contact and `byHandAnswers`: each canonical question's wordings with the slots filled
+  (`{company}` only with an `isSafeCompany` name), answered by `answerFactual` or the newest
+  banked answer (`readNewestBankAnswers`, through `adaptAnswer`). A label with two values is
+  dropped, and it never sends a draft, file or password. `fillByLabel`
+  (`apps/extension/src/by-hand.ts`) fills only visible, enabled text boxes, lists and radio
+  groups (by legend) whose label, normalized, equals a sent one or a fixed contact label. It runs
+  in the main frame, on the job's own site (Google held to its careers path), and never touches a
+  box already typed in, a password, a file or a button. It never clicks or submits. The
+  extension's `byHandSite` copy is held equal by `packages/domain`'s `by-hand-parity.test.ts`.
 - `apps/worker/` (NS-157, ADR-0001): Temporal workflows and activities. The domain task queues
   (`pipeline`, `apply-browser`; RES-001) and `submissionWorkflow`, which waits for the Gate's
   decision as an `approval` signal (or `withdrawn`), then runs the `submitApplication` activity

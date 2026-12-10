@@ -166,6 +166,8 @@ const GRANT_REFUSALS: Record<string, string> = {
     "The approval behind this application is no longer live, so it can't be pre-filled.",
   changed: "The application changed after you approved it, so it can't be filled in.",
   may_have_gone: "This one may already be sent. Check the site or your email first.",
+  // NS-402: the by-hand grant's refusal.
+  not_by_hand: "This application isn't waiting for you to apply on the job site.",
 };
 
 export function grantMessage(status: number, error: string | null): string {

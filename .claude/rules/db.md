@@ -130,6 +130,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
   job only) and read by `readJobsAddedByUser` (newest first, at most 50, ids and times).
+  The by-hand fill (NS-402, ADR-0048) has no table either: one `by_hand.prefilled` event per grant
+  on `application:<id>` (by `user`, the application id, an answer count and a contact flag, keyed
+  `application:<id>:by_hand_prefilled:<grant key>`; never `application.*`, which progress and
+  the feed read as a status move), written only through `recordByHandPrefill`
+  (`by-hand-fill-write.ts`). `readByHandTarget` and `readNewestBankAnswers` there are read-only.
   Paul's alert settings (NS-199 slice 2) are `alert_setting`, append-only (a trigger), written
   only through `alert-setting-write.ts`; the newest row is current, a null field means the
   `ALERT_*` default, and the same values store nothing. Its CHECKs are NULL-safe (a CHECK that

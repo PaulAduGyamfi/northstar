@@ -178,6 +178,13 @@ export {
   readBreakers,
   recordCallOutcome,
 } from "./breaker-write.js";
+// The by-hand fill's reads and event (NS-402, ADR-0048).
+export {
+  type ByHandTarget,
+  readByHandTarget,
+  readNewestBankAnswers,
+  recordByHandPrefill,
+} from "./by-hand-fill-write.js";
 // Jobs Paul applies to himself (NS-393 slice 2): his "I applied" and the resume he uploads.
 export {
   type AppliedByHandRefusal,
