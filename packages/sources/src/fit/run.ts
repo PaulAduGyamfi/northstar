@@ -16,8 +16,8 @@ export type ScoreStore = {
   keys: (preferenceId: string, profileSourceId: string) => Promise<Set<string>>;
   save: (input: FitScoreInput) => Promise<"saved" | "exists">;
   // Optional model assist (NS-138): asked only about what the rules left unmatched, it returns
-  // matches that already passed checkJobMatches (assistUnmatched). Absent unless the caller turns
-  // the job-match route on.
+  // matches that already passed checkJobMatches (assistUnmatched). Since NS-191 every pass with a
+  // Claude key passes one (`jobMatchAssist`); absent, the pass is the rules alone.
   assist?: (unmatched: Unmatched[], profile: ScoringProfile) => Promise<AssistOutcome>;
 };
 
@@ -60,7 +60,9 @@ export function scorePending(store: ScoreStore): Promise<ScoreRun> {
           if (keys.has(`${job.id}:${fingerprint}`)) continue;
           let fit = scoreJob(job, preferences, profile);
           let method: FitScoreInput["method"] = "rules";
-          if (store.assist && fit.evidence.unmatched.length > 0) {
+          // Never for a job the rules alone put in the queue band (NS-191): the help could only raise
+          // its score, and a `rules_model` score never queues a job, so asking would lose it the queue.
+          if (store.assist && fit.band !== "queue" && fit.evidence.unmatched.length > 0) {
             try {
               const a = await store.assist(fit.evidence.unmatched, profile);
               if (a.kind === "assisted") {

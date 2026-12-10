@@ -113,6 +113,7 @@ export async function readQueuePass(
     .select({
       jobId: fitScore.jobId,
       band: fitScore.band,
+      method: fitScore.method,
       companyId: job.companyId,
       // The age rule the queue and alerts use: the posting date, else when it was first seen.
       seen: sql<Date>`coalesce(${job.postedAt}, ${job.firstSeenAt})`,
@@ -129,13 +130,20 @@ export async function readQueuePass(
     )
     .orderBy(desc(fitScore.scoredAt), desc(fitScore.id));
   // The first row per job is its newest score; a newer score out of the band takes the job out.
-  const newest = new Map<string, { band: string; seen: Date; companyId: string | null }>();
+  const newest = new Map<
+    string,
+    { band: string; method: string; seen: Date; companyId: string | null }
+  >();
   for (const s of scores) if (!newest.has(s.jobId)) newest.set(s.jobId, s);
   const [closed, appliedAt] = await Promise.all([
     readClosedJobIds(db, candidateId),
     readJobsAtAppliedCompanies(db, candidateId),
   ]);
-  const inBand = [...newest.entries()].filter(([id, s]) => s.band === "queue" && !closed.has(id));
+  // Only a rules score queues a job (NS-191): a score the job-match model helped rests on a model's
+  // reading of the employer's text, which a posting can steer. Paul can still queue it himself.
+  const inBand = [...newest.entries()].filter(
+    ([id, s]) => s.band === "queue" && s.method === "rules" && !closed.has(id),
+  );
   // Before the company rule, so a job no package can be built for never holds back a
   // preparable one at the same company.
   const sources = await readSourcesOf(

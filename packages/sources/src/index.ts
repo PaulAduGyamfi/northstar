@@ -65,7 +65,6 @@ export {
 export { embeddingText } from "./embedding-text.js";
 export { type Extraction, emptyFields, htmlToText } from "./extraction.js";
 export * from "./fetch.js";
-// The Fit Score's requirement matcher (NS-116), for the interview brief (NS-283 slice 3a).
 // The job-match model's help in every scoring pass (NS-191): a key check and the assist
 // scorePending takes, at most MAX_ASSISTS_PER_PASS asks a pass; a score it helped never feeds a
 // send rule.
@@ -84,9 +83,10 @@ export {
   MIN_DIRECTION_JOBS,
   roleFamily,
 } from "./fit/directions.js";
+// The Fit Score's requirement matcher (NS-116), for the interview brief (NS-283 slice 3a).
 export { matchRequirements } from "./fit/match.js";
 // Model-assisted requirement matching (NS-138): the job-match route, its provenance check and the
-// assist step scorePending can take. Off by default.
+// assist step scorePending can take. Every scoring pass passes it since NS-191 (fit/assist.ts).
 export {
   type AssistResult,
   assistUnmatched,

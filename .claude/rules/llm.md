@@ -40,7 +40,8 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   real recordings since NS-266. Since NS-191 every scoring pass uses it, through
   `jobMatchAssist` (`fit/assist.ts`). It runs only with a real Claude key and at most
   `MAX_ASSISTS_PER_PASS` jobs a pass. Paul pauses it with `agent:job-match`. A `rules_model`
-  score never reaches a send rule: `readPackageInputs` gives no fit for it. Keep it that way.
+  score never reaches a send rule (`readPackageInputs` gives no fit for it) and never queues a job
+  (`readQueuePass` counts only a `rules` score). Keep it that way: a posting can steer the model.
 - The `positioning-thesis` route (NS-152) lives in `packages/profile/src/thesis-draft.ts`. Call
   it only through `draftTheses`, which keeps a candidate only when `thesisProblems` finds
   nothing. It is off by default (`enabled: true` turns it on); its fixtures are real

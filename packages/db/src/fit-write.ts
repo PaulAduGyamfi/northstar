@@ -189,7 +189,9 @@ export async function readScorableJobs(db: Db, candidateId: CandidateId): Promis
     })
     .from(job)
     .where(and(eq(job.candidateId, candidateId), eq(job.status, "ready")))
-    .orderBy(job.firstSeenAt);
+    // Newest first (NS-191): a scoring pass asks the job-match model about at most
+    // MAX_ASSISTS_PER_PASS jobs, and the freshest should get that help (SRC-012).
+    .orderBy(desc(job.firstSeenAt), desc(job.id));
   return rows
     .filter((r) => !closed.has(r.id))
     .map((r) => ({

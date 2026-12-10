@@ -148,11 +148,30 @@ describe("scorePending", () => {
 
 describe("scorePending with a model assist (NS-138)", () => {
   const payments = { requirement: "Payments experience", atomId: "a1", quote: "billing service" };
+  // The same requirements as JOB, under a title the rules put out of the queue band: the model is
+  // never asked about a job the rules alone queue (NS-191).
+  const SKIPPED = { ...JOB, title: "Data Analyst" };
+
+  it("doesn't ask about a job the rules alone put in the queue band (NS-191)", async () => {
+    let calls = 0;
+    const { s, saved } = store({
+      jobs: async () => [JOB],
+      assist: async () => {
+        calls++;
+        return { kind: "assisted", matches: [payments] };
+      },
+    });
+    await scorePending(s);
+    expect([calls, [...saved.values()].map((x) => [x.band, x.method])]).toEqual([
+      0,
+      [["queue", "rules"]],
+    ]);
+  });
 
   it("sends only what the rules left unmatched, and stores an assisted score as rules_model", async () => {
     const asked: string[][] = [];
     const { s, saved } = store({
-      jobs: async () => [JOB],
+      jobs: async () => [SKIPPED],
       assist: async (unmatched) => {
         asked.push(unmatched.map((u) => u.requirement));
         return { kind: "assisted", matches: [payments] };
@@ -168,7 +187,7 @@ describe("scorePending with a model assist (NS-138)", () => {
 
   it("stores rules when the assist accepted nothing", async () => {
     const { s, saved } = store({
-      jobs: async () => [JOB],
+      jobs: async () => [SKIPPED],
       assist: async () => ({ kind: "assisted", matches: [] }),
     });
     await scorePending(s);
@@ -177,7 +196,7 @@ describe("scorePending with a model assist (NS-138)", () => {
 
   it("keeps the rules score when the assist fails, and counts it on the span", async () => {
     const { s, saved } = store({
-      jobs: async () => [JOB],
+      jobs: async () => [SKIPPED],
       assist: async () => {
         throw new TypeError("transport down");
       },
@@ -194,7 +213,7 @@ describe("scorePending with a model assist (NS-138)", () => {
 
   it("counts a refused or malformed assist as failed and keeps the rules score", async () => {
     const { s, saved } = store({
-      jobs: async () => [JOB],
+      jobs: async () => [SKIPPED],
       assist: async () => ({ kind: "failed" }),
     });
     await scorePending(s);

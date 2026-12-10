@@ -93,7 +93,7 @@ describe("the job-match model's help in the worker's board poll (NS-191)", () =>
       boardPollPorts(db, ALERTS, {}, deps, null, { llm, client }),
     );
     const pass = await poll.pollBoards({ candidateId });
-    expect([scored(pass), calls() > 0, await methods()]).toEqual([1, true, ["rules"]]);
+    expect([scored(pass), calls(), await methods()]).toEqual([1, 1, ["rules"]]);
   });
 
   it("asks nothing while agent:job-match is paused, and still scores the job", async () => {

@@ -212,6 +212,16 @@ describe("scoring inputs", () => {
     await seedJob("draft");
     expect((await readScorableJobs(db, candidateId)).map((j) => j.id)).toEqual([ready]);
   });
+
+  it("reads the newest job first, so a pass's model help goes to the freshest (NS-191)", async () => {
+    const older = await seedJob();
+    const newer = await seedJob();
+    await db
+      .update(job)
+      .set({ firstSeenAt: new Date(Date.now() - 3_600_000) })
+      .where(eq(job.id, older));
+    expect((await readScorableJobs(db, candidateId)).map((j) => j.id)).toEqual([newer, older]);
+  });
 });
 
 describe("fit scores", () => {

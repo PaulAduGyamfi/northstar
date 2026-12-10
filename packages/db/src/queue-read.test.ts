@@ -103,7 +103,12 @@ async function newJob(
 }
 
 // A score of the job in `band`, `minutesAgo` minutes ago (a distinct fingerprint per score).
-async function score(jobId: string, band: "queue" | "suggest" | "skip", minutesAgo = 10) {
+async function score(
+  jobId: string,
+  band: "queue" | "suggest" | "skip",
+  minutesAgo = 10,
+  method: "rules" | "rules_model" = "rules",
+) {
   await saveFitScore(db, {
     candidateId,
     now: new Date(Date.now() - minutesAgo * 60_000),
@@ -118,10 +123,17 @@ async function score(jobId: string, band: "queue" | "suggest" | "skip", minutesA
     stretch: false,
     components: {},
     evidence: {},
+    method,
   });
 }
 
 describe("readQueueCandidates (NS-280 slice 1)", () => {
+  it("leaves out a job whose newest queue-band score the job-match model helped (NS-191)", async () => {
+    const id = await newJob();
+    await score(id, "queue", 10, "rules_model");
+    expect(await readQueueCandidates(db, candidateId)).toEqual([]);
+  });
+
   it("lists a ready job whose newest score is in the queue band", async () => {
     const id = await newJob();
     await score(id, "queue");
