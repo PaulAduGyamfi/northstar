@@ -253,6 +253,72 @@ describe("prepareSettings on a later run (#794)", () => {
     ]);
   });
 
+  it("fills a placeholder on a Windows line end and keeps the line end, so the key shown works", async () => {
+    const s = memorySettings({
+      ".env.example": EXAMPLE,
+      ".env": FILLED_OWNER,
+      ".env.app": "NORTHSTAR_SIGNIN_KEY_SHA256=change-me\r\nNORTHSTAR_API_PORT=9999\r\n",
+    });
+    const result = await prepareSettings(s.ports);
+    const out = s.store[".env.app"] ?? "";
+    expect([
+      result.signinKeyMade,
+      /^NORTHSTAR_SIGNIN_KEY_SHA256=[0-9a-f]{64}\r$/m.test(out),
+    ]).toEqual([true, true]);
+  });
+
+  it("shows no sign-in key when the placeholder line couldn't be filled", async () => {
+    const s = memorySettings({
+      ".env.example": EXAMPLE,
+      ".env": FILLED_OWNER,
+      ".env.app": "NORTHSTAR_SIGNIN_KEY_SHA256=change-me # note\n",
+    });
+    const result = await prepareSettings(s.ports);
+    expect([result.signinKeyMade, s.printed.some((p) => p.startsWith("Your sign-in key"))]).toEqual(
+      [false, false],
+    );
+  });
+
+  it("says where to put the Claude key, not to start again, when there is no terminal", async () => {
+    const s = memorySettings(
+      {
+        ".env.example": EXAMPLE,
+        ".env": FILLED_OWNER,
+        ".env.app": "ANTHROPIC_API_KEY=change-me\n",
+      },
+      { answer: null },
+    );
+    await prepareSettings(s.ports);
+    expect([
+      s.printed.includes(FIRST_RUN_WORDS.claudeNoTerminal),
+      s.printed.includes(FIRST_RUN_WORDS.claudeSkipped),
+    ]).toEqual([true, false]);
+  });
+
+  it("says so when it turns on notifications or names a browser in an existing file", async () => {
+    const apps =
+      "# PUSH_VAPID_PUBLIC_KEY=change-me\n# PUSH_VAPID_PRIVATE_KEY=change-me\n# PUSH_VAPID_SUBJECT=mailto:change-me@example.com\n# WORKER_CHROMIUM_PATH=/usr/bin/chromium\n";
+    const s = memorySettings(
+      { ".env.example": EXAMPLE, ".env": FILLED_OWNER, ".env.app": apps },
+      { browser: "/usr/bin/chromium" },
+    );
+    await prepareSettings(s.ports);
+    expect([
+      s.printed.includes(FIRST_RUN_WORDS.pushOn),
+      s.printed.includes(FIRST_RUN_WORDS.browserFound("/usr/bin/chromium")),
+    ]).toEqual([true, true]);
+  });
+
+  it("leaves push off when its lines are set empty", async () => {
+    const apps = "PUSH_VAPID_PUBLIC_KEY=\nPUSH_VAPID_PRIVATE_KEY=\nPUSH_VAPID_SUBJECT=\n";
+    const s = memorySettings({ ".env.example": EXAMPLE, ".env": FILLED_OWNER, ".env.app": apps });
+    await prepareSettings(s.ports);
+    expect([s.store[".env.app"], s.printed.includes(FIRST_RUN_WORDS.pushOn)]).toEqual([
+      apps,
+      false,
+    ]);
+  });
+
   it("never asks for a Claude key that is set", async () => {
     const s = memorySettings({
       ".env.example": EXAMPLE,

@@ -48,7 +48,9 @@ Then:
      it isn't saved anywhere you can read it again (`pnpm keys` makes a new one).
 
    It never changes a value you already set. If it stops with a problem, it says in one sentence
-   what to do. Do that, then run `pnpm start` again.
+   what to do. Do that, then run `pnpm start` again. Keep `.env` once it is made: the database
+   keeps the first password it was given, so a new `.env` can't open the database you already
+   have.
 
 3. Open the link it prints (`http://northstar.localhost:3100`) and sign in with your key. On
    Today, choose "Add a passkey" so you can sign in without the key next time.

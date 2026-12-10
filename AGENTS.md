@@ -3925,7 +3925,8 @@ Exists now:
     600, an existing file kept.
   - Only while no active line sets them: the three `PUSH_VAPID_*` lines (a P-256 pair, subject
     the project's public page) and `WORKER_CHROMIUM_PATH` (Playwright's newest full Chromium,
-    else the system's; never its headless shell, only looked at with `browserRuns`).
+    else the system's; never its headless shell, only looked at with `browserRuns`). Each says
+    so in one line, since an existing file gets them too. Push lines set empty stay off.
   - While `ANTHROPIC_API_KEY` is still the placeholder, every start asks for it, input hidden
     (the app tells Paul to start again to be asked). A skip, no terminal or a key that isn't one
     line of plain characters leaves the placeholder, and the AI steps are off.

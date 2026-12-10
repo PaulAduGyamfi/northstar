@@ -51,6 +51,11 @@ export const FIRST_RUN_WORDS = {
   claudeSaved: "Saved your Claude key in .env.app.",
   claudeSkipped:
     "No Claude key, so Northstar's AI steps are off. To add one, stop Northstar with Ctrl-C and run pnpm start again: it will ask.",
+  claudeNoTerminal:
+    "No Claude key, so Northstar's AI steps are off. To add one, put it in ANTHROPIC_API_KEY in .env.app, then run: pnpm start",
+  pushOn: "Turned on notifications: your browsers can get them once you allow it in Northstar.",
+  browserFound: (path: string) =>
+    `Found Chromium for sending the applications you approve: ${path}`,
   claudeBad:
     "That doesn't look like a Claude key, so it wasn't saved. Put it in ANTHROPIC_API_KEY in .env.app, then run: pnpm start",
   signinKey: (key: string) =>
@@ -64,7 +69,7 @@ export const FIRST_RUN_WORDS = {
   noExample:
     "Northstar couldn't find .env.example, so it made no settings files. To get it back, run: git checkout .env.example",
   loginFailed:
-    "Northstar couldn't give its own database login a password. Make sure Docker Desktop is open, then run: pnpm start",
+    "Northstar couldn't give its own database login a password. Try again with: pnpm start\n  To see the details, run: docker compose -f docker-compose.yml logs postgres",
 };
 
 export type FirstRunResult = { signinKeyMade: boolean };
@@ -120,8 +125,11 @@ async function fillApps(
   let out = fillUrlPassword(text, "DATABASE_URL", ports.random(24).toString("hex"));
   let signinKey: string | null = null;
   if (activeValue(out, "NORTHSTAR_SIGNIN_KEY_SHA256") === PLACEHOLDER) {
-    signinKey = ports.random(32).toString("base64url");
-    out = fillLine(out, "NORTHSTAR_SIGNIN_KEY_SHA256", sha256Hex(signinKey));
+    const key = ports.random(32).toString("base64url");
+    const next = fillLine(out, "NORTHSTAR_SIGNIN_KEY_SHA256", sha256Hex(key));
+    // Shown only when its fingerprint was really written, so a key shown always works.
+    if (next !== out) signinKey = key;
+    out = next;
   }
   if (activeValue(out, "VAULT_MASTER_KEY_FILE") === PLACEHOLDER) {
     const path = await ports.vaultKeyFile(`${ports.random(32).toString("base64")}\n`);
@@ -140,7 +148,13 @@ async function fillApps(
 
 async function askClaudeKey(text: string, ports: FirstRunPorts): Promise<string> {
   ports.print(FIRST_RUN_WORDS.askClaude);
-  const answer = (await ports.askSecret("Claude API key: "))?.trim() ?? "";
+  const asked = await ports.askSecret("Claude API key: ");
+  if (asked === null) {
+    // No terminal: starting again won't ask either.
+    ports.print(FIRST_RUN_WORDS.claudeNoTerminal);
+    return text;
+  }
+  const answer = asked.trim();
   if (answer === "") {
     ports.print(FIRST_RUN_WORDS.claudeSkipped);
     return text;
@@ -157,13 +171,16 @@ async function askClaudeKey(text: string, ports: FirstRunPorts): Promise<string>
 // placeholder, and push is off until all three are there.
 function fillVapid(text: string, ports: FirstRunPorts): string {
   if (VAPID_NAMES.some((name) => activeValue(text, name) !== null)) return text;
-  const commented = (name: string) => new RegExp(`^# ${name}=.*$`, "m");
+  const commented = (name: string) => new RegExp(`^# ${name}=[^\\r\\n]*(\\r?)$`, "m");
   if (!VAPID_NAMES.every((name) => commented(name).test(text))) return text;
   const pair = vapidPair(ports.random(32));
   if (pair === null) return text;
   const values = [pair.publicKey, pair.privateKey, VAPID_SUBJECT];
+  // Said out loud, since an existing file gets it too.
+  ports.print(FIRST_RUN_WORDS.pushOn);
   return VAPID_NAMES.reduce(
-    (out, name, i) => out.replace(commented(name), () => `${name}=${values[i]}`),
+    (out, name, i) =>
+      out.replace(commented(name), (_, end: string) => `${name}=${values[i]}${end}`),
     text,
   );
 }
@@ -172,11 +189,13 @@ function fillVapid(text: string, ports: FirstRunPorts): string {
 // Chrome already on this computer (nothing is downloaded), never Playwright's headless shell,
 // which can't hold the general form filler's network rules (ADR-0042).
 async function fillBrowser(text: string, ports: FirstRunPorts): Promise<string> {
-  const commented = /^# WORKER_CHROMIUM_PATH=.*$/m;
+  const commented = /^# WORKER_CHROMIUM_PATH=[^\r\n]*(\r?)$/m;
   if (activeValue(text, "WORKER_CHROMIUM_PATH") !== null || !commented.test(text)) return text;
   const path = await ports.findBrowser();
   if (path === null || isHeadlessShell(path) || !SAFE_PATH.test(path)) return text;
-  return text.replace(commented, () => `WORKER_CHROMIUM_PATH=${path}`);
+  // Said out loud, since an existing file gets it too and it lets approved applications go out.
+  ports.print(FIRST_RUN_WORDS.browserFound(path));
+  return text.replace(commented, (_, end: string) => `WORKER_CHROMIUM_PATH=${path}${end}`);
 }
 
 // A P-256 pair from 32 random bytes, in the forms the worker's `loadVapidConfig` reads; null for
@@ -202,8 +221,12 @@ export function activeValue(text: string, name: string): string | null {
 
 // Fills `NAME=change-me`; any other value is kept.
 export function fillLine(text: string, name: string, value: string): string {
-  // A function, so a `$` in the value is never read as a replacement pattern.
-  return text.replace(new RegExp(`^${name}=${PLACEHOLDER}[ \\t]*$`, "m"), () => `${name}=${value}`);
+  // The same placeholder `activeValue` sees (spaces around it, a Windows line end kept). A
+  // function, so a `$` in the value is never read as a replacement pattern.
+  return text.replace(
+    new RegExp(`^${name}=[ \\t]*${PLACEHOLDER}[ \\t]*(\\r?)$`, "m"),
+    (_, end: string) => `${name}=${value}${end}`,
+  );
 }
 
 // Fills the password in `NAME=postgres://user:change-me@…`; any other password is kept.
