@@ -439,7 +439,7 @@ describe("listHalfFinishedClaims (NS-376)", () => {
     });
     const fx = await packageFixture(db, candidateId, { now: NOW });
     const filed = await fx.file({ packageId: randomUUID() });
-    if (!filed.ok || !filed.value.outcome.auto) throw new Error("not approved by the rule");
+    if (!filed.ok || !filed.value.outcome?.auto) throw new Error("not approved by the rule");
     const [decision] = await db
       .select({ id: approvalDecision.id })
       .from(approvalDecision)
