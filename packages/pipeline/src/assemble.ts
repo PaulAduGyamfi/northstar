@@ -14,6 +14,7 @@ import {
   parsePackage,
   REUSE_HIGH_CONFIDENCE,
   type Result,
+  yesNoOption,
 } from "@northstar/domain";
 import {
   adaptAnswer,
@@ -297,6 +298,12 @@ export function assemblePackage(
     let reason: Unanswered["reason"] | null = found.ok ? null : found.reason;
     if (found.ok) {
       value = q.choices === null ? found.value : pickChoice(q.choices, found.value);
+      // A factual Yes or No only: the one choice that starts with that word (NS-388), never a
+      // banked answer, and only when no choice equals it.
+      if (value === null && q.choices !== null && found.source.from === "setting") {
+        const index = yesNoOption(found.value, q.choices);
+        value = index === null ? null : (q.choices[index] ?? null);
+      }
       if (value === null) reason = "not_a_choice";
     }
     if (!found.ok || value === null) {

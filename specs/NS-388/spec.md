@@ -22,27 +22,29 @@ required question and Paul fills it by hand.
     word is not negated (`isNegatedQuestion`), so "Yes, but I do not…" refuses;
   - never containment: "Not yes", "Yesterday", "Yes I am" (no punctuation) and "No, but…" for
     Yes never match.
-- It is used only after an exact match fails, and only for an answer from Paul's factual
-  settings, never a banked answer:
-  - by the deterministic producer (`assemblePackage`);
-  - by the general filler's map (`optionFor`).
-- The Gate's check of a general package's setting value (`resolves`,
-  `requestGenericPackageApproval`) accepts the stored setting with either an equal value or the
-  option this same rule picks from the field's own options at that index. A later-page value has
-  no options and stays equal-only.
-- The deterministic Gate doesn't check a factual value against a setting today (every factual
-  answer counts as `new`, and Paul reads it), so nothing changes there.
+- The deterministic producer (`assemblePackage`) uses it only after an exact match fails, and only
+  for an answer from Paul's factual settings, never a banked answer. The value still counts as
+  `new` for every policy (`bankSource`), so Paul reads it in the Queue before it goes out.
+- The deterministic Gate doesn't check a factual value against a setting today, so nothing
+  changes there.
+
+## Decision: the general filler is left out
+
+ADR-0034 (Accepted) item 4 says a general-filler choice matches only when its normalized label
+equals the value, and that containment never counts. A test holds it ("never picks an option that
+only contains the answer"). Widening `optionFor` and the Gate's `resolves` would change an
+accepted ADR and that test's assertion, so both stay as they are. #836 (`needs:paul`) asks Paul
+whether to amend ADR-0034 for this rule.
 
 ## Acceptance criteria
 
-- [ ] "Yes, I am authorized to work in the US" is filled from a Yes setting, in both producers.
-- [ ] Two options starting with Yes refuse.
-- [ ] A negated or disguised option refuses.
-- [ ] "Yesterday", "Not yes", "Yes I am" and "No, but…" (for Yes) never match.
-- [ ] The Gate files a general package with such an option and refuses one whose option the rule
-      doesn't pick.
+- [x] "Yes, I am authorized to work in Canada" is filled from a Yes setting by `assemblePackage`.
+- [x] Two options starting with Yes refuse.
+- [x] A negated or disguised option refuses.
+- [x] "Yesterday", "Not yes", "Yes I am" and "No, but…" (for Yes) never match.
+- [x] A banked answer is never matched by a choice's first word.
 
 ## Out of scope
 
-Other factual kinds (numbers, places), banked answers, and changing the exact-match path. No
-migration.
+Other factual kinds (numbers, places), banked answers, the general filler (above), and changing
+the exact-match path. No migration.

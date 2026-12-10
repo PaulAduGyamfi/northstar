@@ -2703,7 +2703,11 @@ Exists now:
   code's own match of the label left it new and the pick is one of `confirmCandidates(label)`;
   every other entry is ignored and code matches the label itself. Each bank source carries
   `confirmedBy`, and a model's pick always counts as `new` for the Gate, never `bank_exact` or
-  `bank_high_confidence`. The negation check runs on the normalized label (curly quotes, NFKC):
+  `bank_high_confidence`.
+  Since NS-388 a factual Yes or No that equals no choice fills the one choice starting with that
+  word (`yesNoOption`, `packages/domain`: the whole word, then the end or `,` `.` `:` `-` `–` `—`;
+  two such choices, a disguised one or one negated after the word refuse; never a banked answer).
+  It still counts as `new`. The general filler's choices stay equal-only (ADR-0034 item 4). The negation check runs on the normalized label (curly quotes, NFKC):
   since NS-244 one `isNegatedQuestion` (in `packages/domain` since NS-249, re-exported by `packages/profile`) serves the matcher, `confirmQuestion`
   and assembly.
   `filePackage` files the package with the Gate (`requestApproval`, actor `system`, key
