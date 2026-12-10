@@ -195,3 +195,53 @@ describe("typed answers (NS-341)", () => {
     ]);
   });
 });
+
+describe("typed answers for this application only (NS-374 item 10)", () => {
+  // The employer's own question, with a hidden right-to-left mark the page must never show.
+  const ASKED = "What would you change‏ about our onboarding?";
+  const FIELD: WaitingQuestion = {
+    fieldName: "question_88",
+    canonicalId: "field-0123456789abcdef",
+    question: ASKED,
+    maxLength: 300,
+    confidence: 0,
+    kind: "this_application",
+  };
+
+  it("lists the job's own question, hidden characters removed, once its draft was turned down", async () => {
+    questions = [FIELD];
+    expect(JSON.parse((await get()).body)).toEqual({
+      questions: [
+        {
+          fieldName: "question_88",
+          question: "What would you change about our onboarding?",
+          maxLength: 300,
+          waiting: false,
+        },
+      ],
+    });
+  });
+
+  it("files Paul's answer for this application with the job's question as asked, company named or not", async () => {
+    questions = [FIELD];
+    const res = await save({
+      applicationId: APP,
+      fieldName: "question_88",
+      text: "At Example Corp I would add a first-week checklist.",
+    });
+    expect([res.status, filed]).toEqual([
+      200,
+      [
+        {
+          applicationId: APP,
+          fieldName: "question_88",
+          canonicalId: "field-0123456789abcdef",
+          kind: "this_application",
+          question: ASKED,
+          confidence: 0,
+          text: "At Example Corp I would add a first-week checklist.",
+        },
+      ],
+    ]);
+  });
+});

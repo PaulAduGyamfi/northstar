@@ -8,7 +8,7 @@ import {
   draftMissingAnswers,
   MAX_DRAFTS_PER_RUN,
 } from "./answers.js";
-import type { DraftableQuestion } from "./assemble.js";
+import { type DraftableQuestion, fieldAnswerId } from "./assemble.js";
 
 // The answer drafter and banker (NS-281 slice 3c) over fakes. Synthetic text and invented ids.
 
@@ -403,5 +403,57 @@ describe("bankApprovedDrafts", () => {
       },
     });
     expect(report).toEqual({ banked: 1, refused: { Withdrawn: 1 }, failed: 1 });
+  });
+});
+
+describe("draftMissingAnswers for this application only (NS-374 item 10)", () => {
+  const EMPLOYERS = "What would you change about our onboarding flow?";
+  const fieldQuestion = (fieldName = "question_77"): DraftableQuestion => ({
+    fieldName,
+    canonicalId: fieldAnswerId(fieldName, EMPLOYERS),
+    confidence: 0,
+    question: EMPLOYERS,
+    maxLength: 500,
+    thisApplication: true,
+  });
+
+  it("drafts in the employer's words and files the answer for this application, with its question", async () => {
+    const f = fakes();
+    await draftMissingAnswers(f.ports, { applicationId: APP, questions: [fieldQuestion()] });
+    expect([
+      f.asked.map((a) => a.question),
+      f.filed.map((d) => [d.kind, d.question, d.canonicalId]),
+    ]).toEqual([
+      [EMPLOYERS],
+      [["this_application", EMPLOYERS, fieldAnswerId("question_77", EMPLOYERS)]],
+    ]);
+  });
+
+  it("isn't held back by another application's open draft for a field of the same name", async () => {
+    const keys: AnswerDraftKey[] = [
+      {
+        applicationId: "00000000-0000-4000-8000-0000000000a2",
+        canonicalId: fieldAnswerId("question_77", EMPLOYERS),
+        open: true,
+      },
+    ];
+    const f = fakes({ keys: async () => keys });
+    const report = await draftMissingAnswers(f.ports, {
+      applicationId: APP,
+      questions: [fieldQuestion()],
+    });
+    expect([report.alreadyDrafted, report.filed]).toEqual([0, 1]);
+  });
+
+  it("never drafts this application's field twice", async () => {
+    const keys: AnswerDraftKey[] = [
+      { applicationId: APP, canonicalId: fieldAnswerId("question_77", EMPLOYERS), open: false },
+    ];
+    const f = fakes({ keys: async () => keys });
+    const report = await draftMissingAnswers(f.ports, {
+      applicationId: APP,
+      questions: [fieldQuestion()],
+    });
+    expect([report.alreadyDrafted, report.filed]).toEqual([1, 0]);
   });
 });

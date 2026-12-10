@@ -3,10 +3,12 @@ import { type ConfirmedMatch, matchQuestion } from "@northstar/profile";
 import { describe, expect, it } from "vitest";
 import {
   type AssemblyInput,
+  askedAs,
   assemblePackage,
   type BankEntry,
   draftableQuestions,
   type FormQuestion,
+  fieldAnswerId,
 } from "./assemble.js";
 
 const sha = (c: string) => c.repeat(64);
@@ -536,5 +538,135 @@ describe("draftableQuestions (NS-281 slice 3c)", () => {
       { fieldName: "question_5", reason: "no_bank_answer" as const },
     ];
     expect(draftableQuestions(input, unanswered)).toEqual([]);
+  });
+});
+
+describe("answers for this application only (NS-374 item 10)", () => {
+  const ASKED = SUBMARINE;
+  const approved = (question = ASKED, text = "Yellow, like the song.") =>
+    new Map([["question_4", { question, text, answerId: "00000000-0000-4000-8000-0000000000f1" }]]);
+  const withField = (over: Partial<AssemblyInput> = {}) =>
+    base({ questions: [q("question_4", ASKED)], ...over });
+
+  it("fills an unmatched question with the answer Paul approved for it, counted as new", () => {
+    const result = assemblePackage(withField({ fieldAnswers: approved() }));
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    expect([
+      result.value.package.fields.question_4,
+      result.value.sources[0]?.from,
+      result.value.facts.answers.map((a) => a.source),
+    ]).toEqual(["Yellow, like the song.", "this_application", ["new"]]);
+  });
+
+  it("leaves it unanswered once the form asks something else in that field", () => {
+    const result = assemblePackage(
+      withField({ fieldAnswers: approved("What is your favourite submarine?") }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: { unanswered: [{ fieldName: "question_4", reason: "not_matched" }] },
+    });
+  });
+
+  it("never cuts an answer that no longer fits the field", () => {
+    const result = assemblePackage(
+      base({ questions: [q("question_4", ASKED, { maxLength: 5 })], fieldAnswers: approved() }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: { unanswered: [{ fieldName: "question_4", reason: "too_long" }] },
+    });
+  });
+
+  it("offers an unmatched question for drafting in the employer's words, only when asked to", () => {
+    const input = base({ questions: [q("question_4", ASKED, { maxLength: 300 })] });
+    const result = assemblePackage(input);
+    if (result.ok || result.error.kind !== "NeedsHuman") throw new Error("expected NeedsHuman");
+    expect([
+      draftableQuestions(input, result.error.unanswered),
+      draftableQuestions(input, result.error.unanswered, { unmatched: true }),
+    ]).toEqual([
+      [],
+      [
+        {
+          fieldName: "question_4",
+          canonicalId: fieldAnswerId("question_4", ASKED),
+          confidence: 0,
+          question: ASKED,
+          maxLength: 300,
+          thisApplication: true,
+        },
+      ],
+    ]);
+  });
+
+  it("never offers an optional, choice or disguised unmatched question", () => {
+    const input = base({
+      questions: [
+        q("question_5", ASKED, { required: false }),
+        q("question_6", ASKED, { choices: ["Red", "Blue"] }),
+        // A Cyrillic о in "colour".
+        q("question_7", "What is your favourite colоur of submarine?"),
+      ],
+    });
+    const result = assemblePackage(input);
+    const unanswered =
+      !result.ok && result.error.kind === "NeedsHuman" ? result.error.unanswered : [];
+    expect(draftableQuestions(input, unanswered, { unmatched: true })).toEqual([]);
+  });
+
+  it("gives each form field and question its own id, never a catalog question's shape", () => {
+    expect([
+      fieldAnswerId("question_4", ASKED),
+      fieldAnswerId("question_4", ASKED) === fieldAnswerId("q", ASKED),
+      fieldAnswerId("question_4", ASKED) === fieldAnswerId("question_4", `${ASKED} Briefly.`),
+    ]).toEqual([expect.stringMatching(/^field-[0-9a-f]{16}$/), false, false]);
+  });
+
+  it("cuts a long question to 1,000 UTF-16 units without splitting a character", () => {
+    const asked = askedAs("🙂".repeat(600));
+    expect([asked.length, asked === "🙂".repeat(500)]).toEqual([1000, true]);
+  });
+});
+
+describe("draftableQuestions' order (NS-374 item 10)", () => {
+  it("offers the questions whose answer is banked before the ones for this application only", () => {
+    const input = base({
+      settings: [],
+      bank: new Map(),
+      questions: [
+        q("question_4", SUBMARINE),
+        q("question_2", "Why do you want to work at Example Co?"),
+      ],
+    });
+    const result = assemblePackage(input);
+    if (result.ok || result.error.kind !== "NeedsHuman") throw new Error("expected NeedsHuman");
+    expect(
+      draftableQuestions(input, result.error.unanswered, { unmatched: true }).map(
+        (d) => d.fieldName,
+      ),
+    ).toEqual(["question_2", "question_4"]);
+  });
+});
+
+describe("slots in an answer for this application only (NS-374 item 10)", () => {
+  it("fills {company} in Paul's answer as it does a banked one, never sending the slot", () => {
+    const result = assemblePackage(
+      base({
+        questions: [q("question_4", SUBMARINE)],
+        fieldAnswers: new Map([
+          [
+            "question_4",
+            {
+              question: SUBMARINE,
+              text: "Yellow, as {company} would say.",
+              answerId: "00000000-0000-4000-8000-0000000000f1",
+            },
+          ],
+        ]),
+      }),
+    );
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    expect(result.value.package.fields.question_4).toBe("Yellow, as Example Co would say.");
   });
 });
