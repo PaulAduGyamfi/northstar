@@ -31,10 +31,10 @@ without me having to intervene."
   - `requestOnce` tries "Your profile only" after Paul's own rules, while the switch isn't paused.
     The decision has no policy set and that rule name. `declined_before`, `offered_by_hand` and
     `reworded_resume` still hold.
-- **Database** (migration 0155):
+- **Database** (migration 0154):
   - `approval_decision`'s CHECK allows a policy decision with no set only under that rule name.
   - The deferred `approval_policy_profile_check` re-checks the stored facts and the switch.
-- **Feed**: the decision's line reads "Sent automatically: every answer came from your profile".
+- **Feed**: the decision's line reads "Approved automatically: every answer came from your profile".
 - **Status**: the switch is offered from the start, worded.
 
 ## Later slices

@@ -80,8 +80,10 @@ them to application packages.
 
    The rule's own daily limit is 25 (`PROFILE_RULE_MAX_PER_DAY`), counted with today's other
    package approvals by a policy.
-7. **Every auto-approval says so.** The feed and the application say "Sent automatically: every
-   answer came from your profile".
+7. **Every auto-approval says so.** The approval's feed line, which the application's timeline
+   shows too, says "Approved automatically: every answer came from your profile". The orchestrator
+   asked for "Sent", but the line is written when the Gate approves, before anything is sent. The
+   "Application sent" push says when it goes.
 
 ## Alternatives considered
 - **A new kind of rule saved in the policy set.** A saved set without it would turn it off, and

@@ -5,6 +5,7 @@
 // person as `reason` (the funnel, mail sorting) need no template; any type without one shows
 // its reason (NS-311).
 
+import { PROFILE_RULE_NAME } from "./approval.js";
 import {
   inSentence,
   isPluralPart,
@@ -389,6 +390,10 @@ const TEMPLATES: Record<string, Template> = {
   "approval.decided": (p) => {
     const decision = name(p, "decision");
     if (p.decidedBy === "policy" && decision === "approved") {
+      // ADR-0050 item 7: the built-in rule says why no tap was needed.
+      if (p.ruleName === PROFILE_RULE_NAME) {
+        return "Approved automatically: every answer came from your profile";
+      }
       return "Auto-approved by one of your rules";
     }
     return decision ? `You ${decision} a request` : "A request was decided";

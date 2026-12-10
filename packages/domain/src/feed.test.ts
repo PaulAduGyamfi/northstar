@@ -502,6 +502,18 @@ describe("feedLine: applications and approvals", () => {
     ).toBe("You asked to see a saved password");
   });
 
+  it("says an application built only from Paul's details went out with no tap (ADR-0050)", () => {
+    expect(
+      feedLine(
+        ev("approval.decided", {
+          decision: "approved",
+          decidedBy: "policy",
+          ruleName: "Your profile only",
+        }),
+      ),
+    ).toBe("Approved automatically: every answer came from your profile");
+  });
+
   it("describes approval requests, decisions, undo and policies", () => {
     expect(feedLine(ev("approval.requested", { kind: "application_package" }))).toBe(
       "Waiting for your approval: application package",

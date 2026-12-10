@@ -5,11 +5,13 @@ import {
   type CandidateId,
   err,
   evaluatePolicies,
+  evaluateProfileRule,
   type InvalidPolicySet,
   ok,
   PackageFacts,
   type PolicyOutcome,
   type PolicyRule,
+  PROFILE_SEND_SWITCH,
   parseDomainEvent,
   parsePolicySet,
   type Result,
@@ -28,6 +30,7 @@ import {
 } from "./approval-schema.js";
 import { applicationOfferedByHand } from "./by-hand-offered-read.js";
 import type { Db } from "./db.js";
+import { isSubsystemOn } from "./kill-switch-write.js";
 import { resumeIsReworded } from "./reworded-resume-read.js";
 import { domainEvent } from "./schema.js";
 
@@ -643,6 +646,25 @@ async function requestOnce(
       (set?.rules ?? []).some((r) => r.kind === ruleKind && r.maxPerDay !== undefined);
     const approvedToday = limited ? await policyApprovalsToday(tx, candidateId, req.kind) : 0;
     let outcome = evaluatePolicies(req.kind, req.facts, set?.rules ?? [], approvedToday, eligible);
+    // ADR-0050: when none of Paul's own rules took a package, the built-in "Your profile only"
+    // rule may: every value is one he stored or approved, as the Gate derived it (`profileOnly`).
+    // It is on unless he paused its switch, read here in the filing transaction.
+    let builtIn = false;
+    if (
+      !outcome.auto &&
+      req.kind === "application_package" &&
+      req.facts?.profileOnly === true &&
+      (await isSubsystemOn(tx as unknown as Db, candidateId, PROFILE_SEND_SWITCH))
+    ) {
+      const profile = evaluateProfileRule(
+        req.facts,
+        await policyApprovalsToday(tx, candidateId, req.kind),
+      );
+      if (profile.auto) {
+        outcome = profile;
+        builtIn = true;
+      }
+    }
     if (
       outcome.auto &&
       ((await declinedBefore(tx, candidateId, req.subject)) ||
@@ -673,7 +695,8 @@ async function requestOnce(
     ) {
       outcome = { auto: false, why: "reworded_resume" };
     }
-    if (!outcome.auto || !set) {
+    // The built-in rule lives in no policy set (migration 0154 allows only it with none).
+    if (!outcome.auto || (!set && !builtIn)) {
       return ok({ requestId: row.id, outcome, decision: null, replayed: false });
     }
     const decision = await insertDecision(
@@ -684,7 +707,7 @@ async function requestOnce(
         requestId: row.id,
         decision: "approved",
         decidedBy: "policy",
-        policySetId: set.id,
+        policySetId: builtIn ? null : (set?.id ?? null),
         ruleName: outcome.rule,
       },
       candidateId,
