@@ -927,6 +927,21 @@ describe("an answer draft in the queue (NS-281 slice 3b)", () => {
     });
   });
 
+  it("shows the employer's own question for an answer for this application only (NS-374 item 10)", async () => {
+    ports.readAnswer = async () => ({
+      ...STORED,
+      canonicalId: "field-0123456789abcdef",
+      kind: "this_application",
+      // A hidden right-to-left mark the page must never show.
+      question: "What would you change\u200f about our onboarding?",
+    });
+    const res = await get(`/approvals/answer?requestId=${R1}`);
+    expect(JSON.parse(res.body)).toMatchObject({
+      question: "What would you change about our onboarding?",
+      kind: "this_application",
+    });
+  });
+
   it("refuses to show an answer without a session", async () => {
     ports.readAnswer = async () => STORED;
     expect((await get(`/approvals/answer?requestId=${R1}`, {})).status).toBe(401);

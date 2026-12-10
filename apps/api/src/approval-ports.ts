@@ -66,6 +66,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
         : {
             canonicalId: draft.canonicalId,
             kind: draft.kind,
+            question: draft.question,
             shortText: draft.shortText,
             longText: draft.longText,
             storyCount: draft.storyIds.length,
