@@ -88,8 +88,8 @@ export async function submitGeneric(
   // again here, at the moment of acting, so a mistake there can't send one unseen.
   if (verified.value.decidedBy === "policy") throw new NotApprovedError("PolicyNotAllowed");
   // A package with an account step (ADR-0039) is driven only where the account steps are bound
-  // (NS-322 slice 3d-2a); unbound, it is refused here, as before (NS-316 slice 8c). The Queue still
-  // can't approve one (missingPackages) until ADR-0039's wording is built.
+  // (NS-322 slice 3d-2a); unbound, it is refused here, as before (NS-316 slice 8c). Since NS-322's
+  // wording slice the Queue approves one on its own card, so this check is a real guard.
   const account = pkg.account ?? null;
   const accountSteps = account === null ? null : (ports.accountSteps ?? null);
   if (account !== null && accountSteps === null) {

@@ -55,7 +55,8 @@ export function siteLines(site: {
   // never shown here: Northstar makes it and keeps it safe, and Paul sees it under Job site accounts.
   if (site.account === "create") {
     lines.push(
-      `Northstar will also make an account on ${site.host} with your name, email, phone and address.`,
+      // What the sign-up types (createWorkdaySite): the site's own email address and a password.
+      `Northstar will also make an account on ${site.host} with an email address for this site.`,
       "It also accepts the site's terms for job seekers.",
       "It makes a password for the account and keeps it safe. You can see it under Job site accounts.",
     );

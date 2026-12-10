@@ -40,7 +40,7 @@ describe("genericLines", () => {
       genericLines({ ...body, account: "sign_in" })[2],
     ]).toEqual([
       [
-        "Northstar will also make an account on careers.example.com with your name, email, phone and address.",
+        "Northstar will also make an account on careers.example.com with an email address for this site.",
         "It also accepts the site's terms for job seekers.",
         "It makes a password for the account and keeps it safe. You can see it under Job site accounts.",
       ],
