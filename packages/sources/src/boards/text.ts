@@ -73,9 +73,23 @@ export function splitAt(
 ): { title: string; company: string } | null {
   const cut = Math.max(...marks.map((m) => s.lastIndexOf(m)));
   if (cut <= 0) return null;
+  // The mark found at `cut` is always one of `marks`: `cut` is where one of them was found.
   const mark = marks.find((m) => s.startsWith(m, cut)) ?? "";
   return { title: s.slice(0, cut).trim(), company: s.slice(cut + mark.length).trim() };
 }
+
+// A company the NS-410 forms take must read as a name, not a phrase ("Our team", "Acme in Berlin",
+// "Acme, a Series B startup"): no comma, its first word no determiner or pronoun, no "team", and
+// every word a capitalised one, a digit, a "(YC W24)" part, or "&", "and" or "of". One lowercase
+// letter before a capital is still a name ("iOS"); any other lowercase name stays a draft.
+const NAME_WORD = /^(?:[\p{Lu}\d(]|[a-z]\p{Lu})|^(?:&|and|of)$/u;
+const NOT_A_NAME = /,|^(?:our|the|this|that|these|my|your|their|a|an)\b|\bteams?\b/i;
+export const nameLike = (s: string): boolean =>
+  s !== "" && !NOT_A_NAME.test(s) && s.split(/\s+/).every((w) => NAME_WORD.test(w));
+
+// A title the NS-410 forms take may not be prose ("Join us as Lead Engineer", "Senior Engineer to
+// build our data platform").
+export const TITLE_PROSE = /\b(?:to|as|us|our|you|your|we|join)\b/i;
 
 // Places a job feed puts where a company could stand ("Backend Engineer | London | Remote",
 // "Berlin - Backend Engineer"), NS-364. A fixed, short list: major cities, countries, US states and

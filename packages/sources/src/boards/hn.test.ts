@@ -295,3 +295,45 @@ describe("readHead's other shapes (NS-410)", () => {
     ]).toEqual(new Array(9).fill(none));
   });
 });
+
+describe("readHead's NS-410 shapes refuse what isn't plain (review)", () => {
+  const none = { company: null, title: null, location: null };
+
+  it("takes no team, sentence or phrase as the company", () => {
+    expect([
+      readHead("Our team is hiring a Senior Engineer | Remote"),
+      readHead("The Data team is looking for a Senior Engineer"),
+      readHead("This month Acme is hiring a Senior Engineer"),
+      readHead("Senior Engineer at Acme, a Series B startup in Berlin"),
+      readHead("Senior Engineer at Acme in Berlin"),
+      readHead("Senior Engineer at Acme or Globex"),
+    ]).toEqual(new Array(6).fill(none));
+  });
+
+  it("takes no prose as the title", () => {
+    expect([
+      readHead("Join us as Lead Engineer at Acme"),
+      readHead("Acme is hiring a Senior Engineer to build our data platform"),
+    ]).toEqual(new Array(2).fill(none));
+  });
+
+  it("guesses nothing when both forms fit one field", () => {
+    expect(readHead("Acme is hiring a Senior Engineer at Globex")).toEqual(none);
+  });
+
+  it("holds bullet lines to the dash line's rules and keeps an unspaced bullet in a name", () => {
+    expect([
+      readHead("We are hiring · Senior Engineer"),
+      readHead("Location: Berlin • Senior Engineer • Acme"),
+      readHead("Acme•AI | Senior Engineer"),
+    ]).toEqual([none, none, { company: "Acme•AI", title: "Senior Engineer", location: null }]);
+  });
+
+  it("reads a line with a long run of spaces in linear time", () => {
+    // Untrusted text: a comment of 200,000 em spaces must not stall the worker (security review).
+    const start = performance.now();
+    readHead(`Acme${" ".repeat(200_000)}Engineer`);
+    readHead(`Acme${" ".repeat(200_000)}Engineer`);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+});

@@ -385,3 +385,21 @@ describe("readTitle's other forms (NS-410)", () => {
     expect(readTitle("Engineer @ Acme at Night")).toEqual({ title: null, company: null });
   });
 });
+
+describe("readTitle's NS-410 forms refuse what isn't plain (review)", () => {
+  it("takes no place, mode or sentence after '@' as the company", () => {
+    expect([
+      readTitle("Senior Engineer @ Remote"),
+      readTitle("Senior Engineer @ Berlin"),
+      readTitle("Acme is hiring a Senior Engineer @ Remote"),
+      // A stored title may not hold "@" (`usable`), so each stays a draft with no title.
+    ]).toEqual(new Array(3).fill({ title: null, company: null }));
+  });
+
+  it("takes no team as the company of a hiring title", () => {
+    expect(readTitle("Our team seeks a Senior Engineer")).toEqual({
+      title: "Our team seeks a Senior Engineer",
+      company: null,
+    });
+  });
+});

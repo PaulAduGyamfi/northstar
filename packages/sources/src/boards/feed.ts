@@ -10,9 +10,11 @@ import {
   HIRING_TALK,
   isKnownPlace,
   MAX_DESCRIPTION,
+  nameLike,
   ROLE,
   splitAt,
   stripInvisible,
+  TITLE_PROSE,
   usable,
 } from "./text.js";
 import { type BoardPosting, BoardUnavailable, MAX_POSTINGS } from "./types.js";
@@ -207,25 +209,37 @@ export function readTitle(title: string): { title: string | null; company: strin
   const role = (s: string) => s !== "" && ROLE.test(s) && usable(s);
   const company = (s: string) => s !== "" && usable(s) && !ROLE.test(s);
   const draft = { title: role(title) ? title : null, company: null };
+  // A company side that isn't a mode, terms, a place list or a sentence about hiring.
+  // …nor a known place ("Backend Engineer | London | Remote", NS-364).
+  const named = (c: string) => !NOT_COMPANY.test(c) && !HIRING_TALK.test(c) && !isKnownPlace(c);
   const first: Fit[] = [];
   const fit = (into: Fit[], t: string, c: string) => {
     if (role(t.trim()) && company(c.trim())) into.push({ title: t.trim(), company: c.trim() });
   };
-  // "Role at Company", and since NS-410 "Role @ Company"; the last of either.
-  const at = splitAt(title, [" at ", " @ "]);
+  const at = splitAt(title, [" at "]);
   if (at !== null) fit(first, at.title, at.company);
+  // "Role @ Company" (NS-410), held to the later forms' company rules and a name-like company,
+  // since "@ Remote" and "@ Berlin" are common, and never with hiring talk or prose in its title.
+  const atSign = splitAt(title, [" @ "]);
+  if (
+    atSign !== null &&
+    named(atSign.company) &&
+    nameLike(atSign.company) &&
+    !HIRING_TALK.test(atSign.title) &&
+    !TITLE_PROSE.test(atSign.title)
+  )
+    fit(first, atSign.title, atSign.company);
   const colon = title.indexOf(": ");
   if (colon > 0) fit(first, title.slice(colon + 2), title.slice(0, colon));
   if (first.length > 0) return first.length === 1 && first[0] !== undefined ? first[0] : draft;
   const later: Fit[] = [];
-  // A company side that isn't a mode, terms, a place list or a sentence about hiring.
-  // …nor a known place ("Backend Engineer | London | Remote", NS-364).
-  const named = (c: string) => !NOT_COMPANY.test(c) && !HIRING_TALK.test(c) && !isKnownPlace(c);
   // "Company - Role": one spaced dash only, so "Globex - Engineer - Remote" isn't split by guess.
   const dashed = title.split(DASH);
   if (dashed.length === 2 && named(dashed[0] ?? "")) fit(later, dashed[1] ?? "", dashed[0] ?? "");
   const hiring = HIRING.exec(title);
-  if (hiring !== null && named(hiring[1] ?? "")) fit(later, hiring[2] ?? "", hiring[1] ?? "");
+  // Since NS-410 its company also reads as a name ("Our team seeks a Senior Engineer" is a draft).
+  if (hiring !== null && named(hiring[1] ?? "") && nameLike((hiring[1] ?? "").trim()))
+    fit(later, hiring[2] ?? "", hiring[1] ?? "");
   // "Role | Company | Place", three fields only: "Role | Place" is the commoner two-field form, so a
   // second field alone is never taken as the company. The place isn't kept (feeds store none).
   const piped = title.split("|");

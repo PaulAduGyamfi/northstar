@@ -18,16 +18,21 @@ safety rules: the company is never a role, a work mode, a sentence about hiring,
 a known place.
 
 HN first lines (`readHead`):
-- `•` and `·` separate fields as `|` does ("Acme • Senior Engineer • Remote").
+- A spaced `•` or `·` separates fields as a spaced dash does, under the dash line's stricter rules
+  ("Acme • Senior Engineer • Remote"); an unspaced one stays part of a name ("Acme•AI").
 - A first field "Role at Company" ("Senior Engineer at Acme | Remote", or the whole line). The
-  split is on the last " at ". The company must start with a capital letter or digit, and the
-  title must not read as hiring talk ("We're hiring engineers at Acme" stays a draft).
+  split is on the last " at ". The company must read as a name (`nameLike`: no comma, "team",
+  leading determiner or lowercase word other than `&`, `and`, `of`), and the title must not be
+  prose or hiring talk ("We're hiring engineers at Acme", "Join us as Lead Engineer at Acme" stay
+  drafts). When both this and the hiring form fit one field, it stays a draft.
 - A first field "Company is hiring [a|an] Role", and also "is looking for" and "seeks"
   ("Acme (YC W24) is hiring a Senior Engineer | Remote").
 
 Feed titles (`readTitle`):
-- "Role @ Company" joins "Role at Company" in the first group, where exactly one form must fit.
-- The hiring form also takes "is looking for" and "seeks".
+- "Role @ Company" joins "Role at Company" in the first group, where exactly one form must fit,
+  with the later forms' company rules plus `nameLike` ("Senior Engineer @ Remote" stays a draft).
+- The hiring form also takes "is looking for" and "seeks", and its company must read as a name
+  ("Our team seeks a Senior Engineer" stays a draft).
 
 Anything no pattern reads stays a draft, as before, and still gets NS-374 item 32's model pass.
 
@@ -41,7 +46,8 @@ Anything no pattern reads stays a draft, as before, and still gets NS-374 item 3
 
 ## Failure modes
 Plain code with no I/O. A line it misreads is the risk, so every pattern refuses rather than
-guesses. A refused line is a draft, as today.
+guesses. A refused line is a draft, as today. Every new pattern runs in linear time on hostile
+input (a test reads a 200,000-space line); the bullet split uses literal spaces, never `\s*`.
 
 ## Observability
 No change. The poll's spans and the `job.*` events already show saved jobs and drafts.

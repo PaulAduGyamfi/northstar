@@ -2,13 +2,14 @@ import { z } from "zod";
 import { type Extraction, emptyFields, remoteFrom } from "../extraction.js";
 import {
   cleanHtml,
-  DASH,
   HIRING,
   HIRING_TALK,
   isKnownPlace,
   MAX_DESCRIPTION,
+  nameLike,
   ROLE,
   splitAt,
+  TITLE_PROSE,
   usable,
 } from "./text.js";
 import { type BoardPosting, BoardUnavailable, MAX_POSTINGS } from "./types.js";
@@ -125,10 +126,12 @@ export function readHead(head: string): {
   title: string | null;
   location: string | null;
 } {
-  // `•` and `·` separate fields as `|` does (NS-410): neither turns up in a sentence.
-  const piped = SEPARATOR.test(head);
+  // Only `|` gets the piped rules. A spaced `•` or `·` separates fields as a spaced dash does
+  // (NS-410), under the dash line's stricter rules, so "We are hiring · Senior Engineer" stays a
+  // draft; an unspaced one is part of a name ("Acme•AI").
+  const piped = head.includes("|");
   const parts = head
-    .split(piped ? SEPARATOR : DASH)
+    .split(piped ? "|" : DASH_OR_BULLET)
     // Already decoded once by htmlToText: a second decode would turn a commenter's literal
     // `&#x202E;` into the real character.
     .map((p) => p.trim())
@@ -159,8 +162,8 @@ export function readHead(head: string): {
   return { company, title, location: placeIn(rest.filter((_, i) => i !== titleIndex)) };
 }
 
-// Field separators as strong as HN's `|` (NS-410).
-const SEPARATOR = /\s*[|•·]\s*/;
+// A spaced hyphen, en dash, em dash, bullet or middle dot between two fields (NS-363, NS-410).
+const DASH_OR_BULLET = / [-\u2013\u2014\u2022\u00b7] /;
 
 // A place is never another role ("Frontend Engineer") or terms, pay, funding or a link. Best is a
 // work mode with a place ("Remote (US)"), then any other place ("Berlin, Germany"), and a bare
@@ -176,23 +179,25 @@ function placeIn(others: readonly string[]): string | null {
 }
 
 // One field that names both the role and the company (NS-410): "Role at Company" or "Company is
-// hiring [a|an] Role" (also "is looking for", "seeks"). Only when the field names a role at all.
-// Each side holds to the dash form's rules: the company is a name that starts with a capital or a
-// digit and isn't a role, mode, sentence about hiring, slash list or known place; the title names
-// a role, starts like a name, isn't a sentence about hiring ("We're hiring engineers at Acme")
-// and isn't a slash list of roles ("Backend / Frontend Engineers wanted at Acme"), which NS-363
-// leaves a draft.
+// hiring [a|an] Role" (also "is looking for", "seeks"). Only when the field names a role at all,
+// and only when exactly one form fits ("Acme is hiring a Senior Engineer at Globex" is a draft).
+// The company reads as a name (`nameLike`) and isn't a role, mode, sentence about hiring, slash
+// list or known place. The title names a role, starts like a name, and isn't prose
+// (`TITLE_PROSE`), a sentence about hiring ("We're hiring engineers at Acme") or a slash list of
+// roles ("Backend / Frontend Engineers wanted at Acme"), which NS-363 leaves a draft.
 function leadForm(field: string): { company: string; title: string } | null {
   if (!ROLE.test(field)) return null;
   const hiring = HIRING.exec(field);
+  const at = splitAt(field, [" at "]);
+  if (hiring !== null && at !== null) return null;
   const split = hiring
     ? { company: (hiring[1] ?? "").trim(), title: (hiring[2] ?? "").trim() }
-    : splitAt(field, [" at "]);
+    : at;
   if (split === null) return null;
   const { company, title } = split;
   const companyOk =
     usable(company) &&
-    /^[\p{Lu}\d]/u.test(company) &&
+    nameLike(company) &&
     !ROLE.test(company) &&
     !MODE_WORD.test(company) &&
     !HIRING_TALK.test(company) &&
@@ -203,6 +208,7 @@ function leadForm(field: string): { company: string; title: string } | null {
     ROLE.test(title) &&
     !/^[a-z]{2}/.test(title) &&
     !HIRING_TALK.test(title) &&
+    !TITLE_PROSE.test(title) &&
     !title.includes("/");
   return companyOk && titleOk ? { company, title } : null;
 }
