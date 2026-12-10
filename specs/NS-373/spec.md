@@ -75,6 +75,55 @@ d. A package needs the posting's question list before the page is opened. Ashby'
    doesn't publish questions, and the page's GraphQL is internal (its terms are unread). The
    general filler's read (NS-316 slice 8b) could stand in, but it requires a `<form>`.
 
+## Paul's answers (2026-12-10)
+
+- (a)–(c): "Allow both (Recommended)": one more read-only recording that keeps each entry's
+  `data-field-path` (made synthetic in the fixture) and the uploader's place, with one key press in
+  the location box and its own `ApiAutocompleteGeoLocation` lookup. Nothing submitted, structure
+  only, nothing personal.
+- (d): "Read the page (Recommended)": extend the general filler's one-time page read to Ashby's
+  container; never Ashby's internal GraphQL.
+
+## The second recording (`specs/NS-373/record-ashby-2.mjs`, run once on 2026-12-10)
+
+Same posting, same filter, plus the location lookup only after the key press. The page sent one
+location lookup on focus, before the press; it was refused.
+
+- (a) closed: "Autofill from resume" sits outside every `.ashby-application-form-container`, in
+  `.ashby-application-form-autofill-uploader`. The driver reads only inside the container.
+- Each question is a `.ashby-application-form-field-entry` with `data-field-path`: the system
+  fields keep their names (`_systemfield_name`, `_systemfield_email`, `_systemfield_resume`,
+  `_systemfield_location`), the company's questions a uuid.
+- Each entry's label is `label.ashby-application-form-question-title`. For text fields its `for`
+  names the input; for Yes/No and the location box it names nothing.
+- Required is the `required` attribute on name and email only. On every other question the only
+  mark is a generated `_required_…` class on the label, which can change any day. The driver
+  trusts that mark only when the name field's label (required by its own attribute) carries it,
+  which shows the mark still means required on that page. Otherwise it treats every question in
+  the application container as required: it fills it or hands off.
+- Radio and checkbox questions are `fieldset.ashby-application-form-input-radio-group` /
+  `-checkbox-group`, not field entries.
+- A second container sits inside `.ashby-survey-form-container`: Ashby's voluntary demographic
+  survey. The driver never fills it.
+- (b) and (c) closed: the location box is the one `[role=combobox]` in the
+  `_systemfield_location` entry. After one key press its `aria-controls` names one
+  `div[role=listbox]` (its id unique in the page) holding `div[role=option]` results with class
+  `ashby-application-form-input-autocomplete-popup-result`, no children, no button or label above.
+  The **first result is already `aria-selected="true"`**, so the driver never presses Enter: it
+  clicks the one option whose text equals the approved value, or hands off.
+
+## Slice plan for the driver (each its own PR on #793)
+
+- **2a, the reader:** the second recording as a fixture, and `collectAshbyPage` (self-contained
+  in the page) with `checkAshbyCollected`: the application container's entries as fields (locator,
+  kind, label, options, required), leaving out the uploader and the survey, refusing any control
+  in the container it can't place. Tests on the stand-in DOM only.
+- **2b, the driver:** fill text by name, the resume by its id, Yes/No by pressing the button and
+  reading `aria-pressed` and the hidden checkbox back, the location by typing and clicking the one
+  exact option, then read the page again and press the one submit button. Behind `adapter:ashby`.
+- **2c, the producer:** the general filler's one-time page read takes Ashby's container, so the
+  job pipeline files an Ashby package to the Gate.
+
 ## Out of scope
 
 Typing, clicking or sending on Ashby; recording a confirmation page; any change to the

@@ -280,7 +280,7 @@ export const GENERIC_COLLECT_BUDGET = { controls: 1000, options: 5000, chars: 2_
 const KINDS = ["text", "textarea", "select", "radio_group", "checkbox_group", "file"];
 
 // The shape, checked field by field: anything else is the page lying about itself, and throws.
-function checkShape(value: unknown): GenericCollected {
+function checkShape(value: unknown, kinds: readonly string[]): GenericCollected {
   const fail = (what: string): never => {
     throw new GenericCollectedError(`the page reported ${what}`);
   };
@@ -306,7 +306,7 @@ function checkShape(value: unknown): GenericCollected {
       controls: list(form.controls, GENERIC_COLLECT_LIMITS.controls).map((c) => {
         const control = obj(c);
         const kind = str(control.kind);
-        if (!KINDS.includes(kind)) fail("a bad kind");
+        if (!kinds.includes(kind)) fail("a bad kind");
         if (typeof control.required !== "boolean") fail("a bad flag");
         const max = control.maxLength;
         if (max !== null && (typeof max !== "number" || !Number.isInteger(max) || max < 1)) {
@@ -371,8 +371,14 @@ function showableOptions(options: readonly string[]): boolean {
 
 // The largest form on the page as the general filler's first page, or why it can't be one.
 // `pageUrl` is where the page ended up after redirects: a relative action resolves against it.
-export function checkGenericCollected(value: unknown, pageUrl: string): GenericRead {
-  const collected = checkShape(value);
+// `extraKinds`: kinds a site's own reader may report beyond the general reader's (Ashby's
+// location box is a `combobox`, NS-373); the general reader never passes any.
+export function checkGenericCollected(
+  value: unknown,
+  pageUrl: string,
+  extraKinds: readonly "combobox"[] = [],
+): GenericRead {
+  const collected = checkShape(value, [...KINDS, ...extraKinds]);
   if (!withinBudget(collected)) return { ok: false, problem: "too_large" };
   const { forms } = collected;
   // The largest form by every answerable control it has, unreachable ones included, so an
