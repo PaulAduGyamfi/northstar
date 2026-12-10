@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { changeLines, notClaimedLead, pdfBytes } from "./resume-preview";
+import {
+  changeLines,
+  checkBadges,
+  notClaimedLead,
+  pdfBytes,
+  sectionHeading,
+  sourceWords,
+} from "./resume-preview";
 
 // The resume preview's words in the Queue (NS-318 slice 1b). Invented skills only.
 
@@ -65,5 +72,55 @@ describe("pdfBytes", () => {
 
   it("gives null for text that isn't base64, and for bytes that aren't a PDF", () => {
     expect([pdfBytes("not base64!"), pdfBytes(btoa("<html>"))]).toEqual([null, null]);
+  });
+});
+
+// Where each line came from and the checks it passed (NS-413).
+describe("checkBadges", () => {
+  it("gives one badge per check that passed, in a fixed order", () => {
+    expect(checkBadges({ onePage: true, fromYourResume: true, factsUnchanged: true })).toEqual([
+      "Fits on one page",
+      "Every line comes from your resume",
+      "Employers, titles and dates as on your resume",
+    ]);
+  });
+
+  it("gives no badge for a check that failed or couldn't be made", () => {
+    expect(checkBadges({ onePage: null, fromYourResume: false, factsUnchanged: false })).toEqual(
+      [],
+    );
+  });
+});
+
+describe("sectionHeading", () => {
+  const section = (
+    kind: "summary" | "role" | "work",
+    title: string | null,
+    employer: string | null,
+  ) => ({ kind, title, employer, lines: [] });
+
+  it("names a role as on the resume, and says so when the role can't be named", () => {
+    expect([
+      sectionHeading(section("role", "Engineer", "Example Co")),
+      sectionHeading(section("role", null, null)),
+      sectionHeading(section("summary", null, null)),
+      sectionHeading(section("work", "A tool", null)),
+    ]).toEqual(["Engineer at Example Co", "A past job", "Summary", "A tool"]);
+  });
+});
+
+describe("sourceWords", () => {
+  it("quotes the resume lines a line came from", () => {
+    expect([sourceWords("role", ["Built a thing"]), sourceWords("role", ["A", "B"])]).toEqual([
+      { lead: "From your resume:", lines: ["Built a thing"] },
+      { lead: "From these lines of your resume:", lines: ["A", "B"] },
+    ]);
+  });
+
+  it("says when a line's source can't be found, and names the work list for a projects line", () => {
+    expect([sourceWords("role", []), sourceWords("work", ["Wrote a tool."])]).toEqual([
+      { lead: "Northstar can't find the line this came from.", lines: [] },
+      { lead: "From your list of work since your last job.", lines: [] },
+    ]);
   });
 });

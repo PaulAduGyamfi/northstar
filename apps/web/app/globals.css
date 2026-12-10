@@ -1092,6 +1092,26 @@ samp {
   background: var(--surface);
 }
 
+/* The checks a tailored resume passed and where each line came from (NS-413): badges that wrap
+   on a phone, and each line with its source quoted under it. */
+.resume-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: var(--space-2) 0;
+}
+.resume-line {
+  margin-bottom: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.resume-line blockquote {
+  margin: 0 0 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
 /* The Queue's keys, said once under the card. A phone has no keyboard to press them on, so a small
    screen that can't hover doesn't show them (NS-328 slice 4g, Paul's answer on the slice 4e pull
    request). A computer zoomed in still has its keys, so width alone never hides them. */

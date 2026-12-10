@@ -79,6 +79,7 @@ import {
   readInterviewAnswers,
   readJobApplications,
   readJobDetail,
+  readJobResume,
   readJobsAddedByUser,
   readJobsAtAppliedCompanies,
   readKept,
@@ -199,6 +200,7 @@ import {
   importResume,
   narrativeKindOf,
   overlookedStrengths,
+  pdfPageCount,
   profileExtractRoute,
   REQUIRED,
   refreshCareerDna,
@@ -659,8 +661,11 @@ try {
     lettersRead,
   );
   // The tailored resume a waiting application request sends (NS-318 slice 1), read-only.
+  // Since NS-413 also each line's source, the checks it passed, and the job page's own route.
   const packageResume = packageResumeEndpoints({
     read: async (requestId) => readPackageResume(db, await candidateId(), requestId),
+    readForJob: async (jobId) => readJobResume(db, await candidateId(), jobId),
+    pages: pdfPageCount,
   });
   // Jobs Paul applies to himself (NS-393 slice 2): his "I applied" and the resume he uploads.
   const byHand = byHandEndpoints({

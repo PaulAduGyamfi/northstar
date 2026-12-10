@@ -156,7 +156,7 @@ export async function readResumeMaster(
 }
 
 // Each atom of the import's newest edited line (NS-190), by atom id.
-async function newestLines(
+export async function newestLines(
   db: Db,
   candidateId: CandidateId,
   sourceId: string,

@@ -298,7 +298,11 @@ are CSS variables in `apps/web/app/globals.css`.
   the resume", `app/approvals/resume-preview.tsx`, the API's `GET /approvals/resume`): the PDF in
   a frame from a `blob:` URL of type `application/pdf`, made in that component and revoked on hide
   or unmount, never a `data:` URL, storage or the page URL; a link to open it in a new tab; and
-  `changeLines` and `notClaimedLead` (`src/resume-preview.ts`) in words. Requirements are the API's
+  `changeLines` and `notClaimedLead` (`src/resume-preview.ts`) in words. Since NS-413 it also shows a
+  badge only for each check the API says passed (`checkBadges`; a failed or unknown check gets
+  none) and, behind "Where each line came from", each line with the resume lines it cites as text
+  (`sectionHeading`, `sourceWords`), never an id. The job page (`/jobs/<id>`) shows the same
+  preview for the resume the job sends now, through `GET /jobs/resume`. Requirements are the API's
   `postingText` output, shown as text, never as HTML.
   Since NS-336 an any-career-site application (a general filler package) shows through the same
   "Show the answers": on the package read's 404 it reads `GET /approvals/generic-package` and words
