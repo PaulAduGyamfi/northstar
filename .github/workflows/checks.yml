@@ -106,9 +106,26 @@ jobs:
       - name: Install Chromium for the form driver
         run: pnpm --filter @northstar/gateways exec playwright-core install --with-deps chromium
 
-      # --force skips Turborepo's cache so CI always re-runs every check.
+      # Turborepo's local cache, kept between runs. Paul chose this on 2026-12-10 ("Speed it
+      # up"): PR runs took 10-12 minutes re-checking every package. A task's cache key covers its
+      # package's files and the builds it depends on, so a PR re-runs only what it changed and
+      # what depends on that. Each run saves under its own commit and restores the newest earlier
+      # entry; GitHub scopes a PR's entries to that PR, so a PR can't seed main's cache.
+      - name: Cache Turborepo results
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      # Pull requests reuse cached results. Pushes to main and the merge queue still pass --force
+      # and re-run every check, so a test that reads files outside its own package (a repository
+      # scan, say) is always checked before or right after code lands. A --force run still writes
+      # the cache, so the next PRs start warm.
       - name: Lint, typecheck, test, build
-        run: pnpm turbo run lint typecheck test build --force
+        env:
+          FORCE: ${{ github.event_name != 'pull_request' && '--force' || '' }}
+        run: pnpm turbo run lint typecheck test build --cache-dir=.turbo/cache $FORCE
 
       # Replays every registered eval from its recorded fixtures and fails below baseline.json
       # (NFR-AIQ-001, ADR-0013). Offline, no API key, no cost. dist/ is already built above.
