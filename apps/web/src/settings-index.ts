@@ -1,3 +1,5 @@
+import { DOMAINS_HREF } from "./company-domains";
+
 // The Settings index (NS-303): every Settings page, in two groups a first-time user can scan, each
 // with one line on what it is for. A test checks every page under app/settings is listed once.
 
@@ -77,6 +79,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         href: "/settings/companies",
         title: "Companies to watch",
         line: "The companies Northstar checks for new jobs.",
+      },
+      {
+        href: DOMAINS_HREF,
+        title: "Company web addresses",
+        line: "Each company's own web address, so Northstar can read its website and trust its email.",
       },
       {
         href: "/settings/search",

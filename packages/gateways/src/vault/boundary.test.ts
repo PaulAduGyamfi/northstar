@@ -145,6 +145,20 @@ describe("the vault's decrypt boundary (CRD-002)", () => {
     REPO_WALK_TIMEOUT_MS,
   );
 
+  // The account steps open and seal only through the run-bound paths (NS-322 slices 3c, 3d-1).
+  it(
+    "nothing in the account steps names the vault's unbound opening or seal",
+    async () => {
+      const ACCOUNT_DIR = "packages/gateways/src/apply/accounts/";
+      const found = await offenders(
+        /\b(useTenantPassword|openSealedSecret|storeTenantPassword|storeSealedSecret)\b/,
+        (rel) => !rel.startsWith(ACCOUNT_DIR),
+      );
+      expect(found).toEqual([]);
+    },
+    REPO_WALK_TIMEOUT_MS,
+  );
+
   it("the unbound-opening check would catch a caller", () => {
     expect([
       UNBOUND_OPEN.test("await useTenantPassword(ports, key, input)"),

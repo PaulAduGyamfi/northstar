@@ -391,6 +391,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   account step open under a caller's decision id. `beginAccountCreation` refuses a start past
   `MAX_NEW_TENANTS_PER_DAY` a UTC day, counted under a per-candidate advisory lock taken after the
   tenant's row lock (keep that order).
+  Since slice 3d-1 an account step also seals only through `storeAccountSecret`, bound the same way
+  (never `storeSealedSecret` under no claim), and reads through `readAccountTenant`,
+  `countAccountsStartedToday` and `hasTenantSecret` (read-only; a yes or no, never a row or byte).
+  `claimLive` (tenant-write.ts) and `liveClaim` (vault-write.ts) are one rule written twice:
+  change them together.
 - The positioning thesis (NS-127, stored since NS-155) is `positioning_thesis` and
   `positioning_thesis_atom`, append-only (a trigger), each version citing at least one atom (a
   deferred trigger), written only through `thesis-write.ts`, which also requires the atoms to be
