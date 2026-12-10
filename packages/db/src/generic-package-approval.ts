@@ -102,6 +102,9 @@ export async function deriveGenericPackage(
   db: Db,
   candidateId: CandidateId,
   input: unknown,
+  // Paul's own edit ticking later-page values (NS-162 slice 3, `tickGenericLaterValues`): only that
+  // path may list a key that needs his tick. Every value is still resolved from storage.
+  opts: { ticked?: boolean } = {},
 ): Promise<{ ok: true; value: Derived } | { ok: false; error: RequestError }> {
   // Parsing runs mapProblems on the first page, so a map that doesn't fit its page never files.
   const parsed = parseGenericPackage(input);
@@ -152,8 +155,11 @@ export async function deriveGenericPackage(
   });
   pkg.laterPageValues.forEach((later, i) => {
     // A key that needs Paul's tick (ADR-0034 item 6: an APPLY-012 or other non-plain setting, or a
-    // banked answer) waits for ticking (NS-162 slice 3), whoever built the package.
-    if (laterValueNeedsTick(later.key) || !resolves(later.key, later.value, pkg, inputs)) {
+    // banked answer) is listed only by his own edit (NS-162 slice 3), whoever built the package.
+    if (
+      (laterValueNeedsTick(later.key) && opts.ticked !== true) ||
+      !resolves(later.key, later.value, pkg, inputs)
+    ) {
       wrong.push(`package.laterPageValues.${i}`);
     }
   });
@@ -278,7 +284,7 @@ function exactHost(url: string): string | null {
 // Stores the package behind its Gate request, inside the caller's transaction. It hashes the
 // package itself, so the stored hash is always the package's own (the foreign key then ties it to
 // the request's pinned hash).
-async function storeGenericPackage(
+export async function storeGenericPackage(
   scoped: Db,
   candidateId: CandidateId,
   requestId: string,

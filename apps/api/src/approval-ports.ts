@@ -13,16 +13,22 @@ import {
   packagesWithCoverLetter,
   readAnswerDraft,
   readGenericPackageView,
+  readGenericTickContext,
   readPackageAnswers,
   readPackageInputs,
   readQueueNames,
   readReplyDraft,
   routineRequests,
   ruleBankedAnswerPackages,
+  tickGenericLaterValues,
   undoDecision,
 } from "@northstar/db";
-import type { CandidateId } from "@northstar/domain";
-import { draftableForApplication } from "@northstar/pipeline";
+import { type CandidateId, type LaterPageValue, valueKeyId } from "@northstar/domain";
+import {
+  draftableForApplication,
+  type TickableValue,
+  tickableLaterValues,
+} from "@northstar/pipeline";
 import type { ApprovalPorts } from "./approvals.js";
 
 // The approval queue's ports on the Gate's real write paths (NS-139). The candidate is always the
@@ -97,5 +103,49 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
       ruleBankedAnswerPackages(db, await candidateId(), requestIds),
     coverLetters: async (requestIds) =>
       packagesWithCoverLetter(db, await candidateId(), requestIds),
+    tickableLater: async (requestId) => {
+      const tickable = await tickableFor(requestId);
+      return (
+        tickable?.map((t) => ({
+          id: valueKeyId(t.value.key),
+          question: t.question,
+          value: t.value.value,
+        })) ?? null
+      );
+    },
+    // The ids Paul ticked are matched again against what may be ticked now: a value is never the
+    // browser's, and an id no longer offered refuses the whole tick.
+    tickLater: async ({ requestId, ids }) => {
+      const tickable = await tickableFor(requestId);
+      if (tickable === null) return { ok: false, error: { kind: "NotFound" } };
+      const picked = pickTicked(tickable, ids);
+      if (!picked.ok) return picked;
+      return tickGenericLaterValues(db, {
+        candidateId: await candidateId(),
+        requestId,
+        values: picked.value,
+      });
+    },
   };
+
+  async function tickableFor(requestId: string) {
+    const context = await readGenericTickContext(db, await candidateId(), requestId);
+    if (context === null) return null;
+    return tickableLaterValues(context.settings, context.firstPage, context.laterPageValues);
+  }
+}
+
+// The values behind the ids Paul ticked, matched against what may be ticked now: a value is never
+// the browser's, and an id no longer offered refuses the whole tick, naming its place only.
+export function pickTicked(
+  tickable: readonly TickableValue[],
+  ids: readonly string[],
+):
+  | { ok: true; value: LaterPageValue[] }
+  | { ok: false; error: { kind: "InvalidRequest"; fields: string[] } } {
+  const byId = new Map(tickable.map((t) => [valueKeyId(t.value.key), t.value]));
+  const values = ids.map((id) => byId.get(id));
+  const unknown = values.flatMap((v, i) => (v === undefined ? [`ids.${i}`] : []));
+  if (unknown.length > 0) return { ok: false, error: { kind: "InvalidRequest", fields: unknown } };
+  return { ok: true, value: values.filter((v): v is LaterPageValue => v !== undefined) };
 }

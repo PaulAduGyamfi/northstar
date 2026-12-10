@@ -353,6 +353,7 @@ export {
   SHOWN_HOST,
 } from "./generic-package-read.js";
 export * as genericPackageSchema from "./generic-package-schema.js";
+export { readGenericTickContext, tickGenericLaterValues } from "./generic-package-tick.js";
 // The stored read-only Google grant (NS-320, ADR-0040).
 export * as googleGrantSchema from "./google-grant-schema.js";
 export {

@@ -9,7 +9,7 @@ import {
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { dbApprovalPorts } from "./approval-ports.js";
+import { dbApprovalPorts, pickTicked } from "./approval-ports.js";
 
 // The approval queue's ports on the Gate's real write paths (NS-139), PGlite. Synthetic subjects.
 const NOW = new Date("2026-11-25T12:00:00Z");
@@ -195,5 +195,35 @@ describe("dbApprovalPorts", () => {
     });
     if (!edited.ok) throw new Error(edited.error.kind);
     expect((await ports.readReply(edited.value.requestId))?.body).toBe("Hi Jo, thanks.");
+  });
+});
+
+describe("ticking later-page values through the real ports (NS-162 slice 3)", () => {
+  const SPONSOR = {
+    value: {
+      key: { source: "setting" as const, field: "needs_sponsorship" as const, qualifier: null },
+      value: "No",
+      maxUses: 1,
+    },
+    question: "Will you now or in the future require visa sponsorship?",
+  };
+
+  it("offers nothing and ticks nothing behind a request with no general filler package", async () => {
+    const ports = dbApprovalPorts(db, async () => candidateId);
+    const a = await pending("answer");
+    expect([
+      await ports.tickableLater(a),
+      await ports.tickLater({ requestId: a, ids: ["setting:needs_sponsorship:"] }),
+    ]).toEqual([null, { ok: false, error: { kind: "NotFound" } }]);
+  });
+
+  it("takes only values still offered, and refuses an id that isn't, by its place", () => {
+    expect([
+      pickTicked([SPONSOR], ["setting:needs_sponsorship:"]),
+      pickTicked([SPONSOR], ["setting:needs_sponsorship:", "setting:salary_expectation:"]),
+    ]).toEqual([
+      { ok: true, value: [SPONSOR.value] },
+      { ok: false, error: { kind: "InvalidRequest", fields: ["ids.1"] } },
+    ]);
   });
 });

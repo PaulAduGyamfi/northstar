@@ -374,7 +374,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   stops at `MAX_GENERIC_PAGES` and within `GENERIC_RUN_BUDGET_MS`, counted from the claim. A key's
   uses count page 1's map too. Since slice 2 the producer lists only Paul's plain settings
   (`LATER_PAGE_PLAIN_FIELDS`), and the Gate refuses any key `laterValueNeedsTick` names (APPLY-012,
-  keyed and eligibility settings, banked answers) until Paul can tick it in To approve. Never fill a later page from anything but the list, and never press a
+  keyed and eligibility settings, banked answers) unless Paul ticked it: only his edit,
+  `tickGenericLaterValues`, derives a package with `{ ticked: true }`. Never set that option on any
+  other path. Never fill a later page from anything but the list, and never press a
   page that takes nothing from it (a newsletter box on a thank-you page).
   Its one read before approval (slice 8b) is `readGenericPage` (`src/apply/generic-read.ts`): one
   open and a close, behind the same switches and the host's breaker as `submitGeneric`, typing,
