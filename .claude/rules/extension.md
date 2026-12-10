@@ -42,6 +42,11 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   It never fills a box already typed in, a password, a file, a hidden field, a checkbox or a
   button, never a label sent with two values, and never clicks or submits. Never match labels
   loosely or by a model (ADR-0048).
+  Since NS-411 (ADR-0051) the handoff read may answer `fill: "by_label"` for a general filler
+  handoff. Those values are filled the same way, only on a tab that `labelFillTarget` accepts:
+  https on the default port, exactly the server's `fillAt.host`, and under its `pathPrefix` when one
+  is given (Ashby's shared host). Never compute where to fill in the extension; take it from the
+  answer.
 - The capture request carries a time limit (`CAPTURE_TIMEOUT_MS`, 5 min, NS-176); any new request
   from the extension needs one too (RES-005).
 - Plain words (NS-304, #493): the popup, the options page and every message Paul sees use

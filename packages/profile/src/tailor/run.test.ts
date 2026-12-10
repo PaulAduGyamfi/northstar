@@ -3,7 +3,7 @@ import { type CallRecord, HeldBack } from "@northstar/llm";
 import { describe, expect, it, vi } from "vitest";
 import { pdfToText } from "../text.js";
 import { renderResumePdf } from "./pdf.js";
-import { type TailorRunDeps, tailorForJob } from "./run.js";
+import { skillSha256, type TailorRunDeps, tailorForJob } from "./run.js";
 import { tailorResume } from "./tailor.js";
 import { sampleJob, sampleMaster } from "./test/master.js";
 import type { TailoredResume } from "./types.js";
@@ -110,6 +110,36 @@ describe("tailorForJob", () => {
       saved[0]?.droppedSkills,
       saved[0]?.summary.droppedSkills,
     ]).toEqual([false, undefined, ["terraform"], 1]);
+  });
+
+  it("leaves off an added skill Paul chose in the app, matched by its name's hash (NS-413)", async () => {
+    const { deps, saved } = fake();
+    deps.readChoices = async () => ({
+      keep: [],
+      leaveOut: [],
+      dropSkillSha256: [skillSha256("TERRAFORM")],
+    });
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([
+      run.resume.skills.some((s) => s.name === "Terraform"),
+      saved[0]?.droppedSkills,
+    ]).toEqual([false, ["Terraform"]]);
+  });
+
+  it("leaves out a line Paul chose and ignores ids of lines this import doesn't hold (NS-413)", async () => {
+    const { deps } = fake();
+    deps.readChoices = async () => ({
+      keep: ["atom-from-an-older-import"],
+      leaveOut: ["atom-1", "another-old-atom"],
+      dropSkillSha256: [skillSha256("a skill this job doesn't add")],
+    });
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([
+      run.resume.sections.flatMap((s) => s.lines.flatMap((l) => l.atomIds)).includes("atom-1"),
+      run.resume.skills.some((s) => s.name === "Terraform"),
+    ]).toEqual([false, true]);
   });
 
   it("scores the PDF rendered after the toggles, not the one before", async () => {
@@ -382,6 +412,19 @@ describe("tailorForJob with the model's rewording", () => {
       return reworded((t) => t)(...args);
     };
     const run = await tailorForJob(deps, JOB_ID, ["Terraform"]);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, asked]).toEqual(["toggles", 0]);
+  });
+
+  it("never asks the model to reword a resume Paul steered in the app (NS-413)", async () => {
+    const { deps } = fake();
+    let asked = 0;
+    deps.reword = async (...args) => {
+      asked++;
+      return reworded((t) => t)(...args);
+    };
+    deps.readChoices = async () => ({ keep: ["atom-2"], leaveOut: [], dropSkillSha256: [] });
+    const run = await tailorForJob(deps, JOB_ID, []);
     if (run.kind !== "tailored") throw new Error(run.kind);
     expect([run.reword, asked]).toEqual(["toggles", 0]);
   });

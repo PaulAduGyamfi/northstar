@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
 import {
@@ -92,9 +93,24 @@ describe("proposeInterviewPrep", () => {
     expect([result.value.recorded, result.value.proposal.blocks]).toEqual([
       true,
       [
-        { kind: "prep", start: at("2026-11-30T09:00:00Z"), end: at("2026-11-30T09:45:00Z") },
-        { kind: "prep", start: at("2026-12-01T09:00:00Z"), end: at("2026-12-01T09:45:00Z") },
-        { kind: "warm_up", start: at("2026-12-01T14:00:00Z"), end: at("2026-12-01T14:15:00Z") },
+        {
+          kind: "prep",
+          start: at("2026-11-30T09:00:00Z"),
+          end: at("2026-11-30T09:45:00Z"),
+          reason: "start_of_hours",
+        },
+        {
+          kind: "prep",
+          start: at("2026-12-01T09:00:00Z"),
+          end: at("2026-12-01T09:45:00Z"),
+          reason: "start_of_hours",
+        },
+        {
+          kind: "warm_up",
+          start: at("2026-12-01T14:00:00Z"),
+          end: at("2026-12-01T14:15:00Z"),
+          reason: null,
+        },
       ],
     ]);
   });
@@ -157,8 +173,17 @@ describe("proposeInterviewPrep", () => {
       result.value.proposal.blocks,
       result.value.proposal.missingPrep,
       result.value.proposal.warmUpMissing,
+      result.value.proposal.missingReason,
+      result.value.proposal.warmUpMissingReason,
       event?.reason,
-    ]).toEqual([[], 2, true, "Proposed no prep blocks and no warm-up for your interview"]);
+    ]).toEqual([
+      [],
+      2,
+      true,
+      "no_free_time",
+      "busy",
+      "Proposed no prep blocks and no warm-up for your interview",
+    ]);
   });
 
   it("refuses an interview Paul hasn't decided, storing nothing", async () => {
@@ -217,7 +242,93 @@ describe("proposeInterviewPrep", () => {
       kind: "prep",
       start: at("2026-11-30T09:15:00Z"),
       end: at("2026-11-30T10:00:00Z"),
+      reason: "after_busy",
     });
+  });
+
+  it("stores no missing reason when every block fits (NS-412)", async () => {
+    const detectionId = await confirmed();
+    await propose(detectionId);
+    const stored = await db.select().from(interviewPrepProposal);
+    expect(stored.map((p) => [p.missingReason, p.warmUpMissingReason])).toEqual([[null, null]]);
+  });
+
+  it("refuses a prep block reason that isn't one of the planner's codes (NS-412)", async () => {
+    const detectionId = await confirmed();
+    const result = await propose(detectionId);
+    if (!result.ok) throw new Error(result.error.kind);
+    expect(
+      await sqlState(
+        db.insert(interviewPrepBlock).values({
+          candidateId,
+          proposalId: result.value.proposal.proposalId,
+          kind: "prep",
+          reason: "made_up",
+          startsAt: at("2026-12-01T10:00:00Z"),
+          endsAt: at("2026-12-01T10:45:00Z"),
+        }),
+      ),
+    ).toBe("23514");
+  });
+
+  it("refuses a missing reason when nothing is missing, or one that isn't listed (NS-412)", async () => {
+    // No foreign key names the detection (it is checked in the write's transaction), so any id.
+    const [one, two] = [randomUUID(), randomUUID()];
+    expect([
+      await sqlState(
+        db.insert(interviewPrepProposal).values({
+          candidateId,
+          detectionId: one,
+          missingPrep: 0,
+          warmUpMissing: false,
+          missingReason: "no_time_left",
+        }),
+      ),
+      await sqlState(
+        db.insert(interviewPrepProposal).values({
+          candidateId,
+          detectionId: two,
+          missingPrep: 0,
+          warmUpMissing: true,
+          warmUpMissingReason: "made_up",
+        }),
+      ),
+    ]).toEqual(["23514", "23514"]);
+  });
+
+  it("refuses a block reason on the warm-up in the database (NS-412)", async () => {
+    const detectionId = await confirmed();
+    const result = await propose(detectionId);
+    if (!result.ok) throw new Error(result.error.kind);
+    expect(
+      await sqlState(
+        db.insert(interviewPrepBlock).values({
+          candidateId,
+          proposalId: result.value.proposal.proposalId,
+          kind: "warm_up",
+          reason: "after_busy",
+          startsAt: at("2026-12-01T15:00:00Z"),
+          endsAt: at("2026-12-01T15:15:00Z"),
+        }),
+      ),
+    ).toBe("23514");
+  });
+
+  it("puts the missing reasons in the span as codes (NS-412)", async () => {
+    const detectionId = await confirmed();
+    const busy = ["2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01"].map((d) => ({
+      start: at(`${d}T09:00:00Z`),
+      end: at(`${d}T17:00:00Z`),
+    }));
+    await propose(detectionId, { busy });
+    const attrs = exporter
+      .getFinishedSpans()
+      .map((s) => s.attributes)
+      .find((a) => a["northstar.interview.prep_missing_reason"] !== undefined);
+    expect([
+      attrs?.["northstar.interview.prep_missing_reason"],
+      attrs?.["northstar.interview.warm_up_missing_reason"],
+    ]).toEqual(["no_free_time", "busy"]);
   });
 
   it("refuses a buffer over 120 minutes by field name", async () => {

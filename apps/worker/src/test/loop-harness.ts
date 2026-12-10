@@ -10,13 +10,15 @@ import {
   schema,
   setContact,
   setFeatureSetting,
+  setKillSwitch,
   setProfileSetting,
   writeProfileImport,
 } from "@northstar/db";
 import { setGateClock } from "@northstar/db/testing";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, PROFILE_SEND_SWITCH } from "@northstar/domain";
 import type { launchFormDriver, launchGenericDriver } from "@northstar/gateways";
 import type { FetchDeps } from "@northstar/sources";
+import type { AnswerDraftStepPorts } from "../activities/answers.js";
 import { createBoardPollActivities } from "../activities/board-poll.js";
 import { createPipelineActivities } from "../activities/pipeline.js";
 import { createStarterActivities } from "../activities/starter.js";
@@ -54,30 +56,47 @@ const board = () => ({
   ],
 });
 
-// The posting's questions: contact, the resume and one factual question.
-const FORM = {
+// The posting's questions: contact and the resume, then (`questions`) one factual question, none
+// (NS-418: nothing but Paul's stored details), or one narrative question the answer bank answers.
+export type FormQuestions = "sponsorship" | "none" | "project";
+// The narrative question in its canonical wording (`challenging-project`), so a banked answer
+// counts as reuse (NS-418).
+export const PROJECT_QUESTION = "Describe a challenging project you worked on.";
+const form = (questions: FormQuestions) => ({
   id: Number(POSTING_ID),
   questions: [
     { required: true, label: "First Name", fields: [{ name: "first_name", type: "input_text" }] },
     { required: true, label: "Last Name", fields: [{ name: "last_name", type: "input_text" }] },
     { required: true, label: "Email", fields: [{ name: "email", type: "input_text" }] },
     { required: true, label: "Resume/CV", fields: [{ name: "resume", type: "input_file" }] },
-    {
-      required: true,
-      label: "Will you now or in the future require visa sponsorship?",
-      fields: [
-        {
-          name: "question_1",
-          type: "multi_value_single_select",
-          values: [
-            { label: "Yes", value: 1 },
-            { label: "No", value: 0 },
-          ],
-        },
-      ],
-    },
+    ...(questions === "sponsorship"
+      ? [
+          {
+            required: true,
+            label: "Will you now or in the future require visa sponsorship?",
+            fields: [
+              {
+                name: "question_1",
+                type: "multi_value_single_select",
+                values: [
+                  { label: "Yes", value: 1 },
+                  { label: "No", value: 0 },
+                ],
+              },
+            ],
+          },
+        ]
+      : questions === "project"
+        ? [
+            {
+              required: true,
+              label: PROJECT_QUESTION,
+              fields: [{ name: "question_2", type: "textarea" }],
+            },
+          ]
+        : []),
   ],
-};
+});
 
 // An RSS feed Paul watches (#794 item 39), listing one posting on a company's own career site, so
 // the job has no job-site source and goes to the general form filler.
@@ -95,8 +114,9 @@ const feed = () => `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><ch
 export type Fault = number | "no_answer";
 
 // The ATS's JSON APIs, with a fault per URL that a test sets and clears. Every board name answers
-// the same one posting, so several watched boards can fail in one pass.
-export function fakeAts() {
+// the same one posting, so several watched boards can fail in one pass. `questions` picks the
+// posting's form (the stub pages must show the same one).
+export function fakeAts(questions: FormQuestions = "sponsorship") {
   const requests: string[] = [];
   const faults = new Map<string, Fault>();
   const deps: FetchDeps = {
@@ -115,7 +135,7 @@ export function fakeAts() {
         url.endsWith("/jobs?content=true&pay_transparency=true")
           ? board()
           : url === FORM_URL
-            ? FORM
+            ? form(questions)
             : null;
       return json === null
         ? new Response("not found", { status: 404 })
@@ -154,7 +174,13 @@ export function fakeTemporal() {
 // A synthetic candidate: a resume with TypeScript and PostgreSQL work, contact details, the
 // factual answer the form asks for, preferences naming the title, and the given boards watched an
 // hour ago (so they are due now). The board poll and the job pipeline are on in the app.
-export async function seedCandidate(db: Db, boards: string[] = ["globex"]): Promise<CandidateId> {
+// Paul approves each application himself: ADR-0050's built-in rule is paused, since the factual
+// answer now counts as his own (NS-416), unless `profileRule` leaves it on to test a send with no tap.
+export async function seedCandidate(
+  db: Db,
+  boards: string[] = ["globex"],
+  opts: { profileRule?: boolean } = {},
+): Promise<CandidateId> {
   const [c] = await db
     .insert(schema.candidate)
     .values({ displayName: "Test Candidate" })
@@ -215,6 +241,7 @@ export async function seedCandidate(db: Db, boards: string[] = ["globex"]): Prom
     contact: { firstName: "Test", lastName: "Person", email: "test@example.com", phone: null },
   });
   await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "no" });
+  if (opts.profileRule !== true) await pauseProfileRule(db, candidateId);
   await savePreferences(db, {
     candidateId,
     values: { ...PREFERENCE_DEFAULTS, titles: ["Backend Engineer"] },
@@ -249,6 +276,10 @@ export function loop(
     launch: typeof launchFormDriver;
     launchGeneric?: typeof launchGenericDriver;
   },
+  // NS-418: the answer-draft step's ports (`answerDraftPorts` with a stand-in for the model's
+  // call), so a run whose package stops drafts the questions it left, as the workflow's draft step
+  // does. Without it no run drafts.
+  drafting?: { step: AnswerDraftStepPorts },
 ) {
   const temporal = fakeTemporal();
   const poll = createBoardPollActivities(
@@ -262,7 +293,15 @@ export function loop(
   const starter = createStarterActivities(starterPorts(db, {}, () => temporal.port));
   // With a browser named the general filler may read a page (`genericReady`), as the worker binds it.
   const steps = createPipelineActivities(
-    pipelinePorts(db, () => temporal.port, ats.deps, null, {}, {}, browser?.chromiumPath ?? null),
+    pipelinePorts(
+      db,
+      () => temporal.port,
+      ats.deps,
+      null,
+      {},
+      drafting ? { step: drafting.step } : {},
+      browser?.chromiumPath ?? null,
+    ),
   );
   // The browser pool's activities, with a Chromium named but a launcher that refuses: every fault
   // here ends before a browser would open, and one that didn't would fail the test loudly.
@@ -334,6 +373,8 @@ export function loop(
         applyBrowser.prepareGenericPackage(args),
       ),
       startsGeneric: true,
+      // The workflow's draft step (behind `patched("ns-281-answer-drafts")`), one attempt.
+      ...(drafting ? { draft: () => steps.draftAnswers(args) } : {}),
       start: (packageSha256) =>
         retried("start", PIPELINE_ATTEMPTS.start, () =>
           steps.startSubmission({ ...args, packageSha256 }),
@@ -416,4 +457,17 @@ export function loop(
     submit,
     launches,
   };
+}
+
+// Pauses ADR-0050's built-in "Your profile only" rule, so a test's application waits for Paul's own
+// approval as before NS-416 counted factual settings as his details.
+export async function pauseProfileRule(db: Db, candidateId: CandidateId): Promise<void> {
+  const paused = await setKillSwitch(db, {
+    candidateId,
+    subsystem: PROFILE_SEND_SWITCH,
+    enabled: false,
+    actor: "user",
+    reason: "Paul approves each one himself in this test",
+  });
+  if (!paused.ok) throw new Error(paused.error.kind);
 }

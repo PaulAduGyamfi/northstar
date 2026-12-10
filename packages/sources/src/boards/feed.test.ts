@@ -361,3 +361,57 @@ describe("isKnownPlace (NS-364)", () => {
     ).toEqual([true, true, true, true, false, false]);
   });
 });
+
+describe("readTitle's other forms (NS-410)", () => {
+  it("reads 'Role @ Company' like 'Role at Company'", () => {
+    expect(readTitle("Senior Engineer @ Acme")).toEqual({
+      title: "Senior Engineer",
+      company: "Acme",
+    });
+  });
+
+  it("reads 'is looking for' and 'seeks' like 'is hiring'", () => {
+    expect([
+      readTitle("Globex is looking for a Staff Engineer"),
+      readTitle("Initech seeks an Engineering Manager"),
+    ]).toEqual([
+      { title: "Staff Engineer", company: "Globex" },
+      { title: "Engineering Manager", company: "Initech" },
+    ]);
+  });
+
+  it("reads no company from a title holding both 'at' and '@'", () => {
+    // Cut at the last mark, the title side keeps an '@', which no stored field may hold.
+    expect(readTitle("Engineer @ Acme at Night")).toEqual({ title: null, company: null });
+  });
+});
+
+describe("readTitle's NS-410 forms refuse what isn't plain (review)", () => {
+  it("takes no place, mode or sentence after '@' as the company", () => {
+    expect([
+      readTitle("Senior Engineer @ Remote"),
+      readTitle("Senior Engineer @ Berlin"),
+      readTitle("Acme is hiring a Senior Engineer @ Remote"),
+      // A stored title may not hold "@" (`usable`), so each stays a draft with no title.
+    ]).toEqual(new Array(3).fill({ title: null, company: null }));
+  });
+
+  it("takes no team as the company of a hiring title", () => {
+    expect(readTitle("Our team seeks a Senior Engineer")).toEqual({
+      title: "Our team seeks a Senior Engineer",
+      company: null,
+    });
+  });
+});
+
+describe("readTitle keeps NS-363's 'is hiring' reading (NS-410 review)", () => {
+  it("still reads a company that starts with 'The' or a lowercase word", () => {
+    expect([
+      readTitle("The Browser Company is hiring a Senior Engineer"),
+      readTitle("dbt Labs is hiring a Senior Engineer"),
+    ]).toEqual([
+      { title: "Senior Engineer", company: "The Browser Company" },
+      { title: "Senior Engineer", company: "dbt Labs" },
+    ]);
+  });
+});

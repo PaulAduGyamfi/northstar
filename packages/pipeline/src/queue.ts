@@ -44,6 +44,10 @@ export type QueueResult = {
   // Queue-band jobs whose posting is older than MAX_QUEUE_AGE_DAYS (#794 item 31): left out, never
   // tailored; Jobs still lists them, and Paul can prepare one himself.
   tooOld: number;
+  // Queue-band jobs a stored duplicate suggestion pairs with a job Paul already applied to
+  // (NS-409): the same role, so never tailored or put to him again. Jobs names the job applied
+  // to, and Paul can still prepare one himself.
+  duplicate: number;
 };
 
 const UNIQUE_VIOLATION = "23505";
@@ -94,6 +98,7 @@ export async function queueReadyJobs(
     sameCompany: pass.sameCompany,
     cantPrepare: pass.cantPrepare,
     tooOld: pass.tooOld,
+    duplicate: pass.duplicate,
   };
   let room = Math.max(0, cap - (await countQueuedToday(db, candidateId)));
   for (const jobId of candidates) {

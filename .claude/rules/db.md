@@ -166,6 +166,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`draft-extract-write.ts`) under the job's row lock. It fills only a title or company the draft
   lacks, never one Paul set; `readExtractableDrafts` lists drafts with a description and no such
   event. Field names and codes only, never a title, company or text.
+  Paul's choices for a job's resume (NS-413 slice 2) have no table either: one
+  `resume.choices_set` event by `user` on `job:<id>` per save, the newest current, written only
+  through `setResumeChoices` (`resume-choices-write.ts`, under the job's row lock; the same choices
+  store nothing) and read by `readResumeChoices`. Its payload is atom ids, lowercase skill-name
+  SHA-256s and counts only, never a line or skill name.
   Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
@@ -322,7 +327,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Since NS-403 a reader that sends a job's resume asks `readUsableTailoredResume`
   (`tailor-usable.ts`): the current import's newest version whose stored `validation.ok` is true,
   unless a later `resume.tailor_refused` event (`recordTailorRefused`, keyed per newest version and
-  page) stands, then nothing. Never read "the newest version" for sending.
+  page) stands, then nothing. Never read "the newest version" for sending. Its `evenIfRefused`
+  option (NS-413 slice 2) is only for Paul's own choices page, never for sending.
 - Resume audits (NS-190) are `resume_audit`, `resume_audit_suggestion`, `resume_audit_decision`
   (one per suggestion of a run; accepted with a line or rejected) and `atom_line_edit` (Paul's
   line for an atom, from an accepted decision; the newest is the atom's current line),
@@ -379,7 +385,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   nothing). Its foreign key names the request's id,
   candidate, kind and content hash, as `reply_draft`'s does. The package holds Paul's contact
   details and answers: read it only through `readHandoffPackage`, which re-verifies the approval
-  and the hash, or (NS-242) `readDecisionPackage`, the submission activity's reader, which checks
+  and the hash (since NS-411 `readHandoffFill` too, which also reads a generic row behind an open
+  handoff the same way and gives only its labelled first-page text, list and radio values), or (NS-242) `readDecisionPackage`, the submission activity's reader, which checks
   the hash and application it is given and leaves the approval to the Apply Gateway (since NS-316
   slice 8c it reads a `generic_application_package` row the same way, by `genericPackageSha256`), or (NS-203
   slice 5) `readPackageAnswers`, the Queue's reader, which gives each filled field's form label,
@@ -677,6 +684,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `interview-prep-write.ts`. Code plans the times from the stored interview; the caller passes busy
   time, working hours, time zone and the clock. Never a time zone in a row, event or span:
   `interview.prep_proposed` carries ids and counts only.
+  Since NS-412 (migration 0156) a prep block also stores its reason code and a proposal why prep or
+  the warm-up couldn't be placed (CHECKs list the planner's codes from `packages/domain`; a new
+  code needs a migration). `readPrepPlanView` reads them beside the stored plan: never add them to
+  what `prepPlanContentSha256` covers, or every filed plan's hash changes.
   Prep plans (NS-241 slice 4, ADR-0031, migration 0104) are `prep_plan_request` (one per
   `prep_plan` Gate request and per proposal, filed only by `requestPrepPlanApproval` in the same
   transaction as the request; its foreign key names the request's id, candidate, kind and hash),
@@ -828,7 +839,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   rule's read-only readers: ready jobs whose newest score is `queue`, with no application, an
   open posting and (NS-354) no application before closed at the same company
   (`readJobsAtAppliedCompanies`, same `company_id`, ids only), only the freshest such job per
-  company a pass (`readQueuePass` also counts those held back), only jobs whose sources
+  company a pass (`readQueuePass` also counts those held back), no job a stored duplicate suggestion Paul didn't
+  dismiss pairs with a job whose application isn't closed (NS-409, `readDuplicatesOfApplied`,
+  `duplicate-hold-read.ts`, read-only, ids only; only the freshest of a pair a pass, `duplicate`
+  counts both), only jobs whose sources
   `preparableKind` (`packages/domain`, NS-380) can build a package from (`cantPrepare` counts the
   rest, read before the company rule so they never hold a preparable job back), not older than the
   caller's `maxAgeDays` by `coalesce(posted_at, first_seen_at)` and `northstar_gate_now()` (`tooOld`

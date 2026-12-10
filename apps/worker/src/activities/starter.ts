@@ -189,6 +189,7 @@ export function createStarterActivities(ports: StarterPorts) {
           sameCompany: 0,
           cantPrepare: 0,
           tooOld: 0,
+          duplicate: 0,
         };
       }
       let work: PipelineWork;

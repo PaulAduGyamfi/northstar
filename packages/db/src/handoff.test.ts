@@ -494,6 +494,21 @@ describe("recordHandoffPrefill", () => {
     ]);
   });
 
+  it("records a general filler handoff's fill under the ats generic (NS-411)", async () => {
+    const { handoffId, applicationId } = await openOne();
+    await recordHandoffPrefill(db, {
+      candidateId,
+      handoffId,
+      applicationId,
+      ats: "generic",
+      fieldCount: 4,
+      grantKey: SAMPLE_GRANT,
+    });
+    expect((await prefilledEvents()).map((e) => e.payload)).toEqual([
+      { applicationId, ats: "generic", fieldCount: 4 },
+    ]);
+  });
+
   it("stores one event for the same grant, and another for a new grant", async () => {
     const { handoffId, applicationId } = await openOne();
     const record = (grantKey: string) =>

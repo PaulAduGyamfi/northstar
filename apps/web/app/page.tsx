@@ -40,6 +40,7 @@ import { TryAgain } from "../src/try-again";
 import { ListRow, Monogram, PillLink, RowList, SectionHeader } from "../src/ui";
 import { WaitingBody, waitingView } from "../src/waiting-to-send";
 import { ActivityFeed } from "./activity-feed";
+import { AutoApproved } from "./auto-approved";
 import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
 import { NeedsYourHands } from "./needs-your-hands";
@@ -181,6 +182,9 @@ export default async function ActivityPage() {
           ) : null}
         </section>
       ) : null}
+
+      {/* What a rule approved, each with its two-minute Undo (NS-416); nothing while none. */}
+      <AutoApproved />
 
       {waiting === null ? null : (
         <div className={`card${main.href !== "/jobs" ? " mt-8" : ""}`} id="waiting-to-send">

@@ -113,6 +113,19 @@ describe("why Northstar won't prepare it by itself", () => {
     expect(jobPageView(detail({ appliedAtCompany: true })).sameCompany).toBe(APPLIED_AT_COMPANY);
   });
 
+  it("names the job applied to when this one looks like the same role (NS-409)", () => {
+    const view = jobPageView(
+      detail({
+        duplicateOf: {
+          title: "Platform Engineer",
+          company: "Globex",
+          applicationId: "4f1c2b3a-0000-4000-8000-0000000000aa",
+        },
+      }),
+    );
+    expect(view.duplicate?.link).toBe("/pipeline/4f1c2b3a-0000-4000-8000-0000000000aa");
+  });
+
   it("says a strong match is too old for the queue, as Jobs does", () => {
     expect(jobPageView(detail({ notQueued: "too_old" })).notQueued).toBe(TOO_OLD);
   });

@@ -281,6 +281,12 @@ and never loosen the test to get green.
 `src/limits-e2e.test.ts` (#794 item 39) holds the same-company hold, the queue's daily cap and
 the apply daily cap end to end on the worker's own activities; its browser is a stand-in
 `FormDriver`, so the claim, the press record and the submitted move stay the gateway's own.
+`src/hands-off-e2e.test.ts` (NS-418) runs Paul's hands-off flow on the same harness in a real
+Chromium: filed from stored details, approved by the built-in "Your profile only" rule, sent,
+pushed, confirmed by the company's email through the Google reads pass, and pushed again; and a
+drafted answer that one approve of Paul's sends. Its Gmail is Google's REST answers for
+`gmail.googleapis.com` only, stubbed on the global `fetch` for the pass and restored after; never
+widen that stub to other hosts, and keep the token swap and the model's drafting call the only other stand-ins.
 Other domains' workflows arrive with their tickets.
 
 Rules:

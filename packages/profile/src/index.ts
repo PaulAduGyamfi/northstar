@@ -284,7 +284,9 @@ export {
 } from "./tailor/route.js";
 // Tailoring a stored job end to end (NS-146), for the worker's job pipeline (NS-280).
 export {
+  type ResumeChoices,
   type RewordOutcome,
+  skillSha256,
   type TailorRun,
   type TailorRunDeps,
   tailorForJob,
