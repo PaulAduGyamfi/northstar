@@ -144,13 +144,15 @@ async function saved() {
   );
   return jobs
     .map((j) => ({
+      // The posting's own link, so each row is tied to the item or comment it came from.
+      url: j.url,
       title: j.title,
       company: companies.find((c) => c.id === j.companyId)?.name ?? null,
       status: j.status,
       bands: scores.filter((s) => s.jobId === j.id).map((s) => s.band),
       alerts: alerts.filter((a) => (a.payload as { jobId?: string }).jobId === j.id).length,
     }))
-    .sort((a, b) => `${a.company}:${a.title}`.localeCompare(`${b.company}:${b.title}`));
+    .sort((a, b) => a.url.localeCompare(b.url));
 }
 
 it("saves and scores the feed's and HN's readable postings, keeps the rest as unscored drafts, and saves no reply or prohibited link", async () => {
@@ -161,11 +163,38 @@ it("saves and scores the feed's and HN's readable postings, keeps the rest as un
   const pass = await poll.pollBoards({ candidateId });
   expect(passFacts(pass)).toEqual({ added: 4, scoring: "done", scored: 2 });
   expect(await saved()).toEqual([
-    { title: "Backend Engineer", company: "Globex", status: "ready", bands: ["queue"], alerts: 1 },
-    { title: "Backend Engineer", company: "Initech", status: "ready", bands: ["queue"], alerts: 1 },
-    // The HN comment off the convention and the feed item naming no company: drafts, unscored.
-    { title: "Backend Engineer", company: null, status: "draft", bands: [], alerts: 0 },
-    { title: null, company: null, status: "draft", bands: [], alerts: 0 },
+    {
+      url: "https://careers.example.com/jobs/102",
+      title: "Backend Engineer",
+      company: null,
+      status: "draft",
+      bands: [],
+      alerts: 0,
+    },
+    {
+      url: "https://careers.initech.example.com/jobs/101",
+      title: "Backend Engineer",
+      company: "Initech",
+      status: "ready",
+      bands: ["queue"],
+      alerts: 1,
+    },
+    {
+      url: "https://news.ycombinator.com/item?id=1001",
+      title: "Backend Engineer",
+      company: "Globex",
+      status: "ready",
+      bands: ["queue"],
+      alerts: 1,
+    },
+    {
+      url: "https://news.ycombinator.com/item?id=1003",
+      title: null,
+      company: null,
+      status: "draft",
+      bands: [],
+      alerts: 0,
+    },
   ]);
 });
 
