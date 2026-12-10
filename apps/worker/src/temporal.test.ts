@@ -232,9 +232,16 @@ describe("the submission workflow on a real Temporal server", () => {
       const handle = await startApproved(3);
 
       // Sending is off: only the pipeline pool runs, so no browser pool picks the submit task up.
-      // The start limit passes on the test server's clock and the run ends.
+      // The start limit passes on the test server's clock and the run ends. Waiting on the result
+      // alone doesn't move that clock while a task sits unpicked, so the test moves it past the
+      // limit itself.
       const off = await pipelineWorker(endings);
-      const result = await off.runUntil(handle.result() as Promise<SubmissionResult>);
+      const result = await off.runUntil(
+        (async () => {
+          await env.sleep("2 hours");
+          return (await handle.result()) as SubmissionResult;
+        })(),
+      );
 
       expect([result, endings.map((e) => (e as { reasonCode: string }).reasonCode)]).toEqual([
         { kind: "not_started" },
