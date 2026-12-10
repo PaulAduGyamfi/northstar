@@ -113,6 +113,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   never a title, company or URL. `readAlertCandidates` (NS-199) reads only jobs that could still
   alert, fresh after the caller's `freshSince` (`coalesce(posted_at, first_seen_at)`, the age
   rule) or held and not yet sent; the window's length stays in `packages/sources`.
+  Paul's own cover letter (NS-390 slice 2a) has no table either: its PDF is a `stored_file` row,
+  and the current one is the newest `profile.cover_letter_set` or `profile.cover_letter_removed`
+  event (by `user`, the SHA-256 and size only, a fresh key per save), written only through
+  `cover-letter-write.ts` (`setCoverLetter`, `removeCoverLetter`) and read by `readCoverLetter`.
+  Removing it never deletes the file: a package already filed with it still reads the same bytes.
   Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
@@ -310,7 +315,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   resume.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
-  transaction; today only `saveTailoredResume`). CHECKs make the hash the bytes' own
+  transaction; `saveTailoredResume` and, since NS-390 slice 2a, `setCoverLetter`). CHECKs make the hash the bytes' own
   (`sha256(bytes)`), the type `application/pdf` and the size 1 byte to 5 MiB. A new
   `tailored_resume` version names its PDF in `pdf_sha256` (a foreign key; null on older versions).
   The bytes are Paul's resume: events carry the hash and size only. `readStoredFile` serves the

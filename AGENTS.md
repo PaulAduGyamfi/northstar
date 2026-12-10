@@ -705,6 +705,15 @@ Exists now:
     `no_evidence`, `refused`, `truncated`, `invalid_output`, `provenance`, `voice`). Its fixtures
     are hand-written (ADR-0016 item 8); Paul records real ones. Storage and the Gate, Paul's own
     uploaded letter and filling a form's cover letter field are later slices.
+  - Since slice 2a Paul's own letter (no migration): Settings → "Your cover letter"
+    (`/settings/cover-letter`, `app/settings/cover-letter/`, words in `src/cover-letter.ts`) sends a
+    PDF to the API's `POST /profile/cover-letter` (session only, `apps/api/src/cover-letter.ts`;
+    checked like a resume upload: a `.pdf` name, a PDF's first bytes, 1 byte to 5 MiB; `GET` gives
+    its size and day, `POST /profile/cover-letter/remove` stops using it). `setCoverLetter`
+    (`packages/db`, `cover-letter-write.ts`) stores it in `stored_file` and makes it current with a
+    `profile.cover_letter_set` event (its SHA-256 and size only; `profile.cover_letter_removed`
+    clears it; the newest of the two wins, `readCoverLetter`). No package uses it yet: slice 2b
+    attaches it to a form that requires a cover letter, once To approve shows it.
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no

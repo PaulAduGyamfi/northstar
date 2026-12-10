@@ -46,6 +46,7 @@ import {
   readConsentPolicy,
   readConsentText,
   readContact,
+  readCoverLetter,
   readCurrentThesis,
   readDedupeCandidates,
   readDiagnostic,
@@ -105,6 +106,7 @@ import {
   recordPasskeyUse,
   recordRescore,
   regradeThread,
+  removeCoverLetter,
   removePushSubscription,
   removeWatch,
   requeueTurnedDown,
@@ -130,6 +132,7 @@ import {
   setCompanyDomain,
   setConsentPolicy,
   setContact,
+  setCoverLetter,
   setEmploymentFacts,
   setFeaturePreset,
   setFeatureSetting,
@@ -207,6 +210,7 @@ import {
 } from "./config.js";
 import { consentEndpoints } from "./consent.js";
 import { contactEndpoints } from "./contact.js";
+import { coverLetterEndpoints } from "./cover-letter.js";
 import { deadLetterEndpoints } from "./dead-letters.js";
 import { diagnosticEndpoints } from "./diagnostic.js";
 import { employmentFactsEndpoints } from "./employment-facts.js";
@@ -515,6 +519,13 @@ try {
   const contact = contactEndpoints({
     read: async () => readContact(db, await candidateId()),
     save: async (details) => setContact(db, { candidateId: await candidateId(), contact: details }),
+  });
+  // "Your cover letter" on Settings (NS-390 slice 2a): Paul's own PDF, stored through
+  // `setCoverLetter`. No package uses it until slice 2b.
+  const coverLetter = coverLetterEndpoints({
+    read: async () => readCoverLetter(db, await candidateId()),
+    save: async (bytes) => setCoverLetter(db, { candidateId: await candidateId(), bytes }),
+    remove: async () => removeCoverLetter(db, { candidateId: await candidateId() }),
   });
   // "Answers for application forms" on Settings (NS-298 slice 4): `profile settings set`'s own
   // checks in the endpoint, then its write path.
@@ -974,6 +985,7 @@ try {
       ...sendForMe,
       ...typedAnswers,
       ...contact,
+      ...coverLetter,
       ...jobPreferences,
       ...watches,
       ...answers,
