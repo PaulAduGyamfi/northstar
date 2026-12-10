@@ -411,10 +411,15 @@ export const MAX_ANSWER = 10_000;
 
 // What Paul reads before he approves a package, one line per answer, as plain text. A choice
 // field says it can't be edited here (its value must be one of the form's own options).
+// A choice field's answer, which the Edit view leaves alone.
+const NOT_EDITABLE = " (picked from a list, so it can't be changed here)";
+
 export function packageLines(answers: PackageAnswer[], edited = false): string[] {
   if (answers.length === 0) return ["This application fills no questions."];
+  // A label that already ends in its own mark ("Relocate?") takes no colon after it.
   const lines = answers.map(
-    (a) => `${a.label}: ${a.value}${a.editable ? "" : " (a choice: not editable here)"}`,
+    (a) =>
+      `${a.label}${/[?:.!]$/.test(a.label.trim()) ? "" : ":"} ${a.value}${a.editable ? "" : NOT_EDITABLE}`,
   );
   if (edited) lines.push("Edited by you: you changed these answers after they were filled.");
   return lines;

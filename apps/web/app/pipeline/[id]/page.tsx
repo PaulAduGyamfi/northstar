@@ -18,6 +18,7 @@ import {
   nextStep,
   STATUS_WORDS,
   TimelineBody,
+  timelineItems,
 } from "../../../src/pipeline";
 import {
   APPLY_YOURSELF_HEADING,
@@ -305,7 +306,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             ) : (
               // By day, oldest first, with repeats folded and times in words (NS-328 slice 2).
               feedDays(
-                found.body.items.map((i, n) => ({ ...i, position: `${n}` })),
+                timelineItems(found.body.items).map((i, n) => ({ ...i, position: `${n}` })),
                 now,
               ).map((day) => (
                 <section key={day.key} className="feed-day">
