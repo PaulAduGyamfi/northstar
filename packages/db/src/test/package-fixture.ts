@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { type CandidateId, packageSha256, packageSubject, parsePackage } from "@northstar/domain";
+import {
+  type CandidateId,
+  packageSha256,
+  packageSubject,
+  parsePackage,
+  REWORDED_RESUME_KEY,
+} from "@northstar/domain";
 import { applySubmission } from "../apply-schema.js";
 import { decideApprovals, requestApproval } from "../approval-write.js";
 import { setContact } from "../contact-write.js";
@@ -121,7 +127,7 @@ export async function packageFixture(
     candidateId,
     jobId,
     profileSourceId: sourceId,
-    resume: options.reworded === true ? { rewordedFrom: "c".repeat(64) } : {},
+    resume: options.reworded === true ? { [REWORDED_RESUME_KEY]: "c".repeat(64) } : {},
     validation: {},
     score: {},
     droppedSkills: [],

@@ -1,4 +1,4 @@
-import type { CandidateId } from "@northstar/domain";
+import { type CandidateId, REWORDED_RESUME_KEY } from "@northstar/domain";
 import { sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 
@@ -7,9 +7,6 @@ import type { Db } from "./db.js";
 // the deterministic page it came from). Only versions of the application's own job are read, and
 // any version naming that PDF counts, so a PDF shared by a plain and a reworded version waits for
 // Paul. Read-only, for the Gate inside its filing transaction (#794); no table, no migration.
-
-// The key tailor/run.ts stamps on a reworded version.
-const REWORDED_KEY = "rewordedFrom";
 
 // Anything with `execute`: the Db or a transaction in it.
 type Runner = Pick<Db, "execute">;
@@ -27,7 +24,7 @@ export async function resumeIsReworded(
     where a.id = ${applicationId}
       and a.candidate_id = ${candidateId}
       and t.pdf_sha256 = ${pdfSha256}
-      and jsonb_exists(t.resume, ${REWORDED_KEY})
+      and jsonb_exists(t.resume, ${REWORDED_RESUME_KEY})
     limit 1
   `)) as unknown as { rows: unknown[] };
   return result.rows.length > 0;

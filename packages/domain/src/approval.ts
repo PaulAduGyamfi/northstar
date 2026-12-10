@@ -158,6 +158,11 @@ export type PolicyOutcome =
         | { rule: string; failed: PolicyCondition[] }[];
     };
 
+// The key a tailored version Claude reworded carries in its stored resume (NS-187): written by
+// packages/profile's tailor and read by the Gate (`resumeIsReworded`, #794). One constant, so a
+// rename can never leave the Gate's check silently reading nothing.
+export const REWORDED_RESUME_KEY = "rewordedFrom";
+
 // Decides whether a request may skip Paul. Default is always "wait". An application package is
 // approved only with facts that satisfy every condition of at least one package rule; one of the
 // ADR-0043 kinds only when the Gate found it `eligible` as that kind and a rule of that kind is
