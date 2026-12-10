@@ -1,4 +1,4 @@
-import { type AtsAdapter, capture, pageText } from "./adapter.js";
+import { type AtsAdapter, capture, shownText } from "./adapter.js";
 
 // Lever hosted postings (`jobs.lever.co/<company>/<posting>/apply`). Lever asks for one full
 // name and has no cover letter upload. The field names were checked against a recorded form
@@ -18,6 +18,7 @@ export const lever: AtsAdapter = {
   ),
   resumeField: "resume",
   coverLetterField: null,
-  isConfirmation: ({ url, html }) =>
-    new URL(url).pathname.endsWith("/thanks") || pageText(html).includes("application submitted"),
+  isConfirmation: ({ url, visibleText }) =>
+    new URL(url).pathname.endsWith("/thanks") ||
+    shownText(visibleText).includes("application submitted"),
 };

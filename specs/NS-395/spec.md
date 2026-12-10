@@ -34,13 +34,13 @@ hides.
 
 ## Acceptance criteria
 
-- [ ] On a real Chromium, text a script writes into a comment, a style or a template, and text CSS
+- [x] On a real Chromium, text a script writes into a comment, a style or a template, and text CSS
       hides, is not in `visibleText`; visible words are.
-- [ ] A `/confirmation` page whose visible text lacks the words is not a confirmation, whatever
+- [x] A `/confirmation` page whose visible text lacks the words is not a confirmation, whatever
       its HTML holds.
-- [ ] A `/confirmation` page with the visible words is a confirmation.
-- [ ] A non-string `innerText` answer and an over-long one are handled (no text; cut at 200,000).
-- [ ] The existing driver, submit and beta tests still pass.
+- [x] A `/confirmation` page with the visible words is a confirmation.
+- [x] A non-string `innerText` answer and an over-long one are handled (no text; cut at 200,000).
+- [x] The existing driver, submit and beta tests still pass.
 
 ## Out of scope
 

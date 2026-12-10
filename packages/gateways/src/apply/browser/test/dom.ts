@@ -50,11 +50,18 @@ export function doc(
         elements.filter((e) => e.tagName === name.toUpperCase()),
     })),
     getElementsByTagName: () => all,
-    body: { textContent: options.text ?? "Apply for this job" },
+    body: shownBody(options.text ?? "Apply for this job"),
   };
 }
 
 // The synthetic forms the adapters' fixtures describe (`../../test/fixtures.ts`), as pages.
+// A body with its text, and the same text as the browser's shown words (`innerText`, NS-395),
+// which the driver reads after submit. Built apart, as collect.ts's type names only textContent.
+function shownBody(text: string): { textContent: string } {
+  const body = { textContent: text, innerText: text };
+  return body;
+}
+
 export const GREENHOUSE_PAGE = (): DomDocument =>
   doc([
     [el("input", { name: "q", type: "search" })],

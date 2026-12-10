@@ -128,6 +128,30 @@ function hasQuery(url: string): boolean {
   }
 }
 
+// At most this many characters of the page's shown words are kept (NS-395): a marker needs a
+// few words, and a hostile page shouldn't fill memory.
+export const MAX_SHOWN_CHARS = 200_000;
+
+// What `readShownWords` reads of a document: its body's `innerText`, if it has a body.
+type ShownDocument = { body?: { innerText?: unknown } | null };
+// The page's own `document` when `readShownWords` runs in the browser.
+declare const document: ShownDocument;
+
+// Read in the page (self-contained: it runs in the browser): the words the browser shows, as
+// `innerText` gives them. It leaves out scripts, styles, templates, comments and text CSS hides.
+// `doc` is only for tests: in the browser it is undefined and `document` is used.
+export function readShownWords(_arg?: null, doc?: ShownDocument): unknown {
+  const d = doc ?? document;
+  // biome-ignore lint/performance/useDomNodeTextContent: the rendered words are the point (NS-395); textContent keeps hidden text.
+  return d.body?.innerText ?? "";
+}
+
+// The page's script runs alongside the reader, so its answer is checked, not trusted: anything
+// but a string reads as no words (a missed marker is a handoff, never a false "submitted").
+export function shownWords(answer: unknown): string {
+  return typeof answer === "string" ? answer.slice(0, MAX_SHOWN_CHARS) : "";
+}
+
 export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   const { page, hosts } = options;
   if (hosts.length === 0) throw new DriverError("the driver needs the adapter's hosts");
@@ -211,8 +235,16 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
     guard();
     const html = await page.content();
     guard();
+    const visibleText = shownWords(await page.evaluate(readShownWords, null));
+    guard();
     const screenshot = await page.screenshot({ fullPage: true, type: "png" });
-    return { kind: "page", url: page.url(), html, screenshotPng: new Uint8Array(screenshot) };
+    return {
+      kind: "page",
+      url: page.url(),
+      html,
+      visibleText,
+      screenshotPng: new Uint8Array(screenshot),
+    };
   }
 
   // The field's one element in the form. Found by id, it must be exactly one (NS-316): an id is

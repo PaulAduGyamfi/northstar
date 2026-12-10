@@ -1903,11 +1903,15 @@ Exists now:
   name and the resume input only by id (`_systemfield_resume`); phone is the board's own question,
   not a system field, so neither the adapter nor the extension fills `_systemfield_phone` any more. All confirmation markers stay hand-written
   (recording one needs a submission). Since NS-387 Greenhouse's needs the `/confirmation` path and
-  the visible words, as SmartRecruiters' does, and `pageText` drops what a person never sees (script,
-  style, template, noscript, title, iframe and text box contents, and comments) in one linear pass
-  that fails closed, so Greenhouse's marker never takes a phrase in a
+  the visible words, as SmartRecruiters' does, so Greenhouse's marker never takes a phrase in a
   script or a job description for a confirmation (Lever's and Ashby's still match on less: neither
-  site can submit yet). Since NS-373 two more read-only recordings of a public Ashby
+  site can submit yet). Since NS-395 every marker reads the words the browser showed, never the
+  saved HTML: the driver's page after submit carries `visibleText` (`document.body.innerText`, read
+  by `readShownWords` and checked by `shownWords`: no string is no words, at most 200,000
+  characters), and `isConfirmation` reads it through `shownText`. `innerText` already leaves out
+  scripts, styles, templates, comments and text CSS hides, which no HTML scanner could tell for
+  sure (a page script can write raw text into the DOM), so NS-387's `pageText` is gone; a
+  real-Chromium test holds its cases and the script-written ones. The proof still keeps the HTML. Since NS-373 two more read-only recordings of a public Ashby
   page (Paul, 2026-12-10; `specs/NS-373/`) show its fields in `.ashby-application-form-container`,
   and slice 2a reads them: `collectAshbyPage` (`src/apply/browser/ashby-collect.ts`, self-contained
   in the page) answers in the general reader's raw shape, leaving out the resume autofill uploader
