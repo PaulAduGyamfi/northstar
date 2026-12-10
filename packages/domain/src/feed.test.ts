@@ -146,16 +146,18 @@ describe("feedLine: employer accounts and consent (NS-124)", () => {
   });
 
   it("says Paul's own account is his, never that it needs him (NS-322, #794 review)", () => {
-    expect(
+    const mark = (actor: string) =>
       feedLine(
-        ev("tenant.account_changed", {
-          tenantKey: "workday:globex",
-          from: "none",
-          to: "needs_human",
-          reason: "paul_owned",
-        }),
-      ),
-    ).toBe("You have your own account for globex on Workday, so Northstar won't make one there");
+        ev(
+          "tenant.account_changed",
+          { tenantKey: "workday:globex", from: "none", to: "needs_human" },
+          { actor },
+        ),
+      );
+    expect([mark("user"), mark("agent:apply")]).toEqual([
+      "You have your own account for globex on Workday, so Northstar won't make one there",
+      "Your account for globex on Workday: needs you",
+    ]);
   });
 
   it("says only that an account changed for a status it doesn't know", () => {

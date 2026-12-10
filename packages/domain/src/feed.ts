@@ -13,7 +13,6 @@ import {
   UNKNOWN_PART,
   UNKNOWN_SITE,
 } from "./part-names.js";
-import { PAUL_OWNED_REASON } from "./tenant-account.js";
 
 export type FeedEvent = {
   type: string;
@@ -242,13 +241,15 @@ const TEMPLATES: Record<string, Template> = {
   // Workday", its status words; #794's click-through found the raw key and codes here).
   "tenant.registered": (p) =>
     `Added ${accountName(name(p, "tenantKey"))} to your job site accounts`,
-  "tenant.account_changed": (p) => {
+  "tenant.account_changed": (p, e) => {
     const site = accountName(name(p, "tenantKey"));
+    const to = name(p, "to");
     // Paul's "I already have an account here" (NS-322): his own, as the accounts page says it.
-    if (name(p, "reason") === PAUL_OWNED_REASON) {
+    // It is the one move into needs_human made by Paul himself (his "My account is ready" moves to
+    // active), so the line knows it by that, never naming the mark (paul-owned-boundary.test.ts).
+    if (to === "needs_human" && e.actor === "user") {
       return `You have your own account for ${site}, so Northstar won't make one there`;
     }
-    const to = name(p, "to");
     if (to === "none") return `Northstar has no account for ${site} yet`;
     const now = to && Object.hasOwn(ACCOUNT_NOW, to) ? ACCOUNT_NOW[to] : undefined;
     return now ? `Your account for ${site}: ${now}` : `Your account for ${site} changed`;
