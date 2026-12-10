@@ -46,6 +46,36 @@ describe("the recordSubmissionEnding activity", () => {
     expect(await endingEvents()).toHaveLength(1);
   });
 
+  it("names a run no browser started while sending was on apart from sending being off", async () => {
+    const codes: string[] = [];
+    for (const [i, on] of [true, false].entries()) {
+      const { recordSubmissionEnding } = createEndingActivities(db, async () => on);
+      await recordSubmissionEnding({
+        candidateId,
+        applicationId,
+        runId: i === 0 ? runId : nextRunId,
+        reasonCode: "not_started_sending_off",
+        attempts: 1,
+      });
+    }
+    for (const l of await lettersFor()) codes.push(l.reasonCode);
+    expect(codes.sort()).toEqual(["not_started_no_browser", "not_started_sending_off"]);
+  });
+
+  it("keeps the sending-off code when the setting can't be read, so the letter still lands", async () => {
+    const { recordSubmissionEnding } = createEndingActivities(db, async () => {
+      throw new Error("no database");
+    });
+    await recordSubmissionEnding({
+      candidateId,
+      applicationId,
+      runId,
+      reasonCode: "not_started_sending_off",
+      attempts: 1,
+    });
+    expect((await lettersFor()).map((l) => l.reasonCode)).toEqual(["not_started_sending_off"]);
+  });
+
   it("stores nothing more when the same ending is recorded again", async () => {
     const { recordSubmissionEnding } = createEndingActivities(db);
     const args = { candidateId, applicationId, runId, reasonCode: "activity_failed", attempts: 5 };

@@ -11,7 +11,7 @@ import {
 } from "@northstar/domain";
 import { isSpanContextValid, type Span } from "@opentelemetry/api";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { applySubmission } from "./apply-schema.js";
+import { applySubmission, applySubmissionPress } from "./apply-schema.js";
 import { gateNow, inSpan } from "./apply-write.js";
 import type { Db } from "./db.js";
 import {
@@ -114,6 +114,10 @@ export type HandoffView = {
   // `account`: an account step's handoff, which "I'm done" sends back to be prepared (NS-322).
   stage: HandoffStage;
   createdAt: Date;
+  // Whether submit was pressed, or may have been (a press row, NS-389: recorded right before the
+  // click, never cleared, and backfilled for every earlier submission). With none, the form can't
+  // have gone out (the robustness pass's wording sweep, 2026-12-10).
+  pressed: boolean;
 };
 
 async function appendEvent(
@@ -228,6 +232,8 @@ export async function listOpenHandoffs(db: Db, candidateId: CandidateId): Promis
       applyUrl: applyHandoff.applyUrl,
       stage: applyHandoff.stage,
       createdAt: applyHandoff.createdAt,
+      pressed: sql<boolean>`exists (select 1 from ${applySubmissionPress}
+        where ${applySubmissionPress.submissionId} = ${applySubmission.id})`,
     })
     .from(applyHandoff)
     .innerJoin(applySubmission, eq(applySubmission.id, applyHandoff.submissionId))

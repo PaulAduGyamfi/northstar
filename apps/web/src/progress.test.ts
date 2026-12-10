@@ -104,6 +104,11 @@ describe("every stop says what it needs and where to go (NS-339)", () => {
       "Sending applications is off or paused, so Northstar can't open the job site.",
       "/settings/features",
     ],
+    [
+      "no_browser",
+      "Northstar has no browser set up on this computer to open the job site.",
+      "/health",
+    ],
   ])("%s has a sentence and a link", (code, sentence, href) => {
     const needs = { [code]: 1 };
     expect([progressLine(at("needs_you", needs)), needsLinks(needs, "app-1")[0]?.href]).toEqual([

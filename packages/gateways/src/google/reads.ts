@@ -74,6 +74,10 @@ export type ReadAccess =
   | { kind: "broken" }
   // The sealed copy doesn't open (another master key, or changed).
   | { kind: "unreadable" }
+  // Google refused the reads client itself (`invalid_client`, `unauthorized_client`): a deleted
+  // client or a wrong secret in the settings file. The grant isn't to blame, so it isn't marked
+  // broken; reconnecting can't fix it, only the client's settings can.
+  | { kind: "client_refused" }
   // Google didn't answer usefully; a later run tries again.
   | { kind: "unavailable" }
   // The `google` breaker is open: nothing was asked; a later run tries again.
@@ -138,6 +142,12 @@ export async function googleReadAccess(
     if (res.status === 400 && body.error === "invalid_grant") {
       await ports.markBroken(candidateId, sealed.grantId);
       return { kind: "broken" };
+    }
+    if (
+      (res.status === 400 || res.status === 401) &&
+      (body.error === "invalid_client" || body.error === "unauthorized_client")
+    ) {
+      return { kind: "client_refused" };
     }
     if (res.status !== 200 || typeof body.access_token !== "string" || body.access_token === "") {
       return { kind: "unavailable" };

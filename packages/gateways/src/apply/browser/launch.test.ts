@@ -476,6 +476,39 @@ describe("closing the general filler's browser (NS-343)", () => {
     ]);
   });
 
+  // The robustness pass's wording sweep (2026-12-10): the Greenhouse driver's browser follows the
+  // same rule, with no proxy to close.
+  it("records and tells the caller when the deterministic driver's browser won't close in time", async () => {
+    traced();
+    vi.useFakeTimers();
+    const told: string[] = [];
+    const launcher: BrowserLauncher = {
+      launch: async () => ({
+        newContext: async () => ({ newPage: async () => fakePage({ pages: {} }) }),
+        close: () => new Promise<void>(() => {}),
+      }),
+    };
+    const driver = await launchFormDriver(
+      { hosts: greenhouse.hosts, onLeftRunning: (errorClass) => void told.push(errorClass) },
+      launcher,
+    );
+    const closing = driver.close();
+    await vi.advanceTimersByTimeAsync(BROWSER_CLOSE_MS);
+    await closing;
+    expect([told, closeSpans()]).toEqual([
+      ["BrowserCloseTimeout"],
+      [
+        [
+          {
+            "northstar.browser_close.error": "BrowserCloseTimeout",
+            "northstar.browser_close.outcome": "left_running",
+          },
+          SpanStatusCode.ERROR,
+        ],
+      ],
+    ]);
+  });
+
   it("tells the caller nothing when the browser closes in time", async () => {
     const log: string[] = [];
     const { launcher } = fakeGenericLauncher(log);

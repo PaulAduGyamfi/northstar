@@ -234,15 +234,15 @@ const KINDS: Record<string, KindWords> = {
         "Noted. Northstar still reads again on its next round. To stop it, disconnect in Settings, Gmail and Calendar.",
     },
   },
-  // NS-346: a browser that wouldn't close after an application on a company's own site. It is cut
-  // off from the internet and stays until Northstar restarts, so restarting is the fix.
+  // NS-346: a browser that wouldn't close after an application. It stays until Northstar restarts,
+  // so restarting is the fix. Whether it can still reach the internet is the reason's to say: a
+  // company's own site's browser is cut off, a Greenhouse one isn't (the wording sweep, 2026-12-10).
   "apply.browser_close": {
     what: "Closing the browser after an application",
     next: {
       retry: "Nothing to try again. Stop Northstar and start it again to clear the stuck browser.",
-      skip: "The stuck browser stays until Northstar next restarts. It can't reach the internet.",
-      hand_off:
-        "Noted. Stop Northstar and start it again when you can. The stuck browser can't reach the internet.",
+      skip: "The stuck browser stays until Northstar next restarts.",
+      hand_off: "Noted. Stop Northstar and start it again when you can.",
     },
   },
   // NS-355 slice 2: a pass of the worker's interview prep planning. It plans again every hour, so
@@ -360,8 +360,12 @@ const REASONS: Record<string, string> = {
   score_pass_failed: "some saved jobs couldn't be scored on several checks in one day",
   plan_pass_failed: "none of the tries at planning prep time worked",
   left_running: "a browser didn't close, so it is still open but cut off from the internet",
+  left_running_open: "a browser didn't close, so it is still open until Northstar restarts",
   grant_unreadable:
     "your saved Google sign-in can't be opened, so connect Gmail and Calendar again in Settings",
+  // Robustness pass 2026-12-10, finding 11: Google refused the reads client itself.
+  client_refused:
+    "Google turned down Northstar's Gmail and Calendar client. Check the reads client in your settings file, then restart Northstar",
   // NS-357: Google refused the read itself, so it was tried once.
   inbox_refused:
     "Google said no to reading your Gmail, so trying again won't help. Check Gmail and Calendar in Settings",
@@ -392,6 +396,13 @@ const REASONS: Record<string, string> = {
   // NS-384: an approved application whose send couldn't start because sending is off. The run
   // ended: nothing sends it later by itself.
   not_started_sending_off: "sending applications was off, so it couldn't start",
+  // The robustness pass's wording sweep (2026-12-10): sending was on, but no browser could open
+  // the job site (none set up, or it didn't start). Status says what to set up.
+  not_started_no_browser:
+    "sending was on, but no browser was ready to open the job site. Status says what to set up",
+  // The application wasn't waiting for your OK when its turn came, so nothing was tried.
+  needs_human_status_conflict:
+    "it wasn't waiting for your OK any more when its turn came, so nothing was sent",
 };
 
 // Own keys only: a code such as "constructor" must not find Object's built-ins.
