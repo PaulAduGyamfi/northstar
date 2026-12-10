@@ -7,6 +7,7 @@ import {
   TickableBody,
   tickBody,
   tickLabel,
+  tickProblem,
   tickResultWords,
 } from "./generic-package";
 
@@ -128,6 +129,15 @@ describe("later-page ticks (NS-162 slice 3)", () => {
       TickableBody.safeParse({ tickable: [ITEM] }).success,
       TickableBody.safeParse({ tickable: [{ ...ITEM, id: "" }] }).success,
     ]).toEqual([true, false]);
+  });
+
+  it("asks for one to twenty ticks before sending", () => {
+    expect([tickProblem(0), tickProblem(1), tickProblem(20), tickProblem(21)]).toEqual([
+      "Tick at least one answer first.",
+      null,
+      null,
+      "Tick 20 answers or fewer at a time.",
+    ]);
   });
 
   it("words each answer to a tick", () => {

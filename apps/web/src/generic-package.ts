@@ -111,6 +111,16 @@ export const TICK_INTRO = [
 ];
 export const TICK_BUTTON = "Add the ticked answers";
 export const TICK_NONE = "Tick at least one answer first.";
+// The API's own limit on one tick (POST /approvals/tick-later takes 1 to 20 ids).
+export const MAX_TICKS = 20;
+export const TICK_TOO_MANY = "Tick 20 answers or fewer at a time.";
+
+// Why a tick can't be sent yet, or null when it can.
+export function tickProblem(count: number): string | null {
+  if (count === 0) return TICK_NONE;
+  if (count > MAX_TICKS) return TICK_TOO_MANY;
+  return null;
+}
 
 // One tickable answer in words: the question, then Paul's own answer.
 export function tickLabel(item: TickableItem): string {

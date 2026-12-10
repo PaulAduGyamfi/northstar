@@ -103,18 +103,8 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
       ruleBankedAnswerPackages(db, await candidateId(), requestIds),
     coverLetters: async (requestIds) =>
       packagesWithCoverLetter(db, await candidateId(), requestIds),
-    tickableLater: async (requestId) => {
-      const context = await readGenericTickContext(db, await candidateId(), requestId);
-      if (context === null) return null;
-      // A request that no longer waits can't be edited, so nothing is offered to tick on it.
-      if (!context.pending) return [];
-      const tickable = tickableOf(context);
-      return tickable.map((t) => ({
-        id: valueKeyId(t.value.key),
-        question: t.question,
-        value: t.value.value,
-      }));
-    },
+    tickableLater: async (requestId) =>
+      tickableAnswer(await readGenericTickContext(db, await candidateId(), requestId)),
     // The ids Paul ticked are matched again against what may be ticked now: a value is never the
     // browser's, and an id no longer offered refuses the whole tick.
     tickLater: async ({ requestId, ids }) => {
@@ -134,6 +124,21 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     const context = await readGenericTickContext(db, await candidateId(), requestId);
     return context === null ? null : tickableOf(context);
   }
+}
+
+// The tickable list as the API answers it: null with no generic package, nothing once the
+// request no longer waits (a tick is an edit, and only a waiting request can be edited), else each
+// value's id, question and Paul's own value.
+export function tickableAnswer(
+  context: Awaited<ReturnType<typeof readGenericTickContext>>,
+): { id: string; question: string; value: string }[] | null {
+  if (context === null) return null;
+  if (!context.pending) return [];
+  return tickableOf(context).map((t) => ({
+    id: valueKeyId(t.value.key),
+    question: t.question,
+    value: t.value.value,
+  }));
 }
 
 // What may be ticked on a stored generic package now, from Paul's settings read now.

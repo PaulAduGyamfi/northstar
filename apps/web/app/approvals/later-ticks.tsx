@@ -7,11 +7,11 @@ import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import {
   TICK_BUTTON,
   TICK_INTRO,
-  TICK_NONE,
   TickableBody,
   type TickableItem,
   tickBody,
   tickLabel,
+  tickProblem,
   tickResultWords,
 } from "../../src/generic-package";
 import { REACH_FAILED } from "../../src/plain-words";
@@ -54,8 +54,9 @@ export function LaterTicks({
   }, [requestId]);
 
   async function add() {
-    if (ticked.size === 0) {
-      setError(TICK_NONE);
+    const problem = tickProblem(ticked.size);
+    if (problem !== null) {
+      setError(problem);
       return;
     }
     setSaving(true);
