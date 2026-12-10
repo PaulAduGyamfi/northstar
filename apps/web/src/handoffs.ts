@@ -40,6 +40,9 @@ export type HandoffCard = {
   // and "My account is ready" sends it back to be prepared once Paul has made the account.
   account?: boolean;
   checkSubmission?: boolean;
+  // The buttons and links that move it forward (NS-420), the first one the card's own next step.
+  // "I gave up" and "See what the browser saw" are on every card besides.
+  actions: CardAction[];
   // The form's questions Northstar had no answer for (NS-361), in the employer's words.
   missing?: { labels: string[]; more: string | null };
 };
@@ -83,7 +86,7 @@ export type HandoffKind =
   | "maybe_sent"
   | "other";
 
-const KIND_OF: Record<string, HandoffKind> = {
+export const KIND_OF: Record<string, HandoffKind> = {
   unmapped_required: "answers",
   mfa: "code",
   login: "account",
@@ -96,7 +99,7 @@ const KIND_OF: Record<string, HandoffKind> = {
 };
 
 // The stop reasons (NEEDS_HUMAN_REASONS) in plain words, grouped by their kind.
-const REASONS: Record<string, string> = {
+export const REASONS: Record<string, string> = {
   unmapped_required: "questions Northstar has no answer for",
   mfa: "a code or link sent to your email",
   login: "a sign-in",
@@ -121,6 +124,87 @@ export const KIND_LEADS: Record<HandoffKind, string | null> = {
   maybe_sent: null,
   other: null,
 };
+
+// One step forward on a card (NS-420). `retry` is "Prepare it again": the handoff closes and
+// Northstar prepares the application once more, which waits for Paul's OK again. `notSent` is his
+// word that a run that pressed submit didn't go through: the server refuses a retry after a press
+// without it, and the card warns him first.
+export type CardAction =
+  | { kind: "link"; label: string; href: string }
+  | { kind: "retry"; label: string; notSent: boolean }
+  | { kind: "submitted"; label: string }
+  | { kind: "account_done"; label: string };
+
+export const FORWARD_WORDS = {
+  answer: "Answer it",
+  verified: "I've verified it, try again",
+  openSite: "Open the site",
+  retry: "Prepare it again",
+  wentThrough: "It went through",
+  notSent: "It didn't go through, prepare it again",
+  submitted: "I submitted it",
+  confirm: "Yes, prepare it again",
+  cancel: "Not yet",
+  // Said beside the button and again before it acts: Paul may be wrong about a send.
+  notSentWarning:
+    "If it did go through, this sends a second application. Check the site or your email first.",
+  retryAfter: "Northstar will get it ready again and ask for your OK.",
+} as const;
+
+// The page where Paul answers this application's questions himself (NS-341).
+export function answersHref(applicationId: string): string {
+  return `/pipeline/${encodeURIComponent(applicationId)}/answers`;
+}
+
+// "Prepare it again", or after a press Paul's own "It didn't go through".
+function retryAction(pressed: boolean): CardAction {
+  return pressed
+    ? { kind: "retry", label: FORWARD_WORDS.notSent, notSent: true }
+    : { kind: "retry", label: FORWARD_WORDS.retry, notSent: false };
+}
+
+// A card's steps forward, by its kind and whether submit was pressed (or may have been).
+export function cardActions(input: {
+  kind: HandoffKind;
+  applicationId: string;
+  href: string | null;
+  pressed: boolean;
+  account: boolean;
+  checkSubmission: boolean;
+}): CardAction[] {
+  const { kind, href, pressed } = input;
+  const submitted: CardAction = { kind: "submitted", label: FORWARD_WORDS.submitted };
+  // An account step sent nothing: "My account is ready" sends it back to be prepared.
+  if (input.account) return [{ kind: "account_done", label: ACCOUNT_WORDS.button }];
+  // It may have gone: Paul says which.
+  if (input.checkSubmission) {
+    return [{ kind: "submitted", label: FORWARD_WORDS.wentThrough }, retryAction(true)];
+  }
+  const openSite: CardAction[] =
+    href === null ? [] : [{ kind: "link", label: FORWARD_WORDS.openSite, href }];
+  switch (kind) {
+    case "answers":
+      return [
+        { kind: "link", label: FORWARD_WORDS.answer, href: answersHref(input.applicationId) },
+        retryAction(pressed),
+        submitted,
+      ];
+    case "code":
+      // Before a press, verifying the email lets the next run go on; after one, only his word.
+      return pressed
+        ? [...openSite, retryAction(true), submitted]
+        : [
+            { kind: "retry", label: FORWARD_WORDS.verified, notSent: false },
+            ...openSite,
+            submitted,
+          ];
+    case "account":
+    case "person_check":
+      return [...openSite, retryAction(pressed), submitted];
+    default:
+      return [retryAction(pressed), submitted];
+  }
+}
 
 // Only an https link is ever put in an href: the API and the database refuse anything else, and
 // this is the last check before the page, so a `javascript:` link can never run here.
@@ -159,10 +243,13 @@ export function handoffCards(items: HandoffItem[]): HandoffCard[] {
     // can't have sent the form, so it gets Pre-fill like any stop before the press.
     const checkSubmission = MAY_HAVE_GONE.includes(h.reason) && h.pressed !== false;
     const account = h.stage === "account";
+    const href = safeHref(h.applyUrl);
+    // An older server that doesn't say reads as pressed, so the warning is never lost.
+    const pressed = h.pressed !== false;
     return {
       handoffId: h.handoffId,
       title: `${form} form: ${why}`,
-      href: safeHref(h.applyUrl),
+      href,
       sawHref: browserSawHref(h.applicationId),
       // Never at an account step (nothing to fill before the form opens), and never where the
       // form may have gone (filling it again could send it twice).
@@ -175,6 +262,14 @@ export function handoffCards(items: HandoffItem[]): HandoffCard[] {
       lead: account || checkSubmission ? null : KIND_LEADS[kind],
       ...(account ? { account: true } : {}),
       ...(checkSubmission ? { checkSubmission } : {}),
+      actions: cardActions({
+        kind,
+        applicationId: h.applicationId,
+        href,
+        pressed,
+        account,
+        checkSubmission,
+      }),
       ...(h.reason === "unmapped_required" && h.missing
         ? {
             missing: {
@@ -256,6 +351,23 @@ const ACCOUNT_REFUSALS: Record<string, string> = {
   no_password: "Northstar has no password saved for this account, so it can't sign in.",
   account_changed: "The account changed just now. Try again.",
 };
+
+// "Prepare it again" (NS-420): the API's refusals in words.
+const RETRY_REFUSALS: Record<string, string> = {
+  not_found: "Northstar doesn't know that item.",
+  account_stage: "Finish the account on the site first, then press My account is ready.",
+  may_have_gone: "This one may already be sent. Check the site or your email first.",
+  already_resolved: "That item is already done.",
+  not_needs_human: "That application isn't waiting on you any more.",
+};
+
+export function retryMessage(status: number, error: string | null): string {
+  if (status === 401) return "You've been signed out. Sign in again.";
+  return (
+    (error !== null && Object.hasOwn(RETRY_REFUSALS, error) && RETRY_REFUSALS[error]) ||
+    "That didn't save. Try again."
+  );
+}
 
 export function accountDoneMessage(status: number, error: string | null): string {
   if (status === 401) return "You've been signed out. Sign in again.";

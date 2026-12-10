@@ -129,7 +129,9 @@ async function keyChain(
     select s.id, exists (
       select 1 from apply_handoff h
       join apply_handoff_done d on d.handoff_id = h.id
-      where h.submission_id = s.id and h.stage = 'account' and d.outcome = 'account_ready'
+      where h.submission_id = s.id
+        and ((h.stage = 'account' and d.outcome = 'account_ready')
+          or (h.stage = 'form' and d.outcome in ('retry', 'retry_not_sent')))
     ) as released
     from apply_submission s
     where s.candidate_id = ${candidateId}

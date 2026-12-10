@@ -2784,6 +2784,30 @@ Exists now:
   - it may have been sent.
 
   An account step's `verify_email` now hands off as `mfa`.
+  Since NS-420 (#1003, migration 0160) every card has one step that moves it forward
+  (`cardActions`, `src/handoffs.ts`), and "Prepare it again" exists for a form's stop:
+  - **The steps.** An account step has "My account is ready". Questions have "Answer it" (the
+    application's answers page), a code stop before a press "I've verified it, try again", a
+    sign-in or person check "Open the site" with Pre-fill, and a page that changed "Prepare it
+    again". Each also has "I submitted it" and "I gave up". A stop that may have gone has "It went
+    through" and "It didn't go through, prepare it again", which warns that being wrong sends a
+    second application and asks once more first.
+  - **The write.** `retryHandoff` (`packages/db`, `handoff-retry-write.ts`) closes a form handoff
+    as `retry` (no press row) or `retry_not_sent` (a press, on Paul's own word), then moves the
+    application `needs_human` → `queued` by `user` (reason code `handoff_retry`, keyed per handoff),
+    which `transitionApplication` checks against the handoff its key names. The migration's trigger
+    refuses `retry` after a press and either outcome at the account stage, and releases the
+    submission's claim key, requisition and one-per-application hold as an account step's does.
+    The stopped run's approval stays spent, so the next round waits for a new one, and after
+    `retry_not_sent` no rule ever approves a round of that application (`retried_after_send`,
+    `applicationRetriedAfterSend`).
+  - **The API.** `POST /handoffs/retry` (session only, `{ handoffId, notSent }`; 409
+    `account_stage`, `may_have_gone`, `already_resolved`, `not_needs_human`).
+    `POST /handoffs/resolve` answers `409 already_resolved` for a handoff closed another way.
+  - **The tests.** `handoff-recovery.test.ts` (`apps/web`) fails when a stop reason from the
+    domain's list has no words or no step forward. Status's stuck work also gives each kind its own
+    step (`FIXES`, `letterFix`, `src/dead-letters.ts`), and `dead-letter-fix.test.ts` fails when a
+    kind in `DEAD_LETTER_KINDS` has no words or no step to a real page.
 - Web push (NS-193, ADR-0032, Proposed), slice 1: the sender in `packages/gateways/src/push/`, on
   `node:crypto` with no library. `encryptPayload` (RFC 8291 `aes128gcm`, one record, checked byte
   for byte against the RFC's Appendix A) and `vapidAuthorization` (RFC 8292 ES256, `aud` the

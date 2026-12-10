@@ -31,7 +31,7 @@ export const ACTION_LABELS: Record<DeadLetterAction, string> = {
 type KindWords = { what: string; next: Record<DeadLetterAction, string> };
 
 // Each producer's kind, in words. A kind not listed still shows, as itself.
-const KINDS: Record<string, KindWords> = {
+export const KINDS: Record<string, KindWords> = {
   "apply.stale_sweep": {
     what: "Closing stale application claims",
     next: {
@@ -424,6 +424,45 @@ const REASONS: Record<string, string> = {
 };
 
 // Own keys only: a code such as "constructor" must not find Object's built-ins.
+// NS-420: each kind's own step forward, beside Try again: the page where Paul can see or fix
+// what it was doing. Every kind a producer records has one (dead-letter-fix.test.ts).
+export type LetterFix = { label: string; href: string };
+export const FIXES: Record<string, LetterFix> = {
+  "apply.stale_sweep": { label: "See your applications", href: "/pipeline" },
+  "apply.submission": { label: "Check the application", href: "/pipeline" },
+  "apply.signal_relay": { label: "See what you approved", href: "/approvals" },
+  // A browser left running needs a restart; until then Paul can pause sending here.
+  "apply.browser_close": {
+    label: "Pause sending until you restart",
+    href: "/health#pause-or-resume",
+  },
+  "calendar.interview_detection": { label: "Check your interviews", href: "/interviews" },
+  "calendar.prep_write": { label: "Check your interviews", href: "/interviews" },
+  "calendar.prep_plan": { label: "Check your interviews", href: "/interviews" },
+  "mail.poll": { label: "Open the Inbox", href: "/inbox" },
+  "mail.classify": { label: "Open the Inbox", href: "/inbox" },
+  "mail.grade": { label: "Open the Inbox", href: "/inbox" },
+  "mail.reply": { label: "Open the Inbox", href: "/inbox" },
+  "mail.nudge": { label: "Open the Inbox", href: "/inbox" },
+  "mail.draft_write": { label: "Check Gmail and Calendar", href: "/settings/google" },
+  "push.notify": { label: "Check notifications", href: "/" },
+  "pipeline.job": { label: "Check the application", href: "/pipeline" },
+  "pipeline.start": { label: "Check what Northstar does for you", href: "/settings/features" },
+  "pipeline.round": { label: "Check the application", href: "/pipeline" },
+  "pipeline.answer_draft": { label: "Check the application", href: "/pipeline" },
+  "pipeline.cover_letter": { label: "Add your own cover letter", href: "/settings/cover-letter" },
+  "jobs.poll": { label: "Check companies to watch", href: "/settings/companies" },
+  "jobs.discover": { label: "Check companies to watch", href: "/settings/companies" },
+  "jobs.check": { label: "See your jobs", href: "/jobs" },
+  "google.read_pass": { label: "Check Gmail and Calendar", href: "/settings/google" },
+  "google.write_pass": { label: "Check Gmail and Calendar", href: "/settings/google" },
+};
+
+// A kind's own step forward, or null for a kind no producer records yet.
+export function letterFix(kind: string): LetterFix | null {
+  return Object.hasOwn(FIXES, kind) ? (FIXES[kind] ?? null) : null;
+}
+
 const own = <T>(map: Record<string, T>, key: string): T | undefined =>
   Object.hasOwn(map, key) ? map[key] : undefined;
 

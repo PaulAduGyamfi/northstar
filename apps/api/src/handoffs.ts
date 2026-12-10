@@ -1,10 +1,10 @@
 import type {
   FinishAccountRefusal,
-  HandoffOutcome,
   HandoffView,
   MissingFields,
   Resolved,
   ResolveError,
+  RetryHandoffRefusal,
 } from "@northstar/db";
 import type { Result } from "@northstar/domain";
 import { z } from "zod";
@@ -17,7 +17,10 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 export type HandoffPorts = {
   listOpen: () => Promise<HandoffView[]>;
-  resolve: (handoffId: string, outcome: HandoffOutcome) => Promise<Result<Resolved, ResolveError>>;
+  resolve: (
+    handoffId: string,
+    outcome: "submitted" | "gave_up",
+  ) => Promise<Result<Resolved, ResolveError>>;
   // What each open `unmapped_required` handoff still needs (NS-361), by handoff id.
   missing?: () => Promise<Map<string, MissingFields>>;
   // needs_human → submitted through transitionApplication under this key; ok on a replay.
@@ -28,6 +31,13 @@ export type HandoffPorts = {
   finishAccount?: (
     handoffId: string,
   ) => Promise<Result<{ applicationId: string; replayed: boolean }, FinishAccountRefusal>>;
+  // Paul's "Prepare it again" on a form's stop (NS-420): retryHandoff closes the handoff and
+  // sends the application back to be prepared, under a new approval. `notSent` is his own "It
+  // didn't go through", needed once submit was pressed. Unbound, the route isn't served.
+  retry?: (
+    handoffId: string,
+    notSent: boolean,
+  ) => Promise<Result<{ applicationId: string; replayed: boolean }, RetryHandoffRefusal>>;
 };
 
 // The key for Paul's "I submitted it": one per handoff, so a retried click never moves twice.
@@ -145,20 +155,45 @@ export function handoffEndpoints(ports: HandoffPorts): AnyEndpoint[] {
       // "I submitted it" for an application no longer waiting on Paul: nothing is stored, and the
       // handoff stays open so he can say "I gave up" instead.
       if (!r.ok) return { ok: false, status: 409, error: "not_needs_human" };
+      // Closed another way already ("My account is ready", "Prepare it again"): nothing to do.
+      const stored = r.value.outcome;
+      if (stored !== "submitted" && stored !== "gave_up") {
+        return { ok: false, status: 409, error: "already_resolved" };
+      }
       // The stored outcome decides, not this request's: a "gave up" can't be turned into a
       // submission by a second click. A replay retries the move under the same key, so a move
       // that failed the first time (a 500) is finished by sending the click again.
-      if (r.value.outcome === "submitted") {
+      if (stored === "submitted") {
         const key = handoffSubmittedKey(r.value.applicationId, handoffId);
         const moved = await ports.markSubmitted(r.value.applicationId, key);
         if (!moved.ok) throw new Error("handoff: application status move failed");
       }
-      return { ok: true, body: { outcome: r.value.outcome, replayed: r.value.replayed } };
+      return { ok: true, body: { outcome: stored, replayed: r.value.replayed } };
     },
   });
 
+  const served: AnyEndpoint[] = [list, resolve];
+  const retry = ports.retry;
+  if (retry !== undefined) {
+    served.push(
+      endpoint({
+        method: "POST",
+        path: "/handoffs/retry",
+        auth: "session",
+        input: z.object({ handoffId: z.uuid(), notSent: z.boolean() }),
+        output: z.object({ replayed: z.boolean() }),
+        handler: async ({ handoffId, notSent }) => {
+          const r = await retry(handoffId, notSent);
+          if (r.ok) return { ok: true, body: { replayed: r.value.replayed } };
+          if (r.error.kind === "NotFound") return { ok: false, status: 404, error: "not_found" };
+          // Every other refusal is a fixed code the page words; nothing was moved.
+          return { ok: false, status: 409, error: RETRY_CODES[r.error.kind] };
+        },
+      }),
+    );
+  }
   const finish = ports.finishAccount;
-  if (finish === undefined) return [list, resolve];
+  if (finish === undefined) return served;
   const accountDone = endpoint({
     method: "POST",
     path: "/handoffs/account-done",
@@ -173,8 +208,16 @@ export function handoffEndpoints(ports: HandoffPorts): AnyEndpoint[] {
       return { ok: false, status: 409, error: ACCOUNT_DONE_CODES[r.error.kind] };
     },
   });
-  return [list, resolve, accountDone];
+  return [...served, accountDone];
 }
+
+// retryHandoff's refusals as the codes the page words (apps/web/src/handoffs.ts).
+export const RETRY_CODES: Record<Exclude<RetryHandoffRefusal["kind"], "NotFound">, string> = {
+  AccountStage: "account_stage",
+  MayHaveGone: "may_have_gone",
+  AlreadyResolved: "already_resolved",
+  NotNeedsHuman: "not_needs_human",
+};
 
 // finishAccountHandoff's refusals as the codes the page words (apps/web/src/handoffs.ts).
 export const ACCOUNT_DONE_CODES: Record<

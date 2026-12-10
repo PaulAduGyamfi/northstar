@@ -228,6 +228,13 @@ are CSS variables in `apps/web/app/globals.css`.
   `stage: "account"`: nothing was sent), goes only through `POST /handoffs/account-done`, and words
   each refusal with `accountDoneMessage`. The password is shown only through Settings → Job site
   accounts' passkey reveal; the card only links there.
+- Every handoff card's steps come from `cardActions` (NS-420): its first step moves it forward,
+  and `handoff-recovery.test.ts` fails on a stop reason with no words or no step. A retry after a
+  press is only ever "It didn't go through, prepare it again" (`notSent: true`), shown with
+  `FORWARD_WORDS.notSentWarning` and asked once more before it posts to `POST /handoffs/retry`;
+  never offer a plain "Prepare it again" where the card's `pressed` isn't `false`. Each stuck-work
+  kind on Status has its own step (`FIXES`), held to `DEAD_LETTER_KINDS` and real pages by
+  `dead-letter-fix.test.ts`.
 - A link to a page outside Northstar (an apply URL in "Finish it yourself", NS-121) goes through
   `safeHref` (https only) and opens in a new tab with `rel="noopener noreferrer"`.
 - Approvals are decided only through the API's session endpoints (`/approvals/*`, NS-139). An

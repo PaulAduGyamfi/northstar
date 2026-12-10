@@ -487,6 +487,12 @@ export {
   setGrowthTracks,
 } from "./growth-write.js";
 export {
+  applicationRetriedAfterSend,
+  handoffRetryKey,
+  type RetryHandoffRefusal,
+  retryHandoff,
+} from "./handoff-retry-write.js";
+export {
   HANDOFF_OUTCOMES,
   HANDOFF_STAGES,
   type HandoffOutcome,

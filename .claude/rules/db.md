@@ -809,6 +809,15 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `<key>#<n>`), and the trigger `apply_submission_one_per_application` (in place of the old unique
   key) lets the next round's row in; any other earlier row still holds. Never widen that release.
   One claim per approval decision (`apply_submission_decision_unique`): a spent decision replays.
+  Since NS-420 (migration 0160) a `form` handoff may also close as `retry` or `retry_not_sent`,
+  written only by `retryHandoff` (`handoff-retry-write.ts`), the other caller of the `needs_human`
+  → `queued` move (by `user`, reason code `handoff_retry`, a key naming that closed handoff). A
+  trigger (`apply_handoff_done_retry_guard`) refuses `retry` once the submission has a press row
+  and either outcome at the `account` stage: after a press only Paul's own "It didn't go through"
+  (`retry_not_sent`) sends it back. Both release the claim as `account_ready` does (in `keyChain`
+  and the one-per-application trigger; change them together). After `retry_not_sent` the Gate
+  never rule-approves a round of that application (`applicationRetriedAfterSend`,
+  `retried_after_send`): never drop that check.
   Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`), and that stop's
   `apply_submission.needs_human` event keeps `missingFields` (the form's field names only, at most
   20, `keptMissingFields`), read back with the job's stored form labels by

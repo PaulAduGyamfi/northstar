@@ -7,8 +7,11 @@ import {
   ACCOUNT_WORDS,
   ANSWERS_HREF,
   accountDoneMessage,
+  type CardAction,
+  FORWARD_WORDS,
   type HandoffCard,
   MISSING_WORDS,
+  retryMessage,
 } from "../src/handoffs";
 import { REACH_FAILED } from "../src/plain-words";
 import { PrefillCode } from "./prefill-code";
@@ -58,15 +61,25 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
     }
   }
 
-  // "My account is ready" (NS-322 slice 3d-2d): only on an account step's card.
-  async function accountDone(handoffId: string) {
+  // The card whose "It didn't go through" is waiting for Paul's second press (NS-420).
+  const [confirming, setConfirming] = useState<string | null>(null);
+
+  // "My account is ready" (NS-322 slice 3d-2d) and "Prepare it again" (NS-420): each a POST whose
+  // refusal is a fixed code the card words.
+  async function post(
+    handoffId: string,
+    path: string,
+    body: Record<string, unknown>,
+    words: (status: number, code: string | null) => string,
+  ) {
     setBusy(handoffId);
     setErrorFor(null);
+    setConfirming(null);
     try {
-      const res = await apiFetch("/api/handoffs/account-done", {
+      const res = await apiFetch(path, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ handoffId }),
+        body: JSON.stringify({ handoffId, ...body }),
       });
       if (!res.ok) {
         let code: string | null = null;
@@ -78,7 +91,7 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
         } catch {
           code = null;
         }
-        setErrorFor({ handoffId, text: accountDoneMessage(res.status, code) });
+        setErrorFor({ handoffId, text: words(res.status, code) });
         return;
       }
       router.refresh();
@@ -86,6 +99,63 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
       setErrorFor({ handoffId, text: isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED });
     } finally {
       setBusy(null);
+    }
+  }
+
+  const accountDone = (handoffId: string) =>
+    post(handoffId, "/api/handoffs/account-done", {}, accountDoneMessage);
+  const retry = (handoffId: string, notSent: boolean) =>
+    post(handoffId, "/api/handoffs/retry", { notSent }, retryMessage);
+
+  // One step forward, as its kind says.
+  function actionControl(card: HandoffCard, action: CardAction) {
+    const id = card.handoffId;
+    switch (action.kind) {
+      case "link":
+        // The job site opens in a new tab; the answers page is Northstar's own.
+        return action.href.startsWith("/") ? (
+          <a className="link-arrow" href={action.href}>
+            {action.label}
+          </a>
+        ) : (
+          <a href={action.href} target="_blank" rel="noopener noreferrer">
+            {action.label}
+          </a>
+        );
+      case "submitted":
+        return (
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy === id}
+            onClick={() => void resolve(id, "submitted")}
+          >
+            {action.label}
+          </button>
+        );
+      case "account_done":
+        return (
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy === id}
+            onClick={() => void accountDone(id)}
+          >
+            {action.label}
+          </button>
+        );
+      case "retry":
+        // "It didn't go through" asks once more first: if Paul is wrong, it applies twice.
+        return (
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy === id}
+            onClick={() => (action.notSent ? setConfirming(id) : void retry(id, false))}
+          >
+            {action.label}
+          </button>
+        );
     }
   }
 
@@ -135,13 +205,23 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
               ) : null}
             </span>
             <span>
-              {card.href ? (
-                <a href={card.href} target="_blank" rel="noopener noreferrer">
-                  Open the page
-                </a>
+              {card.actions.map((action) => (
+                <span key={`${action.kind}:${action.label}`}>{actionControl(card, action)} </span>
+              ))}
+              {/* The job site's own page, where no step above already opens it. */}
+              {card.actions.some(
+                (a) => a.kind === "link" && a.href === card.href,
+              ) ? null : card.href ? (
+                <>
+                  <a href={card.href} target="_blank" rel="noopener noreferrer">
+                    Open the page
+                  </a>{" "}
+                </>
               ) : (
-                <span className="muted">No safe link to open</span>
-              )}{" "}
+                <>
+                  <span className="muted">No safe link to open</span>{" "}
+                </>
+              )}
               <a className="link-arrow" href={card.sawHref}>
                 See what the browser saw
               </a>{" "}
@@ -150,32 +230,6 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
                   <PrefillCode handoffId={card.handoffId} />{" "}
                 </>
               ) : null}
-              {card.account ? (
-                <>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={busy === card.handoffId}
-                    onClick={() => void accountDone(card.handoffId)}
-                  >
-                    {ACCOUNT_WORDS.button}
-                  </button>{" "}
-                </>
-              ) : null}
-              {/* An account step's stop sent nothing, so "I submitted it" would record a wrong
-                  status: that card offers "My account is ready" in its place. */}
-              {card.account ? null : (
-                <>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={busy === card.handoffId}
-                    onClick={() => void resolve(card.handoffId, "submitted")}
-                  >
-                    I submitted it
-                  </button>{" "}
-                </>
-              )}
               <button
                 type="button"
                 className="secondary"
@@ -185,6 +239,25 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
                 I gave up
               </button>
             </span>
+            {card.actions.some((a) => a.kind === "retry" && a.notSent) ? (
+              <p className="muted">{FORWARD_WORDS.notSentWarning}</p>
+            ) : null}
+            {confirming === card.handoffId ? (
+              <p role="alert">
+                {FORWARD_WORDS.notSentWarning}{" "}
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy === card.handoffId}
+                  onClick={() => void retry(card.handoffId, true)}
+                >
+                  {FORWARD_WORDS.confirm}
+                </button>{" "}
+                <button type="button" className="secondary" onClick={() => setConfirming(null)}>
+                  {FORWARD_WORDS.cancel}
+                </button>
+              </p>
+            ) : null}
             {error?.handoffId === card.handoffId ? (
               <p className="error" role="alert">
                 {error.text}
