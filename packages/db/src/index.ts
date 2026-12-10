@@ -1,5 +1,11 @@
 // Public entry of @northstar/db: the schema, the status-change write path and the event reader.
 
+// Paul's "I'm done" on an account step's handoff (NS-322 slice 3d-2c, ADR-0039 item 7).
+export {
+  accountRequeueKey,
+  type FinishAccountRefusal,
+  finishAccountHandoff,
+} from "./account-handoff-write.js";
 // Paul's fresh-job alert settings, stored over the ALERT_* defaults (NS-199 slice 2).
 export {
   type AlertSettingField,
@@ -89,7 +95,9 @@ export {
   type DiagnosticInput,
   type DiagnosticView,
   type Existing,
+  type HalfFinishedClaim,
   listHalfClosedClaims,
+  listHalfFinishedClaims,
   listStaleClaims,
   type NotInProgress,
   type ProofInput,
@@ -216,6 +224,15 @@ export {
 } from "./consent-write.js";
 // Paul's contact details for application packages (NS-227).
 export { type ContactRefusal, readContact, setContact } from "./contact-write.js";
+// Paul's own cover letter (NS-390 slice 2a): the PDF in stored_file, the current one by event.
+export {
+  COVER_LETTER_REMOVED,
+  COVER_LETTER_SET,
+  type CurrentCoverLetter,
+  readCoverLetter,
+  removeCoverLetter,
+  setCoverLetter,
+} from "./cover-letter-write.js";
 export type { Db } from "./db.js";
 // The dead-letter store (NS-175, RES-007).
 export {
@@ -351,7 +368,12 @@ export {
   setGrowthSettings,
   setGrowthTracks,
 } from "./growth-write.js";
-export { HANDOFF_OUTCOMES, type HandoffOutcome } from "./handoff-schema.js";
+export {
+  HANDOFF_OUTCOMES,
+  HANDOFF_STAGES,
+  type HandoffOutcome,
+  type HandoffStage,
+} from "./handoff-schema.js";
 export {
   CHALLENGE_REASONS,
   HANDOFF_REASONS,

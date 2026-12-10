@@ -71,7 +71,10 @@ and never hand its `gmail.modify` token to code that reads mail.
   `needs_human` (`outcome_unknown`) and is never retried; `closeStaleClaim` (`stale.ts`) does
   that for both a repeated call and `sweepStaleClaims` (NS-143). The sweep also finishes the
   move of a claim the ledger closed but whose application never followed (NS-177,
-  `listHalfClosedClaims`), with the same keys. Status moves use the
+  `listHalfClosedClaims`), with the same keys, and the move of a run that recorded its ending
+  but crashed at `submitting` (NS-376, `listHalfFinishedClaims`). A proof write that throws falls
+  back through `keepProof` (cleaned of NULs, then without the screenshot); never drop the page
+  or typed values to save a write, and never record a submission it didn't confirm. Status moves use the
   `application:<id>:apply:<submissionId>:<to>` key namespace (`applyMoveKey`). Pacing limits
   are an `ApplyLimits` from `loadApplyLimits`, given to `dbPorts`; never per call.
 
@@ -242,14 +245,12 @@ For every gateway (the Apply Gateway now, the others when they land):
 - Adapters fail into quarantine and assisted apply, never into a silent drop.
 - Greenhouse's and SmartRecruiters' confirmation markers need the confirmation page's URL and its
   visible words (NS-387); a new or changed marker must too. Never text alone, which a job
-  description or a re-shown form can carry, and never words a person doesn't see: inside a script,
-  style, template, noscript, title, iframe, noembed, noframes, textarea, xmp or comment. `pageText`
-  drops them in one linear pass over the page itself (never a lower-cased copy), closes an element
-  only at HTML's own whitespace, `/` or `>`, and fails closed (drops the rest of the page) wherever
-  the browser could read an end differently. Never loosen that to match more. Text CSS hides still
-  counts: HTML alone can't tell. Lever's and Ashby's still
-  match on less, since neither site can submit yet (#794 items 5 and 7); tighten them before
-  either can.
+  description or a re-shown form can carry. Since NS-395 a marker reads only `visibleText`, the
+  words the browser showed (`innerText`, read by `readShownWords` right after submit and checked
+  by `shownWords`), through `shownText`: never the saved HTML, where a page script can hide or
+  fake what a person sees. Never read a marker from `html`, never use `textContent` (it keeps
+  hidden text), and never trust the reader's answer unchecked. Lever's and Ashby's still match on
+  less, since neither site can submit yet (#794 items 5 and 7); tighten them before either can.
 - No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. A challenge
   returns `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121), on
@@ -276,7 +277,12 @@ For every gateway (the Apply Gateway now, the others when they land):
   before the claim (a wait or hold claims nothing), and after the claim the account steps run
   first on the same browser session; only `ready` reaches the form, and every other answer hands
   off before the form is opened. Never fill the form after an account stop, and never take the
-  tenant from anywhere but the loaded package.
+  tenant from anywhere but the loaded package. An account stop's handoff is recorded at the `account` stage
+  (slice 3d-2c), and only such a stop: a stop at or after the form is the `form` stage.
+  The steps see the site only through the driver's `accountSite` (slice 3d-2b): the same page,
+  loaded through `open`'s checks, Workday only and only for the apply URL's own tenant, every
+  action behind the driver's guard. Never hand the steps another page or a host the package
+  doesn't name.
   Its browser is a `GenericFormDriver` bound to the apply host alone; the read form must hash to
   the approved first page (`fieldListSha256`) before anything is typed. Until a confirmation
   recognizer exists every ending after submit is a handoff: never record a generic submission as
@@ -291,6 +297,12 @@ For every gateway (the Apply Gateway now, the others when they land):
   unreachable. Only it may pass `extraKinds` (`combobox`, the location box) to
   `checkGenericCollected`; never let the general reader report a combobox. Change its shapes only
   with a new recording.
+  On `jobs.ashbyhq.com` the general driver fills that page (slice 2b) only through the reader's
+  locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`
+  (`browser/ashby-fill.ts`: inside the application container only). It presses a Yes/No button
+  only when it isn't pressed yet and reads `aria-pressed` back, never types into the location box,
+  and presses only Ashby's one submit button. That host also needs `adapter:ashby` on
+  (`genericExtraSwitches`). Never fill the survey or the autofill uploader.
   Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
   - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply
     host's address before `goto`, and every request's host name once per name per session (at

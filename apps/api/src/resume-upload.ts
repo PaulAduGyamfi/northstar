@@ -78,9 +78,9 @@ function kindOf(name: string): Kind | null {
 // size is known before decoding. One character class, never a repeated group: a repeated group
 // can overflow V8's regex stack on a 7 MB string.
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
-const isBase64 = (s: string) => s.length % 4 === 0 && BASE64.test(s);
+export const isBase64 = (s: string) => s.length % 4 === 0 && BASE64.test(s);
 
-function decodedSize(b64: string): number {
+export function decodedSize(b64: string): number {
   const padding = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
   return (b64.length / 4) * 3 - padding;
 }

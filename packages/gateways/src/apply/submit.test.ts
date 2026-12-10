@@ -418,6 +418,7 @@ describe("needs_human", () => {
           kind: "page",
           url: pkg.applyUrl,
           html: "<p>Please fix the errors</p>",
+          visibleText: "Please fix the errors",
           screenshotPng: PNG,
         }),
       },
@@ -441,6 +442,7 @@ describe("needs_human", () => {
           kind: "page",
           url: "https://apply.example.com/jobs/4001/confirmation",
           html: CONFIRMATIONS.greenhouse.html,
+          visibleText: CONFIRMATIONS.greenhouse.visibleText,
           screenshotPng: PNG,
         }),
       },
@@ -565,13 +567,14 @@ describe("needs_human", () => {
 });
 
 describe("observability", () => {
-  it("records the ATS and the outcome on the apply.submit span, and nothing else", async () => {
+  it("records the ATS, the outcome and which proof it kept on the apply.submit span, and nothing else", async () => {
     const world = fakeWorld({ open: form, submit: confirmed });
     await run(world);
     const span = exporter.getFinishedSpans().find((s) => s.name === "apply.submit");
     expect(span?.attributes).toEqual({
       "northstar.apply.ats": "greenhouse",
       "northstar.apply.outcome": "submitted",
+      "northstar.apply.proof_kept": "full",
     });
   });
 });
@@ -657,6 +660,7 @@ describe("what the browser saw when a submission stopped (NS-358)", () => {
         kind: "page",
         url: pkg.applyUrl,
         html: "<p>Please fix the errors</p>",
+        visibleText: "Please fix the errors",
         screenshotPng: SHOT,
       }),
       screenshot: async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9]),

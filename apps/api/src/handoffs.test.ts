@@ -23,6 +23,7 @@ const OPEN: HandoffView = {
   ats: "greenhouse",
   reason: "captcha",
   applyUrl: "https://boards.greenhouse.io/example/jobs/123",
+  stage: "form",
   createdAt: T,
 };
 

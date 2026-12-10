@@ -705,6 +705,15 @@ Exists now:
     `no_evidence`, `refused`, `truncated`, `invalid_output`, `provenance`, `voice`). Its fixtures
     are hand-written (ADR-0016 item 8); Paul records real ones. Storage and the Gate, Paul's own
     uploaded letter and filling a form's cover letter field are later slices.
+  - Since slice 2a Paul's own letter (no migration): Settings → "Your cover letter"
+    (`/settings/cover-letter`, `app/settings/cover-letter/`, words in `src/cover-letter.ts`) sends a
+    PDF to the API's `POST /profile/cover-letter` (session only, `apps/api/src/cover-letter.ts`;
+    checked like a resume upload: a `.pdf` name, a PDF's first bytes, 1 byte to 5 MiB; `GET` gives
+    its size and day, `POST /profile/cover-letter/remove` stops using it). `setCoverLetter`
+    (`packages/db`, `cover-letter-write.ts`) stores it in `stored_file` and makes it current with a
+    `profile.cover_letter_set` event (its SHA-256 and size only; `profile.cover_letter_removed`
+    clears it; the newest of the two wins, `readCoverLetter`). No package uses it yet: slice 2b
+    attaches it to a form that requires a cover letter, once To approve shows it.
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no
@@ -1884,7 +1893,13 @@ Exists now:
   so the ATS lane frees up; nothing schedules it until the worker exists. Since NS-177 the sweep
   also finishes the application move of a claim closed as `outcome_unknown` whose run crashed
   before moving it (`listHalfClosedClaims`), and a ledger row's application must belong to its
-  candidate (a composite foreign key). The pacing limits come
+  candidate (a composite foreign key). Since NS-376 it also finishes the move of a run that
+  recorded its ending (submitted with proof, or a stop after the browser opened) and crashed with
+  its application still at `submitting` (`listHalfFinishedClaims`, with `submittedVia` from the
+  decision; the run's own keys, so a made move replays, and an application that moved on is left
+  alone). A proof write that throws no longer loses a real submission: `keepProof` tries the proof
+  as captured, then with NULs (which Postgres refuses in text and jsonb) replaced by U+FFFD, then
+  also without the screenshot (`northstar.apply.proof_kept` on the span). The pacing limits come
   only from `loadApplyLimits` (`packages/db`, `apply-config.ts`: `APPLY_DAILY_CAP`,
   `APPLY_MIN_GAP_SECONDS`, which may lower APPLY-007's 25 a day and 90 s but never raise them),
   passed to `dbPorts`. Greenhouse, Lever, Ashby and (NS-173)
@@ -1903,11 +1918,16 @@ Exists now:
   name and the resume input only by id (`_systemfield_resume`); phone is the board's own question,
   not a system field, so neither the adapter nor the extension fills `_systemfield_phone` any more. All confirmation markers stay hand-written
   (recording one needs a submission). Since NS-387 Greenhouse's needs the `/confirmation` path and
-  the visible words, as SmartRecruiters' does, and `pageText` drops what a person never sees (script,
-  style, template, noscript, title, iframe and text box contents, and comments) in one linear pass
-  that fails closed, so Greenhouse's marker never takes a phrase in a
+  the visible words, as SmartRecruiters' does, so Greenhouse's marker never takes a phrase in a
   script or a job description for a confirmation (Lever's and Ashby's still match on less: neither
-  site can submit yet). Since NS-373 two more read-only recordings of a public Ashby
+  site can submit yet). Since NS-395 every marker reads the words the browser showed, never the
+  saved HTML: the driver's page after submit carries `visibleText` (`document.body.innerText`, read
+  by `readShownWords` and checked by `shownWords`: no string is no words, at most 200,000
+  characters), and `isConfirmation` reads it through `shownText`. `innerText` already leaves out
+  scripts, styles, templates, comments and text CSS doesn't render (`display: none`, `hidden`;
+  text merely made invisible, such as `opacity: 0`, still counts), which no HTML scanner could tell for
+  sure (a page script can write raw text into the DOM), so NS-387's `pageText` is gone; a
+  real-Chromium test holds its cases and the script-written ones. The proof still keeps the HTML. Since NS-373 two more read-only recordings of a public Ashby
   page (Paul, 2026-12-10; `specs/NS-373/`) show its fields in `.ashby-application-form-container`,
   and slice 2a reads them: `collectAshbyPage` (`src/apply/browser/ashby-collect.ts`, self-contained
   in the page) answers in the general reader's raw shape, leaving out the resume autofill uploader
@@ -1917,7 +1937,14 @@ Exists now:
   `combobox` (the location box, locator `path:_systemfield_location`) only when its caller names
   the kind (`extraKinds`); the general reader never does. Required marks (a generated
   `_required_…` class) count only when the name field's title carries one; otherwise every
-  question is required. No driver or caller yet (slices 2b and 2c). The package schema and its hash
+  question is required. Since slice 2b the general driver (`createGenericDriver`) fills it on
+  `jobs.ashbyhq.com`: it reads with `collectAshbyPage`, finds each field page-wide (one match),
+  answers a Yes/No by pressing its button and a fieldset through `ashbyChoose`, reads every value
+  back with `ashbyValueOf` (`src/apply/browser/ashby-fill.ts`: only inside the application
+  container, never the survey; a Yes/No by which button is `aria-pressed`), never types into the
+  location box, and presses Ashby's one submit button (`ashby-application-form-submit-button`).
+  The read before approval and the submission on that host also ask `adapter:ashby`
+  (`genericExtraSwitches`, `guard.ts`). No caller sends an Ashby job there yet (slice 2c). The package schema and its hash
   are in `packages/domain` (`apply-package.ts`). Its tests run on fakes and, through `dbPorts`,
   on the real write paths: `@northstar/db/testing` exports `createTestDb` and friends for that.
   Since NS-142 (slice 1, ADR-0028, Accepted) also the browser driver, `src/apply/browser/`:
@@ -2213,6 +2240,16 @@ Exists now:
     `marked`, `already_marked`, `400 not_an_account_site`, `409 no_contact` or `already_started`,
     `503 unavailable`. `GET /accounts` gives each tenant `paulOwned` (`listTenants`), and the page reads
     it "Your own account. Northstar won't make one here." with no Reveal password.
+  - Since NS-391 (#817, slice 2) also Oracle Recruiting Cloud sites: `oracleTenantOf`
+    (`packages/domain`, `oracle-tenant.ts`, plain code, never fetched) reads
+    `<tenant>.fa.<region>.oraclecloud.com` links on `/hcmUI/CandidateExperience/<locale>/sites/<site>/`
+    as `oracle:<tenant>` with the site's root, and `termsFor` names those hosts `oracle`
+    (`public-feed`, a careers page read at Paul's request; `companySiteTerms` refuses them as a
+    job site). No caller yet. `oracle` is not a deterministic adapter, so it reads as `generic` and
+    no policy approves it. Slice 1 recorded the posting and the email page, structure only
+    (`specs/NS-391/recorded-oracle.md`: Knockout `data-bind` markers, a honeypot never to fill, a
+    required terms box whose notice opens in an `oj-dialog`); the code step and the form pages
+    behind Next wait on Paul, since pressing Next sends a real code email.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
@@ -2280,9 +2317,22 @@ Exists now:
   `accountPrecheck` (`accounts/precheck.ts`) answers another run's live start as `InProgress` and a
   paused `account_create` or a used-up day as `HeldBack`, with nothing claimed. After the claim the
   steps run on the same browser session: `ready` goes on to the form; a challenge hands off with its
-  own reason, and any other stop or a thrown step as `account`, before the form is opened. The
-  worker's binding (3d-2b) and the handoff stage with the move back to `queued` (3d-2c, a
-  migration) come next.
+  own reason, and any other stop or a thrown step as `account`, before the form is opened. Since
+  slice 3d-2b the worker binds them (`accountStepsPorts`, `wiring.ts`, only while the stored Google
+  reads are set up) through `dbAccountSteps` (`accounts/ports.ts`), on the general filler's own
+  page: `GenericFormDriver.accountSite` gives `createWorkdaySite` only for the apply URL's own
+  Workday tenant, loaded through `open`'s checks, each action behind the driver's guard. Since slice 3d-2c (migration 0141) an account stop's
+  handoff is stored at the `account` stage (`apply_handoff.stage`), and Paul's "I'm done" is
+  `finishAccountHandoff` (`packages/db`, `account-handoff-write.ts`): only for an `account`
+  handoff, the tenant its approved package names (not Paul's own, with a sealed password), it marks
+  the tenant `active`, closes the handoff as `account_ready` and moves the application
+  `needs_human` → `queued` by `user` (reason code `account_ready`, keyed per handoff;
+  `transitionApplication` refuses that move otherwise, `NotAccountReady`, also checking the key
+  names that finished handoff). Such a stop sent nothing, so it releases its claim key and
+  requisition (`keyChain`, `apply-write.ts`: the next claim takes `<key>#<n>`); one submission
+  per application is now the trigger `apply_submission_one_per_application`, with the same
+  release, and one claim per approval decision a unique key, so the spent approval never claims
+  again. Its API route and buttons come next (3d-2d).
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:
@@ -2459,7 +2509,7 @@ Exists now:
   - The token is held in memory per window and dropped when the window ends, asks for a resend or
     a wait fails, or its end passes with no wait; at most `MAX_HELD_TOKENS` (8) are held;
     a `verification.wait` span carries the window id, outcome and reason only.
-  No caller yet: the Workday account steps bind it.
+  Since NS-322 slice 3d-2b the account steps bind it (`accountStepsPorts`).
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
   settings and their numbers are stored in the database and win over the settings file's values,
   which stay the starting settings; secrets stay in the environment. The catalog is

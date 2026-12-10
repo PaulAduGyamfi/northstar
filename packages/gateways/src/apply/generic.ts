@@ -23,7 +23,7 @@ import { ACCOUNT_CREATE_SUBSYSTEM } from "./accounts/ports.js";
 import { nextUtcDay } from "./accounts/precheck.js";
 import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
 import type { GenericFill, GenericFormDriver, GenericUpload } from "./generic-driver.js";
-import { admit, genericDependency } from "./guard.js";
+import { admit, genericDependency, genericExtraSwitches } from "./guard.js";
 import type { ApplyPorts, ApplyStep } from "./ports.js";
 import { ApplyInvariantError, applyMoveKey, closeStaleClaim } from "./stale.js";
 import {
@@ -135,7 +135,14 @@ export async function submitGeneric(
 
   // 5. The switches (auto_apply, adapter:generic) and this apply host's breaker.
   const dependency = genericDependency(host);
-  const admitted = await admit(ports, input.candidateId, "generic", span, dependency);
+  const admitted = await admit(
+    ports,
+    input.candidateId,
+    "generic",
+    span,
+    dependency,
+    genericExtraSwitches(host),
+  );
   if (!admitted.ok) return admitted;
   const probeToken = admitted.value;
   const report = async (outcome: CallOutcome) => {
@@ -177,8 +184,18 @@ export async function submitGeneric(
     reason: NeedsHumanReason,
     from: ApplicationStatus | null,
     diagnostic: Diagnostic | null = null,
+    // `account`: an account step stopped before the form opened, so nothing was sent and Paul's
+    // "I'm done" may send the application back to be prepared (ADR-0039 item 7).
+    stage: "form" | "account" = "form",
   ) => {
-    const recorded = await ports.recordNeedsHuman(input.candidateId, id, reason, pkg.applyUrl);
+    const recorded = await ports.recordNeedsHuman(
+      input.candidateId,
+      id,
+      reason,
+      pkg.applyUrl,
+      undefined,
+      stage,
+    );
     if (!recorded.ok) throw new ApplyInvariantError(`needs_human: ${recorded.error.kind}`);
     if (from !== null) {
       const moved = await move(from, "needs_human");
@@ -236,13 +253,14 @@ export async function submitGeneric(
         candidateId: input.candidateId,
         claimId: id,
         account,
+        applyUrl: pkg.applyUrl,
         driver,
       },
       span,
     );
     if (stopped !== null) {
       await closeQuietly(driver);
-      return handOff(stopped, "submitting");
+      return handOff(stopped, "submitting", null, "account");
     }
   }
 

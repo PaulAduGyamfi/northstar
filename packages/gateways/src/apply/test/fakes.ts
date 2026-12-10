@@ -51,6 +51,8 @@ export type FakeWorld = {
   generic: { hosts: string[]; fills: GenericFill[]; uploads: GenericUpload[] };
   // What the gateway kept of a stopped submission (NS-358), and the order of screenshot and close.
   diagnostics: { submissionId: string; trace: SubmissionTrace; screenshotPng: Uint8Array | null }[];
+  // Each needs_human's stage, in order (NS-322 slice 3d-2c).
+  stages: string[];
   browserOrder: ("screenshot" | "close")[];
 };
 
@@ -80,6 +82,7 @@ export function fakeWorld(script: {
   diagnosticStore?: "keep" | "throw" | "refuse" | "unbound";
 }): FakeWorld {
   const diagnostics: FakeWorld["diagnostics"] = [];
+  const stages: string[] = [];
   const browserOrder: FakeWorld["browserOrder"] = [];
   const screenshotPort = script.screenshot
     ? {
@@ -241,7 +244,8 @@ export function fakeWorld(script: {
       proofs.push(stored);
       return ok({ submission: { ...s }, proof: stored });
     },
-    recordNeedsHuman: async (_c, id, reason) => {
+    recordNeedsHuman: async (_c, id, reason, _url, _missing, stage) => {
+      stages.push(stage ?? "form");
       const s = finish(id, "needs_human", reason);
       return s ? ok({ ...s }) : err({ kind: "NotInProgress" as const });
     },
@@ -309,6 +313,7 @@ export function fakeWorld(script: {
     submittedVia,
     generic,
     diagnostics,
+    stages,
     browserOrder,
     approveGeneric: (pkg) => {
       const id = randomUUID();

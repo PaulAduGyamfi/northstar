@@ -1,7 +1,8 @@
 import { APPLY_ATS, DETERMINISTIC_ADAPTER_ATS } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
-import { pageText } from "./adapters/adapter.js";
+import { shownText } from "./adapters/adapter.js";
 import { ADAPTER_ATS, adapterFor, hostAllowed } from "./adapters/index.js";
+import { MAX_SHOWN_CHARS, shownWords } from "./browser/driver.js";
 import { mapPackage } from "./map.js";
 import { CONFIRMATIONS, COVER, FORMS, makePackage, sha } from "./test/fixtures.js";
 
@@ -18,9 +19,9 @@ describe.each(APPLY_ATS)("the %s adapter", (ats) => {
   });
 
   it("does not take the application form for a confirmation", () => {
-    expect(adapter.isConfirmation({ url: makePackage(ats).applyUrl, html: "<form></form>" })).toBe(
-      false,
-    );
+    expect(
+      adapter.isConfirmation({ url: makePackage(ats).applyUrl, visibleText: "Submit application" }),
+    ).toBe(false);
   });
 
   it("allows its own apply URL", () => {
@@ -148,7 +149,7 @@ describe("mapPackage", () => {
     expect(
       sr.isConfirmation({
         url: "https://jobs.smartrecruiters.com/ExampleCorp/7440001234567-backend-engineer",
-        html: "<html><body><p>About the role. Thank you for applying!</p><form></form></body></html>",
+        visibleText: "About the role. Thank you for applying!",
       }),
     ).toBe(false);
   });
@@ -173,103 +174,44 @@ describe("Greenhouse's confirmation check (NS-387)", () => {
     expect(
       gh.isConfirmation({
         url: formUrl,
-        html: "<html><body><p>Thank you for applying to Example Corp.</p><form></form></body></html>",
+        visibleText: "Thank you for applying to Example Corp.",
       }),
     ).toBe(false);
   });
 
-  it("doesn't take the confirmation path when its only thanks is inside a script", () => {
-    expect(
-      gh.isConfirmation({
-        url: doneUrl,
-        html: '<html><body><script>window.msg = "Thank you for applying";</script><form></form></body></html>',
-      }),
-    ).toBe(false);
+  it("doesn't take the confirmation path when its shown words have no thanks", () => {
+    expect(gh.isConfirmation({ url: doneUrl, visibleText: "Please fix the errors below." })).toBe(
+      false,
+    );
   });
 
   it("takes the confirmation path with the thanks in the page's visible text", () => {
     expect(
       gh.isConfirmation({
         url: doneUrl,
-        html: "<html><body><h1>Thank you for applying.</h1></body></html>",
+        visibleText: "Thank you for\n applying.",
       }),
     ).toBe(true);
   });
 });
 
-describe("pageText (NS-387)", () => {
-  it("reads a page of 100,000 unclosed script openers in well under a second", () => {
-    const started = performance.now();
-    pageText(`<p>Shown</p>${"<script>".repeat(100_000)}`);
-    expect(performance.now() - started < 1000).toBe(true);
+describe("shownText (NS-395)", () => {
+  it("lower-cases the shown words and folds their whitespace", () => {
+    expect(shownText("Thank  you\n\tfor APPLYING")).toBe("thank you for applying");
+  });
+});
+
+describe("shownWords (NS-395)", () => {
+  it("reads an answer that isn't a string as no words", () => {
+    expect([shownWords(undefined), shownWords(42), shownWords({ toString: () => "hi" })]).toEqual([
+      "",
+      "",
+      "",
+    ]);
   });
 
-  it("drops everything after a script opener that is never closed", () => {
-    expect(pageText("<p>Shown</p><script>Thank you for applying")).toBe(" shown ");
-  });
-
-  it("finds a later script after a letter that grows when lower-cased", () => {
-    expect(pageText("İ<script>x</script><script>Thank you for applying</script>")).not.toContain(
-      "thank you for applying",
-    );
-  });
-
-  it("doesn't take a closing tag that only starts with the element's name as its end", () => {
-    expect([
-      pageText("<script></script-x>Thank you for applying</script>"),
-      pageText("<style></styles>Thank you for applying</style>"),
-    ]).toEqual([" ", " "]);
-  });
-
-  it("drops a template nested inside another template whole", () => {
-    expect(pageText("<template><template>x</template>Thank you for applying</template>")).toBe(" ");
-  });
-
-  it("drops comment text, even after a > inside the comment", () => {
-    expect(pageText("<p>Shown</p><!-- a > Thank you for applying -->")).toBe(" shown ");
-  });
-
-  it("takes a script holding a comment opener as never closed, as the browser may read it", () => {
-    expect(
-      pageText("<script><!--<script></script>thank you for applying</script>-->"),
-    ).not.toContain("thank you for applying");
-  });
-
-  it("closes an element only at HTML's own whitespace, never a vertical tab or a no-break space", () => {
-    expect([
-      pageText("<script></script\u000b>thank you for applying</script>"),
-      pageText("<style></style\u00a0>thank you for applying</style>"),
-    ]).toEqual([" ", " "]);
-  });
-
-  it("takes a template holding a script, style or comment as never closed", () => {
-    expect([
-      pageText("<template><script></template></script>thank you for applying</template>"),
-      pageText("<template><style></template></style>thank you for applying</template>"),
-      pageText("<template><!--</template>-->thank you for applying</template>"),
-    ]).toEqual([" ", " ", " "]);
-  });
-
-  it("leaves out a title, an iframe's fallback and a text box's contents", () => {
-    expect(
-      pageText(
-        "<title>Thank you for applying</title><iframe>thank you for applying</iframe>" +
-          "<textarea>thank you for applying</textarea><p>Shown</p>",
-      ),
-    ).toBe(" shown ");
-  });
-
-  it("keeps a custom element whose name only starts like a hidden one", () => {
-    expect(pageText("<template-card>Seen</template-card>")).toBe(" seen ");
-  });
-
-  it("leaves out the words inside script, style, template and noscript elements", () => {
-    expect(
-      pageText(
-        '<p>Shown</p><script type="text/javascript">hidden one</script><style>hidden two</style>' +
-          "<template><p>hidden three</p></template><NOSCRIPT>hidden four</NOSCRIPT><p>Also shown</p>",
-      ),
-    ).toBe(" shown also shown ");
+  it("keeps at most 200,000 characters of a long page", () => {
+    expect(shownWords("a".repeat(MAX_SHOWN_CHARS + 10)).length).toBe(200_000);
   });
 });
 

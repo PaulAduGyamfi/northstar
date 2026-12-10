@@ -1,4 +1,4 @@
-import { type AtsAdapter, capture, pageText } from "./adapter.js";
+import { type AtsAdapter, capture, shownText } from "./adapter.js";
 
 // SmartRecruiters job pages (NS-173, APPLY-002 P2). HAND-WRITTEN: the field names and markers are
 // synthetic, shaped after SmartRecruiters' public job pages, and must be checked against recorded
@@ -24,6 +24,7 @@ export const smartrecruiters: AtsAdapter = {
   coverLetterField: "coverLetter",
   // The success page AND its message: the text alone could come from a job description the
   // employer wrote ("Thank you for applying!"), on a form page re-rendered after a failed submit.
-  isConfirmation: ({ url, html }) =>
-    new URL(url).pathname.endsWith("/success") && pageText(html).includes("thank you for applying"),
+  isConfirmation: ({ url, visibleText }) =>
+    new URL(url).pathname.endsWith("/success") &&
+    shownText(visibleText).includes("thank you for applying"),
 };

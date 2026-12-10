@@ -22,6 +22,42 @@ goes anywhere.
 3. Paul uploads his own cover letter in the app.
 4. A package's required cover letter field takes an approved letter instead of stopping.
 
+## Slice 2 (decided with the orchestrator, 2026-12-10)
+
+A drafted letter can't go out without storage: the package's cover letter is a file
+(`PackageFile`, uploaded to Greenhouse's `cover_letter`), and a letter drafted on each run would
+change the package's inputs on every rerun. So Paul's own letter comes first, with no migration,
+and drafted letters wait for a table (in the migration line).
+
+- **2a (this slice).** Settings → "Your cover letter": Paul uploads a PDF, checked like a resume
+  (a `.pdf` name, a PDF's first bytes, 1 byte to 5 MiB). `setCoverLetter` stores it in
+  `stored_file` and records `profile.cover_letter_set` (its SHA-256 and size); the newest of that
+  and `profile.cover_letter_removed` is the current letter (`readCoverLetter`). A profile setting
+  can't hold it: `profile_setting`'s field list is a CHECK, so a new field needs a migration. No
+  package uses the letter yet, so Paul never approves a package with a letter he can't see.
+- **2b.** A form that requires a cover letter takes Paul's current letter (counted `new`), the
+  Gate checks a package's letter is his current one, and To approve shows it ("Show the cover
+  letter", like the resume).
+  From 2a's security review, 2b must:
+  - derive the letter's SHA-256 in the Gate's filing transaction from `readCoverLetter`, never
+    take it from the producer, and check its `stored_file` row is the candidate's own;
+  - keep each file pinned to its own source (the resume to `tailored_resume.pdf_sha256`, the
+    letter to the cover-letter events), so neither goes in the other's field; the Apply Gateway
+    already re-hashes both before it sends;
+  - show the uploaded PDF only from a `blob:` URL typed `application/pdf`, as the resume preview
+    does (it may hold scripts), and say it is sent exactly as uploaded, metadata included.
+
+### 2a acceptance
+
+- [x] `setCoverLetter` stores the PDF and makes it current; the same letter again stores nothing;
+      the newest wins; a removal stops using it but keeps the file; another candidate's letter is
+      never read; an empty file stores nothing (`cover-letter.test.ts`, packages/db).
+- [x] `POST /profile/cover-letter` refuses a non-PDF name, a renamed file, an empty file, one over
+      5 MiB and a name with a control character before storing anything; `GET` answers the size
+      and day only; remove says whether there was one; each needs Paul's session
+      (`cover-letter.test.ts`, apps/api).
+- [x] The page's checks and words (`cover-letter.test.ts`, apps/web), listed under "Your details".
+
 ## Behavior (slice 1)
 
 - **The model's input.** `coverLetterRoute()` reads three untrusted blocks:

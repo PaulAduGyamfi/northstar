@@ -76,22 +76,26 @@ export const POSTING_IDS: Record<ApplyAts, string> = {
   smartrecruiters: "7440001234567",
 };
 
-export const CONFIRMATIONS: Record<ApplyAts, { url: string; html: string }> = {
+export const CONFIRMATIONS: Record<ApplyAts, { url: string; html: string; visibleText: string }> = {
   greenhouse: {
     url: "https://boards.greenhouse.io/examplecorp/jobs/4001/confirmation",
     html: "<html><body><div id='application_confirmation'><h1>Thank you for applying.</h1></div></body></html>",
+    visibleText: "Thank you for applying.",
   },
   lever: {
     url: "https://jobs.lever.co/examplecorp/0a0a0a0a-0000-4000-8000-000000000002/thanks",
     html: "<html><body><h3>Application submitted!</h3></body></html>",
+    visibleText: "Application submitted!",
   },
   ashby: {
     url: "https://jobs.ashbyhq.com/examplecorp/0b0b0b0b-0000-4000-8000-000000000003/application",
     html: "<html><body><p>Your application was successfully submitted.</p></body></html>",
+    visibleText: "Your application was successfully submitted.",
   },
   smartrecruiters: {
     url: "https://jobs.smartrecruiters.com/ExampleCorp/7440001234567-backend-engineer/success",
     html: "<html><body><h1>Thank you for applying!</h1></body></html>",
+    visibleText: "Thank you for applying!",
   },
 };
 

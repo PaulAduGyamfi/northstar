@@ -78,7 +78,12 @@ export const applySubmission = pgTable(
     unique("apply_submission_idempotency_unique").on(t.candidateId, t.idempotencyKey),
     // Never the same requisition twice, whatever source or job it came through (APPLY-009).
     unique("apply_submission_requisition_unique").on(t.candidateId, t.requisitionKey),
-    unique("apply_submission_application_unique").on(t.candidateId, t.applicationId),
+    // One live submission per application: since NS-322 slice 3d-2c (migration 0141) a trigger
+    // (`apply_submission_one_per_application`), which lets a new round in only when every earlier
+    // row is an account step's stop Paul finished (it sent nothing). A plain unique key can't.
+    // One claim per approval decision: a decision whose run an account step stopped is spent, and
+    // the next round needs its own approval (ADR-0039 item 7, NS-322 slice 3d-2c).
+    unique("apply_submission_decision_unique").on(t.candidateId, t.decisionId),
     // For composite foreign keys that keep a claim within its candidate (NS-322: an account's
     // claim id on tenant_account_status).
     unique("apply_submission_id_candidate_unique").on(t.id, t.candidateId),

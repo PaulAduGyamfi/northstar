@@ -1,0 +1,289 @@
+import { existsSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { GenericFill } from "../generic-driver.js";
+import { ASHBY_LOCATION_LOCATOR } from "./ashby-collect.js";
+import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
+import type { DriverPage, DriverRoute } from "./driver.js";
+import { createGenericDriver, type GuardContext } from "./generic-browser.js";
+import { pageHtml } from "./test/ashby-page.js";
+
+// The general driver on Ashby's form-less page (NS-373 slice 2b), in real Chromium. The page is a
+// synthetic one built like the recordings, answered by a route for jobs.ashbyhq.com; every other
+// request is aborted and the browser's proxy is a closed port, so nothing reaches the network. Its
+// script stands in for Ashby's: a Yes/No press marks its button and checkbox, and the submit
+// button keeps what the page held in `window.sent`, which the tests read.
+
+const CHROMIUM =
+  [process.env.NORTHSTAR_E2E_CHROMIUM, "/opt/pw-browsers/chromium", chromium.executablePath()].find(
+    (path): path is string => path !== undefined && path !== "" && existsSync(path),
+  ) ?? null;
+const RUNS = CHROMIUM !== null || process.env.CI === "true";
+const TIMEOUT_MS = 60_000;
+const HOST = "jobs.ashbyhq.com";
+const URL_ = `https://${HOST}/globex/00000000-0000-4000-8000-000000000001/application`;
+const CHECKS = {
+  isPublicAddress: () => true,
+  resolvesPublic: async () => true,
+  prohibited: () => false,
+};
+
+// Ashby's stand-in script: Yes/No presses, and what the submit button sees.
+const SCRIPT = `
+document.querySelectorAll(".ashby-application-form-input-yesno").forEach((box) => {
+  const [yes, no] = box.querySelectorAll("button");
+  const tick = box.querySelector("input");
+  for (const b of [yes, no]) b.addEventListener("click", () => {
+    yes.setAttribute("aria-pressed", String(b === yes));
+    no.setAttribute("aria-pressed", String(b === no));
+    tick.checked = b === yes;
+  });
+});
+document.querySelector(".ashby-application-form-submit-button").addEventListener("click", () => {
+  const field = (n) => document.querySelector('[name="' + n + '"]');
+  const heard = [...document.querySelectorAll('[name="q-heard"]')].findIndex((r) => r.checked);
+  window.sent = {
+    name: field("_systemfield_name").value,
+    email: field("_systemfield_email").value,
+    authorized: field("auth-box").checked,
+    heard,
+    why: field("q-why").value,
+    resume: document.getElementById("_systemfield_resume").files[0]?.name ?? null,
+  };
+});`;
+// A page whose Yes/No buttons undo themselves right after a press, as a misbehaving script might.
+const UNDOING = `${SCRIPT}
+document.querySelectorAll(".ashby-application-form-input-yesno button").forEach((b) =>
+  b.addEventListener("click", () => setTimeout(() => b.setAttribute("aria-pressed", "false"), 0)),
+);`;
+
+// A page like Ashby's might be: a second press on a pressed button turns it off, and "Yes" starts
+// pressed, as a saved answer would.
+const TOGGLING = `
+document.querySelectorAll(".ashby-application-form-input-yesno").forEach((box) => {
+  const [yes, no] = box.querySelectorAll("button");
+  const tick = box.querySelector("input");
+  yes.setAttribute("aria-pressed", "true");
+  tick.checked = true;
+  for (const b of [yes, no]) b.addEventListener("click", () => {
+    const on = b.getAttribute("aria-pressed") !== "true";
+    yes.setAttribute("aria-pressed", String(b === yes && on));
+    no.setAttribute("aria-pressed", String(b === no && on));
+    tick.checked = b === yes && on;
+  });
+});
+document.querySelector(".ashby-application-form-submit-button").addEventListener("click", () => {
+  window.sent = { authorized: document.querySelector('[name="auth-box"]').checked };
+});`;
+
+// A page whose Yes/No buttons show pressed but leave the checkbox the page sends as it was.
+const MISLEADING = SCRIPT.replace("tick.checked = b === yes;", "");
+
+let browser: Browser;
+let context: BrowserContext;
+let tab: Page;
+beforeAll(async () => {
+  if (!RUNS) return;
+  if (CHROMIUM === null) throw new Error("no Chromium for the Ashby driver: install it first");
+  const probe = createServer();
+  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  const port = (probe.address() as AddressInfo).port;
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  browser = await chromium.launch({
+    executablePath: CHROMIUM,
+    proxy: { server: `http://127.0.0.1:${port}` },
+  });
+}, TIMEOUT_MS);
+afterAll(async () => {
+  await browser?.close();
+});
+afterEach(async () => {
+  await context?.close();
+});
+
+// A driver on a fresh context whose one answered URL is the Ashby page with this script.
+async function driverOn(script: string) {
+  context = await browser.newContext();
+  // Registered first, so the driver's guard falls back to it after its own checks.
+  await context.route("**/*", (route) =>
+    route.request().url() === URL_
+      ? route.fulfill({
+          status: 200,
+          contentType: "text/html",
+          body: pageHtml(undefined, { script }),
+        })
+      : route.abort(),
+  );
+  tab = await context.newPage();
+  return createGenericDriver({
+    page: tab as unknown as DriverPage,
+    context: context as unknown as GuardContext & {
+      route(url: string, handler: (route: DriverRoute) => Promise<void>): Promise<unknown>;
+    },
+    host: HOST,
+    checks: CHECKS,
+    stepTimeoutMs: 15_000,
+    onClose: async () => {},
+  });
+}
+
+const FILLS: GenericFill[] = [
+  { locator: "_systemfield_name", kind: "text", value: "Ada Example", optionIndex: null },
+  { locator: "_systemfield_email", kind: "text", value: "ada@example.com", optionIndex: null },
+  { locator: "auth-box", kind: "radio_group", value: "Yes", optionIndex: 0 },
+  { locator: "q-heard", kind: "radio_group", value: "A job board", optionIndex: 1 },
+  { locator: "q-why", kind: "textarea", value: "I like the work.", optionIndex: null },
+];
+const RESUME = [
+  {
+    locator: "_systemfield_resume",
+    fileName: "ada-example-resume.pdf",
+    bytes: new Uint8Array([37, 80, 68, 70]),
+  },
+];
+// What the submit button kept, read in the page (null when it was never pressed).
+const sent = () => tab.evaluate("window.sent ?? null");
+
+describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
+  it(
+    "fills the approved answers, presses Ashby's one submit button and reports the page after",
+    async () => {
+      const driver = await driverOn(SCRIPT);
+      await driver.open(URL_);
+      const after = await driver.fillAndSubmit(FILLS, RESUME);
+      expect([after, await sent()]).toEqual([
+        { kind: "page", url: URL_ },
+        {
+          name: "Ada Example",
+          email: "ada@example.com",
+          authorized: true,
+          heard: 1,
+          why: "I like the work.",
+          resume: "ada-example-resume.pdf",
+        },
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses nothing when a Yes or No answer doesn't stay pressed",
+    async () => {
+      const driver = await driverOn(UNDOING);
+      await driver.open(URL_);
+      const error = await driver.fillAndSubmit(FILLS, RESUME).catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual(["auth-box doesn't hold its approved value", null]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "never types into the location box, so a location answer presses nothing",
+    async () => {
+      const driver = await driverOn(SCRIPT);
+      await driver.open(URL_);
+      const place: GenericFill = {
+        locator: ASHBY_LOCATION_LOCATOR,
+        kind: "combobox",
+        value: "Springfield",
+        optionIndex: 0,
+      };
+      const error = await driver.fillAndSubmit([place], []).catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual([`${ASHBY_LOCATION_LOCATOR} has no such option`, null]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "never answers the voluntary survey, which isn't on the approved page",
+    async () => {
+      const driver = await driverOn(SCRIPT);
+      await driver.open(URL_);
+      const survey: GenericFill = {
+        locator: "survey-q",
+        kind: "radio_group",
+        value: "Option A",
+        optionIndex: 0,
+      };
+      const error = await driver.fillAndSubmit([survey], []).catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual(["the form has no radio_group survey-q", null]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses nothing when a pressed Yes or No button disagrees with the checkbox the page sends",
+    async () => {
+      const yes: GenericFill = {
+        locator: "auth-box",
+        kind: "radio_group",
+        value: "Yes",
+        optionIndex: 0,
+      };
+      const driver = await driverOn(MISLEADING);
+      await driver.open(URL_);
+      const error = await driver.fillAndSubmit([yes], RESUME).catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual(["auth-box doesn't hold its approved value", null]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "never clicks a Yes or No button when the box around the checkbox reaches past the application",
+    async () => {
+      await driverOn(SCRIPT);
+      await tab.goto(URL_);
+      // A script draws the Yes/No class around the whole page, and the question's own box loses it.
+      await tab.evaluate(`
+        for (const box of document.querySelectorAll(".ashby-application-form-input-yesno")) {
+          box.classList.remove("ashby-application-form-input-yesno");
+        }
+        document.body.classList.add("ashby-application-form-input-yesno");
+      `);
+      const clicked = await tab.evaluate(
+        `(${ashbyChoose.toString()})({ locator: "auth-box", index: 0, expected: 2 })`,
+      );
+      const pressed = await tab.evaluate(
+        `document.querySelectorAll('[aria-pressed="true"]').length`,
+      );
+      expect([clicked, pressed]).toEqual([-1, 0]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "never presses off a Yes or No answer that is already pressed",
+    async () => {
+      const yes: GenericFill = {
+        locator: "auth-box",
+        kind: "radio_group",
+        value: "Yes",
+        optionIndex: 0,
+      };
+      const driver = await driverOn(TOGGLING);
+      await driver.open(URL_);
+      await driver.fillAndSubmit([yes], RESUME);
+      expect(await sent()).toEqual({ authorized: true });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "reads nothing and ticks nothing for a locator in the voluntary survey",
+    async () => {
+      await driverOn(SCRIPT);
+      await tab.goto(URL_);
+      const value = await tab.evaluate(`(${ashbyValueOf.toString()})({ locator: "survey-q" })`);
+      const chose = await tab.evaluate(
+        `(${ashbyChoose.toString()})({ locator: "survey-q", index: 0, expected: 2 })`,
+      );
+      const ticked = await tab.evaluate(
+        `document.querySelectorAll('[name="survey-q"]:checked').length`,
+      );
+      expect([value, chose, ticked]).toEqual([{ count: -1, text: null, chosen: [] }, -1, 0]);
+    },
+    TIMEOUT_MS,
+  );
+});

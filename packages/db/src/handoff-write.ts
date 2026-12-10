@@ -14,7 +14,12 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { applySubmission } from "./apply-schema.js";
 import { gateNow, inSpan } from "./apply-write.js";
 import type { Db } from "./db.js";
-import { applyHandoff, applyHandoffDone, type HandoffOutcome } from "./handoff-schema.js";
+import {
+  applyHandoff,
+  applyHandoffDone,
+  type HandoffOutcome,
+  type HandoffStage,
+} from "./handoff-schema.js";
 import { readJobForm } from "./job-form-write.js";
 import { inSpan as readSpan } from "./resilience-event.js";
 import { application, domainEvent } from "./schema.js";
@@ -106,6 +111,8 @@ export type HandoffView = {
   ats: SubmissionAts;
   reason: NeedsHumanReason;
   applyUrl: string;
+  // `account`: an account step's handoff, which "I'm done" sends back to be prepared (NS-322).
+  stage: HandoffStage;
   createdAt: Date;
 };
 
@@ -164,6 +171,7 @@ export async function openHandoff(
     ats: string;
     reason: NeedsHumanReason;
     applyUrl: string | undefined;
+    stage: HandoffStage;
     now: Date;
   },
 ): Promise<void> {
@@ -186,6 +194,7 @@ export async function openHandoff(
       candidateId: input.candidateId,
       submissionId: input.submissionId,
       applyUrl,
+      stage: input.stage,
       createdAt: input.now,
     })
     .returning({ id: applyHandoff.id });
@@ -217,6 +226,7 @@ export async function listOpenHandoffs(db: Db, candidateId: CandidateId): Promis
       ats: applySubmission.ats,
       reason: applySubmission.reason,
       applyUrl: applyHandoff.applyUrl,
+      stage: applyHandoff.stage,
       createdAt: applyHandoff.createdAt,
     })
     .from(applyHandoff)
@@ -228,6 +238,7 @@ export async function listOpenHandoffs(db: Db, candidateId: CandidateId): Promis
     ...r,
     ats: r.ats as SubmissionAts,
     reason: r.reason as NeedsHumanReason,
+    stage: r.stage as HandoffStage,
   }));
 }
 

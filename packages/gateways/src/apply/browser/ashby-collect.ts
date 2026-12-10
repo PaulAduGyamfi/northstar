@@ -131,7 +131,11 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
     forms: all(root, "form").length,
     containers: containers.length,
     surveys: all(root, `.${C.survey}`).length,
-    submits: all(root, `button.${C.submit}`).length,
+    // Ashby's submit button, counted only when shown and outside the survey: one hidden, or one
+    // a script put in the survey, makes the count wrong and the page refused.
+    submits: all(root, `button.${C.submit}`).filter(
+      (b) => shown(b) && b.closest(`.${C.survey}`) === null,
+    ).length,
     marksTrusted: false,
   };
   const app = containers[0];

@@ -268,6 +268,29 @@ describe("submitApplication with a general filler package", () => {
     expect([world.submissions.length, world.driverCalls.open]).toEqual([0, 0]);
   });
 
+  it("holds an Ashby package back with nothing claimed while Ashby is paused", async () => {
+    const ashbyHost = "jobs.ashbyhq.com";
+    const world = fakeWorld({ genericOpen: form, switchesOff: ["adapter:ashby"] });
+    const p = pkg({
+      applyUrl: `https://${ashbyHost}/globex/00000000-0000-4000-8000-000000000001/application`,
+      firstPage: { ...pkg().firstPage, page: { ...PAGE, actionHost: ashbyHost } },
+    });
+    const result = await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    expect([
+      result.ok ? null : result.error,
+      world.submissions.length,
+      world.driverCalls.open,
+    ]).toEqual([
+      { kind: "HeldBack", by: "kill_switch", what: "adapter:ashby", retryAt: null },
+      0,
+      0,
+    ]);
+  });
+
   it("refuses a package that only says it is generic", async () => {
     const world = fakeWorld({ genericOpen: form });
     const result = await submitApplication(world.ports, {
@@ -465,8 +488,8 @@ describe("submitApplication with an account step", () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const { result, seen } = await submitWith(world, {});
     expect(reason(result)).toBe("no_confirmation");
-    expect(seen.map((s) => [s.claimId, s.account])).toEqual([
-      [world.submissions[0]?.submissionId, ACCOUNT],
+    expect(seen.map((s) => [s.claimId, s.account, s.applyUrl])).toEqual([
+      [world.submissions[0]?.submissionId, ACCOUNT, `https://${HOST}/jobs/42/apply?ref=board`],
     ]);
     // One browser session for both: the account steps and the form.
     expect(world.generic.hosts).toEqual([HOST]);
@@ -516,6 +539,16 @@ describe("submitApplication with an account step", () => {
       [],
       "needs_human",
     ]);
+  });
+
+  it("records an account stop's handoff at the account stage, and a stop on the form at the form stage", async () => {
+    const account = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    await submitWith(account, {
+      run: async () => ({ kind: "needs_human", reason: "captcha" }),
+    });
+    const onForm = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    await submitWith(onForm, {});
+    expect([account.stages, onForm.stages]).toEqual([["account"], ["form"]]);
   });
 
   it("hands every other account stop, and a late wait or hold, off as account", async () => {

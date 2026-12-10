@@ -18,6 +18,12 @@ export const atsDependency = (ats: SubmissionAts) => `ats:${ats}`;
 export const genericDependency = (host: string) =>
   `ats:generic:${createHash("sha256").update(host).digest("hex").slice(0, 16)}`;
 
+// Ashby's application page is filled by the general filler (NS-373), but it is still Ashby's own
+// site: pausing Ashby (`adapter:ashby`) pauses it too, on the read before approval and the send.
+export const ASHBY_APPLY_HOST = "jobs.ashbyhq.com";
+export const genericExtraSwitches = (host: string): readonly SubmissionAts[] =>
+  host === ASHBY_APPLY_HOST ? ["ashby"] : [];
+
 type GuardPorts = Pick<ApplyPorts, "isSubsystemOn" | "acquireCall">;
 
 // Asks auto_apply, then the adapter's switch, then the ATS's breaker, at the moment the gateway
@@ -30,13 +36,15 @@ export async function admit(
   span: Span,
   // The breaker to ask: the ATS's own, or a generic apply host's (genericDependency).
   dependency: string = atsDependency(ats),
+  // More adapters' switches to ask after this one's (genericExtraSwitches).
+  extra: readonly SubmissionAts[] = [],
 ): Promise<Result<string | null, HeldBack>> {
   const held = (by: HeldBack["by"], what: string, retryAt: Date | null = null) => {
     span.setAttribute("northstar.apply.held_by", by);
     return err({ kind: "HeldBack" as const, by, what, retryAt });
   };
   try {
-    for (const subsystem of [AUTO_APPLY_SWITCH, adapterSwitch(ats)]) {
+    for (const subsystem of [AUTO_APPLY_SWITCH, adapterSwitch(ats), ...extra.map(adapterSwitch)]) {
       if (!(await ports.isSubsystemOn(candidateId, subsystem))) {
         return held("kill_switch", subsystem);
       }

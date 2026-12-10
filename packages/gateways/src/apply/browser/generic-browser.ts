@@ -1,12 +1,26 @@
 import { isIP } from "node:net";
-import { fieldListSha256, type GenericFormPage, genericHost } from "@northstar/domain";
+import {
+  accountTenantOf,
+  fieldListSha256,
+  type GenericFormPage,
+  genericHost,
+} from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
+import type { AccountSite } from "../accounts/run.js";
+import {
+  createWorkdaySite,
+  type WorkdayLocator,
+  type WorkdayPage,
+} from "../accounts/workday-site.js";
 import type {
   GenericFill,
   GenericFormDriver,
   GenericPageState,
   GenericUpload,
 } from "../generic-driver.js";
+import { ASHBY_APPLY_HOST } from "../guard.js";
+import { ASHBY, checkAshbyCollected, collectAshbyPage } from "./ashby-collect.js";
+import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
 import {
   challengeOf,
   checkCollected,
@@ -35,6 +49,10 @@ import { checkGenericCollected, collectGenericPage } from "./generic-collect.js"
 // slice. Every value is read back before the click, and the form is read again right before it.
 
 const FORM_PROBLEM = "northstar.apply.form_problem";
+// Ashby's application page has no <form> (NS-373): on its host the page is read with
+// `collectAshbyPage`, fields are found page-wide (the reader checked each locator names exactly its
+// own control in the application container), and the one submit button is Ashby's own class.
+const NO_FORM = -1;
 const FORMS = "xpath=//form";
 const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not([type])';
 const DEFAULT_STEP_TIMEOUT_MS = 60_000;
@@ -78,7 +96,61 @@ export type GenericDriverOptions = {
   checks: AddressChecks;
   stepTimeoutMs?: number;
   onClose?: () => Promise<void>;
+  // The same page as Workday's account steps see it (NS-322 slice 3d-2b): the launcher passes
+  // the real page as both. Without it the driver has no account view.
+  accountPage?: WorkdayPage;
 };
+
+// The account view's page, with the driver's own guard before every action: after `close()` or a
+// screenshot (NS-358) no new action starts, as for the form's own steps.
+function guardedLocator(locator: WorkdayLocator, guard: () => void): WorkdayLocator {
+  return {
+    count: async () => {
+      guard();
+      return locator.count();
+    },
+    nth: (index) => guardedLocator(locator.nth(index), guard),
+    fill: async (value) => {
+      guard();
+      return locator.fill(value);
+    },
+    inputValue: async () => {
+      guard();
+      return locator.inputValue();
+    },
+    click: async () => {
+      guard();
+      return locator.click();
+    },
+    check: async () => {
+      guard();
+      return locator.check();
+    },
+    isChecked: async () => {
+      guard();
+      return locator.isChecked();
+    },
+    innerText: async () => {
+      guard();
+      // biome-ignore lint/performance/useDomNodeTextContent: Playwright's innerText, the words a person sees, as workday-site.ts reads them.
+      return locator.innerText();
+    },
+    evaluate: async (fn) => {
+      guard();
+      return locator.evaluate(fn);
+    },
+  };
+}
+function guardedPage(page: WorkdayPage, guard: () => void): WorkdayPage {
+  return {
+    url: () => page.url(),
+    locator: (selector) => guardedLocator(page.locator(selector), guard),
+    waitForTimeout: async (ms) => {
+      guard();
+      return page.waitForTimeout(ms);
+    },
+  };
+}
 
 // A request the page may never make: to `localhost` or a name under it, or to an IP literal that
 // isn't public (http, https, ws or wss). A name that isn't an IP literal is checked apart, by what
@@ -192,6 +264,7 @@ export function genericChoose(
 
 export function createGenericDriver(options: GenericDriverOptions): GenericFormDriver {
   const { page, host, checks } = options;
+  const ashby = host === ASHBY_APPLY_HOST;
   const timeout = options.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
   page.setDefaultTimeout(timeout);
   let closed = false;
@@ -279,6 +352,14 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     const challenge = challengeOf(collected.signals);
     if (challenge !== null) return { kind: "challenge", state: { kind: "challenge", challenge } };
     guard();
+    if (ashby) {
+      const read = checkAshbyCollected(await page.evaluate(collectAshbyPage, null), page.url());
+      if (!read.ok) {
+        trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, read.problem);
+        return { kind: "other" };
+      }
+      return { kind: "form", index: NO_FORM, count: 0, page: read.page, getMethod: false };
+    }
     const generic = checkGenericCollected(
       await page.evaluate(collectGenericPage, null),
       page.url(),
@@ -318,7 +399,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
 
   // The one element a single control's locator finds in its form: by name, else by id.
   async function targetOf(index: number, locator: string) {
-    const scope = page.locator(FORMS).nth(index);
+    // On Ashby's page there is no form: the page is the scope, and the one match must be the only
+    // one in the whole page (the value read back also checks it sits in the application container).
+    const scope = index === NO_FORM ? page.locator(":root") : page.locator(FORMS).nth(index);
     if (/[\p{Cc}"\\]/u.test(locator))
       throw new DriverError("a locator has a character it can't use");
     for (const attr of ["name", "id"]) {
@@ -333,6 +416,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
 
   async function currentValue(index: number, locator: string): Promise<GenericValue> {
     guard();
+    if (index === NO_FORM) return page.evaluate(ashbyValueOf, { locator });
     return page.evaluate(genericValueOf, { formIndex: index, locator });
   }
 
@@ -347,6 +431,11 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     if (!field || field.kind !== fill.kind)
       throw new DriverError(`the form has no ${fill.kind} ${shown(fill.locator)}`);
     if (fill.kind === "text" || fill.kind === "textarea") {
+      // On Ashby's page the field is found page-wide: make sure it is still the one in the
+      // application container before anything is typed into it.
+      if (index === NO_FORM && (await currentValue(index, fill.locator)).count !== 1) {
+        throw new DriverError(`${shown(fill.locator)} isn't on the approved page`);
+      }
       const target = await targetOf(index, fill.locator);
       guard();
       await target.fill(fill.value);
@@ -358,6 +447,16 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       const target = await targetOf(index, fill.locator);
       guard();
       await target.selectOption([{ label: option }]);
+      return;
+    }
+    if ((fill.kind === "radio_group" || fill.kind === "checkbox_group") && index === NO_FORM) {
+      guard();
+      const size = await page.evaluate(ashbyChoose, {
+        locator: fill.locator,
+        index: fill.optionIndex as number,
+        expected: field.options.length,
+      });
+      if (size !== field.options.length) throw new DriverError(`${shown(fill.locator)} changed`);
       return;
     }
     if (fill.kind === "radio_group" || fill.kind === "checkbox_group") {
@@ -374,24 +473,48 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     throw new DriverError(`${shown(fill.locator)} is a ${fill.kind} field and can't be filled`);
   }
 
+  // Loads a URL on the apply host after the host checks (item 7), with the request guard on.
+  // Shared by the form and the account view, so neither can reach a page the other couldn't.
+  async function reach(url: string): Promise<void> {
+    guard();
+    if (genericHost(url) !== host)
+      throw new DriverError("the apply URL isn't on the driver's host");
+    if (checks.prohibited(host)) throw new DriverError("the apply host is a prohibited site");
+    if (!(await checks.resolvesPublic(host).catch(() => false))) {
+      throw new DriverError("the apply host doesn't resolve to public addresses only");
+    }
+    form = null;
+    await guardRequests();
+    guard();
+    await page.goto(url, { waitUntil: "load", timeout });
+  }
+
   return {
     async open(url) {
-      guard();
-      if (genericHost(url) !== host)
-        throw new DriverError("the apply URL isn't on the driver's host");
-      if (checks.prohibited(host)) throw new DriverError("the apply host is a prohibited site");
-      if (!(await checks.resolvesPublic(host).catch(() => false))) {
-        throw new DriverError("the apply host doesn't resolve to public addresses only");
-      }
-      form = null;
-      await guardRequests();
-      guard();
-      await page.goto(url, { waitUntil: "load", timeout });
+      await reach(url);
       const now = await read();
       if (now.kind === "challenge") return now.state;
       if (now.kind === "other") return { kind: "page", url: page.url() };
       form = { index: now.index, count: now.count, page: now.page, getMethod: now.getMethod };
       return { kind: "form", url: page.url(), page: now.page };
+    },
+
+    // Workday only (ADR-0039 item 2): the apply URL's own tenant must be the account's, so the
+    // view can never act on another employer's site. The site's actions then stay on this host.
+    async accountSite(input: { applyUrl: string; tenantKey: string }): Promise<AccountSite> {
+      guard();
+      const accountPage = options.accountPage;
+      if (accountPage === undefined) throw new DriverError("the driver has no account view");
+      const tenant = accountTenantOf(input.applyUrl);
+      if (tenant === null || tenant.tenantKey !== input.tenantKey) {
+        throw new DriverError("the apply URL isn't the account's site");
+      }
+      await reach(input.applyUrl);
+      return createWorkdaySite({
+        page: guardedPage(accountPage, guard),
+        host,
+        tenantLabel: tenant.tenantKey.slice("workday:".length),
+      });
     },
 
     async fillAndSubmit(fills: readonly GenericFill[], uploads: readonly GenericUpload[]) {
@@ -448,7 +571,10 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           throw new DriverError(`${shown(fill.locator)} doesn't hold its approved value`);
         }
       }
-      const submit = page.locator(FORMS).nth(opened.index).locator(SUBMIT_SELECTOR);
+      const submit =
+        opened.index === NO_FORM
+          ? page.locator(`button.${ASHBY.submit}`)
+          : page.locator(FORMS).nth(opened.index).locator(SUBMIT_SELECTOR);
       guard();
       const buttons = await submit.count();
       if (buttons !== 1) throw new DriverError(`the form has ${buttons} submit buttons, not one`);

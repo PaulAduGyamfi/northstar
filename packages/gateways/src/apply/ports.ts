@@ -7,6 +7,7 @@ import {
   isPostingClosed,
   isSubsystemOn,
   listHalfClosedClaims,
+  listHalfFinishedClaims,
   listStaleClaims,
   openAccountSecret,
   openSealedSecret,
@@ -71,6 +72,8 @@ export type ApplyPorts = {
     applyUrl?: string,
     // The required fields the package didn't fill, on `unmapped_required` (NS-361).
     missingFields?: readonly string[],
+    // `account` for an account step's stop, before the form opened (NS-322 slice 3d-2c).
+    stage?: Parameters<typeof recordNeedsHuman>[6],
   ) => ReturnType<typeof recordNeedsHuman>;
   transitionApplication: (
     input: Parameters<typeof transitionApplication>[1],
@@ -98,6 +101,9 @@ export type ApplyPorts = {
       candidateId: CandidateId;
       claimId: string;
       account: PackageAccount;
+      // The loaded package's apply URL: the account view loads it (its tenant must be the
+      // account's), so the steps start on the very site the form is on.
+      applyUrl: string;
       driver: GenericFormDriver;
     }) => Promise<AccountOutcome>;
   };
@@ -128,7 +134,10 @@ export type ApplyPorts = {
 // `limits` come from loadApplyLimits at the entry point (NS-143), never from a caller per call.
 export function dbPorts(
   db: Db,
-  deps: Pick<ApplyPorts, "readFile" | "openDriver" | "onStep" | "openGenericDriver">,
+  deps: Pick<
+    ApplyPorts,
+    "readFile" | "openDriver" | "onStep" | "openGenericDriver" | "accountSteps"
+  >,
   limits: ApplyLimits = DEFAULT_APPLY_LIMITS,
 ): ApplyPorts {
   return {
@@ -137,7 +146,8 @@ export function dbPorts(
     withdrawApproval: (input) => withdrawApproval(db, input),
     claimSubmission: (input) => claimSubmission(db, input, limits),
     recordSubmitted: (c, s, p) => recordSubmitted(db, c, s, p),
-    recordNeedsHuman: (c, s, r, url, missing) => recordNeedsHuman(db, c, s, r, url, missing),
+    recordNeedsHuman: (c, s, r, url, missing, stage) =>
+      recordNeedsHuman(db, c, s, r, url, missing, stage),
     recordDiagnostic: (c, s, d) => recordDiagnostic(db, c, s, d),
     transitionApplication: (input) => transitionApplication(db, input),
     isPostingClosed: (c, applicationId) => isPostingClosed(db, c, applicationId),
@@ -150,12 +160,13 @@ export function dbPorts(
   };
 }
 
-// The sweep's ports on the real write paths: the ledger's stale and half-closed claim reads, its
-// needs_human write and transitionApplication.
+// The sweep's ports on the real write paths: the ledger's stale, half-closed and half-finished
+// claim reads, its needs_human write and transitionApplication.
 export function dbSweepPorts(db: Db): SweepPorts {
   return {
     listStaleClaims: (candidateId) => listStaleClaims(db, candidateId),
     listHalfClosedClaims: (candidateId) => listHalfClosedClaims(db, candidateId),
+    listHalfFinishedClaims: (candidateId) => listHalfFinishedClaims(db, candidateId),
     recordNeedsHuman: (c, s, r) => recordNeedsHuman(db, c, s, r),
     transitionApplication: (input) => transitionApplication(db, input),
   };

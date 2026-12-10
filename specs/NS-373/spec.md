@@ -1,6 +1,6 @@
 # NS-373: Fill Ashby applications on the page Ashby builds without a form
 
-Status: slice 1 (recording) merged (#808); slice 2a (the reader) built; 2b (driver) and 2c (producer) next
+Status: slice 1 merged (#808), 2a merged (#820); 2b (the driver) built; 2c (the producer) next
 Requirements: APPLY-002, APPLY-006, APPLY-007
 Rules that apply: ADR-0002, ADR-0003, ADR-0028, `.claude/rules/gateways.md`, NS-142 slice 3's
 recording limits (`specs/NS-142/recorded-3.md`)
@@ -128,6 +128,16 @@ location lookup on focus, before the press; it was refused.
       a place (`@`) or `path:`; only the location box is `path:_systemfield_location`.
 - [x] The general reader still never reports a combobox.
 
+## Acceptance criteria (slice 2b)
+
+- [x] On `jobs.ashbyhq.com` the general driver reads with `collectAshbyPage`, fills the approved
+      text answers, presses the approved Yes/No button, picks the approved radio, uploads the
+      resume and presses Ashby's one submit button (real Chromium, synthetic page).
+- [x] A Yes/No answer that doesn't stay pressed presses nothing (`ashbyValueOf` reads
+      `aria-pressed` back before the click).
+- [x] The location box is never typed into, and the survey is never answered.
+- [x] The read before approval and the submission on Ashby's host also need `adapter:ashby`.
+
 ## Slice plan for the driver (each its own PR on #793)
 
 - **2a, the reader:** `collectAshbyPage` (self-contained in the page) with
@@ -137,12 +147,16 @@ location lookup on focus, before the press; it was refused.
   page built from the second recording's structure (above), with every request aborted, as
   `launch-real.test.ts` does: the stand-in DOM can't show what `closest`, computed style and
   `getClientRects` answer in a real page.
-- **2b, the driver:** fill text by name, the resume by its id, Yes/No by pressing the button and
-  reading `aria-pressed` and the hidden checkbox back, the location by typing and clicking the one
-  exact option, then read the page again and press the one submit button. Behind `adapter:ashby`.
+- **2b, the driver:** fill text by name, the resume by its id, Yes/No by pressing the button (never
+  one already pressed) and reading `aria-pressed` back together with the hidden checkbox the page
+  sends, a fieldset by its member's place, then read the page again and press the one submit
+  button. Behind `adapter:ashby`.
   The page reports the reader's counts itself, so the driver never acts on them: it counts the
   one container and the one submit button with Playwright's own strict locators, reads again right
-  before the click, and finds a field by its entry path (`path:`) only for the location combobox.
+  before the click, and finds a field by its entry path (`path:`) only for the location box.
+  The location box is never typed into in this slice: a package can't map a value to a combobox
+  with no options, so a required location question stops the package (2c must treat it as
+  `unmapped_required`, a handoff) until a later slice adds a stored location to type.
 - **2c, the producer:** the general filler's one-time page read takes Ashby's container, so the
   job pipeline files an Ashby package to the Gate.
 

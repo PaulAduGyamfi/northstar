@@ -4,6 +4,22 @@ import { termsFor } from "./terms.js";
 // Terms status per source (ADR-0003). Synthetic links only; nothing is fetched.
 
 describe("termsFor", () => {
+  it("names an Oracle Recruiting Cloud candidate site as oracle, read like a careers page (NS-391)", () => {
+    expect(
+      [
+        "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001",
+        "https://acme-corp.fa.em3.oraclecloud.com./hcmUI/CandidateExperience/en/sites/CX/",
+        "https://acme.fa.us2.oraclecloud.com.example.com/jobs",
+        "https://www.oracle.com/careers/",
+      ].map(termsFor),
+    ).toEqual([
+      { source: "oracle", terms: "public-feed" },
+      { source: "oracle", terms: "public-feed" },
+      { source: "careers-page", terms: "public-feed" },
+      { source: "careers-page", terms: "public-feed" },
+    ]);
+  });
+
   it("calls YC's own site and Work at a Startup prohibited (NS-288, #477)", () => {
     expect(
       [

@@ -113,6 +113,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   never a title, company or URL. `readAlertCandidates` (NS-199) reads only jobs that could still
   alert, fresh after the caller's `freshSince` (`coalesce(posted_at, first_seen_at)`, the age
   rule) or held and not yet sent; the window's length stays in `packages/sources`.
+  Paul's own cover letter (NS-390 slice 2a) has no table either: its PDF is a `stored_file` row,
+  and the current one is the newest `profile.cover_letter_set` or `profile.cover_letter_removed`
+  event (by `user`, the SHA-256 and size only, a fresh key per save), written only through
+  `cover-letter-write.ts` (`setCoverLetter`, `removeCoverLetter`) and read by `readCoverLetter`.
+  Removing it never deletes the file: a package already filed with it still reads the same bytes.
   Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
@@ -310,7 +315,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   resume.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
-  transaction; today only `saveTailoredResume`). CHECKs make the hash the bytes' own
+  transaction; `saveTailoredResume` and, since NS-390 slice 2a, `setCoverLetter`). CHECKs make the hash the bytes' own
   (`sha256(bytes)`), the type `application/pdf` and the size 1 byte to 5 MiB. A new
   `tailored_resume` version names its PDF in `pdf_sha256` (a foreign key; null on older versions).
   The bytes are Paul's resume: events carry the hash and size only. `readStoredFile` serves the
@@ -352,7 +357,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   through `apply-write.ts`. A trigger lets a submission row finish only once, and proof is
   append-only. `listStaleClaims` reads the claims in progress past `CLAIM_STALE_AFTER_MS` by the
   database clock, and `listHalfClosedClaims` (NS-177) the `outcome_unknown` rows whose
-  application is still `awaiting_approval` or `submitting`. A composite foreign key keeps a
+  application is still `awaiting_approval` or `submitting`. `listHalfFinishedClaims` (NS-376)
+  reads the ended rows (submitted, or needs_human but for `outcome_unknown` and `status_conflict`)
+  whose application is still `submitting` by that claim's own move (its newest status move carries
+  the gateway's key), with `submittedVia` from the decision, at most 50. A composite foreign key keeps a
   row's application within its candidate; `claimSubmission` takes its cap and gap only as `ApplyLimits`
   (`apply-config.ts`). Its events carry ids, the ATS and reason codes, never field values, URLs
   or HTML.
@@ -617,6 +625,16 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `handoff.prefilled` (by `user`; the application id, ATS and the package's field count, never a
   value; keyed per grant, so a replay stores nothing; its feed line is a fixed-word `reason`) for
   the candidate's own handoff and that handoff's own application.
+  Since NS-322 slice 3d-2c (migration 0141) a handoff has a `stage` (`form`, or `account` for an
+  account step's stop before the form opened) and an outcome may be `account_ready`, written only
+  by `finishAccountHandoff` (`account-handoff-write.ts`), the one caller of the `needs_human` →
+  `queued` move: `transitionApplication` refuses it but by `user` with reason code
+  `account_ready` and a key naming this application's `account` handoff closed as `account_ready`.
+  Never send a `form` handoff back: its form may have gone out (RES-006). Such a finished account
+  stop sent nothing, so it releases its claim key and requisition (`keyChain`: the next claim takes
+  `<key>#<n>`), and the trigger `apply_submission_one_per_application` (in place of the old unique
+  key) lets the next round's row in; any other earlier row still holds. Never widen that release.
+  One claim per approval decision (`apply_submission_decision_unique`): a spent decision replays.
   Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`), and that stop's
   `apply_submission.needs_human` event keeps `missingFields` (the form's field names only, at most
   20, `keptMissingFields`), read back with the job's stored form labels by

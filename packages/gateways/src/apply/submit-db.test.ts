@@ -28,7 +28,8 @@ import {
 } from "@opentelemetry/sdk-trace-base";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { FormDriver, PageState } from "./driver.js";
-import { dbPorts } from "./ports.js";
+import { dbPorts, dbSweepPorts } from "./ports.js";
+import { sweepStaleClaims } from "./stale.js";
 import { NotApprovedError, submitApplication } from "./submit.js";
 import { APPLY_URLS, CONFIRMATIONS, FORMS, makePackage, RESUME, sha } from "./test/fixtures.js";
 
@@ -380,6 +381,149 @@ describe("an approval whose package changed, on the real write paths (NS-211)", 
     expect([result, (await withdrawnEvents()).length]).toEqual([
       { ok: false, error: { kind: "FileChanged", file: "resume" } },
       0,
+    ]);
+  });
+});
+
+// What submitApplication's span recorded for the proof write (NS-376).
+function proofKept(): unknown {
+  return exporter.getFinishedSpans().find((s) => s.name === "apply.submit")?.attributes[
+    "northstar.apply.proof_kept"
+  ];
+}
+
+async function applicationEvents(): Promise<string[]> {
+  const rows = await db
+    .select({ type: schema.domainEvent.type, position: schema.domainEvent.position })
+    .from(schema.domainEvent);
+  return rows
+    .filter((r) => r.type.startsWith("application."))
+    .sort((a, b) => Number(a.position) - Number(b.position))
+    .map((r) => r.type);
+}
+
+describe("submitApplication keeping its proof and its move after a failure (NS-376)", () => {
+  it("keeps the proof of a confirmation page holding a NUL, marked where it was", async () => {
+    const decisionId = await approve();
+    const withNul = async (): Promise<PageState> => ({
+      kind: "page",
+      ...CONFIRMATIONS.greenhouse,
+      html: `${CONFIRMATIONS.greenhouse.html}\u0000`,
+      screenshotPng: PNG,
+    });
+    const result = await submitApplication(ports(withNul), {
+      candidateId,
+      decisionId,
+      package: pkg,
+    });
+    const [proof] = await db.select().from(applySchema.submissionProof);
+    expect([
+      result.ok && result.value.outcome,
+      await applicationStatus(),
+      proof?.confirmationHtml,
+      proofKept(),
+    ]).toEqual(["submitted", "submitted", `${CONFIRMATIONS.greenhouse.html}\uFFFD`, "cleaned"]);
+  });
+
+  it("keeps the page and typed values without the screenshot when its write keeps failing", async () => {
+    const decisionId = await approve();
+    const real = ports();
+    const failingScreenshot = {
+      ...real,
+      recordSubmitted: (...args: Parameters<typeof real.recordSubmitted>) =>
+        args[2].screenshotPng.length > 0
+          ? Promise.reject(new Error("statement timeout"))
+          : real.recordSubmitted(...args),
+    };
+    const result = await submitApplication(failingScreenshot, {
+      candidateId,
+      decisionId,
+      package: pkg,
+    });
+    const [proof] = await db.select().from(applySchema.submissionProof);
+    expect([
+      result.ok && result.value.outcome,
+      await applicationStatus(),
+      proof?.confirmationHtml,
+      proof?.screenshotPng.length,
+      proofKept(),
+    ]).toEqual(["submitted", "submitted", CONFIRMATIONS.greenhouse.html, 0, "no_screenshot"]);
+  });
+
+  // A run that crashes after recording its ending, before moving the application: the sweep
+  // finishes the move, with one event for it.
+  function crashingOn(to: ApplicationStatus) {
+    return (submit?: () => Promise<PageState>) => {
+      const real = ports(submit);
+      return {
+        ...real,
+        transitionApplication: (input: Parameters<typeof real.transitionApplication>[0]) =>
+          input.to === to
+            ? Promise.reject(new Error("worker died"))
+            : real.transitionApplication(input),
+      };
+    };
+  }
+
+  it("leaves the sweep to move a submission that crashed after its proof to submitted, once", async () => {
+    const decisionId = await approve();
+    await expect(
+      submitApplication(crashingOn("submitted")(), { candidateId, decisionId, package: pkg }),
+    ).rejects.toThrow("worker died");
+    const stuck = await applicationStatus();
+    await sweepStaleClaims(dbSweepPorts(db), candidateId);
+    await sweepStaleClaims(dbSweepPorts(db), candidateId);
+    expect([stuck, await applicationStatus(), await applicationEvents()]).toEqual([
+      "submitting",
+      "submitted",
+      ["application.submitting", "application.submitted"],
+    ]);
+  });
+
+  it("leaves the sweep to move a stop that crashed after its ledger write to needs_human, once", async () => {
+    const decisionId = await approve();
+    await expect(
+      submitApplication(
+        crashingOn("needs_human")(async () => ({ kind: "challenge", challenge: "captcha" })),
+        { candidateId, decisionId, package: pkg },
+      ),
+    ).rejects.toThrow("worker died");
+    const stuck = await applicationStatus();
+    await sweepStaleClaims(dbSweepPorts(db), candidateId);
+    await sweepStaleClaims(dbSweepPorts(db), candidateId);
+    expect([stuck, await applicationStatus(), await applicationEvents()]).toEqual([
+      "submitting",
+      "needs_human",
+      ["application.submitting", "application.needs_human"],
+    ]);
+  });
+
+  it("answers a refused proof write after one try, without writing again", async () => {
+    const decisionId = await approve();
+    const real = ports();
+    let calls = 0;
+    const refusing = {
+      ...real,
+      recordSubmitted: async () => {
+        calls++;
+        return { ok: false as const, error: { kind: "NotInProgress" as const } };
+      },
+    };
+    await expect(
+      submitApplication(refusing, { candidateId, decisionId, package: pkg }),
+    ).rejects.toThrow("submitted: NotInProgress");
+    expect(calls).toBe(1);
+  });
+
+  it("leaves the claim in progress for the sweep when every proof write fails", async () => {
+    const decisionId = await approve();
+    const failing = { ...ports(), recordSubmitted: () => Promise.reject(new Error("db down")) };
+    await expect(
+      submitApplication(failing, { candidateId, decisionId, package: pkg }),
+    ).rejects.toThrow("db down");
+    expect([proofKept(), await ledger()]).toEqual([
+      "none",
+      [{ status: "in_progress", reason: null }],
     ]);
   });
 });

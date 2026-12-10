@@ -1,4 +1,4 @@
-import { type AtsAdapter, capture, pageText } from "./adapter.js";
+import { type AtsAdapter, capture, shownText } from "./adapter.js";
 
 // Greenhouse hosted job boards. Standard field names are Greenhouse's own; custom questions
 // (`question_<id>`) come from the package's field map. The field names were checked against a
@@ -22,7 +22,7 @@ export const greenhouse: AtsAdapter = {
   // The confirmation page AND its message (NS-387), as SmartRecruiters' marker: the words alone
   // could be the employer's description or a form shown again after a failed submit, and either
   // would record a false "submitted". A real page that misses ends as a handoff Paul sees.
-  isConfirmation: ({ url, html }) =>
+  isConfirmation: ({ url, visibleText }) =>
     new URL(url).pathname.endsWith("/confirmation") &&
-    pageText(html).includes("thank you for applying"),
+    shownText(visibleText).includes("thank you for applying"),
 };

@@ -16,6 +16,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         line: "Northstar builds every application from it.",
       },
       {
+        href: "/settings/cover-letter",
+        title: "Your cover letter",
+        line: "Your own letter, for job forms that ask for one.",
+      },
+      {
         href: "/settings/contact",
         title: "Your contact details",
         line: "Your name, email and phone, for application forms.",
