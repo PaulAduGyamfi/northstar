@@ -67,8 +67,11 @@ describe("approvalNeeds", () => {
     ).toEqual(["may_have_applied", "rule_saved_answer", "extra_files", "edited"]);
   });
 
-  it("still names what the flags show when the facts couldn't be read", () => {
-    expect(approvalNeeds(pkg({ facts: null, coverLetter: "current" }))).toEqual(["your_letter"]);
+  it("says it couldn't check what's new when the facts couldn't be read", () => {
+    expect(approvalNeeds(pkg({ facts: null, coverLetter: "current" }))).toEqual([
+      "facts_unknown",
+      "your_letter",
+    ]);
   });
 
   it("names the other kinds by what they are", () => {

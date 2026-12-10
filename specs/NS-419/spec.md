@@ -23,8 +23,10 @@ over confirm), APR-002. No Gate rule changes.
    first in each.
 4. **Approve all in this group.** Only items "Decide several at once" already takes
    (`batchItems`), and never a career-site application (`approve_alone_site`). The rest are listed
-   as "Approve on its own card". It approves through the same `POST /approvals/decide`, with the
-   same undo. The server's checks still decide each one.
+   as "Approve on its own card". Only low-risk cards go in a group approve. It approves through
+   the same `POST /approvals/decide`, with the same undo, marked `batch: true`. "Decide several at
+   once" sends that mark too. With it the server runs every approve-alone check even for one card;
+   before, a single id skipped them.
 
 ## Not in this slice
 - "A question you'd tick" (needs reading the tick list per card).

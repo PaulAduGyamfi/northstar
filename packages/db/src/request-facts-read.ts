@@ -10,7 +10,8 @@ export type RequestFacts = {
   // Northstar never sent this form (APPLY-003) or drives the site with the general filler.
   formSeenBefore: boolean;
   adapter: "known" | "generic";
-  // Written answers that count as new: free text Paul hasn't approved word for word before.
+  // Written answers that count as new: free text that isn't a banked answer Paul approved word
+  // for word (his typed answers and settings among them), so the page says "to check".
   newWrittenAnswers: number;
 };
 
@@ -35,8 +36,12 @@ export async function readRequestFacts(
     facts.set(row.id, {
       formSeenBefore: f.formSeenBefore === true,
       adapter: f.adapter === "known" ? "known" : "generic",
-      newWrittenAnswers: (f.answers ?? []).filter((a) => a.source === "new" && a.freeTextWords > 0)
-        .length,
+      // A career site's package counts every value new, Paul's own contact details too, so it
+      // gives no count; its card says it is the company's own site instead.
+      newWrittenAnswers:
+        f.adapter === "known"
+          ? (f.answers ?? []).filter((a) => a.source === "new" && a.freeTextWords > 0).length
+          : 0,
     });
   }
   return facts;

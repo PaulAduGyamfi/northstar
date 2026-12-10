@@ -38,22 +38,26 @@ const NEEDS: Record<string, Need> = {
     group: "words",
   },
   drafted_letter: { words: () => "A cover letter Northstar wrote", risk: "medium", group: "words" },
+  facts_unknown: {
+    words: () => "Northstar couldn't check what's new in it",
+    risk: "medium",
+    group: "check",
+  },
   new_site: {
-    words: () => "A site Northstar hasn't sent to before",
+    words: () => "The company's own job site",
     risk: "medium",
     group: "site",
   },
   new_form: { words: () => "A form Northstar hasn't sent before", risk: "low", group: "site" },
   new_answers: {
-    words: (n) =>
-      n === 1 ? "1 written answer you haven't seen" : `${n} written answers you haven't seen`,
+    words: (n) => (n === 1 ? "1 written answer to check" : `${n} written answers to check`),
     risk: "low",
     group: "words",
   },
   your_letter: { words: () => "It sends your cover letter", risk: "low", group: "everyday" },
   extra_files: { words: () => "It sends files you added", risk: "low", group: "everyday" },
   edited: { words: () => "You edited it", risk: "low", group: "everyday" },
-  drafted_answer: { words: () => "An answer Northstar wrote", risk: "low", group: "words" },
+  drafted_answer: { words: () => "An answer to save for later forms", risk: "low", group: "words" },
   reply: { words: () => "A reply for your Gmail drafts", risk: "low", group: "everyday" },
   prep_plan: { words: () => "Prep time for your calendar", risk: "low", group: "everyday" },
   check_it: { words: () => "A quick look before it goes", risk: "low", group: "everyday" },
@@ -112,16 +116,16 @@ export function groupRows(
 }
 
 // What "Approve all in this group" may approve: only what "Decide several at once" takes
-// (`batchItems`), and never a career site's application, which is approved on its own card
-// (`approve_alone_site`). The rest are listed as approved on their own card. The server checks
-// every one again.
+// (`batchItems`), never a career site's application (`approve_alone_site`), and only a low-risk
+// card, so nothing medium or high goes out unopened. The rest are approved on their own card. The
+// button sends `batch: true`, so the server runs every approve-alone check even for one card.
 export function groupBatch(items: readonly QueueItem[]): {
   approvable: QueueItem[];
   alone: QueueItem[];
 } {
   const allowed = new Set(
     batchItems(items)
-      .filter((i) => !i.site && i.coverLetter !== "changed")
+      .filter((i) => !i.site && i.coverLetter !== "changed" && riskOf(i) === "low")
       .map((i) => i.requestId),
   );
   return {

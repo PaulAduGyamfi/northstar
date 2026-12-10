@@ -264,7 +264,7 @@ describe("GET /approvals", () => {
             coverLetter: null,
             coverLetterDrafted: false,
             extraFiles: null,
-            needs: ["check_it"],
+            needs: ["facts_unknown"],
             newAnswers: 0,
           },
         ],
@@ -1435,6 +1435,24 @@ describe("GET /approvals: why each request needs Paul (NS-419)", () => {
       throw new Error("down");
     };
     const res = await get("/approvals");
-    expect([res.status, JSON.parse(res.body).items[0].needs]).toEqual([200, ["check_it"]]);
+    expect([res.status, JSON.parse(res.body).items[0].needs]).toEqual([200, ["facts_unknown"]]);
+  });
+});
+
+describe("POST /approvals/decide: cards chosen together (NS-419)", () => {
+  it("refuses one other-domain reply sent as a batch, as it would two", async () => {
+    ports.otherDomainReplies = async (ids) => ids;
+    const res = await post("/approvals/decide", {
+      requestIds: [R1],
+      decision: "approve",
+      batch: true,
+    });
+    expect(JSON.parse(res.body).outcomes).toEqual([{ requestId: R1, outcome: "approve_alone" }]);
+  });
+
+  it("approves one card Paul opened, sent without the batch mark", async () => {
+    ports.otherDomainReplies = async (ids) => ids;
+    const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect(JSON.parse(res.body).outcomes[0].outcome).toBe("approved");
   });
 });

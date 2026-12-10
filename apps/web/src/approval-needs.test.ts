@@ -15,7 +15,7 @@ const item = (id: string, over: Partial<QueueItem> = {}): QueueItem => ({
 describe("needLine", () => {
   it("words every known reason, riskiest first, and counts new answers", () => {
     expect(needLine(item("a", { needs: ["drafted_letter", "new_answers"], newAnswers: 2 }))).toBe(
-      "Why this needs you: A cover letter Northstar wrote. 2 written answers you haven't seen.",
+      "Why this needs you: A cover letter Northstar wrote. 2 written answers to check.",
     );
   });
 
@@ -63,6 +63,7 @@ describe("groupBatch", () => {
   it("approves together only what may be approved in a batch, never a site or a must-read", () => {
     const { approvable, alone } = groupBatch([
       item("ok", { needs: ["new_answers"] }),
+      item("medium", { needs: ["new_site"] }),
       item("site", { site: { host: "careers.example.com", account: null } }),
       item("answer", { kind: "answer" }),
       item("read", { readAnswersFirst: true }),
@@ -73,7 +74,7 @@ describe("groupBatch", () => {
     ]);
     expect([approvable.map((i) => i.requestId), alone.map((i) => i.requestId)]).toEqual([
       ["ok"],
-      ["site", "answer", "read", "letter", "changed", "files", "hand"],
+      ["medium", "site", "answer", "read", "letter", "changed", "files", "hand"],
     ]);
   });
 });

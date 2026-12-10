@@ -324,6 +324,9 @@ const Decide = z.object({
   decision: z.enum(["approve", "reject"]),
   // A reject reason is stored by the Gate (it feeds learning) and never put in an event or span.
   reason: z.string().max(500).optional(),
+  // Several cards chosen together (NS-419: "Approve all in this group", "Decide several at
+  // once"), even when only one is sent: every approve-alone check runs, as for a batch.
+  batch: z.boolean().optional(),
 });
 
 const Outcome = z.union([
@@ -618,11 +621,14 @@ export function approvalEndpoints(
     auth: "session",
     input: Decide,
     output: z.object({ outcomes: z.array(Outcome) }),
-    handler: async ({ requestIds: sent, decision, reason }) => {
+    handler: async ({ requestIds: sent, decision, reason, batch }) => {
       // One written form (lowercase) before any check: the stores answer ids in lowercase and the
       // database's uuid ignores case, so an uppercase id would match no refusal below and still
       // be decided (NS-390 slice 3's security review).
       const requestIds = sent.map((id) => id.toLowerCase());
+      // A batch: more than one id, or cards chosen together from a list (NS-419), even one. Only a
+      // single card Paul opened is approved under the one-card rules.
+      const asBatch = requestIds.length > 1 || batch === true;
       // Approving a reply Paul can't see is refused before the Gate: it stays in the queue. A
       // reject still goes through, so an empty one can be cleared.
       const approving = decision === "approve";
@@ -639,42 +645,36 @@ export function approvalEndpoints(
       const missingPackage = new Set(approving ? await ports.missingPackages(requestIds) : []);
       // A reply to another domain than the sender's is approved only on its own, so Paul has its
       // warning in front of him; a batch never carries one through (NS-237 slice 2).
-      const alone = new Set(
-        approving && requestIds.length > 1 ? await ports.otherDomainReplies(requestIds) : [],
-      );
+      const alone = new Set(approving && asBatch ? await ports.otherDomainReplies(requestIds) : []);
       // An application for any career site: its card names the site that gets his details, so a
       // batch never carries one through, and one whose site can't be shown is never approved
       // (NS-336, ADR-0034 item 5).
       const sites = approving ? await ports.sites(requestIds) : [];
       for (const site of sites) if (site.host === null) missingPackage.add(site.requestId);
-      const aloneSite = new Set(requestIds.length > 1 ? sites.map((x) => x.requestId) : []);
+      const aloneSite = new Set(asBatch ? sites.map((x) => x.requestId) : []);
       // A package sending an answer a rule banked: never in a batch, and alone only once its
       // answers were served to Paul (NS-365, ADR-0046).
       const ruleBanked = approving ? await ports.ruleBankedAnswers(requestIds) : [];
-      const aloneAnswers = new Set(requestIds.length > 1 ? ruleBanked : []);
-      const unread = new Set(
-        requestIds.length === 1 ? ruleBanked.filter((id) => !wasRead(id)) : [],
-      );
+      const aloneAnswers = new Set(asBatch ? ruleBanked : []);
+      const unread = new Set(!asBatch ? ruleBanked.filter((id) => !wasRead(id)) : []);
       // A package sending Paul's cover letter (NS-390): never in a batch, where its letter isn't
       // shown, and never once he removed or replaced that letter, which would send a file he
       // stopped using.
       const letters = approving ? await ports.coverLetters(requestIds) : [];
       const letterChanged = new Set(letters.filter((l) => !l.current).map((l) => l.requestId));
-      const aloneLetter = new Set(requestIds.length > 1 ? letters.map((l) => l.requestId) : []);
+      const aloneLetter = new Set(asBatch ? letters.map((l) => l.requestId) : []);
       // A package sending files Paul added (#794 item 11): never in a batch, where they aren't named.
       const aloneFiles = new Set(
-        approving && requestIds.length > 1
-          ? (await ports.extraFiles(requestIds)).map((e) => e.requestId)
-          : [],
+        approving && asBatch ? (await ports.extraFiles(requestIds)).map((e) => e.requestId) : [],
       );
       // A package whose application was offered "apply on the job site yourself" (#794): never in
       // a batch, where its warning isn't shown.
       const aloneByHand = new Set(
-        approving && requestIds.length > 1 ? await ports.offeredByHand(requestIds) : [],
+        approving && asBatch ? await ports.offeredByHand(requestIds) : [],
       );
       // A letter Northstar drafted (NS-390 slice 3): alone, only once this server served it to him.
       const unreadLetter = new Set(
-        requestIds.length === 1
+        !asBatch
           ? letters
               .filter((l) => l.drafted && !lettersRead.wasRead(l.requestId))
               .map((l) => l.requestId)

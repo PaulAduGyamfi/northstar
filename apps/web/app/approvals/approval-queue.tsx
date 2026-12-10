@@ -161,7 +161,14 @@ export function ApprovalQueue({
     });
   }
 
-  async function decide(ids: string[], decision: "approve" | "reject", reason?: string) {
+  // `batch`: cards chosen together from a list (NS-419), so the server runs every approve-alone
+  // check even when only one is sent.
+  async function decide(
+    ids: string[],
+    decision: "approve" | "reject",
+    reason?: string,
+    batch = false,
+  ) {
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -177,6 +184,7 @@ export function ApprovalQueue({
             requestIds: ids.slice(i, i + MAX_BATCH),
             decision,
             ...(reason === undefined ? {} : { reason }),
+            ...(batch ? { batch: true } : {}),
           }),
         });
         if (res.status === 401) {
@@ -702,7 +710,7 @@ export function ApprovalQueue({
                 type="button"
                 className="secondary"
                 disabled={busy || chosen.length === 0}
-                onClick={() => void decide(chosen, "approve")}
+                onClick={() => void decide(chosen, "approve", undefined, true)}
               >
                 Approve selected ({chosen.length})
               </button>{" "}
@@ -710,7 +718,7 @@ export function ApprovalQueue({
                 type="button"
                 className="secondary"
                 disabled={busy}
-                onClick={() => void decide(ids, "approve")}
+                onClick={() => void decide(ids, "approve", undefined, true)}
               >
                 Approve all ({ids.length})
               </button>{" "}

@@ -11,9 +11,11 @@ export const NEED_CODES = [
   "signs_statement",
   "may_have_applied",
   "letter_changed",
-  // Medium: words or a site Paul hasn't seen.
+  // Medium: words or a site to look at first.
   "rule_saved_answer",
   "drafted_letter",
+  // The stored facts couldn't be read, so what's new isn't known: never called low risk.
+  "facts_unknown",
   "new_site",
   // Low: a quick look.
   "new_form",
@@ -64,6 +66,7 @@ export function approvalNeeds(item: NeedInput): NeedCode[] {
     else if (item.facts !== null && !item.facts.formSeenBefore) found.add("new_form");
     if ((item.facts?.newWrittenAnswers ?? 0) > 0) found.add("new_answers");
     if ((item.extraFiles ?? []).length > 0) found.add("extra_files");
+    if (item.facts === null) found.add("facts_unknown");
   }
   if (item.edited) found.add("edited");
   if (found.size === 0) found.add("check_it");
