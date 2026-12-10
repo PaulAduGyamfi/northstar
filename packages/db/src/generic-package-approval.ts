@@ -201,6 +201,8 @@ export async function deriveGenericPackage(
 // producer's check (checkFieldMap); every value here is `new`, so Paul reads each one.
 function labelTakes(key: ValueKey, label: string | null): boolean {
   if (key.source === "contact" || key.source === "file") return true;
+  // An address part fills only an Oracle section, never the first page (`resolves`).
+  if (key.source === "address") return false;
   return label !== null && !isNegatedQuestion(label) && !isDisguisedLabel(label);
 }
 
@@ -251,6 +253,13 @@ function resolves(
     case "file":
       // The resume's own name: the file uploaded is the stored PDF its SHA-256 names, never a value.
       return value === pkg.resume.fileName;
+    case "address": {
+      // A part of Paul's stored address, exactly (NS-391 slice 4b), and only on an Oracle site's
+      // package: no other form's mapper reads an address, so none other may carry one.
+      if (pkg.oracle === undefined) return false;
+      const stored = inputs.address?.[key.field] ?? null;
+      return stored !== null && stored === value;
+    }
   }
 }
 

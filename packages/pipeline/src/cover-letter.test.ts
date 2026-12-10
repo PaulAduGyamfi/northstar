@@ -44,6 +44,7 @@ const inputs = (over: Partial<PackageInputs> = {}): PackageInputs => ({
       postingId: "4012345",
     },
   ],
+  address: null,
   contact: { firstName: "Sam", lastName: "Rivera", email: "sam@example.com", phone: null },
   resume: { version: 1, pdfSha256: "a".repeat(64) },
   coverLetterSha256: null,

@@ -11,6 +11,8 @@ import {
   oracleSettingAllowed,
   oracleTenantOf,
   type PackageFile,
+  POSTAL_ADDRESS_FIELDS,
+  type PostalAddress,
   parseGenericPackage,
   type ValueKey,
 } from "@northstar/domain";
@@ -22,8 +24,8 @@ import { isFactualField, knownWording } from "./generic.js";
 // sends that email. So the package is the recorded email step plus the values the sections may take,
 // from Paul's stored records only (his decision 1 on #817, "approve known parts").
 //
-// The producer lists only what needs no tick (ADR-0034 item 6, NS-162 slice 3): his contact details
-// and the resume. The settings section 3's Yes/No questions take (work authorization, sponsorship,
+// The producer lists only what needs no tick (ADR-0034 item 6, NS-162 slice 3): his contact details,
+// his postal address (slice 4b: section 1 requires it, decision 5) and the resume. The settings section 3's Yes/No questions take (work authorization, sponsorship,
 // the NS-397 eligibility answers, "worked here before") need Paul's own tick in To approve, and the
 // Gate keeps those to `oracleSettingAllowed` (decision 3). A required question nothing fills stops
 // before Submit.
@@ -38,6 +40,8 @@ export type OracleBuildInput = {
   applyUrl: string;
   // The contact the package sends: Paul's, its email the application's tagged address.
   contact: ContactDetails;
+  // Paul's stored postal address: each part he gave is listed once (an empty optional part none).
+  address: PostalAddress;
   resume: PackageFile;
 };
 
@@ -58,6 +62,10 @@ export function buildOraclePackage(
   ];
   if (contact.phone !== null) {
     later.push({ key: { source: "contact", field: "phone" }, value: contact.phone, maxUses: 1 });
+  }
+  for (const field of POSTAL_ADDRESS_FIELDS) {
+    const value = input.address[field];
+    if (value !== null) later.push({ key: { source: "address", field }, value, maxUses: 1 });
   }
   later.push({ key: { source: "file", file: "resume" }, value: input.resume.fileName, maxUses: 1 });
 

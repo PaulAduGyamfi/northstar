@@ -19,6 +19,7 @@ import {
   oracleSettingAllowed,
   oracleShapeProblems,
   parseGenericPackage,
+  valueKeyId,
 } from "./generic-package.js";
 
 const page: GenericFormPage = {
@@ -606,5 +607,15 @@ describe("laterValueNeedsTick (NS-162 slice 2, ADR-0034 item 6)", () => {
       laterValueNeedsTick({ source: "contact", field: "email" }),
       laterValueNeedsTick({ source: "file", file: "resume" }),
     ]).toEqual([true, true, false, false]);
+  });
+});
+
+describe("an address key (NS-391 slice 4b)", () => {
+  it("has its own id by the part of the address it names", () => {
+    expect(valueKeyId({ source: "address", field: "postalCode" })).toBe("address:postalCode");
+  });
+
+  it("needs no tick, as a contact detail needs none", () => {
+    expect(laterValueNeedsTick({ source: "address", field: "city" })).toBe(false);
   });
 });

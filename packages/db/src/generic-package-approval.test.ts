@@ -13,6 +13,7 @@ import {
 } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { setAddress } from "./address-write.js";
 import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
 import { missingPackages, readDecisionPackage } from "./application-package-read.js";
 import { approvalRequest } from "./approval-schema.js";
@@ -989,6 +990,75 @@ describe("an Oracle site's package (NS-391 slice 4)", () => {
       kind: "InvalidRequest",
       fields: ["package.laterPageValues.3"],
     });
+  });
+
+  // Paul's address (synthetic), stored once for the address tests (NS-391 slice 4b).
+  const storeAddress = () =>
+    setAddress(db, {
+      candidateId,
+      address: {
+        country: "United States",
+        addressLine1: "1 Example Street",
+        addressLine2: null,
+        city: "Springfield",
+        region: "NY",
+        postalCode: "10001",
+        county: null,
+      },
+    });
+  const withAddress = (field: "city" | "county", value: string) => {
+    const p = oraclePkg();
+    return {
+      ...p,
+      laterPageValues: [
+        ...p.laterPageValues,
+        { key: { source: "address" as const, field }, value, maxUses: 1 },
+      ],
+    };
+  };
+
+  it("takes a part of Paul's stored address, with no tick", async () => {
+    await oracleSource();
+    await storeAddress();
+    expect(await refusal(withAddress("city", "Springfield"))).toBe("filed");
+  });
+
+  it("names an address part in To approve's view, never its value", async () => {
+    await oracleSource();
+    await storeAddress();
+    const filed = await request(withAddress("city", "Springfield"));
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const view = await readGenericPackageView(db, candidateId, filed.value.requestId);
+    expect([view?.laterPages.at(-1), JSON.stringify(view).includes("Springfield")]).toEqual([
+      { fill: { from: "address", field: "city" }, maxUses: 1 },
+      false,
+    ]);
+  });
+
+  it("refuses an address part that isn't Paul's stored one, or one he gave none for", async () => {
+    await oracleSource();
+    await storeAddress();
+    expect([
+      await refusal(withAddress("city", "Shelbyville")),
+      await refusal(withAddress("county", "Kings")),
+    ]).toEqual([
+      { kind: "InvalidRequest", fields: ["package.laterPageValues.3"] },
+      { kind: "InvalidRequest", fields: ["package.laterPageValues.3"] },
+    ]);
+  });
+
+  it("refuses an address part on a package for any other site", async () => {
+    await storeAddress();
+    const p = genericPkg();
+    expect(
+      await refusal({
+        ...p,
+        laterPageValues: [
+          ...p.laterPageValues,
+          { key: { source: "address", field: "city" }, value: "Springfield", maxUses: 1 },
+        ],
+      }),
+    ).toEqual({ kind: "InvalidRequest", fields: ["package.laterPageValues.1"] });
   });
 
   it("refuses a package for an Oracle site that leaves the Oracle part off", async () => {

@@ -14,6 +14,7 @@ import {
   APPROVAL_KINDS,
   type ApprovalKind,
   CANONICAL_QUESTIONS,
+  POSTAL_ADDRESS_FIELDS,
   type Result,
 } from "@northstar/domain";
 import { z } from "zod";
@@ -138,6 +139,8 @@ const GenericFill = z.discriminatedUnion("from", [
     field: z.enum(["firstName", "lastName", "fullName", "email", "phone"]),
   }),
   z.object({ from: z.literal("resume") }),
+  // A part of Paul's address (NS-391 slice 4b), by name: its value never reaches the page.
+  z.object({ from: z.literal("address"), field: z.enum(POSTAL_ADDRESS_FIELDS) }),
   z.object({ from: z.literal("value"), value: z.string() }),
 ]);
 
@@ -737,7 +740,9 @@ export function approvalEndpoints(
           ? { from: "contact" as const, field: f.field }
           : f.from === "resume"
             ? { from: "resume" as const }
-            : { from: "value" as const, value: f.value };
+            : f.from === "address"
+              ? { from: "address" as const, field: f.field }
+              : { from: "value" as const, value: f.value };
       // Field by field: nothing else from the stored package reaches the page.
       return {
         ok: true,

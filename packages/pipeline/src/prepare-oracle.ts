@@ -49,10 +49,14 @@ export async function prepareOraclePackage(
   const applyUrl = oracleApplyUrlOf(inputs.sources);
   const contact = inputs.contact;
   const pdf = inputs.resume?.pdfSha256 ?? null;
+  // The form's first section requires an address (decision 5): without one stored, the run would
+  // only stop before Submit, so Paul hears it now, before anything waits for his OK.
+  const address = inputs.address;
   if (applyUrl === null) add("no_apply_page");
   if (!contact) add("no_contact");
+  if (!address) add("no_address");
   if (!pdf) add("no_resume_file");
-  if (applyUrl === null || !contact || !pdf) return needsYou();
+  if (applyUrl === null || !contact || !address || !pdf) return needsYou();
 
   // The application's tagged address, kept for good once assigned, so a rerun builds the same
   // package (NS-248), as the other producers do.
@@ -67,6 +71,7 @@ export async function prepareOraclePackage(
       applicationId: inputs.application.id,
       applyUrl,
       contact: formContact,
+      address,
       resume: { fileName: resumeFileName(formContact), sha256: pdf },
     };
     return buildOraclePackage(buildInput);

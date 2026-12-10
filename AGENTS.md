@@ -2618,6 +2618,16 @@ Exists now:
     `oracleSettingAllowed` settings and no banked answer, and `keyForOracleQuestion`
     (`packages/pipeline`) is the `KeyForQuestion` rule 3d binds: the general filler's own reading
     of a setting's label, a plain Yes or No, and only an `oracleSettingAllowed` setting.
+    Since slice 4b-2 Oracle jobs are routed (on a branch that merges with 3d's binding): a job with
+    no ATS source and an Oracle posting is `preparableKind` `oracle` (`oracleApplyUrlOf`, moved to
+    `packages/domain`; never the general filler's page), `preparePackage` answers `oracle`, and
+    `prepareApplication` (`packages/pipeline`), which the worker binds as its package step, hands
+    it to `prepareOraclePackage` on the `pipeline` pool, opening nothing. A new value key,
+    `{ source: "address", field }` (a `POSTAL_ADDRESS_FIELDS` part), lists Paul's stored address
+    (`readPackageInputs`' `address`, from `profile_address`): the producer lists each part he gave
+    and stops at `no_address` without one, the Gate takes a part only on an Oracle site's package
+    and only exactly the stored value, no tick needed, and To approve names each part ("your
+    street address"), never its value.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own

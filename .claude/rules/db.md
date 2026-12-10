@@ -328,6 +328,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `missingPackages` keeps it unapprovable until slice 4b-2 routes Oracle jobs (after 3d drives
   them). `readGenericPackageView` gives its signature (slice 4b-1) and `readGenericTickContext`
   says it is Oracle's, so nothing but `oracleSettingAllowed` settings is offered for a tick.
+  Its address parts (slice 4b-2, `{ source: "address" }` keys) are resolved from
+  `readPackageInputs`' `address` (`readAddress`) exactly, and only on a package with the `oracle`
+  part: never let another package carry one, and the view names a part, never its value.
   General form filler packages (NS-316 slice 5, ADR-0034, migrations 0125–0126) are `generic_application_package`, one
   per `application_package` Gate request whose package is generic, append-only (a trigger), with
   the same foreign key to the request's id, candidate, kind and hash and a CHECK that its `ats` is

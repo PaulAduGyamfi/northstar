@@ -188,11 +188,18 @@ Cut in two PRs:
       "The last page asks you to sign the company's statement with your name." and "Approving
       lets Northstar sign it as: <name>" (or that Northstar stops before it, for none). The
       `missingPackages` hold stays.
-  - **4b-2 (after 3d merges):**
+  - **4b-2 (on the same branch; the PR waits for 3d, orchestrator 2026-12-10):**
     - `preparableKind` answers `oracle` for a job with no ATS source whose source
       `oracleTenantOf` reads (never `generic`), and the job pipeline builds it on the `pipeline`
-      pool (no browser: nothing is read), behind `patched`.
-    - The `missingPackages` hold is lifted, and the address keys join.
+      pool (no browser: nothing is read). Built through `prepareApplication`, the package step
+      the worker binds, so no workflow change and no `patched`.
+    - Address keys: `{ source: "address", field }` over `PostalAddress`'s parts. The producer
+      lists each part Paul gave and stops at `no_address` without one; the Gate resolves a part
+      from `profile_address` exactly, only on an Oracle package, no tick; To approve names each
+      part, never its value.
+    - Once 3d is on main: bind `keyForOracleQuestion` through `oracleStepsPorts`' fifth argument,
+      map the recorded address boxes to the address keys in the planner, and only then lift the
+      `missingPackages` hold and `OracleNotBuilt`, when the whole path is wired end to end.
 
 Done when: an Oracle job's package waits in To approve with the signature shown, no policy can
 approve it, and an approved one sends nothing (`OracleNotBuilt`) until 3d.

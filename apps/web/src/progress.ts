@@ -66,6 +66,7 @@ const QUESTION_CODES = new Set([
 const NEED_WORDS: Record<string, string> = {
   no_contact: "add your contact details",
   no_phone: "add your phone number",
+  no_address: "add your home address",
   no_resume_file: "add your resume",
   file_upload: "add a file the form asks for",
   cover_letter: "write a cover letter",
@@ -104,7 +105,8 @@ export function hasUnsupportedNeeds(needs: ProgressView["needs"]): boolean {
 // answers page (NS-341, below), which needs the application's id.
 const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
   {
-    codes: ["no_contact", "no_phone"],
+    // NS-391: the home address card is on the same page.
+    codes: ["no_contact", "no_phone", "no_address"],
     href: "/settings/contact",
     label: "Add your contact details",
   },

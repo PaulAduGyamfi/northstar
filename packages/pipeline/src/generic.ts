@@ -237,6 +237,10 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
       if (!isResumeLabel(label)) return { ok: false, reason: "not_matched" };
       return { ok: true, value: ctx.resume.fileName };
     }
+    // An address part fills only an Oracle site's sections (NS-391 slice 4b): the general filler
+    // never reads a label as one.
+    case "address":
+      return { ok: false, reason: "not_matched" };
     case "setting": {
       if (!isFreeText(field) && !isChoice(field)) return { ok: false, reason: "kind_mismatch" };
       // Code answers the label from the settings itself; the pick stands only if that answer used

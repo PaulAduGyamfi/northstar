@@ -97,6 +97,15 @@ describe("fillWords", () => {
   });
 });
 
+describe("an address part (NS-391 slice 4b)", () => {
+  it("is named, never shown", () => {
+    expect([
+      fillWords({ from: "address", field: "addressLine1" }),
+      fillWords({ from: "address", field: "postalCode" }),
+    ]).toEqual(["your street address", "your ZIP code"]);
+  });
+});
+
 describe("the Oracle e-signature (NS-391 slice 4b)", () => {
   it("says the last page signs the company's statement, with the name Northstar types", () => {
     expect(

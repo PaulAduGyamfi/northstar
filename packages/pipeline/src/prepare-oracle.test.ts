@@ -7,6 +7,7 @@ import {
   readPipelineState,
   saveTailoredResume,
   schema,
+  setAddress,
   setApprovalPolicies,
   setContact,
   setProfileSetting,
@@ -59,9 +60,21 @@ afterEach(() => close());
 const setting = (field: string, qualifier: string | null, value: string) =>
   setProfileSetting(db, { candidateId, field, qualifier: qualifier ?? undefined, value });
 
-// Paul's contact, a tailored PDF and some settings: what the package is built from.
-async function storeProfile(): Promise<void> {
+// A synthetic postal address: no second line or county, so those parts are listed as none.
+const ADDRESS = {
+  country: "United States",
+  addressLine1: "1 Example Street",
+  addressLine2: null,
+  city: "Springfield",
+  region: "NY",
+  postalCode: "10001",
+  county: null,
+};
+
+// Paul's contact, address, a tailored PDF and some settings: what the package is built from.
+async function storeProfile({ withAddress = true } = {}): Promise<void> {
   await setContact(db, { candidateId, contact: CONTACT });
+  if (withAddress) await setAddress(db, { candidateId, address: ADDRESS });
   await setting("work_authorization", "United States", "yes");
   await setting("needs_sponsorship", null, "no");
   await setting("age_18_or_older", null, "yes");
@@ -140,7 +153,7 @@ describe("prepareOraclePackage", () => {
     ]);
   });
 
-  it("lists only the contact details and the resume: Paul ticks any setting himself", async () => {
+  it("lists only the contact details, the address and the resume: Paul ticks any setting himself", async () => {
     await storeProfile();
     await prepare();
     const stored = await storedPackage();
@@ -148,6 +161,11 @@ describe("prepareOraclePackage", () => {
       [{ source: "contact", field: "firstName" }, "Test"],
       [{ source: "contact", field: "lastName" }, "Person"],
       [{ source: "contact", field: "phone" }, "+1 555 0100"],
+      [{ source: "address", field: "country" }, "United States"],
+      [{ source: "address", field: "addressLine1" }, "1 Example Street"],
+      [{ source: "address", field: "city" }, "Springfield"],
+      [{ source: "address", field: "region" }, "NY"],
+      [{ source: "address", field: "postalCode" }, "10001"],
       [{ source: "file", file: "resume" }, "Test-Person-resume.pdf"],
     ]);
   });
@@ -193,10 +211,23 @@ describe("prepareOraclePackage", () => {
     ]).toEqual([{ kind: "refused", reason: "not_queued" }, 1, 1]);
   });
 
-  it("files nothing and says why while Paul's contact or the job's resume is missing", async () => {
+  it("files nothing and says why while Paul's contact, address or the job's resume is missing", async () => {
     const result = await prepare();
     expect([result, await status()]).toEqual([
-      { kind: "needs_human", reasons: { no_contact: 1, no_resume_file: 1 }, recorded: true },
+      {
+        kind: "needs_human",
+        reasons: { no_contact: 1, no_address: 1, no_resume_file: 1 },
+        recorded: true,
+      },
+      "queued",
+    ]);
+  });
+
+  it("files nothing and asks for the address alone when it is the one thing missing", async () => {
+    await storeProfile({ withAddress: false });
+    const result = await prepare();
+    expect([result.kind === "needs_human" && result.reasons, await status()]).toEqual([
+      { no_address: 1 },
       "queued",
     ]);
   });
@@ -244,6 +275,7 @@ describe("routing an Oracle job (NS-391 slice 4b)", () => {
     const result = await prepareApplication(db, { candidateId, applicationId });
     expect(result.kind === "needs_human" && result.reasons).toEqual({
       no_contact: 1,
+      no_address: 1,
       no_resume_file: 1,
     });
   });

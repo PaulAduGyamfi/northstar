@@ -11,6 +11,19 @@ const Fill = z.discriminatedUnion("from", [
     field: z.enum(["firstName", "lastName", "fullName", "email", "phone"]),
   }),
   z.object({ from: z.literal("resume") }),
+  // A part of Paul's address (NS-391 slice 4b), named only.
+  z.object({
+    from: z.literal("address"),
+    field: z.enum([
+      "country",
+      "addressLine1",
+      "addressLine2",
+      "city",
+      "region",
+      "postalCode",
+      "county",
+    ]),
+  }),
   z.object({ from: z.literal("value"), value: z.string() }),
 ]);
 export type GenericFillView = z.infer<typeof Fill>;
@@ -33,10 +46,22 @@ const CONTACT_WORDS: Record<"firstName" | "lastName" | "fullName" | "email" | "p
   phone: "your phone number",
 };
 
+// A part of Paul's address in words (NS-391 slice 4b): named, as a contact detail is.
+const ADDRESS_WORDS: Record<Extract<GenericFillView, { from: "address" }>["field"], string> = {
+  country: "your country",
+  addressLine1: "your street address",
+  addressLine2: "the second line of your street address",
+  city: "your city",
+  region: "your state",
+  postalCode: "your ZIP code",
+  county: "your county",
+};
+
 // What fills a field, in words.
 export function fillWords(fill: GenericFillView): string {
   if (fill.from === "contact") return CONTACT_WORDS[fill.field];
   if (fill.from === "resume") return "your resume";
+  if (fill.from === "address") return ADDRESS_WORDS[fill.field];
   return fill.value;
 }
 

@@ -3,6 +3,7 @@ import {
   type ContactKeyField,
   type GenericApplicationPackage,
   genericHost,
+  type PostalAddressField,
   parseGenericPackage,
   type ValueKey,
 } from "@northstar/domain";
@@ -24,6 +25,8 @@ import { genericApplicationPackage } from "./generic-package-schema.js";
 export type GenericFill =
   | { from: "contact"; field: ContactKeyField }
   | { from: "resume" }
+  // A part of Paul's postal address (NS-391 slice 4b), named, never its value.
+  | { from: "address"; field: PostalAddressField }
   | { from: "value"; value: string };
 
 export type GenericPackageView = {
@@ -70,6 +73,7 @@ export async function readGenericPackage(
 function fillOf(key: ValueKey, value: string): GenericFill {
   if (key.source === "contact") return { from: "contact", field: key.field };
   if (key.source === "file") return { from: "resume" };
+  if (key.source === "address") return { from: "address", field: key.field };
   return { from: "value", value };
 }
 

@@ -220,6 +220,7 @@ describe("readPackageInputs", () => {
       companyName: "Example Corp",
       sources: [],
       contact: null,
+      address: null,
       resume: null,
       coverLetterSha256: null,
       settings: [],

@@ -12,6 +12,7 @@ import {
   saveFitScore,
   savePreferences,
   schema,
+  setAddress,
   setContact,
   setFeatureSetting,
   setProfileSetting,
@@ -342,6 +343,19 @@ describe("an Oracle job through the job pipeline (NS-391 slice 4b)", () => {
         return new Response("not found", { status: 404 });
       }) as typeof fetch,
     };
+    // The form's first section requires Paul's address (synthetic).
+    await setAddress(db, {
+      candidateId,
+      address: {
+        country: "United States",
+        addressLine1: "1 Example Street",
+        addressLine2: null,
+        city: "Springfield",
+        region: "NY",
+        postalCode: "10001",
+        county: null,
+      },
+    });
     const temporal = fakeTemporal();
     await setFeatureSetting(db, { candidateId, key: "job_pipeline", value: true });
     const starter = createStarterActivities(

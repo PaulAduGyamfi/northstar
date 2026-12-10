@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ContactDetails, PackageFile } from "./apply-package.js";
 import { canonicalJson } from "./canonical-json.js";
 import { PackageAccount } from "./package-account.js";
+import { POSTAL_ADDRESS_FIELDS } from "./postal-address.js";
 import { CANONICAL_QUESTIONS, FACTUAL_FIELDS, KNOWN_WORDING_FIELDS } from "./question-canon.js";
 import { err, ok, type Result } from "./result.js";
 
@@ -139,6 +140,10 @@ export const ValueKey = z.discriminatedUnion("source", [
     .strict(),
   z.object({ source: z.literal("answer"), code: z.enum(CANON_CODES) }).strict(),
   z.object({ source: z.literal("file"), file: z.literal("resume") }).strict(),
+  // One part of Paul's stored postal address (NS-391 slice 4b, his decision 5 on #817): only an
+  // Oracle site's package carries one, since its form requires the address and no other path's
+  // mapper reads one. The Gate resolves it from `profile_address`.
+  z.object({ source: z.literal("address"), field: z.enum(POSTAL_ADDRESS_FIELDS) }).strict(),
 ]);
 export type ValueKey = z.infer<typeof ValueKey>;
 
@@ -187,8 +192,9 @@ export const LATER_PAGE_PLAIN_FIELDS = [
 ] as const satisfies readonly (typeof FACTUAL_FIELDS)[number][];
 
 // Whether a later-page key needs Paul's tick (ADR-0034 item 6): a banked answer, or any setting but
-// a plain, unkeyed one. Contact and file keys need none: item 6 names only APPLY-012 and answer
-// keys, so the Gate accepts them on purpose (they go only to the host Paul approved). The producer
+// a plain, unkeyed one. Contact, file and (NS-391) address keys need none: item 6 names only
+// APPLY-012 and answer keys, so the Gate accepts them on purpose (they go only to the host Paul
+// approved). The producer
 // lists none of them anyway. The Gate refuses a key that needs a tick until ticking exists (slice 3).
 export function laterValueNeedsTick(key: ValueKey): boolean {
   if (key.source === "answer") return true;
@@ -210,6 +216,8 @@ export function valueKeyId(key: ValueKey): string {
       return `setting:${key.field}:${key.qualifier ?? ""}`;
     case "answer":
       return `answer:${key.code}`;
+    case "address":
+      return `address:${key.field}`;
   }
 }
 

@@ -329,7 +329,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   signature page, never an empty name. To approve words the signature since slice 4b-1, and
   until 4b-2 routes Oracle jobs (after 3d), `missingPackages` keeps an Oracle package
   unapprovable. The `KeyForQuestion` port is bound only to `keyForOracleQuestion`
-  (`packages/pipeline`): never a looser reading of an employer's question.
+  (`packages/pipeline`): never a looser reading of an employer's question. An address part
+  (slice 4b-2) is an approved `laterPageValues` entry like any other: the planner fills an address
+  box only from it, by the recording's own names.
   On `jobs.ashbyhq.com` the general driver fills that page (slice 2b) only through the reader's
   locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`
   (`browser/ashby-fill.ts`: inside the application container only). It presses a Yes/No button
