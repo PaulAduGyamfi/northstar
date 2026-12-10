@@ -15,7 +15,7 @@ fault tests drive only the older form, with named fields, a native select and `m
 
 ## What
 
-There is no product change. This slice adds tests only:
+One product change, the driver's wait after submit (below). Otherwise tests only:
 - `apps/worker/src/test/ats-pages.ts` serves the current board as a stub on 127.0.0.1, with an
   invented script standing in for Greenhouse's. It posts the answers, then opens the confirmation
   page. The new fault `board: "current"` selects it. `scriptSends: false` drops the script.
@@ -27,6 +27,17 @@ There is no product change. This slice adds tests only:
   - The page's script doesn't send the form. No application reaches Greenhouse (the native submit
     only reloads the posting), and the run ends as a
     `no_confirmation` handoff, never as `submitted`.
+
+## The driver's wait after submit (found by this test in CI)
+
+On the first CI run the sent application ended as a handoff: the driver read the page before the
+page's script had opened the confirmation page. The driver (`fillAndSubmit`, `packages/gateways`)
+now waits, after the click and at most `min(step limit, 30 s)`, for the page to leave the form's
+URL, then for the network to go quiet as before. A page that stays put is still read as it is.
+The confirmation markers are unchanged: they still need the confirmation page's URL and its words,
+so the wait can only turn a false handoff into a recognized confirmation. The stub's script now
+pauses briefly before it posts, as a real form's checks do, and its server takes half a second to
+answer. The test names each handoff's reason.
 
 ## Not in this slice
 

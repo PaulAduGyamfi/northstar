@@ -103,6 +103,9 @@ function currentBoardPage(scriptSends: boolean): string {
   // The page's own script sends the form: never the browser's native get submit.
   if (${scriptSends}) document.getElementById("application-form").addEventListener("submit", async (event) => {
     event.preventDefault();
+    // The script's own work before it posts (checking the answers, fetching a token): the page is
+    // still idle when the click returns.
+    await new Promise((resolve) => setTimeout(resolve, 300));
     const body = new FormData();
     for (const id of ["first_name", "last_name", "email"]) {
       body.append(id, document.getElementById(id).value);
@@ -175,7 +178,13 @@ export function stubAtsPages() {
           res.end("<!doctype html><html><body><h1>Something went wrong.</h1></body></html>");
           return;
         }
-        res.end(fault.board === "current" ? "{}" : CONFIRMATION_PAGE);
+        if (fault.board === "current") {
+          // A real server takes a moment to take an application: the page stays idle meanwhile,
+          // and its script opens the confirmation page only once this answers (#794 item 8).
+          setTimeout(() => res.end("{}"), 500);
+          return;
+        }
+        res.end(CONFIRMATION_PAGE);
       } else if (
         req.method === "GET" &&
         fault.board === "current" &&

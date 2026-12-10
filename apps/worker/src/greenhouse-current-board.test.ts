@@ -72,7 +72,8 @@ withBrowser(
       // The application's own tagged address (VER-007).
       email: /^test\+ns-[a-z2-7]{6}@example\.com$/.test(part(body, "email") ?? ""),
       resume: /name="resume"; filename="[^"]+\.pdf"/.test(body?.toString("latin1") ?? ""),
-      handoffs: (await listOpenHandoffs(db, candidateId)).length,
+      // By reason, so a stop says which one it was.
+      handoffs: (await listOpenHandoffs(db, candidateId)).map((h) => h.reason),
       claims: (await db.select().from(applySchema.applySubmission)).length,
       status: (await db.select().from(schema.application))[0]?.status,
     }).toEqual({
@@ -82,7 +83,7 @@ withBrowser(
       answers: ["Test", "Person", "No"],
       email: true,
       resume: true,
-      handoffs: 0,
+      handoffs: [],
       claims: 1,
       status: "submitted",
     });
