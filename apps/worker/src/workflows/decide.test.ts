@@ -112,4 +112,12 @@ describe("isStartTimeout (NS-384)", () => {
       isStartTimeout(undefined),
     ]).toEqual([false, false, false, false]);
   });
+
+  it("never reads a retry's start timeout as couldn't start: an earlier attempt may have run", () => {
+    // Temporal chains the earlier attempt's failure as the timeout's cause.
+    const retry = Object.assign(new TimeoutFailure(undefined, undefined, "SCHEDULE_TO_START"), {
+      cause: new TimeoutFailure(undefined, undefined, "HEARTBEAT"),
+    });
+    expect(isStartTimeout(retry)).toBe(false);
+  });
 });

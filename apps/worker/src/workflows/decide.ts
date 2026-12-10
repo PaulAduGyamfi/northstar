@@ -68,10 +68,13 @@ export function notApprovedReason(cause: unknown): string | null {
 export const stillWaiting = (decisionId: string | null, withdrawn: boolean): boolean =>
   decisionId === null && !withdrawn;
 
-// Whether an activity failure's cause is Temporal's schedule-to-start limit: no worker on the task's
-// queue picked it up in time (NS-384). Plain code over the failure's shape, so it is tested without
-// a Temporal server; the workflow passes in ActivityFailure.cause.
+// Whether an activity failure's cause is Temporal's schedule-to-start limit on a task no earlier
+// attempt ran: no worker on its queue picked it up in time (NS-384). A retry's timeout carries the
+// earlier attempt's failure as its own cause; that attempt may have reached the gateway, so it is
+// never read as "couldn't start". Plain code over the failure's shape, so it is tested without a
+// Temporal server; the workflow passes in ActivityFailure.cause.
 export function isStartTimeout(cause: unknown): boolean {
   if (typeof cause !== "object" || cause === null) return false;
-  return (cause as { timeoutType?: unknown }).timeoutType === "SCHEDULE_TO_START";
+  const { timeoutType, cause: earlier } = cause as { timeoutType?: unknown; cause?: unknown };
+  return timeoutType === "SCHEDULE_TO_START" && earlier == null;
 }

@@ -134,12 +134,9 @@ async function runSubmission(
   await condition(() => decisionId !== null || withdrawn);
   if (decisionId === null) return { result: { kind: "withdrawn" }, calls: 0 };
 
-  // Calls that reached the gateway, and the "not now" waits between them (decide's MAX_WAITS).
-  let calls = 0;
-  let waits = 0;
   // Old runs keep the call without a start limit, as their history recorded it.
   const startLimit = patched("ns-384-start-limit");
-  for (;;) {
+  for (let waits = 0; ; waits++) {
     let step: Awaited<ReturnType<typeof submitOnce>>;
     try {
       const submit = startLimit ? submitWithStartLimit : submitOnce;
@@ -154,25 +151,22 @@ async function runSubmission(
       // one letter, rather than waiting on: Paul's choices on a letter (do it yourself, stop
       // trying) must never be followed by a send he can't see coming (NS-384 review). The
       // approval stays live, so the round can be started again (NS-385). An attempt that started
-      // earlier and died may still hold its claim: the stale-claim sweep closes it.
+      // earlier and died isn't read as one (isStartTimeout): it fails as activity_failed below.
       if (error instanceof ActivityFailure && isStartTimeout(error.cause)) {
-        return { result: { kind: "not_started" }, calls: Math.max(calls, 1) };
+        return { result: { kind: "not_started" }, calls: Math.max(waits, 1) };
       }
-      calls++;
       const reason = error instanceof ActivityFailure ? notApprovedReason(error.cause) : null;
-      if (reason !== null) return { result: { kind: "not_approved", reason }, calls };
+      if (reason !== null) return { result: { kind: "not_approved", reason }, calls: waits + 1 };
       // Stopping the workflow is not a failed submission: an explicit stop records nothing.
       if (isCancellation(error)) throw error;
       // The activity failed for good: a dead letter makes it visible, then the workflow fails so
       // it shows in Temporal too. The input was checked at the start, so this can't fail on it.
       const retryState = error instanceof ActivityFailure ? error.retryState : undefined;
-      await recordEnding(input, { kind: "activity_failed" }, failedAttempts(calls - 1, retryState));
+      await recordEnding(input, { kind: "activity_failed" }, failedAttempts(waits, retryState));
       throw error;
     }
-    calls++;
     const next = decide(step, waits);
-    if (next.kind === "finish") return { result: next.result, calls };
-    waits++;
+    if (next.kind === "finish") return { result: next.result, calls: waits + 1 };
     await sleep(next.ms);
   }
 }

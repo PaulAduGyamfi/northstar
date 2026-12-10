@@ -22,8 +22,10 @@ applications were waiting.
   The security review found that unsafe: Status offers "I'll do it myself" and "Stop trying" on
   the letter, and a send after Paul applied by hand would be a second application. The approval
   stays live, so the round can be started again on purpose (NS-385, #806, "Try again").
-- An attempt that started earlier, took its claim and died may still hold that claim. The
-  stale-claim sweep closes it as before (`outcome_unknown`).
+- Only a task no earlier attempt ran reads as "couldn't start" (`isStartTimeout`: a retry's
+  timeout carries the earlier attempt's failure as its cause). A retry that timed out after an
+  attempt reached the gateway fails as `activity_failed`, as before, since that attempt may have
+  sent it; the stale-claim sweep closes its claim (`outcome_unknown`).
 - An hour, not less: with one browser at a time, a few rounds queued behind each other must not
   read as "sending off".
 - Status words the reason in plain words (`apps/web/src/dead-letters.ts`).
@@ -49,6 +51,10 @@ links to "What Northstar does for you" and names the paused switch when that swi
   as any ending does, and the run waits on it.
 - A pool that is on but busy for over an hour (many rounds queued) ends that run too, with the
   same letter. Nothing is lost: the approval stays live for a restart.
+- Until NS-385 (#806) lands, such a round is a dead end in the app. The starter won't restart it
+  (its window is an hour and Temporal refuses the same id), and the letter's "Try again" says it
+  can't restart. Before this ticket it went out by itself once sending was back on, but silently
+  and unsafely (above). NS-385 is the next ticket, by the same agent.
 
 ## Observability
 One `dead_letter.recorded` feed line per run (the letter's own event). No new span: the workflow
