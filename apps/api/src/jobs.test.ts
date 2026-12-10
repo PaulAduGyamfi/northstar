@@ -1,8 +1,11 @@
 import { createServer, type Server } from "node:http";
-import type { FitWhy } from "@northstar/db";
+import type { FitWhy, JobDetail } from "@northstar/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import {
+  DESCRIPTION_LINE_MAX,
+  DESCRIPTION_LINES,
+  descriptionLines,
   type FillAnswer,
   JOBS_PAGE_MAX,
   type JobsPorts,
@@ -10,6 +13,7 @@ import {
   jobWhy,
   postingLink,
   type QueueAnswer,
+  statedPay,
   WHY_MISSING_MAX,
 } from "./jobs.js";
 import { createApi } from "./server.js";
@@ -60,6 +64,8 @@ let scoreFail: boolean;
 let added: { jobId: string; addedAt: Date }[] | "throw";
 let cantPrepare: Set<string> | "throw";
 let cantAsked: string[][];
+let detailRow: JobDetail | null | "throw";
+let detailAsked: string[];
 
 beforeEach(async () => {
   jobs = [];
@@ -77,6 +83,8 @@ beforeEach(async () => {
   appliedAt = new Set();
   cantPrepare = new Set();
   cantAsked = [];
+  detailRow = null;
+  detailAsked = [];
   fillAnswer = { kind: "ready" };
   filled = [];
   scored = 0;
@@ -125,6 +133,11 @@ beforeEach(async () => {
       return whys;
     },
     now: () => NOW,
+    detail: async (jobId) => {
+      detailAsked.push(jobId);
+      if (detailRow === "throw") throw new Error("connection refused (secret detail)");
+      return detailRow;
+    },
   };
   const sessions = createSessions(() => 0);
   cookie = `ns_session=${sessions.open().token}`;
@@ -708,5 +721,153 @@ describe("POST /jobs/fill (NS-338 slice 3)", () => {
     fillAnswer = "throw";
     const r = await fill(filling);
     expect([r.status, r.body.includes("secret")]).toEqual([503, false]);
+  });
+});
+
+const detailOf = (over: Partial<JobDetail> = {}): JobDetail => ({
+  id: JOB,
+  status: "ready",
+  title: "Backend Engineer",
+  company: "Initech",
+  location: "New York, NY",
+  remote: "hybrid",
+  salary: { min: 150_000, max: 180_000, currency: "USD", period: "year" },
+  description: "About us\n\nYou build\u202e things.\r\n- Go",
+  url: `https://boards.greenhouse.io/initech/jobs/${JOB}`,
+  postedAt: hoursAgo(5),
+  firstSeenAt: hoursAgo(5),
+  closed: false,
+  fit: { score: 80, band: "queue", reason: "ok", stretch: false },
+  application: { id: APP, status: "queued" },
+  ...over,
+});
+const detail = (query = `?id=${JOB}`, withCookie = true) =>
+  send(server, {
+    method: "GET",
+    path: `/jobs/detail${query}`,
+    headers: withCookie ? { cookie } : {},
+  });
+
+describe("GET /jobs/detail (the job queue, slice 1)", () => {
+  it("refuses no session with 401, reading nothing", async () => {
+    detailRow = detailOf();
+    expect([(await detail(`?id=${JOB}`, false)).status, detailAsked]).toEqual([401, []]);
+  });
+
+  it("answers one job's page with its description as plain lines and its stated pay", async () => {
+    detailRow = detailOf();
+    const r = await detail();
+    expect([r.status, JSON.parse(r.body)]).toEqual([
+      200,
+      {
+        id: JOB,
+        state: "ready",
+        title: "Backend Engineer",
+        company: "Initech",
+        location: "New York, NY",
+        remote: "hybrid",
+        pay: { min: 150_000, max: 180_000, currency: "USD", period: "year" },
+        ageHours: 5,
+        description: ["About us", "You build things.", "- Go"],
+        fit: { score: 80, band: "queue", reason: "ok", stretch: false },
+        why: null,
+        url: `https://boards.greenhouse.io/initech/jobs/${JOB}`,
+        application: { id: APP, status: "queued" },
+        appliedAtCompany: false,
+        notQueued: null,
+      },
+    ]);
+  });
+
+  it("marks a job at a company Paul already applied to, as Jobs does", async () => {
+    detailRow = detailOf({ application: null });
+    appliedAt = new Set([JOB]);
+    expect(JSON.parse((await detail()).body).appliedAtCompany).toBe(true);
+  });
+
+  it("says why the queue leaves out a strong match it can't prepare", async () => {
+    detailRow = detailOf({ application: null });
+    cantPrepare = new Set([JOB]);
+    expect(JSON.parse((await detail()).body).notQueued).toBe("cant_prepare");
+  });
+
+  it("says a strong match posted over a month ago is too old for the queue", async () => {
+    detailRow = detailOf({
+      application: null,
+      postedAt: hoursAgo(31 * 24),
+      firstSeenAt: hoursAgo(31 * 24),
+    });
+    expect(JSON.parse((await detail()).body).notQueued).toBe("too_old");
+  });
+
+  it("says a closed posting and a draft by their state", async () => {
+    detailRow = detailOf({ closed: true });
+    const closed = JSON.parse((await detail()).body).state;
+    detailRow = detailOf({ status: "draft", title: null, company: null });
+    const draft = JSON.parse((await detail()).body).state;
+    expect([closed, draft]).toEqual(["closed", "draft"]);
+  });
+
+  it("answers 404 for a job that isn't Paul's", async () => {
+    detailRow = null;
+    expect((await detail()).status).toBe(404);
+  });
+
+  it("answers 400 for an id that isn't one, reading nothing", async () => {
+    expect([(await detail("?id=1;drop")).status, detailAsked]).toEqual([400, []]);
+  });
+
+  it("answers 503 without the database's message when the read fails", async () => {
+    detailRow = "throw";
+    const r = await detail();
+    expect([r.status, r.body.includes("secret")]).toEqual([503, false]);
+  });
+
+  it("still answers the job, without a why, when the why can't be read", async () => {
+    detailRow = detailOf();
+    whyFail = true;
+    const r = await detail();
+    expect([r.status, JSON.parse(r.body).why, JSON.parse(r.body).fit?.score]).toEqual([
+      200,
+      null,
+      80,
+    ]);
+  });
+
+  it("never links a posting that isn't https", async () => {
+    detailRow = detailOf({ url: "javascript:alert(1)" });
+    expect(JSON.parse((await detail()).body).url).toBeNull();
+  });
+});
+
+describe("descriptionLines", () => {
+  it("gives no lines for no description", () => {
+    expect(descriptionLines(null)).toEqual([]);
+  });
+
+  it("cuts a long line to the line limit", () => {
+    expect(descriptionLines("x".repeat(3_000))[0]?.length).toBe(DESCRIPTION_LINE_MAX);
+  });
+
+  it("keeps at most the line count limit", () => {
+    expect(
+      descriptionLines(Array.from({ length: 250 }, (_, i) => `line ${i}`).join("\n")).length,
+    ).toBe(DESCRIPTION_LINES);
+  });
+});
+
+describe("statedPay", () => {
+  it("gives no pay when the posting states none and drops a currency that isn't a plain code", () => {
+    expect([
+      statedPay({ min: null, max: null, currency: "USD", period: "year" }),
+      statedPay({ min: 0, max: null, currency: null, period: null }),
+      statedPay({ min: 90_000, max: null, currency: "<b>", period: "year" }),
+      statedPay({ min: -5, max: 70_000, currency: "USD", period: "year" }),
+    ]).toEqual([
+      null,
+      null,
+      { min: 90_000, max: null, currency: null, period: "year" },
+      { min: null, max: 70_000, currency: "USD", period: "year" },
+    ]);
   });
 });

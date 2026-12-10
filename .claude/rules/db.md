@@ -880,5 +880,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `readStepStartedAt` (same file, NS-337 slice 2) gives when each of the candidate's own
   applications began its current step: its newest status move (an `application.*` event with a
   `to`), else its creation. Times only.
+  `readJobDetail` (`job-detail-read.ts`, NS-405 slice 1) is one job's page reader, read-only: the
+  candidate's own job, its newest fit score (as `listJobs` orders it), `isJobPostingClosed` and its
+  one application's id and status. Posting text comes back as stored; the API cleans it.
+  `listApplications` and `readApplicationTimeline` give each application's `jobId` for its link.
   `readApplicationHistories` (NS-208) gives each application's creation time, source, newest fit
   band, posting time and status moves (`application.*` events with a `to`), never names or text.

@@ -13,12 +13,14 @@ let db: Db;
 let close: () => Promise<void>;
 let candidateId: CandidateId;
 let applicationId: string;
+let jobId: string;
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
   const seeded = await seedApplication(db, "queued");
   candidateId = CandidateId.parse(seeded.candidateId);
   applicationId = seeded.applicationId;
+  jobId = seeded.jobId;
 });
 
 afterEach(async () => {
@@ -77,6 +79,14 @@ async function eventNaming(id: string, type: string, owner: string = candidateId
     occurredAt: new Date(),
   });
 }
+
+describe("an application's job (NS-405)", () => {
+  it("gives each listed application and the timeline the job it is for", async () => {
+    const listed = (await listApplications(db, candidateId)).map((a) => a.jobId);
+    const timeline = await readApplicationTimeline(db, candidateId, applicationId);
+    expect([listed, timeline?.application.jobId]).toEqual([[jobId], jobId]);
+  });
+});
 
 describe("listApplications", () => {
   it("lists the candidate's applications with title, company and status, newest change first", async () => {

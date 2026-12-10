@@ -1318,6 +1318,21 @@ Exists now:
   and a dealbreaker flag, never an atom id or text, a matched requirement or Paul's dealbreaker
   words. A failed evidence read leaves every `why` null. The page words it under each job
   (`whyLines`, `src/jobs.ts`; an unknown code is left out).
+  Since NS-405 (slice 1, #965) each job has its own page, `/jobs/<id>`
+  (`app/jobs/[id]/page.tsx`, words in `src/job-page.ts`).
+  - **The API.** `GET /jobs/detail?id=` (session only, read-only, `apps/api/src/jobs.ts`) reads
+    `readJobDetail` (`packages/db`, `job-detail-read.ts`): the candidate's own job, its newest fit
+    score, whether its posting is known closed, and its one application.
+    - Every posting field passes `postingText`. The description is split into lines, each through
+      `unhiddenText`, at most 200 lines of 2,000 characters (`descriptionLines`), never HTML.
+    - Pay leaves only as positive numbers, a three-letter currency and a period (`statedPay`).
+    - The application's status leaves as a plain code.
+  - **The page** shows the pay the posting states (`payWords`) or that it states none, the fit and
+    its why, a closed or draft posting in words, the application's status in `STATUS_WORDS`, and
+    "Prepare an application" on a ready job with none. It also has the posting's link through
+    `safeHref` and the description as plain lines.
+  - **Links to it** come from Jobs' titles, Activity's new matches and the peek drawer's "See the
+    job". `listApplications` and the timeline now give `jobId` for that.
 
   No Profile Grade handoff or share card yet; the share card waits
   on a Publish gateway ADR and Q-10.

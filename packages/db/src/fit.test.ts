@@ -18,9 +18,11 @@ import {
   saveFitScore,
   savePreferences,
 } from "./fit-write.js";
+import { readJobDetail } from "./job-detail-read.js";
 import { listJobs } from "./job-write.js";
+import { recordPostingCheck } from "./liveness-write.js";
 import { experienceAtom, profileSource, skill } from "./profile-schema.js";
-import { candidate, company, domainEvent, job } from "./schema.js";
+import { application, candidate, company, domainEvent, job } from "./schema.js";
 import { createTestDb, sqlState } from "./test/pglite.js";
 
 const CHECK_VIOLATION = "23514";
@@ -252,6 +254,62 @@ describe("fit scores", () => {
     });
     const why = await readFitWhy(db, { candidateId, jobIds: [jobId] });
     expect([...why.entries()]).toEqual([[jobId, { evidence: newer }]]);
+  });
+
+  it("reads one job's posting fields, newest score and application for its page", async () => {
+    await db
+      .update(job)
+      .set({
+        location: "Remote, US",
+        remote: "remote",
+        salaryMin: 150_000,
+        salaryMax: 180_000,
+        salaryCurrency: "USD",
+        salaryPeriod: "year",
+        description: "Build things.",
+      })
+      .where(eq(job.id, jobId));
+    await saveFitScore(db, { ...scoreInput(jobId, preferenceId, sourceId), candidateId, now: NOW });
+    await saveFitScore(db, {
+      ...scoreInput(jobId, preferenceId, sourceId, {
+        jobFingerprint: FP_B,
+        score: 64,
+        band: "suggest",
+      }),
+      candidateId,
+      now: new Date(NOW.getTime() + 60_000),
+    });
+    const [app] = await db
+      .insert(application)
+      .values({ candidateId, jobId, status: "queued" })
+      .returning({ id: application.id });
+    const detail = await readJobDetail(db, candidateId, jobId);
+    expect(detail).toMatchObject({
+      id: jobId,
+      status: "ready",
+      title: "Backend Engineer",
+      company: "Globex",
+      location: "Remote, US",
+      remote: "remote",
+      salary: { min: 150_000, max: 180_000, currency: "USD", period: "year" },
+      description: "Build things.",
+      closed: false,
+      fit: { score: 64, band: "suggest", reason: "ok", stretch: false },
+      application: { id: app?.id, status: "queued" },
+    });
+  });
+
+  it("says a job's posting is closed after two closed answers, and gives no score before one", async () => {
+    for (let i = 0; i < 2; i++) {
+      await recordPostingCheck(db, { candidateId, jobId, ats: "greenhouse", outcome: "closed" });
+    }
+    const detail = await readJobDetail(db, candidateId, jobId);
+    expect([detail?.closed, detail?.fit, detail?.application]).toEqual([true, null, null]);
+  });
+
+  it("reads no job for another candidate", async () => {
+    const [other] = await db.insert(candidate).values({ displayName: "Other" }).returning();
+    expect(await readJobDetail(db, CandidateId.parse(other?.id), jobId)).toBeNull();
   });
 
   it("reads nothing for another candidate's job and refuses more than 100 ids", async () => {

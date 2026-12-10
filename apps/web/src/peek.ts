@@ -1,5 +1,6 @@
 import { chipOf } from "./applications";
 import { safeHref } from "./handoffs";
+import { jobPage } from "./jobs";
 import { type ApplicationView, BAND_WORDS, type FitBand } from "./pipeline";
 import { needsLinks } from "./progress";
 
@@ -29,6 +30,14 @@ export function peekActions(app: ApplicationView, postingUrl: string | null): Pe
   // drawer itself, so their page isn't offered twice.
   for (const link of needsLinks(app.progress?.needs ?? null, app.applicationId)) {
     if (!link.href.endsWith("/answers")) actions.push({ kind: "page", ...link });
+  }
+  // The job's own page (the job queue, slice 1): its description, pay and fit.
+  if (app.jobId !== undefined) {
+    actions.push({
+      kind: "page",
+      href: jobPage(app.jobId),
+      label: "See the job",
+    });
   }
   const posting = postingUrl ? safeHref(postingUrl) : null;
   if (posting) actions.push({ kind: "outside", href: posting, label: "Open the job posting" });

@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
@@ -9,6 +10,7 @@ import {
   DuplicatesBody,
   pairRow,
 } from "../../src/duplicates";
+import { OPEN_POSTING } from "../../src/job-page";
 import {
   ADDED_HEADING,
   addedRow,
@@ -116,16 +118,23 @@ export default async function JobsPage({
               .map((job) => jobRow(job, block))
               .map((j) => (
                 <li key={j.key}>
-                  {j.link === null ? (
+                  {/* The title opens the job's own page (the job queue, slice 1); the posting
+                      itself opens from there or from its own link below. */}
+                  {j.page === null ? (
                     <strong>{j.title}</strong>
                   ) : (
-                    <a href={j.link} target="_blank" rel="noopener noreferrer">
+                    <Link href={j.page}>
                       <strong>{j.title}</strong>
-                    </a>
+                    </Link>
                   )}
                   <span className="muted">
                     {j.where} · {j.posted}
                   </span>
+                  {j.link === null ? null : (
+                    <a href={j.link} target="_blank" rel="noopener noreferrer">
+                      {OPEN_POSTING}
+                    </a>
+                  )}
                   <span className="status-label status-word">{j.fit}</span>
                   {/* Why it matched matters once Paul is deciding, not at a glance (NS-301). */}
                   {j.why.length === 0 ? null : (
@@ -164,14 +173,15 @@ export default async function JobsPage({
               {added.map(addedRow).map((a) => (
                 // The anchor "See it in Jobs" opens; :target marks the row it lands on.
                 <li key={a.key} id={a.anchor} className="added-job">
-                  {a.link === null ? (
+                  <Link href={a.page}>
                     <strong>{a.title}</strong>
-                  ) : (
+                  </Link>
+                  <span className="muted">{a.where}</span>
+                  {a.link === null ? null : (
                     <a href={a.link} target="_blank" rel="noopener noreferrer">
-                      <strong>{a.title}</strong>
+                      {OPEN_POSTING}
                     </a>
                   )}
-                  <span className="muted">{a.where}</span>
                   <span className="status-label status-word">{a.state}</span>
                   {a.application !== null ? (
                     <span>

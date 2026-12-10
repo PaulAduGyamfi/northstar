@@ -1,0 +1,153 @@
+import { z } from "zod";
+import {
+  fitWords,
+  jobPage,
+  notQueuedLine,
+  postedWords,
+  safeLink,
+  sameCompanyLine,
+  whyLines,
+} from "./jobs";
+import { STATUS_WORDS } from "./pipeline";
+
+// One job's own page (the job queue, slice 1; Paul: "inspect those jobs, like job description, see
+// how much they're paying, see more details"). The API's answer and the plain words it is shown
+// in. Every posting field is the employer's text, already cleaned by the API (hidden characters
+// gone, cut to size); the page shows it as text only, never HTML, and links to the posting only
+// when it is https.
+
+export const JobDetailBody = z.object({
+  id: z.string(),
+  state: z.enum(["ready", "draft", "closed"]),
+  title: z.string().nullable(),
+  company: z.string().nullable(),
+  location: z.string().nullable(),
+  remote: z.enum(["remote", "hybrid", "onsite"]).nullable(),
+  pay: z
+    .object({
+      min: z.number().nullable(),
+      max: z.number().nullable(),
+      currency: z.string().nullable(),
+      period: z.enum(["year", "month", "hour"]).nullable(),
+    })
+    .nullable(),
+  ageHours: z.number(),
+  description: z.array(z.string()),
+  fit: z
+    .object({
+      score: z.number(),
+      band: z.enum(["queue", "suggest", "skip"]),
+      reason: z.string().nullable(),
+      stretch: z.boolean(),
+    })
+    .nullable(),
+  why: z
+    .object({
+      title: z.string(),
+      levelMismatch: z.boolean(),
+      pay: z.string(),
+      place: z.string(),
+      mustHave: z.object({ matched: z.number(), total: z.number() }),
+      missing: z.array(z.string()),
+      dealbreaker: z.boolean(),
+    })
+    .nullable(),
+  url: z.string().nullable(),
+  application: z.object({ id: z.string(), status: z.string() }).nullable(),
+  // As on Jobs (NS-354, NS-374 finding 6). Optional: an API served before them sends neither.
+  appliedAtCompany: z.boolean().optional(),
+  notQueued: z.enum(["cant_prepare", "too_old"]).nullable().optional(),
+});
+export type JobDetailView = z.infer<typeof JobDetailBody>;
+
+export { jobPage };
+
+const PERIOD_WORDS = { year: "a year", month: "a month", hour: "an hour" } as const;
+// The currencies written with their sign; any other code is written after the amount.
+const SIGNS: Record<string, string> = { USD: "$", GBP: "£", EUR: "€", CAD: "CA$", AUD: "A$" };
+
+const amount = (n: number, currency: string | null): string => {
+  const digits = Math.round(n).toLocaleString("en-US");
+  if (currency === null) return digits;
+  const sign = SIGNS[currency];
+  return sign === undefined ? `${digits} ${currency}` : `${sign}${digits}`;
+};
+
+// The pay the posting states, in words ("$150,000 to $180,000 a year"), or null when it states
+// none. Never a guess: a posting with no pay says so on the page.
+export function payWords(pay: JobDetailView["pay"]): string | null {
+  if (pay === null || (pay.min === null && pay.max === null)) return null;
+  const per = pay.period === null ? "" : ` ${PERIOD_WORDS[pay.period]}`;
+  if (pay.min !== null && pay.max !== null && pay.min !== pay.max) {
+    return `${amount(pay.min, pay.currency)} to ${amount(pay.max, pay.currency)}${per}`;
+  }
+  if (pay.min !== null && pay.max !== null) return `${amount(pay.min, pay.currency)}${per}`;
+  if (pay.min !== null) return `From ${amount(pay.min, pay.currency)}${per}`;
+  return `Up to ${amount(pay.max as number, pay.currency)}${per}`;
+}
+export const NO_PAY = "The posting doesn't say what it pays.";
+
+const REMOTE_WORDS = { remote: "Remote", hybrid: "Hybrid", onsite: "On site" } as const;
+
+export const STATE_WORDS = {
+  ready: null,
+  draft: "Northstar couldn't read this job's title or company.",
+  closed: "The job posting has closed.",
+} as const;
+export const NO_DESCRIPTION = "Northstar has no description saved for this job.";
+export const DESCRIPTION_HEADING = "About the job";
+export const OPEN_POSTING = "Open the job posting";
+export const SEE_APPLICATION = "See your application";
+export const BACK_TO_JOBS = "Back to Jobs";
+
+export type JobPageView = {
+  title: string;
+  where: string;
+  posted: string;
+  pay: string;
+  fit: string;
+  why: string[];
+  state: string | null;
+  description: string[];
+  link: string | null;
+  // Its application's status in words and its page, or null with none.
+  application: { words: string; href: string } | null;
+  // The job's id for "Prepare an application", only when it can still get one.
+  queueId: string | null;
+  // Why Northstar won't prepare it by itself, said beside that button (as on Jobs).
+  sameCompany: string | null;
+  notQueued: string | null;
+};
+
+const isStatus = (s: string): s is keyof typeof STATUS_WORDS => Object.hasOwn(STATUS_WORDS, s);
+
+export function jobPageView(j: JobDetailView): JobPageView {
+  const mode = j.remote === null ? null : REMOTE_WORDS[j.remote];
+  const place = [j.company, j.location, mode === j.location ? null : mode].filter(
+    (x): x is string => x !== null,
+  );
+  return {
+    title: j.title ?? "Untitled job",
+    where: place.length === 0 ? "Company and place unknown" : place.join(" · "),
+    posted: postedWords(j.ageHours),
+    pay: payWords(j.pay) ?? NO_PAY,
+    fit: fitWords(j.fit),
+    why: whyLines(j.why),
+    state: STATE_WORDS[j.state],
+    description: j.description,
+    link: safeLink(j.url),
+    application:
+      j.application === null
+        ? null
+        : {
+            // An unknown status code is never shown raw.
+            words: isStatus(j.application.status)
+              ? STATUS_WORDS[j.application.status]
+              : "You have an application for this job.",
+            href: `/pipeline/${encodeURIComponent(j.application.id)}`,
+          },
+    queueId: j.application === null && j.state === "ready" ? j.id : null,
+    sameCompany: j.state === "ready" ? sameCompanyLine(j) : null,
+    notQueued: j.state === "ready" ? notQueuedLine(j) : null,
+  };
+}

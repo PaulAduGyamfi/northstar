@@ -495,6 +495,12 @@ are CSS variables in `apps/web/app/globals.css`.
   first by `fillProblem` and worded by `fillResultWords`, then reloads to show where it stands.
   A job at a company Paul already applied to (NS-354, the API's `appliedAtCompany`) says
   `APPLIED_AT_COMPANY` and keeps "Prepare an application": his pick is the override.
+  Since NS-405 (slice 1) each job has its own page, `/jobs/<id>` (`src/job-page.ts`), from
+  `GET /jobs/detail`. It shows the description as plain text lines only (never HTML: posting text
+  is untrusted), the pay only as `payWords` states it (never a guess; `NO_PAY` when the posting
+  states none), and the application's status only through `STATUS_WORDS`. A job's title on Jobs,
+  a new match on Activity and the peek drawer's "See the job" link there (`jobPage`); the
+  posting's own link is a separate "Open the job posting".
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not
