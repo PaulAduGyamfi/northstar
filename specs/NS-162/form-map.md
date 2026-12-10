@@ -1,6 +1,6 @@
 # NS-162: the `form-map` route (item 3)
 
-Status: draft
+Status: done (PR pending)
 Requirements: APPLY-003 · ADR-0002, ADR-0003, ADR-0034 items 3, 4, 10 and 11, ADR-0016 item 8
 Rules that apply: `.claude/rules/llm.md`, `.claude/rules/gateways.md`, AGENTS.md "Untrusted text is
 data" and "Code decides, the model drafts"
@@ -36,13 +36,13 @@ still decides every pick. Issue #113 item 3, handed to this agent on 2026-12-10.
   provisional baseline (ADR-0016 item 8).
 
 ## Acceptance criteria
-- [ ] Tests: the menu holds no value. The route's input renders the labels only inside the
+- [x] Tests: the menu holds no value. The route's input renders the labels only inside the
       untrusted block. An index out of range, a field out of range or a repeated field is dropped.
       Off means no call. A refusal gives code's picks only. A model pick code disagrees with is
       unmapped by `checkFieldMap`.
-- [ ] `pnpm --filter evals eval form-map` passes against its baseline; `eval --all` includes it.
-- [ ] The prompt is locked in `prompts.lock.json`.
-- [ ] `checks` is green.
+- [x] `pnpm --filter evals eval form-map` passes against its baseline; `eval --all` includes it.
+- [x] The prompt is locked in `prompts.lock.json`.
+- [x] `checks` is green.
 
 ## Failure modes
 - Claude is slow, down or held back: `HeldBack` and transport errors throw for the caller to retry,

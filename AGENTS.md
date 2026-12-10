@@ -308,7 +308,7 @@ Exists now:
     graded by the expected index per field and by `checkFieldMap` against `FORM_MAP_CONTEXT`. The
     fixtures are hand-written, one deliberately wrong, so the baseline is a provisional 6/7.
 
-  Since slice 8b the job pipeline uses it for a job none of whose sources has an ATS
+  Since slice 8b the job pipeline uses 8a's map for a job none of whose sources has an ATS
   (`genericApplyUrl`, `packages/pipeline`: the first source URL `genericHost` accepts).
   - **The read.** `readGenericPage` (`packages/gateways`, `src/apply/generic-read.ts`) opens that
     page once and closes it, typing and pressing nothing. It sits behind the same `auto_apply` and

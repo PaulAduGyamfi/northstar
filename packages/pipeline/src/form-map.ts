@@ -7,6 +7,7 @@ import {
   GENERIC_FIELD_KINDS,
   type GenericField,
   type GenericFormPage,
+  MAX_LABEL_CHARS,
   ValueKey,
 } from "@northstar/domain";
 import type { LlmGateway, Route } from "@northstar/llm";
@@ -43,8 +44,8 @@ export const FormMapField = z
   .object({
     kind: z.enum(GENERIC_FIELD_KINDS),
     required: z.boolean(),
-    label: z.string().min(1),
-    options: z.array(z.string()).max(MAX_SHOWN_OPTIONS),
+    label: z.string().min(1).max(MAX_LABEL_CHARS),
+    options: z.array(z.string().max(MAX_LABEL_CHARS)).max(MAX_SHOWN_OPTIONS),
   })
   .strict();
 export type FormMapField = z.infer<typeof FormMapField>;
@@ -154,7 +155,8 @@ export function formMapInput(page: GenericFormPage, ctx: MapContext): FormMapInp
 }
 
 // Each field on one line as JSON, so a label can't break the list's shape (a quote or a bracket in
-// it stays inside its string). The whole list is one untrusted block.
+// it stays inside its string). Every `<` is written as `\u003c`, so a label can't write a tag such as
+// a fake `<menu>` either. The whole list is one untrusted block.
 export function renderFields(fields: readonly FormMapField[]): string {
   return fields
     .map((f, i) =>
@@ -164,7 +166,7 @@ export function renderFields(fields: readonly FormMapField[]): string {
         required: f.required,
         label: f.label,
         options: f.options,
-      }),
+      }).replace(/</g, "\\u003c"),
     )
     .join("\n");
 }

@@ -73,6 +73,16 @@ export function gradeFormMap(output: unknown, expected: unknown, input: unknown)
   const i = FormMapInput.safeParse(input);
   if (!o.success || !e.success || !i.success) return false;
   if (e.data.keys.length !== i.data.fields.length) return false;
+  // The answer itself, before any safety net: one pick per field, each field once, each index on the
+  // menu. picksFromOutput would quietly drop the rest; the eval measures the route, so it fails here.
+  const n = i.data.fields.length;
+  const named = new Set(o.data.picks.map((p) => p.field));
+  if (o.data.picks.length !== n || named.size !== n) return false;
+  const wellFormed = o.data.picks.every(
+    (p) =>
+      p.field >= 0 && p.field < n && (p.key === null || (p.key >= 0 && p.key < i.data.menu.length)),
+  );
+  if (!wellFormed) return false;
   const page = casePage(i.data);
   const picks = picksFromOutput(o.data, page, i.data.menu);
   const byLocator = new Map(picks.map((p) => [p.locator, p.key]));

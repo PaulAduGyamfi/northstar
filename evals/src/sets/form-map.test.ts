@@ -46,6 +46,39 @@ describe("gradeFormMap", () => {
     ).toBe(false);
   });
 
+  it("fails an index off the menu where none was expected", () => {
+    const out = {
+      picks: [
+        { field: 0, key: 3 },
+        { field: 1, key: 99 },
+        { field: 2, key: null },
+      ],
+    };
+    expect(gradeFormMap(out, c.expected, c.input)).toBe(false);
+  });
+
+  it("fails an answer that names a field twice", () => {
+    const out = {
+      picks: [
+        { field: 0, key: 3 },
+        { field: 1, key: null },
+        { field: 1, key: null },
+        { field: 2, key: null },
+      ],
+    };
+    expect(gradeFormMap(out, c.expected, c.input)).toBe(false);
+  });
+
+  it("fails an answer that leaves a field out", () => {
+    const out = {
+      picks: [
+        { field: 0, key: 3 },
+        { field: 1, key: null },
+      ],
+    };
+    expect(gradeFormMap(out, c.expected, c.input)).toBe(false);
+  });
+
   it("fails an expected key that checkFieldMap wouldn't map", () => {
     const ref = cases.find((x) => x.id === "other-peoples-details") as Case;
     const wrong = { keys: [3, null, null, null] };
