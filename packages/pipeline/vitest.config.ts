@@ -11,5 +11,9 @@ export default defineConfig({
     // apps/api's, apps/worker's and packages/funnel's. Only the setup gets longer; every
     // assertion is unchanged.
     hookTimeout: 30_000,
+    // One database per test file, emptied before each createTestDb call, as packages/db does
+    // (NS-368): a fresh PGlite per test made every query run cold, and on a busy CI runner a
+    // prepare-generic test's body passed the 5 s test limit (#794 health pass, #947's run).
+    setupFiles: ["../db/dist/test/share-db-setup.js"],
   },
 });
