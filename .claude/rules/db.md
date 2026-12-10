@@ -71,8 +71,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   PGlite per test passed Vitest's 10 s hook limit on a busy CI runner. Since NS-370 the file's
   database starts while that setup file loads (`startSharedTestDb`), outside every hook, so the
   first test's `createTestDb()` only empties it: starting PGlite in the first `beforeEach` was what
-  still timed out. Never move that start back into a hook. Other packages' tests keep a fresh
-  database per call.
+  still timed out. Never move that start back into a hook. Since #794's health pass
+  `packages/pipeline` uses the same setup file (its vitest config): a fresh PGlite per test ran
+  every query cold and passed the 5 s test limit on a loaded runner. Other packages' tests keep a
+  fresh database per call.
 - Application status changes go through `transitionApplication` only, so each one writes its event.
   Since NS-393 slice 2 its one `queued` → `submitted` move is Paul's "I applied" on a site he
   applies to himself: by `user`, reason code `applied_by_hand`, `submittedVia: "handoff"`, and
