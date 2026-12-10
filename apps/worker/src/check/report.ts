@@ -53,11 +53,14 @@ export type CheckFacts = {
     boardPoll: boolean;
     // Whether Paul set the board poll in the app (NS-351), which wins over the settings file.
     boardPollInApp: boolean;
+    boardPollInFile: boolean;
     jobPipeline: boolean;
     // Whether Paul set the job pipeline in the app (NS-319), which wins over the settings file.
     jobPipelineInApp: boolean;
+    jobPipelineInFile: boolean;
     applyBrowser: boolean;
     applyBrowserInApp: boolean;
+    applyBrowserInFile: boolean;
     chromiumNamed: boolean;
     // The named file exists and may be run (NS-378); null when no path is named.
     chromiumRuns: boolean | null;
@@ -67,6 +70,7 @@ export type CheckFacts = {
     chromiumHeadlessShell: boolean;
     answerDrafts: boolean;
     answerDraftsInApp: boolean;
+    answerDraftsInFile: boolean;
     claudeKeyNamed: boolean;
     // Whether the reads client and the vault key's file are set, so the worker reads Gmail and
     // Calendar on its own once Paul connects (NS-320; names only, never a value).
@@ -416,6 +420,13 @@ function googleItems(p: ProfileFacts | null, setUp: boolean, claudeKey: boolean)
 const FEATURES_PAGE =
   'Open Northstar, then Settings, "What Northstar does for you" (http://northstar.localhost:3100/settings/features), and turn it on.';
 
+// Where an on switch's value came from: the app, the settings file, or the starting value
+// (every switch starts on since NS-398, Paul on #842).
+function whereOn(inApp: boolean, inFile: boolean, setting: string): string {
+  if (inApp) return "turned on in the app";
+  return inFile ? `${setting}=on in .env.app` : "on from the start";
+}
+
 // Since NS-378 a switch that keeps every application from going out is something to set up while
 // it's off, never a quiet info line. Answer drafts stay optional (info).
 function flagItems(flags: CheckFacts["flags"]): CheckItem[] {
@@ -423,9 +434,11 @@ function flagItems(flags: CheckFacts["flags"]): CheckItem[] {
     flags.boardPoll
       ? {
           kind: "ok",
-          text: `Checking your job boards for new jobs: on (${
-            flags.boardPollInApp ? "turned on in the app" : "WORKER_BOARD_POLL=on in .env.app"
-          }).`,
+          text: `Checking your job boards for new jobs: on (${whereOn(
+            flags.boardPollInApp,
+            flags.boardPollInFile,
+            "WORKER_BOARD_POLL",
+          )}).`,
         }
       : {
           kind: "todo",
@@ -435,9 +448,11 @@ function flagItems(flags: CheckFacts["flags"]): CheckItem[] {
     flags.jobPipeline
       ? {
           kind: "ok",
-          text: `Preparing applications for your approval: on (${
-            flags.jobPipelineInApp ? "turned on in the app" : "WORKER_JOB_PIPELINE=on in .env.app"
-          }).`,
+          text: `Preparing applications for your approval: on (${whereOn(
+            flags.jobPipelineInApp,
+            flags.jobPipelineInFile,
+            "WORKER_JOB_PIPELINE",
+          )}).`,
         }
       : {
           kind: "todo",
@@ -497,9 +512,11 @@ function sendingItems(flags: CheckFacts["flags"]): CheckItem[] {
       fix: `Set WORKER_CHROMIUM_PATH in .env.app (see .env.example), ${RESTART}`,
     });
   } else if (flags.chromiumRuns === true) {
-    const where = flags.applyBrowserInApp
-      ? "turned on in the app"
-      : "WORKER_APPLY_BROWSER=on in .env.app";
+    const where = whereOn(
+      flags.applyBrowserInApp,
+      flags.applyBrowserInFile,
+      "WORKER_APPLY_BROWSER",
+    );
     items.push({ kind: "ok", text: `${what}: on (${where}).` });
   }
   return items;
@@ -550,9 +567,11 @@ function draftsLine(flags: CheckFacts["flags"]): string {
   const key = "ANTHROPIC_API_KEY in .env.app must hold your Claude key";
   if (flags.answerDrafts) {
     if (!flags.claudeKeyNamed) return `${what}: turned on, but it can't run until ${key}.`;
-    const where = flags.answerDraftsInApp
-      ? "turned on in the app"
-      : "WORKER_ANSWER_DRAFTS=on in .env.app";
+    const where = whereOn(
+      flags.answerDraftsInApp,
+      flags.answerDraftsInFile,
+      "WORKER_ANSWER_DRAFTS",
+    );
     return `${what}: on (${where}).`;
   }
   const open = 'To turn it on, open Settings in Northstar, then "What Northstar does for you"';

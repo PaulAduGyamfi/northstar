@@ -60,7 +60,7 @@ filed generic round (`packageKind: "generic"`) starts its submission run since s
 `patched("ns-316-generic-submit")`), which waits for Paul's decision like any round: no policy can
 approve one.
 Since NS-280 slice 3 its starter (`src/workflows/starter.ts`,
-`src/activities/starter.ts`) acts only while the job pipeline is on (default off; its pass does
+`src/activities/starter.ts`) acts only while the job pipeline is on (default on since NS-398, Paul on #842; its pass does
 nothing while off). Since NS-319 (ADR-0035) the starter runs whenever the worker does, and each
 pass reads the setting in effect (`jobPipelineSetting`, `src/features.ts`: Paul's stored
 `feature_setting` from Settings → "What Northstar does for you", else `WORKER_JOB_PIPELINE` /
@@ -68,12 +68,12 @@ pass reads the setting in effect (`jobPipelineSetting`, `src/features.ts`: Paul'
 pass and never counts as on. A setting read once at start can't follow the app: a new one is read
 per pass the same way. On, it queues ready jobs at the daily cap (never over 25), starts one
 pipeline run per queued (or `package_ready`) application and UTC day, and starts each open round's submission run (pending, or approved within the hour: never restart an older approval's round, whose run may have ended). The hour (`OPEN_ROUND_APPROVED_HOURS`) must stay shorter than how long the Temporal namespace keeps closed runs (the dev server keeps them about a day): inside the window a repeated start is refused only because Temporal still knows the closed run. Never lengthen the window past that retention, and never shorten the retention below it. Since NS-286 each round the starter or the job pipeline started (or found already started) is recorded once (`submission_run_start`), and an approved round that left the window with no record is one `pipeline.round` dead letter (`round_never_started`), checked on every pass whether the pipeline is on or off; nothing starts it later. Before the letter the starter asks Temporal whether the round's run is known (`TemporalPort.known`, a describe only): a run held back by a pause or its pacing still sits at `awaiting_approval`, so a known run is recorded and never lettered (the letter sends Paul to apply by hand, which must never race a live run). Off stops
-new runs only: runs already started finish, and `auto_apply` is the immediate stop. Never default
-it on.
+new runs only: runs already started finish, and `auto_apply` is the immediate stop. A file value other than `on` or
+`off` reads as off, never as the default.
 Since NS-281 slice 3c-2 the `preparePackage` activity banks Paul's approved answer drafts before it
 builds a package, and while answer drafts are on (since NS-319 slice 3 Paul's stored
 `answer_drafts`, read by `answerDraftsOn` each time a package stops, else `WORKER_ANSWER_DRAFTS=on`;
-default off; never default it on; a failed read fails the step, never counts as on; nothing without
+default on since NS-398; a failed read fails the step, never counts as on; nothing without
 a Claude key, `config.draftingLlm`) drafts
 answers for the questions a stopped package left, in its own `draftAnswers` activity (one attempt,
 20 minutes, behind `patched("ns-281-answer-drafts")`; a failure is the run's letter, never a failed
@@ -118,8 +118,8 @@ NS-322 slice 3d-2b its caller is the account steps (`accountStepsPorts`, `wiring
 submissions only while the stored reads are set up; the vault key is read from its file per run.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
 only while the board poll is on (since NS-351 Paul's stored `board_poll`, read each pass by
-`boardPollOn`, else `WORKER_BOARD_POLL=on`; default off; its pass does nothing while off; a failed
-read retries the pass and never counts as on; never default it on; `ensureLoops` always starts it): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
+`boardPollOn`, else `WORKER_BOARD_POLL`; default on since NS-398; its pass does nothing while off; a failed
+read retries the pass and never counts as on; `ensureLoops` always starts it): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
 board only when its tier is due), then scoring, then the fresh-job alert pass (whose failure never
 fails the pass; a bad `ALERT_*` default skips alerts only, named in the start log). It heartbeats every 20 s (2-minute `heartbeatTimeout`), and a second pass for
 the same candidate in the same process reads nothing (`busy`); since NS-356 so does a pass while
@@ -215,9 +215,9 @@ Rules:
 - The worker connects only to a Temporal on this machine (`TEMPORAL_ADDRESS` is loopback only; no
   TLS), and the `apply-browser` pool runs only while sending applications is on: Paul's stored
   `apply_browser` from Settings → "What Northstar does for you", else `WORKER_APPLY_BROWSER=on`
-  (default off), read every 30 s by `browserPool` (`src/browser-pool.ts`, NS-319 slice 2), which
+  (default on since NS-398, Paul on #842; `off` in the file keeps it off), read every 30 s by `browserPool` (`src/browser-pool.ts`, NS-319 slice 2), which
   creates the pool's Worker while it is on and shuts it down while it is off. A failed read never
-  starts it, and three failed reads in a row stop a running one (fail closed). Never default it on or start the pool some other way: off is how Paul keeps
+  starts it, and three failed reads in a row stop a running one (fail closed). Never start the pool some other way: off is how Paul keeps
   anything from being submitted. It also needs `WORKER_CHROMIUM_PATH`; without it the pool never
   starts. The Gate's checks and the `auto_apply` switch stay the immediate stop. A pool gets only
   its own activities (`workerActivities`).

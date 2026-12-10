@@ -4,8 +4,13 @@ import { answerDraftsOn, applyBrowserOn, discoverySeedOn, jobPipelineSetting } f
 // The job pipeline's setting in effect for one pass (NS-319, ADR-0035).
 
 describe("jobPipelineSetting", () => {
-  it("is off with nothing stored and nothing in the environment", () => {
-    expect(jobPipelineSetting({}, {})).toEqual({ on: false });
+  // NS-398: every setting starts on (Paul on #842, "Turn them all on by default").
+  it("is on at the default cap with nothing stored and nothing in the environment", () => {
+    expect(jobPipelineSetting({}, {})).toEqual({ on: true, dailyCap: 25 });
+  });
+
+  it("is off when the settings file turns it off and nothing is stored", () => {
+    expect(jobPipelineSetting({}, { job_pipeline: "off" })).toEqual({ on: false });
   });
 
   it("turns on from Paul's stored setting while the environment says off, with the default cap", () => {
@@ -43,8 +48,17 @@ describe("jobPipelineSetting", () => {
 
 // Sending applications in effect (NS-319 slice 2): the browser pool follows it every 30 s.
 describe("applyBrowserOn", () => {
-  it("is off with nothing stored and nothing in the environment", () => {
-    expect(applyBrowserOn({}, {})).toBe(false);
+  // NS-398: on by default; the Gate still decides what is sent.
+  it("is on with nothing stored and nothing in the environment", () => {
+    expect(applyBrowserOn({}, {})).toBe(true);
+  });
+
+  it("is off when the settings file turns it off and nothing is stored", () => {
+    expect(applyBrowserOn({}, { apply_browser: "off" })).toBe(false);
+  });
+
+  it("reads a mistyped settings file value as off, never as on", () => {
+    expect(applyBrowserOn({}, { apply_browser: "false" })).toBe(false);
   });
 
   it("turns on from Paul's stored setting while the environment says off", () => {
@@ -62,8 +76,13 @@ describe("applyBrowserOn", () => {
 
 // Answer drafting in effect (NS-319 slice 3): read each time a package stops.
 describe("answerDraftsOn", () => {
-  it("is off with nothing stored and nothing in the environment", () => {
-    expect(answerDraftsOn({}, {})).toBe(false);
+  // NS-398: on by default; nothing is drafted without a Claude key.
+  it("is on with nothing stored and nothing in the environment", () => {
+    expect(answerDraftsOn({}, {})).toBe(true);
+  });
+
+  it("is off when the settings file turns it off and nothing is stored", () => {
+    expect(answerDraftsOn({}, { answer_drafts: "off" })).toBe(false);
   });
 
   it("turns on from Paul's stored setting while the environment says off", () => {

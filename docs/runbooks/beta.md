@@ -120,39 +120,42 @@ Then open `http://northstar.localhost:3100`. That's it.
 
 ## Turning things on
 
-Everything starts off. Turn things on one at a time, and give each a day or two before the next.
-Most are switches in Northstar's **Settings**, under **What Northstar does for you**: they take
-effect with no restart. The rest are lines in `.env.app` (remove the `#` at the start and set it to
+Since NS-398 every switch on **What Northstar does for you** starts on, so Northstar works fully
+from the first start. Nothing goes out under your name without your OK: applications, answers and
+replies still wait in **To approve** (unless you set a rule under "Send applications for me"), and
+the pauses on the Status page still stop things at once. If you'd rather start slowly, turn the
+switches off on that page and back on one at a time, giving each a day or two. The steps below say
+what each one does and what it still needs from you. They take effect with no restart. The rest are lines in `.env.app` (remove the `#` at the start and set it to
 `on`); after changing `.env.app`, stop Northstar with Ctrl-C and run `pnpm start` again.
 
 1. Checking for new jobs: in Northstar, open **Settings**, then **What Northstar does for you**,
-   and tap **Turn it on** under "Check company job lists for new jobs". No file to edit and no
-   restart: it starts within a minute (NS-351). Northstar checks the job boards you watch for new
+   and check "Check company job lists for new jobs" is on. No file to edit and no
+   restart: turned on, it starts within a minute (NS-351). Northstar checks the job boards you watch for new
    jobs on its own, scores them and tells you about fresh ones. With it on, close any
-   `jobs run` you left open in a terminal: both would read the same boards. (`WORKER_BOARD_POLL=on`
-   in `.env.app` still works as the starting setting; what you choose on the page wins.)
+   `jobs run` you left open in a terminal: both would read the same boards. (`WORKER_BOARD_POLL=off`
+   in `.env.app` starts it off instead; what you choose on the page wins.)
 2. Preparing applications: in Northstar, open **Settings**, then **What Northstar does for you**,
-   and tap **Turn it on** under "Get applications ready for good jobs". No file to edit and no
-   restart: it starts within 10 minutes (NS-319). For good matches, Northstar tailors your
+   and check "Get applications ready for good jobs" is on. No file to edit and no
+   restart: turned on, it starts within 10 minutes (NS-319). For good matches, Northstar tailors your
    resume, fills in the application and puts it in **To approve** for your OK. Nothing is sent at
-   this step. The same page sets the most new applications in a day. (`WORKER_JOB_PIPELINE=on` in
-   `.env.app` still works as the starting setting; what you choose on the page wins.)
-3. Answer drafts: on the same page, tap **Turn it on** under "Draft answers to new questions". No
+   this step. The same page sets the most new applications in a day. (`WORKER_JOB_PIPELINE=off` in
+   `.env.app` starts it off instead; what you choose on the page wins.)
+3. Answer drafts: on the same page, "Draft answers to new questions" (on from the start). No
    restart (NS-319). When an application asks a question you haven't answered before, Northstar
    drafts an answer from your own stories and puts it in **To approve** for your OK. It uses paid
    AI (about 10 drafts a day) and needs your Claude key in `ANTHROPIC_API_KEY` in `.env.app`
    (if you add the key now, stop Northstar with Ctrl-C and run `pnpm start` again).
-   (`WORKER_ANSWER_DRAFTS=on` still works as the starting setting.)
-4. Sending applications: on the same page, tap **Turn it on** under "Send applications you
-   approved". No restart: it starts within a minute (NS-319). Approved applications (by you, or by
+   (`WORKER_ANSWER_DRAFTS=off` starts it off instead.)
+4. Sending applications: on the same page, "Send applications you approved" (on from the start). No
+   restart: turned on, it starts within a minute (NS-319). Approved applications (by you, or by
    a rule you set to approve some for you) can now be sent, but only while **Sending
    applications** on the Status page isn't paused. It also needs `WORKER_CHROMIUM_PATH` in
    `.env.app`, the place Chromium is installed; that one stays in the file, so ask for help with
    this step. It must be full Chromium, not Playwright's smaller "headless shell": that one sends
    on job sites Northstar knows but can't fill forms on other career sites, and the Status page
    says "Needs setting up" while it is named. After you set or change it, stop Northstar with
-   Ctrl-C and run `pnpm start` again. (`WORKER_APPLY_BROWSER=on` still works as the starting
-   setting.) Resume **Sending applications** last, when you're ready. Applications you approved
+   Ctrl-C and run `pnpm start` again. (`WORKER_APPLY_BROWSER=off` starts it off
+   instead.) Resume **Sending applications** last, when you're ready. Applications you approved
    while it was paused waited for a while; any that gave up show under **Needs your attention**.
 
 5. Reading Gmail and Calendar on their own: Northstar checks your inbox every 15 minutes and your

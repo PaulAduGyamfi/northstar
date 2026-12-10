@@ -153,12 +153,31 @@ describe("loadFollowUpNudges", () => {
 
 // The inbox steps in effect for one run (NS-319 slice 4): Paul's setting in the app wins.
 describe("inboxSteps", () => {
-  it("is all off with nothing stored and nothing in the file", () => {
+  // NS-398: every setting starts on (Paul on #842, "Turn them all on by default").
+  it("is all on with nothing stored and nothing in the file", () => {
     expect(inboxSteps({}, {})).toEqual({
-      recruiterExtract: false,
-      recruiterReplies: false,
-      followUpNudges: false,
+      recruiterExtract: true,
+      recruiterReplies: true,
+      followUpNudges: true,
     });
+  });
+
+  it("keeps each step off that the file turns off, while nothing is stored", () => {
+    expect(
+      inboxSteps(
+        { RECRUITER_EXTRACT: "off", RECRUITER_REPLIES: "off", FOLLOW_UP_NUDGES: "off" },
+        {},
+      ),
+    ).toEqual({ recruiterExtract: false, recruiterReplies: false, followUpNudges: false });
+  });
+
+  it("keeps each step off that Paul turned off in the app", () => {
+    expect(
+      inboxSteps(
+        {},
+        { recruiter_extract: "off", recruiter_replies: "off", follow_up_nudges: "off" },
+      ),
+    ).toEqual({ recruiterExtract: false, recruiterReplies: false, followUpNudges: false });
   });
 
   it("turns each step on from Paul's stored setting while the file says off", () => {
@@ -203,10 +222,10 @@ describe("loadInboxSteps", () => {
   });
 
   it("gives the steps in effect after a good read", async () => {
-    await expect(loadInboxSteps({}, async () => ({ follow_up_nudges: "on" }))).resolves.toEqual({
-      recruiterExtract: false,
-      recruiterReplies: false,
-      followUpNudges: true,
+    await expect(loadInboxSteps({}, async () => ({ follow_up_nudges: "off" }))).resolves.toEqual({
+      recruiterExtract: true,
+      recruiterReplies: true,
+      followUpNudges: false,
     });
   });
 });

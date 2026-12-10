@@ -24,7 +24,7 @@ export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 // A switch is on or off; a count is a whole number; a share is hundredths (0.50 … 0.99).
 export type FeatureSpec =
-  // Every switch is off by default but `discovery_seed` (NS-382, Paul's choice on #794).
+  // Every switch is on by default (NS-398, Paul on #842: "Turn them all on by default").
   | { key: FeatureKey; env: string; kind: "switch"; default: boolean }
   | { key: FeatureKey; env: string; kind: "count"; min: number; max: number; default: number }
   | { key: FeatureKey; env: string; kind: "share"; min: number; max: number; default: null };
@@ -32,10 +32,10 @@ export type FeatureSpec =
 export type FeatureValue = boolean | number;
 
 export const FEATURE_SPECS: Readonly<Record<FeatureKey, FeatureSpec>> = {
-  job_pipeline: { key: "job_pipeline", env: "WORKER_JOB_PIPELINE", kind: "switch", default: false },
+  job_pipeline: { key: "job_pipeline", env: "WORKER_JOB_PIPELINE", kind: "switch", default: true },
   // NS-351: the worker's board poll (NS-294), read on every pass like the job pipeline.
-  board_poll: { key: "board_poll", env: "WORKER_BOARD_POLL", kind: "switch", default: false },
-  // On by default (NS-382): Paul turned it on on #794; DISCOVERY_SEED=off is still a way out.
+  board_poll: { key: "board_poll", env: "WORKER_BOARD_POLL", kind: "switch", default: true },
+  // DISCOVERY_SEED=off is still a way out, as each switch's own file value is.
   discovery_seed: { key: "discovery_seed", env: "DISCOVERY_SEED", kind: "switch", default: true },
   // APPLY-007: never more than 25 a day, which is also the default (Paul, 2026-12-10, #794):
   // every application still waits for his OK or a rule he set.
@@ -51,33 +51,33 @@ export const FEATURE_SPECS: Readonly<Record<FeatureKey, FeatureSpec>> = {
     key: "apply_browser",
     env: "WORKER_APPLY_BROWSER",
     kind: "switch",
-    default: false,
+    default: true,
   },
   answer_drafts: {
     key: "answer_drafts",
     env: "WORKER_ANSWER_DRAFTS",
     kind: "switch",
-    default: false,
+    default: true,
   },
   recruiter_extract: {
     key: "recruiter_extract",
     env: "RECRUITER_EXTRACT",
     kind: "switch",
-    default: false,
+    default: true,
   },
   recruiter_replies: {
     key: "recruiter_replies",
     env: "RECRUITER_REPLIES",
     kind: "switch",
-    default: false,
+    default: true,
   },
   follow_up_nudges: {
     key: "follow_up_nudges",
     env: "FOLLOW_UP_NUDGES",
     kind: "switch",
-    default: false,
+    default: true,
   },
-  job_embeddings: { key: "job_embeddings", env: "JOB_EMBEDDINGS", kind: "switch", default: false },
+  job_embeddings: { key: "job_embeddings", env: "JOB_EMBEDDINGS", kind: "switch", default: true },
   // No default: the threshold must be measured (NS-129 slice 4); while unset embeddings can't run.
   duplicate_threshold: {
     key: "duplicate_threshold",
@@ -171,7 +171,8 @@ export type EffectiveFeature = { value: FeatureValue | null; source: FeatureSour
 
 // The value in effect: the newest stored value, else the environment's, else the default. Unset
 // and empty environment values mean the default, as every loader reads them; a bad one counts as
-// the default here (the app's own loader already refused it at start).
+// the default here (the app's own loader already refused it at start), except a switch's, which
+// counts as off.
 export function effectiveFeature(
   key: FeatureKey,
   stored: string | null | undefined,
@@ -185,6 +186,9 @@ export function effectiveFeature(
   if (envValue !== undefined && envValue !== "") {
     const v = parseFeatureValue(spec, envValue);
     if (v !== null) return { value: v, source: "start" };
+    // A switch's bad file value (a typo for "off", say) reads as off, never as its default:
+    // every switch starts on since NS-398, and a typo must not turn one on.
+    if (spec.kind === "switch") return { value: false, source: "start" };
   }
   return { value: spec.default, source: "start" };
 }

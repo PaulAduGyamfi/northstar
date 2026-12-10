@@ -46,6 +46,10 @@ export function loadFollowUpNudges(env: Readonly<Record<string, string | undefin
 // setting from Settings → "What Northstar does for you" wins, else the settings file's starting
 // value, else off. A bad file value still stops the run first, naming the setting (the loaders
 // above); a stored value is one the API checked.
+// A file value as the catalog reads it: unset or empty is nothing set.
+const fileText = (raw: string | undefined): string | undefined =>
+  raw === undefined || raw === "" ? undefined : raw;
+
 export type InboxSteps = {
   recruiterExtract: boolean;
   recruiterReplies: boolean;
@@ -56,13 +60,19 @@ export function inboxSteps(
   env: Readonly<Record<string, string | undefined>>,
   stored: StoredFeatures,
 ): InboxSteps {
+  // Each file value is checked first, so a bad one is still refused by name.
+  loadFunnelConfig(env);
+  loadRecruiterReplies(env);
+  loadFollowUpNudges(env);
+  // The file's own text, unset when it names nothing, so the catalog's default (on since NS-398)
+  // applies when neither the app nor the file set a step.
   const fromFile = {
-    recruiter_extract: loadFunnelConfig(env).recruiterExtract,
-    recruiter_replies: loadRecruiterReplies(env),
-    follow_up_nudges: loadFollowUpNudges(env),
+    recruiter_extract: fileText(env.RECRUITER_EXTRACT),
+    recruiter_replies: fileText(env.RECRUITER_REPLIES),
+    follow_up_nudges: fileText(env.FOLLOW_UP_NUDGES),
   };
   const on = (key: keyof typeof fromFile): boolean =>
-    effectiveFeature(key, stored[key], fromFile[key] ? "on" : "off").value === true;
+    effectiveFeature(key, stored[key], fromFile[key]).value === true;
   return {
     recruiterExtract: on("recruiter_extract"),
     recruiterReplies: on("recruiter_replies"),
