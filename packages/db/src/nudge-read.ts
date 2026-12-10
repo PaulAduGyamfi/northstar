@@ -7,8 +7,8 @@ import {
 import { and, desc, eq, inArray, isNotNull, max } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { readMailClassifications } from "./mail-classification-write.js";
-import { readOpenStatusProposals } from "./mail-status-write.js";
 import { mailLink } from "./mail-link-schema.js";
+import { readOpenStatusProposals } from "./mail-status-write.js";
 import { replyDraft } from "./reply-schema.js";
 import { inSpan } from "./resilience-event.js";
 import { application } from "./schema.js";
