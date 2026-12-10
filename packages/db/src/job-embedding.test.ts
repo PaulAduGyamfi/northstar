@@ -409,12 +409,19 @@ describe("dismissDuplicateSuggestion (NS-284)", () => {
     return item.suggestionId;
   }
 
-  it("leaves a dismissed pair out of the list", async () => {
+  it("leaves a dismissed pair out of the list, and every other pair in it", async () => {
     const suggestionId = await suggest();
+    const third = await addJob("Data Engineer");
+    await recordDuplicateSuggestion(db, { candidateId, jobIds: [jobId, third], similarity: 0.8 });
+    const kept = (await listDuplicateSuggestions(db, candidateId)).find(
+      (i) => i.suggestionId !== suggestionId,
+    )?.suggestionId;
     const result = await dismissDuplicateSuggestion(db, { candidateId, suggestionId });
-    expect([result, await listDuplicateSuggestions(db, candidateId)]).toEqual([
+    const listed = (await listDuplicateSuggestions(db, candidateId)).map((i) => i.suggestionId);
+    expect([result, typeof kept, listed]).toEqual([
       { ok: true, status: "dismissed" },
-      [],
+      "string",
+      [kept],
     ]);
   });
 
