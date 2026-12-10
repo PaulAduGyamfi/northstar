@@ -2643,7 +2643,35 @@ Exists now:
     it, and until To approve words the signature (4b) `missingPackages`
     keeps it unapprovable. `submitGeneric` refuses one, or any package whose apply URL
     `oracleTenantOf` reads, right after the Gate (`OracleNotBuilt`, a letter the worker names)
-    until slice 3d drives it.
+    while its steps aren't bound.
+    Since slice 3d-1 the Apply Gateway drives one when the optional `oracleSteps` port is bound
+    (the worker's binding is 3d-2): after the Gate, the resume, the posting, the `auto_apply`,
+    `adapter:generic` and `adapter:oracle` switches (`genericExtraSwitches` names `oracle` for an
+    `isOracleHost` host) and the host's breaker, one claim and the press record (the email step's
+    Next acts on the employer's site), `driveOracle` (`apply/oracle-drive.ts`) opens the
+    driver's `oracleSite` (the apply URL loaded through `open`'s checks, only for the package's own
+    tenant; `deferredGenericDriver` passes it on), runs `runOracleSignIn` over the port's `signIn`
+    reads (which register the tenant under the package's email first) and `fillOracleSections`
+    with its `keyForQuestion`, then presses Submit once (`createOracleSite`'s `submit`: the last
+    section read again, every planned value and the empty honeypot checked first). Every ending is
+    Paul's handoff at the `form` stage: a sign-in stop is `account` (or its challenge), a required
+    field nothing fills `unmapped_required` with the locators, what the site kept or a page it
+    doesn't know `form_changed`, a thrown step `driver_error`, and a pressed Submit
+    `no_confirmation` (no confirmation is recognized yet). No step starts once the run's budget
+    (`GENERIC_RUN_BUDGET_MS` from the claim) is spent; a challenge shown after Submit still counts
+    as pressed; the site's breaker hears a served page as working and its own timeout as a
+    failure; and each stop keeps what the browser saw (NS-358). "Preferred Full Name" takes
+    nothing (slice 4a's review: the package never holds Paul's full name), so a form requiring it
+    stops before Submit, and an Oracle site's apply URL with no `oracle` part is refused too.
+    Since slice 3d-2 the worker binds the port (`oracleStepsPorts`, `wiring.ts`), only while the
+    stored Google reads are set up, through `dbOracleSteps` (`packages/gateways`,
+    `accounts/oracle-ports.ts`): the tenant registered under the package's email
+    (`registerTenant`, a site's first address kept), read back with `readAccountTenant`, the
+    application's own company domains as the code's senders (`readLinkCandidates`), Paul's consent
+    policy and `recordConsent`, and the verification port the account steps share
+    (`verificationPortFor`), whose wait the gateway caps to the run's time left (`capped`). Its
+    `keyForQuestion` answers nothing until the pipeline's question rule is bound (slice 4b), so a
+    required employer question stops before Submit.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
@@ -2906,7 +2934,8 @@ Exists now:
   - The token is held in memory per window and dropped when the window ends, asks for a resend or
     a wait fails, or its end passes with no wait; at most `MAX_HELD_TOKENS` (8) are held;
     a `verification.wait` span carries the window id, outcome and reason only.
-  Since NS-322 slice 3d-2b the account steps bind it (`accountStepsPorts`).
+  Since NS-322 slice 3d-2b the account steps bind it (`accountStepsPorts`), and since NS-391 slice
+  3d-2 an Oracle package's code sign-in (`oracleStepsPorts`), with the same port and `pick`.
   Since NS-194 (#164, VER-003) an email with several codes or links is put to the
   `verification-extract` route before it goes to Paul: the port's optional `pick` gives each
   candidate its own `modelPick` (`verificationPickPort`, `wiring.ts`), through one Claude gateway

@@ -75,12 +75,14 @@ import {
   type ApplyPorts,
   type ApplyStep,
   dbAccountSteps,
+  dbOracleSteps,
   dbPorts,
   dbSweepPorts,
   deferredFormDriver,
   deferredGenericDriver,
   GOOGLE_READS_SUBSYSTEM,
   googleReadAccess,
+  type KeyForQuestion,
   launchFormDriver,
   launchGenericDriver,
   loadVaultKey,
@@ -340,12 +342,11 @@ export function workerActivities(
   const chromium = config.chromiumPath;
   if (chromium === null) return { pipeline, applyBrowser: null };
   const leftRunning = leftRunningLetter(db, processRun);
-  const accountSteps = accountStepsPorts(
-    db,
-    config.googleReads ?? null,
-    google.access,
-    verificationPickFor(db, config.draftingLlm),
-  );
+  // The model's pick for an email with several codes or links (NS-194), shared by the account
+  // steps and an Oracle package's code sign-in.
+  const pick = verificationPickFor(db, config.draftingLlm);
+  const accountSteps = accountStepsPorts(db, config.googleReads ?? null, google.access, pick);
+  const oracleSteps = oracleStepsPorts(db, config.googleReads ?? null, google.access, pick);
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -364,6 +365,7 @@ export function workerActivities(
           }),
           onStep,
           ...(accountSteps === undefined ? {} : { accountSteps }),
+          ...(oracleSteps === undefined ? {} : { oracleSteps }),
           // A general filler form's later pages (NS-162), mapped from the approved list by code's
           // own label reading over the stored records.
           mapLaterPage: (later) => mapStoredLaterPage(db, later),
@@ -464,13 +466,84 @@ export function accountStepsPorts(
   // The model's pick for an email with several codes or links (NS-194): bound only with a Claude
   // key; without it such an email is a handoff, as before.
   pick?: VerificationPortDeps["pick"],
-  clock: Pick<VerificationPortDeps, "now" | "sleep"> = {
-    now: () => new Date(),
-    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  },
+  clock?: Pick<VerificationPortDeps, "now" | "sleep">,
 ): ApplyPorts["accountSteps"] {
   if (reads === null) return undefined;
-  const verification = createVerificationPort({
+  return dbAccountSteps(db, {
+    masterKey: () =>
+      loadVaultKey({ VAULT_MASTER_KEY_FILE: reads.vaultKeyFile }, (path) => readFile(path, "utf8")),
+    verification: verificationPortFor(db, access, pick, clock),
+  });
+}
+
+// An Oracle package's steps (NS-391 slice 3d-2), bound, like the account steps, only while the
+// stored Google reads are set up: the emailed code is read with Paul's stored read-only grant.
+// Unset, the gateway refuses an Oracle package (`OracleNotBuilt`). The gateway caps the code's wait
+// to the run's time. Until the pipeline's question rule is bound (slice 4b), every employer
+// question answers nothing, so a required one stops the run before Submit.
+export function oracleStepsPorts(
+  db: Db,
+  reads: GoogleReads | null,
+  access: VerificationPortDeps["access"],
+  pick?: VerificationPortDeps["pick"],
+  keyForQuestion: (input: {
+    candidateId: string;
+    applicationId: string;
+  }) => Promise<KeyForQuestion> = async () => () => null,
+): ApplyPorts["oracleSteps"] {
+  if (reads === null) return undefined;
+  return dbOracleSteps(db, {
+    verification: verificationPortFor(db, access, pick),
+    keyForQuestion,
+  });
+}
+
+// The verification wait on the stored catcher and Paul's stored read-only grant (NS-322 slice 5b),
+// shared by the account steps and an Oracle package's code sign-in.
+// One port per database and grant swap, so the account steps and the Oracle sign-in share its
+// held-token map and MAX_HELD_TOKENS stays the worker's cap, not each caller's. A caller with its
+// own clock (a test) gets a port of its own.
+const sharedVerification = new WeakMap<
+  Db,
+  WeakMap<object, WeakMap<object, ReturnType<typeof createVerificationPort>>>
+>();
+// The cache's key for "no pick".
+const NO_PICK = {};
+
+export function verificationPortFor(
+  db: Db,
+  access: VerificationPortDeps["access"],
+  pick?: VerificationPortDeps["pick"],
+  clock?: Pick<VerificationPortDeps, "now" | "sleep">,
+) {
+  if (clock !== undefined) return buildVerificationPort(db, access, pick, clock);
+  let byAccess = sharedVerification.get(db);
+  if (byAccess === undefined) {
+    byAccess = new WeakMap();
+    sharedVerification.set(db, byAccess);
+  }
+  let byPick = byAccess.get(access);
+  if (byPick === undefined) {
+    byPick = new WeakMap();
+    byAccess.set(access, byPick);
+  }
+  const known = byPick.get(pick ?? NO_PICK);
+  if (known !== undefined) return known;
+  const port = buildVerificationPort(db, access, pick, {
+    now: () => new Date(),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  });
+  byPick.set(pick ?? NO_PICK, port);
+  return port;
+}
+
+function buildVerificationPort(
+  db: Db,
+  access: VerificationPortDeps["access"],
+  pick: VerificationPortDeps["pick"] | undefined,
+  clock: Pick<VerificationPortDeps, "now" | "sleep">,
+) {
+  return createVerificationPort({
     access,
     catcher: (candidateId) =>
       createStoredCatcher({ store: dbWindowStore(db, candidateId), now: clock.now }),
@@ -490,11 +563,6 @@ export function accountStepsPorts(
     random: Math.random,
     ...(pick ? { pick } : {}),
     ...clock,
-  });
-  return dbAccountSteps(db, {
-    masterKey: () =>
-      loadVaultKey({ VAULT_MASTER_KEY_FILE: reads.vaultKeyFile }, (path) => readFile(path, "utf8")),
-    verification,
   });
 }
 
