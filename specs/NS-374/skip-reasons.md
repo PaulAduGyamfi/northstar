@@ -21,7 +21,7 @@ this company" already covers the third rule.
   in the queue band, with no application and no open application at the same company (that one has
   its own line).
 - **`cant_prepare`.** It comes from `readCantPrepare` (`packages/db`, read-only): the given jobs
-  `preparableKind` refuses, with the queue's own `mayOpen` (`termsFor` not prohibited) and the same
+  `preparableKind` refuses, with the queue's own `mayOpen` (`queueMayOpen` over `termsFor` not prohibited, so Workday account-wall pages count too) and the same
   source order as the pass.
 - **`too_old`.** The job's age is over `MAX_QUEUE_AGE_DAYS` days, the queue's own constant.
   `too_old` wins when both apply, as the pass checks age first.

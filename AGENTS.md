@@ -3353,7 +3353,7 @@ Exists now:
   Since NS-374 (finding 6) Jobs says why: `GET /jobs` gives each listed and added job in the queue
   band with no application and no open one at its company a `notQueued` code, `too_old` (by
   `MAX_QUEUE_AGE_DAYS`) or `cant_prepare` (`readCantPrepare`, `packages/db`, read-only:
-  `preparableKind` over the same sources with the queue's `mayOpen`), null on a failed read, and
+  `preparableKind` over the same sources with the queue's `mayOpen`, `queueMayOpen` exported by `packages/pipeline`), null on a failed read, and
   the page words it beside NS-354's line (`CANT_PREPARE`, `TOO_OLD`, `apps/web/src/jobs.ts`). `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
   and Jobs says "You already applied to this company…" beside "Prepare an application", which
   still queues it (Paul's override). Since NS-293 Paul can queue a job himself: `queueJobForUser`

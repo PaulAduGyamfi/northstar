@@ -274,6 +274,11 @@ describe("queueMayOpen (NS-322)", () => {
     ]).toEqual([false, false, true]);
   });
 
+  it("is the rule the package exports, so the API's Jobs page binds the queue's own check", async () => {
+    const index = await import("./index.js");
+    expect(index.queueMayOpen).toBe(queueMayOpen);
+  });
+
   it("still asks the caller's own check for any other page", () => {
     const may = queueMayOpen((url) => !url.includes("blocked"));
     expect([

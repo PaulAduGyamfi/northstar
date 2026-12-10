@@ -208,7 +208,7 @@ const sameCompanyLine = (j: {
 // Why the queue leaves out a strong match (NS-374 finding 6), in plain words. "Prepare an
 // application" stays, so Paul may still ask; a site Northstar can't fill sends him to the site.
 export const CANT_PREPARE =
-  "Northstar can't fill in forms on this job site yet, so it won't prepare one. You can apply on the site.";
+  "Northstar can't fill in this job's form, so it won't prepare one by itself. If you ask, it will stop and you can apply yourself.";
 export const TOO_OLD =
   "This job was posted over a month ago. Northstar won't prepare it unless you ask.";
 const notQueuedLine = (j: {

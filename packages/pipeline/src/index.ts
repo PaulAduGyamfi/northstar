@@ -102,5 +102,6 @@ export {
   MAX_QUEUE_DAILY_CAP,
   type QueueResult,
   queueKey,
+  queueMayOpen,
   queueReadyJobs,
 } from "./queue.js";

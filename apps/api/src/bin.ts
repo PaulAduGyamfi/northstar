@@ -182,7 +182,7 @@ import {
   loadLlmBudget,
   loadLlmConfig,
 } from "@northstar/llm";
-import { draftableForApplication } from "@northstar/pipeline";
+import { draftableForApplication, queueMayOpen } from "@northstar/pipeline";
 import {
   draftStoryOnce,
   draftTheses,
@@ -996,10 +996,11 @@ try {
     added: async () => readJobsAddedByUser(db, await candidateId()),
     // Jobs at a company Paul already applied to (NS-354): the queue skips them; the page says so.
     appliedCompanies: async () => readJobsAtAppliedCompanies(db, await candidateId()),
-    // The queue's own `mayOpen` (the worker's starter passes the same), so Jobs and the queue agree.
+    // The queue's own `mayOpen`: `queueMayOpen` over the `termsFor` check the worker's starter
+    // passes, so an account-wall site (Workday) and a prohibited site read alike here and there.
     cantPrepare: async (jobIds) =>
       readCantPrepare(db, await candidateId(), jobIds, {
-        mayOpen: (url) => termsFor(url).terms !== "prohibited",
+        mayOpen: queueMayOpen((url) => termsFor(url).terms !== "prohibited"),
       }),
     // "Apply to this job" (NS-293): only Paul's signed-in path reaches it, so the event is his.
     applications: async () => readJobApplications(db, await candidateId()),
