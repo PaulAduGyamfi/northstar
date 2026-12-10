@@ -2687,7 +2687,13 @@ Exists now:
   its own, and an application not yet closed for another job at the same stored company), so
   nothing is tailored or sent to a model for it; once that application closes, the job can be
   queued again. A pass also queues only the freshest of several new jobs at one company
-  (`readQueuePass`), and the pass's `QueueResult.sameCompany` counts every job held back. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
+  (`readQueuePass`), and the pass's `QueueResult.sameCompany` counts every job held back.
+  Since NS-380 it also leaves out a job no application package can be built for, so it never
+  uses a day's slot and then stops for good: `preparableKind` (`packages/domain`, `preparable.ts`)
+  names `greenhouse` (a Greenhouse source with a posting id) or `generic` (no source has an ATS and
+  one source's page passes `genericHost`), else null (Lever, Ashby, SmartRecruiters, Workable,
+  Workday). `preparePackage` and `genericApplyUrl` decide through the same rule, and the pass
+  counts the rest as `cantPrepare`. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
   and Jobs says "You already applied to this company…" beside "Prepare an application", which
   still queues it (Paul's override). Since NS-293 Paul can queue a job himself: `queueJobForUser`
   (`packages/db`, `queue-write.ts`) creates the same `queued` application (`startedBy: northstar`,

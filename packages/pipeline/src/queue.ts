@@ -31,6 +31,10 @@ export type QueueResult = {
   // Held back for an application not yet closed at the same company, or a fresher job there this
   // pass (NS-354): never tailored or sent to a model. Jobs shows them; Paul can still pick one.
   sameCompany: number;
+  // Queue-band jobs no application package can be built for (NS-380, `preparableKind`): a job
+  // site with no package step, such as Lever or Workday. Left out so they don't use the day's
+  // cap and then stop for good; Jobs still lists them, and Paul can prepare one himself.
+  cantPrepare: number;
 };
 
 const UNIQUE_VIOLATION = "23505";
@@ -60,6 +64,7 @@ export async function queueReadyJobs(
     missing: 0,
     taken: 0,
     sameCompany: pass.sameCompany,
+    cantPrepare: pass.cantPrepare,
   };
   let room = Math.max(0, cap - (await countQueuedToday(db, candidateId)));
   for (const jobId of candidates) {

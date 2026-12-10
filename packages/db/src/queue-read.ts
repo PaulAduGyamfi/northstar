@@ -1,9 +1,15 @@
-import { APPLICATION_STATUSES, type CandidateId, isTerminal } from "@northstar/domain";
+import {
+  APPLICATION_STATUSES,
+  type CandidateId,
+  isTerminal,
+  type PreparableSource,
+  preparableKind,
+} from "@northstar/domain";
 import { aliasedTable, and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { fitScore } from "./fit-schema.js";
 import { readClosedJobIds } from "./liveness-write.js";
-import { application, domainEvent, job } from "./schema.js";
+import { application, domainEvent, job, jobSource } from "./schema.js";
 
 // What the queueing rule reads (NS-280 slice 1, MAT-003, APPLY-001): which ready jobs may become
 // a `queued` application, and how many the rule already queued today. Read-only, ids and counts
@@ -58,13 +64,42 @@ export async function readQueueCandidates(db: Db, candidateId: CandidateId): Pro
   return (await readQueuePass(db, candidateId)).jobIds;
 }
 
+// The given jobs' sources, as `preparableKind` reads them (NS-380). Read-only, the candidate's own.
+async function readSourcesOf(
+  db: Db,
+  candidateId: CandidateId,
+  jobIds: string[],
+): Promise<Map<string, PreparableSource[]>> {
+  const bySource = new Map<string, PreparableSource[]>();
+  if (jobIds.length === 0) return bySource;
+  const rows = await db
+    .select({
+      jobId: jobSource.jobId,
+      ats: jobSource.ats,
+      url: jobSource.url,
+      postingId: jobSource.atsPostingId,
+    })
+    .from(jobSource)
+    .where(and(eq(jobSource.candidateId, candidateId), inArray(jobSource.jobId, jobIds)))
+    // Oldest first, as the package step reads them, so both pick the same source.
+    .orderBy(jobSource.fetchedAt, jobSource.id);
+  for (const r of rows) {
+    const list = bySource.get(r.jobId) ?? [];
+    list.push({ ats: r.ats, url: r.url, postingId: r.postingId });
+    bySource.set(r.jobId, list);
+  }
+  return bySource;
+}
+
 // The same read, with how many queue-band jobs it held back for an open application at their
-// company, or for a fresher job at the same company this pass (NS-354): the pass's result counts
-// them, so a skip is never silent.
+// company, or for a fresher job at the same company this pass (NS-354), and (NS-380) how many no
+// application package can be built for (`preparableKind`: a job site with no package step, such
+// as Lever or Workday): those would use a day's slot and then stop for good. The pass's result
+// counts both, so a skip is never silent; Paul can still prepare any of them himself.
 export async function readQueuePass(
   db: Db,
   candidateId: CandidateId,
-): Promise<{ jobIds: string[]; sameCompany: number }> {
+): Promise<{ jobIds: string[]; sameCompany: number; cantPrepare: number }> {
   const scores = await db
     .select({
       jobId: fitScore.jobId,
@@ -91,9 +126,18 @@ export async function readQueuePass(
     readClosedJobIds(db, candidateId),
     readJobsAtAppliedCompanies(db, candidateId),
   ]);
-  const open = [...newest.entries()]
-    .filter(([id, s]) => s.band === "queue" && !closed.has(id))
+  const inBand = [...newest.entries()].filter(([id, s]) => s.band === "queue" && !closed.has(id));
+  // Before the company rule, so a job no package can be built for never holds back a
+  // preparable one at the same company.
+  const sources = await readSourcesOf(
+    db,
+    candidateId,
+    inBand.map(([id]) => id),
+  );
+  const open = inBand
+    .filter(([id]) => preparableKind(sources.get(id) ?? []) !== null)
     .sort(([, a], [, b]) => new Date(b.seen).getTime() - new Date(a.seen).getTime());
+  const cantPrepare = inBand.length - open.length;
   // One job per company a pass (NS-354): two new jobs at one company would otherwise both be
   // queued before either has an application. The freshest goes; the rest wait for a later pass,
   // where the first one's application leaves them out.
@@ -108,7 +152,7 @@ export async function readQueuePass(
     if (s.companyId !== null) seen.add(s.companyId);
     kept.push(id);
   }
-  return { jobIds: kept.slice(0, MAX_QUEUE_READ), sameCompany };
+  return { jobIds: kept.slice(0, MAX_QUEUE_READ), sameCompany, cantPrepare };
 }
 
 // How many applications the queueing rule created today (UTC day, by the Gate's clock): the

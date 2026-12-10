@@ -62,7 +62,13 @@ afterEach(() => close());
 
 // A ready job scored in the queue band; `hoursAgo` orders freshness. Each at its own company by
 // default, so these cap tests never meet NS-354's one-company rule; `sameCompany` shares one.
-async function queueBandJob(hoursAgo = 1, sameCompany = false): Promise<string> {
+// Its one source is a Greenhouse posting, a job Northstar can prepare (NS-380), unless `ats` names
+// another job site.
+async function queueBandJob(
+  hoursAgo = 1,
+  sameCompany = false,
+  ats = "greenhouse",
+): Promise<string> {
   let jobCompany = companyId;
   if (!sameCompany) {
     const [co] = await db
@@ -83,6 +89,14 @@ async function queueBandJob(hoursAgo = 1, sameCompany = false): Promise<string> 
     })
     .returning();
   if (!j) throw new Error("no job");
+  await db.insert(schema.jobSource).values({
+    candidateId,
+    jobId: j.id,
+    url: `https://boards.example.com/${ats}/${randomUUID()}`,
+    method: "ats_api",
+    ats,
+    atsPostingId: randomUUID(),
+  });
   await saveFitScore(db, {
     candidateId,
     now: new Date(),
@@ -117,8 +131,8 @@ describe("queueReadyJobs (NS-280 slice 1)", () => {
       .filter((e) => e.type === "application.created")
       .map((e) => [e.payload.jobId, e.payload.to, e.payload.startedBy, e.idempotencyKey]);
     expect([first, second, created.sort()]).toEqual([
-      { queued: 2, replayed: 0, capped: 0, missing: 0, taken: 0, sameCompany: 0 },
-      { queued: 0, replayed: 0, capped: 0, missing: 0, taken: 0, sameCompany: 0 },
+      { queued: 2, replayed: 0, capped: 0, missing: 0, taken: 0, sameCompany: 0, cantPrepare: 0 },
+      { queued: 0, replayed: 0, capped: 0, missing: 0, taken: 0, sameCompany: 0, cantPrepare: 0 },
       [
         [a, "queued", "northstar", queueKey(a)],
         [b, "queued", "northstar", queueKey(b)],
@@ -133,8 +147,8 @@ describe("queueReadyJobs (NS-280 slice 1)", () => {
     const first = await queueReadyJobs(db, candidateId, { dailyCap: 2 });
     const again = await queueReadyJobs(db, candidateId, { dailyCap: 2 });
     expect([first, again, (await applications()).map((r) => r.jobId).sort()]).toEqual([
-      { queued: 2, replayed: 0, capped: 1, missing: 0, taken: 0, sameCompany: 0 },
-      { queued: 0, replayed: 0, capped: 1, missing: 0, taken: 0, sameCompany: 0 },
+      { queued: 2, replayed: 0, capped: 1, missing: 0, taken: 0, sameCompany: 0, cantPrepare: 0 },
+      { queued: 0, replayed: 0, capped: 1, missing: 0, taken: 0, sameCompany: 0, cantPrepare: 0 },
       [fresh, middle].sort(),
     ]);
   });
@@ -159,5 +173,19 @@ describe("queueReadyJobs (NS-280 slice 1)", () => {
 
   it("refuses a cap that isn't a whole number of at least 1", async () => {
     await expect(queueReadyJobs(db, candidateId, { dailyCap: 0 })).rejects.toThrow(RangeError);
+  });
+});
+
+describe("only jobs Northstar can prepare (NS-380)", () => {
+  it("never spends the day's cap on a Lever job, and counts it", async () => {
+    await queueBandJob(1, false, "lever");
+    const greenhouse = await queueBandJob(5);
+    const result = await queueReadyJobs(db, candidateId, { dailyCap: 1 });
+    expect([result.queued, result.capped, result.cantPrepare, await applications()]).toEqual([
+      1,
+      0,
+      1,
+      [{ jobId: greenhouse, status: "queued" }],
+    ]);
   });
 });

@@ -13,8 +13,9 @@ import {
   MAX_QUEUE_READ,
   readJobsAtAppliedCompanies,
   readQueueCandidates,
+  readQueuePass,
 } from "./queue-read.js";
-import { candidate, company, domainEvent, job } from "./schema.js";
+import { candidate, company, domainEvent, job, jobSource } from "./schema.js";
 import { createTestDb } from "./test/pglite.js";
 import { transitionApplication } from "./transition-application.js";
 
@@ -60,9 +61,19 @@ beforeEach(async () => {
 
 afterEach(() => close());
 
-// A job, ready unless told otherwise, first seen `hoursAgo` hours ago.
+// A job source Northstar can prepare from (NS-380): a Greenhouse posting with its id, unless told
+// otherwise. `null` adds no source at all.
+type SourceShape = { ats: string | null; url?: string; postingId?: string | null } | null;
+
+// A job, ready unless told otherwise, first seen `hoursAgo` hours ago, with one source (a
+// Greenhouse posting by default).
 async function newJob(
-  options: { status?: "ready" | "draft"; hoursAgo?: number; companyId?: string } = {},
+  options: {
+    status?: "ready" | "draft";
+    hoursAgo?: number;
+    companyId?: string;
+    source?: SourceShape;
+  } = {},
 ): Promise<string> {
   const [j] = await db
     .insert(job)
@@ -76,6 +87,20 @@ async function newJob(
     })
     .returning();
   if (!j) throw new Error("no job");
+  const src =
+    options.source === undefined
+      ? { ats: "greenhouse", postingId: String(Math.floor(Math.random() * 1e9)) }
+      : options.source;
+  if (src !== null) {
+    await db.insert(jobSource).values({
+      candidateId,
+      jobId: j.id,
+      url: src.url ?? `https://boards.greenhouse.io/example/jobs/${randomUUID()}`,
+      method: "ats_api",
+      ats: src.ats,
+      atsPostingId: src.postingId ?? null,
+    });
+  }
   return j.id;
 }
 
@@ -285,5 +310,60 @@ describe("jobs at a company Paul already applied to (NS-354)", () => {
     await score(elsewhere, "queue");
     await applyTo(appliedTo);
     expect(await readQueueCandidates(db, candidateId)).toEqual([elsewhere]);
+  });
+});
+
+describe("only jobs Northstar can prepare (NS-380)", () => {
+  it("leaves out a queue-band Lever job and counts it", async () => {
+    const lever = await newJob({
+      source: { ats: "lever", url: "https://jobs.lever.co/example/abc", postingId: "abc" },
+    });
+    await score(lever, "queue");
+    expect(await readQueuePass(db, candidateId)).toEqual({
+      jobIds: [],
+      sameCompany: 0,
+      cantPrepare: 1,
+    });
+  });
+
+  it("leaves out a job with no source, and a Greenhouse source without its posting id", async () => {
+    const none = await newJob({ source: null });
+    const noId = await newJob({ source: { ats: "greenhouse", postingId: null } });
+    await score(none, "queue");
+    await score(noId, "queue");
+    expect((await readQueuePass(db, candidateId)).cantPrepare).toBe(2);
+  });
+
+  it("keeps a job with no job site whose page the filler may open", async () => {
+    const page = await newJob({
+      source: { ats: null, url: "https://careers.example.com/jobs/7", postingId: null },
+    });
+    await score(page, "queue");
+    expect(await readQueueCandidates(db, candidateId)).toEqual([page]);
+  });
+
+  it("never lets a job it can't prepare hold back a preparable one at the same company", async () => {
+    const workday = await newJob({
+      hoursAgo: 1,
+      source: {
+        ats: "workday",
+        url: "https://example.wd1.myworkdayjobs.com/site/job/1",
+        postingId: "1",
+      },
+    });
+    const greenhouse = await newJob({ hoursAgo: 5 });
+    await score(workday, "queue");
+    await score(greenhouse, "queue");
+    expect(await readQueuePass(db, candidateId)).toEqual({
+      jobIds: [greenhouse],
+      sameCompany: 0,
+      cantPrepare: 1,
+    });
+  });
+
+  it("never counts a job outside the queue band", async () => {
+    const lever = await newJob({ source: { ats: "lever", postingId: "x" } });
+    await score(lever, "suggest");
+    expect((await readQueuePass(db, candidateId)).cantPrepare).toBe(0);
   });
 });

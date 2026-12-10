@@ -27,35 +27,36 @@ job that could have gone out waits until the next day instead.
   can't disagree.
 - `readQueuePass` reads the queue-band jobs' sources and keeps only jobs the rule names. It counts
   the rest as `cantPrepare`.
-- `queueReadyJobs` gives `cantPrepare` in its result, and the starter puts it on its span, as it
-  does `sameCompany`. Nothing is dropped silently: Jobs still lists each such job with its score.
+- `queueReadyJobs` gives `cantPrepare` in its result. The starter's pass returns it beside
+  `sameCompany`, so it is kept with the pass in Temporal's history. Nothing is dropped silently:
+  Jobs still lists each such job with its score.
 - Paul's own "Prepare an application" (`queueJobForUser`) is unchanged. He can still pick any job,
   and the application shows the same stop it does today.
 - A generic job still queues while sending is off. Its stop (`browser_off`) is one Paul clears in
   Settings, unlike an ATS with no package step.
 
 ## Acceptance criteria
-- [ ] `preparableKind`, with tests:
+- [x] `preparableKind`, with tests:
   - Greenhouse with a posting id → `greenhouse`;
   - Greenhouse without a posting id → null;
   - Lever, Ashby, SmartRecruiters, Workable or Workday → null;
   - no ATS with an https public page → `generic`;
   - no ATS with only an http or IP page → null;
   - a mix of Greenhouse and Lever sources → `greenhouse`.
-- [ ] `preparePackage` and `genericApplyUrl` decide through it, and their existing tests still pass.
-- [ ] `readQueuePass`, with tests:
+- [x] `preparePackage` and `genericApplyUrl` decide through it, and their existing tests still pass.
+- [x] `readQueuePass`, with tests:
   - a queue-band Lever job is left out and counted as `cantPrepare`;
   - a Greenhouse job and a no-ATS job are kept;
   - an unpreparable job doesn't hold back a preparable one at the same company.
-- [ ] `queueReadyJobs` returns `cantPrepare`, and the starter's span carries it (test).
-- [ ] AGENTS.md and `.claude/rules/db.md` describe the rule.
+- [x] `queueReadyJobs` returns `cantPrepare` (test), and the starter's pass result carries it.
+- [x] AGENTS.md and `.claude/rules/db.md` describe the rule.
 
 ## Failure modes
 A failed sources read fails the pass as before: the starter's retries, then a `pipeline.start`
 letter. No new dependency.
 
 ## Observability
-`QueueResult.cantPrepare` goes on the starter span as `northstar.starter.cant_prepare`. Counts only.
+`QueueResult.cantPrepare` is in the starter pass's result, beside `sameCompany`. It is a count only. The starter has no span.
 
 ## Out of scope
 - Making Lever, Ashby, SmartRecruiters, Workable or Workday preparable. Ashby is #793. The others
