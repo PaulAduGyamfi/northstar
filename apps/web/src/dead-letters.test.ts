@@ -97,8 +97,8 @@ describe("nextStep", () => {
   it("says what happens next for every action on a submission, Try again starting it once more (NS-385)", () => {
     expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("apply.submission", a))).toEqual([
       "Northstar tries to send it again within about 10 minutes, if it still has your OK. If Northstar stopped it on purpose, it stays stopped.",
-      "Nothing more is done about this run. The application stays where it is in My applications.",
-      "Nothing runs now. Check the application in My applications and your email first: the run may already have sent it, or the job may have closed. Only if it wasn't sent, apply on the job's own page yourself.",
+      "Nothing more is done about this run. The application stays where it is in Applications.",
+      "Nothing runs now. Check the application in Applications and your email first: the run may already have sent it, or the job may have closed. Only if it wasn't sent, apply on the job's own page yourself.",
     ]);
   });
 

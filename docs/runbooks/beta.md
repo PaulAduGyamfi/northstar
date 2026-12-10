@@ -53,29 +53,34 @@ Then:
    have.
 
 3. Open the link it prints (`http://northstar.localhost:3100`) and sign in with your key. On
-   Today, choose "Add a passkey" so you can sign in without the key next time.
+   Activity, choose "Add a passkey" so you can sign in without the key next time.
 
    Nothing is sent under your name until you approve it in **To approve**. To keep even approved
    applications from going out while you look around, open **More** → **Status** and pause
    **Sending applications** under **Pause or resume**.
 
-4. Tell Northstar about you. Add your resume in the app first: open Settings, then Your resume
-   (`http://northstar.localhost:3100/settings/resume`), pick the file (PDF, Word or text, up to
-   5 MB) and press Add. Northstar sends your resume's text to Claude to read it, and nowhere else.
+4. Follow **Get started** on Activity. It asks only for what Northstar can't know, and each step
+   is one tap to the page that does it:
 
-   Then, still under **More** → **Settings**, add your name, email, phone and address under
-   **Your contact details**, the jobs you want under **What jobs you want**, the companies whose
-   jobs you want to hear about under **Companies to watch**, and whether you can work in the
-   country and need a visa sponsor under **Answers for application forms**. For a company, paste
-   the link to its job list on Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday
-   (for example `https://boards.greenhouse.io/<company>`).
+   - **Your resume**: pick the file (PDF, Word or text, up to 5 MB) and press Add. Northstar sends
+     your resume's text to Claude to read it, and nowhere else. It needs your Claude key: if you
+     skipped it, stop Northstar with Ctrl-C and run `pnpm start` again, and it asks.
+   - **Your contact details** and **your postal address**, on one page.
+   - **Two questions every form asks**: whether you can work in the country, and whether you need a
+     visa sponsor.
+   - **What jobs you want**: the job titles and places. Northstar finds companies hiring for them
+     on its own, so you don't have to name any. To watch a company yourself as well, paste the
+     link to its job list under **Settings** → **Companies to watch**.
 
-5. Optional: let Northstar read your Gmail and Calendar on its own. That needs a Google sign-in
-   for reading, made once in Google Cloud: step 5 of "Turning things on" says how.
+   Everything else starts on. Get started shows another step only when something needs you, such as
+   a switch you turned off, and says where to fix it.
 
-   `pnpm start` says when something is still to set up. To see what, open a second Ubuntu
-   terminal, `cd ~/projects/northstar` (leave `pnpm start` running in the first one) and run
-   `pnpm beta:check`: each line says where to fix it.
+5. Optional, also in Get started:
+
+   - **Connect Gmail and Calendar**, so Northstar reads replies from companies and spots your
+     interviews on its own. That needs a Google sign-in for reading, made once in Google Cloud:
+     step 5 of "Turning things on" says how.
+   - **Turn on notifications**, so your browser tells you when something needs you.
 
 ## Every day
 
@@ -152,7 +157,7 @@ add the key. Other settings are lines in `.env.app` (remove the `#` at the start
    Calendar**. Google asks once; Northstar can only read, never send or change anything. Sorting
    your email also needs your Claude key in `ANTHROPIC_API_KEY`. To stop it, choose **Disconnect**
    on the same page, or pause **Reading your Gmail and Calendar on its own** on the Status page. If Google stops
-   accepting the sign-in (for example after you change your Google password), Today and
+   accepting the sign-in (for example after you change your Google password), Activity and
    `pnpm beta:check` say "Reconnect Gmail and Calendar": open the same page and connect again.
 6. Planning interview prep on its own: once you confirm an interview, Northstar can plan prep time
    for it every hour and put each plan in **To approve**. It plans only from what it already knows
@@ -249,16 +254,11 @@ line, as `profile growth tracks set` describes) with
 
 ### Turn on notifications
 
-Notifications tell your browser on this computer when something needs you. They need a pair of
-keys you make once:
-
-1. In `.env.example`, under "Web push", find the line that starts with `#   node -e`. Copy it
-   without the `#` and the spaces after it, and run it. It prints two lines.
-2. In `.env.app`, find the three `PUSH_VAPID_` lines. Remove the `#` at the start of each. Replace
-   the first two with the two lines the command printed, and set `PUSH_VAPID_SUBJECT` to `mailto:`
-   followed by your email address. Set all three together: with only some of them, Northstar stops
-   and names the one that's missing.
-3. Restart Northstar, then choose **Turn on notifications** on Today.
+Notifications tell your browser on this computer when something needs you. `pnpm start` makes
+the keys they need the first time, so choose **Turn on notifications** on Activity, and allow them
+when the browser asks. If you set `PUSH_VAPID_PUBLIC_KEY` empty in `.env.app` yourself, they stay
+off: put back a key pair (the line under "Web push" in `.env.example` makes one), then stop
+Northstar with Ctrl-C and run `pnpm start` again.
 
 ## Testing everything
 

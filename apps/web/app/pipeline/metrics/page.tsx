@@ -58,7 +58,7 @@ export default async function MetricsPage() {
           </p>
           <p>
             <Link href="/pipeline" className={styles.back}>
-              Back to My applications
+              Back to Applications
             </Link>
           </p>
         </div>
@@ -76,7 +76,7 @@ export default async function MetricsPage() {
         <div className={`card ${styles.hero}`}>
           <MetricsHeading />
           <Link href="/pipeline" className={styles.back}>
-            Back to My applications
+            Back to Applications
           </Link>
         </div>
         <section className={`card ${styles.panel}`} aria-labelledby="metrics-funnel">

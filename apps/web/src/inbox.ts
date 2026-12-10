@@ -388,7 +388,7 @@ export type ProposalChoice = "confirm" | "dismiss";
 // What Paul's choice did, in words.
 export function proposalDecided(choice: ProposalChoice): string {
   return choice === "confirm"
-    ? "Moved. You can see it in My applications."
+    ? "Moved. You can see it in Applications."
     : "Left as it was. It leaves this list.";
 }
 
