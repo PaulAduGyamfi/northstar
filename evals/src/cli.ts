@@ -6,6 +6,7 @@ import {
   createReplayClient,
   type MessagesClient,
 } from "@northstar/llm";
+import { agreementPaths, runAgreement } from "./agreement.js";
 import { Baseline, compareToBaseline } from "./baseline.js";
 import type { EvalReport, RegisteredEval } from "./types.js";
 
@@ -28,7 +29,41 @@ type Mode = "replay" | "live" | "record";
 // `eval <route> [--live | --record] [--update-baseline]`. Returns the process exit code.
 export async function main(deps: CliDeps): Promise<number> {
   if (deps.argv[0] === "--all") return replayAll(deps);
+  if (deps.argv[0] === "agreement") return agreement(deps);
   return runOne(deps);
+}
+
+// `eval agreement recruiter-grade [--live | --record]` (NS-238 item 4, REC-001): how often the
+// recruiter grade agrees with Paul's own letters. It reads only his private labels, so it is
+// never part of `--all` (CI has none).
+async function agreement(deps: CliDeps): Promise<number> {
+  const [, what, ...flags] = deps.argv;
+  if (what !== "recruiter-grade" || flags.some((f) => f !== "--live" && f !== "--record")) {
+    deps.print("usage: eval agreement recruiter-grade [--live | --record]");
+    return 1;
+  }
+  const mode: Mode = flags.includes("--record")
+    ? "record"
+    : flags.includes("--live")
+      ? "live"
+      : "replay";
+  deps.print(`recruiter grade agreement (${mode})`);
+  return runAgreement(
+    deps.root,
+    gatewayFor(deps, mode, agreementPaths(deps.root).fixtures),
+    deps.print,
+  );
+}
+
+// The gateway for a mode: replay from the fixtures (free, offline), record into them, or live.
+function gatewayFor(deps: CliDeps, mode: Mode, fixtures: string) {
+  const client =
+    mode === "replay"
+      ? createReplayClient(fixtures)
+      : mode === "record"
+        ? createRecordingClient(deps.liveClient(deps.env), fixtures)
+        : deps.liveClient(deps.env);
+  return createLlmGateway({ client, now: deps.now });
 }
 
 // `eval --all`: replay every registered eval against its baseline (what CI runs, ADR-0013).
@@ -87,14 +122,7 @@ async function runOne(deps: CliDeps): Promise<number> {
     .filter((line) => line.trim() !== "")
     .map((line) => JSON.parse(line) as unknown);
 
-  const fixtures = join(dir, "fixtures");
-  const client =
-    mode === "replay"
-      ? createReplayClient(fixtures)
-      : mode === "record"
-        ? createRecordingClient(deps.liveClient(deps.env), fixtures)
-        : deps.liveClient(deps.env);
-  const gateway = createLlmGateway({ client, now: deps.now });
+  const gateway = gatewayFor(deps, mode, join(dir, "fixtures"));
 
   const report = await evalSet.run(gateway, cases);
   printReport(report, mode, deps.print);

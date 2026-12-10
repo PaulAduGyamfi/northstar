@@ -129,6 +129,8 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   Re-baseline with `--record --update-baseline`, so the baseline and the replayed fixtures come
   from one run.
 - Recorded fixtures are public. Record only synthetic inputs, and keep real-mail cases in
-  `evals/**/private/`. The eval CLI has no private mode yet: it reads only
-  `<route>/cases.jsonl` and writes fixtures to the public `<route>/fixtures/`. Never put a
-  real-mail case there or run `--record` on one.
+  `evals/**/private/`. A route's eval reads only `<route>/cases.jsonl` and writes fixtures to the
+  public `<route>/fixtures/`. Never put a real-mail case there or run `--record` on one. The one
+  private measure, `eval agreement recruiter-grade` (NS-238 item 4), reads and records only under
+  `evals/recruiter-extract/private/` and prints ids and letters, never an email's text. Keep any
+  new private measure the same way.

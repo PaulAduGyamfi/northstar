@@ -1,6 +1,10 @@
 // Public entry of @northstar/sources (NS-114): link ingest, ATS clients, JSON-LD and the
 // job-extract route, dedupe, and each source's terms status.
 // Fresh-job alerts (NS-163): the plain-code decision, quiet hours and the alert pass.
+
+// `jobs prefs set`'s own check of one field (NS-116), for the "What jobs you want" page (NS-298).
+// The preferences' defaults and shape, for the recruiter grade's agreement measure (NS-238 item 4).
+export { PREFERENCE_DEFAULTS, type PreferenceValues } from "@northstar/db";
 export {
   type AlertConfig,
   AlertSettingError,
@@ -84,7 +88,6 @@ export {
   jobMatchRoute,
   type ModelMatch,
 } from "./fit/model-match.js";
-// `jobs prefs set`'s own check of one field (NS-116), for the "What jobs you want" page (NS-298).
 export {
   applyPreference,
   PREFERENCE_FIELDS,
