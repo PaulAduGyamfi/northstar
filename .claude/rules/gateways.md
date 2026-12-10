@@ -253,8 +253,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   less, since neither site can submit yet (#794 items 5 and 7); tighten them before either can.
 - No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. A challenge
   returns `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
-  `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121) or on
-  `unmapped_required` (NS-361), passing the missing fields' names only, never a value.
+  `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121), on
+  `unmapped_required` (NS-361), passing the missing fields' names only, never a value, and since
+  NS-383 on every other stop after the browser was reached (never `status_conflict`).
 - Human pacing: one submission at a time per ATS domain, with daily caps.
 - A submission that stops after its browser opened keeps what the browser saw (NS-358):
   `drive` and `driveGeneric` record each step's fixed code (`traceRecorder`) and take the last
@@ -336,6 +337,11 @@ For every gateway (the Apply Gateway now, the others when they land):
     `formProblem` and never calls `pickForm`.
   - **Before the click:** it reads every value back and reads the form again, and a mismatch
     presses nothing.
+
+  - **Sites Paul applies to himself** (NS-393): it refuses every `byHandHost` (Google's and
+    Deloitte's apply hosts) before loading, whatever its ports say. Never open one, sign in there
+    or record a page behind its sign-in: Paul does those himself. Only the main frame is held to
+    this; a resource another site embeds from those hosts loads cookie-free in the fresh context.
 
   Never relax any of these to fill a form.
   Its one read before approval (slice 8b) is `readGenericPage` (`src/apply/generic-read.ts`): one

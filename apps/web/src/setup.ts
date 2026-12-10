@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inGuide } from "./setup-guide";
 import type { ApiResult } from "./system";
 
 // The first-run checklist (NS-297, #506): what's left to set up, in everyday words, each with one
@@ -20,6 +21,21 @@ export type SetupItem = {
 };
 
 const TERMINAL = "Type this in a terminal, in the Northstar folder:";
+
+// Steps that live on "What Northstar does for you" (NS-377).
+const FEATURES: SetupStep = {
+  kind: "page",
+  href: "/settings/features",
+  label: "Turn it on in Settings, What Northstar does for you",
+};
+
+// Steps that live in the settings file, which only Paul edits (NS-377). The check names what's
+// missing without showing a value.
+const SETTINGS_FILE: SetupStep = {
+  kind: "commands",
+  label: `Follow ${inGuide("turningOn")}. To see what's missing, type this in a terminal, in the Northstar folder:`,
+  commands: ["pnpm beta:check"],
+};
 
 // In the order a new person does them: who you are, what you want, where to look, how to hear
 // back, then start it.
@@ -93,6 +109,56 @@ const ITEMS: readonly SetupItem[] = [
       label: "Use “Turn on notifications” further down this page",
     },
   },
+  // Since NS-377: what still stops an application from going out, in the order it flows.
+  {
+    key: "claudeKey",
+    title: "Add your Claude key",
+    why: "Northstar needs it to sort your email and to draft answers.",
+    step: SETTINGS_FILE,
+  },
+  {
+    key: "findingJobs",
+    title: "Turn on checking for new jobs",
+    why: "Northstar reads the job lists of the companies you watch only while this is on.",
+    step: FEATURES,
+  },
+  {
+    key: "preparing",
+    title: "Turn on preparing applications",
+    why: "Northstar gets an application ready for each strong match only while this is on.",
+    step: FEATURES,
+  },
+  // Since NS-377: matching email and interviews needs a company's own address. Only a company
+  // with a saved job can take one, so it comes after the steps that find and save jobs.
+  {
+    key: "companyDomains",
+    title: "Add a company's web address",
+    why: "It lets Northstar match email and interviews to your jobs. A company shows there once you save one of its jobs.",
+    step: {
+      kind: "page",
+      href: "/settings/domains",
+      label: "Add one in Settings, Company web addresses",
+    },
+  },
+  {
+    key: "sending",
+    title: "Turn on sending applications",
+    why: "Nothing goes out until this is on. Each one still waits for your OK.",
+    step: FEATURES,
+  },
+  {
+    key: "browserReady",
+    title: "Give Northstar a browser to send with",
+    why: "Sending is on, but the browser Northstar sends with isn't working.",
+    // Status says which cause it is (no Chrome named, the wrong one, a failed start) and its fix.
+    step: { kind: "page", href: "/health", label: "See what to fix on Status" },
+  },
+  {
+    key: "sendingUnpaused",
+    title: "Resume sending",
+    why: "Sending is paused on the Status page, so nothing goes out.",
+    step: { kind: "page", href: "/health", label: "Resume it on Status, under Pause or resume" },
+  },
   {
     key: "running",
     title: "Start Northstar",
@@ -101,7 +167,7 @@ const ITEMS: readonly SetupItem[] = [
   },
 ];
 
-// The answer of `GET /setup`: eight yes-or-no facts. Declared after ITEMS on purpose: the plain-words
+// The answer of `GET /setup`: yes-or-no facts only. Declared after ITEMS on purpose: the plain-words
 // test's tag scanner reads a generic's ">" as a closing tag, and it must not reach the commands.
 export const SetupBody = z.object({
   resume: z.boolean(),
@@ -112,12 +178,35 @@ export const SetupBody = z.object({
   notifications: z.boolean(),
   running: z.boolean(),
   googleWorking: z.boolean(),
+  findingJobs: z.boolean(),
+  preparing: z.boolean(),
+  sending: z.boolean(),
+  browserReady: z.boolean(),
+  sendingUnpaused: z.boolean(),
+  claudeKey: z.boolean(),
+  companyDomains: z.boolean(),
 });
 export type SetupView = z.infer<typeof SetupBody>;
 
-// What's left to do, in order; an empty list means everything is set up.
+// Steps that never take Today's main button (NS-377): a pause Paul chose, which the runbook says
+// to keep until he has watched it work, and the browser, which has its own "Set up sending"
+// button (NS-360). Both still show in the checklist.
+const NOT_FOR_MAIN: ReadonlySet<SetupItem["key"]> = new Set(["sendingUnpaused", "browserReady"]);
+
+// What's left that should take Today's main button, in order.
+export function mainSetup(left: readonly SetupItem[]): SetupItem[] {
+  return left.filter((item) => !NOT_FOR_MAIN.has(item.key));
+}
+
+// What's left to do, in order; an empty list means everything is set up. The browser step shows
+// only once sending is on and Northstar runs: before that its own steps come first, and a browser
+// that isn't running can't say whether it is ready.
 export function setupChecklist(facts: SetupView): SetupItem[] {
-  return ITEMS.filter((item) => !facts[item.key]);
+  return ITEMS.filter((item) => {
+    if (facts[item.key]) return false;
+    if (item.key === "browserReady") return facts.sending && facts.running;
+    return true;
+  });
 }
 
 // The one line Today shows about whether Northstar is running.

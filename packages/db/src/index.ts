@@ -224,6 +224,15 @@ export {
 } from "./consent-write.js";
 // Paul's contact details for application packages (NS-227).
 export { type ContactRefusal, readContact, setContact } from "./contact-write.js";
+// Paul's own cover letter (NS-390 slice 2a): the PDF in stored_file, the current one by event.
+export {
+  COVER_LETTER_REMOVED,
+  COVER_LETTER_SET,
+  type CurrentCoverLetter,
+  readCoverLetter,
+  removeCoverLetter,
+  setCoverLetter,
+} from "./cover-letter-write.js";
 export type { Db } from "./db.js";
 // The dead-letter store (NS-175, RES-007).
 export {
@@ -582,6 +591,13 @@ export {
 // A package's inputs and the needs-you event (NS-227).
 // The Gate derives a package's policy facts itself (NS-213).
 export { type BankClaim, requestPackageApproval } from "./package-approval.js";
+// The cover letter a waiting package sends (NS-390 slice 2b), for the Queue.
+export {
+  type PackageCoverLetter,
+  type PackageLetter,
+  packagesWithCoverLetter,
+  readPackageCoverLetter,
+} from "./package-cover-letter-read.js";
 // Paul's edit of a waiting application package (NS-203 slice 4).
 export { editPackage, type PackageAnswer, readPackageAnswers } from "./package-edit.js";
 export { type PackageInputs, readPackageInputs, readPackageRounds } from "./package-read.js";
@@ -840,7 +856,12 @@ export {
   setProfileSetting,
 } from "./settings-write.js";
 // What's set up, for the first-run checklist (NS-297): booleans only.
-export { REQUIRED_FACTUAL_FIELDS, readSetupFacts, type SetupFacts } from "./setup-read.js";
+export {
+  REQUIRED_FACTUAL_FIELDS,
+  readSetupFacts,
+  type SetupEnvText,
+  type SetupFacts,
+} from "./setup-read.js";
 // LLM spend for the spend cap (NS-176, ADR-0021).
 export {
   countRouteCallsToday,

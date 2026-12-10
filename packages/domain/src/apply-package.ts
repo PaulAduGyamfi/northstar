@@ -123,6 +123,15 @@ export type NeedsHumanReason = (typeof NEEDS_HUMAN_REASONS)[number];
 
 // What the resume is called on the form: Paul's name in letters, digits and hyphens only.
 export function resumeFileName(contact: { firstName: string; lastName: string }): string {
+  return namedFile(contact, "resume");
+}
+
+// What Paul's own cover letter is called on the form (NS-390 slice 2b), by the same rule.
+export function coverLetterFileName(contact: { firstName: string; lastName: string }): string {
+  return namedFile(contact, "cover-letter");
+}
+
+function namedFile(contact: { firstName: string; lastName: string }, what: string): string {
   const part = (s: string) =>
     s
       .normalize("NFKD")
@@ -135,5 +144,5 @@ export function resumeFileName(contact: { firstName: string; lastName: string })
       .replace(/-+$/, "");
   const first = part(contact.firstName);
   const last = part(contact.lastName);
-  return first && last ? `${first}-${last}-resume.pdf` : "resume.pdf";
+  return first && last ? `${first}-${last}-${what}.pdf` : `${what}.pdf`;
 }

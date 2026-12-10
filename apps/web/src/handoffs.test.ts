@@ -92,6 +92,25 @@ describe("handoffCards", () => {
     ]);
   });
 
+  // NS-383: every stop that needs Paul opens a card. A changed form can't have gone out, so a
+  // known site's card offers the pre-fill code; a stop where it may already have gone asks him to
+  // check first and offers none, so filling it again can't send a second application.
+  it("offers pre-fill on a changed form, and asks to check first with no pre-fill where it may have gone", () => {
+    const reasons = ["form_changed", "no_confirmation", "driver_error", "outcome_unknown"];
+    expect(
+      handoffCards(reasons.map((reason) => item({ ats: "lever", reason }))).map((c) => [
+        c.title,
+        c.prefill,
+        c.checkSubmission ?? false,
+      ]),
+    ).toEqual([
+      ["Lever form: the form changed", true, false],
+      ["Lever form: the site gave no clear receipt", false, true],
+      ["Lever form: the browser stopped", false, true],
+      ["Lever form: Northstar could not tell if it was sent", false, true],
+    ]);
+  });
+
   it("shows no link for a handoff whose link isn't https", () => {
     expect(handoffCards([item({ applyUrl: "javascript:alert(1)" })])[0]?.href).toBeNull();
   });

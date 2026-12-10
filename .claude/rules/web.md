@@ -237,6 +237,15 @@ are CSS variables in `apps/web/app/globals.css`.
   answer with `resumeResultWords`: counts only, never the resume's text or the file's name; since
   NS-306 an added resume whose Career DNA couldn't be rebuilt adds `CAREER_DNA_LATER`. The
   file is held in the page's memory only while it is sent.
+- Settings → "Your cover letter" (NS-390 slice 2a, `/settings/cover-letter`,
+  `src/cover-letter.ts`) checks the file is a PDF under 5 MB in the browser (`letterProblem`),
+  sends it once to `POST /profile/cover-letter`, words the answer (`letterResultWords`), and reads
+  the stored day back from the API after a save (never a date made in the browser). It never shows
+  the file's name or text.
+  To approve's "Show the cover letter" (slice 2b-1, `app/approvals/cover-letter-preview.tsx`)
+  shows a package's letter only from a `blob:` URL typed `application/pdf`, revoked on hide or
+  unmount, as the resume preview does (an uploaded PDF may hold scripts); never a `data:` URL,
+  storage or the page's URL.
 - Settings → Accounts (NS-198) never shows an account email: rows are built field by field
   (`accountRows`, `noticeRows` in `src/accounts.ts`), and a notice's text is fetched only when
   Paul asks for it. A password shows only when Paul clicks "Reveal password" (NS-246): a fresh
@@ -311,7 +320,8 @@ are CSS variables in `apps/web/app/globals.css`.
   the same lists their pages show; one that can't be read says so, never 0, and a feature that
   isn't built has no row (NS-296). Today opens with whether Northstar is running and, until
   everything is set up, "Get started" (`todaySetup`, `src/setup.ts`, from `GET /setup`: yes-or-no
-  facts only). Notifications are one button whose words follow this browser's state
+  facts only; since NS-377 also whatever still stops an application from going out, so it never
+  reads as done while nothing can be sent). Notifications are one button whose words follow this browser's state
   (`pushControl`, `pushedHere` in `src/push.ts`). Since NS-366 Activity follows Paul's order (Up
   next first since NS-328 slice 4l, so the next step is never below the fold): Up next with the
   page's one `.primary` (To approve's count named as its items, "Review 5 items in To approve"),

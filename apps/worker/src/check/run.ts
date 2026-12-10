@@ -1,9 +1,12 @@
-import { access, readFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, readFile, stat } from "node:fs/promises";
 import {
   connectDb,
+  countLivePushSubscriptions,
   type Db,
   listWatches,
   loadDbConfig,
+  REQUIRED_FACTUAL_FIELDS,
   readContact,
   readFeatureSettings,
   readGoogleGrantStatus,
@@ -56,6 +59,7 @@ export async function runCheck(
       // Not read in this stage: nothing is started yet.
       database: async () => ({ reach: "unreachable" }),
       temporal: async () => "unreachable",
+      browserRuns: browserRuns,
     });
     const report = renderProblems(settingsCheckItems(facts));
     if (report.text !== "") print(report.text);
@@ -67,6 +71,7 @@ export async function runCheck(
     ownerFileNames: () => ownerNames(root),
     database: () => readDatabase(env),
     temporal: (address) => temporalAnswers(address),
+    browserRuns: browserRuns,
   });
   const report =
     stage === "ready" ? renderProblems(checkItems(facts), true) : renderReport(checkItems(facts));
@@ -86,6 +91,18 @@ const exists = (url: URL) =>
     () => true,
     () => false,
   );
+
+// Whether a file is at the path and this user may run it (NS-378). It is never run: a browser
+// started here would need the sandbox's network rules. The path is only passed to the file system.
+export async function browserRuns(path: string): Promise<boolean> {
+  try {
+    if (!(await stat(path)).isFile()) return false;
+    await access(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 async function readDatabase(env: Record<string, string | undefined>): Promise<DatabaseFacts> {
   const { db, close } = connectDb(loadDbConfig(env));
@@ -116,6 +133,8 @@ export async function readDatabaseFacts(db: Db): Promise<DatabaseFacts> {
         resume: false,
         contact: false,
         settings: 0,
+        requiredAnswers: false,
+        pushSubscribed: false,
         preferences: false,
         watches: 0,
         google: "not_connected",
@@ -134,6 +153,12 @@ export async function readDatabaseFacts(db: Db): Promise<DatabaseFacts> {
     listWatches(db, candidateId),
     readKillSwitches(db, candidateId),
   ]);
+  const answered = new Set(settings.map((s) => s.field));
+  // A count only, never an endpoint or key (NS-378). Read apart: a database still waiting for
+  // NS-193's update has no subscription table, and "unknown" makes no line of its own.
+  const pushSubscribed = await countLivePushSubscriptions(db, candidateId)
+    .then((n) => n > 0)
+    .catch(() => null);
   // Read apart: a database still waiting for NS-319's update has no feature_setting yet, and the
   // check's own line about updates already says so.
   const features = await readFeatureSettings(db, candidateId).catch(() => ({}));
@@ -148,6 +173,9 @@ export async function readDatabaseFacts(db: Db): Promise<DatabaseFacts> {
       resume: resume !== null,
       contact: contact !== null,
       settings: settings.length,
+      // The same two answers Today's checklist asks for (NS-378), not just any one.
+      requiredAnswers: REQUIRED_FACTUAL_FIELDS.every((f) => answered.has(f)),
+      pushSubscribed,
       // Preferences count once they name at least one job title to look for.
       preferences: (preferences?.titles.length ?? 0) > 0,
       watches: watches.length,

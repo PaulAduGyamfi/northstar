@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
-import { setupEndpoints } from "./setup.js";
+import { isRealKey, setupEndpoints } from "./setup.js";
 import { portOf, type Sent, send } from "./test/http.js";
 
 // What's set up (NS-297) over a real http server, with the database read faked.
@@ -22,6 +22,12 @@ const FACTS: SetupFacts = {
   notifications: false,
   running: true,
   googleWorking: false,
+  findingJobs: true,
+  preparing: false,
+  sending: true,
+  browserReady: false,
+  sendingUnpaused: true,
+  companyDomains: false,
 };
 
 let server: Server;
@@ -48,6 +54,7 @@ beforeEach(async () => {
           reads++;
           return read();
         },
+        claudeKey: true,
       }),
     }),
   );
@@ -69,10 +76,10 @@ describe("GET /setup (NS-297)", () => {
     ]).toEqual([401, 401, 0]);
   });
 
-  it("answers the seven steps as yes or no, and nothing else", async () => {
+  it("answers each step as yes or no, with whether a Claude key is set, and nothing else", async () => {
     const res = await get();
     const body = JSON.parse(res.body);
-    expect([res.status, body]).toEqual([200, FACTS]);
+    expect([res.status, body]).toEqual([200, { ...FACTS, claudeKey: true }]);
     expect(Object.values(body).every((v) => typeof v === "boolean")).toBe(true);
   });
 
@@ -80,7 +87,9 @@ describe("GET /setup (NS-297)", () => {
     read = async () =>
       ({ ...FACTS, email: "test@example.com", candidateId: "c-1" }) as unknown as SetupFacts;
     const res = await get();
-    expect(Object.keys(JSON.parse(res.body)).sort()).toEqual(Object.keys(FACTS).sort());
+    expect(Object.keys(JSON.parse(res.body)).sort()).toEqual(
+      Object.keys({ ...FACTS, claudeKey: true }).sort(),
+    );
     expect(res.body.includes("example.com")).toBe(false);
   });
 
@@ -90,5 +99,17 @@ describe("GET /setup (NS-297)", () => {
     };
     const res = await get();
     expect([res.status, res.body.includes("secret")]).toEqual([503, false]);
+  });
+});
+
+describe("isRealKey (NS-377)", () => {
+  it("counts a set key and never an unset, blank or placeholder one", () => {
+    expect([
+      isRealKey("sk-test-key"),
+      isRealKey(undefined),
+      isRealKey("  "),
+      isRealKey("change-me"),
+      isRealKey(" sk-change-me "),
+    ]).toEqual([true, false, false, false, false]);
   });
 });

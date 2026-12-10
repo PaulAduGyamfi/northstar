@@ -2,13 +2,16 @@ import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setCompanyDomain } from "./company-domain-write.js";
 import { setContact } from "./contact-write.js";
 import type { Db } from "./db.js";
+import { setFeatureSetting } from "./feature-setting-write.js";
 import { PREFERENCE_DEFAULTS, savePreferences } from "./fit-write.js";
 import { markGoogleGrantBroken, saveGoogleGrant } from "./google-grant-write.js";
+import { setKillSwitch } from "./kill-switch-write.js";
 import { writeProfileImport } from "./profile-write.js";
 import { subscribePush } from "./push-write.js";
-import { candidate } from "./schema.js";
+import { candidate, company } from "./schema.js";
 import { setProfileSetting } from "./settings-write.js";
 import { readSetupFacts } from "./setup-read.js";
 import { createTestDb } from "./test/pglite.js";
@@ -31,6 +34,12 @@ const NONE = {
   notifications: false,
   running: false,
   googleWorking: true,
+  findingJobs: false,
+  preparing: false,
+  sending: false,
+  browserReady: false,
+  sendingUnpaused: true,
+  companyDomains: false,
 };
 
 async function newCandidate(): Promise<CandidateId> {
@@ -90,6 +99,25 @@ async function setUpEverything(id: CandidateId): Promise<void> {
     auth: "A".repeat(22),
   });
   await recordWorkerHeartbeat(db, id, { queue: "pipeline", enabled: true, startedAt: new Date() });
+  for (const key of ["board_poll", "job_pipeline", "apply_browser"]) {
+    await setFeatureSetting(db, { candidateId: id, key, value: true });
+  }
+  await recordWorkerHeartbeat(db, id, {
+    queue: "apply-browser",
+    enabled: true,
+    startedAt: new Date(),
+  });
+  const [co] = await db
+    .insert(company)
+    .values({ candidateId: id, name: "Example Corp" })
+    .returning();
+  if (!co) throw new Error("no company");
+  await setCompanyDomain(db, {
+    candidateId: id,
+    companyId: co.id,
+    domain: "example.com",
+    action: "add",
+  });
 }
 
 describe("readSetupFacts (NS-297)", () => {
@@ -108,6 +136,12 @@ describe("readSetupFacts (NS-297)", () => {
       notifications: true,
       running: true,
       googleWorking: true,
+      findingJobs: true,
+      preparing: true,
+      sending: true,
+      browserReady: true,
+      sendingUnpaused: true,
+      companyDomains: true,
     });
   });
 
@@ -182,6 +216,83 @@ describe("readSetupFacts (NS-297)", () => {
     await markGoogleGrantBroken(db, { candidateId, grantId, now });
     const broken = (await readSetupFacts(db, candidateId)).googleWorking;
     expect([connected, broken]).toEqual([true, false]);
+  });
+
+  it("takes a setting from the settings file when Paul hasn't set it in the app (NS-377)", async () => {
+    const facts = await readSetupFacts(db, candidateId, {
+      board_poll: "on",
+      job_pipeline: "on",
+      apply_browser: "on",
+    });
+    expect([facts.findingJobs, facts.preparing, facts.sending]).toEqual([true, true, true]);
+  });
+
+  it("lets Paul's setting in the app win over the settings file (NS-377)", async () => {
+    await setFeatureSetting(db, { candidateId, key: "apply_browser", value: false });
+    const facts = await readSetupFacts(db, candidateId, { apply_browser: "on" });
+    expect(facts.sending).toBe(false);
+  });
+
+  it("says the browser isn't ready while the worker reports a missing Chromium (NS-377)", async () => {
+    await recordWorkerHeartbeat(db, candidateId, {
+      queue: "apply-browser",
+      enabled: true,
+      startedAt: new Date(),
+      readiness: "no_browser",
+    });
+    expect((await readSetupFacts(db, candidateId)).browserReady).toBe(false);
+  });
+
+  it("says the browser isn't ready while the worker reports a headless shell (NS-377)", async () => {
+    await recordWorkerHeartbeat(db, candidateId, {
+      queue: "apply-browser",
+      enabled: true,
+      startedAt: new Date(),
+      readiness: "headless_shell",
+    });
+    expect((await readSetupFacts(db, candidateId)).browserReady).toBe(false);
+  });
+
+  it("says the browser isn't ready when its last beat is over three minutes old (NS-377)", async () => {
+    await recordWorkerHeartbeat(db, candidateId, {
+      queue: "apply-browser",
+      enabled: true,
+      startedAt: new Date(),
+    });
+    await db
+      .update(workerHeartbeat)
+      .set({ lastSeenAt: sql`now() - make_interval(secs => 181)` })
+      .where(eq(workerHeartbeat.candidateId, candidateId));
+    expect((await readSetupFacts(db, candidateId)).browserReady).toBe(false);
+  });
+
+  it("says the browser isn't ready while its pool is turned off (NS-377)", async () => {
+    await recordWorkerHeartbeat(db, candidateId, {
+      queue: "apply-browser",
+      enabled: false,
+      startedAt: new Date(),
+    });
+    expect((await readSetupFacts(db, candidateId)).browserReady).toBe(false);
+  });
+
+  it("says sending is paused while Paul paused auto_apply (NS-377)", async () => {
+    await setKillSwitch(db, {
+      candidateId,
+      subsystem: "auto_apply",
+      enabled: false,
+      actor: "user",
+      reason: "Paused for a test",
+    });
+    expect((await readSetupFacts(db, candidateId)).sendingUnpaused).toBe(false);
+  });
+
+  it("doesn't count a company whose only web address was removed (NS-377)", async () => {
+    const [co] = await db.insert(company).values({ candidateId, name: "Example Corp" }).returning();
+    if (!co) throw new Error("no company");
+    for (const action of ["add", "remove"] as const) {
+      await setCompanyDomain(db, { candidateId, companyId: co.id, domain: "example.com", action });
+    }
+    expect((await readSetupFacts(db, candidateId)).companyDomains).toBe(false);
   });
 
   it("counts nothing that belongs to another candidate", async () => {

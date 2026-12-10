@@ -16,13 +16,16 @@ export const FEATURE_KEYS = [
   "duplicate_threshold",
   // Since NS-351: checking the companies Paul watches, in place of `jobs run`.
   "board_poll",
+  // Since NS-382: finding new companies' job lists through Common Crawl's index, once a day.
+  "discovery_seed",
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 // A switch is on or off; a count is a whole number; a share is hundredths (0.50 … 0.99).
 export type FeatureSpec =
-  | { key: FeatureKey; env: string; kind: "switch"; default: false }
+  // Every switch is off by default but `discovery_seed` (NS-382, Paul's choice on #794).
+  | { key: FeatureKey; env: string; kind: "switch"; default: boolean }
   | { key: FeatureKey; env: string; kind: "count"; min: number; max: number; default: number }
   | { key: FeatureKey; env: string; kind: "share"; min: number; max: number; default: null };
 
@@ -32,6 +35,8 @@ export const FEATURE_SPECS: Readonly<Record<FeatureKey, FeatureSpec>> = {
   job_pipeline: { key: "job_pipeline", env: "WORKER_JOB_PIPELINE", kind: "switch", default: false },
   // NS-351: the worker's board poll (NS-294), read on every pass like the job pipeline.
   board_poll: { key: "board_poll", env: "WORKER_BOARD_POLL", kind: "switch", default: false },
+  // On by default (NS-382): Paul turned it on on #794; DISCOVERY_SEED=off is still a way out.
+  discovery_seed: { key: "discovery_seed", env: "DISCOVERY_SEED", kind: "switch", default: true },
   // APPLY-007: never more than 25 a day, which is also the default (Paul, 2026-12-10, #794):
   // every application still waits for his OK or a rule he set.
   queue_daily_cap: {
@@ -103,6 +108,8 @@ export const LIVE_FEATURES: readonly FeatureKey[] = [
   // Since slice 5: each `jobs` command reads both at start (embeddingSettings, packages/sources).
   "job_embeddings",
   "duplicate_threshold",
+  // Since NS-382: the worker's daily discovery loop reads it on every pass (discovery-seed.ts).
+  "discovery_seed",
 ];
 
 export const isFeatureKey = (k: unknown): k is FeatureKey =>

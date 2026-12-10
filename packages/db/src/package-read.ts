@@ -3,7 +3,9 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { bankAnswer } from "./answer-schema.js";
 import { type BankAnswerView, readBankAnswer } from "./answer-write.js";
 import { readContact } from "./contact-write.js";
+import { readCoverLetter } from "./cover-letter-write.js";
 import type { Db } from "./db.js";
+import { readStoredFile } from "./file-write.js";
 import { fitScore } from "./fit-schema.js";
 import { type JobFormQuestion, jobForm } from "./job-form-schema.js";
 import { application, company, domainEvent, job, jobSource } from "./schema.js";
@@ -24,6 +26,9 @@ export type PackageInputs = {
   contact: ContactDetails | null;
   // The newest tailored version; its PDF is null on versions made before NS-227 slice 2.
   resume: { version: number; pdfSha256: string | null } | null;
+  // Paul's own current cover letter (NS-390 slice 2a): its stored PDF's SHA-256, or null when he
+  // has none. The only letter a package may send (slice 2b).
+  coverLetterSha256: string | null;
   settings: ProfileSettingView[];
   // The newest approved answer per canonical question.
   bank: BankAnswerView[];
@@ -100,6 +105,7 @@ export async function readPackageInputs(
     sources,
     contact: await readContact(db, candidateId),
     resume: resume ?? null,
+    coverLetterSha256: await currentLetterSha(db, candidateId),
     settings: await readProfileSettings(db, candidateId),
     bank,
     form: form ?? null,
@@ -169,4 +175,12 @@ async function seenBefore(
         )
     ) as seen`)) as unknown as { rows: { seen: boolean }[] };
   return result.rows[0]?.seen === true;
+}
+
+// Paul's current cover letter's SHA-256 (NS-390 slice 2b), only while its file is stored as the
+// candidate's own: a letter whose bytes can't be read is no letter a package may name.
+async function currentLetterSha(db: Db, candidateId: CandidateId): Promise<string | null> {
+  const letter = await readCoverLetter(db, candidateId);
+  if (letter === null) return null;
+  return (await readStoredFile(db, candidateId, letter.sha256)) === null ? null : letter.sha256;
 }

@@ -241,6 +241,21 @@ describe("submitApplication with a general filler package", () => {
     ]);
   });
 
+  it("refuses a package for a site Paul applies to himself before asking the Gate (NS-393)", async () => {
+    const world = fakeWorld({ genericOpen: form });
+    const host = "apply.deloitte.com";
+    const result = await submitApplication(world.ports, {
+      candidateId,
+      decisionId: randomUUID(),
+      package: pkg({
+        applyUrl: `https://${host}/careers/JobDetail/x/1`,
+        firstPage: { ...pkg().firstPage, page: { ...PAGE, actionHost: host } },
+      }),
+    });
+    expect(result.ok ? "ok" : result.error.kind).toBe("HostNotAllowed");
+    expect(world.driverCalls.open).toBe(0);
+  });
+
   it("holds a generic package back with nothing claimed while no generic browser is bound", async () => {
     const world = fakeWorld({});
     const p = pkg();

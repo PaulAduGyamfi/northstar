@@ -21,6 +21,7 @@ import {
   parseGenericPackage,
   type Result,
   type ValueKey,
+  yesNoOption,
 } from "@northstar/domain";
 import {
   adaptAnswer,
@@ -152,7 +153,8 @@ const isChoice = (field: GenericField) => CHOICE_KINDS.has(field.kind);
 const isFreeText = (field: GenericField) => field.kind === "text" || field.kind === "textarea";
 
 // An option against a value (ADR-0034 item 4): NFKC, whitespace collapsed, case folded, and equal.
-// Containment never counts ("No, I am authorized…" is not "No").
+// Containment never counts ("No, I am authorized…" is not "No"); a choice that starts with a
+// factual Yes or No is the caller's, through yesNoOption (ADR-0047).
 const optionText = (s: string) => s.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
 // The Gate's own comparison of a setting with a value (requestGenericPackageApproval's `norm`):
 // a value it would refuse is never offered.
@@ -310,7 +312,11 @@ export function checkFieldMap(
         continue;
       }
     } else if (isChoice(field)) {
-      optionIndex = optionFor(field, value);
+      // An equal option first; else, for a factual Yes or No only, the one option starting with
+      // that word (ADR-0047), by the rule the Gate checks it with.
+      optionIndex =
+        optionFor(field, value) ??
+        (key.source === "setting" ? yesNoOption(value, field.options) : null);
       if (optionIndex === null) {
         miss("no_option");
         continue;

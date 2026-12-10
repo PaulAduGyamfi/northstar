@@ -52,6 +52,8 @@ export const NEEDS_CODES = [
   "browser_off",
   "page_challenge",
   "not_a_form",
+  // NS-393: a site Paul applies to himself (Google careers, Deloitte); its resume is ready.
+  "apply_by_hand",
 ] as const;
 const KNOWN = new Set<string>(NEEDS_CODES);
 
@@ -110,7 +112,7 @@ export function progressOf(
     case "submitting":
       return { step: "sending", needs: null };
     case "needs_human":
-      // A check only Paul can pass on the job site: "Needs your hands" says what to do.
+      // A stop only Paul can finish on the job site: "Needs your hands" says what to do.
       return { step: "your_hands", needs: null };
     case "submitted":
     case "confirmed":

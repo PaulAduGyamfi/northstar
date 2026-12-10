@@ -16,6 +16,7 @@ import {
   saveTailoredResume,
   schema,
   setContact,
+  setCoverLetter,
   setProfileSetting,
   transitionApplication,
   writeProfileImport,
@@ -84,6 +85,26 @@ const STANDARD: JobFormQuestion[] = [
     group: 1,
   },
 ];
+
+// A form's cover letter field (NS-390): a file, required or not.
+const LETTER_FIELD = (required: boolean): JobFormQuestion => ({
+  fieldName: "cover_letter",
+  label: "Cover Letter",
+  required,
+  kind: "file",
+  choices: null,
+  group: 5,
+});
+const LETTER = new TextEncoder().encode("%PDF-1.7 synthetic letter");
+
+// The packages stored behind Gate requests, oldest first.
+async function storedPackages() {
+  return (
+    await db
+      .select({ pkg: applicationPackageSchema.applicationPackage.package })
+      .from(applicationPackageSchema.applicationPackage)
+  ).map((r) => r.pkg);
+}
 
 // Everything a complete package needs: a Greenhouse source, the form, contact, a setting and a
 // tailored resume with its PDF.
@@ -381,6 +402,40 @@ describe("preparePackage", () => {
     ]);
   });
 
+  it("sends Paul's own cover letter, named after him, to a form that requires one (NS-390)", async () => {
+    await complete([...STANDARD, LETTER_FIELD(true), SPONSORSHIP]);
+    const before = await prepare();
+    const { sha256 } = await setCoverLetter(db, { candidateId, bytes: LETTER });
+    const after = await prepare();
+    expect([before, after.kind, (await storedPackages()).map((p) => p.coverLetter)]).toEqual([
+      { kind: "needs_human", reasons: { cover_letter: 1 }, recorded: true },
+      "filed",
+      [{ fileName: "Test-Person-cover-letter.pdf", sha256 }],
+    ]);
+  });
+
+  it("stops for Paul when the form asks only for a pasted cover letter, sending no file (NS-390)", async () => {
+    await complete([
+      ...STANDARD,
+      { ...LETTER_FIELD(true), fieldName: "cover_letter_text", kind: "textarea" },
+      SPONSORSHIP,
+    ]);
+    await setCoverLetter(db, { candidateId, bytes: LETTER });
+    expect([await prepare(), (await storedPackages()).length]).toEqual([
+      { kind: "needs_human", reasons: { cover_letter: 1 }, recorded: true },
+      0,
+    ]);
+  });
+
+  it("never sends Paul's cover letter to a form that only offers a place for one (NS-390)", async () => {
+    await complete([...STANDARD, LETTER_FIELD(false), SPONSORSHIP]);
+    await setCoverLetter(db, { candidateId, bytes: LETTER });
+    expect([(await prepare()).kind, (await storedPackages()).map((p) => p.coverLetter)]).toEqual([
+      "filed",
+      [null],
+    ]);
+  });
+
   it("finds the same draftable questions read-only, and none once the package isn't queued", async () => {
     await complete([
       ...STANDARD,
@@ -578,5 +633,61 @@ describe("requeueTurnedDown (NS-293)", () => {
     await requeue();
     const moved = await canPrepareAgain(db, candidateId, applicationId);
     expect([waiting, undoable, ready, moved]).toEqual([false, false, true, false]);
+  });
+});
+
+describe("a job Paul applies to himself (NS-393)", () => {
+  const byHand = (url: string) =>
+    db.insert(schema.jobSource).values({
+      candidateId,
+      jobId,
+      url,
+      method: "jsonld",
+      ats: null,
+      atsPostingId: null,
+    });
+  const GOOGLE = "https://www.google.com/about/careers/applications/jobs/results/1-engineer/";
+
+  it("stops for Paul with apply_by_hand once his contact and the job's resume are stored", async () => {
+    await byHand(GOOGLE);
+    await setContact(db, { candidateId, contact: CONTACT });
+    await tailor();
+    expect(await prepare()).toEqual({
+      kind: "needs_human",
+      reasons: { apply_by_hand: 1 },
+      recorded: true,
+    });
+    expect(await status()).toBe("queued");
+    expect(await listPendingApprovals(db, candidateId)).toEqual([]);
+  });
+
+  it("asks for the contact and the resume first, never apply_by_hand without them", async () => {
+    await byHand("https://apply.deloitte.com/careers/JobDetail/x/1");
+    expect(await prepare()).toEqual({
+      kind: "needs_human",
+      reasons: { no_contact: 1, no_resume_file: 1 },
+      recorded: true,
+    });
+  });
+
+  it("never hands the job to the general filler, even beside an ordinary careers page", async () => {
+    await byHand("https://careers.example.com/jobs/7");
+    await byHand(GOOGLE);
+    await setContact(db, { candidateId, contact: CONTACT });
+    await tailor();
+    expect((await prepare()).kind).toBe("needs_human");
+  });
+
+  it("records the stop once when prepared twice", async () => {
+    await byHand(GOOGLE);
+    await setContact(db, { candidateId, contact: CONTACT });
+    await tailor();
+    await prepare();
+    expect(await prepare()).toEqual({
+      kind: "needs_human",
+      reasons: { apply_by_hand: 1 },
+      recorded: false,
+    });
+    expect(await needsYou()).toHaveLength(1);
   });
 });

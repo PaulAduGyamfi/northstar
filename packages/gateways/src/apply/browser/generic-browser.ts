@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import {
   accountTenantOf,
+  byHandHost,
   fieldListSha256,
   type GenericFormPage,
   genericHost,
@@ -556,6 +557,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     if (genericHost(url) !== host)
       throw new DriverError("the apply URL isn't on the driver's host");
     if (checks.prohibited(host)) throw new DriverError("the apply host is a prohibited site");
+    // A site Paul applies to himself (NS-393): Northstar's browser never loads it, whatever the
+    // caller asks, so this holds even if a package or a port were to name it.
+    if (byHandHost(host)) throw new DriverError("the apply host is a site Paul applies to himself");
     if (!(await checks.resolvesPublic(host).catch(() => false))) {
       throw new DriverError("the apply host doesn't resolve to public addresses only");
     }

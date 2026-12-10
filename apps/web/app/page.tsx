@@ -16,7 +16,7 @@ import { ApplicationsBody } from "../src/pipeline";
 import { isWorking } from "../src/progress";
 import { SendForMeBody } from "../src/send-for-me";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
-import { SetupBody, todaySetup } from "../src/setup";
+import { mainSetup, SetupBody, todaySetup } from "../src/setup";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
 import { mainNote, problemLine, todayMain } from "../src/today";
 import { TryAgain } from "../src/try-again";
@@ -82,11 +82,13 @@ export default async function ActivityPage() {
   // What's left to set up (NS-296, from NS-297's GET /setup).
   const setup = todaySetup(setupFacts);
   // The one next thing to do (NS-328): set up, finish a handoff, or review what waits.
+  // A pause Paul chose and the browser step never take it (NS-377, `mainSetup`).
+  const setupForMain = setup.kind === "read" ? mainSetup(setup.left) : null;
   const main = todayMain(
-    setup.kind === "read" ? setup.left.length : null,
+    setupForMain === null ? null : setupForMain.length,
     handoffs.kind === "ok" ? handoffs.body.items.length : null,
     approvals.kind === "ok" ? approvals.body.items.length : null,
-    setup.kind === "read" ? (setup.left[0]?.key ?? null) : null,
+    setupForMain === null ? null : (setupForMain[0]?.key ?? null),
     // Sending is on with no browser to send with (NS-360 slice 2).
     health.kind === "ok" &&
       health.body.subsystems.some((part) => part.kind === "setup" && part.health === "down"),

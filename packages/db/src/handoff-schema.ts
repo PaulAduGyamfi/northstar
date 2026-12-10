@@ -4,8 +4,8 @@ import { applySubmission } from "./apply-schema.js";
 import { candidate } from "./schema.js";
 
 // Human handoffs (NS-121, APPLY-006, ACC-007). A submission the Apply Gateway stopped at a
-// challenge (CAPTCHA, sign-in, MFA, account) becomes a handoff Paul finishes in his own browser
-// (ADR-0003). Both tables are append-only (migration trigger); write them only through
+// challenge (CAPTCHA, sign-in, MFA, account), or since NS-361 and NS-383 at any stop that needs
+// Paul (HANDOFF_REASONS), becomes a handoff Paul finishes in his own browser (ADR-0003). Both tables are append-only (migration trigger); write them only through
 // handoff-write.ts and recordNeedsHuman. The apply URL never goes into an event or span.
 
 // `account_ready` (NS-322 slice 3d-2c): Paul finished an account step's handoff, so the
@@ -19,7 +19,7 @@ export type HandoffOutcome = (typeof HANDOFF_OUTCOMES)[number];
 export const HANDOFF_STAGES = ["form", "account"] as const;
 export type HandoffStage = (typeof HANDOFF_STAGES)[number];
 
-// One per challenged submission, written in the same transaction as its needs_human row.
+// One per stopped submission, written in the same transaction as its needs_human row.
 export const applyHandoff = pgTable(
   "apply_handoff",
   {

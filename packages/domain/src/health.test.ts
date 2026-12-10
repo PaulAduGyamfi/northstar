@@ -4,6 +4,8 @@ import {
   EMPTY_AFTER,
   GOOGLE_GRANT_PART,
   type HealthInput,
+  SCORING_PREFERENCES_PART,
+  SCORING_RESUME_PART,
   systemHealth,
   WORKER_READINESS,
   type WorkerReadiness,
@@ -373,5 +375,50 @@ describe("the Gmail and Calendar sign-in (NS-360)", () => {
 
   it("adds no part when the caller didn't read the sign-in", () => {
     expect(systemHealth({ breakers: [], switches: [], watches: [] }).subsystems).toEqual([]);
+  });
+});
+
+describe("systemHealth: scoring's inputs (NS-379)", () => {
+  const scoring = (resume: boolean, preferences: boolean) =>
+    systemHealth({ ...NONE, scoring: { resume, preferences } });
+
+  it("adds no part once both the resume and the job preferences are there", () => {
+    expect(scoring(true, true)).toEqual({ overall: "healthy", subsystems: [] });
+  });
+
+  it("says scoring waits for a resume while none is imported", () => {
+    expect(scoring(false, true).subsystems).toEqual([
+      {
+        subsystem: SCORING_RESUME_PART,
+        kind: "setup",
+        health: "degraded",
+        reason: "Northstar can't score new jobs until you add your resume",
+        retryAt: null,
+      },
+    ]);
+  });
+
+  it("says scoring waits for job preferences while none are saved", () => {
+    expect(scoring(true, false).subsystems).toEqual([
+      {
+        subsystem: SCORING_PREFERENCES_PART,
+        kind: "setup",
+        health: "degraded",
+        reason: "Northstar can't score new jobs until you say what jobs you want",
+        retryAt: null,
+      },
+    ]);
+  });
+
+  it("names both missing inputs as two parts, and the system as degraded", () => {
+    const h = scoring(false, false);
+    expect([h.overall, h.subsystems.map((s) => s.subsystem)]).toEqual([
+      "degraded",
+      [SCORING_PREFERENCES_PART, SCORING_RESUME_PART],
+    ]);
+  });
+
+  it("adds no part when the caller didn't read scoring's inputs", () => {
+    expect(systemHealth(NONE).subsystems).toEqual([]);
   });
 });

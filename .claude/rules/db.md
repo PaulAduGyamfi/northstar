@@ -113,6 +113,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   never a title, company or URL. `readAlertCandidates` (NS-199) reads only jobs that could still
   alert, fresh after the caller's `freshSince` (`coalesce(posted_at, first_seen_at)`, the age
   rule) or held and not yet sent; the window's length stays in `packages/sources`.
+  Paul's own cover letter (NS-390 slice 2a) has no table either: its PDF is a `stored_file` row,
+  and the current one is the newest `profile.cover_letter_set` or `profile.cover_letter_removed`
+  event (by `user`, the SHA-256 and size only, a fresh key per save), written only through
+  `cover-letter-write.ts` (`setCoverLetter`, `removeCoverLetter`) and read by `readCoverLetter`.
+  Removing it never deletes the file: a package already filed with it still reads the same bytes.
+  Since slice 2b-1 `requestPackageApproval` takes a package's `coverLetter` only when its SHA-256 is
+  `readPackageInputs`' `coverLetterSha256` (the Gate derives it; never the producer's word), and the
+  Queue reads a package's letter only through `package-cover-letter-read.ts` (read-only).
   Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
@@ -310,7 +318,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   resume.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
-  transaction; today only `saveTailoredResume`). CHECKs make the hash the bytes' own
+  transaction; `saveTailoredResume` and, since NS-390 slice 2a, `setCoverLetter`). CHECKs make the hash the bytes' own
   (`sha256(bytes)`), the type `application/pdf` and the size 1 byte to 5 MiB. A new
   `tailored_resume` version names its PDF in `pdf_sha256` (a foreign key; null on older versions).
   The bytes are Paul's resume: events carry the hash and size only. `readStoredFile` serves the
@@ -612,7 +620,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (an overflow push covers many) with one event. The endpoint must pass `endpointAllowed` (`packages/domain`) before it
   is stored. Never put an endpoint, key or a push's words in an event or span: events carry row
   ids only.
-- Human handoffs (NS-121) are `apply_handoff` (one per submission a challenge stopped, with its
+- Human handoffs (NS-121) are `apply_handoff` (one per submission a challenge or another stop for Paul stopped, with its
   https apply URL) and `apply_handoff_done` (one outcome per handoff, `submitted` or `gave_up`),
   append-only (triggers), written only through `handoff-write.ts`: `openHandoff` inside
   `recordNeedsHuman`'s transaction, `resolveHandoff` for Paul. Their events carry ids, the ATS,
@@ -634,6 +642,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `apply_submission.needs_human` event keeps `missingFields` (the form's field names only, at most
   20, `keptMissingFields`), read back with the job's stored form labels by
   `readHandoffMissingFields`; never a value.
+  Since NS-383 every stop after the browser was reached opens one too (`HANDOFF_REASONS`: also
+  `form_changed`, `no_confirmation`, `driver_error`, `outcome_unknown`; never `status_conflict`).
+  A caller with no apply URL gets the one in the package its submission's decision approved
+  (`storedApplyUrl`, the candidate's own rows only).
 - The tenant registry (NS-124) is `employer_tenant` (one per candidate and tenant key, never
   changed) and `tenant_account_status` (append-only; the newest row is the account's status, none
   means `none`), written only through `tenant-write.ts`. Start an account only with
@@ -687,9 +699,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   rejection past its undo window by `northstar_gate_now()` and no withdrawal. The Gate's
   `requestApprovalWithFacts` takes the package's application, and `applicationDeclinedBefore`
   keeps any round of an application Paul rejected, undid or withdrew before waiting for him.
-  `readSetupFacts` (`setup-read.ts`, NS-297) is the first-run checklist's read-only reader: seven
+  `readSetupFacts` (`setup-read.ts`, NS-297) is the first-run checklist's read-only reader:
   booleans from the existing readers (resume, contact, `REQUIRED_FACTUAL_FIELDS`, preferences with a
-  title, a watch, a push subscription, a fresh `pipeline` heartbeat). Only booleans leave it.
+  title, a watch, a push subscription, a fresh `pipeline` heartbeat). Only booleans leave it. Since NS-377 also
+  whether the board poll, the job pipeline and sending are on (the stored value, else the caller's
+  `SetupEnvText`), whether the browser pool beats ready, whether `auto_apply` is on and whether a
+  company has a live web address.
   `readPipelineState` (`pipeline-state-read.ts`, NS-280 slice 2) is the job pipeline's read-only
   reader: an application's status, job and the newest round's stored package hash (the round's
   package id from `readPackageRounds`, the newest `application_package` row for it, else, since

@@ -46,6 +46,7 @@ import {
   readConsentPolicy,
   readConsentText,
   readContact,
+  readCoverLetter,
   readCurrentThesis,
   readDedupeCandidates,
   readDiagnostic,
@@ -75,6 +76,7 @@ import {
   readOpenInterviewFor,
   readOpenStatusProposals,
   readPackageAnswers,
+  readPackageCoverLetter,
   readPackageInputs,
   readPackageResume,
   readPasskey,
@@ -105,6 +107,7 @@ import {
   recordPasskeyUse,
   recordRescore,
   regradeThread,
+  removeCoverLetter,
   removePushSubscription,
   removeWatch,
   requeueTurnedDown,
@@ -130,6 +133,7 @@ import {
   setCompanyDomain,
   setConsentPolicy,
   setContact,
+  setCoverLetter,
   setEmploymentFacts,
   setFeaturePreset,
   setFeatureSetting,
@@ -207,6 +211,7 @@ import {
 } from "./config.js";
 import { consentEndpoints } from "./consent.js";
 import { contactEndpoints } from "./contact.js";
+import { coverLetterEndpoints } from "./cover-letter.js";
 import { deadLetterEndpoints } from "./dead-letters.js";
 import { diagnosticEndpoints } from "./diagnostic.js";
 import { employmentFactsEndpoints } from "./employment-facts.js";
@@ -223,6 +228,7 @@ import { interviewEndpoints } from "./interviews.js";
 import { jobPreferenceEndpoints } from "./job-preferences.js";
 import { jobsEndpoints } from "./jobs.js";
 import { loopsEndpoints } from "./loops.js";
+import { packageCoverLetterEndpoints } from "./package-cover-letter.js";
 import { packageResumeEndpoints } from "./package-resume.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
 import { pipelineEndpoints } from "./pipeline.js";
@@ -235,7 +241,7 @@ import { sendForMeEndpoints } from "./send-for-me.js";
 import { sentEndpoints } from "./sent.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
-import { setupEndpoints } from "./setup.js";
+import { isRealKey, setupEndpoints } from "./setup.js";
 import { spendEndpoints } from "./spend.js";
 import { storyInterviewEndpoints } from "./story-interview.js";
 import { systemEndpoints } from "./system.js";
@@ -516,6 +522,13 @@ try {
     read: async () => readContact(db, await candidateId()),
     save: async (details) => setContact(db, { candidateId: await candidateId(), contact: details }),
   });
+  // "Your cover letter" on Settings (NS-390 slice 2a): Paul's own PDF, stored through
+  // `setCoverLetter`. No package uses it until slice 2b.
+  const coverLetter = coverLetterEndpoints({
+    read: async () => readCoverLetter(db, await candidateId()),
+    save: async (bytes) => setCoverLetter(db, { candidateId: await candidateId(), bytes }),
+    remove: async () => removeCoverLetter(db, { candidateId: await candidateId() }),
+  });
   // "Answers for application forms" on Settings (NS-298 slice 4): `profile settings set`'s own
   // checks in the endpoint, then its write path.
   const answers = answerEndpoints({
@@ -558,6 +571,10 @@ try {
   // The approval queue (NS-139): the only path to decideApprovals and undoDecision, behind
   // Paul's session, so every decision is his (ADR-0002).
   const approvals = approvalEndpoints(dbApprovalPorts(db, candidateId));
+  // Paul's cover letter a waiting package sends, for the Queue's preview (NS-390 slice 2b).
+  const packageCoverLetter = packageCoverLetterEndpoints({
+    read: async (requestId) => readPackageCoverLetter(db, await candidateId(), requestId),
+  });
   // The tailored resume a waiting application request sends (NS-318 slice 1), read-only.
   const packageResume = packageResumeEndpoints({
     read: async (requestId) => readPackageResume(db, await candidateId(), requestId),
@@ -779,7 +796,12 @@ try {
     facts: async () => readEmploymentFacts(db, await candidateId()),
   });
   // What's set up, for the first-run checklist (NS-297): booleans only.
-  const setup = setupEndpoints({ read: async () => readSetupFacts(db, await candidateId()) });
+  // Since NS-377 also what stops an application from going out: the settings in effect (the
+  // settings file's starting values by name) and whether a real Claude key is set, never its value.
+  const setup = setupEndpoints({
+    read: async () => readSetupFacts(db, await candidateId(), featureEnvText(process.env)),
+    claudeKey: isRealKey(process.env.ANTHROPIC_API_KEY),
+  });
   // "Add your resume" in Settings (NS-299): the same reader and import as `profile import-resume`,
   // through the same gateway as capture, so the agent:profile-extract switch, the anthropic breaker
   // and the spend cap hold it the same way.
@@ -974,11 +996,13 @@ try {
       ...sendForMe,
       ...typedAnswers,
       ...contact,
+      ...coverLetter,
       ...jobPreferences,
       ...watches,
       ...answers,
       ...approvals,
       ...packageResume,
+      ...packageCoverLetter,
       ...sent,
       ...diagnostic,
       ...prepPlan,

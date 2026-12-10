@@ -35,7 +35,9 @@ export type SubmissionResult =
   // The Gate didn't verify the decision id when the gateway acted.
   | { kind: "not_approved"; reason: string }
   // Paul (or a gateway) withdrew the request before it was approved.
-  | { kind: "withdrawn" };
+  | { kind: "withdrawn" }
+  // No browser pool picked the approved round up within its start limit (NS-384): sending is off.
+  | { kind: "not_started" };
 
 // Error type of the activity failure for a decision the Gate didn't verify. Not retryable: the
 // same decision id would be refused again.
@@ -61,6 +63,8 @@ export const STARTER_ATTEMPTS = 3;
 
 // Attempts a pass of the board poll gets (NS-294) before its dead letter.
 export const BOARD_POLL_ATTEMPTS = 3;
+// The daily discovery pass's attempts (NS-382), as the board poll's: then one dead letter a run.
+export const DISCOVERY_SEED_ATTEMPTS = 3;
 
 // Attempts a pass of the Gmail or Calendar reads gets (NS-320 slice 3) before its dead letter.
 export const GOOGLE_READS_ATTEMPTS = 3;

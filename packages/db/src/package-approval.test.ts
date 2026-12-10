@@ -17,6 +17,7 @@ import { applySubmission } from "./apply-schema.js";
 import { approvalRequest } from "./approval-schema.js";
 import { decideApprovals, requestApproval, setApprovalPolicies } from "./approval-write.js";
 import { setContact } from "./contact-write.js";
+import { removeCoverLetter, setCoverLetter } from "./cover-letter-write.js";
 import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
 import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
@@ -98,6 +99,7 @@ const FORM: JobFormQuestion[] = [
 
 const CONTACT = { firstName: "Test", lastName: "Person", email: "test@example.com", phone: null };
 let resumeSha = "";
+let letterSha = "";
 let sourceId = "";
 
 // What a package must match: the job's Greenhouse source, Paul's contact and a tailored resume.
@@ -147,6 +149,10 @@ async function storeJobInputs(): Promise<void> {
     pdf: new TextEncoder().encode("%PDF-1.7 synthetic"),
   });
   resumeSha = (await readPackageInputs(db, candidateId, applicationId))?.resume?.pdfSha256 ?? "";
+  // Paul's own cover letter (NS-390 slice 2a): the only one a package may send.
+  letterSha = (
+    await setCoverLetter(db, { candidateId, bytes: new TextEncoder().encode("%PDF-1.7 letter") })
+  ).sha256;
 }
 
 const pkg = (fields: Record<string, string | string[]>, coverLetter = false) => ({
@@ -157,7 +163,7 @@ const pkg = (fields: Record<string, string | string[]>, coverLetter = false) => 
   applyUrl: "https://boards.greenhouse.io/example/jobs/4012345",
   contact: CONTACT,
   resume: { fileName: "Test-Person-resume.pdf", sha256: resumeSha },
-  coverLetter: coverLetter ? { fileName: "cover.pdf", sha256: "c".repeat(64) } : null,
+  coverLetter: coverLetter ? { fileName: "cover.pdf", sha256: letterSha } : null,
   fields,
 });
 
@@ -301,6 +307,22 @@ async function formSentBefore(): Promise<void> {
 }
 
 describe("requestPackageApproval", () => {
+  it("refuses a cover letter that isn't Paul's current one (NS-390)", async () => {
+    const other = { ...pkg({}), coverLetter: { fileName: "cover.pdf", sha256: "c".repeat(64) } };
+    expect(await request(other)).toEqual({
+      ok: false,
+      error: { kind: "InvalidRequest", fields: ["package.coverLetter"] },
+    });
+  });
+
+  it("refuses Paul's letter once he removed it (NS-390)", async () => {
+    await removeCoverLetter(db, { candidateId });
+    expect(await request(pkg({}, true))).toEqual({
+      ok: false,
+      error: { kind: "InvalidRequest", fields: ["package.coverLetter"] },
+    });
+  });
+
   it("takes fit, form seen before and word counts from storage, and counts a cover letter as new", async () => {
     await scoreJob(82);
     await saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions: FORM });
@@ -764,7 +786,7 @@ describe("readHandoffPackage", () => {
   }
 
   // A submission a CAPTCHA stopped, and its handoff, as the Apply Gateway records them.
-  async function handoffFor(decisionId: string): Promise<string> {
+  async function handoffFor(decisionId: string, reason = "captcha"): Promise<string> {
     const [sub] = await db
       .insert(applySubmission)
       .values({
@@ -775,7 +797,7 @@ describe("readHandoffPackage", () => {
         requisitionKey: `greenhouse:${randomUUID()}`,
         idempotencyKey: `application:${applicationId}:submit:${randomUUID()}`,
         status: "needs_human",
-        reason: "captcha",
+        reason,
         startedAt: clock,
         finishedAt: clock,
       })
@@ -812,6 +834,29 @@ describe("readHandoffPackage", () => {
         fields: { question_1: "Synthetic answer.", question_2: "Yes" },
       },
     });
+  });
+
+  // NS-383: where the form may already have gone out, the server never serves the package, so
+  // the pre-fill can't fill it again; a changed form can't have gone, so it is served.
+  it.each(["no_confirmation", "driver_error", "outcome_unknown"])(
+    "refuses the package for a %s stop, where the form may already be sent",
+    async (reason) => {
+      const filed = await request(pkg({ question_1: "Synthetic answer." }));
+      if (!filed.ok) throw new Error(filed.error.kind);
+      const handoffId = await handoffFor(await approve(filed.value.requestId), reason);
+      expect(await readHandoffPackage(db, candidateId, handoffId)).toEqual({
+        ok: false,
+        error: { kind: "MayHaveGone" },
+      });
+    },
+  );
+
+  it("serves the package for a changed form, which can't have gone out", async () => {
+    const filed = await request(pkg({ question_1: "Synthetic answer." }));
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const handoffId = await handoffFor(await approve(filed.value.requestId), "form_changed");
+    const read = await readHandoffPackage(db, candidateId, handoffId);
+    expect(read.ok ? read.value.handoffId : read.error.kind).toBe(handoffId);
   });
 
   it("reads another candidate's handoff, or one that doesn't exist, as not found", async () => {
