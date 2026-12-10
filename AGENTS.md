@@ -1014,6 +1014,15 @@ Exists now:
   `profile.contact_set` carries a phone flag only. It is read by
   `preparePackage` (slice 6, through `readPackageInputs`; no caller yet, #230) and by the Gate's
   `requestPackageApproval`, which checks a package's contact against it.
+  Since NS-391 (Paul's decision 5 on #817, migration 0145) also his postal address, which Oracle
+  Recruiting Cloud's form requires: append-only `profile_address` (`address-schema.ts`,
+  `address-write.ts`: `setAddress`, `readAddress`; newest wins, the same address stores nothing),
+  checked with `PostalAddress` (`packages/domain`: country, two street lines, city, state, postal
+  code and an optional county, each trimmed, bounded and free of hidden characters; a refusal
+  names fields only). It is kept apart from `ContactDetails`, so packages and their hashes are
+  unchanged. `profile.address_set` carries the row id only. The API's `GET` and
+  `POST /settings/address` (session only, `apps/api/src/address.ts`) and a second card on
+  `/settings/contact` (`src/address-settings.ts`). No producer reads it yet (NS-391 slice 4).
 - Career DNA (NS-130, DNA-001…003), slice 1, plain code in `packages/profile/src/career-dna/`, no
   model, database or caller yet:
   - `CAREER_DNA_RUBRIC` (version 1, software engineering): six dimensions (engineering,
