@@ -59,6 +59,7 @@ const QUESTION_CODES = new Set([
   "missing_slot",
   "unsafe_company",
   "not_a_choice",
+  "no_choice_answer",
 ]);
 
 // What one stop asks of Paul, one short phrase per known code. `inputs_changed` (a round whose
@@ -318,7 +319,13 @@ export function applyByHandLink(
 // `packages/domain`'s `NO_FIX_QUESTION_REASONS` (held equal by its parity test), which lets Paul say
 // he applied himself. Other question codes stay Northstar's to finish (settings, typed answers,
 // drafts): showing the job site then could send the application twice.
-export const NO_FIX_CODES = ["too_long", "not_a_choice", "missing_slot", "unsafe_company"];
+export const NO_FIX_CODES = [
+  "too_long",
+  "not_a_choice",
+  "missing_slot",
+  "unsafe_company",
+  "no_choice_answer",
+];
 
 // Whether to offer Paul the job site for a question stop. A by-hand site's stop has its own section.
 export function stoppedOnQuestions(needs: Record<string, number> | null): boolean {

@@ -328,3 +328,33 @@ export async function saveAnswers(
   }
   return { tally, notes, cleared };
 }
+
+// The answers an application's form waits on (#794, the API's `settings`), each named by this
+// page's own question and linked to it, with why when a saved answer is there but doesn't serve.
+// An unknown key or reason is left out, never shown raw.
+const MISSING_WHY: Record<string, string | null> = {
+  no_setting: null,
+  no_qualifier: "Add one for the country, skill or company this form names.",
+  form_mismatch: "Your saved answer doesn't match the choices this form gives.",
+};
+
+export function missingAnswerRows(
+  settings: readonly { field: string; reason: string }[] | undefined,
+): { href: string; question: string; why: string | null }[] {
+  const all = [...MAIN_QUESTIONS, ...OTHER_QUESTIONS];
+  return (settings ?? []).flatMap(({ field, reason }) => {
+    const info = all.find((i) => i.field === field);
+    if (!info || !Object.hasOwn(MISSING_WHY, reason)) return [];
+    return [
+      {
+        href: `/settings/answers#answer-${info.field}-question`,
+        question: info.question,
+        why: MISSING_WHY[reason] ?? null,
+      },
+    ];
+  });
+}
+
+export const MISSING_ANSWERS_HEADING = "Answers to add in Settings";
+export const MISSING_ANSWERS_INTRO =
+  "The form asks these questions. Save your answer once, and Northstar uses it on every form.";

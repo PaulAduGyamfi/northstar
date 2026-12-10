@@ -541,6 +541,68 @@ describe("draftableQuestions (NS-281 slice 3c)", () => {
   });
 });
 
+describe("a required choice question nothing answers (#794)", () => {
+  const reasonsOf = (input: AssemblyInput) => {
+    const result = assemblePackage(input);
+    if (result.ok || result.error.kind !== "NeedsHuman") throw new Error("expected NeedsHuman");
+    return result.error.unanswered;
+  };
+  const one = (question: FormQuestion, over: Partial<AssemblyInput> = {}) =>
+    reasonsOf(base({ questions: [question], ...over }));
+
+  it("stops a required list no known question matches as no_choice_answer", () => {
+    expect(one(q("question_9", SUBMARINE, { choices: ["Red", "Blue"] }))).toEqual([
+      { fieldName: "question_9", reason: "no_choice_answer" },
+    ]);
+  });
+
+  it("stops a required list a written question matched, with nothing banked, as no_choice_answer", () => {
+    const question = q("question_9", "Why do you want to work at Example Co?", {
+      choices: ["Pay", "Mission"],
+    });
+    expect(one(question, { bank: new Map() })).toEqual([
+      { fieldName: "question_9", reason: "no_choice_answer" },
+    ]);
+  });
+
+  it("keeps not_matched for a text box no known question matches, so Paul can still type it", () => {
+    expect(one(q("question_9", SUBMARINE))).toEqual([
+      { fieldName: "question_9", reason: "not_matched" },
+    ]);
+  });
+
+  it('keeps not_matched for a list whose label hides a letter, which may hide a "not"', () => {
+    const label = "What is your favourite c\u043elour of submarine?";
+    expect(one(q("question_9", label, { choices: ["Red", "Blue"] }))).toEqual([
+      { fieldName: "question_9", reason: "not_matched" },
+    ]);
+  });
+
+  it("keeps no_setting for a factual list with no stored answer, since a setting fixes it", () => {
+    const question = q("question_9", "Will you now or in the future require visa sponsorship?", {
+      choices: ["Yes", "No"],
+    });
+    expect(one(question, { settings: [] })).toEqual([
+      { fieldName: "question_9", reason: "no_setting" },
+    ]);
+  });
+
+  it("leaves an optional list nothing answers blank and builds the package", () => {
+    const result = assemblePackage(
+      base({
+        questions: [
+          ...base().questions,
+          q("question_9", SUBMARINE, { choices: ["Red", "Blue"], required: false }),
+        ],
+      }),
+    );
+    expect(result.ok ? Object.keys(result.value.package.fields) : result.error).toEqual([
+      "question_1",
+      "question_2",
+    ]);
+  });
+});
+
 describe("answers for this application only (NS-374 item 10)", () => {
   const ASKED = SUBMARINE;
   const approved = (question = ASKED, text = "Yellow, like the song.") =>

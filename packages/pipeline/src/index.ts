@@ -87,6 +87,8 @@ export { buildOraclePackage, oracleApplyUrlOf } from "./oracle.js";
 // The caller that assembles and files a package (NS-227).
 export {
   draftableForApplication,
+  type MissingSettingReason,
+  missingSettingsForApplication,
   type PrepareResult,
   packageIdFor,
   preparePackage,

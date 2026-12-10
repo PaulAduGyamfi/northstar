@@ -3421,6 +3421,15 @@ Exists now:
   showing the site then could send the application twice. A later change may still clear
   such a stop and the daily rerun prepare it again, so the page tells Paul to press "I applied" at
   once (`APPLY_YOURSELF_HINT`); `no-fix-parity.test.ts` holds the web copy of the codes equal.
+  Since its follow-up (`specs/NS-374/choice-exit.md`) a required list or radio group no setting
+  answers (`assemblePackage`'s `not_matched` or `no_bank_answer` on a choice field) stops as
+  `no_choice_answer`, one of those codes: typed answers and drafts fill text boxes only. A
+  disguised label keeps `not_matched`. And a stop on a factual question names which "Answers for
+  application forms" answers to add: `missingSettingsForApplication` (`packages/pipeline`,
+  read-only, the stored assembly `draftableForApplication` shares) gives each setting's key once
+  with why (`no_setting`, `no_qualifier`, `form_mismatch`), `GET /applications/questions` answers it
+  as `settings` (keys only, sent only when some are missing), and the page lists each in the
+  Settings page's own words, linked to its question (`missingAnswerRows`, `src/answers.ts`).
   Since NS-402 (#853, slice 3, ADR-0048) the extension fills such a form by label. The
   application page's "Fill the form with the extension" (`ByHandCode`, `app/prefill-code.tsx`) asks
   the API's `POST /applications/by-hand-grant` (session only, `apps/api/src/by-hand-fill.ts`) for a
