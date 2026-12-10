@@ -12,12 +12,12 @@ import { type ModelTailorResult, unbackedWords } from "./model-tailor.js";
 import { renderResumePdf } from "./pdf.js";
 import { contactLines } from "./render.js";
 import type { PreSendScore } from "./score.js";
-import type {
-  MasterResume,
-  MasterWork,
-  ResumeContact,
+import {
+  type MasterResume,
+  type MasterWork,
+  type ResumeContact,
   TailoredResume,
-  TailorJob,
+  type TailorJob,
 } from "./types.js";
 import { type TailorValidation, validateTailoredResume } from "./validate.js";
 
@@ -42,7 +42,17 @@ export type TailorRunDeps = {
   readThesis?: () => Promise<DraftedThesis | null>;
   // The model's rewording (NS-187, TLR-001): tailorWithModel, turned on, through the caller's
   // gateway, for the fitted resume's line budget. Absent, the resume is the deterministic one.
-  reword?: (master: MasterResume, job: TailorJob, maxLines: number) => Promise<ModelTailorResult>;
+  // It answers "capped" when the caller's daily count of rewordings is used up (no call made).
+  reword?: (
+    master: MasterResume,
+    job: TailorJob,
+    maxLines: number,
+  ) => Promise<ModelTailorResult | "capped">;
+  // The newest stored version's resume for the job (readTailoredResumes), or null. A reworded one
+  // carries the hash of the deterministic page it came from (`rewordedFrom`): when today's
+  // deterministic page is the same, it is checked again and reused, with no model call, so a
+  // daily rerun of a stuck application stores nothing new.
+  readLatest?: (jobId: string) => Promise<Record<string, unknown> | null>;
   // How long the rewording may take before the deterministic resume goes out instead: well inside
   // the caller's own step limit (the worker's tailor activity has 2 minutes), so a slow call never
   // fails the tailoring. Default REWORD_TIMEOUT_MS.
@@ -55,6 +65,10 @@ export const REWORD_TIMEOUT_MS = 60_000;
 // deterministic resume was kept. Codes only, for the caller's span.
 export type RewordOutcome =
   | "used"
+  // The newest stored version is this same page's rewording, checked again: no call.
+  | "reused"
+  // The caller's daily count of rewordings is used up: no call.
+  | "capped"
   | "not_asked"
   | "toggles"
   | "off"
@@ -122,27 +136,27 @@ export async function tailorForJob(
       ? { fitted, outcome: "not_asked" as const }
       : drop.length > 0
         ? { fitted, outcome: "toggles" as const }
-        : await rewordFitted(
-            deps.reword,
-            master,
-            job,
-            fitted,
-            deps.rewordTimeoutMs ?? REWORD_TIMEOUT_MS,
-          );
+        : await rewordOrReuse(deps, deps.reword, input.value.job.id, master, job, fitted);
   const resume = applySkillToggles(worded.fitted.resume, [...drop]);
   // Toggles change the page: score what will actually be sent.
   const pdf = drop.length === 0 ? worded.fitted.pdf : await renderResumePdf(resume, master);
   const validation = validateTailoredResume(resume, master, job);
   const score = await preSendScoreFromPdf({ master, job, resume, pdf: pdf.bytes });
   const diff = diffResume(master, resume);
+  const reworded = worded.outcome === "used" || worded.outcome === "reused";
   const { version, saved } = await deps.save({
     jobId: input.value.job.id,
     profileSourceId: input.value.profileSourceId,
-    resume,
+    // A reworded page is stamped with its deterministic base, so the next run can reuse it.
+    resume: reworded ? { ...resume, rewordedFrom: baseSha256(fitted.resume) } : resume,
     validation,
     score,
     droppedSkills: [...drop],
-    summary: summarize(resume, validation, score, drop.length),
+    // The flag only when the model's lines went in, so the feed line says so (NS-187).
+    summary: {
+      ...summarize(resume, validation, score, drop.length),
+      ...(reworded ? { reworded: true } : {}),
+    },
     // The PDF just scored: the one an application will send (NS-227).
     pdf: pdf.bytes,
     // The contact block's hash (NS-333), so a changed name, email or phone stores a new PDF
@@ -167,6 +181,49 @@ export async function tailorForJob(
   };
 }
 
+// The SHA-256 of a deterministic page (sorted keys), which a reworded version is stamped with.
+function baseSha256(resume: TailoredResume): string {
+  return createHash("sha256").update(stableJson(resume)).digest("hex");
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+// The newest stored rewording of this same deterministic page, checked again, else a new call.
+async function rewordOrReuse(
+  deps: TailorRunDeps,
+  reword: NonNullable<TailorRunDeps["reword"]>,
+  jobId: string,
+  master: MasterResume,
+  job: TailorJob,
+  fitted: FittedResume,
+): Promise<{ fitted: FittedResume; outcome: RewordOutcome }> {
+  const latest = deps.readLatest === undefined ? null : await deps.readLatest(jobId);
+  if (latest !== null && latest.rewordedFrom === baseSha256(fitted.resume)) {
+    const parsed = TailoredResume.safeParse(latest);
+    if (parsed.success) {
+      // The projects section is the master's own, never stored text: the base hash covers it.
+      const stored: TailoredResume = {
+        ...parsed.data,
+        ...(fitted.resume.independentWork === undefined
+          ? {}
+          : { independentWork: fitted.resume.independentWork }),
+      };
+      const checked = await acceptReworded(stored, master, job, fitted);
+      if (checked.outcome === "used") return { ...checked, outcome: "reused" };
+    }
+  }
+  return rewordFitted(reword, master, job, fitted, deps.rewordTimeoutMs ?? REWORD_TIMEOUT_MS);
+}
+
 // The model's rewording of the fitted resume, used only when every check holds; otherwise the
 // fitted deterministic resume, with why. A call that throws (held back by the switch, breaker or
 // spend cap, or no answer) never fails the tailoring: the deterministic resume goes out.
@@ -180,7 +237,7 @@ async function rewordFitted(
   const keep = (outcome: RewordOutcome) => ({ fitted, outcome });
   // The fitted page's own line budget, so the model rewords exactly the lines that fit.
   const maxLines = fitted.resume.sections.reduce((n, s) => n + s.lines.length, 0);
-  let result: ModelTailorResult | "timed_out";
+  let result: ModelTailorResult | "capped" | "timed_out";
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     result = await Promise.race([
@@ -194,18 +251,27 @@ async function rewordFitted(
   } finally {
     clearTimeout(timer);
   }
-  if (result === "timed_out") return keep("timed_out");
+  if (result === "timed_out" || result === "capped") return keep(result);
   if (result.kind === "deterministic") return keep(result.reason);
+  return acceptReworded(result.resume, master, job, fitted);
+}
+
+// A reworded page replaces the fitted one only when every check holds again.
+async function acceptReworded(
+  reworded: TailoredResume,
+  master: MasterResume,
+  job: TailorJob,
+  fitted: FittedResume,
+): Promise<{ fitted: FittedResume; outcome: RewordOutcome }> {
+  const keep = (outcome: RewordOutcome) => ({ fitted, outcome });
   // The same lines, in the same sections and order, as the page that fitted: never another
   // selection (the model's base is the deterministic tailor at that budget).
   const shape = (r: TailoredResume) =>
     JSON.stringify(r.sections.map((s) => [s.roleId, s.lines.map((l) => l.atomIds)]));
-  if (shape(result.resume) !== shape(fitted.resume)) return keep("shape");
+  if (shape(reworded) !== shape(fitted.resume)) return keep("shape");
   // An approved thesis is Paul's own summary: it stays, whatever the model wrote.
   const resume: TailoredResume =
-    fitted.resume.summary.length > 0
-      ? { ...result.resume, summary: fitted.resume.summary }
-      : result.resume;
+    fitted.resume.summary.length > 0 ? { ...reworded, summary: fitted.resume.summary } : reworded;
   // tailorWithModel ran these already; checked again here, whatever the port returned.
   if (!validateTailoredResume(resume, master, job).ok || unbackedWords(resume, master).length > 0) {
     return keep("invalid");

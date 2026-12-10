@@ -75,3 +75,30 @@ keeps a reworded resume only when every check holds, and otherwise keeps the det
 Tests cover used, invalid (a planted claim included), shape, failed, timed out, a passed-on reason,
 toggles, the thesis, and the paused switch in the worker's own wiring. The pipeline is unchanged,
 and `checks` is green.
+
+## Slice 2: turned on (no migration)
+
+The orchestrator relayed the decision on 2026-12-10: build the prerequisites below, then turn it
+on. Paul's standing word is "Turn them all on by default", and he sees every resume in To approve
+before it goes out.
+
+1. **Reruns reuse the rewording.** A reworded version's stored resume carries `rewordedFrom`, the
+   SHA-256 (sorted keys) of the deterministic page it came from. `tailorForJob` reads the newest
+   stored version (`readLatest`). When it carries today's page's hash, its lines are checked again
+   (the same checks as a fresh rewording: shape, thesis, `validateTailoredResume`, `unbackedWords`,
+   page count). If they pass, it is reused with no model call (`reused`). The save then holds the
+   same content, so it stores nothing new: no new PDF and no new needs-you line. A changed page,
+   a stored version that fails its checks, or no stamp asks the model again.
+2. **A daily count.** `tailorRewordPort` counts the route's calls today (`countRouteCallsToday`)
+   and makes none at `MAX_TAILOR_REWORDS_PER_DAY` (20), answering `capped`. Runs at the same time
+   can go a few over, as with answer drafts.
+3. **The switch on Status.** `agent:resume-tailor` is one of the switches Status always offers, so
+   Paul can pause it before it ever runs.
+4. **The feed line.** A reworded save carries `reworded: true` in `resume.tailored`, and its line
+   ends ", reworded by Claude and checked".
+5. **On.** `pipelinePorts` binds the port whenever the worker has a Claude key
+   (`config.draftingLlm`).
+
+Done when: a rerun of the same page makes no call and stores nothing, and the cap makes no call.
+The Status page offers the switch, the feed line says so, and `checks` is green.
+

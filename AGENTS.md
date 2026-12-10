@@ -617,9 +617,15 @@ Exists now:
   `tailorWithModel` and the eval's grader run it. `tailorForJob` takes an optional `reword` port
   (the worker's `tailorRewordPort`, behind `agent:resume-tailor`, the breaker and the spend cap).
   It keeps the reworded page only when every check passes again and its PDF takes no more pages,
-  and it falls back after `REWORD_TIMEOUT_MS` (60 s) or a throw (`reword` on the run). The
-  pipeline doesn't bind it yet: a daily rerun would reword a stuck application again, and turning
-  it on is Paul's call (#149).
+  and it falls back after `REWORD_TIMEOUT_MS` (60 s) or a throw (`reword` on the run).
+  Since slice 2 the job pipeline binds it whenever the worker has a Claude key: on by default,
+  paused by `agent:resume-tailor` (offered on Status from the start), at most
+  `MAX_TAILOR_REWORDS_PER_DAY` (20) calls a UTC day (`countRouteCallsToday`; `capped` makes no
+  call). A reworded version is stored with `rewordedFrom`, the SHA-256 of the deterministic page
+  it came from, and a rerun whose page is the same checks the stored rewording again and reuses it
+  with no call (`reused`; `readLatest`), so a stuck application's daily rerun stores nothing new.
+  Its `resume.tailored` carries `reworded: true` and its feed line ends ", reworded by Claude and
+  checked". Every resume still waits for Paul in To approve (or his rule) before it goes out.
   Since NS-145 also PDF and DOCX resumes from the same lines as the text render
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and

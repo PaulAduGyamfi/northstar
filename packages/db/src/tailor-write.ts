@@ -191,6 +191,8 @@ export type TailorSummary = {
   // needn't set them; `summarize` in packages/profile always does.
   workEntries?: number;
   workLines?: number;
+  // The model reworded the lines and every check passed (NS-187); absent counts as no.
+  reworded?: boolean;
 };
 
 export type SaveTailoredInput = {
@@ -300,7 +302,7 @@ export async function saveTailoredResume(
             type: "resume.tailored",
             actor: "user",
             // Numbers and fixed words only.
-            reason: `Resume tailored (version ${version}): ${s.lines} line${s.lines === 1 ? "" : "s"}, ${s.keywordsCovered} of ${s.keywordsTotal} keywords, ${s.valid ? "every line cited" : `${s.failures} problem${s.failures === 1 ? "" : "s"} to fix`}`,
+            reason: `Resume tailored (version ${version}): ${s.lines} line${s.lines === 1 ? "" : "s"}, ${s.keywordsCovered} of ${s.keywordsTotal} keywords, ${s.valid ? "every line cited" : `${s.failures} problem${s.failures === 1 ? "" : "s"} to fix`}${s.reworded === true ? ", reworded by Claude and checked" : ""}`,
             payload: {
               tailoredResumeId: row.id,
               jobId: input.jobId,

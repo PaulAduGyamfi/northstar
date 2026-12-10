@@ -40,6 +40,7 @@ import {
   readSealedGoogleGrant,
   readStoredFile,
   readStories,
+  readTailoredResumes,
   readTailorInput,
   readThesisProfile,
   recordAlertHeld,
@@ -560,7 +561,7 @@ export function pipelinePorts(
   // Test seams: the step and the question read, so a test sees what drafting touched.
   seams: {
     step?: AnswerDraftStepPorts;
-    // The tailor's rewording, per candidate (tailorRewordPort), until Paul turns it on.
+    // The tailor's rewording, per candidate (tailorRewordPort by default, with a Claude key).
     reword?: (candidateId: CandidateId) => TailorRunDeps["reword"];
     draftable?: typeof draftableForApplication;
     warn?: (line: string) => void;
@@ -568,10 +569,10 @@ export function pipelinePorts(
   // WORKER_CHROMIUM_PATH: without a browser the general filler can't read a page (NS-316 slice 8b).
   chromiumPath: string | null = null,
 ): PipelinePorts {
-  // The model's rewording of a tailored resume (NS-187) stays unbound until Paul turns it on: a
-  // daily rerun of a stuck application would reword it again (a new PDF and needs-you line each
-  // day), and it changes what goes out under his name. Only a test binds it, through the seam.
-  const reword = seams.reword ?? null;
+  // The model's rewording of a tailored resume (NS-187 slice 2), on whenever there is a Claude
+  // key: behind the `agent:resume-tailor` switch (Paul pauses it on Status), the breaker, the
+  // spend cap and a daily count. A rerun reuses the stored rewording of the same page (readLatest).
+  const reword = seams.reword ?? (drafting === null ? null : tailorRewordPort(db, drafting));
   // Without a Claude key nothing is drafted; banking still runs, so approved ones are used.
   const step = seams.step ?? (drafting === null ? null : answerDraftPorts(db, drafting));
   const draftable = seams.draftable ?? draftableForApplication;
@@ -593,7 +594,13 @@ export function pipelinePorts(
           // Paul's stored contact heads the resume (NS-333), so an employer knows whose it is.
           readContact: () => readContact(db, candidateId),
           readThesis: () => readCurrentThesis(db, candidateId),
-          ...(reword === null ? {} : { reword: reword(candidateId) }),
+          ...(reword === null
+            ? {}
+            : {
+                reword: reword(candidateId),
+                readLatest: async (id: string) =>
+                  (await readTailoredResumes(db, candidateId, id))[0]?.resume ?? null,
+              }),
         },
         jobId,
         [],
@@ -710,12 +717,18 @@ async function spanned<T>(name: string, body: (span: Span) => Promise<T>): Promi
 
 // The tailor step's rewording (NS-187, TLR-001): tailorWithModel turned on, through one Claude
 // gateway per candidate behind the stored `agent:resume-tailor` switch, the `anthropic` breaker
-// and the spend cap. tailorForJob keeps the deterministic resume unless every check holds. Not
-// bound into the pipeline yet (see pipelinePorts).
+// and the spend cap, at most MAX_TAILOR_REWORDS_PER_DAY calls a UTC day (counted from llm_spend
+// before each call, so runs at the same time can go a few over). tailorForJob keeps the
+// deterministic resume unless every check holds.
+export const MAX_TAILOR_REWORDS_PER_DAY = 20;
+const RESUME_TAILOR_ROUTE = "resume-tailor";
+
 export function tailorRewordPort(
   db: Db,
   llm: DraftingLlm,
   client: MessagesClient = createAnthropicClient(llm.llm),
+  callsToday: (candidateId: CandidateId) => Promise<number> = (candidateId) =>
+    countRouteCallsToday(db, candidateId, RESUME_TAILOR_ROUTE, new Date()),
 ): (candidateId: CandidateId) => NonNullable<TailorRunDeps["reword"]> {
   const gateways = new Map<CandidateId, LlmGateway>();
   return (candidateId) => {
@@ -737,8 +750,10 @@ export function tailorRewordPort(
       gateways.set(candidateId, gateway);
     }
     const bound = gateway;
-    return (master, job, maxLines) =>
-      tailorWithModel({ gateway: bound, enabled: true }, master, job, { maxLines });
+    return async (master, job, maxLines) =>
+      (await callsToday(candidateId)) >= MAX_TAILOR_REWORDS_PER_DAY
+        ? "capped"
+        : tailorWithModel({ gateway: bound, enabled: true }, master, job, { maxLines });
   };
 }
 

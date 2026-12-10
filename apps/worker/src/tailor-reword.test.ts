@@ -4,7 +4,7 @@ import { CandidateId } from "@northstar/domain";
 import { HeldBack, type MessagesClient } from "@northstar/llm";
 import type { MasterResume, TailorJob } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { tailorRewordPort } from "./wiring.js";
+import { MAX_TAILOR_REWORDS_PER_DAY, tailorRewordPort } from "./wiring.js";
 
 // The tailor step's model rewording (NS-187) through the worker's own wiring, on PGlite: the real
 // gateway, guard and spend meter, with a fake Claude client. Invented people and jobs only.
@@ -81,6 +81,33 @@ describe("tailorRewordPort", () => {
       },
     };
     const reword = tailorRewordPort(db, llm, client)(candidateId);
+    await reword(master, job, 1).catch(() => undefined);
+    expect(calls).toBe(1);
+  });
+
+  it("asks Claude nothing once the day's rewordings are used up, and says capped", async () => {
+    let calls = 0;
+    const client: MessagesClient = {
+      create: async () => {
+        calls++;
+        throw new Error("the client must not be called");
+      },
+    };
+    const used = async () => MAX_TAILOR_REWORDS_PER_DAY;
+    const reword = tailorRewordPort(db, llm, client, used)(candidateId);
+    expect([await reword(master, job, 1), calls]).toEqual(["capped", 0]);
+  });
+
+  it("asks Claude while one rewording is left today", async () => {
+    let calls = 0;
+    const client: MessagesClient = {
+      create: async () => {
+        calls++;
+        throw new Error("no answer");
+      },
+    };
+    const oneLeft = async () => MAX_TAILOR_REWORDS_PER_DAY - 1;
+    const reword = tailorRewordPort(db, llm, client, oneLeft)(candidateId);
     await reword(master, job, 1).catch(() => undefined);
     expect(calls).toBe(1);
   });
