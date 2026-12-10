@@ -15,8 +15,16 @@ const settingOf = (run: () => unknown): string | null => {
 };
 
 describe("embeddingSettings", () => {
-  it("is off with nothing stored and nothing in the file, whatever the key", () => {
-    expect(embeddingSettings(KEY, {})).toEqual({ kind: "off" });
+  // NS-398: on by default (Paul on #842). With no threshold anywhere it can't run, and says so.
+  it("is on but blocked with nothing stored and nothing in the file, for want of a threshold", () => {
+    expect(embeddingSettings(KEY, {})).toEqual({
+      kind: "blocked",
+      missing: "JOB_DUPLICATE_THRESHOLD",
+    });
+  });
+
+  it("is off when the file turns it off and nothing is stored", () => {
+    expect(embeddingSettings({ ...KEY, JOB_EMBEDDINGS: "off" }, {})).toEqual({ kind: "off" });
   });
 
   it("turns on from Paul's stored settings while the file says off", () => {

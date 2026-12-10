@@ -15,6 +15,8 @@ const EXPECTED_MOVES: ReadonlyArray<readonly [ApplicationStatus, ApplicationStat
   ["scored", "withdrawn"],
   ["queued", "package_ready"],
   ["queued", "withdrawn"],
+  // NS-393: Paul applied on a site he applies to himself (packages/db guards who and when).
+  ["queued", "submitted"],
   ["package_ready", "awaiting_approval"],
   ["package_ready", "withdrawn"],
   ["awaiting_approval", "submitting"],

@@ -1,5 +1,10 @@
 import { createServer, type Server } from "node:http";
-import type { HandoffOutcome, HandoffView, MissingFields } from "@northstar/db";
+import type {
+  FinishAccountRefusal,
+  HandoffOutcome,
+  HandoffView,
+  MissingFields,
+} from "@northstar/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { type HandoffPorts, handoffEndpoints, handoffSubmittedKey } from "./handoffs.js";
@@ -37,6 +42,8 @@ let open: HandoffView[];
 let leftNeedsHuman: boolean;
 let missingFields: Map<string, MissingFields>;
 let missingFails: boolean;
+let finished: string[];
+let finishRefusal: FinishAccountRefusal | null;
 
 beforeEach(async () => {
   stored = new Map();
@@ -47,6 +54,8 @@ beforeEach(async () => {
   leftNeedsHuman = false;
   missingFields = new Map();
   missingFails = false;
+  finished = [];
+  finishRefusal = null;
   const ports: HandoffPorts = {
     listOpen: async () => open,
     missing: async () => {
@@ -74,6 +83,11 @@ beforeEach(async () => {
       if (!movedKeys.has(key)) moves.push(applicationId);
       movedKeys.add(key);
       return { ok: true };
+    },
+    finishAccount: async (handoffId) => {
+      if (finishRefusal) return { ok: false, error: finishRefusal };
+      finished.push(handoffId);
+      return { ok: true, value: { applicationId: APPLICATION, replayed: finished.length > 1 } };
     },
   };
   const sessions = createSessions(() => 0);
@@ -123,10 +137,16 @@ describe("GET /handoffs", () => {
           ats: "greenhouse",
           reason: "captcha",
           applyUrl: "https://boards.greenhouse.io/example/jobs/123",
+          stage: "form",
           createdAt: "2026-11-25T12:00:00.000Z",
         },
       ],
     });
+  });
+
+  it("says when an account step stopped before the form", async () => {
+    open = [{ ...OPEN, reason: "account", stage: "account" }];
+    expect(JSON.parse((await list()).body).items[0].stage).toBe("account");
   });
 
   it("never hands out a link that isn't https", async () => {
@@ -241,5 +261,82 @@ describe("the fields a handoff still needs (NS-361)", () => {
     missingFails = true;
     const res = await list();
     expect([res.status, JSON.parse(res.body).items[0].missing]).toEqual([200, undefined]);
+  });
+});
+
+const accountDone = (body: unknown, withCookie = true): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path: "/handoffs/account-done",
+    headers: {
+      "content-type": "application/json",
+      origin: WEB,
+      ...(withCookie ? { cookie } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+
+describe("POST /handoffs/account-done (NS-322 slice 3d-2d)", () => {
+  it("isn't served when nothing finishes an account", () => {
+    const paths = handoffEndpoints({
+      listOpen: async () => [],
+      resolve: async () => ({ ok: false, error: { kind: "NotFound" } }),
+      markSubmitted: async () => ({ ok: true }),
+    }).map((e) => e.path);
+    expect(paths).toEqual(["/handoffs", "/handoffs/resolve"]);
+  });
+
+  it("refuses a request without a session with 401 and finishes nothing", async () => {
+    expect([(await accountDone({ handoffId: HANDOFF }, false)).status, finished]).toEqual([
+      401,
+      [],
+    ]);
+  });
+
+  it("finishes the account step and says whether it was a replay", async () => {
+    const first = await accountDone({ handoffId: HANDOFF });
+    const again = await accountDone({ handoffId: HANDOFF });
+    expect([first.status, JSON.parse(first.body), JSON.parse(again.body), finished]).toEqual([
+      200,
+      { replayed: false },
+      { replayed: true },
+      [HANDOFF, HANDOFF],
+    ]);
+  });
+
+  it("refuses an id that isn't a uuid before calling anything", async () => {
+    expect([(await accountDone({ handoffId: "nope" })).status, finished]).toEqual([400, []]);
+  });
+
+  it("answers 404 for an unknown handoff", async () => {
+    finishRefusal = { kind: "NotFound" };
+    const res = await accountDone({ handoffId: HANDOFF });
+    expect([res.status, JSON.parse(res.body).error]).toEqual([404, "not_found"]);
+  });
+
+  it("answers each refusal as its own 409 code", async () => {
+    const codes: string[] = [];
+    for (const kind of [
+      "NotAccountStage",
+      "AlreadyResolved",
+      "NotNeedsHuman",
+      "NoAccount",
+      "PaulsOwnAccount",
+      "NoPassword",
+      "AccountChanged",
+    ] as const) {
+      finishRefusal = { kind };
+      const res = await accountDone({ handoffId: HANDOFF });
+      codes.push(`${res.status} ${JSON.parse(res.body).error}`);
+    }
+    expect(codes).toEqual([
+      "409 not_account_stage",
+      "409 already_resolved",
+      "409 not_needs_human",
+      "409 no_account",
+      "409 own_account",
+      "409 no_password",
+      "409 account_changed",
+    ]);
   });
 });

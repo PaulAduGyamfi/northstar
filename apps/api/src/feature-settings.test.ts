@@ -22,6 +22,17 @@ const WEB = "http://northstar.localhost:3100";
 
 let server: Server;
 let cookie: string;
+const FILE_SWITCHES_OFF = {
+  board_poll: "off",
+  job_pipeline: "off",
+  apply_browser: "off",
+  answer_drafts: "off",
+  recruiter_extract: "off",
+  recruiter_replies: "off",
+  follow_up_nudges: "off",
+  job_embeddings: "off",
+};
+
 let saves: [FeatureKey, FeatureValue | null][];
 let chosen: AutonomyPreset[];
 let ports: FeatureSettingsPorts;
@@ -31,7 +42,9 @@ beforeEach(async () => {
   chosen = [];
   const stored: StoredFeatures = {};
   ports = {
-    envText: { queue_daily_cap: "3" },
+    // Every switch starts on since NS-398; this settings file turns them off (but discovery),
+    // so a test can show Paul turning one on.
+    envText: { queue_daily_cap: "3", ...FILE_SWITCHES_OFF },
     read: async () => ({ ...stored }),
     save: async (key, value) => {
       saves.push([key, value]);
@@ -267,5 +280,30 @@ describe("choosing a preset (NS-351 slice 2)", () => {
     };
     const res = await choose({ preset: "observe" });
     expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+  });
+});
+
+describe("the starting values (NS-398)", () => {
+  it("reads every switch on when neither the app nor the settings file names it", async () => {
+    ports.envText = { queue_daily_cap: "3" };
+    const res = await get();
+    const switches = (
+      JSON.parse(res.body).features as { kind: string; key: string; on?: boolean }[]
+    ).filter((f) => f.kind === "switch");
+    expect([switches.length, switches.filter((f) => f.on !== true).map((f) => f.key)]).toEqual([
+      9,
+      [],
+    ]);
+  });
+
+  // The worker refuses to start on a DISCOVERY_SEED other than on or off (NS-382); Settings must
+  // never show such a typo as on (the gap PR #847 left for this ticket)
+  it("reads a switch the settings file names with a typo as off, never as on", async () => {
+    ports.envText = { queue_daily_cap: "3", discovery_seed: "yes" };
+    const res = await get();
+    const seed = (
+      JSON.parse(res.body).features as { key: string; on?: boolean; setByYou?: boolean }[]
+    ).find((f) => f.key === "discovery_seed");
+    expect(seed?.on).toBe(false);
   });
 });

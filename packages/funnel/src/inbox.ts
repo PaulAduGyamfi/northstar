@@ -97,13 +97,13 @@ export type InboxRunDeps = {
   // it again. Its own port, since nothing about the mail is classified or kept (VER-005).
   recordSkipped: (gmailMessageId: string) => Promise<{ ok: boolean }>;
   ungradedRecruiterMail: () => Promise<number>;
-  // The grading step (`runGrading`, grade.ts), after sorting; off unless RECRUITER_EXTRACT is on.
+  // The grading step (`runGrading`, grade.ts), after sorting; off only while grading is off (`inboxSteps`; on by default since NS-398).
   // Emails that move an application's status (`runStatusMoves`, status.ts, NS-321), after sorting.
   statusMoves: () => Promise<StatusReport>;
   grading: () => Promise<GradingReport>;
-  // Reply drafts by grade (`runReplies`, reply.ts), after grading; off unless RECRUITER_REPLIES is on.
+  // Reply drafts by grade (`runReplies`, reply.ts), after grading; off only while replies are off (on by default since NS-398).
   replies: () => Promise<ReplyReport>;
-  // Follow-up nudges (`runNudges`, nudge.ts), after the replies; off unless FOLLOW_UP_NUDGES is on.
+  // Follow-up nudges (`runNudges`, nudge.ts), after the replies; off only while follow-ups are off (on by default since NS-398).
   nudges: () => Promise<NudgeReport>;
 };
 

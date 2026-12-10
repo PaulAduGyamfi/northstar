@@ -3,7 +3,7 @@ import { effectiveFeature, FEATURE_SPECS } from "@northstar/domain";
 import type { WorkerConfig } from "./config.js";
 
 // The job pipeline's setting in effect for one pass (NS-319, ADR-0035): Paul's stored values win,
-// else the environment's, else off and the catalog's default cap (25). Read on every pass, so a change in the app
+// else the environment's, else the catalog's defaults (on since NS-398, cap 25). Read on every pass, so a change in the app
 // needs no restart.
 
 export type JobPipelineSetting = { on: false } | { on: true; dailyCap: number };
@@ -25,7 +25,7 @@ export function jobPipelineSetting(
 }
 
 // Answer drafting in effect now (NS-319 slice 3): Paul's stored `answer_drafts` wins, else
-// WORKER_ANSWER_DRAFTS, else off. Read each time a package stops, so no restart is needed.
+// WORKER_ANSWER_DRAFTS, else on (NS-398). Read each time a package stops, so no restart is needed.
 export function answerDraftsOn(
   stored: StoredFeatures,
   envText: WorkerConfig["featureEnv"],
@@ -36,7 +36,7 @@ export function answerDraftsOn(
 }
 
 // Sending applications (the apply-browser pool) in effect now (NS-319 slice 2): Paul's stored
-// `apply_browser` wins, else WORKER_APPLY_BROWSER, else off. Only an explicit on counts as on.
+// `apply_browser` wins, else WORKER_APPLY_BROWSER, else on (NS-398). A file value other than on reads as off.
 export function applyBrowserOn(
   stored: StoredFeatures,
   envText: WorkerConfig["featureEnv"],
@@ -58,7 +58,7 @@ export function discoverySeedOn(
 }
 
 // Checking the companies Paul watches in effect now (NS-351): his stored `board_poll` wins, else
-// WORKER_BOARD_POLL, else off. Read at the start of every board-poll pass, so no restart.
+// WORKER_BOARD_POLL, else on (NS-398). Read at the start of every board-poll pass, so no restart.
 export function boardPollOn(stored: StoredFeatures, envText: WorkerConfig["featureEnv"]): boolean {
   return effectiveFeature("board_poll", stored.board_poll, envText.board_poll).value === true;
 }

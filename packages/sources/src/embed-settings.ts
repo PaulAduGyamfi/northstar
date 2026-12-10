@@ -38,10 +38,11 @@ export function embeddingSettings(
     throw new EmbeddingSettingError("JOB_EMBEDDINGS");
   }
   const fileSwitch = flag === "on";
+  // Unset in the file means the catalog's default (on since NS-398), not off.
   const on =
-    effectiveFeature("job_embeddings", stored.job_embeddings, fileSwitch ? "on" : "off").value ===
-    true;
-  // Off in effect (Paul turned it off in the app, or nobody turned it on): nothing else is read,
+    effectiveFeature("job_embeddings", stored.job_embeddings, flag === "" ? undefined : flag)
+      .value === true;
+  // Off in effect (Paul turned it off in the app or the file): nothing else is read,
   // so a broken key or threshold in the file never stops a jobs command.
   if (!on) return { kind: "off" };
   // The file turned it on and Paul hasn't changed it in the app: the old strict rules.
