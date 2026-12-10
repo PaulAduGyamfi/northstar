@@ -2,6 +2,7 @@ import {
   type Db,
   genericPackageSchema,
   listPendingApprovals,
+  listTenants,
   profileSchema,
   readEventsAfter,
   readPackageInputs,
@@ -9,6 +10,7 @@ import {
   saveTailoredResume,
   schema,
   setApprovalPolicies,
+  setConsentPolicy,
   setContact,
   setProfileSetting,
   transitionApplication,
@@ -170,6 +172,37 @@ describe("prepareGenericPackage", () => {
       1,
       1,
       ["fn", "ln", "em", "cv", "auth"],
+    ]);
+  });
+
+  it("lists Paul's plain settings for later pages, leaving out work authorization (NS-162 slice 2)", async () => {
+    await storeProfile();
+    await setProfileSetting(db, {
+      candidateId,
+      field: "willing_to_relocate",
+      value: "yes",
+    });
+    await setProfileSetting(db, {
+      candidateId,
+      field: "notice_period",
+      value: "2 weeks",
+    });
+    const result = await prepare(reader({ kind: "form", page: PAGE }).read);
+    const [stored] = await db.select().from(genericPackageSchema.genericApplicationPackage);
+    expect([result.kind, stored?.package.laterPageValues]).toEqual([
+      "filed",
+      [
+        {
+          key: { source: "setting", field: "willing_to_relocate", qualifier: null },
+          value: "Yes",
+          maxUses: 1,
+        },
+        {
+          key: { source: "setting", field: "notice_period", qualifier: null },
+          value: "2 weeks",
+          maxUses: 1,
+        },
+      ],
     ]);
   });
 
@@ -368,5 +401,92 @@ describe("preparePackage for a job with no job-site source", () => {
     await storeProfile();
     const result = await preparePackage(db, { candidateId, applicationId });
     expect([result, await needsHumanEvents()]).toEqual([{ kind: "generic" }, []]);
+  });
+});
+
+// A job whose only page is on a Workday career site (ADR-0039, NS-322): the package carries the
+// account step, under the tenant's own address. Synthetic tenant and host.
+describe("prepareGenericPackage on a job site with an account wall (NS-322)", () => {
+  const WD_HOST = "acme.wd5.myworkdayjobs.com";
+  const WD_POSTING = `https://${WD_HOST}/careers/job/Remote/Engineer_R1`;
+  const WD_PAGE: GenericFormPage = { ...PAGE, actionHost: WD_HOST };
+
+  // The job's one source moved to another page (prepare.test.ts's raw-SQL way: no drizzle here).
+  const pg = () => (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
+  const sourceAt = (url: string) => pg().exec(`update job_source set url = '${url}'`);
+
+  beforeEach(() => sourceAt(WD_POSTING));
+  // These drive the account part as it will run once Workday's forms are ready.
+  const prepareReady = (read: (url: string) => Promise<GenericPageRead>) =>
+    prepareGenericPackage(db, { candidateId, applicationId }, read, { accountWallsReady: true });
+
+  const storedAccount = async () =>
+    (await db.select().from(genericPackageSchema.genericApplicationPackage))[0]?.package.account;
+
+  it("registers the site's account under its own tagged address and files a sign-up for Paul's OK", async () => {
+    await storeProfile();
+    const result = await prepareReady(reader({ kind: "form", page: WD_PAGE }).read);
+    const account = await storedAccount();
+    const tenants = await listTenants(db, candidateId);
+    expect([
+      result.kind,
+      account?.tenantKey,
+      account?.mode,
+      account?.noticeSha256,
+      /^test\+ns-[a-z2-7]{6}@example\.com$/.test(account?.email ?? ""),
+      tenants.map((t) => [t.tenantKey, t.status]),
+    ]).toEqual(["filed", "workday:acme", "create", null, true, [["workday:acme", "none"]]]);
+  });
+
+  it("keeps one address per site: a second round uses the same one", async () => {
+    await storeProfile();
+    await prepareReady(reader({ kind: "form", page: WD_PAGE }).read);
+    const first = (await storedAccount())?.email;
+    const { accountPartFor } = await import("./generic-account.js");
+    const again = await accountPartFor(db, {
+      candidateId,
+      applyUrl: WD_POSTING,
+      contact: CONTACT,
+    });
+    expect(again.kind === "account" && again.account.email).toBe(first);
+  });
+
+  it("stops for Paul when he asks to decide each site's terms, since no notice is checked yet", async () => {
+    await storeProfile();
+    await setConsentPolicy(db, { candidateId, policy: "ask_per_tenant" });
+    const page = reader({ kind: "form", page: WD_PAGE });
+    const result = await prepareReady(page.read);
+    expect([result.kind, page.urls]).toEqual(["needs_human", []]);
+  });
+
+  it("stops for Paul, writing nothing, when his address already has its own + part", async () => {
+    await storeProfile();
+    await setContact(db, { candidateId, contact: { ...CONTACT, email: "test+jobs@example.com" } });
+    const page = reader({ kind: "form", page: WD_PAGE });
+    const result = await prepareReady(page.read);
+    expect([result.kind, page.urls, await listTenants(db, candidateId)]).toEqual([
+      "needs_human",
+      [],
+      [],
+    ]);
+  });
+
+  it("stops for Paul's own prepare, registering and opening nothing, while Workday's forms aren't ready", async () => {
+    await storeProfile();
+    const page = reader({ kind: "form", page: WD_PAGE });
+    const result = await prepare(page.read);
+    expect([
+      result.kind,
+      page.urls,
+      await listTenants(db, candidateId),
+      (await needsHumanEvents())[0]?.reasons,
+    ]).toEqual(["needs_human", [], [], { account_wall_not_ready: 1 }]);
+  });
+
+  it("gives a package on any other site no account step", async () => {
+    await sourceAt(POSTING);
+    await storeProfile();
+    await prepareReady(reader({ kind: "form", page: PAGE }).read);
+    expect([await storedAccount(), await listTenants(db, candidateId)]).toEqual([undefined, []]);
   });
 });

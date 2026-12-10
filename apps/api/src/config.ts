@@ -81,3 +81,13 @@ export function loadPushPublicKey(env: Record<string, string | undefined>): stri
   }
   return parsed.data;
 }
+
+// Whether the interview brief may be summarized by the model (NS-283 slice 6): INTERVIEW_BRIEF_SUMMARY
+// is `on` or `off`, off when unset. Any other value stops the API by name: a typo must never read
+// as on. The route still asks its own switch, the anthropic breaker and the spend cap every call.
+export function loadBriefSummary(env: Record<string, string | undefined>): boolean {
+  const raw = env.INTERVIEW_BRIEF_SUMMARY?.trim();
+  if (raw === undefined || raw === "" || raw === "off") return false;
+  if (raw === "on") return true;
+  throw new Error("INTERVIEW_BRIEF_SUMMARY must be on or off");
+}

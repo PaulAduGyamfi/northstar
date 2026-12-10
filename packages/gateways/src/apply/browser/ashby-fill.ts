@@ -233,3 +233,15 @@ export function ashbyPlaceSettled(
   const lists = all(doc, "[id]").filter((e) => e.getAttribute("id") === arg.listId);
   return lists.every((l) => all(l, "[role='option']").length === 0);
 }
+
+// Read in the page (self-contained: it runs in the browser): how many application forms are left,
+// the one container outside Ashby's voluntary survey (which nests a container of its own), and how
+// many of Ashby's submit buttons. Both 0 after a press means the form is gone (NS-401 slice 3).
+export function ashbyFormsLeft(_arg?: null, d?: AshbyDoc): { forms: number; buttons: number } {
+  const doc = d ?? (globalThis as unknown as { document: AshbyDoc }).document;
+  const forms = Array.from(doc.querySelectorAll(".ashby-application-form-container")).filter(
+    (c) => c.closest(".ashby-survey-form-container") === null,
+  ).length;
+  const buttons = Array.from(doc.querySelectorAll(".ashby-application-form-submit-button")).length;
+  return { forms, buttons };
+}

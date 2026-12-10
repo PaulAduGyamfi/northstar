@@ -248,6 +248,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `setContact` checks them with `ContactDetails` (`packages/domain`) and the CHECKs' bounds before
   insert, refusing by field name. Names, email and phone are Paul's data: `profile.contact_set`
   carries the row id and a phone flag only.
+  His postal address (NS-391, migration 0145) is `profile_address`, append-only (a trigger),
+  written only through `address-write.ts` (`setAddress`, `readAddress`): the newest row is current,
+  the same address stores nothing, `PostalAddress` (`packages/domain`) and the CHECKs refuse by
+  field name. It is Paul's data: `profile.address_set` carries the row id only, never a place.
 - Tailored resumes (NS-146) are `tailored_resume`, one row per version per job, append-only (a
   trigger), written only through `tailor-write.ts`; `readTailorInput` reads the current resume
   import (`kind = 'resume'`) and a ready job. The stored resume, validation and score hold Paul's
@@ -335,7 +339,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   locators or the account's email; `genericPackageSites` gives each one's host (null when it can't
   be shown, never a throw) and account mode for the card, since NS-322 `missingPackages` treats
   one with an account step like any other stored generic package (the card words the step), and `readPackageResume` finds its
-  resume.
+  resume. Since NS-162 slice 3a Paul's tick of later-page values is the one other write:
+  `tickGenericLaterValues` (`generic-package-tick.ts`) stores the edited package behind the
+  request `editRequest` files, in the same transaction; `readGenericTickContext` is its
+  server-side reader.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
   transaction; `saveTailoredResume` and, since NS-390 slice 2a, `setCoverLetter`). CHECKs make the hash the bytes' own

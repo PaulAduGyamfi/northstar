@@ -6,6 +6,8 @@ export {
   type FinishAccountRefusal,
   finishAccountHandoff,
 } from "./account-handoff-write.js";
+// Paul's postal address, for forms that ask for one (NS-391).
+export { type AddressRefusal, readAddress, setAddress } from "./address-write.js";
 // Paul's fresh-job alert settings, stored over the ALERT_* defaults (NS-199 slice 2).
 export {
   type AlertSettingField,
@@ -351,6 +353,7 @@ export {
   SHOWN_HOST,
 } from "./generic-package-read.js";
 export * as genericPackageSchema from "./generic-package-schema.js";
+export { readGenericTickContext, tickGenericLaterValues } from "./generic-package-tick.js";
 // The stored read-only Google grant (NS-320, ADR-0040).
 export * as googleGrantSchema from "./google-grant-schema.js";
 export {

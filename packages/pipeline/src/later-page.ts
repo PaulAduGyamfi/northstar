@@ -1,13 +1,17 @@
 import { type Db, readPackageInputs } from "@northstar/db";
 import {
+  CANONICAL_QUESTIONS,
   type CandidateId,
   type ContactDetails,
   type GenericFormPage,
-  type LaterPageValue,
+  LATER_PAGE_PLAIN_FIELDS,
+  LaterPageValue,
+  laterValueNeedsTick,
   type MappedField,
   type PackageFile,
   valueKeyId,
 } from "@northstar/domain";
+import { answerFactual, type Setting } from "@northstar/profile";
 import { checkFieldMap, codePicks, type MapContext } from "./generic.js";
 import { bankByCanonical } from "./prepare.js";
 
@@ -92,4 +96,82 @@ export async function mapStoredLaterPage(
     bank: bankByCanonical(inputs),
     company: inputs.companyName,
   });
+}
+
+// The Gate's own comparison of a setting's value with the one listed (case and spacing aside), as
+// `checkFieldMap` uses it for page 1.
+const gateNorm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+// The later-page values the producer lists with no tick from Paul (NS-162 slice 2, ADR-0034 item
+// 6): each plain setting he stored (`LATER_PAGE_PLAIN_FIELDS`) that page 1 didn't already use, once
+// (`maxUses` 1). Its value is what code's own reading gives the field's canonical question, so a
+// later page's mapper produces that very text; a rendering the Gate wouldn't accept is left out, as
+// on page 1. APPLY-012 fields, keyed fields, banked answers, contact and file keys wait for Paul's
+// tick (slice 3).
+export function laterPageValuesFor(
+  settings: readonly Setting[],
+  firstPage: readonly MappedField[],
+): LaterPageValue[] {
+  const usedOnPage1 = new Set(firstPage.map((f) => valueKeyId(f.key)));
+  const values: LaterPageValue[] = [];
+  for (const field of LATER_PAGE_PLAIN_FIELDS) {
+    const key = { source: "setting" as const, field, qualifier: null };
+    if (usedOnPage1.has(valueKeyId(key))) continue;
+    const question = CANONICAL_QUESTIONS.find((q) => q.factualField === field);
+    if (question === undefined) continue;
+    // A canonical wording that reads as yes/no for a field that isn't yes/no renders nothing, and
+    // the field is left out: none of today's plain fields does (a canon change must keep it so).
+    const found = answerFactual(question.text, settings);
+    if (found.status !== "answered" || found.setting.field !== field) continue;
+    if (gateNorm(found.answer) !== gateNorm(found.setting.value)) continue;
+    // A stored value the package refuses (a hidden character pasted in) is left out, so one
+    // setting no form asked about never stops every package.
+    const value = LaterPageValue.safeParse({ key, value: found.answer, maxUses: 1 });
+    if (value.success) values.push(value.data);
+  }
+  return values;
+}
+
+// A later-page value Paul may tick in To approve (NS-162 slice 3, ADR-0034 item 6), with the
+// canonical question it answers, in words, so he sees what he would allow.
+export type TickableValue = { value: LaterPageValue; question: string };
+
+// The values that need Paul's tick, from his stored settings (APPLY-012 fields, keyed and
+// eligibility settings): each rendered as code's own reading renders it for the field's canonical
+// question (a keyed one with its qualifier in the slot), `maxUses` 1, leaving out keys page 1 used
+// or the list already holds and any rendering the Gate or the package would refuse. Banked answers
+// come with a later slice.
+export function tickableLaterValues(
+  settings: readonly Setting[],
+  firstPage: readonly MappedField[],
+  listed: readonly LaterPageValue[],
+): TickableValue[] {
+  const taken = new Set([...firstPage, ...listed].map((f) => valueKeyId(f.key)));
+  const out: TickableValue[] = [];
+  const seen = new Set<string>();
+  for (const setting of settings) {
+    const qualifier = setting.qualifier === "" ? null : setting.qualifier;
+    const key = { source: "setting" as const, field: setting.field, qualifier };
+    const parsedKey = LaterPageValue.shape.key.safeParse(key);
+    if (!parsedKey.success || !laterValueNeedsTick(parsedKey.data)) continue;
+    const id = valueKeyId(parsedKey.data);
+    if (taken.has(id) || seen.has(id)) continue;
+    const canonical = CANONICAL_QUESTIONS.find((q) => q.factualField === setting.field);
+    if (canonical === undefined) continue;
+    // The qualifier fills the question's one slot, so code finds it there as a whole word.
+    const question = canonical.text.replace(/\{(country|skill|company)\}/g, setting.qualifier);
+    const found = answerFactual(question, settings);
+    if (found.status !== "answered" || found.setting.field !== setting.field) continue;
+    if ((found.setting.qualifier === "" ? null : found.setting.qualifier) !== qualifier) continue;
+    if (gateNorm(found.answer) !== gateNorm(found.setting.value)) continue;
+    const value = LaterPageValue.safeParse({
+      key: parsedKey.data,
+      value: found.answer,
+      maxUses: 1,
+    });
+    if (!value.success) continue;
+    seen.add(id);
+    out.push({ value: value.data, question });
+  }
+  return out;
 }

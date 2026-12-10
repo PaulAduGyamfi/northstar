@@ -72,6 +72,19 @@ cut in four, each its own PR:
   Workday's); decided without Paul, recorded on the PR.
 - **3c. The sections**, filled from the approved package, each read back before its Next, stopping
   before Submit on anything unapproved.
+  Built as `planOracleSection` (which value, if any, each field takes) and `fillOracleSections`
+  over `createOracleSite`'s section methods. The package shape is agent 6's slice 4: values come
+  from its `laterPageValues` and the `oracle.signature`. An employer question's setting is decided
+  by a `KeyForQuestion` port the worker binds to the pipeline's factual rule (the gateway can't
+  depend on `packages/profile`). "Preferred Full Name" takes Paul's full name; the title, the phone
+  country code, the address boxes and diversity questions take nothing yet, so a form that requires
+  them stops before Submit (decided without Paul: no approved value covers them).
+  Oracle keeps a returning applicant's answers and saved items (Education and other tiles, a
+  preselected title). None is in the package Paul approved, so an answer the site kept on a field
+  the plan doesn't fill, or a tile block holding saved items, stops the run before Submit
+  (`unapproved_on_site`) for Paul to check on the site. Decided without Paul as the safe default,
+  and asked of him through the orchestrator: whether saved tiles, his own data already on the
+  site, may count as approved.
 - **3d. Wiring** into `submitGeneric` behind `adapter:oracle` and the per-host breaker.
 
 Paul's decisions for 3b–4 (2026-12-10, relayed by the orchestrator and recorded on #817), all the
@@ -91,6 +104,15 @@ recommended options:
    approves it.
 5. **Postal address.** Added to his contact details in Settings: a migration, taken in the db lane
    after the agents ahead of it. Everything else is built first.
+   Built (migration 0145): kept as its own `profile_address` beside the contact details rather
+   than inside `ContactDetails`, so no stored package or its hash changes (a decision made
+   without Paul). Settings → "Your contact details" has a second card for it.
+   Acceptance: the address (country, street, optional second line, city, state, postal code,
+   optional county) is stored append-only, newest current, the same address storing nothing; a
+   bad field is refused by name only, in code and by the database's CHECKs; `profile.address_set`
+   carries the row id only and no span or error holds the address; the API's
+   `GET`/`POST /settings/address` are session only; a failed read of it leaves the contact form
+   usable.
 
 ## Slice 2 acceptance
 
@@ -131,9 +153,11 @@ The shape, proposed to agent 8 through the orchestrator (no migration):
 - `firstPage` is the recorded email step: `primary-email` takes `contact:email`. With the
   `oracle` part, a package is application-shaped only when `laterPageValues` give Paul's first
   name, last name and the resume.
-- `laterPageValues` hold what sections 1–4 may take: Paul's first, last and full name, phone, the
-  resume, and his stored factual settings the canon names (work authorization, sponsorship,
-  worked here before for this company). The postal address joins with agent 8's migration.
+- `laterPageValues` hold what sections 1–4 may take. The producer lists Paul's first and last
+  name, phone and the resume (never his full name: that is the signature's alone). The settings
+  section 3 asks (work authorization, sponsorship, the NS-397 eligibility answers, worked here
+  before for this company) need his tick in To approve (NS-162 slice 3, ADR-0034 item 6), and the
+  Gate keeps them to `oracleSettingAllowed`. The postal address joins with agent 8's migration.
   Section 3's questions map to a key only through the canon at fill time; a required question
   that takes nothing stops before Submit.
 

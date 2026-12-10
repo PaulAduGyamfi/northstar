@@ -108,6 +108,23 @@ beforeEach(async () => {
     ruleBankedAnswers: async () => [],
     // NS-390: no package sends a cover letter unless a test says so.
     coverLetters: async () => [],
+    // NS-162 slice 3: R1 offers one sponsorship value to tick; ticking it files R2.
+    tickableLater: async (id) =>
+      id === R1
+        ? [
+            {
+              id: "setting:needs_sponsorship:",
+              question: "Will you now or in the future require visa sponsorship?",
+              value: "No",
+            },
+          ]
+        : null,
+    tickLater: async (input) => {
+      calls.push(["tickLater", input]);
+      return input.requestId === R1
+        ? { ok: true, value: { requestId: R2, previousRequestId: R1, replayed: false } }
+        : { ok: false, error: { kind: "NotPending" } };
+    },
     editPackage: async (input) => {
       calls.push(["editPackage", input]);
       if (input.requestId === R1) {
@@ -148,6 +165,8 @@ beforeEach(async () => {
         editPackage: (input) => ports.editPackage(input),
         ruleBankedAnswers: (ids) => ports.ruleBankedAnswers(ids),
         coverLetters: (ids) => ports.coverLetters(ids),
+        tickableLater: (id) => ports.tickableLater(id),
+        tickLater: (input) => ports.tickLater(input),
       }),
     }),
   );
@@ -1030,5 +1049,52 @@ describe("POST /approvals/approve", () => {
       (await post("/approvals/approve", { requestId: [R1, R2] })).status,
     ];
     expect([statuses, decides().length]).toEqual([[401, 400, 400], 0]);
+  });
+});
+
+describe("ticking later-page values on a general filler package (NS-162 slice 3)", () => {
+  const ID = "setting:needs_sponsorship:";
+
+  it("lists the values Paul may tick, with each question, and 404 for no generic package", async () => {
+    const found = await get(`/approvals/generic-package/tickable?requestId=${R1}`);
+    const none = await get(`/approvals/generic-package/tickable?requestId=${R2}`);
+    expect([found.status, JSON.parse(found.body), none.status]).toEqual([
+      200,
+      {
+        tickable: [
+          {
+            id: ID,
+            question: "Will you now or in the future require visa sponsorship?",
+            value: "No",
+          },
+        ],
+      },
+      404,
+    ]);
+  });
+
+  it("passes Paul's ticked ids to the Gate and answers with the new request", async () => {
+    const res = await post("/approvals/tick-later", { requestId: R1, ids: [ID] });
+    expect([res.status, JSON.parse(res.body), calls]).toEqual([
+      200,
+      { requestId: R2 },
+      [["tickLater", { requestId: R1, ids: [ID] }]],
+    ]);
+  });
+
+  it("answers 409 not_pending for a package that no longer waits", async () => {
+    const res = await post("/approvals/tick-later", { requestId: D1, ids: [ID] });
+    expect([res.status, JSON.parse(res.body).error]).toEqual([409, "not_pending"]);
+  });
+
+  it("refuses no ids without reaching the Gate", async () => {
+    const res = await post("/approvals/tick-later", { requestId: R1, ids: [] });
+    expect([res.status, calls]).toEqual([400, []]);
+  });
+
+  it("refuses to list or tick without a session", async () => {
+    const list = await get(`/approvals/generic-package/tickable?requestId=${R1}`, {});
+    const tick = await post("/approvals/tick-later", { requestId: R1, ids: [ID] }, false);
+    expect([list.status, tick.status]).toEqual([401, 401]);
   });
 });

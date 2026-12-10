@@ -11,7 +11,12 @@ import {
 } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MapContext } from "./generic.js";
-import { mapLaterPage, mapStoredLaterPage } from "./later-page.js";
+import {
+  laterPageValuesFor,
+  mapLaterPage,
+  mapStoredLaterPage,
+  tickableLaterValues,
+} from "./later-page.js";
 
 // A general filler form's later pages (NS-162, ADR-0034 item 6): filled only from the approved
 // list, by code's own reading of each label. Synthetic data only.
@@ -136,6 +141,139 @@ describe("mapLaterPage", () => {
     expect(
       valueKeyId({ qualifier: "United States", field: "work_authorization", source: "setting" }),
     ).toBe(valueKeyId(AUTH_KEY));
+  });
+});
+
+describe("laterPageValuesFor (NS-162 slice 2)", () => {
+  const RELOCATE = { field: "willing_to_relocate", qualifier: "", value: "yes" };
+  const LINKEDIN = {
+    field: "linkedin_url",
+    qualifier: "",
+    value: "https://www.linkedin.com/in/test-person",
+  };
+
+  it("lists each stored plain setting once, as code reads it, in a fixed order", () => {
+    expect(laterPageValuesFor([LINKEDIN, RELOCATE, ...ctx.settings], [])).toEqual([
+      listed({ source: "setting", field: "willing_to_relocate", qualifier: null }, "Yes"),
+      listed({ source: "setting", field: "linkedin_url", qualifier: null }, LINKEDIN.value),
+    ]);
+  });
+
+  it("never lists an APPLY-012, keyed or eligibility setting", () => {
+    expect(
+      laterPageValuesFor(
+        [
+          ...ctx.settings,
+          { field: "needs_sponsorship", qualifier: "", value: "no" },
+          { field: "salary_expectation", qualifier: "", value: "150000" },
+          { field: "years_of_experience", qualifier: "Go", value: "5" },
+          { field: "age_18_or_older", qualifier: "", value: "yes" },
+        ],
+        [],
+      ),
+    ).toEqual([]);
+  });
+
+  it("leaves out a setting page 1 already used", () => {
+    const used = {
+      locator: "relocate",
+      key: { source: "setting" as const, field: "willing_to_relocate" as const, qualifier: null },
+      optionIndex: null,
+      value: "Yes",
+    };
+    expect(laterPageValuesFor([RELOCATE], [used])).toEqual([]);
+  });
+
+  it("leaves out a stored value the package would refuse, listing the rest", () => {
+    const hidden = { field: "referral_source", qualifier: "", value: "A\u200Bfriend" };
+    expect(laterPageValuesFor([hidden, RELOCATE], [])).toEqual([
+      listed({ source: "setting", field: "willing_to_relocate", qualifier: null }, "Yes"),
+    ]);
+  });
+
+  it("leaves out a rendering the Gate wouldn't accept", () => {
+    expect(
+      laterPageValuesFor([{ field: "work_arrangement", qualifier: "", value: "onsite" }], []),
+    ).toEqual([]);
+  });
+
+  it("lists a value a later page's own reading fills exactly", () => {
+    const values = laterPageValuesFor([RELOCATE], []);
+    const later = page(field({ locator: "move", label: "Are you willing to relocate?" }));
+    const mapped = mapLaterPage(later, values, NONE, { ...ctx, settings: [RELOCATE] });
+    expect([mapped.fields.map((f) => [f.locator, f.value]), mapped.missing]).toEqual([
+      [["move", "Yes"]],
+      [],
+    ]);
+  });
+});
+
+describe("tickableLaterValues (NS-162 slice 3)", () => {
+  const SPONSOR = { field: "needs_sponsorship", qualifier: "", value: "no" };
+  const GO_YEARS = { field: "years_of_experience", qualifier: "Go", value: "5" };
+  const NOTICE = { field: "notice_period", qualifier: "", value: "2 weeks" };
+
+  it("offers each stored setting that needs a tick, with its question, never a plain one", () => {
+    expect(tickableLaterValues([SPONSOR, GO_YEARS, NOTICE, ...ctx.settings], [], [])).toEqual([
+      {
+        value: listed({ source: "setting", field: "needs_sponsorship", qualifier: null }, "No"),
+        question: "Will you now or in the future require visa sponsorship?",
+      },
+      {
+        value: listed({ source: "setting", field: "years_of_experience", qualifier: "Go" }, "5"),
+        question: "How many years of experience do you have with Go?",
+      },
+      {
+        value: listed(AUTH_KEY, "Yes"),
+        question: "Are you legally authorized to work in United States?",
+      },
+    ]);
+  });
+
+  it("leaves out a key page 1 used or the list already holds", () => {
+    const used = { locator: "auth", key: AUTH_KEY, optionIndex: 0, value: "Yes" };
+    const already = listed(
+      { source: "setting", field: "needs_sponsorship", qualifier: null },
+      "No",
+    );
+    expect(tickableLaterValues([SPONSOR, ...ctx.settings], [used], [already])).toEqual([]);
+  });
+
+  it("offers a keyed value a later page's own reading fills exactly once ticked", () => {
+    const ticked = tickableLaterValues([GO_YEARS], [], []);
+    const later = page(
+      field({ locator: "go", label: "How many years of experience do you have with Go?" }),
+    );
+    const mapped = mapLaterPage(
+      later,
+      ticked.map((t) => t.value),
+      NONE,
+      { ...ctx, settings: [GO_YEARS] },
+    );
+    expect([mapped.fields.map((f) => [f.locator, f.value]), mapped.missing]).toEqual([
+      [["go", "5"]],
+      [],
+    ]);
+  });
+
+  it("offers a value a later page's own reading fills exactly once ticked", () => {
+    const [ticked] = tickableLaterValues([SPONSOR], [], []);
+    const later = page(
+      field({
+        locator: "visa",
+        kind: "select",
+        label: "Will you now or in the future require visa sponsorship?",
+        options: ["Yes", "No"],
+      }),
+    );
+    const mapped = mapLaterPage(later, ticked ? [ticked.value] : [], NONE, {
+      ...ctx,
+      settings: [SPONSOR],
+    });
+    expect([mapped.fields.map((f) => [f.locator, f.value]), mapped.missing]).toEqual([
+      [["visa", "No"]],
+      [],
+    ]);
   });
 });
 

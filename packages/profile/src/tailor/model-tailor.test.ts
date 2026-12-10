@@ -1,6 +1,11 @@
 import type { CallRecord, LlmGateway, LlmOutcome } from "@northstar/llm";
 import { describe, expect, it } from "vitest";
-import { checkModelResume, resumeTailorInput, tailorWithModel } from "./model-tailor.js";
+import {
+  checkModelResume,
+  resumeTailorInput,
+  tailorWithModel,
+  unbackedWords,
+} from "./model-tailor.js";
 import { type ResumeTailorInput, resumeTailorRoute } from "./route.js";
 import { lineText, tailorResume } from "./tailor.js";
 import { sampleJob, sampleMaster } from "./test/master.js";
@@ -355,6 +360,42 @@ describe("checkModelResume: model-written text claims nothing the cited atoms do
       item: "summary line 0",
       problem: "name at word 6 is not in its atoms or their roles",
     });
+  });
+});
+
+describe("unbackedWords: every word of a reworded line is its atoms' own (NS-187)", () => {
+  const withLine = (text: string): TailoredResume => {
+    const copy = reworded();
+    const line = copy.sections[0]?.lines[0];
+    if (line) line.text = text;
+    return copy;
+  };
+
+  it("finds nothing in a rewording made of the atoms' own words and small connecting words", () => {
+    expect(unbackedWords(reworded(), master)).toEqual([]);
+  });
+
+  it("refuses each word of a lowercase claim a job posting could plant", () => {
+    const text = `${base.sections[0]?.lines[0]?.text} Holds an active security clearance.`;
+    // "Holds", "active", "security" and "clearance"; "an" is a connecting word.
+    expect(unbackedWords(withLine(text), master).map((f) => f.item)).toEqual(
+      Array(4).fill("section 0 line 0"),
+    );
+  });
+
+  it("names the word's place, never the word", () => {
+    const [failure] = unbackedWords(withLine("Managed hiring for payment retries."), master);
+    expect(failure?.problem).toBe("word 0 is not in its atoms or their roles");
+  });
+
+  it("makes tailorWithModel fall back to the deterministic resume", async () => {
+    const text = `${base.sections[0]?.lines[0]?.text} Willing to relocate.`;
+    const { gateway } = gatewayAnswering(ok(withLine(text)));
+    const result = await tailorWithModel({ gateway, enabled: true }, master, job);
+    expect([result.kind, result.kind === "deterministic" && result.reason]).toEqual([
+      "deterministic",
+      "provenance",
+    ]);
   });
 });
 

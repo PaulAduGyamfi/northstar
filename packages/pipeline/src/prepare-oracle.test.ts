@@ -138,7 +138,7 @@ describe("prepareOraclePackage", () => {
     ]);
   });
 
-  it("lists the contact, the resume and only the settings section 3 may take, this company's alone", async () => {
+  it("lists only the contact details and the resume: Paul ticks any setting himself", async () => {
     await storeProfile();
     await prepare();
     const stored = await storedPackage();
@@ -147,10 +147,6 @@ describe("prepareOraclePackage", () => {
       [{ source: "contact", field: "lastName" }, "Person"],
       [{ source: "contact", field: "phone" }, "+1 555 0100"],
       [{ source: "file", file: "resume" }, "Test-Person-resume.pdf"],
-      [{ source: "setting", field: "work_authorization", qualifier: "United States" }, "yes"],
-      [{ source: "setting", field: "needs_sponsorship", qualifier: null }, "no"],
-      [{ source: "setting", field: "previously_employed", qualifier: "Example Corp" }, "no"],
-      [{ source: "setting", field: "age_18_or_older", qualifier: null }, "yes"],
     ]);
   });
 

@@ -72,4 +72,11 @@ describe("the Career DNA page", () => {
       PAGE.includes("topDirections("),
     ]).toEqual([[1, 2, 3, 4], [1], true]);
   });
+  // Slice 15: its own read, so a failure there shows Try again and never hides the report.
+  it("reads the overlooked strengths apart and shows Unreadable when that read fails", () => {
+    expect([
+      PAGE.includes('readApi(deps, "/career-dna/overlooked", OverlookedBody)'),
+      PAGE.includes('<Unreadable what="This list"'),
+    ]).toEqual([true, true]);
+  });
 });

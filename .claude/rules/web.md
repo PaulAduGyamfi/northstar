@@ -291,7 +291,11 @@ are CSS variables in `apps/web/app/globals.css`.
   it with `genericLines` (`src/generic-package.ts`): the job site's host on its own line and that
   approving gives these details to it (ADR-0034 item 5), any account step, each box's label in
   quotes and what fills it, a contact detail or the resume named ("your email address"), never its
-  value, then what later pages may use. It has no Edit, and it is approved only on its own card
+  value, then what later pages may use. Since NS-162 slice 3b it may also offer Paul's saved answers to
+  sensitive questions as checkboxes (`LaterTicks`, `app/approvals/later-ticks.tsx`, from
+  `GET /approvals/generic-package/tickable`, shown only when the list isn't empty): "Add the
+  ticked answers" sends ids only through `POST /approvals/tick-later`, worded by
+  `tickResultWords`, and the edited request waits for his OK again, as after any edit. It has no Edit, and it is approved only on its own card
   (`approve_alone_site`). The card itself names the site and any account step without a click
   (`siteLines`, from `GET /approvals`' `site`), the host whole, never cut, and wrapped on a phone
   (`.who-for`). A site that can't be shown says it can't be approved here. An account step
@@ -412,6 +416,9 @@ are CSS variables in `apps/web/app/globals.css`.
   Since slice 14 each "What to build next" row has "Make it a growth track" (never `.primary`),
   which stores only on Paul's click through `POST /growth/tracks/add` and words the answer with
   `addTrackWords`; the API checks the name with the tracks file's own parser.
+  Since slice 15 "Strengths your resume doesn't show yet" (`src/career-overlooked.ts`,
+  `overlookedRow`) comes from `GET /career-dna/overlooked`, read apart so it fails alone: each
+  strength's name and how many LinkedIn and website lines back it, never the lines or their ids.
   Since slice 13 a radar chart (`app/career-dna/dna-chart.tsx`, geometry in
   `src/career-dna-chart.ts`) draws the bands, never points, with the last report as a dashed
   outline; plain SVG in tokens only, each point a link to its `stack-table` row (`rowId`), which is
@@ -454,6 +461,13 @@ are CSS variables in `apps/web/app/globals.css`.
   Settings → "Company web addresses" (`refreshLink`, NS-369). That page (`/settings/domains`) has
   one card per company, with its saved addresses, Remove, and a box to add one. Each answer is
   worded by `domainWords` (`src/company-domains.ts`).
+  Since NS-283 slice 6 an open brief has "Summarize it" (`SUMMARIZE_LABEL`, never `.primary`) only
+  when the API says `canSummarize`. It posts to `POST /interviews/brief/summary` only on Paul's
+  press (`SUMMARY_TIMEOUT_MS`) and shows "In short": each sentence with the brief lines it cites
+  under it, word for word, as the API answers them (never matched by number to the brief on
+  screen) (`summaryView`); a sentence with no cited line is never shown,
+  and a new brief (after reading the website) drops the old summary. Answers and refusals are
+  worded by `summaryView` and `summaryProblem`, never a code.
 - A prep plan in the Queue (NS-241 slice 6, rendered on each `prep_plan` item through
   `hasPlanPreview`) shows only when Paul asks ("Show the plan",
   `app/approvals/prep-plan-preview.tsx`, the API's `GET /approvals/prep-plan`), as plain text
