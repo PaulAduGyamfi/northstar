@@ -270,6 +270,7 @@ export {
   type ModelTailorResult,
   resumeTailorInput,
   tailorWithModel,
+  unbackedWords,
 } from "./tailor/model-tailor.js";
 export { type RenderedPdf, renderResumePdf } from "./tailor/pdf.js";
 export { HEADERS, renderResumeText } from "./tailor/render.js";

@@ -11,35 +11,54 @@ one, the master's lines verbatim. Step 4 of #149 asks whether a caller may turn 
 
 ## Decision
 
-Paul, relayed by the orchestrator on 2026-12-10: "Turn them all on by default", and "No more
-waiting for me I approve all bash commands and anything that needs approval". The orchestrator
-chose option (a) for the control: no new feature setting, so no migration. The route sits behind
-the `agent:resume-tailor` switch, the `anthropic` breaker and the spend cap, and is on by default.
-Paul pauses it on Status, which now offers that switch from the start.
+This slice builds the rewording and its checks, but does not turn it on in the job pipeline. Both
+reviews found reasons to wait for Paul:
 
-## What to build (no migration)
+- **Every day, a stuck application would be reworded again.** The starter reruns each queued
+  application once a UTC day. The deterministic tailor stores nothing new for the same content,
+  but the model's text differs on each call. So each day would bring a new model call, a new
+  tailored version and PDF, and (since the PDF's hash is part of the package step's basis) a new
+  "needs you" line. Fixing that means keeping the deterministic base's hash with each version,
+  which is the next slice.
+- **It changes what goes out under Paul's name.** "Turn them all on by default" (#842) was about
+  the feature switches. Turning on a model that rewords his resume is his own call to make on
+  #149.
 
-1. `packages/profile` `tailorForJob` takes an optional `reword` port: the model's rewording at the
-   fitted page's line budget.
+## What this slice builds (no migration)
+
+1. `packages/profile`: `unbackedWords` (`model-tailor.ts`). Every letters-only word of a
+   model-written line comes from its cited atoms (their line, what and how), their roles or the
+   skills, or is one of a fixed list of small connecting words. Job text reaches the model, and a
+   lowercase claim ("holds a security clearance", "willing to relocate") names nothing the earlier
+   checks see. `tailorWithModel` and the eval's grader run it after `checkModelResume`. Paul's real
+   recordings still pass 5/5 under it. Words joined with a hyphen or apostrophe are checked part
+   by part.
+2. `tailorForJob` takes an optional `reword` port: the model's rewording at the fitted page's line
+   budget.
    - It is used only when the port is there and Paul passed no toggles.
    - The reworded resume replaces the fitted one only when all of these hold:
-     - `tailorWithModel` itself used it, so `checkModelResume` passed;
+     - `tailorWithModel` itself used it;
      - its sections and lines are exactly the fitted page's;
      - an approved thesis stays the summary;
-     - `validateTailoredResume` passes again;
+     - `validateTailoredResume` and `unbackedWords` pass again;
      - its PDF takes no more pages than the fitted one.
-   - Anything else keeps the deterministic resume, including a call that throws (held back, no
-     answer). The tailoring never fails for it.
-   - The run answers `reword`: `used`, `not_asked`, `toggles`, `tailorWithModel`'s reason,
-     `shape`, `too_long`, `invalid` or `failed`.
-2. `apps/worker` `pipelinePorts` binds `reword` to `tailorRewordPort` whenever a Claude key is set
-   (`config.draftingLlm`). That port is `tailorWithModel`, turned on, through one gateway per
-   candidate behind the stored switch, breaker and spend cap. The outcome goes on the activity's
-   span as `northstar.tailor.reword`, a code only.
-3. Web: Status's always-offered switches gain `agent:resume-tailor` ("Tailoring your resume"),
-   so Paul can pause it before it ever runs.
+   - Anything else keeps the deterministic resume, including a call that throws or takes longer
+     than `REWORD_TIMEOUT_MS` (60 s, well inside the worker's 2-minute tailor step).
+   - The run answers `reword` as a code.
+3. `apps/worker`: `tailorRewordPort` builds that port: `tailorWithModel`, turned on, through one
+   gateway per candidate behind the `agent:resume-tailor` switch, the `anthropic` breaker and the
+   spend cap. `pipelinePorts` doesn't bind it, so nothing changes in the pipeline until Paul turns
+   it on.
 
-`profile tailor` (Paul's command) is unchanged: it stays deterministic.
+## Remaining (for Paul, on #149)
+
+- Turn it on, or not.
+- Before it is turned on:
+  - keep the deterministic base's hash with each tailored version and skip the model when it is
+    unchanged;
+  - add a daily count of calls;
+  - offer `agent:resume-tailor` on Status from the start;
+  - put whether the model reworded the resume in the feed.
 
 ## Rules that apply
 
@@ -51,6 +70,8 @@ Paul pauses it on Status, which now offers that switch from the start.
 
 ## Done when
 
-A queued job's resume is reworded by the model when every check holds, and is otherwise the
-deterministic one. Tests cover used, invalid, shape, failed, a passed-on reason, toggles, the
-thesis, and the paused switch in the worker's own wiring. `checks` is green.
+`unbackedWords` refuses a planted lowercase claim and passes Paul's recordings. `tailorForJob`
+keeps a reworded resume only when every check holds, and otherwise keeps the deterministic one.
+Tests cover used, invalid (a planted claim included), shape, failed, timed out, a passed-on reason,
+toggles, the thesis, and the paused switch in the worker's own wiring. The pipeline is unchanged,
+and `checks` is green.

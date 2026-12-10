@@ -251,11 +251,11 @@ describe("tailorForJob with the model's rewording", () => {
 
   it("saves the reworded resume when every check holds", async () => {
     const { deps, saved } = fake();
-    deps.reword = reworded((t) => t.replace(/^Made/, "Turned"));
+    deps.reword = reworded((t) => t.replace(" in Go and", " with Go and"));
     const run = await tailorForJob(deps, JOB_ID, []);
     if (run.kind !== "tailored") throw new Error(run.kind);
     const lines = savedLines(saved);
-    expect([run.reword, lines.some((l) => l.startsWith("Turned"))]).toEqual(["used", true]);
+    expect([run.reword, lines.some((l) => l.includes("with Go and"))]).toEqual(["used", true]);
   });
 
   it("keeps the deterministic resume when the reworded one fails the provenance check", async () => {
@@ -330,7 +330,28 @@ describe("tailorForJob with the model's rewording", () => {
       },
       record,
     });
-    await tailorForJob(deps, JOB_ID, []);
-    expect(saved[0]?.resume.summary).toEqual([thesis]);
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, saved[0]?.resume.summary]).toEqual(["used", [thesis]]);
+  });
+
+  it("keeps the deterministic resume when a line adds a claim in words its atoms don't hold", async () => {
+    const { deps, saved } = fake();
+    deps.reword = reworded((t) => `${t} Holds an active security clearance.`);
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, savedLines(saved).some((l) => l.includes("clearance"))]).toEqual([
+      "invalid",
+      false,
+    ]);
+  });
+
+  it("keeps the deterministic resume when the model takes too long, and saves it", async () => {
+    const { deps, saved } = fake();
+    deps.reword = () => new Promise<never>(() => {});
+    deps.rewordTimeoutMs = 10;
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, saved.length]).toEqual(["timed_out", 1]);
   });
 });

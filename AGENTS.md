@@ -594,16 +594,15 @@ Exists now:
     their roles or the skills, never from the job.
 
   Otherwise it falls back to the deterministic resume. Prompt v2 from real recordings since NS-268.
-  Since NS-187 (#149) the job pipeline's tailor step calls it, on by default (Paul's "Turn them
-  all on by default"), whenever the worker has a Claude key: `tailorForJob`'s optional `reword`
-  port (`tailorRewordPort`, `apps/worker/src/wiring.ts`: one gateway per candidate behind the
-  `agent:resume-tailor` switch, which Status offers from the start, the `anthropic` breaker and
-  the spend cap) rewords the fitted page's lines. The reworded resume is kept only when
-  `tailorWithModel` used it, its lines are the fitted page's, an approved thesis stays the
-  summary, `validateTailoredResume` passes again and its PDF takes no more pages. Anything else,
-  a thrown call included, keeps the deterministic resume (`reword` on the run, a code on the span
-  `northstar.tailor.reword`). Paul's own toggles (`profile tailor --drop`) are never reworded, and
-  `profile tailor` stays deterministic.
+  Since NS-187 (#149, slice 1) also `unbackedWords`: every letters-only word of a model-written
+  line comes from its cited atoms, their roles or the skills, or a fixed list of connecting words,
+  so a lowercase claim a posting plants ("holds a security clearance") falls back too;
+  `tailorWithModel` and the eval's grader run it. `tailorForJob` takes an optional `reword` port
+  (the worker's `tailorRewordPort`, behind `agent:resume-tailor`, the breaker and the spend cap).
+  It keeps the reworded page only when every check passes again and its PDF takes no more pages,
+  and it falls back after `REWORD_TIMEOUT_MS` (60 s) or a throw (`reword` on the run). The
+  pipeline doesn't bind it yet: a daily rerun would reword a stuck application again, and turning
+  it on is Paul's call (#149).
   Since NS-145 also PDF and DOCX resumes from the same lines as the text render
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and

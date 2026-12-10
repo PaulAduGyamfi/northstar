@@ -8,7 +8,7 @@ import type {
 import { type DraftedThesis, thesisProblems } from "../thesis-draft.js";
 import { applySkillToggles, diffResume, type ResumeDiff } from "./diff.js";
 import { type FittedResume, preSendScoreFromPdf, tailorToPages } from "./fit.js";
-import type { ModelTailorResult } from "./model-tailor.js";
+import { type ModelTailorResult, unbackedWords } from "./model-tailor.js";
 import { renderResumePdf } from "./pdf.js";
 import { contactLines } from "./render.js";
 import type { PreSendScore } from "./score.js";
@@ -43,7 +43,13 @@ export type TailorRunDeps = {
   // The model's rewording (NS-187, TLR-001): tailorWithModel, turned on, through the caller's
   // gateway, for the fitted resume's line budget. Absent, the resume is the deterministic one.
   reword?: (master: MasterResume, job: TailorJob, maxLines: number) => Promise<ModelTailorResult>;
+  // How long the rewording may take before the deterministic resume goes out instead: well inside
+  // the caller's own step limit (the worker's tailor activity has 2 minutes), so a slow call never
+  // fails the tailoring. Default REWORD_TIMEOUT_MS.
+  rewordTimeoutMs?: number;
 };
+
+export const REWORD_TIMEOUT_MS = 60_000;
 
 // What became of the model's rewording: used, not asked (no `reword` port), or why the
 // deterministic resume was kept. Codes only, for the caller's span.
@@ -59,6 +65,7 @@ export type RewordOutcome =
   | "shape"
   | "too_long"
   | "invalid"
+  | "timed_out"
   | "failed";
 
 export type TailorRun =
@@ -115,7 +122,13 @@ export async function tailorForJob(
       ? { fitted, outcome: "not_asked" as const }
       : drop.length > 0
         ? { fitted, outcome: "toggles" as const }
-        : await rewordFitted(deps.reword, master, job, fitted);
+        : await rewordFitted(
+            deps.reword,
+            master,
+            job,
+            fitted,
+            deps.rewordTimeoutMs ?? REWORD_TIMEOUT_MS,
+          );
   const resume = applySkillToggles(worded.fitted.resume, [...drop]);
   // Toggles change the page: score what will actually be sent.
   const pdf = drop.length === 0 ? worded.fitted.pdf : await renderResumePdf(resume, master);
@@ -162,16 +175,26 @@ async function rewordFitted(
   master: MasterResume,
   job: TailorJob,
   fitted: FittedResume,
+  timeoutMs: number,
 ): Promise<{ fitted: FittedResume; outcome: RewordOutcome }> {
   const keep = (outcome: RewordOutcome) => ({ fitted, outcome });
   // The fitted page's own line budget, so the model rewords exactly the lines that fit.
   const maxLines = fitted.resume.sections.reduce((n, s) => n + s.lines.length, 0);
-  let result: ModelTailorResult;
+  let result: ModelTailorResult | "timed_out";
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    result = await reword(master, job, maxLines);
+    result = await Promise.race([
+      reword(master, job, maxLines),
+      new Promise<"timed_out">((done) => {
+        timer = setTimeout(() => done("timed_out"), timeoutMs);
+      }),
+    ]);
   } catch {
     return keep("failed");
+  } finally {
+    clearTimeout(timer);
   }
+  if (result === "timed_out") return keep("timed_out");
   if (result.kind === "deterministic") return keep(result.reason);
   // The same lines, in the same sections and order, as the page that fitted: never another
   // selection (the model's base is the deterministic tailor at that budget).
@@ -183,7 +206,10 @@ async function rewordFitted(
     fitted.resume.summary.length > 0
       ? { ...result.resume, summary: fitted.resume.summary }
       : result.resume;
-  if (!validateTailoredResume(resume, master, job).ok) return keep("invalid");
+  // tailorWithModel ran these already; checked again here, whatever the port returned.
+  if (!validateTailoredResume(resume, master, job).ok || unbackedWords(resume, master).length > 0) {
+    return keep("invalid");
+  }
   const pdf = await renderResumePdf(resume, master);
   // Reworded lines can be longer: one that no longer fits the page keeps the fitted resume.
   if (pdf.pages > fitted.pdf.pages) return keep("too_long");
