@@ -1,6 +1,12 @@
 import type { recordDeadLetter } from "@northstar/db";
 import { CandidateId } from "@northstar/domain";
-import type { AlertConfig, DraftStep, PassSummary, ScoreRun } from "@northstar/sources";
+import type {
+  AlertConfig,
+  BackfillStep,
+  DraftStep,
+  PassSummary,
+  ScoreRun,
+} from "@northstar/sources";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ApplicationFailure } from "@temporalio/common";
 import { BOARD_POLL_ATTEMPTS } from "../workflows/types.js";
@@ -36,6 +42,11 @@ export type BoardPollPorts = {
   // logged by class and a step letter, never a failed poll.
   drafts?: (candidateId: CandidateId) => Promise<DraftStep>;
   onDraftsError?: (errorClass: string) => void;
+  // Descriptions read again for Workday and SmartRecruiters jobs saved without one (#794 item 30's
+  // backfill), before scoring so a filled one is scored now. A throw is logged by class and a step
+  // letter a day, never a failed poll.
+  backfill?: (candidateId: CandidateId) => Promise<BackfillStep>;
+  onBackfillError?: (errorClass: string) => void;
   // Temporal's activity heartbeat (bound by the worker): said at once and every BEAT_MS while a
   // pass runs, so only a worker that died times out, and a timed-out attempt is cancelled rather
   // than left running beside its retry. It carries no detail.
@@ -56,7 +67,7 @@ export type BoardPollPorts = {
 // The steps whose failure is a letter of its own (NS-374 item 25). `save` and `score` (#794 R8)
 // are postings a board read that couldn't be saved and jobs that couldn't be scored: each fails
 // alone and is tried again, so they are lettered only once they keep failing (FAILING_PASSES).
-export type StepLetter = "alert" | "embed" | "drafts" | "save" | "score";
+export type StepLetter = "alert" | "embed" | "drafts" | "save" | "score" | "backfill";
 
 // How many passes in one UTC day must see a posting save or a job score fail before its letter
 // (#794 R8). One failure is often a blip the next pass clears; three in a day is a pattern.
@@ -94,6 +105,8 @@ export type BoardPollPass =
       embed?: EmbedStep;
       // Only with a Claude key (NS-374 item 32): what reading drafts again did, or `failed`.
       drafts?: DraftStep | { kind: "failed" };
+      // Only when bound (#794 item 30): what reading descriptions again did, or `failed`.
+      backfill?: BackfillStep | { kind: "failed" };
       // Postings read but not saved, and jobs not scored, this pass (#794 R8); only when some.
       saveFailed?: number;
       scoreFailed?: number;
@@ -136,6 +149,9 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
             if (result.on && "busy" in result) span.setAttribute("northstar.board_poll.busy", true);
             if (result.on && "drafts" in result && result.drafts !== undefined) {
               span.setAttribute("northstar.board_poll.drafts", result.drafts.kind);
+            }
+            if (result.on && "backfill" in result && result.backfill !== undefined) {
+              span.setAttribute("northstar.board_poll.backfill", result.backfill.kind);
             }
             if (result.on && "embed" in result && result.embed !== undefined) {
               span.setAttribute("northstar.board_poll.embed", result.embed.kind);
@@ -225,6 +241,8 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
     }
     // Before scoring, so a draft it completes is scored now. Never fails the pass.
     const drafts = ports.drafts ? await draftsStep(candidateId, ports.drafts) : undefined;
+    // Before scoring too, so a description it reads is scored now. Never fails the pass.
+    const backfill = ports.backfill ? await backfillStep(candidateId, ports.backfill) : undefined;
     try {
       // Every pass, not only after new postings: a preference change made in the app re-scores
       // here too (SRC-017), as `jobs run` does. With nothing pending it does nothing.
@@ -261,6 +279,7 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       scored: scoring.status === "done" ? scoring.counts.jobs : 0,
       ...(embed === undefined ? {} : { embed }),
       ...(drafts === undefined ? {} : { drafts }),
+      ...(backfill === undefined ? {} : { backfill }),
       ...(saveFailed > 0 ? { saveFailed } : {}),
       ...(scoreFailed > 0 ? { scoreFailed } : {}),
     };
@@ -290,6 +309,19 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
     } catch (error) {
       ports.onDraftsError?.(errorName(error));
       await stepLetter(candidateId, "drafts");
+      return { kind: "failed" };
+    }
+  }
+
+  async function backfillStep(
+    candidateId: CandidateId,
+    backfill: NonNullable<BoardPollPorts["backfill"]>,
+  ): Promise<BackfillStep | { kind: "failed" }> {
+    try {
+      return await backfill(candidateId);
+    } catch (error) {
+      ports.onBackfillError?.(errorName(error));
+      await stepLetter(candidateId, "backfill");
       return { kind: "failed" };
     }
   }

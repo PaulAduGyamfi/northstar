@@ -1,0 +1,32 @@
+# NS-374 (#794 item 30): read descriptions again for jobs saved without one
+
+Parent: #794. Requirements: MAT-001 (score from the posting's requirements), RES-002/RES-008 (breakers and switches), RES-007.
+
+## Problem
+
+Workday's and SmartRecruiters' board listings carry no description. Since #907, the poll reads a posting's details through the ATS's public API before it saves a new posting. Jobs saved before that have no description, so their text was never scored. The poll never reads a posting it already knows.
+
+## Change
+
+- **The list.** `readDescriptionGaps` (`packages/db`, `description-backfill-write.ts`, read-only) gives ready jobs with no description that have a Workday or SmartRecruiters source and no recorded attempt. Freshest first, by posting date, else first seen. Each comes with its newest such source's link.
+- **The read.** `backfillDescriptions` (`packages/sources`, `boards/backfill.ts`) reads at most `BACKFILL_PER_PASS` (2) such jobs a pass.
+  - It rebuilds each detail reference from the stored link with `detectAts`, the parser `jobs add` uses. That gives a Workday job path or a SmartRecruiters posting id, never a link from a page.
+  - It reads through the poll's own `readPostingDetail`.
+  - It asks the `source:<ats>` switch and breaker first. A switched-off ATS or a held breaker leaves the job for a later pass.
+- **The record.** `recordDescriptionRead` (`packages/db`) records each job once, by `system`, keyed `job:<id>:description_read`, under the job's row lock.
+  - It fills the description only while the job still has none, and writes `job.description_read`.
+  - When it fills nothing it writes `job.description_read_tried` (outcome `unavailable`).
+  - Payloads carry the ATS and a code, never the text.
+  - The score's fingerprint includes the description, so the job is scored again in the same pass.
+- **What is final.** A posting that answered is final: a 4xx, no text, a shape we don't know, a link no API reads, or a permanent fetch refusal. It counts as the ATS working.
+  - No answer, a 429 or a 5xx records nothing, counts against the breaker, and stops the step for that pass. `DetailUnavailable` now carries the posting's status where the reader has one (SmartRecruiters); Workday's reader gives none, so a Workday 5xx reads as final.
+- **The worker.** The board poll runs the step after reading drafts again and before scoring.
+  - A throw is logged by class.
+  - It is also one `jobs.poll` step letter a UTC day (`backfill_pass_failed`), never a failed poll.
+  - The result and span carry `backfill`.
+
+## Decisions
+
+- No migration: an event per job, as for drafts read again.
+- Two reads a pass (about 120 an hour across both ATSs), so the backlog drains slowly.
+- A Workday posting that answered 5xx once reads as final. Its reader gives no status, and the poll itself already saves such a posting without a description.

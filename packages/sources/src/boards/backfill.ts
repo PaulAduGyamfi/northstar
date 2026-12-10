@@ -1,0 +1,125 @@
+import type { DescriptionGap, DescriptionReadOutcome, DescriptionReadResult } from "@northstar/db";
+import { SpanStatusCode, trace } from "@opentelemetry/api";
+import { detectAts } from "../ats/detect.js";
+import { type FetchDeps, isPermanentRefusal } from "../fetch.js";
+import type { PollGuard } from "../poll.js";
+import { DetailUnavailable, readPostingDetail } from "./details.js";
+import type { PostingDetail } from "./types.js";
+
+// Descriptions read again (#794, NS-374 item 30's backfill). Workday's and SmartRecruiters' board
+// listings carry no description, and the jobs saved from them before the poll read each posting's
+// details (#907) have none, so their requirements were never scored. This step reads a few such
+// jobs a pass through the same public posting APIs the poll uses (`readPostingDetail`), behind
+// each ATS's `source:<ats>` switch and breaker, and records each job once, so nothing is read
+// twice and the backlog drains slowly.
+
+// Jobs read a pass. A pass runs every minute, so this is at most two posting reads a minute.
+export const BACKFILL_PER_PASS = 2;
+
+export type BackfillPorts = FetchDeps & {
+  // The ATS's switch and breaker, the same `source:<ats>` the poll reads its boards behind.
+  guard: PollGuard;
+  read: (limit: number) => Promise<DescriptionGap[]>;
+  record: (gap: DescriptionGap, outcome: DescriptionReadOutcome) => Promise<DescriptionReadResult>;
+  now: () => Date;
+};
+
+export type BackfillStep = {
+  kind: "ran";
+  tried: number;
+  filled: number;
+  // Jobs left for a later pass because their ATS was switched off or its breaker held them.
+  paused: number;
+  // Why the step stopped early, by the error's class: nothing recorded for that job, so a later
+  // pass reads it again.
+  stoppedBy: string | null;
+};
+
+// Where a stored posting link's details are, read only by `detectAts`, the plain URL parser
+// `jobs add` uses: a Workday job link or a SmartRecruiters posting link, else null.
+export function detailOf(url: string): PostingDetail | null {
+  const t = detectAts(url);
+  if (t?.ats === "workday") {
+    return { kind: "workday", host: t.host, tenant: t.tenant, site: t.site, path: t.path };
+  }
+  if (t?.ats === "smartrecruiters") {
+    return { kind: "smartrecruiters", company: t.company, id: t.postingId };
+  }
+  return null;
+}
+
+// Did the posting answer, so this read is final and the ATS is working? A posting that is gone,
+// has no text or answers in a shape we don't know is final; so is a link the safe fetcher refuses
+// on every try. No answer, 429 and 5xx may pass: the job is read again later.
+function answered(error: unknown): boolean {
+  if (isPermanentRefusal(error)) return true;
+  if (!(error instanceof DetailUnavailable)) return false;
+  return error.status === null || (error.status !== 429 && error.status < 500);
+}
+
+const errorName = (error: unknown) => (error instanceof Error ? error.name : "Error");
+
+export function backfillDescriptions(ports: BackfillPorts): Promise<BackfillStep> {
+  return trace
+    .getTracer("@northstar/sources")
+    .startActiveSpan("job.description_backfill", async (span): Promise<BackfillStep> => {
+      const step: BackfillStep = { kind: "ran", tried: 0, filled: 0, paused: 0, stoppedBy: null };
+      try {
+        for (const gap of await ports.read(BACKFILL_PER_PASS)) {
+          const detail = detailOf(gap.url);
+          if (detail === null) {
+            // A link no posting API reads: final, recorded so it is never listed again.
+            await ports.record(gap, { kind: "unavailable" });
+            step.tried++;
+            continue;
+          }
+          const name = `source:${gap.ats}`;
+          if (!(await ports.guard.isOn(name))) {
+            step.paused++;
+            continue;
+          }
+          const decision = await ports.guard.acquire(name);
+          if (!decision.allowed) {
+            step.paused++;
+            continue;
+          }
+          const probe = decision.probe ? decision.probeToken : null;
+          let outcome: DescriptionReadOutcome;
+          try {
+            const description = await readPostingDetail(ports, detail, ports.now());
+            await ports.guard.report(name, { ok: true }, probe);
+            outcome = { kind: "found", description };
+          } catch (error) {
+            if (answered(error)) {
+              await ports.guard.report(name, { ok: true }, probe);
+              outcome = { kind: "unavailable" };
+            } else {
+              // The ATS may be failing: counted against its breaker, nothing recorded, and the
+              // rest wait for a later pass.
+              await ports.guard.report(name, { ok: false, error: errorName(error) }, probe);
+              step.stoppedBy = errorName(error);
+              break;
+            }
+          }
+          const result = await ports.record(gap, outcome);
+          step.tried++;
+          if (result.kind === "filled") step.filled++;
+        }
+        span.setAttributes({
+          "job.description_backfill.tried": step.tried,
+          "job.description_backfill.filled": step.filled,
+          "job.description_backfill.paused": step.paused,
+          ...(step.stoppedBy === null
+            ? {}
+            : { "job.description_backfill.stopped_by": step.stoppedBy }),
+        });
+        return step;
+      } catch (error) {
+        // A database or guard failure: named, never quoted (a database error can quote a row).
+        span.setStatus({ code: SpanStatusCode.ERROR, message: errorName(error) });
+        throw error;
+      } finally {
+        span.end();
+      }
+    });
+}

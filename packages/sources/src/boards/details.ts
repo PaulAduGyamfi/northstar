@@ -11,8 +11,16 @@ import type { PostingDetail } from "./types.js";
 
 // The details answered no description we can use: a non-200, a shape we don't know, or no text.
 // The poll saves the posting without a description; the message is plain words, never the body.
+// `status` is the HTTP status when the posting answered with one (#794 item 30's backfill tells a
+// posting that is gone from an ATS that is failing); null when the reader gives none (Workday's).
 export class DetailUnavailable extends Error {
   override name = "DetailUnavailable";
+  constructor(
+    message: string,
+    readonly status: number | null = null,
+  ) {
+    super(message);
+  }
 }
 
 // The job ad's text sections, as SmartRecruiters' public posting API gives them (HTML).
@@ -46,7 +54,7 @@ export async function readPostingDetail(
       )}/postings/${encodeURIComponent(ref.id)}`;
       const res = await safeFetch(deps, url);
       if (res.status !== 200) {
-        throw new DetailUnavailable(`the posting answered ${res.status}`);
+        throw new DetailUnavailable(`the posting answered ${res.status}`, res.status);
       }
       const parsed = SrDetail.safeParse(safeJson(res.body));
       if (!parsed.success) {
