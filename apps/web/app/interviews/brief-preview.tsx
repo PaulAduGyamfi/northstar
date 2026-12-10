@@ -98,7 +98,7 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
     }
   }
 
-  async function summarize(shown: BriefBody) {
+  async function summarize() {
     setBusy(true);
     setWorking("summary");
     setError(null);
@@ -120,8 +120,7 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
         setError(summaryProblem(res.status, (reply as { error?: unknown } | null)?.error));
         return;
       }
-      // Read against the brief on screen: its lines are the ones the sentences cite by number.
-      setSummary(summaryView(parsed.data, shown));
+      setSummary(summaryView(parsed.data));
     } catch (caught) {
       setError(isTimeout(caught) ? TIMED_OUT_MESSAGE : REACH_FAILED);
     } finally {
@@ -143,10 +142,13 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
             <h3>In short</h3>
             {summary.note ? <p className="brief-intro muted">{summary.note}</p> : null}
             <ul>
-              {summary.sentences.map((sentence) => (
-                <li key={sentence.text} className="brief-item">
+              {summary.sentences.map((sentence, i) => (
+                // The API's order, never reordered: two sentences may say the same words.
+                // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
+                <li key={i} className="brief-item">
                   <span>{sentence.text}</span>
                   {sentence.from.map((line) => (
+                    // Cited lines are unique per sentence (summaryView drops repeats).
                     <span key={line} className="muted brief-source">
                       From the brief: {line}
                     </span>
@@ -191,7 +193,7 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
               className="secondary"
               disabled={busy}
               aria-label={`${SUMMARIZE_LABEL}: ${what}`}
-              onClick={() => void summarize(brief)}
+              onClick={() => void summarize()}
             >
               {working === "summary" ? "Writing the summary…" : SUMMARIZE_LABEL}
             </button>

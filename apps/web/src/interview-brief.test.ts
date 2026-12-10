@@ -273,15 +273,21 @@ describe("the brief's summary (NS-283 slice 6)", () => {
   const summary = (over: Partial<SummaryBody> = {}): SummaryBody => ({
     outcome: "summarized",
     sentences: [
-      { text: "Example Logistics moves freight for small shops.", lines: [2] },
-      { text: "The role asks for PostgreSQL, which you have used.", lines: [4, 5, 5] },
+      {
+        text: "Example Logistics moves freight for small shops.",
+        from: ["Example Logistics moves freight for small shops."],
+      },
+      {
+        text: "The role asks for PostgreSQL, which you have used.",
+        from: ["PostgreSQL", "Experience with PostgreSQL", "PostgreSQL"],
+      },
     ],
     dropped: 0,
     ...over,
   });
 
   it("shows each sentence with the brief lines it cites, word for word, once each", () => {
-    expect(summaryView(summary(), brief)).toEqual({
+    expect(summaryView(summary())).toEqual({
       note: SUMMARY_NOTE,
       sentences: [
         {
@@ -296,13 +302,9 @@ describe("the brief's summary (NS-283 slice 6)", () => {
     });
   });
 
-  it("never shows a sentence that cites no line the brief has, and counts it as left out", () => {
+  it("never shows a sentence with no cited line, and counts it as left out", () => {
     const view = summaryView(
-      summary({
-        sentences: [...summary().sentences, { text: "Made up.", lines: [99] }],
-        dropped: 1,
-      }),
-      brief,
+      summary({ sentences: [...summary().sentences, { text: "Made up.", from: [] }], dropped: 1 }),
     );
     expect([view.sentences.map((s) => s.text), view.note]).toEqual([
       [
@@ -314,7 +316,7 @@ describe("the brief's summary (NS-283 slice 6)", () => {
   });
 
   it("says why there is no summary, never showing a sentence", () => {
-    const words = (over: Partial<SummaryBody>) => summaryView(summary(over), brief);
+    const words = (over: Partial<SummaryBody>) => summaryView(summary(over));
     expect([
       words({ outcome: "no_lines", sentences: [] }),
       words({ outcome: "unchecked_lines", sentences: [] }),

@@ -1464,11 +1464,11 @@ Exists now:
   settings-file value, since an app feature setting needs a migration): the API's
   `POST /interviews/brief/summary` (session only, served only while on, one at a time, `409 busy`)
   builds the same checked brief as the GET and calls `summarizeBrief` through the API's gateway,
-  answering the kept sentences with the numbers of the lines each cites, the dropped count, or why
-  there is none; held back is `503 paused`. Nothing is stored. `GET /interviews/brief` answers
+  answering the kept sentences each with the text of the lines it cites (the lines the model saw,
+  never numbers the page would match to its own brief), the dropped count, or why there is none; held back is `503 paused`. Nothing is stored. `GET /interviews/brief` answers
   `canSummarize`, and an open brief on `/interviews` has "Summarize it", only on Paul's press,
   showing each sentence with the brief lines it cites word for word ("From the brief: …",
-  `summaryView`, `src/interview-brief.ts`); a sentence citing no line on screen isn't shown.
+  `summaryView`, `src/interview-brief.ts`); a sentence with no cited line isn't shown.
 - Recruiter grading (NS-167, REC-001/002), slice 1:
   - The `recruiter-extract` route (`packages/inbox`, `src/recruiter/`) reads a recruiter email's
     stated facts: title, seniority, company, place, remote kind, pay range, agency or in-house,

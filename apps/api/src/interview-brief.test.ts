@@ -530,7 +530,12 @@ describe("POST /interviews/brief/summary while the setting is on", () => {
       200,
       {
         outcome: "summarized",
-        sentences: [{ text: "Initech builds payroll software for small firms.", lines: [2] }],
+        sentences: [
+          {
+            text: "Initech builds payroll software for small firms.",
+            from: ["Initech builds payroll software for small firms."],
+          },
+        ],
         dropped: 1,
       },
     ]);
@@ -603,4 +608,22 @@ describe("POST /interviews/brief/summary while the setting is on", () => {
       1,
     ]);
   });
+
+  it("cites the lines it summarized, even when the page holds a brief read with the website", async () => {
+    // The website's line shifts every later line's number on the page; the answer carries text.
+    summaryAnswer = async () => ({
+      kind: "summarized",
+      sentences: [{ text: "Initech builds payroll software for small firms.", lines: [2, 2] }],
+      dropped: 0,
+      record: RECORD,
+    });
+    const res = await summarize(D1);
+    expect(JSON.parse(res.body).sentences).toEqual([
+      {
+        text: "Initech builds payroll software for small firms.",
+        from: [summaryInputs[0]?.lines[1]?.text],
+      },
+    ]);
+  });
 });
+

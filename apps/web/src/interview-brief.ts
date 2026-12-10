@@ -192,9 +192,10 @@ export const hasBrief = (decision: "confirmed" | "dismissed" | null): boolean =>
   decision === "confirmed";
 
 // The brief's short summary (NS-283 slice 6): POST /interviews/brief/summary, only on Paul's
-// press. Each sentence cites the brief's lines by number (from 1); the API kept only sentences
-// whose names and numbers those lines hold, and the page shows the lines under each sentence so
-// Paul can see what it rests on.
+// press. The API kept only sentences whose names and numbers their cited lines hold, and answers
+// each with those lines' text exactly as the model saw them, so the page shows what each
+// sentence rests on without matching numbers to the brief on screen (which a website read can
+// have changed).
 export const SummaryBody = z.object({
   outcome: z.enum([
     "summarized",
@@ -204,7 +205,7 @@ export const SummaryBody = z.object({
     "truncated",
     "invalid_output",
   ]),
-  sentences: z.array(z.object({ text: z.string(), lines: z.array(z.number().int().min(1)) })),
+  sentences: z.array(z.object({ text: z.string(), from: z.array(z.string()) })),
   dropped: z.number().int().min(0),
 });
 export type SummaryBody = z.infer<typeof SummaryBody>;
@@ -220,15 +221,10 @@ export type SummarySentence = { text: string; from: string[] };
 export type SummaryView = { note: string | null; sentences: SummarySentence[] };
 
 // The summary in words: each sentence with the brief lines it cites, word for word. A sentence
-// citing no line this brief has isn't shown: nothing would back it on screen.
-export function summaryView(summary: SummaryBody, brief: BriefBody): SummaryView {
+// with no cited line isn't shown: nothing would back it on screen.
+export function summaryView(summary: SummaryBody): SummaryView {
   const sentences = summary.sentences
-    .map((s) => ({
-      text: s.text,
-      from: [...new Set(s.lines)]
-        .map((n) => brief.lines[n - 1]?.text)
-        .filter((t): t is string => t !== undefined),
-    }))
+    .map((s) => ({ text: s.text, from: [...new Set(s.from)] }))
     .filter((s) => s.from.length > 0);
   const left = summary.sentences.length - sentences.length + summary.dropped;
   if (summary.outcome === "summarized" && sentences.length > 0) {

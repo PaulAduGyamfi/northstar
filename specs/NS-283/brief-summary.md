@@ -86,8 +86,10 @@ when it's on. No migration. Paul's real recordings stay on #810.
   stored postings, no site read, nothing saved), then calls `summarizeBrief` with the company's
   stored name and the lines in order, through the API's gateway, so behind the
   `agent:interview-brief-summary` switch, the `anthropic` breaker and the spend cap. One at a
-  time in the process (`409 busy`). It answers each kept sentence's text and the numbers of the
-  lines it cites, how many sentences were dropped, or why there is none (`no_lines`,
+  time in the process (`409 busy`). It answers each kept sentence's text and the text of the
+  lines it cites, exactly as the model saw them (the security review: numbers matched to the
+  page's own brief went wrong after a website read, which adds lines), how many sentences were
+  dropped, or why there is none (`no_lines`,
   `unchecked_lines`, `refused`, `truncated`, `invalid_output`). A held-back call is
   `503 paused`; any other throw `503 unavailable`. Nothing is stored and no event is written: the
   gateway's call record and `llm.call` span are its trace, as for every route.
@@ -97,12 +99,15 @@ when it's on. No migration. Paul's real recordings stay on #810.
   Paul presses it, the page posts and shows each sentence with, right under it, the brief lines it
   cites, word for word. This closes the known limit above the first way it offered: the check
   proves names and numbers come from the cited lines, and the cited lines beside each sentence let
-  Paul see the rest. A sentence that cites no line the page has isn't shown. Every answer is
-  worded by `summaryWords` (`src/interview-brief.ts`), never a code.
+  Paul see the rest. A sentence with no cited line isn't shown. Every answer is
+  worded by `summaryView` and `summaryProblem` (`src/interview-brief.ts`), never a code.
 
 ### Acceptance criteria (slice 6)
 - [x] `loadBriefSummary` reads `INTERVIEW_BRIEF_SUMMARY` (default off; a bad value is refused by
-  name), and the settings example file lists it in its Apps part.
+  name).
+- [ ] Remaining: list it in the settings example file's Apps part. The guard hook refuses any
+  shell command naming that file, so agents can't stage it (the orchestrator, 2026-12-10: Paul
+  adds it). Until then this spec and AGENTS.md document it.
 - [x] `POST /interviews/brief/summary` exists only while on; it answers kept sentences with their
   line numbers, a skipped or failed reason, `503 paused` when held back, `409 busy` on a second
   press, and the brief's own refusals (`not_found`, `not_confirmed`, `no_job`, `brief_unchecked`).

@@ -128,8 +128,10 @@ const Refreshed = z.object({
   brief: Brief,
 });
 
-// The model summary (slice 6): the sentences the check kept, each with the numbers (from 1) of
-// the brief lines it cites, so the page can show those lines under it; or why there is none.
+// The model summary (slice 6): the sentences the check kept, each with the text of the brief
+// lines it cites, exactly as they were sent to the model, so the page shows those lines under it
+// without matching numbers to a brief it may have read differently (a site refresh adds lines);
+// or why there is none.
 const Summary = z.object({
   outcome: z.enum([
     "summarized",
@@ -139,7 +141,7 @@ const Summary = z.object({
     "truncated",
     "invalid_output",
   ]),
-  sentences: z.array(z.object({ text: z.string(), lines: z.array(z.number().int().min(1)) })),
+  sentences: z.array(z.object({ text: z.string(), from: z.array(z.string()) })),
   // Sentences the check refused: dropped, never shown.
   dropped: z.number().int().min(0),
 });
@@ -272,11 +274,9 @@ function summaryEndpoint(ports: BriefPorts): AnyEndpoint[] {
           const built = buildBrief(t.read, t.jobId, await ports.profile(), await ports.stories());
           if (built === null) return { ok: false, status: 503, error: "brief_unchecked" };
           // The company's stored name, never a posting's; the lines exactly as the page shows them.
-          const result = await summarize({
-            company: t.read.company,
-            lines: built.lines.map((l) => ({ section: l.section, text: l.text })),
-          });
-          return { ok: true, body: summaryBody(result) };
+          const lines = built.lines.map((l) => ({ section: l.section, text: l.text }));
+          const result = await summarize({ company: t.read.company, lines });
+          return { ok: true, body: summaryBody(result, lines) };
         } catch (error) {
           // Held back by the route's switch, the breaker or the spend cap: try again later.
           const paused = error instanceof HeldBack;
@@ -289,9 +289,20 @@ function summaryEndpoint(ports: BriefPorts): AnyEndpoint[] {
   ];
 }
 
-function summaryBody(result: BriefSummaryResult): z.infer<typeof Summary> {
+function summaryBody(
+  result: BriefSummaryResult,
+  lines: BriefSummaryInput["lines"],
+): z.infer<typeof Summary> {
   if (result.kind === "summarized") {
-    return { outcome: "summarized", sentences: result.sentences, dropped: result.dropped };
+    // Each cited line's text from the very lines the model saw (summaryProblems already refused a
+    // sentence citing a line that doesn't exist), once each, in the order cited.
+    const sentences = result.sentences.map((s) => ({
+      text: s.text,
+      from: [...new Set(s.lines)]
+        .map((n) => lines[n - 1]?.text)
+        .filter((t): t is string => t !== undefined),
+    }));
+    return { outcome: "summarized", sentences, dropped: result.dropped };
   }
   // "off" can't happen: the endpoint exists only while the setting is on, and bin.ts turns the
   // route on with it. Read as nothing to summarize rather than a code the page doesn't know.

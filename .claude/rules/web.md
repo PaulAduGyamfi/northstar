@@ -454,7 +454,8 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-283 slice 6 an open brief has "Summarize it" (`SUMMARIZE_LABEL`, never `.primary`) only
   when the API says `canSummarize`. It posts to `POST /interviews/brief/summary` only on Paul's
   press (`SUMMARY_TIMEOUT_MS`) and shows "In short": each sentence with the brief lines it cites
-  under it, word for word (`summaryView`); a sentence citing no line on screen is never shown,
+  under it, word for word, as the API answers them (never matched by number to the brief on
+  screen) (`summaryView`); a sentence with no cited line is never shown,
   and a new brief (after reading the website) drops the old summary. Answers and refusals are
   worded by `summaryView` and `summaryProblem`, never a code.
 - A prep plan in the Queue (NS-241 slice 6, rendered on each `prep_plan` item through
