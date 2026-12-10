@@ -37,6 +37,14 @@ const SETTINGS_FILE: SetupStep = {
   commands: ["pnpm beta:check"],
 };
 
+// Notifications need a pair of keys in the settings file first (the 2026-12-10 click-through):
+// until they are there, Today has no "Turn on notifications" button to point at.
+const NOTIFICATION_KEYS: SetupStep = {
+  kind: "commands",
+  label: `Follow ${inGuide("notifications")} to make its keys, then start Northstar again.`,
+  commands: [],
+};
+
 // In the order a new person does them: who you are, what you want, where to look, how to hear
 // back, then start it.
 const ITEMS: readonly SetupItem[] = [
@@ -201,12 +209,18 @@ export function mainSetup(left: readonly SetupItem[]): SetupItem[] {
 // What's left to do, in order; an empty list means everything is set up. The browser step shows
 // only once sending is on and Northstar runs: before that its own steps come first, and a browser
 // that isn't running can't say whether it is ready.
-export function setupChecklist(facts: SetupView): SetupItem[] {
+// `pushKeys` says whether notifications' keys are set (GET /push/key), null when unknown: without
+// them the notifications step sends Paul to the guide, since Today has no button to press yet.
+export function setupChecklist(facts: SetupView, pushKeys: boolean | null = null): SetupItem[] {
   return ITEMS.filter((item) => {
     if (facts[item.key]) return false;
     if (item.key === "browserReady") return facts.sending && facts.running;
     return true;
-  });
+  }).map((item) =>
+    item.key === "notifications" && pushKeys === false
+      ? { ...item, step: NOTIFICATION_KEYS }
+      : item,
+  );
 }
 
 // The one line Today shows about whether Northstar is running.
@@ -225,7 +239,14 @@ export type TodaySetup =
   | { kind: "read"; running: string; left: SetupItem[] }
   | { kind: "unreadable"; line: string };
 
-export function todaySetup(result: ApiResult<SetupView>): TodaySetup {
+export function todaySetup(
+  result: ApiResult<SetupView>,
+  pushKeys: boolean | null = null,
+): TodaySetup {
   if (result.kind !== "ok") return { kind: "unreadable", line: SETUP_UNREADABLE };
-  return { kind: "read", running: runningLine(result.body), left: setupChecklist(result.body) };
+  return {
+    kind: "read",
+    running: runningLine(result.body),
+    left: setupChecklist(result.body, pushKeys),
+  };
 }

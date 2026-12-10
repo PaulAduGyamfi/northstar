@@ -337,6 +337,28 @@ describe("todaySetup (NS-296)", () => {
       label: "Use “Turn on notifications” further down this page",
     });
   });
+
+  it("sends a person to the guide for notifications' keys while there is no button to press yet", () => {
+    const step = (keys: boolean | null) =>
+      setupChecklist(nothing, keys).find((i) => i.key === "notifications")?.step;
+    expect([step(false), step(true)?.kind, step(null)?.kind]).toEqual([
+      {
+        kind: "commands",
+        label:
+          'Follow "Turn on notifications" in the setup guide to make its keys, then start Northstar again.',
+        commands: [],
+      },
+      "page",
+      "page",
+    ]);
+  });
+
+  it("passes the keys' answer through Today's checklist", () => {
+    const read = todaySetup({ kind: "ok", body: nothing }, false);
+    expect(
+      read.kind === "read" && read.left.find((i) => i.key === "notifications")?.step.kind,
+    ).toBe("commands");
+  });
 });
 
 describe("SetupBody", () => {

@@ -14,6 +14,7 @@ import { InterviewsBody } from "../src/interviews";
 import { JobsBody } from "../src/jobs";
 import { ApplicationsBody } from "../src/pipeline";
 import { isWorking } from "../src/progress";
+import { KeyBody as PushKeyBody } from "../src/push";
 import { SendForMeBody } from "../src/send-for-me";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
 import { mainSetup, SetupBody, todaySetup } from "../src/setup";
@@ -53,6 +54,7 @@ export default async function ActivityPage() {
     sending,
     jobs,
     waitingRead,
+    pushKey,
   ] = await Promise.all([
     readSession(deps),
     readApi(deps, "/system/health", HealthBody),
@@ -67,6 +69,8 @@ export default async function ActivityPage() {
     readApi(deps, "/settings/send-for-me", SendForMeBody),
     readApi(deps, "/jobs", JobsBody),
     readApi(deps, "/system/waiting-to-send", WaitingBody),
+    // Whether notifications' keys are set, so the setup step never points at a missing button.
+    readApi(deps, "/push/key", PushKeyBody),
   ]);
   const view = todayView(session);
   if ("redirect" in view) redirect(view.redirect);
@@ -83,7 +87,10 @@ export default async function ActivityPage() {
 
   const cards = handoffs.kind === "ok" ? handoffCards(handoffs.body.items) : [];
   // What's left to set up (NS-296, from NS-297's GET /setup).
-  const setup = todaySetup(setupFacts);
+  const setup = todaySetup(
+    setupFacts,
+    pushKey.kind === "ok" ? pushKey.body.publicKey !== null : null,
+  );
   // The one next thing to do (NS-328): set up, finish a handoff, or review what waits.
   // A pause Paul chose and the browser step never take it (NS-377, `mainSetup`).
   const setupForMain = setup.kind === "read" ? mainSetup(setup.left) : null;
