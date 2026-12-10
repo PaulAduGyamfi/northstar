@@ -29,6 +29,7 @@ import {
   listWatches,
   loadDbConfig,
   markAccountPaulOwned,
+  markAppliedByHand,
   nextAtomForInterview,
   previewPolicy,
   queueJobForUser,
@@ -37,6 +38,7 @@ import {
   readApplicationAnswerDrafts,
   readApplicationHistories,
   readApplicationProgress,
+  readApplicationResumePdf,
   readApplicationTimeline,
   readApprovalPolicies,
   readBriefTarget,
@@ -151,6 +153,7 @@ import {
   effectiveFeature,
   featureEnvText,
   pipelineMetrics,
+  resumeFileName,
   usualStepMinutes,
 } from "@northstar/domain";
 import {
@@ -196,6 +199,7 @@ import { alertSettingsEndpoints } from "./alert-settings.js";
 import { answerEndpoints } from "./answers.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { approvalEndpoints } from "./approvals.js";
+import { byHandEndpoints } from "./by-hand.js";
 import { cachedFor } from "./cached.js";
 import { captureEndpoint } from "./capture.js";
 import { captureListEndpoint } from "./capture-list.js";
@@ -578,6 +582,15 @@ try {
   // The tailored resume a waiting application request sends (NS-318 slice 1), read-only.
   const packageResume = packageResumeEndpoints({
     read: async (requestId) => readPackageResume(db, await candidateId(), requestId),
+  });
+  // Jobs Paul applies to himself (NS-393 slice 2): his "I applied" and the resume he uploads.
+  const byHand = byHandEndpoints({
+    applied: async (id) => markAppliedByHand(db, await candidateId(), id),
+    resume: async (id) => readApplicationResumePdf(db, await candidateId(), id),
+    fileName: async () => {
+      const contact = await readContact(db, await candidateId());
+      return contact ? resumeFileName(contact) : null;
+    },
   });
   // What was actually sent on an application (NS-327), read-only.
   const sent = sentEndpoints({
@@ -1002,6 +1015,7 @@ try {
       ...answers,
       ...approvals,
       ...packageResume,
+      ...byHand,
       ...packageCoverLetter,
       ...sent,
       ...diagnostic,

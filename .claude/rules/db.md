@@ -74,6 +74,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   still timed out. Never move that start back into a hook. Other packages' tests keep a fresh
   database per call.
 - Application status changes go through `transitionApplication` only, so each one writes its event.
+  Since NS-393 slice 2 its one `queued` → `submitted` move is Paul's "I applied" on a site he
+  applies to himself: by `user`, reason code `applied_by_hand`, `submittedVia: "handoff"`, and
+  only while the application's newest status move or package stop is `apply_by_hand`, checked in
+  the move's own transaction (`stoppedForHand`). Its one caller is `markAppliedByHand`
+  (`by-hand-write.ts`); never let anything else skip the Gate this way.
   A move to `submitted` must pass `submittedVia` (INB-007, NS-188); new applications are created
   only through `createApplication`, which records `startedBy`. Origin lives in those events:
   email matching never writes either.
