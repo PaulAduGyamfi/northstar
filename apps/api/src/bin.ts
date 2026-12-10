@@ -735,6 +735,9 @@ try {
     putBack: async (id) => {
       const r = await putBackInQueue(db, await candidateId(), id);
       if (r.ok) return "put_back";
+      // A request it couldn't close yet: the route answers 503, and a later try closes it.
+      if (r.error.kind === "StillClosing") throw new Error("still closing");
+      if (r.error.kind === "PostingClosed") return "posting_closed";
       return r.error.kind === "NotFound" ? "not_found" : "not_removed";
     },
     putBackable: async (ids) => readPutBackable(db, await candidateId(), ids),

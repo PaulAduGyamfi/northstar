@@ -52,6 +52,8 @@ export function putBackWords(code: unknown): string {
       return "Back in your queue. Northstar will prepare it again.";
     case "not_removed":
       return "It can't be put back. Something else happened to it since.";
+    case "posting_closed":
+      return "Its job posting has closed, so it can't go back in your queue.";
     case "not_found":
       return "This application doesn't exist any more.";
     default:

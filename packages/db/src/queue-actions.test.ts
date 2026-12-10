@@ -5,6 +5,7 @@ import { type AnswerDraftInput, editAnswerDraft, fileAnswerDraft } from "./answe
 import { approvalWithdrawal } from "./approval-schema.js";
 import { decideApprovals, listPendingApprovals, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { recordPostingCheck } from "./liveness-write.js";
 import { readPipelineWork } from "./pipeline-state-read.js";
 import {
   putBackInQueue,
@@ -351,6 +352,66 @@ describe("putBackInQueue", () => {
       (await listPendingApprovals(db, candidateId)).map((p) => p.requestId),
       (await readPipelineWork(db, candidateId)).toPrepare.map((w) => w.applicationId),
     ]).toEqual([[requestId], [], [applicationId]]);
+  });
+
+  it("closes a package a stopped removal left approved before it puts the job back", async () => {
+    const requestId = await fileRound();
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [requestId],
+      decision: "approve",
+    });
+    if (!decided.ok) throw new Error(decided.error.kind);
+    // The removal moved the application, then stopped before closing anything.
+    await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "awaiting_approval",
+      to: "withdrawn",
+      actor: "user",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      reasonCode: "removed_by_you",
+      idempotencyKey: removeKey(applicationId),
+    });
+    const back = await putBackInQueue(db, candidateId, applicationId);
+    expect([back.ok, await withdrawnRequests(), await statusOf()]).toEqual([
+      true,
+      [requestId],
+      "queued",
+    ]);
+  });
+
+  it("names a new preparation run once the job is back, so it needn't wait for tomorrow", async () => {
+    const before = (await readPipelineWork(db, candidateId)).toPrepare[0]?.resumeKey;
+    await removeFromQueue(db, candidateId, applicationId);
+    await putBackInQueue(db, candidateId, applicationId);
+    const after = (await readPipelineWork(db, candidateId)).toPrepare[0]?.resumeKey;
+    expect([before, after?.startsWith("p")]).toEqual([undefined, true]);
+  });
+
+  it("refuses a job whose posting closed after Paul removed it, and offers no button", async () => {
+    await removeFromQueue(db, candidateId, applicationId);
+    const [row] = await db
+      .select({ jobId: application.jobId })
+      .from(application)
+      .where(eq(application.id, applicationId));
+    // Two closed answers in a row close a posting.
+    for (const _ of [1, 2]) {
+      await recordPostingCheck(db, {
+        candidateId,
+        jobId: row?.jobId ?? "",
+        outcome: "closed",
+        ats: "greenhouse",
+      });
+    }
+    const r = await putBackInQueue(db, candidateId, applicationId);
+    expect([
+      r.ok ? null : r.error.kind,
+      await statusOf(),
+      [...(await readPutBackable(db, candidateId, [applicationId]))],
+    ]).toEqual(["PostingClosed", "withdrawn", []]);
   });
 
   it("refuses a job withdrawn another way, such as a closed posting", async () => {

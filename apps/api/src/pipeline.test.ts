@@ -44,7 +44,7 @@ let removeAnswer: "removed" | "not_found" | "not_in_queue" | "throw";
 let resultsAnswer: Results | "throw";
 let keepAnswer: "changed" | "unchanged" | "not_found" | "not_in_queue" | "throw";
 // "Put it back" (NS-417): what the port answers, and which applications may be put back.
-let putBackAnswer: "put_back" | "not_found" | "not_removed" | "throw";
+let putBackAnswer: "put_back" | "not_found" | "not_removed" | "posting_closed" | "throw";
 let putBackableIds: Set<string> | "throw";
 let keptIds: Set<string> | "throw";
 // Live progress (NS-318 slice 2b): the stored facts and the job pipeline's setting, or a failure.
@@ -593,6 +593,12 @@ describe("POST /applications/put-back (NS-417)", () => {
     putBackAnswer = "not_removed";
     const res = await postTo("/applications/put-back", { applicationId: A1 });
     expect([res.status, JSON.parse(res.body)]).toEqual([409, { error: "not_removed" }]);
+  });
+
+  it("answers a job whose posting closed since with 409", async () => {
+    putBackAnswer = "posting_closed";
+    const res = await postTo("/applications/put-back", { applicationId: A1 });
+    expect([res.status, JSON.parse(res.body)]).toEqual([409, { error: "posting_closed" }]);
   });
 
   it("answers 503 without the database's message when the move fails", async () => {

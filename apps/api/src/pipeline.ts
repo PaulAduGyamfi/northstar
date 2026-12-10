@@ -58,7 +58,9 @@ export type PipelinePorts = {
   kept?: (applicationIds: string[]) => Promise<Set<string>>;
   // "Put it back" (NS-417, putBackInQueue) and which removed applications may be put back
   // (readPutBackable). Absent: the route answers 503, and nothing offers it.
-  putBack?: (applicationId: string) => Promise<"put_back" | "not_found" | "not_removed">;
+  putBack?: (
+    applicationId: string,
+  ) => Promise<"put_back" | "not_found" | "not_removed" | "posting_closed">;
   putBackable?: (applicationIds: string[]) => Promise<Set<string>>;
 };
 
@@ -400,6 +402,7 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
       }
       if (answer === "put_back") return { ok: true, body: { result: "put_back" } };
       if (answer === "not_found") return { ok: false, status: 404, error: "not_found" };
+      if (answer === "posting_closed") return { ok: false, status: 409, error: "posting_closed" };
       return { ok: false, status: 409, error: "not_removed" };
     },
   });

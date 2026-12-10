@@ -2,7 +2,7 @@
 
 Status: built (Paul chose "Put it back any time" on #993)
 Requirements: UX-020
-Rules that apply: `.claude/rules/db.md`, `.claude/rules/tests.md`
+Rules that apply: `.claude/rules/db.md`, `.claude/rules/web.md`, `.claude/rules/tests.md`
 Issue: #992 (Parent: #794)
 
 ## Why
@@ -31,6 +31,9 @@ same-company hold, and that Remove should have a "Put it back" undo.
   (`queue-actions.test.ts`).
 - [x] `POST /applications/put-back` and `canPutBack` (`pipeline.test.ts`, `jobs.test.ts`).
 - [x] The words and when the button shows (`queue-actions.test.ts`, `job-page.test.ts`).
+
+- [x] A put-back first closes what a stopped removal left open, refuses a closed posting, and names
+  a new preparation run (`queue-actions.test.ts`).
 
 ## Failure modes
 - The put-back read fails: the page shows no button, never a wrong one.

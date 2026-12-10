@@ -1370,6 +1370,11 @@ Exists now:
   `POST /applications/put-back` (session only) serves it; the timeline and `GET /jobs/detail` say
   `canPutBack` (`readPutBackable`), and the button (`PutBack`, `app/queue-actions.tsx`) shows right
   after a removal, under the Queue view's removal line, and on the job's and application's pages.
+  Before the move it closes again anything the removal left open (a removal that stopped between
+  its move and its closes), and refuses while one can't be closed (`StillClosing`, a 503) or the
+  posting closed since (`PostingClosed`, `409 posting_closed`; no button). A put-back names a new
+  preparation run (`readPipelineWork`'s `resumeKey`), so it needn't wait for the next day. No rule
+  ever approves its later rounds: the removal's withdrawals count as Paul's (`applicationDeclinedBefore`).
   Since NS-414 (#984) Activity also has "Your results" (`src/results.ts`), from the API's
   `GET /pipeline/results` (session only): `results` (`packages/domain`, `pipeline-metrics.ts`,
   plain code over `readApplicationHistories`) gives this week's applications (since Monday, UTC),

@@ -12,7 +12,7 @@ import { type AnyColumn, and, desc, eq, inArray, sql } from "drizzle-orm";
 import { answerDraft } from "./answer-draft-schema.js";
 import { withdrawApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
-import { openPackageRequestIds } from "./liveness-write.js";
+import { isPostingClosed, openPackageRequestIds } from "./liveness-write.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { application, domainEvent } from "./schema.js";
 import { transitionApplication } from "./transition-application.js";
@@ -61,6 +61,7 @@ async function putBacks(
     select count(*)::int as n from domain_event
     where candidate_id = ${candidateId}
       and aggregate = ${`application:${applicationId}`}
+      -- The id was checked as a uuid, so it holds no LIKE wildcard but '-'.
       and idempotency_key like ${`application:${applicationId}:put_back:%`}
   `)) as unknown as { rows: { n: number }[] };
   return result.rows[0]?.n ?? 0;
@@ -152,31 +153,53 @@ export async function removeFromQueue(
       }
       replayed = moved.value.replayed;
     }
-    // Close what it can never use now, approved ones too. A request already rejected or withdrawn
-    // is refused by the Gate and left as it is; a throw reaches the caller, which says it didn't
-    // finish, and a second click closes the rest.
-    let requestsClosed = 0;
-    let notClosed = 0;
-    for (const requestId of await requestsToClose(db, candidateId, applicationId)) {
-      const w = await withdrawApproval(db, { candidateId, requestId, by: "user" });
-      if (w.ok) requestsClosed++;
-      // Already rejected or withdrawn: nothing left to close. Anything else is counted.
-      else if (w.error.kind !== "AlreadyClosed") notClosed++;
-    }
+    const { closed: requestsClosed, notClosed } = await closeRequests(
+      db,
+      candidateId,
+      applicationId,
+    );
     span.setAttribute("northstar.queue.requests_closed", requestsClosed);
     span.setAttribute("northstar.queue.requests_not_closed", notClosed);
     return ok({ replayed, requestsClosed });
   });
 }
 
+// Close what a removed application can never use, approved ones too. A request already rejected
+// or withdrawn is refused by the Gate and left as it is; anything else the Gate refuses is counted
+// in `notClosed`, and a throw reaches the caller (a second click closes the rest).
+async function closeRequests(
+  db: Db,
+  candidateId: CandidateId,
+  applicationId: string,
+): Promise<{ closed: number; notClosed: number }> {
+  let closed = 0;
+  let notClosed = 0;
+  for (const requestId of await requestsToClose(db, candidateId, applicationId)) {
+    const w = await withdrawApproval(db, { candidateId, requestId, by: "user" });
+    if (w.ok) closed++;
+    else if (w.error.kind !== "AlreadyClosed") notClosed++;
+  }
+  return { closed, notClosed };
+}
+
 // Paul's "Put it back" (NS-417, #993): a job he removed from his queue goes back as `queued`, by
 // `user` (reason code `put_back`), only while its newest status move is that removal of his. Its
-// package requests stayed closed, so Northstar prepares it again from the start. A second click
+// package requests stay closed, so Northstar prepares it again from the start. A second click
 // finds it already back and answers `replayed`.
+//
+// The removal closes its requests after its move, so a removal that stopped between the two (a
+// crash, a refused close) could leave a package waiting or approved. Back in the queue, its run
+// could then send that package. So before the move every such request is closed again, and while
+// one can't be the put-back is refused (`StillClosing`). Nothing new can be filed meanwhile: the
+// Gate refuses a withdrawn application's filings under its row lock.
 export type PutBackRefusal =
   | { kind: "NotFound" }
   // It wasn't removed by Paul, or something else happened to it since.
-  | { kind: "NotRemoved" };
+  | { kind: "NotRemoved" }
+  // A request of the removed application couldn't be closed: never put back over a live one.
+  | { kind: "StillClosing" }
+  // Its posting closed since: back in the queue it would only be prepared and withdrawn again.
+  | { kind: "PostingClosed" };
 
 export async function putBackInQueue(
   db: Db,
@@ -192,6 +215,11 @@ export async function putBackInQueue(
       // A second click after the first put it back: nothing more to do.
       if (done > 0 && IN_QUEUE.includes(status)) return ok({ replayed: true });
       return err({ kind: "NotRemoved" });
+    }
+    if (await isPostingClosed(db, candidateId, applicationId))
+      return err({ kind: "PostingClosed" });
+    if ((await closeRequests(db, candidateId, applicationId)).notClosed > 0) {
+      return err({ kind: "StillClosing" });
     }
     const moved = await transitionApplication(db, {
       candidateId,
@@ -215,11 +243,11 @@ export async function putBackInQueue(
   });
 }
 
-// Which of these applications Paul may put back now (NS-417): still withdrawn, and the newest
-// status move is his own `removed_by_you` removal (the rule `transitionApplication` checks again).
-// Ids only.
+// Which of these applications Paul may put back now (NS-417): still withdrawn, the newest status
+// move is his own `removed_by_you` removal (the rule `transitionApplication` checks again), and its
+// job's posting isn't known closed. Ids only.
 export async function readPutBackable(
-  db: Pick<Db, "execute">,
+  db: Pick<Db, "execute" | "select">,
   candidateId: CandidateId,
   applicationIds: readonly string[],
 ): Promise<Set<string>> {
@@ -244,7 +272,11 @@ export async function readPutBackable(
         order by e.position desc limit 1
       )
   `)) as unknown as { rows: { id: string }[] };
-  return new Set(result.rows.map((r) => r.id));
+  const open: string[] = [];
+  for (const { id } of result.rows) {
+    if (!(await isPostingClosed(db, candidateId, id))) open.push(id);
+  }
+  return new Set(open);
 }
 
 // Whether each of these applications is starred: its newest `queue.kept` / `queue.unkept` event

@@ -48,9 +48,12 @@ describe("keepWords", () => {
 
 describe("putBackWords (NS-417)", () => {
   it("says what putting a job back did, and why it couldn't", () => {
-    expect(["put_back", "not_removed", "not_found", "made_up"].map(putBackWords)).toEqual([
+    expect(
+      ["put_back", "not_removed", "posting_closed", "not_found", "made_up"].map(putBackWords),
+    ).toEqual([
       "Back in your queue. Northstar will prepare it again.",
       "It can't be put back. Something else happened to it since.",
+      "Its job posting has closed, so it can't go back in your queue.",
       "This application doesn't exist any more.",
       "Couldn't put it back right now. Try again in a minute.",
     ]);
