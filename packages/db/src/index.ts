@@ -959,6 +959,15 @@ export {
   requeueTurnedDown,
 } from "./requeue-write.js";
 export * as resilienceSchema from "./resilience-schema.js";
+// Paul's choices for one job's resume (NS-413 slice 2): events on the job, ids and hashes only.
+export {
+  EMPTY_CHOICES,
+  MAX_CHOICES,
+  type ResumeChoices,
+  type ResumeChoicesRefusal,
+  readResumeChoices,
+  setResumeChoices,
+} from "./resume-choices-write.js";
 // Which waiting requests To approve gathers into its daily digest (NS-353).
 export { routineRequests } from "./routine-read.js";
 // Waiting packages that send an answer a rule banked (NS-365, ADR-0043 as amended): alone only.

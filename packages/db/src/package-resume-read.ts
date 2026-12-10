@@ -32,6 +32,9 @@ export type PackageResume = {
   roles: Record<string, { title: string; employer: string }>;
   // Whether the version passed validateTailoredResume when it was saved (its stored `ok`).
   validationOk: boolean;
+  // The added skills Paul turned off on that version, lowercase as stored (NS-413 slice 2: the
+  // job page offers to put them back).
+  droppedSkills: string[];
 };
 
 type StoredVersion = {
@@ -39,6 +42,7 @@ type StoredVersion = {
   sourceId: string;
   validation: Record<string, unknown>;
   createdAt: Date;
+  droppedSkills: string[];
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,6 +67,7 @@ export async function readPackageResume(
       sourceId: tailoredResume.profileSourceId,
       validation: tailoredResume.validation,
       createdAt: tailoredResume.createdAt,
+      droppedSkills: tailoredResume.droppedSkills,
     })
     .from(tailoredResume)
     .where(
@@ -95,6 +100,7 @@ export async function readJobResume(
       sourceId: tailoredResume.profileSourceId,
       validation: tailoredResume.validation,
       createdAt: tailoredResume.createdAt,
+      droppedSkills: tailoredResume.droppedSkills,
     })
     .from(tailoredResume)
     .where(
@@ -110,7 +116,15 @@ export async function readJobResume(
 }
 
 function emptyView(pdf: Uint8Array | null): PackageResume {
-  return { pdf, resume: null, importLines: null, sourceLines: {}, roles: {}, validationOk: false };
+  return {
+    pdf,
+    resume: null,
+    importLines: null,
+    sourceLines: {},
+    roles: {},
+    validationOk: false,
+    droppedSkills: [],
+  };
 }
 
 // One stored version with what its lines came from, all from the same resume import.
@@ -143,6 +157,7 @@ async function versionView(
     roles: Object.fromEntries(roles.map((r) => [r.id, { title: r.title, employer: r.employer }])),
     // Only a strict true counts, as readUsableTailoredResume reads it.
     validationOk: version.validation.ok === true,
+    droppedSkills: version.droppedSkills,
   };
 }
 

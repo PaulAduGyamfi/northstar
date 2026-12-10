@@ -63,11 +63,11 @@ A package already waiting in To approve keeps the resume it was filed with (the 
 the page says so. Re-filing it as an edit is a later slice.
 
 Acceptance:
-- [ ] A kept line stays on a page that would otherwise drop it; a left-out line never shows.
-- [ ] A left-off added skill is gone; a choice naming an unknown line or skill is refused by the API.
-- [ ] Choices made in the app survive the worker's next tailoring of the job.
-- [ ] A resume with choices is never reworded.
-- [ ] The job page offers the choices in plain words and reloads the preview after a save.
+- [x] A kept line stays on a page that would otherwise drop it; a left-out line never shows.
+- [x] A left-off added skill is gone; a choice naming an unknown line or skill is refused by the API.
+- [x] Choices made in the app survive the worker's next tailoring of the job.
+- [x] A resume with choices is never reworded.
+- [x] The job page offers the choices in plain words and reloads the preview after a save.
 
 ## Decisions made without Paul
 

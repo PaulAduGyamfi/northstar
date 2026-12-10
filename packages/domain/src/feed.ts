@@ -347,6 +347,18 @@ const TEMPLATES: Record<string, Template> = {
   "queue.kept": () => "You starred a job in your queue, so Northstar works on it first",
   "queue.unkept": () => "You took the star off a job in your queue",
 
+  // Paul's choices for one job's resume (NS-413 slice 2): counts only, never a line or skill.
+  "resume.choices_set": (p) => {
+    const lines = (count(p, "keepCount") ?? 0) + (count(p, "leaveOutCount") ?? 0);
+    const skills = count(p, "dropCount") ?? 0;
+    if (lines === 0 && skills === 0) return "You cleared your choices for a job's resume";
+    const parts = [
+      ...(lines > 0 ? [plural(lines, "line", "lines")] : []),
+      ...(skills > 0 ? [plural(skills, "skill", "skills")] : []),
+    ];
+    return `You chose what goes on a job's resume: ${parts.join(" and ")}`;
+  },
+
   "application.*": (p, e) => {
     const from = name(p, "from");
     const to = name(p, "to");

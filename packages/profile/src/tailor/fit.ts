@@ -17,11 +17,21 @@ export type FittedResume = { resume: TailoredResume; pdf: RenderedPdf };
 export async function tailorToPages(
   master: MasterResume,
   job: TailorJob,
-  options: { maxPages?: number; summary?: Line[] } = {},
+  options: {
+    maxPages?: number;
+    summary?: Line[];
+    // Paul's choices for the job (NS-413): see TailorOptions.
+    keep?: ReadonlySet<string>;
+    leaveOut?: ReadonlySet<string>;
+  } = {},
 ): Promise<FittedResume> {
   const maxPages = options.maxPages ?? 1;
+  const choices = {
+    ...(options.keep === undefined ? {} : { keep: options.keep }),
+    ...(options.leaveOut === undefined ? {} : { leaveOut: options.leaveOut }),
+  };
   const render = async (maxLines: number): Promise<FittedResume> => {
-    const resume = tailorResume(master, job, { maxLines });
+    const resume = tailorResume(master, job, { maxLines, ...choices });
     if (options.summary !== undefined) resume.summary = options.summary;
     return { resume, pdf: await renderResumePdf(resume, master) };
   };
