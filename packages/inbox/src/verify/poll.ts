@@ -35,8 +35,9 @@ export type PollDeps = {
 export type PollResult =
   | Extract<OfferResult, { status: "verified" | "needs_human" }>
   // The window ended with no usable mail: the caller asks catcher.timeout (resend once, then
-  // needs_human; VER-006). The last Gmail error's name, never its message, when one happened.
-  | { status: "timed_out"; windowId: string; lastError: string | null };
+  // needs_human; VER-006). The last Gmail error's name, never its message, when one happened,
+  // and how many messages were offered (NS-428: a failed read with none offered isn't "no email").
+  | { status: "timed_out"; windowId: string; lastError: string | null; offered: number };
 
 // A verification code is wanted within seconds, but Gmail's quota is counted per minute.
 export const POLL_INTERVAL_MS = 5_000;
@@ -131,7 +132,7 @@ export function pollWindow(
           if (left <= 0) break;
           await deps.sleep(Math.min(interval, left));
         }
-        return finish({ status: "timed_out", windowId: window.id, lastError });
+        return finish({ status: "timed_out", windowId: window.id, lastError, offered });
       } catch (error) {
         span.setStatus({
           code: SpanStatusCode.ERROR,

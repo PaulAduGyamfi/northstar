@@ -2,6 +2,7 @@ import { ApplicationId, CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { recordMailLink } from "./mail-link-write.js";
+import { recordMailStatusProposal } from "./mail-status-write.js";
 import { readNudgeCandidates } from "./nudge-read.js";
 import { createApplication } from "./origin-write.js";
 import { fileReplyDraft } from "./reply-write.js";
@@ -140,6 +141,7 @@ describe("readNudgeCandidates", () => {
           kind: null,
         },
         replyFiled: false,
+        heldBy: null,
       },
       ["submitted", null, false],
     ]);
@@ -196,6 +198,38 @@ describe("readNudgeCandidates", () => {
     await link(candidateId, acme, "18c3f0a2b4d6e809", 9, "ats");
     const [row] = await readNudgeCandidates(db, candidateId);
     expect(row?.lastMail?.gmailMessageId).toBe("18c3f0a2b4d6e801");
+  });
+
+  // NS-428: the company may have answered through a job site's mail; a nudge waits.
+  it("holds the nudge when newer linked mail from any sender arrived", async () => {
+    const acme = await newApplication(candidateId, "acme", "submitted");
+    await link(candidateId, acme, "18c3f0a2b4d6e801", 2);
+    await link(candidateId, acme, "18c3f0a2b4d6e809", 9, "ats");
+    const [row] = await readNudgeCandidates(db, candidateId);
+    expect(row?.heldBy).toBe("newer_mail");
+  });
+
+  it("holds the nudge while an email's rejection proposal waits for Paul, but not a confirmation's", async () => {
+    const acme = await newApplication(candidateId, "acme", "submitted");
+    const globex = await newApplication(candidateId, "globex", "submitted");
+    await link(candidateId, acme, "18c3f0a2b4d6e801", 2);
+    await link(candidateId, globex, "18c3f0a2b4d6e802", 2);
+    const propose = (applicationId: string, gmailMessageId: string, rejection: boolean) =>
+      recordMailStatusProposal(db, {
+        candidateId,
+        applicationId,
+        gmailMessageId,
+        kind: rejection ? "rejection" : "confirmation",
+        from: "submitted",
+        to: rejection ? "rejected" : "confirmed",
+        reason: "sender_is_job_site",
+      });
+    await propose(acme, "18c3f0a2b4d6e801", true);
+    await propose(globex, "18c3f0a2b4d6e802", false);
+    const byId = new Map(
+      (await readNudgeCandidates(db, candidateId)).map((r) => [r.applicationId, r.heldBy]),
+    );
+    expect([byId.get(acme), byId.get(globex)]).toEqual(["open_proposal", null]);
   });
 
   it("leaves out a verified link stored before the vouching domain was recorded", async () => {

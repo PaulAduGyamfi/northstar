@@ -39,6 +39,8 @@ let readsOn: boolean;
 // `body` replaces the one-code body (two codes make the mail ambiguous, NS-194).
 type Mail = { id: string; atMs: number; body?: string };
 let mail: Mail[];
+// Whether Gmail refuses every read (a 403 that isn't a rate limit: the API turned off, say).
+let gmailRefuses: boolean;
 
 // One Gmail message as the REST API answers `format=full`.
 function gmailJson(m: Mail) {
@@ -67,6 +69,12 @@ const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => 
   const url = new URL(String(input));
   const auth = new Headers(init?.headers).get("authorization") ?? "";
   tokensSeen.push(auth.replace("Bearer ", ""));
+  if (gmailRefuses) {
+    return new Response(JSON.stringify({ error: { errors: [{ reason: "forbidden" }] } }), {
+      status: 403,
+      headers: { "content-type": "application/json" },
+    });
+  }
   const arrived = mail.filter((m) => T0.getTime() + m.atMs <= clock.getTime());
   const json = (body: unknown) =>
     new Response(JSON.stringify(body), {
@@ -125,6 +133,7 @@ beforeEach(async () => {
   tokensSeen = [];
   readsOn = true;
   mail = [];
+  gmailRefuses = false;
 });
 
 afterEach(async () => {
@@ -224,6 +233,20 @@ describe("the account steps' verification wait (NS-322)", () => {
     expect([result, tokensSeen]).toEqual([
       { status: "unavailable", windowId: opened.windowId, reason: "paused" },
       [],
+    ]);
+  });
+
+  // NS-428: Gmail refusing every read is no proof no email came.
+  it("answers unavailable, never asking for a resend, when every Gmail read failed", async () => {
+    mail = [{ id: "m-1", atMs: 9_000 }];
+    gmailRefuses = true;
+    const p = port();
+    const opened = await p.open(candidateId, REQUEST);
+    if (!opened.ok) throw new Error("not opened");
+    const result = await p.wait(candidateId, opened.windowId);
+    expect([result, (await windows()).length]).toEqual([
+      { status: "unavailable", windowId: opened.windowId, reason: "unavailable" },
+      1,
     ]);
   });
 

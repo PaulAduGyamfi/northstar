@@ -4,9 +4,10 @@ import {
   NUDGE_STAGES,
   type NudgeCandidate,
 } from "@northstar/domain";
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, max } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { readMailClassifications } from "./mail-classification-write.js";
+import { readOpenStatusProposals } from "./mail-status-write.js";
 import { mailLink } from "./mail-link-schema.js";
 import { replyDraft } from "./reply-schema.js";
 import { inSpan } from "./resilience-event.js";
@@ -83,6 +84,38 @@ export async function readNudgeCandidates(
         .filter((c) => c.outcome === "classified")
         .map((c) => [c.gmailMessageId, c.kind]),
     );
+    // What holds a nudge (NS-428): the newest linked email from any sender, and an email's open
+    // proposal of anything but a confirmation (a rejection through a job site's mail, say).
+    const anyNewest = new Map(
+      (
+        await db
+          .select({ applicationId: mailLink.applicationId, receivedAt: max(mailLink.receivedAt) })
+          .from(mailLink)
+          .where(
+            and(
+              eq(mailLink.candidateId, candidateId),
+              inArray(
+                mailLink.applicationId,
+                apps.map((a) => a.id),
+              ),
+            ),
+          )
+          .groupBy(mailLink.applicationId)
+      ).map((r) => [r.applicationId, r.receivedAt]),
+    );
+    const proposing = new Set(
+      (await readOpenStatusProposals(db, candidateId))
+        .filter((p) => p.to !== "confirmed")
+        .map((p) => p.applicationId),
+    );
+    const heldBy = (applicationId: string, mail: { receivedAt: Date } | null) => {
+      if (proposing.has(applicationId)) return "open_proposal" as const;
+      const newestAny = anyNewest.get(applicationId) ?? null;
+      if (mail !== null && newestAny !== null && newestAny > mail.receivedAt) {
+        return "newer_mail" as const;
+      }
+      return null;
+    };
     return apps.map((a) => {
       const mail = newest.get(a.id) ?? null;
       return {
@@ -100,6 +133,7 @@ export async function readNudgeCandidates(
                 kind: kinds.get(mail.gmailMessageId) ?? null,
               },
         replyFiled: mail !== null && filedIds.has(mail.gmailMessageId),
+        heldBy: heldBy(a.id, mail),
       };
     });
   });

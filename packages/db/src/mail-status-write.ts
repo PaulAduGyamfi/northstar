@@ -65,7 +65,11 @@ export type MailStatusCandidate = {
   receivedAt: Date;
 };
 
-// Sorted emails received since `since` that can still move their application (`movable`), that
+// How much older than `since` a late-sorted email may be (NS-428): with the funnel's 14-day
+// window, mail received up to 60 days ago and sorted in the last 14 still counts.
+export const LATE_SORT_EXTRA_DAYS = 46;
+
+// Sorted emails received (or, since NS-428, sorted) since `since` that can still move their application (`movable`), that
 // belong to one of the candidate's applications (matchMail's link, else Paul's), not dismissed by
 // him and not handled yet (no move, proposal or dismissal under their keys). Oldest first, so several emails about one
 // application are taken in the order they came. At most `limit`.
@@ -125,7 +129,19 @@ export async function readMailStatusCandidates(
       .where(
         and(
           eq(mailLink.candidateId, candidateId),
-          gte(mailLink.receivedAt, input.since),
+          // Received in the window, or sorted in it (NS-428): mail that waited unsorted (no
+          // Claude key, a worker outage) still moves its application once sorted, while mail
+          // received over LATE_SORT_MAX_DAYS ago never does (old news isn't a new status).
+          or(
+            gte(mailLink.receivedAt, input.since),
+            and(
+              gte(mailClassification.classifiedAt, input.since),
+              gte(
+                mailLink.receivedAt,
+                new Date(input.since.getTime() - LATE_SORT_EXTRA_DAYS * 86_400_000),
+              ),
+            ),
+          ),
           eq(mailClassification.outcome, "classified"),
           canMove,
           sql`${mailLinkDecision.decision} is distinct from 'dismissed'`,

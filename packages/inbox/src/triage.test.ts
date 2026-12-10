@@ -178,6 +178,42 @@ describe("classifyLinkedMail", () => {
     expect(calls).toEqual([]);
   });
 
+  // NS-428: a code-shaped token in ordinary job mail never makes it verification mail.
+  it("sorts job mail whose body has a code beside a code word when nothing else reads as verification", async () => {
+    const { deps, calls } = gateway(() => ok(REJECTION));
+    const invite = mail({
+      subject: "Interview with Globex on Tuesday",
+      body: "Join on Zoom. Passcode: 482913",
+    });
+    const jobCode = mail({
+      subject: "Your application to Globex",
+      body: "Thank you for applying. Job code: R12345",
+    });
+    const zip = mail({
+      subject: "An update on your application",
+      body: "Globex, 1 Main St, zip code 94103",
+    });
+    const results = [
+      await classifyLinkedMail(deps, invite),
+      await classifyLinkedMail(deps, jobCode),
+      await classifyLinkedMail(deps, zip),
+    ];
+    // Each reaches the sorting step (the fake model's answer is then checked as usual).
+    expect([results.map((r) => r.kind === "skip"), calls.length]).toEqual([
+      [false, false, false],
+      3,
+    ]);
+  });
+
+  it("still skips a code mail whose subject names a sign-in", async () => {
+    const { deps, calls } = gateway(() => ok(REJECTION));
+    const login = mail({ subject: "Your Globex login", body: "Your code is 482913." });
+    expect([await classifyLinkedMail(deps, login), calls]).toEqual([
+      { kind: "skip", reason: "verification" },
+      [],
+    ]);
+  });
+
   it("sends a reply naming a company not in the email to review", async () => {
     const { deps } = gateway(() => ok({ ...REJECTION, company: "Initech" }));
     expect(await classifyLinkedMail(deps, mail())).toEqual({

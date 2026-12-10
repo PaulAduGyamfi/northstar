@@ -86,7 +86,8 @@ Exists now:
   a `matchMail` link with `senderVerified`; otherwise it is a proposal for Paul's confirm queue.
   Since NS-321 (slice 1) its caller is the inbox run (`runStatusMoves`, `packages/funnel`,
   `status.ts`, right after sorting, in `funnel inbox` and the worker's 15-minute reads): sorted
-  emails received in the last 14 days that belong to an application, oldest first
+  emails received in the last 14 days (since NS-428 also those sorted in them, if received within
+  60, `LATE_SORT_EXTRA_DAYS`) that belong to an application, oldest first
   (`readMailStatusCandidates`, `packages/db`, `mail-status-write.ts`; a link Paul made is `other`
   and never verified), only those that can still move their application (`MAIL_MOVABLE_FROM`),
   at most 25 moves and proposals a run. It decides with `mailStatusDecision`: `mailStatusChange`,
@@ -1143,7 +1144,9 @@ Exists now:
     company's own domain vouched for (since NS-345 `verified_by = 'company'`; a job site's shared
     mail domain or a link stored before migration 0131 doesn't count) is a `confirmation` or `info_other` (`NUDGE_AFTER_KINDS`: the company's turn), with no
     reply draft filed on it and no status move or such mail for the stage's days
-    (`DEFAULT_NUDGE_DAYS` 7 and 5, `parseNudgeDays` 1–60).
+    (`DEFAULT_NUDGE_DAYS` 7 and 5, `parseNudgeDays` 1–60). Since NS-428 nothing is due while
+    `heldBy` is set: newer linked mail from any sender (a job site's mail too), or an open status
+    proposal other than a confirmation (a rejection Paul hasn't decided).
   - `readNudgeCandidates` (`packages/db`, `nudge-read.ts`) reads ids and times for it, and since
     NS-261 the newest message's stored kind (null until it is classified, or in review).
   - `nudgePackage` (`reply/nudge.ts`) builds a reply package with a fixed body per stage
@@ -1538,7 +1541,9 @@ Exists now:
   Since NS-164 also `classifyLinkedMail` (`src/triage.ts`, INB-003/012): one linked message to
   its classification by the backfill's rules (verified senders only) or the `mail-classify`
   route, with the provenance check. Verification mail from any sender (a verification subject
-  or a code) is skipped before either; a refusal, invalid output, missing employer or failed
+  or a code) is skipped before either; since NS-428 a code in the body counts only when the subject
+  also reads as verification (`SUBJECT_HINTS`) or the sender is a job site's (`fromAts`), so an
+  interview's "Passcode: 482913" or a rejection's "Job code: R12345" is sorted as job mail; a refusal, invalid output, missing employer or failed
   provenance check goes to review, and a held-back call is thrown for a retry. Since NS-261 its
   result is stored: append-only `mail_classification` (`packages/db`,
   `mail-classification-write.ts`: `recordMailClassification`, one decision per recorded
@@ -3461,7 +3466,8 @@ Exists now:
   - `wait` runs `pollWindow` over the stored catcher with a Gmail reader the port builds itself
     for that token (each read through `pausableReads` and the `gmail` breaker), and answers `verified` (the catcher's secret),
     `needs_human` (with `no_email` after the one resend), `resend`, `closed` or `unavailable` (also when reads were paused or held back during the wait:
-    never a resend nobody could read).
+    never a resend nobody could read; since NS-428 also when a Gmail read failed and no mail was
+    offered, `pollWindow`'s `offered`, so a refused or expired token never reads as "no email").
   - The token is held in memory per window and dropped when the window ends, asks for a resend or
     a wait fails, or its end passes with no wait; at most `MAX_HELD_TOKENS` (8) are held;
     a `verification.wait` span carries the window id, outcome and reason only.
