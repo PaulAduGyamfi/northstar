@@ -208,7 +208,8 @@ export async function policyApprovalsToday(
 }
 
 // The names a rule kind's approvals are counted by (ADR-0051): Paul's rules of that kind, and its
-// built-in rule when it has one.
+// built-in rule when it has one. A rule of the kind he renamed earlier today isn't counted; the
+// app saves each kind's rule under one fixed name (KIND_RULE_NAMES), so that needs a hand-made set.
 function kindRuleNames(rules: readonly PolicyRule[], kind: AutoKind): string[] {
   const names = rules.filter((r) => r.kind === kind).map((r) => r.name);
   if (isDefaultOnKind(kind)) names.push(BUILT_IN_KIND_RULES[kind].name);

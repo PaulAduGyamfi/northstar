@@ -355,6 +355,37 @@ describe("a regrade after a recruiter reply was approved (ADR-0051)", () => {
     expect(await readApprovedReplies(db, candidateId)).toEqual([]);
   });
 
+  it("withdraws it for Paul on the regrade, so the feed says so", async () => {
+    await gradedRecruiterMail("A");
+    const requestId = await fileReply(reply());
+    const regraded = await regradeRecruiterMessage(db, {
+      candidateId,
+      gmailMessageId: RECRUITER_MESSAGE,
+      grade: "D",
+    });
+    if (!regraded.ok) throw new Error(regraded.error.kind);
+    const withdrawn = (await db.execute(sql`
+      select withdrawn_by from approval_withdrawal where request_id = ${requestId}`)) as unknown as {
+      rows: { withdrawn_by: string }[];
+    };
+    expect(withdrawn.rows.map((r) => r.withdrawn_by)).toEqual(["user"]);
+  });
+
+  it("keeps it when the regrade still takes the same sentence", async () => {
+    await gradedRecruiterMail("A");
+    const requestId = await fileReply(reply());
+    const regraded = await regradeRecruiterMessage(db, {
+      candidateId,
+      gmailMessageId: RECRUITER_MESSAGE,
+      grade: "B",
+    });
+    if (!regraded.ok) throw new Error(regraded.error.kind);
+    await later();
+    expect((await readApprovedReplies(db, candidateId)).map((r) => r.requestId)).toEqual([
+      requestId,
+    ]);
+  });
+
   it("leaves it out once a regrade picks another sentence", async () => {
     await gradedRecruiterMail("A");
     await fileReply(reply());
@@ -366,6 +397,39 @@ describe("a regrade after a recruiter reply was approved (ADR-0051)", () => {
     if (!regraded.ok) throw new Error(regraded.error.kind);
     await later();
     expect(await readApprovedReplies(db, candidateId)).toEqual([]);
+  });
+});
+
+describe("daily limits of the two reply kinds (ADR-0051)", () => {
+  // Graded recruiter emails, one reply each, filed in turn.
+  async function recruiterReplies(count: number): Promise<(string | null)[]> {
+    const rules: (string | null)[] = [];
+    for (let n = 0; n < count; n += 1) {
+      const message = `18c3f0a2b4d6e9${n.toString(16).padStart(2, "0")}`;
+      rules.push((await decisionOf(await fileReplyFor(reply(), message)))?.rule ?? null);
+    }
+    return rules;
+  }
+
+  it("holds the built-in recruiter reply rule to its own limit", async () => {
+    const max = BUILT_IN_KIND_RULES.recruiter_reply.maxPerDay;
+    expect(await recruiterReplies(max + 1)).toEqual([
+      ...Array(max).fill("Recruiter replies by default"),
+      null,
+    ]);
+  });
+
+  it("counts recruiter replies apart from follow-ups, though both are email replies", async () => {
+    await recruiterReplies(BUILT_IN_KIND_RULES.recruiter_reply.maxPerDay);
+    await nudgeLink();
+    expect((await decisionOf(await fileReply(nudge())))?.rule).toBe("Follow-ups by default");
+  });
+
+  it("says a paused kind is why a reply waits", async () => {
+    await gradedRecruiterMail("B");
+    await pause("agent:auto-recruiter-reply");
+    const filed = await fileReplyDraft(db, { candidateId, reply: reply() });
+    expect(filed.ok && filed.value.outcome).toEqual({ auto: false, why: "kind_paused" });
   });
 });
 

@@ -2259,7 +2259,10 @@ Exists now:
     `recruiterReplyKind` moved to `packages/domain`, re-exported by `packages/profile`); no cites,
     follow-ups or Reply-To on another domain. Approving one only lets `funnel drafts` put it in
     Gmail drafts; nothing is sent. `readApprovedReplies` leaves out one a recruiter rule approved
-    once Paul's regrade no longer fits its sentence (an F gets none), by the same SQL rule.
+    once Paul's regrade no longer fits its sentence (an F gets none), by the same SQL rule, and
+    the regrade itself withdraws such a reply for him (`withdrawUnfitReplies`,
+    `recruiter-regrade-write.ts`), so the feed says so. Each built-in rule's approval has its own
+    feed line ("Approved automatically: …", `BUILT_IN_FEED`).
   - A nudge and a recruiter reply count their daily limits apart (`policyApprovalsToday`'s rule
     names).
   - Migration 0156 lets the decision CHECK take those names with no set. Its deferred
