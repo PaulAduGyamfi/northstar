@@ -5,10 +5,10 @@ import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
 import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
 import { recordPostingCheck } from "./liveness-write.js";
-import { removeFromQueue } from "./queue-actions-write.js";
 import { createApplication } from "./origin-write.js";
 import { profileSource } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
+import { removeFromQueue } from "./queue-actions-write.js";
 import {
   countQueuedToday,
   MAX_QUEUE_READ,
