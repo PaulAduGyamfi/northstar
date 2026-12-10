@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ApplicationsBody, tableRows } from "./pipeline";
 import {
+  APPLY_YOURSELF_HINT,
   applyByHandLink,
+  applyYourselfLink,
   cardStep,
   fallbackLink,
   isWorking,
@@ -12,6 +14,7 @@ import {
   progressLine,
   progressPercent,
   stepLabel,
+  stoppedOnQuestions,
   TAKING_LONGER,
   timeLeftWords,
 } from "./progress";
@@ -420,6 +423,40 @@ describe("a job site's account stops (NS-322)", () => {
   it("says Northstar can't fill a Workday-style form yet", () => {
     expect(progressLine(at("needs_you", { account_wall_not_ready: 1 }))).toBe(
       "Northstar can't fill this job site's form yet, so you apply there yourself.",
+    );
+  });
+});
+
+// Robustness pass 2026-12-10 (#794): a way out of a stop on form questions.
+describe("applying yourself after a question stop", () => {
+  const POSTING = "https://boards.greenhouse.io/initech/jobs/101";
+
+  it("offers it only for a question nothing in Northstar can fix", () => {
+    expect([
+      stoppedOnQuestions({ too_long: 1 }),
+      stoppedOnQuestions({ not_a_choice: 2, no_setting: 1 }),
+      stoppedOnQuestions({ missing_slot: 1 }),
+      stoppedOnQuestions({ unsafe_company: 1 }),
+      // A saved or typed answer can still clear these: Northstar finishes them.
+      stoppedOnQuestions({ no_bank_answer: 1, not_matched: 1, no_setting: 1 }),
+      stoppedOnQuestions({ apply_by_hand: 1 }),
+      stoppedOnQuestions({ no_contact: 1 }),
+      stoppedOnQuestions(null),
+    ]).toEqual([true, true, true, true, false, false, false, false]);
+  });
+
+  it("links to the job's own posting, only when it is https", () => {
+    expect([
+      applyYourselfLink({ too_long: 1 }, POSTING),
+      applyYourselfLink({ too_long: 1 }, "http://boards.greenhouse.io/initech/jobs/101"),
+      applyYourselfLink({ too_long: 1 }, null),
+      applyYourselfLink({ no_contact: 1 }, POSTING),
+    ]).toEqual([{ href: POSTING, label: "Open the job posting" }, null, null, null]);
+  });
+
+  it("says plainly that Paul can send it himself", () => {
+    expect(APPLY_YOURSELF_HINT).toBe(
+      "If Northstar can't answer these questions, you can send the application yourself.",
     );
   });
 });

@@ -8,6 +8,26 @@
 // Paul applies there himself. Its words live in the web app (`STOP_SENTENCES`).
 export const BY_HAND_REASON = "apply_by_hand";
 
+// The package step's needs-you codes for a form question nothing in Northstar can fix (robustness
+// pass 2026-12-10, #794): an answer too long for its box, a choice the form doesn't list, a slot
+// the answer can't fill, a company name it can't safely put in. Settings, typed answers and drafts
+// clear the other question codes, so those stay Northstar's to finish: offering Paul the job site
+// then could send the application twice. For these, he may apply himself and say so, as for a
+// by-hand site. The web app's `NO_FIX_CODES` is the same list.
+export const NO_FIX_QUESTION_REASONS = [
+  "too_long",
+  "not_a_choice",
+  "missing_slot",
+  "unsafe_company",
+] as const;
+
+// Whether a package stop's reasons let Paul say he applied himself: a by-hand site's stop, or a
+// question nothing in Northstar can fix.
+export function mayApplyByHand(reasons: Readonly<Record<string, unknown>>): boolean {
+  if (Object.hasOwn(reasons, BY_HAND_REASON)) return true;
+  return NO_FIX_QUESTION_REASONS.some((code) => Object.hasOwn(reasons, code));
+}
+
 export const BY_HAND_SITES = ["google", "deloitte"] as const;
 export type ByHandSite = (typeof BY_HAND_SITES)[number];
 

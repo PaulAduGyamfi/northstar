@@ -312,3 +312,29 @@ export function applyByHandLink(
   const href = safeHref(byHandUrl);
   return href ? { href, label: "Apply on the job site" } : null;
 }
+
+// The question stops nothing in Northstar can fix (robustness pass 2026-12-10, #794): the same list
+// as `packages/domain`'s `NO_FIX_QUESTION_REASONS`, which lets Paul say he applied himself. Other
+// question codes stay Northstar's to finish (settings, typed answers, drafts): showing the job site
+// then could send the application twice.
+const NO_FIX_CODES = ["too_long", "not_a_choice", "missing_slot", "unsafe_company"];
+
+// Whether to offer Paul the job site for a question stop. A by-hand site's stop has its own section.
+export function stoppedOnQuestions(needs: Record<string, number> | null): boolean {
+  if (needs === null || Object.hasOwn(needs, "apply_by_hand")) return false;
+  return NO_FIX_CODES.some((code) => Object.hasOwn(needs, code));
+}
+
+export const APPLY_YOURSELF_HEADING = "Or apply on the job site yourself";
+export const APPLY_YOURSELF_HINT =
+  "If Northstar can't answer these questions, you can send the application yourself.";
+
+// The job's own posting, for a question stop: only an https link (`safeHref`).
+export function applyYourselfLink(
+  needs: Record<string, number> | null,
+  postingUrl: string | null | undefined,
+): { href: string; label: string } | null {
+  if (!stoppedOnQuestions(needs) || !postingUrl) return null;
+  const href = safeHref(postingUrl);
+  return href ? { href, label: "Open the job posting" } : null;
+}

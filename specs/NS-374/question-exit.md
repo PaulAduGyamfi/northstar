@@ -1,6 +1,6 @@
 # NS-374 (#794): a way out when a form question stops an application
 
-Status: in progress. From the robustness pass of 2026-12-10 (#794), finding 5.
+Status: implemented. From the robustness pass of 2026-12-10 (#794), finding 5.
 
 ## Problem
 
@@ -17,26 +17,35 @@ A required question Northstar can't answer stops the package for good. The codes
 
 ## Change
 
-Any package stop on a question also offers the exit Paul already has for sites he applies to
-himself (NS-393). Northstar sends nothing on this path.
+A package stop on a question nothing in Northstar can fix also offers the exit Paul already has
+for sites he applies to himself (NS-393). Northstar sends nothing on this path.
 
-1. `packages/domain`: `QUESTION_STOP_REASONS` lists the nine codes.
+1. `packages/domain`: `NO_FIX_QUESTION_REASONS` lists `too_long`, `not_a_choice`, `missing_slot` and
+   `unsafe_company`. `mayApplyByHand(reasons)` is true for `apply_by_hand` or any of them.
 2. `packages/db`: `transitionApplication`'s `queued → submitted` check (`stoppedForHand`, plain
-   code in the move's own transaction) accepts a newest stop holding `apply_by_hand` or any of
-   those codes. The move is still by `user`, reason `applied_by_hand`, `submittedVia: "handoff"`,
-   one key per application. An application Northstar is still preparing never matches: its newest
-   event is a status move.
-3. `apps/web`: an application stopped on questions shows, under its needs links, "Or apply on the
-   job site yourself" with:
+   code in the move's own transaction) uses `mayApplyByHand`. The move is still by `user`, reason
+   `applied_by_hand`, `submittedVia: "handoff"`, one key per application.
+3. `apps/web`: such an application shows "Or apply on the job site yourself" with:
    - the job's own posting (the timeline's `postingUrl`, through `safeHref`, new tab);
    - "Download your resume for this job";
    - "I applied" (the existing `ByHandActions`).
+
+The other question codes (`not_matched`, `no_bank_answer`, `no_setting`, `no_qualifier`,
+`form_mismatch`) stay Northstar's to finish: settings, typed answers and agent 4's drafts clear
+them, and showing the job site then could send the application twice. An existing page test
+already holds that: no posting link for such a stop.
+
+Left open: a choice field with no banked answer shares `no_bank_answer` with a free-text one, so
+the page can't tell them apart. It stays a dead end until the stop says which kind it is.
 
 No migration, no new endpoint. `POST /applications/applied-by-hand` and
 `GET /applications/by-hand-resume` already exist; the first now also accepts these stops.
 
 ## Tests
 
-- db: "I applied" moves an application stopped on a question (e.g. `too_long`) to submitted.
-- db: it still refuses one stopped for another reason (e.g. `no_contact`), and one with no stop.
-- web: the exit's posting link shows only for question stops, only with an https posting.
+- domain: `mayApplyByHand` allows `apply_by_hand` and each of the four codes, and refuses
+  `no_bank_answer`, `not_matched`, `no_setting`, `no_contact` and an empty stop.
+- db: "I applied" moves an application stopped on `too_long`/`not_a_choice` to submitted; it refuses
+  one stopped on `not_matched`/`no_bank_answer`, and one whose question stop a newer stop replaced.
+- web: the exit shows only for those four codes, the posting link only when it is https, and the
+  page renders the posting, the resume download and "I applied" for `not_a_choice`.

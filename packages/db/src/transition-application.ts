@@ -10,6 +10,7 @@ import {
   type InvalidEvent,
   isApplicationStatus,
   type MailKind,
+  mayApplyByHand,
   nextStatus,
   ok,
   parseDomainEvent,
@@ -203,7 +204,7 @@ async function transition(
           throw new Rollback({ kind: "NotAccountReady" });
       }
       // 3c. queued → submitted only while the application's newest status move or package stop
-      //     is the package step's `apply_by_hand` stop (NS-393), checked in the move's own
+      //     is the package step's `apply_by_hand` stop (NS-393) or a question stop (#794), checked in the move's own
       //     transaction: a queued application Northstar is still preparing never skips the Gate.
       if (byHand && !(await stoppedForHand(tx, input))) {
         throw new Rollback({ kind: "NotAppliedByHand" });
@@ -262,7 +263,8 @@ async function accountReadyHandoff(tx: Tx, input: TransitionInput): Promise<bool
 }
 
 // Whether the application's newest status move or package stop is a `package.needs_human` whose
-// reasons name `apply_by_hand` (the progress reader's rule, readApplicationProgress).
+// reasons name `apply_by_hand` or (2026-12-10 pass, #794) a question nothing in Northstar can fix
+// (`mayApplyByHand`; the progress reader's rule, readApplicationProgress).
 // It takes no row lock: a pipeline run that moves the application meanwhile changes its status,
 // and step 4's conditional update (`status = 'queued'`) then refuses the move as StaleStatus.
 async function stoppedForHand(tx: Tx, input: TransitionInput): Promise<boolean> {
@@ -276,7 +278,12 @@ async function stoppedForHand(tx: Tx, input: TransitionInput): Promise<boolean> 
   const [newest] = result.rows;
   if (newest?.type !== "package.needs_human") return false;
   const reasons = (newest.payload as { reasons?: unknown } | null)?.reasons;
-  return typeof reasons === "object" && reasons !== null && Object.hasOwn(reasons, "apply_by_hand");
+  // A by-hand site's stop, or a form question nothing in Northstar can fix (2026-12-10 pass, #794).
+  return (
+    typeof reasons === "object" &&
+    reasons !== null &&
+    mayApplyByHand(reasons as Record<string, unknown>)
+  );
 }
 
 // The stored event for this idempotency key, if the same move already happened.
