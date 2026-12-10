@@ -348,6 +348,16 @@ Exists now:
   next step (a page, or the command to type). Since NS-296 (slice 1) Today shows them: the running
   line under its title and, until everything is set up, a "Get started" card (`todaySetup`); a
   failed read says it can't check, and the rest of Today renders as before.
+  Since NS-377 the checklist isn't complete while nothing can go out: `readSetupFacts` also says
+  whether checking for new jobs, preparing and sending are on (the value in effect, with the
+  settings file's starting values passed as `SetupEnvText`), whether the browser pool beats ready,
+  whether `auto_apply` is paused and whether any company has a web address, and `GET /setup` adds
+  `claudeKey` (`isRealKey`, a yes or no only). Each missing one is a step: the switches go to
+  "What Northstar does for you", a pause and the browser to Status, an address to Settings (after
+  the steps that save jobs), and the key to "Turning things on" and `pnpm beta:check`; the browser
+  step shows only once sending is on and Northstar runs. Neither the pause Paul chose nor the
+  browser step takes Today's main button (`mainSetup`): the browser keeps NS-360's "Set up
+  sending". `googleWorking` keeps its meaning: connecting Google stays optional.
   Since NS-188 also application origin (INB-007), stored in events: `createApplication`
   (`origin-write.ts`) writes the row and `application.created` with `startedBy` in one
   transaction; a move to `submitted` must carry `submittedVia` (`auto` or `approved` from the
