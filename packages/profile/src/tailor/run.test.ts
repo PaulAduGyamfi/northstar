@@ -188,6 +188,29 @@ describe("tailorForJob", () => {
     ]);
   });
 
+  it("refuses a resume that fails its own check and saves nothing (NS-374 R10)", async () => {
+    const master = sampleMaster();
+    // An atom whose quote uses another script's digit: the tailor copies the line verbatim,
+    // so the page fails its own check ("uses digits other than 0-9").
+    const atoms = master.atoms.map((a, i) =>
+      i === 0 ? { ...a, sourceQuote: `${a.sourceQuote} \u0663` } : a,
+    );
+    const { deps, saved } = fake({
+      ok: true,
+      value: {
+        profileSourceId: "source-1",
+        master: { ...master, atoms },
+        job: { id: JOB_ID, ...sampleJob() },
+      },
+    });
+    const run = await tailorForJob(deps, JOB_ID, []);
+    expect([run.kind, run.kind === "invalid" && run.failures.length > 0, saved.length]).toEqual([
+      "invalid",
+      true,
+      0,
+    ]);
+  });
+
   it("passes on the reader's refusal and saves nothing", async () => {
     const { deps, saved } = fake({ ok: false, error: { kind: "JobNotReady" } });
     expect([await tailorForJob(deps, JOB_ID, []), saved]).toEqual([

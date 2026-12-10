@@ -19,7 +19,7 @@ import {
   TailoredResume,
   type TailorJob,
 } from "./types.js";
-import { type TailorValidation, validateTailoredResume } from "./validate.js";
+import { type TailorFailure, type TailorValidation, validateTailoredResume } from "./validate.js";
 
 // Tailoring a stored job end to end (NS-146, TLR-001/003/005): plain code, no model. Read the
 // master and the job, fit one page, apply Paul's toggles, validate, score on the PDF, diff, store
@@ -86,6 +86,9 @@ export type TailorRun =
   | { kind: "refused"; reason: TailorInputError["kind"] }
   // Only skills the tailor added can be turned off; a skill the master lists stays (TLR-003).
   | { kind: "bad_toggle"; names: string[] }
+  // The page failed its own provenance check (ADR-0004): nothing is saved, so no package can send
+  // it. The failures say which line and why, for Paul's own command (NS-374 R10).
+  | { kind: "invalid"; failures: TailorFailure[] }
   | {
       kind: "tailored";
       master: MasterResume;
@@ -141,6 +144,9 @@ export async function tailorForJob(
   // Toggles change the page: score what will actually be sent.
   const pdf = drop.length === 0 ? worded.fitted.pdf : await renderResumePdf(resume, master);
   const validation = validateTailoredResume(resume, master, job);
+  // A line that cites no atom, a number or name its atoms don't hold, a lost role: never stored,
+  // so the application waits for Paul rather than send a claim nothing backs (NS-374 R10).
+  if (!validation.ok) return { kind: "invalid", failures: validation.failures };
   const score = await preSendScoreFromPdf({ master, job, resume, pdf: pdf.bytes });
   const diff = diffResume(master, resume);
   const reworded = worded.outcome === "used" || worded.outcome === "reused";
