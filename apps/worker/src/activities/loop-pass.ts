@@ -39,11 +39,21 @@ export const LOOP_ACTIVITIES: Record<string, Reading> = {
     loop: () => "board_poll",
     outcome: (r) => (field(r, "on") === false ? "off" : "ran"),
   },
-  // NS-382: off by Paul's setting, or paused by the `source:discovery` switch, reads as off.
+  // NS-382: off by Paul's setting, or paused by the `source:discovery` switch, reads as off; so
+  // does a pass with no job titles to match (waiting for Paul, nothing read). The web index not
+  // answering is trouble. Only a pass that read the index (`done`), or another one held (`busy`),
+  // ran (robustness pass 2026-12-10, finding 7).
   seedFromIndex: {
     loop: () => "discovery_seed",
-    outcome: (r) => (field(r, "on") === false || field(r, "status") === "paused" ? "off" : "ran"),
+    outcome: (r) => {
+      if (field(r, "on") === false) return "off";
+      const status = field(r, "status");
+      if (status === "paused" || status === "no_titles") return "off";
+      return status === "index_unavailable" ? "failed" : "ran";
+    },
   },
+  // #794 item 31: no setting of its own, so every pass ran (a held-back job site is counted).
+  checkPostings: { loop: () => "posting_check", outcome: () => "ran" },
   startPipelines: {
     loop: () => "job_pipeline",
     outcome: (r) => (field(r, "on") === false ? "off" : "ran"),

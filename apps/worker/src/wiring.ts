@@ -32,6 +32,7 @@ import {
   readFeatureSettings,
   readIndependentWork,
   readJobAtsSources,
+  readJobsToCheck,
   readKnownBoards,
   readMissedRounds,
   readPackageInputs,
@@ -55,6 +56,7 @@ import {
   recordDraftExtract,
   recordFreshAlert,
   recordLoopPass,
+  recordPostingCheck,
   recordRedrive,
   recordRoundStart,
   releasePollLease,
@@ -66,6 +68,7 @@ import {
   savePollResult,
   saveTailoredResume,
   takePollLease,
+  withdrawClosedApplications,
 } from "@northstar/db";
 import { CandidateId, isPackageRule, type PolicyRule } from "@northstar/domain";
 import {
@@ -121,6 +124,7 @@ import {
   draftableForApplication,
   draftLetterForApplication,
   mapStoredLaterPage,
+  NO_BROWSER_WHAT,
   oracleQuestionRule,
   prepareApplication,
   prepareGenericPackage,
@@ -140,6 +144,8 @@ import {
 import {
   alertPass,
   backfillDescriptions,
+  checkPass,
+  checkWindow,
   completeDrafts,
   DNS_TIMEOUT_MS,
   type DraftStep,
@@ -203,6 +209,11 @@ import { recordingLoopPasses } from "./activities/loop-pass.js";
 import { createNotifyActivities } from "./activities/notify.js";
 import { createPipelineActivities, type PipelinePorts } from "./activities/pipeline.js";
 import {
+  createPostingCheckActivities,
+  type PostingCheckPorts,
+  postingCheckLetter,
+} from "./activities/posting-check.js";
+import {
   createPrepPlanActivities,
   type PrepPlanPorts,
   prepPlanLetter,
@@ -249,6 +260,7 @@ export type PoolActivities = {
     ReturnType<typeof createStarterActivities> &
     ReturnType<typeof createBoardPollActivities> &
     ReturnType<typeof createDiscoverySeedActivities> &
+    ReturnType<typeof createPostingCheckActivities> &
     ReturnType<typeof createGoogleReadsActivities> &
     ReturnType<typeof createPrepPlanActivities>;
   // Null while no Chromium is named (WORKER_CHROMIUM_PATH): nothing can be submitted. Bound
@@ -300,7 +312,9 @@ export function workerActivities(
   // logged by class and never fails the pass.
   const pipeline = recordingLoopPasses(
     {
-      ...createEndingActivities(db),
+      ...createEndingActivities(db, async (candidateId) =>
+        applyBrowserOn(await readFeatureSettings(db, candidateId), config.featureEnv ?? {}),
+      ),
       ...createSweepActivities(
         (candidateId) => sweepStaleClaims(dbSweepPorts(db), candidateId),
         db,
@@ -341,6 +355,9 @@ export function workerActivities(
       // Daily discovery through the public web index (NS-382): registered always; a pass does
       // nothing while Paul's `discovery_seed` is off or `source:discovery` is paused.
       ...createDiscoverySeedActivities(discoverySeedPorts(db, config.featureEnv ?? {})),
+      // Hourly posting liveness (#794 item 31): registered always; each job site's
+      // `source:<ats>` switch and breaker hold its postings back.
+      ...createPostingCheckActivities(postingCheckPorts(db)),
       // Gmail and Calendar reads with the stored grant (NS-320 slice 3): registered always; a pass
       // does nothing until the reads client and vault key are set and Paul connects.
       ...createGoogleReadsActivities(google),
@@ -426,22 +443,27 @@ export function workerActivities(
 
 // A general-filler browser left running (NS-346, #678, options 1 + 4): it stays until the worker
 // restarts, cut off from the network since its checking proxy closed, and Paul sees one "Needs your
-// attention" item a candidate per worker process (`browser_close:<process run>`), whose fix is
+// attention" item a candidate per worker process, whose fix is
 // restarting the worker. A failed record is logged by class and never fails the submission.
+// The Greenhouse driver's browser has no checking proxy, so one it left running still has its
+// network (the robustness pass's wording sweep, 2026-12-10): its letter says so
+// (`left_running_open`). One letter a candidate per process for each kind, so neither hides the
+// other's cause (`browser_close:<process run>:<reason>`): a restart clears both.
+export type LeftRunningReason = "left_running" | "left_running_open";
 export function leftRunningLetter(
   db: Db,
   processRun: string,
-): (candidateId: CandidateId, errorClass: string) => Promise<void> {
-  return async (candidateId, errorClass) => {
+): (candidateId: CandidateId, errorClass: string, reason?: LeftRunningReason) => Promise<void> {
+  return async (candidateId, errorClass, reason = "left_running") => {
     console.error(JSON.stringify({ level: "warn", msg: "a browser was left running", errorClass }));
     try {
       const recorded = await recordDeadLetter(db, {
         candidateId,
         kind: "apply.browser_close",
         subject: `candidate:${candidateId}`,
-        reasonCode: "left_running",
+        reasonCode: reason,
         attempts: 1,
-        idempotencyKey: `browser_close:${processRun}`,
+        idempotencyKey: `browser_close:${processRun}:${reason}`,
       });
       // A refused letter is never dropped silently: its refusal's kind is logged.
       if (!recorded.ok) {
@@ -604,14 +626,32 @@ export function browserPorts(
     launch: typeof launchFormDriver;
     launchGeneric: typeof launchGenericDriver;
     checks: AddressChecks;
-    // A general-filler browser that wouldn't close (NS-346), by its error's class only.
-    onLeftRunning?: (candidateId: CandidateId, errorClass: string) => Promise<void>;
+    // A browser that wouldn't close (NS-346; the Greenhouse driver's too since the robustness
+    // pass's wording sweep), by its error's class only.
+    onLeftRunning?: (
+      candidateId: CandidateId,
+      errorClass: string,
+      reason?: LeftRunningReason,
+    ) => Promise<void>;
   },
 ): Pick<ApplyPorts, "readFile" | "openDriver"> & Required<Pick<ApplyPorts, "openGenericDriver">> {
   return {
     readFile: (sha256) => deps.readFile(candidateId, sha256),
+    // A browser that won't close is told to the same once-per-process letter as the general
+    // filler's (the robustness pass's wording sweep, 2026-12-10).
     openDriver: (hosts) =>
-      deferredFormDriver(() => deps.launch({ hosts, executablePath: chromiumPath })),
+      deferredFormDriver(() =>
+        deps.launch({
+          hosts,
+          executablePath: chromiumPath,
+          ...(deps.onLeftRunning === undefined
+            ? {}
+            : {
+                onLeftRunning: (errorClass: string) =>
+                  deps.onLeftRunning?.(candidateId, errorClass, "left_running_open"),
+              }),
+        }),
+      ),
     openGenericDriver: (host) =>
       deferredGenericDriver(() =>
         deps.launchGeneric({
@@ -765,6 +805,9 @@ export function pipelinePorts(
         [],
       );
       if (run.kind === "tailored") return { kind: "tailored", saved: run.saved };
+      // A page that failed its own check is never saved (NS-374 R10): a code only, never the
+      // failures, which quote resume lines.
+      if (run.kind === "invalid") return { kind: "refused", reason: "invalid_resume" };
       return run.kind === "refused"
         ? { kind: "refused", reason: run.reason }
         : { kind: "bad_toggle", reason: "bad_toggle" };
@@ -794,11 +837,17 @@ export function pipelinePorts(
     genericReady: async (candidateId) =>
       chromiumPath !== null &&
       applyBrowserOn(await readFeatureSettings(db, candidateId), featureEnv),
-    genericOff: (candidateId, applicationId) =>
-      prepareGenericPackage(db, { candidateId, applicationId }, async () => ({
+    // Why no browser can run, so the needs-you line names the fix (robustness pass 2026-12-10,
+    // finding 9): sending off is Paul's switch; sending on with no Chromium named is this
+    // machine's setup. A failed read throws, so the step retries, as genericReady's does.
+    genericOff: async (candidateId, applicationId) => {
+      const sending = applyBrowserOn(await readFeatureSettings(db, candidateId), featureEnv);
+      const what = sending ? NO_BROWSER_WHAT : "sending";
+      return prepareGenericPackage(db, { candidateId, applicationId }, async () => ({
         kind: "off",
-        what: "browser",
-      })),
+        what,
+      }));
+    },
     bankAnswers: (candidateId) =>
       spanned("pipeline.answers_bank", async (span) => {
         const report = await bankApprovedDrafts({
@@ -1523,6 +1572,32 @@ export function discoverySeedPorts(
     beat: () => Context.current().heartbeat(),
     recordLetter: ({ candidateId, key }) =>
       recordDeadLetter(db, discoverySeedLetter(candidateId, key)),
+  };
+}
+
+// The posting liveness loop's ports (#794 item 31): the same checkPass binding `jobs check` has in
+// the sources CLI, with the same due rule (checkWindow), scoped to the pass's candidate.
+export function postingCheckPorts(db: Db, deps: FetchDeps = fetchDeps): PostingCheckPorts {
+  return {
+    check: (candidateId) =>
+      checkPass(
+        {
+          ...deps,
+          // Each ATS's kill switch and breaker, `source:<ats>`, read at call time.
+          guard: dbPollGuard(db, candidateId),
+          store: {
+            due: (now) => readJobsToCheck(db, candidateId, checkWindow(now)),
+            record: (job, outcome) =>
+              recordPostingCheck(db, { candidateId, jobId: job.jobId, ats: job.ats, outcome }),
+            // A closed job's application that hasn't gone out is withdrawn (NS-218, NS-239).
+            withdrawClosed: () => withdrawClosedApplications(db, candidateId),
+          },
+        },
+        new Date(),
+      ),
+    beat: () => Context.current().heartbeat(),
+    recordLetter: ({ candidateId, key }) =>
+      recordDeadLetter(db, postingCheckLetter(candidateId, key)),
   };
 }
 

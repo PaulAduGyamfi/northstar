@@ -1,7 +1,14 @@
 import type { JobToCheck, PostingOutcome } from "@northstar/db";
 import type { CallDecision, CallOutcome } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
-import { type CheckPassDeps, checkPass, checkPosting, checkTarget } from "./liveness.js";
+import {
+  CHECK_LIMIT,
+  type CheckPassDeps,
+  checkPass,
+  checkPosting,
+  checkTarget,
+  checkWindow,
+} from "./liveness.js";
 import { fakeWeb, type Page } from "./test/fake-web.js";
 
 // Posting liveness (NS-173 slice 2, SRC-010). A fake web; synthetic boards and ids.
@@ -241,6 +248,17 @@ describe("checkPass", () => {
       checked: 1,
       open: 1,
       withdrawn: null,
+    });
+  });
+});
+
+describe("checkWindow (#794 item 31)", () => {
+  it("looks at jobs not tried in a day, closed ones weekly, at most CHECK_LIMIT a pass", () => {
+    const now = new Date("2026-12-10T12:00:00Z");
+    expect(checkWindow(now)).toEqual({
+      checkedBefore: new Date("2026-12-09T12:00:00Z"),
+      closedCheckedBefore: new Date("2026-12-03T12:00:00Z"),
+      limit: CHECK_LIMIT,
     });
   });
 });

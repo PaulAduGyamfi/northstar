@@ -48,6 +48,9 @@ const Handoffs = z.object({
       // `account`: an account step stopped before the form was opened (NS-322), so nothing was
       // sent and "My account is ready" applies; `form` otherwise.
       stage: z.enum(["form", "account"]),
+      // Whether submit was pressed or may have been (a press row, NS-389). False: the form can't
+      // have gone out, so the card never says it may have (the wording sweep, 2026-12-10).
+      pressed: z.boolean(),
       createdAt: z.string(),
       // Only on a handoff for required fields (NS-361): the labels shown, and how many more.
       missing: z
@@ -119,6 +122,7 @@ export function handoffEndpoints(ports: HandoffPorts): AnyEndpoint[] {
               reason: h.reason,
               applyUrl: h.applyUrl,
               stage: h.stage,
+              pressed: h.pressed,
               createdAt: h.createdAt.toISOString(),
               ...(m === undefined ? {} : { missing: missingView(m) }),
             };

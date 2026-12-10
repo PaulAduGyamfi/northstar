@@ -14,6 +14,7 @@ import { inputProblem } from "./workflows/ending.js";
 import type { GoogleReadsInput } from "./workflows/google-reads.js";
 import type { NotifyInput } from "./workflows/notify.js";
 import { type PipelineInput, pipelineInputProblem } from "./workflows/pipeline-plan.js";
+import type { PostingCheckInput } from "./workflows/posting-check.js";
 import type { PrepPlanInput } from "./workflows/prep-plan.js";
 import type { RelayInput } from "./workflows/relay.js";
 import type { StarterInput } from "./workflows/starter.js";
@@ -71,6 +72,8 @@ export const STARTER_WORKFLOW_ID = "job-pipeline-starter";
 export const BOARD_POLL_WORKFLOW_ID = "board-poll";
 // The one daily discovery through the public web index (NS-382).
 export const DISCOVERY_SEED_WORKFLOW_ID = "discovery-seed";
+// The one hourly posting liveness check (#794 item 31).
+export const POSTING_CHECK_WORKFLOW_ID = "posting-check";
 // The one interview prep planning loop (NS-355 slice 2).
 export const PREP_PLAN_WORKFLOW_ID = "prep-plan";
 // The Gmail and Calendar reads with the stored grant (NS-320 slice 3): one workflow per kind.
@@ -317,6 +320,21 @@ export async function ensureDiscoverySeed(
   });
 }
 
+// Starts the one hourly posting liveness check (#794 item 31), or keeps the one already running.
+export async function ensurePostingCheck(
+  port: TemporalPort,
+  input: PostingCheckInput,
+): Promise<void> {
+  for (const id of input.candidateIds) {
+    if (!UUID.test(id)) throw new Error("candidateIds: every id must be a uuid");
+  }
+  await port.start("postingCheckWorkflow", {
+    workflowId: POSTING_CHECK_WORKFLOW_ID,
+    args: [input],
+    reuse: "existing",
+  });
+}
+
 // Starts the one interview prep planning loop (NS-355 slice 2), or keeps the one already running.
 export async function ensurePrepPlan(port: TemporalPort, input: PrepPlanInput): Promise<void> {
   for (const id of input.candidateIds) {
@@ -365,6 +383,9 @@ export async function ensureLoops(
   // Always (NS-382): its daily pass reads Paul's `discovery_seed` each time (on unless he turned
   // it off) and does nothing while it is off or `source:discovery` is paused.
   await ensureDiscoverySeed(port, { candidateIds });
+  // Always (#794 item 31): hourly, it re-checks saved jobs' postings so a closed one leaves the
+  // queue. Each job site's `source:<ats>` switch and breaker hold its postings back.
+  await ensurePostingCheck(port, { candidateIds });
   // Gmail and Calendar reads with the stored grant (NS-320 slice 3): only while their client and
   // the vault key are set. Since NS-374 item 38 the inbox runs without a Claude key too: linking,
   // rule-sorted mail, status moves and nudges go ahead, and model sorting and grading wait for a

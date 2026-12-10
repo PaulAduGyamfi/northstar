@@ -17,7 +17,13 @@ export type GoogleReadsWhat = "inbox" | "interviews";
 // Why a letter is recorded: every attempt failed, the stored grant can't be opened, (NS-357)
 // Google refused the read, so retrying wouldn't help, or (NS-375) a step of the inbox run stopped
 // partway, which the run itself reports instead of throwing.
-export type GoogleReadsLetterWhy = "failed" | "unreadable" | "refused" | "stopped";
+// (Robustness pass 2026-12-10, finding 11) Google refused the reads client itself.
+export type GoogleReadsLetterWhy =
+  | "failed"
+  | "unreadable"
+  | "refused"
+  | "stopped"
+  | "client_refused";
 
 // The inbox run's steps, in the order it runs them (`runInboxWith`'s report: `<step>StoppedBy`).
 export const INBOX_STEPS = ["poll", "classify", "status", "grade", "reply", "nudge"] as const;
@@ -162,6 +168,7 @@ export function createGoogleReadsActivities(ports: GoogleReadsPorts) {
       } catch (error) {
         throw failure(error);
       }
+      if (access.kind === "client_refused") await clientRefused(candidateId, what);
       if (access.kind !== "ok") return { ran: false, why: access.kind };
       let stops: readonly InboxStop[] | undefined;
       try {
@@ -174,6 +181,21 @@ export function createGoogleReadsActivities(ports: GoogleReadsPorts) {
       clearInterval(handle);
       running.delete(slot);
     }
+  }
+  // Google refused the reads client (a deleted client or a wrong secret): every pass gets the
+  // same answer until Paul fixes the settings file, so one letter a kind a UTC day names it, apart
+  // from Google not answering. A letter that can't be recorded fails the pass, so a retry records
+  // it (the pass asked Google nothing else).
+  async function clientRefused(candidateId: CandidateId, what: GoogleReadsWhat): Promise<void> {
+    const day = (ports.now?.() ?? new Date()).toISOString().slice(0, 10);
+    const key = `google.read_pass:${candidateId}:${what}:client_refused:${day}`;
+    let result: Awaited<ReturnType<GoogleReadsPorts["recordLetter"]>>;
+    try {
+      result = await ports.recordLetter({ candidateId, what, key, why: "client_refused" });
+    } catch (error) {
+      throw failure(error);
+    }
+    if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);
   }
   // A run that finished but whose steps stopped partway (NS-375): each fault other than an outage
   // is one letter a step a UTC day, so a poll that keeps stopping shows under "Needs your attention" without a new
@@ -282,12 +304,15 @@ export const googleReadsLetter = (
   reasonCode:
     why === "unreadable"
       ? "grant_unreadable"
-      : why === "refused"
-        ? `${what}_refused`
-        : why === "stopped"
-          ? `${what}_${step ?? "run"}_stopped`
-          : `${what}_pass_failed`,
-  // An unreadable grant, a refusal and a stopped step are one try's answer, not an exhausted retry.
+      : why === "client_refused"
+        ? "client_refused"
+        : why === "refused"
+          ? `${what}_refused`
+          : why === "stopped"
+            ? `${what}_${step ?? "run"}_stopped`
+            : `${what}_pass_failed`,
+  // An unreadable grant, a refusal, a refused client and a stopped step are one try's answer, not
+  // an exhausted retry.
   attempts: why === "failed" ? GOOGLE_READS_ATTEMPTS : 1,
   idempotencyKey: key,
 });

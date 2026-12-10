@@ -23,6 +23,7 @@ export type Loops = z.infer<typeof LoopsBody>;
 export const LOOP_NAMES: Record<string, string> = {
   board_poll: "Checking company job lists for new jobs",
   discovery_seed: "Finding new companies through a public web index",
+  posting_check: "Checking whether saved job postings are still open",
   job_pipeline: "Getting applications ready for strong matches",
   decision_relay: "Acting on what you approve",
   notify: "Sending your notifications",

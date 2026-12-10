@@ -141,6 +141,27 @@ describe("googleReadAccess (NS-320)", () => {
     }
   });
 
+  it("says Google refused the reads client itself, and breaks nothing", async () => {
+    const replies = [
+      { status: 401, body: { error: "invalid_client" } },
+      { status: 400, body: { error: "unauthorized_client" } },
+    ] as const;
+    for (const reply of replies) {
+      google(() => reply);
+      const { p, broken } = ports();
+      expect([await googleReadAccess(p, CANDIDATE), broken]).toEqual([
+        { kind: "client_refused" },
+        [],
+      ]);
+    }
+  });
+
+  it("still reads another 400 as Google being unavailable", async () => {
+    google(() => ({ status: 400, body: { error: "invalid_request" } }));
+    const { p, broken } = ports();
+    expect([await googleReadAccess(p, CANDIDATE), broken]).toEqual([{ kind: "unavailable" }, []]);
+  });
+
   it("refuses a sealed copy made under another key, asking nothing", async () => {
     const sent = google(() => ({ status: 200, body: {} }));
     const other = grant(REFRESH, masterKeyFrom(randomBytes(32)));

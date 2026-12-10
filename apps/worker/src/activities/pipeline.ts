@@ -55,7 +55,8 @@ export type PipelinePorts = {
   // (Paul's stored apply_browser, else WORKER_APPLY_BROWSER) and WORKER_CHROMIUM_PATH names one.
   genericReady: (candidateId: CandidateId) => Promise<boolean>;
   // The general filler's producer with a read that answers "off", for when no browser can run:
-  // it records the `browser_off` needs-you line (after the same input checks), opening nothing.
+  // it records the `browser_off` or `no_browser` needs-you line (after the same input checks),
+  // opening nothing.
   genericOff: (candidateId: CandidateId, applicationId: string) => Promise<PrepareResult>;
   // Banks the answer drafts Paul approved (bankApprovedDrafts), before a package is built, so
   // the package reuses them (NS-281 slice 3c-2). Runs whether drafting is on or off.

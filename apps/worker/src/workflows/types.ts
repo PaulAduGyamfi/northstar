@@ -65,6 +65,8 @@ export const STARTER_ATTEMPTS = 3;
 export const BOARD_POLL_ATTEMPTS = 3;
 // The daily discovery pass's attempts (NS-382), as the board poll's: then one dead letter a run.
 export const DISCOVERY_SEED_ATTEMPTS = 3;
+// The hourly posting liveness pass's attempts (#794 item 31): then one dead letter a pass.
+export const POSTING_CHECK_ATTEMPTS = 3;
 
 // Attempts a pass of the Gmail or Calendar reads gets (NS-320 slice 3) before its dead letter.
 export const GOOGLE_READS_ATTEMPTS = 3;

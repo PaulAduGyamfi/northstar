@@ -103,6 +103,20 @@ async function readSourcesOf(
   return bySource;
 }
 
+// Which of the given jobs no application package can be built for (NS-374 finding 6): the
+// queueing rule's own `preparableKind` over the same sources in the same order, with the caller's
+// `mayOpen`. Jobs shows why such a strong match never becomes an application. Read-only, ids only.
+export async function readCantPrepare(
+  db: Db,
+  candidateId: CandidateId,
+  jobIds: readonly string[],
+  options: { mayOpen?: (url: string) => boolean } = {},
+): Promise<Set<string>> {
+  const ids = [...new Set(jobIds)];
+  const sources = await readSourcesOf(db, candidateId, ids);
+  return new Set(ids.filter((id) => preparableKind(sources.get(id) ?? [], options) === null));
+}
+
 // The same read, with how many queue-band jobs it held back for an open application at their
 // company, or for a fresher job at the same company this pass (NS-354), and (NS-380) how many no
 // application package can be built for (`preparableKind`: a job site with no package step, such

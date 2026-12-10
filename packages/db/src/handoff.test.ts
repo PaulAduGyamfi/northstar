@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { claimSubmission, recordNeedsHuman } from "./apply-write.js";
+import { claimSubmission, recordNeedsHuman, recordSubmitPressed } from "./apply-write.js";
 import { decideApprovals, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
@@ -137,6 +137,25 @@ describe("recordNeedsHuman with an apply URL", () => {
       ]);
     },
   );
+
+  // The wording sweep (2026-12-10): a stop the sweep closed before any press can't have sent it.
+  it("says whether submit was pressed, from the submission's press row", async () => {
+    // A driver error before any press leaves the ATS lane free (NS-389), so the next claim goes on.
+    const before = await inProgress();
+    await recordNeedsHuman(db, candidateId, before.submissionId, "driver_error", APPLY_URL);
+    const after = await inProgress();
+    const pressed = await recordSubmitPressed(db, candidateId, after.submissionId);
+    if (!pressed.ok) throw new Error("not pressed");
+    await recordNeedsHuman(db, candidateId, after.submissionId, "outcome_unknown", APPLY_URL);
+    // Both open at the same clock time, so their order isn't fixed: compare by submission.
+    const open = await listOpenHandoffs(db, candidateId);
+    expect(new Map(open.map((h) => [h.submissionId, h.pressed]))).toEqual(
+      new Map([
+        [before.submissionId, false],
+        [after.submissionId, true],
+      ]),
+    );
+  });
 
   it("stores no handoff without an apply URL when no package is stored", async () => {
     const { submissionId } = await inProgress();

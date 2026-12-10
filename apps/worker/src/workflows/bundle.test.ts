@@ -27,6 +27,8 @@ describe("the workflow bundle", () => {
     expect(code).toContain("prepPlanWorkflow");
     // NS-382: the daily discovery (ensureLoops starts it by this name).
     expect(code).toContain("discoverySeedWorkflow");
+    // #794 item 31: the hourly posting check (ensureLoops starts it by this name).
+    expect(code).toContain("postingCheckWorkflow");
   }, 60_000);
 });
 

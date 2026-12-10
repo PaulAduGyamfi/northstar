@@ -56,10 +56,12 @@ const launch = async () => {
 };
 
 describe("workerActivities", () => {
-  it("gives the pipeline pool the ending, sweep, relay, notifier, job pipeline, starter, board poll, daily discovery and Google reads activities, and no browser pool while it is off", () => {
+  it("gives the pipeline pool the ending, sweep, relay, notifier, job pipeline, starter, board poll, daily discovery, posting check and Google reads activities, and no browser pool while it is off", () => {
     const pools = workerActivities(db, loadWorkerConfig({}), launch);
     expect([Object.keys(pools.pipeline).sort(), pools.applyBrowser]).toEqual([
       [
+        // NS-374 (#794 item 31): the hourly posting liveness loop, registered always.
+        "checkPostings",
         // NS-281 slice 3c-2: the answer-draft step, registered always (it does nothing while off).
         "draftAnswers",
         "notifyHandoffs",
@@ -78,6 +80,7 @@ describe("workerActivities", () => {
         "recordGoogleReadsFailure",
         "recordNotifyFailure",
         "recordPipelineEnding",
+        "recordPostingCheckFailure",
         "recordPrepPlanFailure",
         "recordRelayFailure",
         "recordStarterFailure",
@@ -345,6 +348,29 @@ describe("browserPorts", () => {
     expect(launches).toEqual([
       { hosts: ["boards.greenhouse.io"], executablePath: "/opt/chromium/chrome" },
     ]);
+  });
+
+  it("tells a Greenhouse browser left running to the letter as one that still has its network", async () => {
+    const told: unknown[] = [];
+    const fake: FormDriver = {
+      open: async () => ({ kind: "challenge", challenge: "captcha" }) as const,
+      fillAndSubmit: async () => ({ kind: "challenge", challenge: "captcha" }) as const,
+      close: async () => {},
+    };
+    const ports = browserPorts(CANDIDATE, "/opt/chromium/chrome", {
+      readFile: async () => null,
+      launch: async (options) => {
+        await options.onLeftRunning?.("BrowserCloseTimeout");
+        return fake;
+      },
+      launchGeneric,
+      checks: CHECKS,
+      onLeftRunning: async (...args) => {
+        told.push(args);
+      },
+    });
+    await ports.openDriver(["boards.greenhouse.io"]).open("https://boards.greenhouse.io/x/jobs/1");
+    expect(told).toEqual([[CANDIDATE, "BrowserCloseTimeout", "left_running_open"]]);
   });
 
   it("starts the general filler's browser bound to the apply host and the address checks, only on the first open", async () => {

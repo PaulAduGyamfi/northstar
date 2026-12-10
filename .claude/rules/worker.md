@@ -60,7 +60,8 @@ runs `prepareGenericPackage` on the
 `apply-browser` queue (`src/activities/generic-prepare.ts`, behind
 `patched("ns-316-generic-producer")`). The page, its map and Paul's values stay in that activity:
 only ids and codes cross Temporal. Hand it over only while a browser can run (`genericReady`);
-otherwise the `pipeline` pool records `browser_off` itself, so no task waits on a stopped pool. A
+otherwise the `pipeline` pool records `browser_off` (sending off) or `no_browser` (sending on, no
+browser named; the wording sweep, 2026-12-10) itself, so no task waits on a stopped pool. A
 filed generic round (`packageKind: "generic"`) starts its submission run since slice 8c (behind
 `patched("ns-316-generic-submit")`), which waits for Paul's decision like any round: no policy can
 approve one.
@@ -184,6 +185,14 @@ on `pipeline`, always started by `ensureLoops`: each pass reads Paul's `discover
 `source:discovery` switch, each ATS's switch, the found boards' breakers and the shared daily cap
 stay `seedBoards`' own. Counts and a status code only cross Temporal; a pass failing its 3
 attempts is one `jobs.discover` letter a run. Never fork `seedBoards`' steps here.
+Since NS-374 (#794 item 31) the posting liveness loop (`src/workflows/posting-check.ts`,
+`src/activities/posting-check.ts`) runs `checkPass`, `jobs check`'s own function, hourly on
+`pipeline`, always started by `ensureLoops`, with the same due rule (`checkWindow`). It has no
+setting: each job site's `source:<ats>` switch and breaker are `checkPass`' own. Counts only cross
+Temporal; a pass failing its 3 attempts is one `jobs.check` letter a pass. Keep it its own loop:
+never fold it into the board poll, where a failing check would hold the poll back or hide.
+It has no lease across processes (the `running` set covers one worker): `jobs check` run beside it
+could count two quick closed answers as two in a row, so the docs say not to run both.
 Since NS-355 slice 2 the prep planning loop (`src/workflows/prep-plan.ts`,
 `src/activities/prep-plan.ts`) runs `funnel prep`'s own `planPrep` hourly over stored busy time:
 it proposes and files plans with the Gate, never reads or writes a calendar, and starts only while
@@ -254,6 +263,9 @@ with the full recorded section 1), and only the emailed code is a fake `Verifica
 flow to the recording, including behaviour the code depends on (the phone box's reformatting, rows
 that set a combobox only when clicked; the cookie banner is shown but doesn't cover the buttons),
 and never loosen the test to get green.
+`src/limits-e2e.test.ts` (#794 item 39) holds the same-company hold, the queue's daily cap and
+the apply daily cap end to end on the worker's own activities; its browser is a stand-in
+`FormDriver`, so the claim, the press record and the submitted move stay the gateway's own.
 Other domains' workflows arrive with their tickets.
 
 Rules:

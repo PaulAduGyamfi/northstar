@@ -5,6 +5,7 @@ export { discoverySeedWorkflow } from "./discovery-seed.js";
 export { googleReadsWorkflow } from "./google-reads.js";
 export { handoffNotifyWorkflow } from "./notify.js";
 export { jobPipelineWorkflow } from "./pipeline.js";
+export { postingCheckWorkflow } from "./posting-check.js";
 export { prepPlanWorkflow } from "./prep-plan.js";
 export { packageSignalRelayWorkflow } from "./relay.js";
 export { jobPipelineStarterWorkflow } from "./starter.js";

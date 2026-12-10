@@ -48,6 +48,7 @@ import {
   readApprovalPolicies,
   readBriefTarget,
   readByHandTarget,
+  readCantPrepare,
   readCareerDnaHistory,
   readCheckIns,
   readCompanyDomains,
@@ -181,7 +182,11 @@ import {
   loadLlmBudget,
   loadLlmConfig,
 } from "@northstar/llm";
-import { draftableForApplication, missingSettingsForApplication } from "@northstar/pipeline";
+import {
+  draftableForApplication,
+  missingSettingsForApplication,
+  queueMayOpen,
+} from "@northstar/pipeline";
 import {
   draftStoryOnce,
   draftTheses,
@@ -206,6 +211,7 @@ import {
   readCompanySite,
   scorePending,
   summarizeBrief,
+  termsFor,
 } from "@northstar/sources";
 import { accountsEndpoints } from "./accounts.js";
 import { addJobEndpoint } from "./add-job.js";
@@ -1000,6 +1006,12 @@ try {
     added: async () => readJobsAddedByUser(db, await candidateId()),
     // Jobs at a company Paul already applied to (NS-354): the queue skips them; the page says so.
     appliedCompanies: async () => readJobsAtAppliedCompanies(db, await candidateId()),
+    // The queue's own `mayOpen`: `queueMayOpen` over the `termsFor` check the worker's starter
+    // passes, so an account-wall site (Workday) and a prohibited site read alike here and there.
+    cantPrepare: async (jobIds) =>
+      readCantPrepare(db, await candidateId(), jobIds, {
+        mayOpen: queueMayOpen((url) => termsFor(url).terms !== "prohibited"),
+      }),
     // "Apply to this job" (NS-293): only Paul's signed-in path reaches it, so the event is his.
     applications: async () => readJobApplications(db, await candidateId()),
     queue: async (jobId) => {

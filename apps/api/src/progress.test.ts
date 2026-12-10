@@ -69,6 +69,7 @@ describe("progressOf", () => {
       invalid_package: 1,
       no_apply_page: 1,
       browser_off: 1,
+      no_browser: 1,
       page_challenge: 1,
       not_a_form: 1,
     };
