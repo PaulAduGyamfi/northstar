@@ -120,6 +120,10 @@ export {
   type WritePrepInput,
   writePrepPlan,
 } from "./calendar/gateway.js";
+// The stored Google write grant (NS-415, ADR-0051): connecting it, Disconnect, and the two
+// writers' own tokens from it. Its raw access token is never exported: only src/mail/stored.ts and
+// src/calendar/stored.ts unwrap it (a boundary test).
+export { type StoredCalendarAccess, storedCalendarAccess } from "./calendar/stored.js";
 // Connecting them once (NS-320 slice 2): the consent link, and the callback's code swapped for a
 // sealed, stored grant inside the gateway, so the API never holds the refresh token.
 export {
@@ -144,6 +148,16 @@ export {
   revokeGoogleGrant,
   type TokenBreaker,
 } from "./google/reads.js";
+export {
+  finishGoogleWriteConnect,
+  GOOGLE_WRITES_SUBSYSTEM,
+  type GoogleWritePorts,
+  googleWriteConsentUrl,
+  revokeGoogleWriteGrant,
+  type WriteConnectOutcome,
+  type WriteConnectPorts,
+  type WriteRevokePorts,
+} from "./google/writes.js";
 // The Mail Gateway's draft writer (NS-237 slice 4, ADR-0025): an approved reply becomes a Gmail
 // draft, never sent. Only the entry point, its token type and its errors are exported; the Gmail
 // requests (src/mail/drafts.ts) stay inside src/mail/ (a boundary test).
@@ -169,6 +183,7 @@ export {
   type WriteDraftInput,
   writeReplyDraft,
 } from "./mail/gateway.js";
+export { type StoredComposeAccess, storedComposeAccess } from "./mail/stored.js";
 // The web push sender (NS-193, ADR-0032): pushes fixed words to Paul's own browsers, behind the
 // endpoint allowlist, the `push` kill switch and breaker. A push never acts on anything.
 export {

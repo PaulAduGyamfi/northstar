@@ -436,6 +436,18 @@ export {
   type SealedGoogleGrant,
   saveGoogleGrant,
 } from "./google-grant-write.js";
+// The stored Google write grant (NS-415, ADR-0051), apart from the read grant.
+export * as googleWriteGrantSchema from "./google-write-grant-schema.js";
+export {
+  deleteGoogleWriteGrant,
+  GOOGLE_WRITE_SCOPES,
+  type GoogleWriteGrantStatus,
+  markGoogleWriteGrantBroken,
+  readGoogleWriteGrantStatus,
+  readSealedGoogleWriteGrant,
+  type SealedGoogleWriteGrant,
+  saveGoogleWriteGrant,
+} from "./google-write-grant-write.js";
 export * as growthSchema from "./growth-schema.js";
 export {
   type CheckInInput,

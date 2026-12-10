@@ -109,6 +109,7 @@ const SWITCH_WORDS: Record<string, string> = {
   vault: "Saved passwords",
   gmail_drafts: "Writing Gmail drafts",
   calendar_writes: "Adding prep time to your calendar",
+  google_writes: "Putting approved drafts and prep time in Gmail and Calendar",
 };
 
 export function checkItems(f: CheckFacts): CheckItem[] {

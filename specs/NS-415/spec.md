@@ -3,14 +3,14 @@
 Status: draft (slice 1 being built)
 Issue: #982 (agent-filed, Parent: #794)
 Requirements: RPL-002, CAL-003, NFR-SEC-001, NFR-SEC-002, OBS-001, RES-006
-Rules that apply: ADR-0002, ADR-0010, ADR-0025, ADR-0031, ADR-0040, ADR-0050 (new),
+Rules that apply: ADR-0002, ADR-0010, ADR-0025, ADR-0031, ADR-0040, ADR-0051 (new),
 `.claude/rules/db.md`, `.claude/rules/web.md`
 
 ## Why
 Paul, 2026-12-10, answering "Can the saved Google connection also write Gmail drafts and add
 events to its own Northstar calendar, so approved replies and prep blocks go through without you
 running anything?": **"Yes"**. Today both need him to run `funnel drafts` or `funnel prep` and click
-through Google's consent each time. ADR-0050 records the decision.
+through Google's consent each time. ADR-0051 records the decision.
 
 ## Behavior
 - **The write grant (slice 1).** A second stored Google grant, `google_write_grant`, its own table
@@ -63,4 +63,4 @@ through Google's consent each time. ADR-0050 records the decision.
 - Sending mail. Writing any calendar but Northstar's own. Changing what the Gate approves.
 
 ## Open questions
-- None blocking; Paul accepts ADR-0050 on the PR.
+- None blocking; Paul accepts ADR-0051 on the PR.
