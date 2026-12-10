@@ -18,9 +18,9 @@ config's `hookTimeout: 30_000`.
   test's own body rather than a `beforeEach` or `beforeAll`, so the mistake can't come back.
 
 ## Acceptance criteria
-- [ ] The stale-sweep test opens no database in its body; its `expect` is unchanged.
-- [ ] The new check fails on the old code (one body-level open) and passes on the new.
-- [ ] `turbo run lint typecheck test --filter=@northstar/worker` passes.
+- [x] The stale-sweep test opens no database in its body; its `expect` is unchanged.
+- [x] The new check fails on the old code (one body-level open) and passes on the new.
+- [x] `turbo run lint typecheck test --filter=@northstar/worker` passes.
 
 ## Failure modes
 None at run time: tests only.

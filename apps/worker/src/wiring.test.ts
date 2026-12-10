@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   type Db,
   decideInterview,
@@ -674,18 +676,25 @@ describe("each loop's pass is recorded for Status (NS-351 slice 3)", () => {
     ]).toEqual([[], []]);
   });
 
-  it("records a stale-claim sweep pass as ran, on the real write path", async () => {
-    const { db: real, close } = await createTestDb();
-    try {
+  describe("on the database", () => {
+    let real: Db;
+    let close: () => Promise<void>;
+
+    // Opened in the hook, under the 30 s hookTimeout: a start inside the test body counted against
+    // the 5 s test limit and timed out on busy runners (NS-400).
+    beforeEach(async () => {
+      ({ db: real, close } = await createTestDb());
+    });
+    afterEach(() => close());
+
+    it("records a stale-claim sweep pass as ran, on the real write path", async () => {
       const { candidateId } = await seedApplication(real, "queued");
       const pools = workerActivities(real, loadWorkerConfig({}), launch);
       await pools.pipeline.sweepStaleClaims({ candidateId });
       expect(await readLoopPasses(real, CandidateId.parse(candidateId))).toEqual([
         { loop: "stale_sweep", outcome: "ran", minutesAgo: 0 },
       ]);
-    } finally {
-      await close();
-    }
+    });
   });
 });
 
@@ -786,5 +795,26 @@ describe("googleReadsPorts' inbox run (NS-375)", () => {
       { step: "poll", by: "FutureCursorError" },
       { step: "grade", by: "RecruiterExtractOff" },
     ]);
+  });
+});
+
+describe("this file's test databases (NS-400)", () => {
+  // Opening PGlite takes 3.5–10 s on a busy runner: inside a test body it counts against Vitest's
+  // 5 s test limit and times out, so every open belongs in a hook (the 30 s hookTimeout).
+  it("opens every database in a beforeEach or beforeAll, never in a test's own body", () => {
+    const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
+    const openers = ["beforeEach(", "beforeAll(", "it(", "test("];
+    const inBodies = [...source.matchAll(/createTestDb\(\)/g)]
+      .map((m) => {
+        const before = source.slice(0, m.index);
+        // The nearest opener before the call is the block the call runs in.
+        const [nearest] = openers
+          .map((o) => [o, before.lastIndexOf(o)] as const)
+          .sort((a, b) => b[1] - a[1]);
+        return { line: before.split("\n").length, opener: nearest?.[0] };
+      })
+      .filter((c) => c.opener === "it(" || c.opener === "test(")
+      .map((c) => c.line);
+    expect(inBodies).toEqual([]);
   });
 });
