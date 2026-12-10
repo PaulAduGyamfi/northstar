@@ -320,6 +320,12 @@ const REASONS: Record<string, string> = {
   inbox_reply_stopped: "drafting replies to recruiters stopped partway",
   inbox_nudge_stopped: "drafting follow-up emails stopped partway",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
+  // The board poll's and discovery's own pass letters (NS-294, NS-382), which had no words.
+  poll_pass_failed: "none of the tries at checking your job boards worked",
+  discover_pass_failed: "none of the tries at finding new companies worked",
+  // NS-374 item 25: a step after scoring that threw. One a step a day; the next check tries again.
+  alert_pass_failed: "sending alerts about fresh jobs failed",
+  embed_pass_failed: "spotting the same job posted twice failed",
   plan_pass_failed: "none of the tries at planning prep time worked",
   left_running: "a browser didn't close, so it is still open but cut off from the internet",
   grant_unreadable:
