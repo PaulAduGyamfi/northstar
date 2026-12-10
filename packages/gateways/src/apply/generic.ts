@@ -417,7 +417,7 @@ function laterMapProblem(
 // filled only from the approved later-page list, by `mapLater`, and pressed once, up to
 // MAX_GENERIC_PAGES pages in all. Every ending is a handoff: a challenge is its own; a later page
 // with a required field the list can't fill is `unmapped_required`; anything else after a press is
-// `no_confirmation`, since no confirmation page is recognized yet.
+// `no_confirmation`, except Ashby's own confirmation (isAshbyConfirmation, NS-401 slice 3).
 async function driveGeneric(
   driver: GenericFormDriver,
   host: string,
@@ -516,6 +516,7 @@ async function driveGeneric(
     for (;;) {
       if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
       // Ashby confirms in place (NS-401 slice 3): its approved page, its form gone, its words shown.
+      // (The kind and `shown` are checked again only so the type narrows; the rule already did.)
       if (isAshbyConfirmation(pkg.applyUrl, after) && after.kind === "page" && after.shown) {
         trace.end("done");
         const fieldValues: Record<string, string> = {};

@@ -28,6 +28,7 @@ import {
 } from "./ashby-collect.js";
 import {
   ashbyChoose,
+  ashbyFormsLeft,
   ashbyPickPlace,
   ashbyPlaceSettled,
   ashbyValueOf,
@@ -669,13 +670,18 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       guard();
       const buttons = await submit.count();
       if (buttons !== 1) throw new DriverError(`the form has ${buttons} submit buttons, not one`);
+      // On Ashby, the words shown right before the click (NS-401 slice 3): a page that already
+      // shows the success words (an employer's question quoting them) can't confirm afterwards.
+      guard();
+      const wordsBefore = ashby ? shownWords(await page.evaluate(readShownWords, null)) : "";
       guard();
       await submit.click();
       form = null;
       await page.waitForLoadState("networkidle", { timeout }).catch(() => {});
       // After submit the page is reported as it is: a challenge, a later form of the application
       // (ADR-0034 item 6, NS-162), read as `open` reads one and opened for the next press, or
-      // another page. No confirmation is recognized yet, so the gateway hands that one to Paul.
+      // another page. The gateway judges the page: only Ashby's confirmation counts as sent
+      // (isAshbyConfirmation, NS-401 slice 3); any other page goes to Paul.
       guard();
       if (!onHosts([host], page.url())) throw new DriverError("the page left the apply host");
       const after = challengeOf(checkCollected(await page.evaluate(collectPage, null)).signals);
@@ -684,15 +690,25 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       // Paul checks it, as before this slice. Ashby's application is one page (NS-373's
       // recordings show no second one), so after its press nothing is read as a later form.
       if (ashby) {
-        // Ashby confirms in place (the page Paul sent, 2026-12-10): what the page shows now and
-        // whether its one submit button is gone, for the gateway's check (isAshbyConfirmation).
+        // Ashby confirms in place (the page Paul sent, 2026-12-10): what the page shows now, what
+        // it showed before the click, and whether the application's form and its one submit button
+        // are both gone, for the gateway's check (isAshbyConfirmation). The URL is read first and
+        // last: a page that moved while it was read reports nothing (a handoff).
+        const shownAt = page.url();
         guard();
         const html = await page.content();
         guard();
         const visibleText = shownWords(await page.evaluate(readShownWords, null));
         guard();
-        const formGone = (await page.locator(`button.${ASHBY.submit}`).count()) === 0;
-        return { kind: "page", url: page.url(), shown: { html, visibleText, formGone } };
+        const left = await page.evaluate(ashbyFormsLeft, null);
+        // Checked, not trusted: the page's script runs alongside the reader.
+        const formGone =
+          typeof left === "object" &&
+          left !== null &&
+          (left as { forms?: unknown }).forms === 0 &&
+          (left as { buttons?: unknown }).buttons === 0;
+        if (page.url() !== shownAt) return { kind: "page", url: page.url() };
+        return { kind: "page", url: shownAt, shown: { html, visibleText, wordsBefore, formGone } };
       }
       const next = await read(true).catch(() => null);
       if (next === null || next.kind !== "form") return { kind: "page", url: page.url() };

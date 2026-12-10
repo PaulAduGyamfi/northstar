@@ -8,6 +8,15 @@ import { type AtsAdapter, capture, shownText } from "./adapter.js";
 const APPLICATION_PATH =
   /^\/[^/]+\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/application\/?$/i;
 
+// A URL's path, or none when it doesn't parse (no confirmation then).
+const pathOf = (url: string): string => {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return "";
+  }
+};
+
 export const ashby: AtsAdapter = {
   ats: "ashby",
   hosts: ["jobs.ashbyhq.com"],
@@ -24,6 +33,6 @@ export const ashby: AtsAdapter = {
   // Ashby confirms in place on the posting's application page (the page Paul sent, NS-401 slice
   // 3), so the words count only there, never on a posting's overview that may quote them.
   isConfirmation: ({ url, visibleText }) =>
-    APPLICATION_PATH.test(new URL(url).pathname) &&
+    APPLICATION_PATH.test(pathOf(url)) &&
     shownText(visibleText).includes("your application was successfully submitted"),
 };

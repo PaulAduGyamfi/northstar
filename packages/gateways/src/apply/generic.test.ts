@@ -86,7 +86,7 @@ const reasonOf = (r: Awaited<ReturnType<typeof submitApplication>>) =>
   r.ok && r.value.outcome === "needs_human" ? r.value.reason : null;
 
 describe("submitApplication with a general filler package", () => {
-  it("checks the form, fills exactly the approved map and hands off, since no confirmation is recognized yet", async () => {
+  it("checks the form, fills exactly the approved map and hands off on a page it can't confirm", async () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const p = pkg();
     const result = await submitApplication(world.ports, {
@@ -334,6 +334,7 @@ describe("submitApplication with a general filler package", () => {
           visibleText:
             over.visibleText ??
             "Application\nSuccess\nYour application was successfully submitted. We'll contact you if there are next steps.",
+          wordsBefore: "Application\nSubmit Application",
           formGone: over.formGone ?? true,
         },
       });
@@ -371,6 +372,22 @@ describe("submitApplication with a general filler package", () => {
       ]);
     });
 
+    it("answers a repeat call with the same submission, pressing nothing again", async () => {
+      const world = fakeWorld({ genericOpen: ashbyForm, genericSubmit: shownAfter() });
+      const p = ashbyPkg();
+      const decisionId = world.approveGeneric(p);
+      const first = await submitApplication(world.ports, { candidateId, decisionId, package: p });
+      const again = await submitApplication(world.ports, { candidateId, decisionId, package: p });
+      const proofId = (r: typeof first) =>
+        r.ok && r.value.outcome === "submitted" ? [r.value.proofId, r.value.replayed] : null;
+      expect([
+        proofId(first),
+        proofId(again),
+        world.submissions.length,
+        world.driverCalls.submit,
+      ]).toEqual([[world.proofs[0]?.proofId, false], [world.proofs[0]?.proofId, true], 1, 1]);
+    });
+
     it("hands off when the submit button is still on the page", async () => {
       const { world, result } = await run(shownAfter({ formGone: false }));
       expect([reasonOf(result), world.status(), world.proofs.length]).toEqual([
@@ -404,6 +421,7 @@ describe("submitApplication with a general filler package", () => {
         shown: {
           html: "",
           visibleText: "Your application was successfully submitted.",
+          wordsBefore: "",
           formGone: true,
         },
       }),

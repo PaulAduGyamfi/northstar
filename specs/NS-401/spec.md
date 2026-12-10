@@ -66,10 +66,12 @@ application was successfully submitted. We'll contact you if there are next step
 - After the press, the general driver reports what an Ashby page shows: its HTML (proof only),
   the words the browser showed (`innerText`, NS-395) and whether the application's submit button
   is gone (`ShownPage`).
-- `isAshbyConfirmation` takes it as a confirmation only when all three hold: the page is the
-  approved application page's exact path on Ashby's host over https, its submit button is gone,
-  and the words are shown. A job description that quotes the words, a form still waiting, or a
-  page anywhere else hands off as before (`no_confirmation`).
+- `isAshbyConfirmation` takes it as a confirmation only when all of these hold: the page is the
+  approved application page's exact path on Ashby's host over https, its form and submit button
+  are gone (the voluntary survey's own box aside), and the words are shown now but weren't before
+  the click (the security review's case: an employer's question quoting them). A page that moved
+  while it was read, a form still waiting, or a page anywhere else hands off as before
+  (`no_confirmation`).
 - A confirmed run keeps its proof (`keepProof`, now in `proof.ts`, shared with the deterministic
   path: the HTML, a screenshot, what was typed by locator, the resume's hash) and moves the
   application `submitting` → `submitted` by Paul's approval.
@@ -80,4 +82,6 @@ application was successfully submitted. We'll contact you if there are next step
 the page stays on the application path, as the Application tab suggests; if Ashby moves to
 another address, runs keep handing off (the safe side) until a page from the new address is
 seen. "What was sent" for a general filler submission shows its page and the time, but not the
-answers by label (its reader reads the deterministic package only).
+answers by label or the site's name (its reader reads the deterministic package only). A
+database-backed test of a confirmed general filler submission waits for a test helper that files
+one.

@@ -65,6 +65,20 @@ document.querySelector(".ashby-application-form-submit-button").addEventListener
     innerText: "Success\\nYour application was successfully submitted. We'll contact you if there are next steps.",
   }));
 });`;
+// A page whose question quotes the success words and whose press only takes the button away (as an
+// error view might): never a confirmation (NS-401 slice 3, the security review's case).
+const QUOTING = `${SCRIPT}
+// The quoting text sits outside the form box, so it is still shown after the press: only the
+// words already shown before the click stop it.
+document.querySelector(".ashby-application-form-container").before(
+  Object.assign(document.createElement("p"), {
+    innerText: "Your application was successfully submitted.",
+  }),
+);
+document.querySelector(".ashby-application-form-submit-button").addEventListener("click", () => {
+  document.querySelector(".ashby-application-form-submit-button").remove();
+  document.querySelector(".ashby-application-form-container").remove();
+});`;
 // A page whose Yes/No buttons undo themselves right after a press, as a misbehaving script might.
 const UNDOING = `${SCRIPT}
 document.querySelectorAll(".ashby-application-form-input-yesno button").forEach((b) =>
@@ -199,6 +213,23 @@ const RESUME = [
 const sent = () => tab.evaluate("window.sent ?? null");
 
 describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
+  it(
+    "takes no confirmation from success words the page showed before the click",
+    async () => {
+      const driver = await driverOn(QUOTING);
+      await driver.open(URL_);
+      const after = await driver.fillAndSubmit(FILLS, RESUME);
+      const shown = after.kind === "page" ? after.shown : undefined;
+      expect([
+        shown?.formGone,
+        shown?.visibleText.includes("Your application was successfully submitted."),
+        shown?.wordsBefore.includes("Your application was successfully submitted."),
+        isAshbyConfirmation(URL_, after),
+      ]).toEqual([true, true, true, false]);
+    },
+    TIMEOUT_MS,
+  );
+
   it(
     "reports Ashby's in-place confirmation: the success words shown and the submit button gone",
     async () => {

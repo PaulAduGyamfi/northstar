@@ -16,8 +16,14 @@ export type GenericPageState =
   | { kind: "page"; url: string; shown?: ShownPage };
 
 // What a page showed after a press: its HTML (proof only, never read for a marker), the words the
-// browser showed (`innerText`, NS-395) and whether the application's submit button is gone.
-export type ShownPage = { html: string; visibleText: string; formGone: boolean };
+// browser showed (`innerText`, NS-395), the words it showed right before the click, and whether
+// the application's form and submit button are both gone.
+export type ShownPage = {
+  html: string;
+  visibleText: string;
+  wordsBefore: string;
+  formGone: boolean;
+};
 
 // One approved value for one field, found by its locator. A choice field's value is picked by the
 // option index Paul approved, never by matching text.

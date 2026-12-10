@@ -148,8 +148,10 @@ Exists now:
   typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). After submit every
   ending is a handoff (`no_confirmation` unless a challenge), except Ashby's own confirmation
   (since NS-401 slice 3, `isAshbyConfirmation`, `src/apply/ashby-confirmation.ts`): the approved
-  application page's exact path on Ashby's host, its submit button gone and "Your application was
-  successfully submitted" shown, all three, from the page Paul sent after applying by hand. Then
+  application page's exact path on Ashby's host, its form and submit button gone (the survey's
+  own box aside, `ashbyFormsLeft`), and "Your application was successfully submitted" shown now
+  but not before the click (an employer's question quoting it never counts), all of these, from
+  the page Paul sent after applying by hand. Then
   the run keeps its proof (`keepProof`, moved to `src/apply/proof.ts`: the page's HTML, a
   screenshot, what was typed by locator) and moves the application to `submitted`. Its
   driver is bound since slice 7c, and the submission activity reaches it since slice 8c.

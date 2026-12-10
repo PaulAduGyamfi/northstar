@@ -9,13 +9,16 @@ const APPLY =
   "https://jobs.ashbyhq.com/examplecorp/00000000-0000-4000-8000-000000000001/application";
 const WORDS =
   "Forward Deployed Engineer\nOverview\nApplication\nSuccess\nYour application was successfully submitted. We'll contact you if there are next steps.\nPowered by Ashby";
-const page = (over: Partial<{ url: string; visibleText: string; formGone: boolean }> = {}) =>
+const page = (
+  over: Partial<{ url: string; visibleText: string; wordsBefore: string; formGone: boolean }> = {},
+) =>
   ({
     kind: "page",
     url: over.url ?? APPLY,
     shown: {
       html: "<html></html>",
       visibleText: over.visibleText ?? WORDS,
+      wordsBefore: over.wordsBefore ?? "Application\nFirst name\nSubmit Application",
       formGone: over.formGone ?? true,
     },
   }) satisfies GenericPageState;
@@ -34,6 +37,12 @@ describe("isAshbyConfirmation", () => {
     expect(isAshbyConfirmation(APPLY, page({ formGone: false }))).toBe(false);
   });
 
+  it("refuses words the page already showed before the click, as an employer's question might", () => {
+    const quoted =
+      "Application\nType: Your application was successfully submitted.\nSubmit Application";
+    expect(isAshbyConfirmation(APPLY, page({ wordsBefore: quoted }))).toBe(false);
+  });
+
   it("refuses a page that doesn't show the words, even when its HTML holds them", () => {
     const hidden: GenericPageState = {
       kind: "page",
@@ -41,6 +50,7 @@ describe("isAshbyConfirmation", () => {
       shown: {
         html: "<div hidden>Your application was successfully submitted.</div>",
         visibleText: "Application",
+        wordsBefore: "",
         formGone: true,
       },
     };

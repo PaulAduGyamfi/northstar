@@ -252,7 +252,8 @@ For every gateway (the Apply Gateway now, the others when they land):
   hidden text), and never trust the reader's answer unchecked. Lever's still matches on less,
   since it can't submit yet (#794 item 5); tighten it before it can. Ashby's (NS-401 slice 3) needs
   the posting's `/application` path, and the general filler's `isAshbyConfirmation` also needs that
-  exact approved page and its submit button gone: never relax any of the three.
+  exact approved page, its form and submit button gone, and the words shown after the click but
+  not before it: never relax any of these.
 - No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. A challenge
   returns `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121), on

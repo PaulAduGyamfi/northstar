@@ -8,8 +8,9 @@ import type { GenericPageState } from "./generic-driver.js";
 // host. A marker needs more than words (NS-387): a job description can quote them. So all of
 // these must hold together, or the run hands off to Paul as before:
 // - the page is still the approved application page (its exact path on Ashby's host, https);
-// - the application's submit button is gone, so this is no form still waiting to be sent;
-// - the browser shows the words (`innerText`, NS-395; never the HTML).
+// - the application's form and its submit button are gone, so this is no form still waiting;
+// - the browser shows the words (`innerText`, NS-395; never the HTML), and didn't before the
+//   click: an employer's own text on the Application tab (a question quoting them) never counts.
 // A page that ends anywhere else (another path, a redirect) is a handoff, never a guess.
 
 export const ASHBY_CONFIRMATION_WORDS = "your application was successfully submitted";
@@ -30,7 +31,8 @@ export function isAshbyConfirmation(applyUrl: string, after: GenericPageState): 
     onAshby(now) &&
     now.pathname === approved.pathname &&
     after.shown.formGone &&
-    shownText(after.shown.visibleText).includes(ASHBY_CONFIRMATION_WORDS)
+    shownText(after.shown.visibleText).includes(ASHBY_CONFIRMATION_WORDS) &&
+    !shownText(after.shown.wordsBefore).includes(ASHBY_CONFIRMATION_WORDS)
   );
 }
 
