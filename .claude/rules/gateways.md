@@ -299,8 +299,11 @@ For every gateway (the Apply Gateway now, the others when they land):
   On `jobs.ashbyhq.com` the general driver fills that page (slice 2b) only through the reader's
   locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`
   (`browser/ashby-fill.ts`: inside the application container only). It presses a Yes/No button
-  only when it isn't pressed yet and reads `aria-pressed` back, never types into the location box,
-  and presses only Ashby's one submit button. That host also needs `adapter:ashby` on
+  only when it isn't pressed yet and reads `aria-pressed` back, and presses only Ashby's one
+  submit button. The location box (NS-497) takes only the approved `current_location` text: type
+  it, then click the one suggestion in the list its `aria-controls` names whose shown words equal
+  it (spacing and case aside, `ashbyPickPlace`), and read the box back before submit. Never match
+  by containment, take the highlighted row, press Enter or pick a suggestion by place. That host also needs `adapter:ashby` on
   (`genericExtraSwitches`). Never fill the survey or the autofill uploader.
   Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
   - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply
