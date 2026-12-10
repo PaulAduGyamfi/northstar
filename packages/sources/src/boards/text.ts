@@ -61,6 +61,37 @@ export const DASH = / [-\u2013\u2014] /;
 // a company's name (NS-363). A real name holding one ("Looking Glass") stays a draft, the safe side.
 export const HIRING_TALK = /\b(hiring|who|we|now|currently|looking)\b|:/i;
 
+// "Company is hiring [a|an] Role", and since NS-410 "is looking for" and "seeks". "Acme is hiring"
+// alone names no role. The company comes first, so it is cut at the first such phrase.
+// Groups: 1 the company, 2 the phrase, 3 the role.
+export const HIRING = /^(.+?) (is hiring|is looking for|seeks) (?:an? )?(.+)$/i;
+
+// "Role at Company" or, in a feed's title, "Role @ Company" (NS-410): cut at the last one, so a
+// role holding the word ("Engineer at large") keeps it. Null when the phrase isn't there.
+export function splitAt(
+  s: string,
+  marks: readonly string[],
+): { title: string; company: string } | null {
+  const cut = Math.max(...marks.map((m) => s.lastIndexOf(m)));
+  if (cut <= 0) return null;
+  // The mark found at `cut` is always one of `marks`: `cut` is where one of them was found.
+  const mark = marks.find((m) => s.startsWith(m, cut)) ?? "";
+  return { title: s.slice(0, cut).trim(), company: s.slice(cut + mark.length).trim() };
+}
+
+// A company the NS-410 forms take must read as a name, not a phrase ("Our team", "Acme in Berlin",
+// "Acme, a Series B startup"): no comma, its first word no determiner or pronoun, no "team", and
+// every word a capitalised one, a digit, a "(YC W24)" part, or "&", "and" or "of". One lowercase
+// letter before a capital is still a name ("iOS"); any other lowercase name stays a draft.
+const NAME_WORD = /^(?:[\p{Lu}\d(]|[a-z]\p{Lu})|^(?:&|and|of)$/u;
+const NOT_A_NAME = /,|^(?:our|the|this|that|these|my|your|their|a|an)\b|\bteams?\b/i;
+export const nameLike = (s: string): boolean =>
+  s !== "" && !NOT_A_NAME.test(s) && s.split(/\s+/).every((w) => NAME_WORD.test(w));
+
+// A title the NS-410 forms take may not be prose ("Join us as Lead Engineer", "Senior Engineer to
+// build our data platform").
+export const TITLE_PROSE = /\b(?:to|as|us|our|you|your|we|join)\b/i;
+
 // Places a job feed puts where a company could stand ("Backend Engineer | London | Remote",
 // "Berlin - Backend Engineer"), NS-364. A fixed, short list: major cities, countries, US states and
 // their codes, and common short forms and regions. A place it lacks reads as before; a company whose

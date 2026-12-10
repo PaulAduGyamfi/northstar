@@ -1977,7 +1977,14 @@ Exists now:
   whole-field match on a fixed list in `boards/text.ts`); anything else keeps no company and is
   saved as a draft. Since NS-363 an HN
   first line with no `|` is split by spaced dashes (never ` / `), refusing lines that read as a
-  sentence. No model reads it. The text rules HN and
+  sentence. Since NS-410 an HN line with no `|` also splits on a spaced `•` or `·`, under the dash
+  line's rules, and a first field "Role at Company" or "Company is hiring [a|an] Role" (also "is
+  looking for", "seeks") is read when exactly one form fits, the company reads as a name
+  (`nameLike`: no comma, team, determiner or lowercase word but `&`, `and`, `of`) and isn't a role,
+  mode, place or hiring talk, and the title isn't prose (`TITLE_PROSE`), hiring talk or a slash
+  list (`leadForm`, `hn.ts`). A feed title also reads "Role @ Company" with the later forms'
+  company rules and `nameLike`, and "is looking for" and "seeks", whose company must read as a name
+  too ("is hiring" keeps NS-363's rules; `splitAt`, `HIRING`, `text.ts`). No model reads it. The text rules HN and
   feeds share are in `boards/text.ts`. Behind `source:feed`. Since NS-374 item 32 the worker's board poll reads such
   drafts again before scoring (`completeDrafts`, `packages/sources`, `drafts.ts`; only with a
   Claude key, `draftExtractStep` in `wiring.ts`): up to `DRAFTS_PER_PASS` (5) drafts with a
