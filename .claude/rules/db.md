@@ -725,7 +725,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `push-event-write.ts`: the `application.submitted` event with `submittedVia` `auto` or
   `approved`, or a `classified` answer kind on the candidate's own application (the link step's or
   Paul's link, never a dismissal), each within 24 hours by `northstar_gate_now()` (a reply both
-  received and sorted in it), the claim checking the same rule again. Since its last part
+  received and sorted in it), the claim checking the same rule again. Since #794 (migration 0153)
+  also a company confirming an application (`application_confirmed:<application id>:notify`,
+  `readConfirmedToNotify` and `claimConfirmedNotification` there): the inbox run's
+  `application.confirmed` by `system` with reason code `mail_verified`, or its
+  `mail.status_proposed` toward `confirmed`, within 24 hours, once per application; never Paul's
+  own `mail_confirmed`. Since its last part
   (migration 0152) a claim may also be an event that needs Paul
   (`attention_event:<domain_event id>:notify`), read and claimed only through
   `push-attention-write.ts`: a dead letter other than `push.notify`, `mail.status_proposed`,
