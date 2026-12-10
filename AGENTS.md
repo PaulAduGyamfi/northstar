@@ -603,7 +603,11 @@ Exists now:
   `MAX_CONFIRMS_PER_PREPARE` (3) a package, once a run so both builds of the round agree. A call
   that throws keeps code's match (the package stops for Paul as before). The worker binds it only
   with a Claude key (`confirmPorts`, `wiring.ts`: a drafting gateway behind `agent:question-confirm`,
-  the `anthropic` breaker and the spend cap). A pick still counts `new` for the Gate.
+  the `anthropic` breaker and the spend cap, at most `MAX_CONFIRM_CALLS_PER_DAY` (30) a UTC day by
+  `countRouteCallsToday`, one `pipeline.confirm` span a call with its outcome only). A pick still
+  counts `new` for the Gate. It asks only when the picks could let the package go to Paul: no other
+  reason stops it and every unanswered question is `not_matched` and worth confirming (`picksFor`).
+  A crash resume asks again, so a different answer stops that round as `inputs_changed`, visibly.
   Since GH-59 also answer reuse (ANS-003): `adaptAnswer` fills a banked answer's `{company}`
   slot and picks the variant that fits the form's limit (never cuts it), `reuseNote` and
   `narrativeKindOf`.

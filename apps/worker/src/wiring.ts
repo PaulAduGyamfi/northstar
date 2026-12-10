@@ -851,11 +851,41 @@ export function answerDraftPorts(
 
 // The question-confirm step's port per candidate (NS-374 item 10): one gateway per candidate,
 // as for drafting, and the route on only through its stored switch.
-function confirmPorts(db: Db, drafting: DraftingLlm): (candidateId: CandidateId) => ConfirmPort {
-  const gatewayFor = draftingGateways(db, drafting);
+export function confirmPorts(
+  db: Db,
+  drafting: DraftingLlm,
+  // A fake Anthropic client in tests, so no test calls the Claude API.
+  fakeClient?: MessagesClient,
+): (candidateId: CandidateId) => ConfirmPort {
+  const gatewayFor = draftingGateways(db, drafting, fakeClient);
   return (candidateId) => (label) =>
-    confirmQuestion({ gateway: gatewayFor(candidateId), enabled: true }, label);
+    // One span a call, with its outcome only (never the label): a held-back or failed call ends
+    // as a plain needs-you stop, so this is where it shows (OBS-001). A throw marks the span with
+    // the error's class.
+    spanned("pipeline.confirm", async (span) => {
+      // A stopped package is prepared again each day, so the calls a UTC day are capped, as
+      // answer drafting's are. Read before the call, so runs at the same time can go a few over.
+      // Over the cap nothing is asked, which keeps code's own match: the package stops for Paul.
+      const today = await countRouteCallsToday(db, candidateId, QUESTION_CONFIRM_ROUTE, new Date());
+      if (today >= MAX_CONFIRM_CALLS_PER_DAY) {
+        span.setAttribute("northstar.confirm.outcome", "daily_limit");
+        throw new ConfirmDailyLimit();
+      }
+      const result = await confirmQuestion(
+        { gateway: gatewayFor(candidateId), enabled: true },
+        label,
+      );
+      span.setAttribute("northstar.confirm.outcome", result.by === "model" ? "picked" : "none");
+      return result;
+    });
 }
+
+// The question-confirm route's name in `llm_spend` (questionConfirmRoute().name) and its daily
+// call cap (NS-374 item 10): small, cheap calls, at most 3 a package.
+export const QUESTION_CONFIRM_ROUTE = "question-confirm";
+export const MAX_CONFIRM_CALLS_PER_DAY = 30;
+// Thrown when the day's confirm calls are used up: the question stays new.
+export class ConfirmDailyLimit extends Error {}
 
 // One Claude gateway per candidate for the worker's life, for each drafting step (answers and
 // cover letters each make their own), behind the stored `agent:<route>`

@@ -64,6 +64,11 @@ describe("worthConfirming (NS-374 item 10)", () => {
     );
   });
 
+  it("never asks about a disguised label with a lookalike letter", () => {
+    // "drеw" with a Cyrillic е.
+    expect(worthConfirming(q("question_1", "What dr\u0435w you to us?"), BANK)).toBe(false);
+  });
+
   it("never asks when no offered question has a banked answer", () => {
     expect(worthConfirming(q("question_1", CLOSE), new Map())).toBe(false);
   });

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   answerContentSha256,
   applicationPackageSchema,
+  approvalSchema,
   canPrepareAgain,
   type Db,
   decideApprovals,
@@ -848,6 +849,23 @@ describe("the question-confirm step (NS-374 item 10)", () => {
     ]);
   });
 
+  it("files the model's pick as a new answer, so the Gate never counts it as reuse", async () => {
+    await complete([...STANDARD, SPONSORSHIP, CLOSE_FIELD]);
+    await bankWhyCompany();
+    const port = askedOf(async () => PICK);
+    await preparePackage(db, { candidateId, applicationId }, undefined, { confirm: port.confirm });
+    const requests = await db
+      .select({
+        kind: approvalSchema.approvalRequest.kind,
+        facts: approvalSchema.approvalRequest.facts,
+      })
+      .from(approvalSchema.approvalRequest);
+    const pkg = requests.find((r) => r.kind === "application_package");
+    // The sponsorship answer comes from a setting and the confirmed one from the model's pick:
+    // both are new, so no rule can approve this package.
+    expect(pkg?.facts?.answers.map((a) => a.source)).toEqual(["new", "new"]);
+  });
+
   it("still stops for Paul when the confirm call throws, and the step doesn't fail", async () => {
     await complete([...STANDARD, SPONSORSHIP, CLOSE_FIELD]);
     await bankWhyCompany();
@@ -861,6 +879,24 @@ describe("the question-confirm step (NS-374 item 10)", () => {
       [CLOSE],
       { kind: "needs_human", reasons: { not_matched: 1 }, recorded: true },
     ]);
+  });
+
+  it("makes no call when something else already stops the package", async () => {
+    const phone: JobFormQuestion = {
+      fieldName: "phone",
+      label: "Phone",
+      required: true,
+      kind: "text",
+      choices: null,
+      group: 3,
+    };
+    await complete([...STANDARD, SPONSORSHIP, CLOSE_FIELD, phone]);
+    await bankWhyCompany();
+    const port = askedOf(async () => PICK);
+    const result = await preparePackage(db, { candidateId, applicationId }, undefined, {
+      confirm: port.confirm,
+    });
+    expect([port.asked, result.kind]).toEqual([[], "needs_human"]);
   });
 
   it("makes no call while the package can't be built", async () => {

@@ -86,6 +86,10 @@ for Paul (never auto-approved). A question it gave up on is a `pipeline.answer_d
 over until Paul retries it. Banking and drafting each record a span (`pipeline.answers_bank`,
 `pipeline.answers_draft`; counts and codes only). Labels and drafts stay in the activity: never in
 a workflow input, result or error.
+Since NS-374 item 10 the package step also binds the question-confirm step (`confirmPorts`,
+`wiring.ts`), only with a Claude key: behind `agent:question-confirm`, the breaker and the spend
+cap, at most `MAX_CONFIRM_CALLS_PER_DAY` a UTC day, one `pipeline.confirm` span a call (outcome
+only, never the label). A pick still counts `new` for the Gate; never let it count as reuse.
 Since NS-390 slice 3 the same draft step first drafts a cover letter, only while
 `WORKER_COVER_LETTERS=on` and a Claude key is set (`config.coverLetters`, never default it on): at
 most `MAX_COVER_LETTER_CALLS_PER_DAY` a UTC day, once per application, a `pipeline.cover_letter`

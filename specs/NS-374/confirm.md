@@ -24,6 +24,16 @@ even when Paul has banked an answer to the catalog question it really asks.
 - The worker binds the port (`pipelinePorts`) only with a Claude key: `confirmQuestion` through
   the drafting gateway behind `agent:question-confirm`, the `anthropic` breaker and the spend cap.
 
+## After review
+- No call unless the picks could let the package go to Paul: no other reason stops it and every
+  unanswered question is `not_matched` and worth confirming (`picksFor`).
+- At most `MAX_CONFIRM_CALLS_PER_DAY` (30) a UTC day, by the route's `llm_spend` rows; one
+  `pipeline.confirm` span a call with its outcome only (`picked`, `none`, `daily_limit`, or the
+  error's class).
+- A crash resume at `package_ready` asks again. A different answer changes the draft's hash and the
+  round stops as `inputs_changed`, visibly, never filing twice. Kept over skipping the call on
+  resume, which would make every resumed round that used a pick stop the same way.
+
 ## Not in this slice
 Slice 2: drafting a required unmatched free-text question as a company-specific answer, under the
 Gate and never banked as reusable.
