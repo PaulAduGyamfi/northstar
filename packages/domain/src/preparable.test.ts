@@ -158,6 +158,14 @@ describe("jobs Paul applies to himself (NS-393)", () => {
   });
 });
 
+// A URL carrying a user name and password, set through the URL's own fields.
+const withLogin = (url: string): string => {
+  const u = new URL(url);
+  u.username = "a";
+  u.password = "b";
+  return u.href;
+};
+
 describe("ashbyApplyUrlOf (NS-401)", () => {
   const page = (url: string, postingId: string | null = ASHBY_ID) =>
     ashbyApplyUrlOf({ ats: "ashby", url, postingId });
@@ -177,7 +185,7 @@ describe("ashbyApplyUrlOf (NS-401)", () => {
       page(`https://jobs.ashbyhq.com.example.com/globex/${ASHBY_ID}`),
       page(`http://jobs.ashbyhq.com/globex/${ASHBY_ID}`),
       page(`https://jobs.ashbyhq.com:8443/globex/${ASHBY_ID}`),
-      page(`https://a:b@jobs.ashbyhq.com/globex/${ASHBY_ID}`),
+      page(withLogin(`https://jobs.ashbyhq.com/globex/${ASHBY_ID}`)),
     ]).toEqual([null, null, null, null, null]);
   });
 
