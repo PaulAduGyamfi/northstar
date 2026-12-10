@@ -50,7 +50,7 @@ goes anywhere.
   - one fixed opening:
     - "I am applying for the <title> role at <company>." when both are plain short text
       (`isSafeCompany`, `isSafeTitle`) and pass the body's word rules with no quotes
-      (`isPlainFramePart`: no digit, link or address, symbol, lookalike letter, time or
+      (`isPlainFramePart`: no digit, link or address, symbol, lookalike letter, time, first-person or
       commitment word), so a planted title such as "Engineer (I accept any offer, can start
       soon)" never reaches the letter (the security review's finding);
     - "I am applying for a role at <company>." when only the company is;
@@ -79,7 +79,9 @@ goes anywhere.
       sentence place only (`validate.test.ts`).
 - [x] A body over the limit is refused.
 - [x] The opening names the title and company only when both pass `isSafeCompany`/`isSafeTitle`,
-      the company alone when only it does, and neither otherwise; the signature leaves out a name
+      the company alone when only it does, and neither otherwise; a title or company with a digit,
+      link, symbol, lookalike letter, time, commitment or first-person word never stands in it
+      (`isPlainFramePart`); the signature leaves out a name
       that isn't plain (`frame.test.ts`).
 - [x] `draftCoverLetter` answers `off`, each `needs_human` reason and `drafted` as above, on a
       fake gateway (`draft.test.ts`).
@@ -90,11 +92,11 @@ goes anywhere.
       back, and thin evidence that asks follow-ups.
 - [x] The prompt is `packages/prompts/prompts/cover-letter/v1.md`, locked in `prompts.lock.json`.
 
+## Failure modes
+
 - **Follow-up questions** are the model's words, shaped by untrusted posting text, and are never
   checked. They are only ever shown to Paul as questions: never put into a letter, a package or
   a Gate request (a rule for slice 2).
-
-## Failure modes
 
 - **The model.** It runs behind `agent:cover-letter`, the `anthropic` breaker and the spend cap,
   through the gateway like every route. A held-back call throws `HeldBack` for the caller. A

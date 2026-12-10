@@ -38,7 +38,7 @@ describe("requirementLines", () => {
       requirementLines([
         "  Go and Postgres  ",
         "",
-        "Kubernetes​ experience",
+        "Kubernetes\u200b experience",
         "Line one\nLine two",
         "On-call experience",
       ]),

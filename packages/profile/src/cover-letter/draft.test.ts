@@ -119,11 +119,12 @@ describe("draftCoverLetter", () => {
 
   it("holds the body to the caller's limit", async () => {
     const { gateway } = gatewayAnswering({ kind: "Ok", output: good, record });
-    const result = await draftCoverLetter({ gateway, enabled: true }, { ...request, limit: 20 });
-    expect([result.kind, result.kind === "needs_human" ? result.reason : null]).toEqual([
-      "needs_human",
-      "provenance",
-    ]);
+    expect(await draftCoverLetter({ gateway, enabled: true }, { ...request, limit: 20 })).toEqual({
+      kind: "needs_human",
+      reason: "provenance",
+      failures: [{ sentence: null, problem: "longer than the limit of 20 characters" }],
+      record,
+    });
   });
 
   it("needs Paul when the draft keeps a phrase he deletes, naming it by place only", async () => {
@@ -165,7 +166,7 @@ describe("draftCoverLetter", () => {
     expect(
       await draftCoverLetter(
         { gateway, enabled: true },
-        { ...request, requirements: ["", "Postgres​"] },
+        { ...request, requirements: ["", "Postgres\u200b"] },
       ),
     ).toEqual({ kind: "needs_human", reason: "no_requirements", failures: [], record: null });
   });

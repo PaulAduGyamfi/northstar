@@ -129,6 +129,7 @@ const HIDDEN = /\p{Cf}|[^\S ]/u;
 export function hasHiddenSpace(text: string): boolean {
   return HIDDEN.test(text);
 }
+
 // A letter that isn't plain ASCII or a common accented letter ("ɑ", "ı", "ʏ", or Cyrillic "а"
 // look like "a", "i", "Y"). Claims may use one only in a word their quotes hold.
 const LOOKALIKE_LETTER = /(?=\p{L})[^A-Za-zÀ-ÖØ-öø-ÿ]/u;

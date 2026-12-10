@@ -697,7 +697,7 @@ Exists now:
     caller's limit.
   - The frame is plain code (`coverLetterParagraphs`): "Dear hiring team,", a fixed opening naming
     the role and company only when both are plain short text (`isSafeTitle`, `isSafeCompany`) that
-    passes the body's word rules with no quotes and holds no digit (`isPlainFramePart`; the
+    passes the body's word rules with no quotes and holds no digit or first-person word (`isPlainFramePart`; the
     company alone, else "this role"), the body, "Thank you for your time." and "Sincerely," with
     Paul's name when it is a plain name. The model's follow-up questions are never checked, so
     they are only ever shown to Paul, never put in a letter or a Gate request.

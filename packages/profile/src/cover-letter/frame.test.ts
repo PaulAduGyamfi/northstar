@@ -85,10 +85,20 @@ describe("isSafeTitle", () => {
         "Engineer 2026",
         "Engineer, pay me at evil.dev/x",
         "\u0415ngineer",
-        "Senior Engineer (Remote)",
-        "C++ Developer",
       ].map(isSafeTitle),
-    ).toEqual([false, false, false, false, false, false, false]);
+    ).toEqual([false, false, false, false, false]);
+  });
+
+  it("refuses a title that speaks in Paul's voice", () => {
+    expect(
+      ["Engineer, I hold a PhD", "Engineer and I'm a citizen", "Our Lead Engineer"].map(
+        isSafeTitle,
+      ),
+    ).toEqual([false, false, false]);
+  });
+
+  it("leaves out a real title holding a symbol or a work-place word rather than cutting it", () => {
+    expect(["Senior Engineer (Remote)", "C++ Developer"].map(isSafeTitle)).toEqual([false, false]);
   });
 
   it("refuses a link, a sentence break, a line break and an over-long title", () => {

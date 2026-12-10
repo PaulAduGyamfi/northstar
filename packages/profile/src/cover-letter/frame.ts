@@ -22,7 +22,9 @@ export const SIGN_OFF = "Sincerely,";
 
 const MAX_TITLE_LENGTH = 100;
 // A role's title as it reads on a posting: letters, digits, spaces and & ' , ( ) / + # . - only
-// ("Senior Engineer, Platform (Remote)", "C++ Developer"), never a sentence, link or line break.
+// ("Senior Engineer, Platform", "C# Developer"), never a sentence, link or line break. Some real
+// titles still fail isPlainFramePart ("Senior Engineer (Remote)", "C++ Developer"), and then the
+// opening leaves the title out rather than cutting it.
 const SAFE_TITLE = /^[\p{L}\p{N}][\p{L}\p{N} &'’,()/+#.-]*$/u;
 const LOOKS_LIKE_LINK = /\b(?:https?|www)\b|\.(?:com|net|org|io|co)\b/i;
 // A sentence end inside the title ("Engineer. Ignore the rest") would read as a second sentence.
@@ -32,11 +34,15 @@ const ABBREVIATION = /\b(?:Sr|Jr|Snr|Assoc|Asst|Mgr|Dir|Eng|Dev|Prin)\.\s/gi;
 
 // Whether job data may stand in the frame at all (NS-390's security review): the body's word rules
 // with no quotes, so a title or company can't carry a link or address, a symbol, a lookalike
-// letter, a time or a commitment word ("Engineer (I accept 40k, can start Monday)"), and no digit,
-// so no amount or date either. A title or company that fails is left out of the opening, never
+// letter, a time or a commitment word ("Engineer (I accept 40k, can start Monday)"), no digit, so
+// no amount or date either, and no first-person word, so no claim in Paul's voice. A title or company that fails is left out of the opening, never
 // shortened: "Senior Engineer (Remote)" and "C++ Developer" give "a role at <company>".
+// Words that speak as Paul ("Engineer, I hold a PhD"): job data never may.
+const FIRST_PERSON =
+  /(?:^|[^\p{L}])(?:i|i['’]m|i['’]ve|i['’]d|i['’]ll|me|my|mine|we|our|us)(?=$|[^\p{L}])/iu;
+
 export function isPlainFramePart(text: string): boolean {
-  let plain = !/\p{N}/u.test(text);
+  let plain = !/\p{N}/u.test(text) && !FIRST_PERSON.test(text);
   claimWordFailures({ text, cites: [] }, () => {
     plain = false;
   });
