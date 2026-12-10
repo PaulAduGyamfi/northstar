@@ -9,6 +9,7 @@ import {
   readGenericPackageView,
   readPackageCoverLetter,
   readPackageInputs,
+  removeCoverLetter,
   requestApproval,
   requestGenericPackageApproval,
   saveApprovedAnswer,
@@ -696,6 +697,12 @@ describe("a built package at the Gate", () => {
       [{ requestId, current: true, drafted: false }],
       "%PDF-1.7 synthetic letter",
       [{ from: "contact", field: "firstName" }, { from: "resume" }, { from: "cover_letter" }],
+    ]);
+    // Paul removes his letter while it waits: the card says the letter is no longer current, so
+    // To approve refuses to send it (`letter_changed`).
+    await removeCoverLetter(db, { candidateId });
+    expect(await packagesWithCoverLetter(db, candidateId, [requestId])).toEqual([
+      { requestId, current: false, drafted: false },
     ]);
   });
 });

@@ -396,8 +396,8 @@ export const GenericApplicationPackage = z
     contact: ContactDetails,
     // The tailored PDF, by its SHA-256 (item 4).
     resume: PackageFile,
-    // Paul's cover letter, or the one Northstar drafted for this application (NS-390), by its
-    // SHA-256: present exactly when a first-page field takes it, so a package without one hashes as
+    // Paul's cover letter, or the one Northstar drafted for this application (NS-390, ADR-0049
+    // amending item 4), by its SHA-256: present exactly when a first-page field takes it, so a package without one hashes as
     // it always did. The only other file a generic form is ever given.
     coverLetter: PackageFile.optional(),
     // The first page as read before approval, in full, and its map: so the hash covers every label

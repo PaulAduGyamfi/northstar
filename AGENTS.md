@@ -871,7 +871,8 @@ Exists now:
     with no letter stored, or only a paste-in box, the form still stops for Paul (`cover_letter`).
     Adding a letter clears that stop on the starter's next run. The Settings page says it goes
     only where a form asks for one.
-  - Since its general filler slice a generic package may name it too (`coverLetter`, a
+  - Since its general filler slice (ADR-0049, Proposed, amending ADR-0034 item 4) a generic
+    package may name it too (`coverLetter`, a
     `PackageFile`, and the file key `cover_letter`; `packages/domain`): present exactly when a
     first-page field takes it, never on a later page, and absent otherwise, so older packages hash
     as before. `codePicks` maps only a required upload whose label names a cover letter and not

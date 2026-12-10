@@ -3,7 +3,8 @@
 Status: slices 1, 2a, 2b-1 and 2b-2 built; slice 3 (drafted letters) in progress
 Requirements: APPLY-001/002 (application packages), ANS-004 (cited drafting), ANS-007/008 (voice)
 Rules that apply: ADR-0002 (Gate), ADR-0004 (no fabrication), ADR-0006 (model routes), ADR-0013
-(evals), ADR-0016 item 8 (hand-written fixtures), `.claude/rules/llm.md`, `.claude/rules/tests.md`
+(evals), ADR-0016 item 8 (hand-written fixtures), ADR-0034 and ADR-0049 (the general filler's
+files), `.claude/rules/llm.md`, `.claude/rules/tests.md`
 
 Issue: #816 (Parent #794, item 11).
 
@@ -175,7 +176,7 @@ anything goes out.
 
 Today a general filler form with a required cover letter upload stops for good (`cover_letter`),
 even when Paul has added his letter. This slice sends it there, the way slice 2b-2 does on
-Greenhouse. It passes Paul's robustness rule ("If any issues regress robustness skip and close
+Greenhouse. ADR-0049 (Proposed) amends ADR-0034 item 4 for it. It passes Paul's robustness rule ("If any issues regress robustness skip and close
 it"): it lets applications be made, adds no new surface (the same stored PDF, the same Gate and
 upload path as the resume), and needs no migration.
 
@@ -198,6 +199,14 @@ upload path as the resume), and needs no migration.
   too, so the card says it sends a letter, "Show the cover letter" serves it, and
   `letter_changed`, `approve_alone_letter` and `read_letter_first` hold; the answers name the field
   "your cover letter".
+
+### Decisions made without Paul
+
+- Amend ADR-0034 item 4 with ADR-0049 (Proposed) so a second file, the cover letter, may go to a
+  career site. Paul, relayed by the orchestrator on 2026-12-10: "give all agents my yes to
+  everything that needs my approval".
+- The Gate also holds the resume to a box labelled as the resume (the same rule the producer always
+  used), since the security review found a file key took any file box at the Gate.
 
 ### Remaining (not in this slice)
 

@@ -23,6 +23,8 @@ export type PackageLetter = { requestId: string; current: boolean; drafted: bool
 
 // The letter a stored package sends, by request, from either table: a deterministic package's
 // `coverLetter`, or (NS-390) a general filler package's. A stored row that doesn't parse throws.
+// A request id is in one table at most (each table's foreign key names its own request), so the
+// two lists never hold the same request twice.
 type LetterRow = { requestId: string; applicationId: string; sha256: string | null };
 
 async function letterRows(

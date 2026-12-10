@@ -431,13 +431,8 @@ function laterMapProblem(
   return null;
 }
 
-// Opens the apply URL, checks the form is the one Paul approved (its field list's hash, item 5),
-// fills exactly the approved map and presses submit once. Then each later page (item 6, NS-162) is
-// filled only from the approved later-page list, by `mapLater`, and pressed once, up to
-// MAX_GENERIC_PAGES pages in all. Every ending is a handoff: a challenge is its own; a later page
-// with a required field the list can't fill is `unmapped_required`; anything else after a press is
-// `no_confirmation`, except Ashby's own confirmation (isAshbyConfirmation, NS-401 slice 3).
-// The name a mapped file field was given, for the proof: made from Paul's name, as uploaded.
+// The name a mapped file field was given, for the proof: made from Paul's name, as uploaded
+// (ADR-0049 item 4).
 function fileNameOf(
   key: { file: "resume" | "cover_letter" },
   pkg: GenericApplicationPackage,
@@ -447,6 +442,12 @@ function fileNameOf(
     : resumeFileName(pkg.contact);
 }
 
+// Opens the apply URL, checks the form is the one Paul approved (its field list's hash, item 5),
+// fills exactly the approved map and presses submit once. Then each later page (item 6, NS-162) is
+// filled only from the approved later-page list, by `mapLater`, and pressed once, up to
+// MAX_GENERIC_PAGES pages in all. Every ending is a handoff: a challenge is its own; a later page
+// with a required field the list can't fill is `unmapped_required`; anything else after a press is
+// `no_confirmation`, except Ashby's own confirmation (isAshbyConfirmation, NS-401 slice 3).
 async function driveGeneric(
   driver: GenericFormDriver,
   host: string,
