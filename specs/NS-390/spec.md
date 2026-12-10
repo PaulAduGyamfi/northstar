@@ -192,8 +192,11 @@ on by default like NS-398's switches.
 
 ### Decisions made without Paul
 
-- On by default, though the route's fixtures are still hand-written: Paul asked for it as the other
-  AI steps are (NS-398). Every drafted letter still waits in To approve, is approved only alone and
+- On by default, though the route's fixtures are still hand-written. Paul, relayed by the
+  orchestrator on 2026-12-10: "Turn them all on by default" (#842) and "No more waiting for me I
+  approve all bash commands and anything that needs approval"; the orchestrator confirmed it is
+  the same case as NS-194's "Yes, on by default". Recording the route's eval with real answers
+  stays on Paul's [P] list. Every drafted letter still waits in To approve, is approved only alone and
   only once "Show the cover letter" served it, and no rule approves it.
 - Left out of the autonomy presets: choosing a preset never turns letters on or off, so a preset
   Paul picked doesn't silently change his choice here.
