@@ -1,6 +1,7 @@
 import { createSocket } from "node:dgram";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { chromium } from "playwright-core";
+import type { OraclePage } from "../accounts/oracle-site.js";
 import type { WorkdayPage } from "../accounts/workday-site.js";
 import type { FormDriver } from "../driver.js";
 import type { GenericFormDriver } from "../generic-driver.js";
@@ -346,6 +347,7 @@ export async function launchGenericDriver(
       ...(options.stepTimeoutMs === undefined ? {} : { stepTimeoutMs: options.stepTimeoutMs }),
       onClose: () => session.close(),
       accountPage: session.page,
+      oraclePage: session.page as unknown as OraclePage,
     });
   } catch (error) {
     // The driver's own error is the one that matters; a close that fails can't hide it.

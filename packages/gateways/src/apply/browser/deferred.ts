@@ -1,3 +1,5 @@
+import type { OracleSignInSite } from "../accounts/oracle-run.js";
+import type { OracleSectionSite } from "../accounts/oracle-sections.js";
 import type { AccountSite } from "../accounts/run.js";
 import type { Fill, FormDriver, PageState, Upload } from "../driver.js";
 import type {
@@ -103,6 +105,15 @@ export function deferredGenericDriver(launch: LaunchGenericDriver): GenericFormD
       const d = await started();
       if (d.accountSite === undefined) throw new DriverError("the driver has no account view");
       return d.accountSite(input);
+    },
+    // An Oracle package's own steps (NS-391 slice 3d) come first too, so this may start the browser.
+    async oracleSite(input: {
+      applyUrl: string;
+      tenantKey: string;
+    }): Promise<OracleSignInSite & OracleSectionSite> {
+      const d = await started();
+      if (d.oracleSite === undefined) throw new DriverError("the driver has no Oracle view");
+      return d.oracleSite(input);
     },
     // Only from a browser already started and not closed: a screenshot never launches one.
     async screenshot(): Promise<Uint8Array | null> {

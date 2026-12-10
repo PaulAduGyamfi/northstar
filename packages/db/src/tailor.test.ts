@@ -331,6 +331,26 @@ describe("the tailored resume's PDF (NS-227)", () => {
     expect([payload?.workEntries, payload?.workLines]).toEqual([2, 3]);
   });
 
+  it("says in the feed line when Claude reworded the lines and they were checked (NS-187)", async () => {
+    await importProfile(candidateId);
+    await save({ summary: { ...summary, reworded: true } }, await sourceId());
+    const [event] = await db
+      .select({ reason: domainEvent.reason })
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "resume.tailored"));
+    expect(event?.reason.endsWith(", reworded by Claude and checked")).toBe(true);
+  });
+
+  it("says nothing about rewording when the lines are the resume's own", async () => {
+    await importProfile(candidateId);
+    await save({}, await sourceId());
+    const [event] = await db
+      .select({ reason: domainEvent.reason })
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "resume.tailored"));
+    expect(event?.reason.includes("reworded")).toBe(false);
+  });
+
   it("reads nothing for another candidate, an unknown hash or a malformed one", async () => {
     await importProfile(candidateId);
     await save({}, await sourceId());

@@ -17,6 +17,7 @@ import {
   readAlertCandidates,
   readAlertSettings,
   readAnswerDraftKeys,
+  readApprovalPolicies,
   readApprovedAnswerDrafts,
   readContact,
   readCoverLetterTarget,
@@ -42,6 +43,7 @@ import {
   readSealedGoogleGrant,
   readStoredFile,
   readStories,
+  readTailoredResumes,
   readTailorInput,
   readThesisProfile,
   recordAlertHeld,
@@ -61,7 +63,7 @@ import {
   saveTailoredResume,
   takePollLease,
 } from "@northstar/db";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, isPackageRule, type PolicyRule } from "@northstar/domain";
 import {
   loadInboxSteps,
   type PrepConfig,
@@ -75,12 +77,14 @@ import {
   type ApplyPorts,
   type ApplyStep,
   dbAccountSteps,
+  dbOracleSteps,
   dbPorts,
   dbSweepPorts,
   deferredFormDriver,
   deferredGenericDriver,
   GOOGLE_READS_SUBSYSTEM,
   googleReadAccess,
+  type KeyForQuestion,
   launchFormDriver,
   launchGenericDriver,
   loadVaultKey,
@@ -340,12 +344,11 @@ export function workerActivities(
   const chromium = config.chromiumPath;
   if (chromium === null) return { pipeline, applyBrowser: null };
   const leftRunning = leftRunningLetter(db, processRun);
-  const accountSteps = accountStepsPorts(
-    db,
-    config.googleReads ?? null,
-    google.access,
-    verificationPickFor(db, config.draftingLlm),
-  );
+  // The model's pick for an email with several codes or links (NS-194), shared by the account
+  // steps and an Oracle package's code sign-in.
+  const pick = verificationPickFor(db, config.draftingLlm);
+  const accountSteps = accountStepsPorts(db, config.googleReads ?? null, google.access, pick);
+  const oracleSteps = oracleStepsPorts(db, config.googleReads ?? null, google.access, pick);
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -364,6 +367,7 @@ export function workerActivities(
           }),
           onStep,
           ...(accountSteps === undefined ? {} : { accountSteps }),
+          ...(oracleSteps === undefined ? {} : { oracleSteps }),
           // A general filler form's later pages (NS-162), mapped from the approved list by code's
           // own label reading over the stored records.
           mapLaterPage: (later) => mapStoredLaterPage(db, later),
@@ -464,13 +468,84 @@ export function accountStepsPorts(
   // The model's pick for an email with several codes or links (NS-194): bound only with a Claude
   // key; without it such an email is a handoff, as before.
   pick?: VerificationPortDeps["pick"],
-  clock: Pick<VerificationPortDeps, "now" | "sleep"> = {
-    now: () => new Date(),
-    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  },
+  clock?: Pick<VerificationPortDeps, "now" | "sleep">,
 ): ApplyPorts["accountSteps"] {
   if (reads === null) return undefined;
-  const verification = createVerificationPort({
+  return dbAccountSteps(db, {
+    masterKey: () =>
+      loadVaultKey({ VAULT_MASTER_KEY_FILE: reads.vaultKeyFile }, (path) => readFile(path, "utf8")),
+    verification: verificationPortFor(db, access, pick, clock),
+  });
+}
+
+// An Oracle package's steps (NS-391 slice 3d-2), bound, like the account steps, only while the
+// stored Google reads are set up: the emailed code is read with Paul's stored read-only grant.
+// Unset, the gateway refuses an Oracle package (`OracleNotBuilt`). The gateway caps the code's wait
+// to the run's time. Until the pipeline's question rule is bound (slice 4b), every employer
+// question answers nothing, so a required one stops the run before Submit.
+export function oracleStepsPorts(
+  db: Db,
+  reads: GoogleReads | null,
+  access: VerificationPortDeps["access"],
+  pick?: VerificationPortDeps["pick"],
+  keyForQuestion: (input: {
+    candidateId: string;
+    applicationId: string;
+  }) => Promise<KeyForQuestion> = async () => () => null,
+): ApplyPorts["oracleSteps"] {
+  if (reads === null) return undefined;
+  return dbOracleSteps(db, {
+    verification: verificationPortFor(db, access, pick),
+    keyForQuestion,
+  });
+}
+
+// The verification wait on the stored catcher and Paul's stored read-only grant (NS-322 slice 5b),
+// shared by the account steps and an Oracle package's code sign-in.
+// One port per database and grant swap, so the account steps and the Oracle sign-in share its
+// held-token map and MAX_HELD_TOKENS stays the worker's cap, not each caller's. A caller with its
+// own clock (a test) gets a port of its own.
+const sharedVerification = new WeakMap<
+  Db,
+  WeakMap<object, WeakMap<object, ReturnType<typeof createVerificationPort>>>
+>();
+// The cache's key for "no pick".
+const NO_PICK = {};
+
+export function verificationPortFor(
+  db: Db,
+  access: VerificationPortDeps["access"],
+  pick?: VerificationPortDeps["pick"],
+  clock?: Pick<VerificationPortDeps, "now" | "sleep">,
+) {
+  if (clock !== undefined) return buildVerificationPort(db, access, pick, clock);
+  let byAccess = sharedVerification.get(db);
+  if (byAccess === undefined) {
+    byAccess = new WeakMap();
+    sharedVerification.set(db, byAccess);
+  }
+  let byPick = byAccess.get(access);
+  if (byPick === undefined) {
+    byPick = new WeakMap();
+    byAccess.set(access, byPick);
+  }
+  const known = byPick.get(pick ?? NO_PICK);
+  if (known !== undefined) return known;
+  const port = buildVerificationPort(db, access, pick, {
+    now: () => new Date(),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  });
+  byPick.set(pick ?? NO_PICK, port);
+  return port;
+}
+
+function buildVerificationPort(
+  db: Db,
+  access: VerificationPortDeps["access"],
+  pick: VerificationPortDeps["pick"] | undefined,
+  clock: Pick<VerificationPortDeps, "now" | "sleep">,
+) {
+  return createVerificationPort({
     access,
     catcher: (candidateId) =>
       createStoredCatcher({ store: dbWindowStore(db, candidateId), now: clock.now }),
@@ -490,11 +565,6 @@ export function accountStepsPorts(
     random: Math.random,
     ...(pick ? { pick } : {}),
     ...clock,
-  });
-  return dbAccountSteps(db, {
-    masterKey: () =>
-      loadVaultKey({ VAULT_MASTER_KEY_FILE: reads.vaultKeyFile }, (path) => readFile(path, "utf8")),
-    verification,
   });
 }
 
@@ -597,8 +667,10 @@ export function pipelinePorts(
   // Test seams: the step and the question read, so a test sees what drafting touched.
   seams: {
     step?: AnswerDraftStepPorts;
-    // The tailor's rewording, per candidate (tailorRewordPort), until Paul turns it on.
+    // The tailor's rewording, per candidate (tailorRewordPort by default, with a Claude key).
     reword?: (candidateId: CandidateId) => TailorRunDeps["reword"];
+    // Paul's saved auto-approve rules (readApprovalPolicies).
+    rules?: (candidateId: CandidateId) => Promise<PolicyRule[]>;
     draftable?: typeof draftableForApplication;
     warn?: (line: string) => void;
     letterStep?: CoverLetterStepPorts;
@@ -610,10 +682,12 @@ export function pipelinePorts(
   // WORKER_COVER_LETTERS (NS-390 slice 3): off, no cover letter is drafted.
   coverLetters = false,
 ): PipelinePorts {
-  // The model's rewording of a tailored resume (NS-187) stays unbound until Paul turns it on: a
-  // daily rerun of a stuck application would reword it again (a new PDF and needs-you line each
-  // day), and it changes what goes out under his name. Only a test binds it, through the seam.
-  const reword = seams.reword ?? null;
+  // The model's rewording of a tailored resume (NS-187 slice 2), on whenever there is a Claude
+  // key: behind the `agent:resume-tailor` switch (Paul pauses it on Status), the breaker, the
+  // spend cap and a daily count. A rerun reuses the stored rewording of the same page (readLatest).
+  const reword = seams.reword ?? (drafting === null ? null : tailorRewordPort(db, drafting));
+  const rulesOf =
+    seams.rules ?? ((candidateId: CandidateId) => readApprovalPolicies(db, candidateId));
   // Without a Claude key nothing is drafted; banking still runs, so approved ones are used.
   const step = seams.step ?? (drafting === null ? null : answerDraftPorts(db, drafting));
   // Cover letters only while on and with a Claude key: off, no letter is ever paid for.
@@ -633,6 +707,17 @@ export function pipelinePorts(
   return {
     state: (candidateId, applicationId) => readPipelineState(db, candidateId, applicationId),
     tailor: async (candidateId, jobId) => {
+      // Never while an application auto-approve rule is saved (NS-187 slice 2): a rule could send
+      // a reworded resume Paul never saw, so every reworded one is one he approves himself. The
+      // deterministic resume (his own lines) goes out then; a stored rewording isn't reused either.
+      // Paused on Status, the stored rewording isn't reused either: the switch stops Claude's
+      // wording going out, not only new calls (as with no Claude key).
+      const rewording =
+        reword !== null &&
+        !(await rulesOf(candidateId)).some(isPackageRule) &&
+        (await isSubsystemOn(db, candidateId, REWORD_SWITCH))
+          ? reword
+          : null;
       const run = await tailorForJob(
         {
           readInput: (id) => readTailorInput(db, candidateId, id),
@@ -645,7 +730,13 @@ export function pipelinePorts(
           // Paul's stored contact heads the resume (NS-333), so an employer knows whose it is.
           readContact: () => readContact(db, candidateId),
           readThesis: () => readCurrentThesis(db, candidateId),
-          ...(reword === null ? {} : { reword: reword(candidateId) }),
+          ...(rewording === null
+            ? {}
+            : {
+                reword: rewording(candidateId),
+                readLatest: async (id: string) =>
+                  (await readTailoredResumes(db, candidateId, id))[0]?.resume ?? null,
+              }),
         },
         jobId,
         [],
@@ -827,12 +918,19 @@ export function verificationPickPort(
 
 // The tailor step's rewording (NS-187, TLR-001): tailorWithModel turned on, through one Claude
 // gateway per candidate behind the stored `agent:resume-tailor` switch, the `anthropic` breaker
-// and the spend cap. tailorForJob keeps the deterministic resume unless every check holds. Not
-// bound into the pipeline yet (see pipelinePorts).
+// and the spend cap, at most MAX_TAILOR_REWORDS_PER_DAY calls a UTC day (counted from llm_spend
+// before each call, so runs at the same time can go a few over). tailorForJob keeps the
+// deterministic resume unless every check holds.
+export const MAX_TAILOR_REWORDS_PER_DAY = 20;
+const RESUME_TAILOR_ROUTE = "resume-tailor";
+const REWORD_SWITCH = "agent:resume-tailor";
+
 export function tailorRewordPort(
   db: Db,
   llm: DraftingLlm,
   client: MessagesClient = createAnthropicClient(llm.llm),
+  callsToday: (candidateId: CandidateId) => Promise<number> = (candidateId) =>
+    countRouteCallsToday(db, candidateId, RESUME_TAILOR_ROUTE, new Date()),
 ): (candidateId: CandidateId) => NonNullable<TailorRunDeps["reword"]> {
   const gateways = new Map<CandidateId, LlmGateway>();
   return (candidateId) => {
@@ -854,8 +952,10 @@ export function tailorRewordPort(
       gateways.set(candidateId, gateway);
     }
     const bound = gateway;
-    return (master, job, maxLines) =>
-      tailorWithModel({ gateway: bound, enabled: true }, master, job, { maxLines });
+    return async (master, job, maxLines) =>
+      (await callsToday(candidateId)) >= MAX_TAILOR_REWORDS_PER_DAY
+        ? "capped"
+        : tailorWithModel({ gateway: bound, enabled: true }, master, job, { maxLines });
   };
 }
 

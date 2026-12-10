@@ -22,6 +22,13 @@ export type OracleTenant = {
   siteUrl: string;
 };
 
+// Whether a lowercased host is an Oracle Recruiting Cloud tenant's own (NS-391 slice 3d): the
+// same rule as `oracleTenantOf`, for code that holds only the host (the gateway's switches).
+export function isOracleHost(host: string): boolean {
+  const tenant = ORACLE_HOST.exec(host);
+  return tenant !== null && (tenant[1]?.length ?? 0) <= 63;
+}
+
 export function oracleTenantOf(link: string): OracleTenant | null {
   if (link.length > 2000) return null;
   let url: URL;

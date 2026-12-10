@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import { type CandidateId, err, ok, type Result, type SubmissionAts } from "@northstar/domain";
+import {
+  type CandidateId,
+  err,
+  isOracleHost,
+  ok,
+  type Result,
+  type SubmissionAts,
+} from "@northstar/domain";
 import type { Span } from "@opentelemetry/api";
 import type { ApplyPorts } from "./ports.js";
 import type { HeldBack } from "./submit.js";
@@ -9,7 +16,10 @@ import type { HeldBack } from "./submit.js";
 // switches, one `ats:<ats>` breaker per ATS.
 
 export const AUTO_APPLY_SWITCH = "auto_apply";
-export const adapterSwitch = (ats: SubmissionAts) => `adapter:${ats}`;
+// An adapter's switch: a submission ATS's own, or a site the general filler drives with its own
+// steps (`ashby`, `oracle`), which Paul can pause on its own.
+export const adapterSwitch = (adapter: SubmissionAts | ExtraAdapter) => `adapter:${adapter}`;
+export type ExtraAdapter = "ashby" | "oracle";
 export const atsDependency = (ats: SubmissionAts) => `ats:${ats}`;
 // The general filler's breaker is per apply host (NS-316 slice 6, ADR-0034 item 5): one site that
 // fails never pauses the others. Named by the first 16 hex of the host's SHA-256, not the host:
@@ -21,8 +31,10 @@ export const genericDependency = (host: string) =>
 // Ashby's application page is filled by the general filler (NS-373), but it is still Ashby's own
 // site: pausing Ashby (`adapter:ashby`) pauses it too, on the read before approval and the send.
 export const ASHBY_APPLY_HOST = "jobs.ashbyhq.com";
-export const genericExtraSwitches = (host: string): readonly SubmissionAts[] =>
-  host === ASHBY_APPLY_HOST ? ["ashby"] : [];
+// An Oracle Recruiting Cloud tenant (NS-391 slice 3d) is driven by its own steps: pausing Oracle
+// (`adapter:oracle`) pauses every employer's Oracle site, on the send.
+export const genericExtraSwitches = (host: string): readonly ExtraAdapter[] =>
+  host === ASHBY_APPLY_HOST ? ["ashby"] : isOracleHost(host) ? ["oracle"] : [];
 
 type GuardPorts = Pick<ApplyPorts, "isSubsystemOn" | "acquireCall">;
 
@@ -37,7 +49,7 @@ export async function admit(
   // The breaker to ask: the ATS's own, or a generic apply host's (genericDependency).
   dependency: string = atsDependency(ats),
   // More adapters' switches to ask after this one's (genericExtraSwitches).
-  extra: readonly SubmissionAts[] = [],
+  extra: readonly ExtraAdapter[] = [],
 ): Promise<Result<string | null, HeldBack>> {
   const held = (by: HeldBack["by"], what: string, retryAt: Date | null = null) => {
     span.setAttribute("northstar.apply.held_by", by);

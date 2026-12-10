@@ -40,6 +40,7 @@ import {
   readAlertSettings,
   readAnswerDraftKeys,
   readApplicationAnswerDrafts,
+  readApplicationFileView,
   readApplicationHistories,
   readApplicationProgress,
   readApplicationResumePdf,
@@ -140,6 +141,7 @@ import {
   saveWeekReview,
   setAddress,
   setAlertSettings,
+  setApplicationFile,
   setApprovalPolicies,
   setCompanyDomain,
   setConsentPolicy,
@@ -210,6 +212,7 @@ import { addJobEndpoint } from "./add-job.js";
 import { addressEndpoints } from "./address.js";
 import { alertSettingsEndpoints } from "./alert-settings.js";
 import { answerEndpoints } from "./answers.js";
+import { applicationFileEndpoints } from "./application-files.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { ANSWERS_READ_MS, approvalEndpoints } from "./approvals.js";
 import { byHandEndpoints } from "./by-hand.js";
@@ -647,6 +650,12 @@ try {
       const contact = await readContact(db, await candidateId());
       return contact ? resumeFileName(contact) : null;
     },
+  });
+  // Files a job asks for besides the resume and cover letter (#794 item 11): Paul adds them on the
+  // application's page, through packages/db's own checks.
+  const applicationFiles = applicationFileEndpoints({
+    read: async (id) => readApplicationFileView(db, await candidateId(), id),
+    save: async (input) => setApplicationFile(db, { candidateId: await candidateId(), ...input }),
   });
   // What was actually sent on an application (NS-327), read-only.
   const sent = sentEndpoints({
@@ -1106,6 +1115,7 @@ try {
       ...contact,
       ...address,
       ...coverLetter,
+      ...applicationFiles,
       ...jobPreferences,
       ...watches,
       ...answers,

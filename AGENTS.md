@@ -640,9 +640,18 @@ Exists now:
   `tailorWithModel` and the eval's grader run it. `tailorForJob` takes an optional `reword` port
   (the worker's `tailorRewordPort`, behind `agent:resume-tailor`, the breaker and the spend cap).
   It keeps the reworded page only when every check passes again and its PDF takes no more pages,
-  and it falls back after `REWORD_TIMEOUT_MS` (60 s) or a throw (`reword` on the run). The
-  pipeline doesn't bind it yet: a daily rerun would reword a stuck application again, and turning
-  it on is Paul's call (#149).
+  and it falls back after `REWORD_TIMEOUT_MS` (60 s) or a throw (`reword` on the run).
+  Since slice 2 (Paul, 2026-12-10: "Turn them all on by default", relayed on #149) the job
+  pipeline binds it whenever the worker has a Claude key and no application auto-approve rule is
+  saved (a rule could send a reworded resume Paul never saw; with one, the deterministic resume
+  goes out and no stored rewording is reused): on by default, paused by `agent:resume-tailor`
+  (offered on Status from the start; paused, no stored rewording is reused either), at most
+  `MAX_TAILOR_REWORDS_PER_DAY` (20) calls a UTC day (`countRouteCallsToday`; `capped` makes no
+  call). A reworded version is stored with `rewordedFrom`, the SHA-256 of the deterministic page
+  it came from, and a rerun whose page is the same checks the stored rewording again and reuses it
+  with no call (`reused`; `readLatest`), so a stuck application's daily rerun stores nothing new.
+  Its `resume.tailored` carries `reworded: true` and its feed line ends ", reworded by Claude and
+  checked". So every reworded resume waits for Paul's own OK in To approve.
   Since NS-145 also PDF and DOCX resumes from the same lines as the text render
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and
@@ -932,8 +941,13 @@ Exists now:
       packages hash the same) carries it, named `<First>-<Last>-file-<n>.pdf`.
     - The Gate takes only Paul's file for that field and counts it as `new`. The gateway re-hashes
       it (`FileChanged: extraFile`) and uploads it into its field.
-    - Nothing calls `setApplicationFile` yet: the page to add one, and showing it in To approve,
-      come in slice B.
+    - Since slice B Paul adds one on the application's page ("Files this job asks for",
+      `app/pipeline/[id]/files-form.tsx`), through the API's `GET`/`POST /applications/files`
+      (session only, `apps/api/src/application-files.ts`, checked like the cover letter). The
+      readers are `readApplicationFileView` and `packagesWithExtraFiles`
+      (`application-file-read.ts`). To approve names the files a package sends (`GET /approvals`'
+      `extraFiles`, `sendsFilesLine`), and such a package is approved only on its own card
+      (`approve_alone_files`, `approve_in_queue`).
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no
@@ -2648,7 +2662,35 @@ Exists now:
     it, and until To approve words the signature (4b) `missingPackages`
     keeps it unapprovable. `submitGeneric` refuses one, or any package whose apply URL
     `oracleTenantOf` reads, right after the Gate (`OracleNotBuilt`, a letter the worker names)
-    until slice 3d drives it.
+    while its steps aren't bound.
+    Since slice 3d-1 the Apply Gateway drives one when the optional `oracleSteps` port is bound
+    (the worker's binding is 3d-2): after the Gate, the resume, the posting, the `auto_apply`,
+    `adapter:generic` and `adapter:oracle` switches (`genericExtraSwitches` names `oracle` for an
+    `isOracleHost` host) and the host's breaker, one claim and the press record (the email step's
+    Next acts on the employer's site), `driveOracle` (`apply/oracle-drive.ts`) opens the
+    driver's `oracleSite` (the apply URL loaded through `open`'s checks, only for the package's own
+    tenant; `deferredGenericDriver` passes it on), runs `runOracleSignIn` over the port's `signIn`
+    reads (which register the tenant under the package's email first) and `fillOracleSections`
+    with its `keyForQuestion`, then presses Submit once (`createOracleSite`'s `submit`: the last
+    section read again, every planned value and the empty honeypot checked first). Every ending is
+    Paul's handoff at the `form` stage: a sign-in stop is `account` (or its challenge), a required
+    field nothing fills `unmapped_required` with the locators, what the site kept or a page it
+    doesn't know `form_changed`, a thrown step `driver_error`, and a pressed Submit
+    `no_confirmation` (no confirmation is recognized yet). No step starts once the run's budget
+    (`GENERIC_RUN_BUDGET_MS` from the claim) is spent; a challenge shown after Submit still counts
+    as pressed; the site's breaker hears a served page as working and its own timeout as a
+    failure; and each stop keeps what the browser saw (NS-358). "Preferred Full Name" takes
+    nothing (slice 4a's review: the package never holds Paul's full name), so a form requiring it
+    stops before Submit, and an Oracle site's apply URL with no `oracle` part is refused too.
+    Since slice 3d-2 the worker binds the port (`oracleStepsPorts`, `wiring.ts`), only while the
+    stored Google reads are set up, through `dbOracleSteps` (`packages/gateways`,
+    `accounts/oracle-ports.ts`): the tenant registered under the package's email
+    (`registerTenant`, a site's first address kept), read back with `readAccountTenant`, the
+    application's own company domains as the code's senders (`readLinkCandidates`), Paul's consent
+    policy and `recordConsent`, and the verification port the account steps share
+    (`verificationPortFor`), whose wait the gateway caps to the run's time left (`capped`). Its
+    `keyForQuestion` answers nothing until the pipeline's question rule is bound (slice 4b), so a
+    required employer question stops before Submit.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
@@ -2911,7 +2953,8 @@ Exists now:
   - The token is held in memory per window and dropped when the window ends, asks for a resend or
     a wait fails, or its end passes with no wait; at most `MAX_HELD_TOKENS` (8) are held;
     a `verification.wait` span carries the window id, outcome and reason only.
-  Since NS-322 slice 3d-2b the account steps bind it (`accountStepsPorts`).
+  Since NS-322 slice 3d-2b the account steps bind it (`accountStepsPorts`), and since NS-391 slice
+  3d-2 an Oracle package's code sign-in (`oracleStepsPorts`), with the same port and `pick`.
   Since NS-194 (#164, VER-003) an email with several codes or links is put to the
   `verification-extract` route before it goes to Paul: the port's optional `pick` gives each
   candidate its own `modelPick` (`verificationPickPort`, `wiring.ts`), through one Claude gateway
@@ -3498,6 +3541,15 @@ Exists now:
   application is sent once and recorded as submitted. When the script doesn't send, nothing goes
   out and the run ends as a `no_confirmation` handoff. The confirmation page stays hand-written
   until Paul records a real one.
+  Since NS-374's item 39 slice (#794) also `src/generic-submit-e2e.test.ts`: the general form
+  filler end to end in the real Chromium. A watched feed lists one posting on a company's own
+  career site (the harness's `FEED_URL`), so the job has no job-site source. The board poll saves
+  and scores it, the starter queues it, the pipeline hands it to `prepareGenericPackage`, and the
+  page is read and filed. Paul approves it, and `submitGeneric` drives the real generic driver
+  with its WebRTC check and guard, and its checking proxy started (it sees no tunnel: the route answers first, and it may resolve and dial nothing). The site is a stub on 127.0.0.1 behind a route on
+  the general filler's own context (`src/test/career-pages.ts`); only its DNS answer is a
+  stand-in. It is sent once and ends as the `no_confirmation` handoff. A form that asks a new
+  question after approval is `form_changed`, with nothing sent.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):
