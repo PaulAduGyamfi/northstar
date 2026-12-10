@@ -248,6 +248,9 @@ launcher (`routedGenericLaunch`, `src/test/career-pages.ts`) changes only the ca
 answer; never loosen any other check there to make it pass.
 Its part 2, `src/feeds-scoring-e2e.test.ts`, runs the board poll pass over an HN watch and an RSS
 feed to scored jobs and unscored drafts; it reads the readers' answers, never their parsing rules.
+`src/limits-e2e.test.ts` (#794 item 39) holds the same-company hold, the queue's daily cap and
+the apply daily cap end to end on the worker's own activities; its browser is a stand-in
+`FormDriver`, so the claim, the press record and the submitted move stay the gateway's own.
 Other domains' workflows arrive with their tickets.
 
 Rules:
