@@ -61,6 +61,8 @@ export {
   type EmbeddingSettings,
   embeddingSettings,
 } from "./embed-settings.js";
+// The text a job is embedded by (NS-129), for the duplicate threshold's measurement (NS-284).
+export { embeddingText } from "./embedding-text.js";
 export { type Extraction, emptyFields, htmlToText } from "./extraction.js";
 export * from "./fetch.js";
 // Career directions (NS-130 slice 2, DNA-004): role families ranked by evidence coverage.

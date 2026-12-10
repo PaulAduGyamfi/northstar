@@ -4,10 +4,12 @@ import {
   createLlmGateway,
   createRecordingClient,
   createReplayClient,
+  type EmbedClient,
   type MessagesClient,
 } from "@northstar/llm";
 import { agreementPaths, runAgreement } from "./agreement.js";
 import { Baseline, compareToBaseline } from "./baseline.js";
+import { dupesPaths, runDupes } from "./dupes.js";
 import type { EvalReport, RegisteredEval } from "./types.js";
 
 // Everything main() touches, injected so tests run offline against a temp folder.
@@ -22,6 +24,8 @@ export type CliDeps = {
   today: () => string;
   // Builds the real API client. Only --live and --record call it (they cost money).
   liveClient: (env: Record<string, string | undefined>) => MessagesClient;
+  // Builds the real embeddings client (NS-284). Only `dupes --record` calls it; null without a key.
+  embedClient?: (env: Record<string, string | undefined>) => EmbedClient | null;
 };
 
 type Mode = "replay" | "live" | "record";
@@ -30,7 +34,25 @@ type Mode = "replay" | "live" | "record";
 export async function main(deps: CliDeps): Promise<number> {
   if (deps.argv[0] === "--all") return replayAll(deps);
   if (deps.argv[0] === "agreement") return agreement(deps);
+  if (deps.argv[0] === "dupes") return dupes(deps);
   return runOne(deps);
+}
+
+// `eval dupes [--record]` (NS-284): the duplicate threshold's report from the synthetic pair set.
+async function dupes(deps: CliDeps): Promise<number> {
+  const flags = deps.argv.slice(1);
+  if (flags.length > 1 || flags.some((f) => f !== "--record")) {
+    deps.print("usage: eval dupes [--record]");
+    return 1;
+  }
+  const record = flags.includes("--record");
+  const client = record ? (deps.embedClient?.(deps.env) ?? null) : null;
+  return runDupes({
+    root: deps.root,
+    record,
+    print: deps.print,
+    embedClient: client ? () => client : null,
+  });
 }
 
 // `eval agreement recruiter-grade [--live | --record]` (NS-238 item 4, REC-001): how often the
@@ -83,10 +105,19 @@ async function replayAll(deps: CliDeps): Promise<number> {
   for (const name of names) {
     if ((await runOne({ ...deps, argv: [name] })) !== 0) failed.push(name);
   }
+  // The duplicate threshold's report (NS-284), replayed from its committed vectors. Replay only,
+  // and only where the pair set is (the real evals folder; a test's temp folder may have none).
+  const dupesRan = existsSync(dupesPaths(deps.root).pairs);
+  if (
+    dupesRan &&
+    (await runDupes({ root: deps.root, record: false, print: deps.print, embedClient: null })) !== 0
+  ) {
+    failed.push("dupes");
+  }
   deps.print(
     failed.length === 0
-      ? `all ${names.length} eval(s) at or above baseline`
-      : `${failed.length} of ${names.length} eval(s) below baseline: ${failed.join(", ")}`,
+      ? `all ${names.length + (dupesRan ? 1 : 0)} eval(s) at or above baseline`
+      : `${failed.length} of ${names.length + (dupesRan ? 1 : 0)} eval(s) below baseline: ${failed.join(", ")}`,
   );
   return failed.length === 0 ? 0 : 1;
 }

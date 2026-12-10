@@ -133,4 +133,6 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   public `<route>/fixtures/`. Never put a real-mail case there or run `--record` on one. The one
   private measure, `eval agreement recruiter-grade` (NS-238 item 4), reads and records only under
   `evals/recruiter-extract/private/` and prints ids and letters, never an email's text. Keep any
-  new private measure the same way.
+  new private measure the same way. The duplicate threshold's report, `eval dupes` (NS-284),
+  embeds only its synthetic pair set (`evals/job-embed/`), so its recorded vectors are public;
+  never add a real job to that set.

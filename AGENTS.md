@@ -434,6 +434,21 @@ Exists now:
   (`letterAgreement`: A=4 … F=0; an email it couldn't grade counts against it). Replay comes from
   `private/fixtures` by default; `--record` and `--live` cost money and are Paul's only. It is never
   part of `--all`.
+  Since NS-284 (#469, the agent part of NS-129 slice 4) also the duplicate threshold's measurement:
+  `eval dupes` (`src/dupes.ts`) reads a labelled synthetic set of 50 job pairs
+  (`evals/job-embed/pairs.jsonl`: invented companies; reworded copies of the same role, near misses
+  at the same company or with the same title, unrelated roles). It reports how many duplicates
+  `findDuplicate`'s content rule (the shingle rule) catches and how many it wrongly pairs, and, once
+  vectors are recorded, the same for each cosine threshold from 0.50 to 0.99. `--record` (Paul only,
+  a fraction of a cent, `OPENAI_API_KEY`) embeds each pair job's `embeddingText` (now exported by
+  `@northstar/sources`) once through `createEmbedClient` and writes
+  `evals/job-embed/fixtures/vectors.json` once, keyed by each text's SHA-256 and stamped with the
+  model and size. Replay prints two tables: every pair, then only the pairs the shingle rule kept
+  apart, which is what the threshold decides (the rule merges its matches at ingest). Once vectors
+  are committed, an edited pair needs `--record` again: a text with no vector fails `--all` by the
+  pair's id. `--record` runs with no stored switch, breaker or spend cap, like the route evals.
+  Replay is free; with no vectors it says so and passes. `--all` replays it as a report, never a
+  gate, until Paul picks `JOB_DUPLICATE_THRESHOLD` from it.
 - `packages/prompts/` (NS-110): versioned prompt files (`prompts/<route>/vN.md`), locked by
   hash in `prompts.lock.json`. A test fails if a committed version changes; write `vN+1`.
 - `packages/profile/` (NS-110): resume (TXT/MD/DOCX/PDF) → profile graph via the
@@ -3296,6 +3311,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter evals eval <route> --live [--update-baseline]` | run it against the real API (costs money; Paul only, needs `ANTHROPIC_API_KEY` in `.env.app`) |
 | repo root | `pnpm --filter evals eval <route> --record` | call the real API and save fixtures for replay (costs money; Paul only; synthetic inputs only) |
 | repo root | `pnpm --filter evals eval --all` | replay every registered eval against its baseline (what CI runs) |
+| repo root | `pnpm --filter evals eval dupes [--record]` | the duplicate threshold's report (NS-284): on 50 labelled synthetic job pairs, what the shingle rule catches and, once recorded, the caught, missed and wrongly paired duplicates at each cosine threshold from 0.50 to 0.99, so Paul can pick `JOB_DUPLICATE_THRESHOLD`. Replay is free and offline; `--record` embeds the set once through OpenAI (Paul only: needs `OPENAI_API_KEY` in `.env.app`, costs a fraction of a cent) |
 | repo root | `pnpm --filter evals eval agreement recruiter-grade [--record \| --live]` | how often the recruiter grade is within one letter of Paul's own letters (REC-001: 85 % of 50 or more), from his private labels and preferences in `evals/recruiter-extract/private/`. It replays from the private fixtures by default; `--record` and `--live` cost money. It prints ids and letters only. Paul only: real mail; agents never run it |
 | repo root | `pnpm turbo run build --filter=evals... && node evals/dist/handwrite-bin.js <route>` | write a new route's hand-written fixtures from `evals/<route>/handwritten.jsonl` (offline and free; refuses where recorded fixtures exist; ADR-0016 item 8) |
 | repo root | `pnpm --filter @northstar/prompts lock` | add new prompt versions to `prompts.lock.json` (never rewrites an existing hash) |
