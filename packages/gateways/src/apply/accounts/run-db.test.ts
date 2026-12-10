@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { masterKeyFrom } from "../../vault/key.js";
 import type { VaultSecret } from "../../vault/secret.js";
 import { generateTenantPassword } from "../../vault/store.js";
+import { deferredGenericDriver } from "../browser/deferred.js";
 import type { GenericFormDriver } from "../generic-driver.js";
 import { ACCOUNT_CREATE_SUBSYSTEM, dbAccountPorts, dbAccountSteps } from "./ports.js";
 import { type AccountSite, type Notice, runAccountSteps } from "./run.js";
@@ -379,6 +380,25 @@ describe("dbAccountSteps (NS-322 slice 3d-2b)", () => {
       [{ applyUrl: APPLY_URL, tenantKey: TENANT.tenantKey }],
       "active",
     ]);
+  });
+
+  it("reads no vault key when the started browser turns out to have no account view", async () => {
+    const claimId = await liveClaim("create");
+    let keyReads = 0;
+    const steps = dbAccountSteps(db, {
+      masterKey: async () => {
+        keyReads += 1;
+        return KEY;
+      },
+      verification: verified,
+    });
+    // The worker's own shape: a deferred browser always offers the view, and only the started
+    // one knows whether it has it.
+    const driver = deferredGenericDriver(async () => driverWith(null).driver);
+    const failure = await steps
+      .run({ candidateId, claimId, account: ACCOUNT, applyUrl: APPLY_URL, driver })
+      .catch((error: unknown) => (error instanceof Error ? error.message : "unknown"));
+    expect([failure, keyReads]).toEqual(["the driver has no account view", 0]);
   });
 
   it("hands a browser with no account view to Paul without reading the vault key", async () => {

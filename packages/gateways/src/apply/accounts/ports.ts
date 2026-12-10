@@ -164,8 +164,10 @@ export function dbAccountSteps(
     run: async ({ candidateId, claimId, account, applyUrl, driver }) => {
       // A browser with no account view can't run them: Paul's, before anything is opened.
       if (driver.accountSite === undefined) return { kind: "needs_human", reason: "page_changed" };
-      const masterKey = await deps.masterKey();
+      // The view first: its tenant and host checks (and a deferred browser's missing view) refuse
+      // before the vault key's file is read.
       const site = await driver.accountSite({ applyUrl, tenantKey: account.tenantKey });
+      const masterKey = await deps.masterKey();
       return runAccountSteps(
         dbAccountPorts(
           db,
