@@ -108,6 +108,47 @@ export async function startSubmission(
   return started ? ok({ workflowId }) : err({ kind: "AlreadyStarted" });
 }
 
+// The workflow id of a round started again after Paul's Try again on its letter (NS-385): one
+// per letter, beside the round's first run, whose id Temporal refuses while it keeps the closed
+// run. The Apply Gateway's claim, not this id, stops a second submission.
+export const redriveWorkflowId = (
+  applicationId: string,
+  packageSha256: string,
+  deadLetterId: string,
+): string => `${submissionWorkflowId(applicationId, packageSha256)}:redrive:${deadLetterId}`;
+
+// Starts a round again (NS-385), once per letter, with the same three ids, then hands it the
+// approval: the run waits for a decision like any round, and the gateway verifies it again. A
+// start Temporal refuses (an earlier pass started it) still signals, since that pass may have
+// failed before its signal; the run keeps its first decision, so a repeat changes nothing.
+export async function startRedrive(
+  port: TemporalPort,
+  input: SubmissionInput,
+  at: { deadLetterId: string; decisionId: string },
+): Promise<Result<{ workflowId: string; started: boolean }, StartError | SignalError>> {
+  const problem = inputProblem(input);
+  if (problem !== null) return err({ kind: "InvalidInput", problem });
+  if (!UUID.test(at.deadLetterId) || !UUID.test(at.decisionId)) {
+    return err({ kind: "InvalidInput", problem: "deadLetterId and decisionId must be uuids" });
+  }
+  const workflowId = redriveWorkflowId(input.applicationId, input.packageSha256, at.deadLetterId);
+  const { started } = await port.start("submissionWorkflow", {
+    workflowId,
+    // Exactly the three fields, as for the round's first run.
+    args: [
+      {
+        candidateId: input.candidateId,
+        applicationId: input.applicationId,
+        packageSha256: input.packageSha256,
+      },
+    ],
+    reuse: "reject",
+  });
+  const { delivered } = await port.signal(workflowId, "approval", [{ decisionId: at.decisionId }]);
+  // Not running: it already ended (or never started): the record still stops another start.
+  return delivered ? ok({ workflowId, started }) : err({ kind: "NotRunning" });
+}
+
 // The workflow id of one application's pipeline run (NS-280): its package round (rounds opened
 // so far) and the UTC day it was started, so a queued application whose run ended (Paul needed, or
 // a dead letter) is tried again the next day, once Paul may have added what was missing. Nothing

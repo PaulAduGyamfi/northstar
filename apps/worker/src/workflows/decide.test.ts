@@ -1,6 +1,14 @@
 import { ApplicationFailure, TimeoutFailure } from "@temporalio/common";
 import { describe, expect, it } from "vitest";
-import { decide, isStartTimeout, MAX_WAITS, notApprovedReason, stillWaiting } from "./decide.js";
+import {
+  countAfter,
+  decide,
+  isStartTimeout,
+  MAX_TOTAL_WAITS,
+  MAX_WAITS,
+  notApprovedReason,
+  stillWaiting,
+} from "./decide.js";
 import type { RefusalKind, SubmitStep } from "./types.js";
 
 const refused = (refusal: RefusalKind, waitMs: number | null = null): SubmitStep => ({
@@ -68,6 +76,47 @@ describe("decide", () => {
       kind: "finish",
       result: { kind: "gave_up", refusal: "HeldBack" },
     });
+  });
+});
+
+describe("decide with counted waits (NS-385)", () => {
+  it("keeps waiting behind a pause, pacing, the daily cap or the undo window past MAX_WAITS", () => {
+    expect(
+      (["HeldBack", "Paced", "DailyCapReached", "UndoWindowOpen"] as const).map(
+        (refusal) => decide(refused(refusal), MAX_WAITS + 5, 0).kind,
+      ),
+    ).toEqual(["wait", "wait", "wait", "wait"]);
+  });
+
+  it("gives up once waits with no known end reach MAX_WAITS", () => {
+    expect([
+      decide(refused("InProgress"), MAX_WAITS + 5, MAX_WAITS - 1).kind,
+      decide(refused("InProgress"), MAX_WAITS + 5, MAX_WAITS),
+      decide(refused("AtsBusy"), MAX_WAITS, MAX_WAITS),
+    ]).toEqual([
+      "wait",
+      { kind: "finish", result: { kind: "gave_up", refusal: "InProgress" } },
+      { kind: "finish", result: { kind: "gave_up", refusal: "AtsBusy" } },
+    ]);
+  });
+
+  it("gives up after MAX_TOTAL_WAITS of any kind, so a run's history stays bounded", () => {
+    expect(decide(refused("HeldBack"), MAX_TOTAL_WAITS, 0)).toEqual({
+      kind: "finish",
+      result: { kind: "gave_up", refusal: "HeldBack" },
+    });
+  });
+
+  it("counts a wait only for a refusal with no known end", () => {
+    expect(
+      (
+        ["InProgress", "AtsBusy", "HeldBack", "Paced", "DailyCapReached", "UndoWindowOpen"] as const
+      ).map((refusal) => countAfter(refused(refusal), 3)),
+    ).toEqual([4, 4, 3, 3, 3, 3]);
+  });
+
+  it("counts every wait when no count is passed, as a run from before NS-385 replays", () => {
+    expect(decide(refused("HeldBack"), MAX_WAITS).kind).toBe("finish");
   });
 });
 
