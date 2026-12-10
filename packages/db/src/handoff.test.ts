@@ -14,6 +14,7 @@ import {
 } from "./handoff-write.js";
 import { saveJobForm } from "./job-form-write.js";
 import { application, domainEvent, job } from "./schema.js";
+import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
 
 // Human handoffs (NS-121) on the real write paths, PGlite. Synthetic jobs and example.com links.
@@ -116,13 +117,27 @@ describe("recordNeedsHuman with an apply URL", () => {
     expect(JSON.stringify(events.map((e) => [e.payload, e.reason]))).not.toContain("greenhouse.io");
   });
 
-  it("stores no handoff for a reason Paul's hands can't finish", async () => {
+  it("stores no handoff for a status conflict, where nothing was tried", async () => {
     const { submissionId } = await inProgress();
-    await recordNeedsHuman(db, candidateId, submissionId, "form_changed", APPLY_URL);
+    await recordNeedsHuman(db, candidateId, submissionId, "status_conflict", APPLY_URL);
     expect(await listOpenHandoffs(db, candidateId)).toEqual([]);
   });
 
-  it("stores no handoff without an apply URL (a stale claim swept closed)", async () => {
+  // NS-383: every stop after the browser was reached leaves the application waiting for Paul, so
+  // each opens a card he can mark sent.
+  it.each(["form_changed", "no_confirmation", "driver_error", "outcome_unknown"] as const)(
+    "stores a handoff for %s with the apply URL",
+    async (reason) => {
+      const { submissionId } = await inProgress();
+      await recordNeedsHuman(db, candidateId, submissionId, reason, APPLY_URL);
+      const open = await listOpenHandoffs(db, candidateId);
+      expect(open.map((h) => [h.submissionId, h.reason, h.applyUrl])).toEqual([
+        [submissionId, reason, APPLY_URL],
+      ]);
+    },
+  );
+
+  it("stores no handoff without an apply URL when no package is stored", async () => {
     const { submissionId } = await inProgress();
     await recordNeedsHuman(db, candidateId, submissionId, "captcha");
     expect(await listOpenHandoffs(db, candidateId)).toEqual([]);
@@ -156,6 +171,59 @@ describe("recordNeedsHuman with an apply URL", () => {
         .values({ candidateId, submissionId, applyUrl: "javascript:alert(1)", createdAt: NOW }),
     );
     expect(state).toBe(CHECK_VIOLATION);
+  });
+});
+
+describe("a stale claim swept closed with no apply URL (NS-383)", () => {
+  // A package filed through requestPackageApproval and approved, then claimed: the sweep closes
+  // the claim from the ledger alone, so the URL comes from the stored package.
+  async function claimedWithPackage(): Promise<{ submissionId: string; applyUrl: string }> {
+    const fixture = await packageFixture(db, candidateId, { now: NOW });
+    const filed = await fixture.file();
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    const outcome = decided.ok ? decided.value[0]?.result : undefined;
+    if (!outcome?.ok) throw new Error("not approved");
+    const claimed = await claimSubmission(db, {
+      candidateId,
+      applicationId: fixture.applicationId,
+      decisionId: outcome.value.decisionId,
+      // The fixture sent a Greenhouse form a moment ago, so this claim takes another site to
+      // stay clear of the 90-second gap; the URL comes from the decision, not the site.
+      ats: "lever",
+      postingId: randomUUID(),
+    });
+    if (!claimed.ok || !("claimed" in claimed.value)) throw new Error("not claimed");
+    return {
+      submissionId: claimed.value.submission.submissionId,
+      applyUrl: "https://boards.greenhouse.io/example/jobs/4012345",
+    };
+  }
+
+  it("opens the handoff at the approved package's apply URL", async () => {
+    const { submissionId, applyUrl } = await claimedWithPackage();
+    await recordNeedsHuman(db, candidateId, submissionId, "outcome_unknown");
+    const open = await listOpenHandoffs(db, candidateId);
+    expect(open.map((h) => [h.submissionId, h.reason, h.applyUrl])).toEqual([
+      [submissionId, "outcome_unknown", applyUrl],
+    ]);
+  });
+
+  it("uses the caller's URL over the stored one when both exist", async () => {
+    const { submissionId } = await claimedWithPackage();
+    await recordNeedsHuman(db, candidateId, submissionId, "driver_error", APPLY_URL);
+    const [h] = await listOpenHandoffs(db, candidateId);
+    expect(h?.applyUrl).toBe(APPLY_URL);
+  });
+
+  it("opens no handoff for status_conflict even with a stored package", async () => {
+    const { submissionId } = await claimedWithPackage();
+    await recordNeedsHuman(db, candidateId, submissionId, "status_conflict");
+    expect(await listOpenHandoffs(db, candidateId)).toEqual([]);
   });
 });
 

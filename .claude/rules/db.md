@@ -620,6 +620,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `apply_submission.needs_human` event keeps `missingFields` (the form's field names only, at most
   20, `keptMissingFields`), read back with the job's stored form labels by
   `readHandoffMissingFields`; never a value.
+  Since NS-383 every stop after the browser was reached opens one too (`HANDOFF_REASONS`: also
+  `form_changed`, `no_confirmation`, `driver_error`, `outcome_unknown`; never `status_conflict`).
+  A caller with no apply URL gets the one in the package its submission's decision approved
+  (`storedApplyUrl`, the candidate's own rows only).
 - The tenant registry (NS-124) is `employer_tenant` (one per candidate and tenant key, never
   changed) and `tenant_account_status` (append-only; the newest row is the account's status, none
   means `none`), written only through `tenant-write.ts`. Start an account only with

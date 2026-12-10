@@ -1953,6 +1953,13 @@ Exists now:
   `postingText`, at most 10, then a count; a failed read just leaves it off). The card lists the
   questions and links to "Answers for application forms" (`MISSING_WORDS`,
   `apps/web/src/handoffs.ts`). Push stays challenge-only.
+  Since NS-383 (slice 1) a handoff also opens for `form_changed`, `no_confirmation`,
+  `driver_error` and `outcome_unknown`, so every stop that leaves an application at `needs_human`
+  has a card with "I submitted it" (`status_conflict` doesn't: nothing was tried and the
+  application never moved). With no apply URL from the caller (the stale-claim sweep's
+  `outcome_unknown`), `openHandoff` reads it from the package the submission's own decision
+  approved (`storedApplyUrl`). The card's Pre-fill and "check before you send it again" rules are
+  unchanged: Pre-fill only on a known site where the form can't have gone out.
   Since NS-192 (slice 1) the package itself is stored: `requestPackageApproval` files the Gate
   request and stores the package in append-only `application_package` (`packages/db`,
   `application-package-schema.ts`) in one transaction. Its foreign key pins the request's id,
