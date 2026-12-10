@@ -36,6 +36,8 @@ afterEach(async () => {
   const asked = new Set(site.browserRequests);
   expect(asked.size).toBeGreaterThan(0);
   expect([...asked].filter((o) => o !== `https://${CAREER_HOST}`)).toEqual([]);
+  // And the checking proxy never dialled out: nothing reached the network.
+  expect(site.dials).toBe(0);
   await site.stop();
   await close();
 });

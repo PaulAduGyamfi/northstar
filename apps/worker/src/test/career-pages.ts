@@ -49,6 +49,8 @@ export function stubCareerSite() {
   const browserRequests: string[] = [];
   // Whether the page now asks one more question than when it was read before approval.
   const fault = { changed: false };
+  // Outgoing connections the checking proxy tried to make (it is given none to make).
+  const state = { dials: 0 };
   const server = createServer((req: IncomingMessage, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
@@ -71,6 +73,12 @@ export function stubCareerSite() {
     received,
     browserRequests,
     fault,
+    get dials() {
+      return state.dials;
+    },
+    set dials(n: number) {
+      state.dials = n;
+    },
     async start() {
       await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
       origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -139,6 +147,19 @@ export function routedGenericLaunch(
       {
         ...options,
         stepTimeoutMs: 15_000,
+        // The checking proxy runs, but resolves and dials nothing: the route answers the career
+        // site, and anything it doesn't catch (a browser's own background request) dies at the
+        // proxy instead of reaching the network. A dial attempt is counted, so the test can show
+        // none happened.
+        proxyPorts: {
+          lookup: async () => {
+            throw new Error("no lookups in this test");
+          },
+          connect: () => {
+            site.dials++;
+            throw new Error("no outgoing connections in this test");
+          },
+        },
         checks: {
           ...options.checks,
           resolvesPublic: async (host) => host === CAREER_HOST,
