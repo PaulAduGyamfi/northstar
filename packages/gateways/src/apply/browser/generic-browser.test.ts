@@ -118,6 +118,23 @@ describe("open", () => {
     }
   });
 
+  it("never loads a site Paul applies to himself, even with every port saying yes (NS-393)", async () => {
+    for (const [host, url] of [
+      ["www.google.com", "https://www.google.com/about/careers/applications/jobs/results/1-x/"],
+      ["apply.deloitte.com", "https://apply.deloitte.com/careers/JobDetail/x/1"],
+    ] as const) {
+      const p = page();
+      const driver = createGenericDriver({
+        context: fakeContext(),
+        page: p,
+        host,
+        checks: checks(),
+      });
+      await expect(driver.open(url)).rejects.toThrow("a site Paul applies to himself");
+      expect(p.actions.some((a) => a.action === "goto")).toBe(false);
+    }
+  });
+
   it("reports a form that needs a place locator as another page, not a form", async () => {
     const driver = createGenericDriver({
       context: fakeContext(),

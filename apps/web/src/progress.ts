@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { safeHref } from "./handoffs";
 
 // Live progress in words (NS-318 slice 2b-2): where each application is right now, from the API's
 // `progress` (a step code and, for a stop, reason codes; `apps/api/src/progress.ts`). Plain code
@@ -117,6 +118,8 @@ const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
     href: "/settings/answers",
     label: "Answer common form questions",
   },
+  // NS-393: the answers Paul copies into the job site's form himself.
+  { codes: ["apply_by_hand"], href: "/settings/answers", label: "See your saved answers" },
 ];
 
 export function needsLinks(
@@ -150,6 +153,8 @@ const STOP_SENTENCES: Record<string, string> = {
   page_challenge: "The job site asked for a check only you can pass.",
   not_a_form: "Northstar could not find a form to fill on the job site.",
   inputs_changed: "Your details changed while Northstar worked. It can try again on its next pass.",
+  // NS-393: Northstar never opens these sites; it gets the resume ready and Paul applies there.
+  apply_by_hand: "This job site needs you to sign in, so you apply there yourself.",
 };
 
 // Codes the page has words or a link for. A stop with none of these still gets a way forward: a
@@ -290,3 +295,14 @@ export function timeLeftWords(
 
 export const TAKING_LONGER = "Taking longer than usual";
 const LONGEST_STEP_MINUTES = 6 * 60;
+
+// The job site's own page, for a job Paul applies to himself (NS-393): only with that stop, and
+// only an https link (`safeHref`). The page opens it in a new tab with no referrer or opener.
+export function applyByHandLink(
+  needs: Record<string, number> | null,
+  postingUrl: string | null | undefined,
+): { href: string; label: string } | null {
+  if (needs === null || !Object.hasOwn(needs, "apply_by_hand") || !postingUrl) return null;
+  const href = safeHref(postingUrl);
+  return href ? { href, label: "Apply on the job site" } : null;
+}

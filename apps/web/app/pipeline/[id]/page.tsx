@@ -14,6 +14,7 @@ import {
   TimelineBody,
 } from "../../../src/pipeline";
 import {
+  applyByHandLink,
   fallbackLink,
   hasUnsupportedNeeds,
   isWorking,
@@ -71,6 +72,8 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       ? await readApi(deps, `/applications/questions?id=${id}`, QuestionsBody)
       : null;
   const links = needsLinks(needs);
+  // A job Paul applies to himself (NS-393): the job site's own page, opened in a new tab.
+  const byHand = applyByHandLink(needs, found.kind === "ok" ? found.body.postingUrl : null);
   // A stop with no reason the page can name still points somewhere (NS-339): Status.
   const fallback = application?.progress?.step === "needs_you" ? fallbackLink(needs) : null;
   if (fallback !== null) links.push(fallback);
@@ -97,8 +100,15 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {!handoffs && progressLine(found.body.application.progress) ? (
               <p>{progressLine(found.body.application.progress)}</p>
             ) : null}
-            {links.length > 0 ? (
+            {links.length > 0 || byHand ? (
               <ul className="need-links">
+                {byHand ? (
+                  <li>
+                    <a href={byHand.href} target="_blank" rel="noopener noreferrer">
+                      {byHand.label}
+                    </a>
+                  </li>
+                ) : null}
                 {links.map((link) => (
                   <li key={link.href}>
                     <Link href={link.href}>{link.label}</Link>

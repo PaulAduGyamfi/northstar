@@ -1,6 +1,6 @@
 # NS-393: Jobs Paul applies to himself: Google careers and Deloitte
 
-Status: draft (plan sent to the orchestrator before building)
+Status: slice 1 built (plan sent to the orchestrator before building)
 Requirements: APPLY-006 (human handoff), SRC-001, TLR-001
 Rules that apply: ADR-0003 (no evasion, no sign-in on Paul's behalf), ADR-0002 (the Gate),
 ADR-0029/ADR-0030 (pre-fill grant), ADR-0034 (the general form filler), `.claude/rules/gateways.md`,
@@ -27,15 +27,16 @@ The work comes in slices.
 ### Slice 1: never open these sites; prepare and say so (this PR)
 
 - **`byHandSite(url)`** (`packages/domain`, plain code, no I/O) names a site Paul applies to
-  himself: `google` for Google careers postings (`www.google.com` or `google.com` under
+  himself (`BY_HAND_REASON` is its stop code): `google` for Google careers postings (`www.google.com` or `google.com` under
   `/about/careers/applications/`, plus `careers.google.com`), and `deloitte` for
   `apply.deloitte.com`. Hosts are matched exactly (https, default port, no credentials, a
   trailing dot read away), never by a substring.
-- **The browser never opens them.** `termsFor` declares these hosts `user-session-capture`,
-  Paul's own session, which already exists as a terms value. The general filler's `prohibited`
-  check and the queue's `mayOpen` refuse anything but `public-feed` and `official-api`. So
-  neither the read before approval nor a submission ever loads these pages. The worker binds
-  that check today: `termsFor(...) === "prohibited"`.
+- **The browser never opens them.** `genericApplyUrlOf` never names a by-hand page, so the
+  general filler's read and submission are never asked to open one. The general driver also
+  refuses every by-hand host (`byHandHost`, which covers all of Google's and Deloitte's apply
+  hosts whatever the path) before anything loads, whatever its ports say. `termsFor` is unchanged:
+  every caller only checks `prohibited`, and reading the public posting once when Paul adds the
+  job involves no sign-in.
 - **`preparableKind` answers `by_hand`** for a job none of whose sources has an ATS and one of
   whose sources `byHandSite` names. It is checked before `generic`. The queue counts it as
   preparable, so a strong match is queued like any other.
@@ -45,14 +46,15 @@ The work comes in slices.
   `apply_by_hand` (no form is read and no browser opens), keyed once per inputs as today. Missing
   contact or resume keeps today's codes (`no_contact`, `no_resume_file`).
 - **The application page says what to do.** The API's `NEEDS_CODES` passes `apply_by_hand` on.
-  The web words it (`STOP_SENTENCES`): "This site needs you to sign in, so you apply there
-  yourself. Your resume for this job is ready." The page offers the posting's link (through
-  `safeHref`, new tab), "Show the resume" for that job's tailored PDF, and a link to "Answers for
-  application forms". Today's "Finish it yourself" counts it.
+  The web words it (`STOP_SENTENCES`): "This job site needs you to sign in, so you apply there
+  yourself." The page links to the job site's own page (`applyByHandLink`: the timeline's
+  `postingUrl` through `safeHref`, new tab, no opener or referrer) and to "See your saved answers".
+  Downloading this job's tailored resume needs a new read route, so it moves to slice 2.
 
 ### Slice 2: "I applied" (later PR)
 
-The application leaves `queued` once Paul says he applied. This needs either a state-machine move
+The resume for this job to download, and "I applied": the application leaves `queued` once Paul
+says he applied. This needs either a state-machine move
 or a by-hand handoff row. Both are a contract change: see the open questions.
 
 ### Slice 3: the extension fills by visible label (later PR)
@@ -68,16 +70,16 @@ the canonical wording.
 - [ ] `byHandSite` names the Google careers and Deloitte URLs, and refuses look-alikes
       (`google.com.example.com`, `evilgoogle.com`, `http:`, another path on `www.google.com`,
       another port, credentials) (domain tests).
-- [ ] `termsFor` declares them `user-session-capture`, and the general filler's host check
-      refuses them (sources and worker tests).
+- [ ] The general driver refuses every by-hand host before loading, with every port saying yes,
+      and `genericApplyUrlOf` never names a by-hand page (gateways and domain tests).
 - [ ] `preparableKind` answers `by_hand` for such a job, and still `greenhouse` when the job also
       has a Greenhouse source (domain tests).
 - [ ] `preparePackage` for a by-hand job records `apply_by_hand` once, opens no browser, reads no
       form and files nothing with the Gate. Without contact or PDF it records those codes instead
       (pipeline tests).
-- [ ] The worker's pipeline never hands a by-hand job to the `apply-browser` pool (worker test).
+- [ ] The queue keeps a by-hand job, even where its `mayOpen` would refuse the page (db test).
 - [ ] The API passes `apply_by_hand` on, and the web's stop sentence passes the plain-words and
-      readability tests. It links to the posting only through `safeHref` (api and web tests).
+      readability tests. It links to the job site only through `safeHref` (api and web tests).
 
 ## Failure modes
 

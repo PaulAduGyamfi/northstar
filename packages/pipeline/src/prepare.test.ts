@@ -580,3 +580,59 @@ describe("requeueTurnedDown (NS-293)", () => {
     expect([waiting, undoable, ready, moved]).toEqual([false, false, true, false]);
   });
 });
+
+describe("a job Paul applies to himself (NS-393)", () => {
+  const byHand = (url: string) =>
+    db.insert(schema.jobSource).values({
+      candidateId,
+      jobId,
+      url,
+      method: "jsonld",
+      ats: null,
+      atsPostingId: null,
+    });
+  const GOOGLE = "https://www.google.com/about/careers/applications/jobs/results/1-engineer/";
+
+  it("stops for Paul with apply_by_hand once his contact and the job's resume are stored", async () => {
+    await byHand(GOOGLE);
+    await setContact(db, { candidateId, contact: CONTACT });
+    await tailor();
+    expect(await prepare()).toEqual({
+      kind: "needs_human",
+      reasons: { apply_by_hand: 1 },
+      recorded: true,
+    });
+    expect(await status()).toBe("queued");
+    expect(await listPendingApprovals(db, candidateId)).toEqual([]);
+  });
+
+  it("asks for the contact and the resume first, never apply_by_hand without them", async () => {
+    await byHand("https://apply.deloitte.com/careers/JobDetail/x/1");
+    expect(await prepare()).toEqual({
+      kind: "needs_human",
+      reasons: { no_contact: 1, no_resume_file: 1 },
+      recorded: true,
+    });
+  });
+
+  it("never hands the job to the general filler, even beside an ordinary careers page", async () => {
+    await byHand("https://careers.example.com/jobs/7");
+    await byHand(GOOGLE);
+    await setContact(db, { candidateId, contact: CONTACT });
+    await tailor();
+    expect((await prepare()).kind).toBe("needs_human");
+  });
+
+  it("records the stop once when prepared twice", async () => {
+    await byHand(GOOGLE);
+    await setContact(db, { candidateId, contact: CONTACT });
+    await tailor();
+    await prepare();
+    expect(await prepare()).toEqual({
+      kind: "needs_human",
+      reasons: { apply_by_hand: 1 },
+      recorded: false,
+    });
+    expect(await needsYou()).toHaveLength(1);
+  });
+});

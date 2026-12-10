@@ -13,6 +13,8 @@ import {
 import {
   ApplicationId,
   type ApplicationStatus,
+  BY_HAND_REASON,
+  byHandUrlOf,
   type CandidateId,
   type ContactDetails,
   generateMailTag,
@@ -99,6 +101,24 @@ export async function preparePackage(
   if (!inputs) return { kind: "refused", reason: "not_found" };
   if (!READY_TO_PREPARE.includes(inputs.application.status))
     return { kind: "refused", reason: "not_queued" };
+
+  // A site Paul applies to himself (NS-393): Northstar never opens it, so no form is read and
+  // nothing is filed with the Gate. Once his contact and this job's resume are ready, it stops
+  // for him with `apply_by_hand`. The same rule the queue asks (`preparableKind`).
+  if (byHandUrlOf(inputs.sources) !== null) {
+    const reasons: Record<string, number> = {};
+    if (!inputs.contact) reasons.no_contact = 1;
+    if (!inputs.resume?.pdfSha256) reasons.no_resume_file = 1;
+    if (Object.keys(reasons).length === 0) reasons[BY_HAND_REASON] = 1;
+    const recorded = await recordPackageNeedsHuman(db, {
+      candidateId: input.candidateId,
+      applicationId: inputs.application.id,
+      reasons,
+      basis: basisOf(inputs, reasons),
+    });
+    if (!recorded.ok) throw new Error("package needs-human event refused");
+    return { kind: "needs_human", reasons, recorded: recorded.value.recorded };
+  }
 
   // No job-site source but a page the general filler may open: its own producer (slice 8b).
   if (genericApplyUrl(inputs.sources) !== null) return { kind: "generic" };

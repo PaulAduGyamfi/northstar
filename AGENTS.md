@@ -2833,7 +2833,18 @@ Exists now:
   one source's page passes `genericHost`), else null (Lever, Ashby, SmartRecruiters, Workable,
   Workday). `preparePackage` and `genericApplyUrl` decide through the same rule, and the pass
   counts the rest as `cantPrepare`. The worker also passes `termsFor` as `mayOpen`, so a job whose
-  only page is on a prohibited site is never queued either. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
+  only page is on a prohibited site is never queued either. Paul can still prepare any job himself. Since NS-393 (#819, slice 1)
+  `preparableKind` also names `by_hand`: a job none of whose sources has an ATS, with one on a site
+  Paul applies to himself (`byHandSite`, `packages/domain`: Google careers postings on
+  `www.google.com` or `google.com` under `/about/careers/applications/`, `careers.google.com`, and
+  `apply.deloitte.com`; https, whole hosts). Paul chose "Prepare, you click" (2026-12-10): Google
+  needs his own sign-in and Deloitte refuses automated browsers. `genericApplyUrlOf` never names
+  such a page, the general driver refuses every such host (`byHandHost`) before loading, and
+  `preparePackage` reads no form, opens no browser and files nothing: once his contact and the
+  job's tailored PDF are stored it records `package.needs_human` with `apply_by_hand`
+  (`BY_HAND_REASON`). The application page says to apply there himself and links to the job site
+  (`applyByHandLink`, through `safeHref`) and his saved answers. "I applied", the resume to
+  download and the extension filling by label are later slices. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
   and Jobs says "You already applied to this company…" beside "Prepare an application", which
   still queues it (Paul's override). Since NS-293 Paul can queue a job himself: `queueJobForUser`
   (`packages/db`, `queue-write.ts`) creates the same `queued` application (`startedBy: northstar`,
