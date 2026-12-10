@@ -1,6 +1,6 @@
 # NS-372: Fault-injection test of the whole application loop
 
-Status: slice 1 in progress
+Status: slice 1 built
 Requirements: RES-005, RES-006, RES-007 (fail small, safe to repeat, dead letters), APPLY-007
 Rules that apply: ADR-0007 (fault isolation), ADR-0002 (Gate), `.claude/rules/worker.md`,
 `.claude/rules/tests.md`
@@ -57,9 +57,14 @@ never weakened to pass.
 
 ## Acceptance criteria (slice 1)
 
-- [ ] Each slice-1 fault has a test that checks all three points (visible, once, recovers).
-- [ ] No real network, model or ATS; synthetic data only.
+- [x] Each slice-1 fault has a test that checks all three points (visible, once, recovers):
+      `apps/worker/src/loop-faults.test.ts` over `src/test/loop-harness.ts`. The paused switches'
+      recovery is shown up to the browser (the submission is claimed and the browser asked for
+      once); that it then goes out once is slice 2's, in a real browser.
+- [x] No real network, model or ATS; synthetic data only. The browser launcher refuses, so a
+      fault that reached a browser would fail the test.
 - [ ] `checks` is green.
+- Found no bug in slice 1.
 
 ## Failure modes
 
