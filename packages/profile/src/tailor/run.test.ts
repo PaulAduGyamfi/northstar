@@ -1,5 +1,5 @@
 import type { SaveTailoredInput } from "@northstar/db";
-import type { CallRecord } from "@northstar/llm";
+import { type CallRecord, HeldBack } from "@northstar/llm";
 import { describe, expect, it, vi } from "vitest";
 import { pdfToText } from "../text.js";
 import { renderResumePdf } from "./pdf.js";
@@ -487,6 +487,22 @@ describe("tailorForJob with the model's rewording", () => {
     if (run.kind !== "tailored") throw new Error(run.kind);
     expect([run.reword, saved.length, saved[0]?.resume.rewordedFrom]).toEqual([
       "capped",
+      1,
+      undefined,
+    ]);
+  });
+
+  it("keeps the deterministic resume and saves it in the same attempt when the call is held back", async () => {
+    const { deps, saved } = fake();
+    // The pause on Status, the breaker or the spend cap: the gateway throws HeldBack, and the
+    // tailor step neither fails nor waits for a retry (NS-187 slice 2's condition).
+    deps.reword = async () => {
+      throw new HeldBack("kill_switch", "agent:resume-tailor");
+    };
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, saved.length, saved[0]?.resume.rewordedFrom]).toEqual([
+      "failed",
       1,
       undefined,
     ]);
