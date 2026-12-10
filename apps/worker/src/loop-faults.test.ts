@@ -27,6 +27,10 @@ import { boardUrl, FORM_URL, fakeAts, loop, seedCandidate } from "./test/loop-ha
 const RUN_1 = "11111111-1111-4111-8111-111111111111";
 const RUN_2 = "22222222-2222-4222-8222-222222222222";
 
+// Each test walks the whole loop on PGlite, several seconds on a busy CI runner (the beta test
+// sets its own limit for the same reason); the default 5 s cut two of them off mid-run there.
+vi.setConfig({ testTimeout: 60_000 });
+
 let db: Db;
 let close: () => Promise<void>;
 beforeEach(async () => {
