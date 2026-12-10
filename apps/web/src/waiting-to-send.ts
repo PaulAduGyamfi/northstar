@@ -41,7 +41,9 @@ const REASONS: Record<string, { meaning: string; link: WaitingView["link"] }> = 
 // shown as a problem or as none.
 export function waitingView(read: { kind: string; body?: Waiting }): WaitingView | null {
   if (read.kind !== "ok" || !read.body || read.body.count <= 0) return null;
-  const reason = read.body.why === null ? undefined : REASONS[read.body.why];
+  const why = read.body.why;
+  // Own keys only, so a code like "constructor" never reads an inherited property.
+  const reason = why !== null && Object.hasOwn(REASONS, why) ? REASONS[why] : undefined;
   return {
     line: `Approved, waiting to send: ${read.body.count}`,
     meaning: reason?.meaning ?? null,
