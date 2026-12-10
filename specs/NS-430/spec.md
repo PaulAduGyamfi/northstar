@@ -15,7 +15,7 @@ off (it has started on since NS-398), that the documented check command can't fi
 
 ### Slice 1: the docs, the settings example and the check
 - README, the beta runbook and the settings example say plainly that checking for jobs, preparing,
-  sending (once Paul approves), grading recruiter mail, replies and follow-ups are on from the
+  sending what Paul or a built-in rule approved, grading recruiter mail, replies and follow-ups are on from the
   first start, and how to start slowly: the "Observe and draft" preset, or pausing sending on
   Status. The banner no longer calls the page "Health" or says pausing `auto_apply` lets an
   application be sent.

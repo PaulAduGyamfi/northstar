@@ -117,7 +117,8 @@ only the jobs that match you. Once you connect Gmail and Calendar in Settings (N
 read-only Google sign-in stored locked, its own OAuth client), the worker reads your inbox every 15
 minutes and your calendar hourly; until then no mail is polled automatically. Its browser pool
 is on by default too (since NS-398; Settings → "What Northstar does for you" → "Send applications you
-approved" turns it off, no restart; it also needs `WORKER_CHROMIUM_PATH`, which `pnpm start` finds); while it is off, a submission waits in
+approved" turns it off, no restart; it also needs `WORKER_CHROMIUM_PATH`, which `pnpm start` fills in when
+a full Chromium is installed); while it is off, a submission waits in
 Temporal's queue (it isn't dropped) and still needs your approval when the pool comes on. Interviews on your calendar are found when you run `pnpm --filter @northstar/funnel funnel
 interviews` (Google consent each run, no stored token) and wait for you on the Interviews page;
 once Gmail and Calendar are connected, the worker runs the same detection every hour. New job mail is linked to your applications and sorted when
@@ -130,9 +131,11 @@ it, at most two points) in the same run while grading is on (Settings → "What 
 for you", or `RECRUITER_EXTRACT`; on by default since NS-398). With replies on (the same page, or
 `RECRUITER_REPLIES`; on by default), the same run
 also drafts a short reply to each graded recruiter email you haven't answered (interested,
-asking for more, or a polite no; nothing for an F) and puts it in your Queue: nothing is sent.
-With follow-ups on (the same page, or `FOLLOW_UP_NUDGES`; on by default), the same run also puts a short follow-up in your
-Queue for each application that has gone quiet (7 days after applying, 5 in interviews, when the
+asking for more, or a polite no; nothing for an F). A built-in rule approves up to 10 a day
+(NS-408; pause it in Settings → "Send applications for me"), the rest wait in your Queue, and
+nothing is sent: an approved reply only goes into your Gmail drafts.
+With follow-ups on (the same page, or `FOLLOW_UP_NUDGES`; on by default), the same run also files a short follow-up (approved by a
+built-in rule, up to 10 a day, else waiting in your Queue) for each application that has gone quiet (7 days after applying, 5 in interviews, when the
 company's newest email left the next move to them); nothing is sent.
 Replies you approve in the Queue go into your Gmail drafts when you run
 `pnpm --filter @northstar/funnel funnel drafts` (Google consent for Gmail drafts only, each run,

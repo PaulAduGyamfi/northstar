@@ -4321,7 +4321,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm install --frozen-lockfile` | install locked dependencies |
 | repo root | `pnpm -r lint` / `pnpm -r typecheck` / `pnpm -r test` | checks in every package |
 | repo root | `pnpm turbo run lint typecheck test build` | all checks with Turborepo caching (what CI runs, with `--force`) |
-| repo root | `pnpm check` | the same checks two tasks at a time, with at most half the CPUs running test files in the packages whose tests start PGlite or a browser (NS-430): what finishes on a 4-CPU, 15 GB laptop |
+| repo root | `pnpm check` | the same checks two tasks at a time, with at most half the CPUs running test files in `packages/db`, `pipeline`, `gateways`, `apps/api` and `apps/worker`, whose tests start PGlite or a browser most (NS-430): what finishes on a 4-CPU, 15 GB laptop |
 | repo root | `pnpm --filter evals eval <route>` | replay a route's eval set from recorded fixtures (free, offline) and fail below `baseline.json` |
 | repo root | `pnpm --filter evals eval <route> --live [--update-baseline]` | run it against the real API (costs money; Paul only, needs `ANTHROPIC_API_KEY` in `.env.app`) |
 | repo root | `pnpm --filter evals eval <route> --record` | call the real API and save fixtures for replay (costs money; Paul only; synthetic inputs only) |

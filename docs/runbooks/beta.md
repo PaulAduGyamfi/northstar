@@ -55,8 +55,11 @@ Then:
 3. Open the link it prints (`http://northstar.localhost:3100`) and sign in with your key. On
    Activity, choose "Add a passkey" so you can sign in without the key next time.
 
-   Nothing is sent under your name until you approve it in **To approve**. To keep even approved
-   applications from going out while you look around, open **More** → **Status** and pause
+   Most of what Northstar prepares waits for you in **To approve**. A few things are approved by
+   built-in rules from the start: an application whose every answer is already in your profile
+   ("Your profile only"), and prep plans, follow-ups and recruiter replies (those only reach your
+   calendar or Gmail drafts; nothing is emailed). To keep any application from going out while you
+   look around, open **More** → **Status** and pause
    **Sending applications** under **Pause or resume**.
 
 4. Follow **Get started** on Activity. It asks only for what Northstar can't know, and each step
@@ -210,7 +213,9 @@ the last 7 days.
 Three more steps run in the same check, each on from the first start; turn any of them off in
 **Settings** → **What Northstar does for you** (no restart; the next check uses it): "Grade emails from recruiters"
 (paid AI, up to 10 a check), "Draft replies to recruiters" and "Follow up when a company goes
-quiet". Replies and follow-ups only wait under **To approve**; nothing is sent. To put the ones
+quiet". Replies to recruiters you graded A to D and follow-ups are approved by built-in rules
+(up to 10 a day each; pause them in **Settings** → **Send applications for me**), the rest wait
+under **To approve**, and nothing is sent: an approved one only goes into your Gmail drafts. To put the ones
 you approve in your Gmail drafts, see the next step.
 
 ### Put approved replies in Gmail drafts
