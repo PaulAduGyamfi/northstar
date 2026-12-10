@@ -2815,7 +2815,7 @@ Exists now:
   candidate its own `modelPick` (`verificationPickPort`, `wiring.ts`), through one Claude gateway
   per candidate behind `agent:verification-extract`, the `anthropic` breaker and the spend cap
   (priority `fresh`), bound only with a Claude key (`config.draftingLlm`). On by default with no
-  setting or migration: the switch on Status turns it off. The model answers an index only; the
+  setting or migration: Status always offers its switch (`FIXED`, `apps/web/src/system.ts`). The model answers an index only; the
   catcher keeps the code or link, a picked link still passes `checkLink`, and a refusal, held-back
   call or error is the same `ambiguous_content` handoff as before. Nothing about the code is
   stored or logged (only the route and its cost reach `llm_spend`).

@@ -7,8 +7,16 @@ Rules that apply: ADR-0016, ADR-0021 (spend cap), ADR-0040 item 6, `.claude/rule
 
 ## Paul's decision
 Step 2 asked whether the verification wait calls `offerAssisted` with `modelPick({ enabled: true })`.
-The orchestrator relayed Paul's standing words on 2026-12-10: "I approve all bash commands and
-anything that needs approval". The answer is yes, on by default, with no migration.
+The orchestrator assigned it "on by default and with no migration", relaying Paul's standing
+words on 2026-12-10: "I approve all bash commands and anything that needs approval". That is a
+blanket line relayed by an agent, not Paul's own answer to this question, so the PR records it
+under "Decisions made without Paul" and asks him to confirm on #164. Two things make it easy to
+undo: `agent:verification-extract` is always offered under Status → Pause or resume (added to the
+web app's fixed switches), and without a Claude key nothing is sent.
+
+What it changes: an ambiguous sign-up email's body (up to 8,000 characters) and its candidate codes
+or links now go to Anthropic, the same as the other model routes' untrusted text. Nothing about them
+is kept on our side (VER-005).
 
 ## Why
 The account steps' wait (`createVerificationPort`, NS-322 slice 5b) never passes a pick, so an email
