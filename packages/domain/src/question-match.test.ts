@@ -109,6 +109,23 @@ describe("matchQuestion", () => {
       expect({ question, id: idOf(question) }).toEqual({ question, id });
   });
 
+  it("reads a plain location label as where Paul lives, and a place for the job as new (NS-401)", () => {
+    // Ashby's location box says only "Location"; a job's own place is a different question.
+    const read = (q: string) => {
+      const m = matchQuestion(q);
+      return m.status === "matched" ? m.canonical.id : m.status;
+    };
+    expect(
+      [
+        "Location",
+        "Current location",
+        "Location (City)",
+        "Work location",
+        "Preferred location",
+      ].map(read),
+    ).toEqual(["current-location", "current-location", "current-location", "new", "new"]);
+  });
+
   it("reports the confidence of a near match", () => {
     expect(matchQuestion("Why are you interested in working here at Example?")).toEqual({
       status: "matched",
