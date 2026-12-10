@@ -50,6 +50,22 @@ describe("meaningChanges", () => {
     ]);
   });
 
+  it("refuses a dropped pair whose last number ends the sentence or a clause", () => {
+    expect([
+      problems("Cut costs from 400 to 200.", "Cut costs to 200"),
+      problems("Cut costs from $1,000 to $2,000, then grew", "Cut costs to $2,000, then grew"),
+    ]).toEqual([
+      ["it changes a from-to pair of numbers"],
+      ["it changes a from-to pair of numbers"],
+    ]);
+  });
+
+  it("reads a long run of punctuation in one word quickly", () => {
+    const started = Date.now();
+    problems("Designed the API", `Designed the a${"!".repeat(50_000)}b API`);
+    expect(Date.now() - started < 1_000).toBe(true);
+  });
+
   it("refuses a line that swaps a from-to pair", () => {
     expect(
       problems("Cut p99 latency from 400 ms to 200 ms", "Cut p99 latency from 200 ms to 400 ms"),

@@ -23,11 +23,24 @@ const NEGATIONS = new Set(["not", "no", "never", "without", "none", "nor", "cann
 const FROM_TO =
   /\bfrom\s+(\$?\d[\d.,]*[%\p{L}]*)(?:\s+[\p{L}%]+)?\s+to\s+(\$?\d[\d.,]*[%\p{L}]*)/giu;
 
+// Edge punctuation off a word, by index rather than an end-anchored regex, which backtracks
+// quadratically on a long run of punctuation (a long model line could stall the event loop).
+const KEEP_START = /[\p{L}\p{N}]/u;
+const KEEP_END = /[\p{L}\p{N}'’-]/u;
+function trimEdges(word: string): string {
+  const chars = [...word];
+  let start = 0;
+  let end = chars.length;
+  while (start < end && !KEEP_START.test(chars[start] ?? "")) start += 1;
+  while (end > start && !KEEP_END.test(chars[end - 1] ?? "")) end -= 1;
+  return chars.slice(start, end).join("");
+}
+
 function words(text: string): string[] {
   return normalize(text)
     .toLowerCase()
     .split(/\s+/)
-    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}'’-]+$/gu, ""))
+    .map(trimEdges)
     .filter((w) => w !== "");
 }
 
@@ -47,11 +60,12 @@ const qualifierOf = (w: string): string | null => {
   return QUALIFIER_STEMS.has(s) ? s : null;
 };
 
+// A pair's number as `words` reads it: no "$" before it, no sentence "." or "," after it, so
+// "from 400 to 200." still matches the line's "200".
+const number = (raw: string | undefined) => trimEdges((raw ?? "").toLowerCase());
+
 function pairs(text: string): [string, string][] {
-  return [...normalize(text).matchAll(FROM_TO)].map((m) => [
-    (m[1] ?? "").toLowerCase().replace(/^\$/, ""),
-    (m[2] ?? "").toLowerCase().replace(/^\$/, ""),
-  ]);
+  return [...normalize(text).matchAll(FROM_TO)].map((m) => [number(m[1]), number(m[2])]);
 }
 
 // Problems with one line against its cited atoms. A summary line speaks across atoms, so only a
