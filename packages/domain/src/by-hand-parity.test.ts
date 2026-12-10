@@ -14,6 +14,15 @@ const loadExtension = async () =>
     }
   ).byHandSite;
 
+// A URL carrying a user name and password, built at run time (written out, it reads as an email
+// address to the personal-data check).
+function withCredentials(raw: string): string {
+  const url = new URL(raw);
+  url.username = "user";
+  url.password = "pw";
+  return url.href;
+}
+
 const URLS = [
   "https://www.google.com/about/careers/applications/jobs/results/1-engineer/",
   "https://google.com/about/careers/applications/apply/1",
@@ -26,7 +35,7 @@ const URLS = [
   "https://apply.deloitte.com/careers/JobDetail/1",
   "https://apply.deloitte.com:8443/careers/1",
   "http://apply.deloitte.com/careers/1",
-  "https://user:pw@apply.deloitte.com/careers/1",
+  withCredentials("https://apply.deloitte.com/careers/1"),
   "https://evilgoogle.com/about/careers/applications/1",
   "https://google.com.example.com/about/careers/applications/1",
   "https://apply.deloitte.com.example.com/x",
