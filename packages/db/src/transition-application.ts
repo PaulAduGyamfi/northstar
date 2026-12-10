@@ -58,8 +58,10 @@ export type TransitionReasonCode =
   | "prepare_again"
   | "mail_verified"
   | "mail_confirmed"
-  // NS-322 slice 3d-2c: Paul finished an account step's handoff (the only needs_human → queued).
+  // NS-322 slice 3d-2c: Paul finished an account step's handoff.
   | "account_ready"
+  // NS-420: Paul sent a form's stop back to be prepared again (retryHandoff).
+  | "handoff_retry"
   // NS-393 slice 2: Paul applied himself on a site Northstar never opens (the only queued →
   // submitted).
   | "applied_by_hand"
@@ -156,10 +158,17 @@ async function transition(
   if (!legal.ok) return legal;
   const submitted = input.to === "submitted";
   if (submitted && input.submittedVia === undefined) return err({ kind: "MissingSubmittedVia" });
-  // The one way back from needs_human to queued is Paul's finished account step: the caller
-  // (finishAccountHandoff) has checked the handoff's stage.
+  // The ways back from needs_human to queued are Paul's own: his finished account step
+  // (finishAccountHandoff) or, since NS-420, his "Prepare it again" on a form's stop
+  // (retryHandoff). Each handoff is checked below, in the move's own transaction.
   const requeued = input.from === "needs_human" && input.to === "queued";
-  if (requeued && !(input.actor === "user" && input.reasonCode === "account_ready")) {
+  if (
+    requeued &&
+    !(
+      input.actor === "user" &&
+      (input.reasonCode === "account_ready" || input.reasonCode === "handoff_retry")
+    )
+  ) {
     return err({ kind: "NotAccountReady" });
   }
   // queued → submitted is Paul's "I applied" on a site he applies to himself, alone (NS-393): by
@@ -229,8 +238,11 @@ async function transition(
       //     "I'm done" (ADR-0039 item 7): checked here, in the move's own transaction, so no
       //     caller can send back a run whose form may have gone out (RES-006).
       if (input.from === "needs_human" && input.to === "queued") {
-        if (!(await accountReadyHandoff(tx, input)))
-          throw new Rollback({ kind: "NotAccountReady" });
+        const handed =
+          input.reasonCode === "handoff_retry"
+            ? await retriedHandoff(tx, input)
+            : await accountReadyHandoff(tx, input);
+        if (!handed) throw new Rollback({ kind: "NotAccountReady" });
       }
       // 3c. queued → submitted only while the application's newest status move or package stop
       //     is the package step's `apply_by_hand` stop (NS-393) or a question stop (#794), checked in the move's own
@@ -301,6 +313,24 @@ async function accountReadyHandoff(tx: Tx, input: TransitionInput): Promise<bool
     where h.id = ${key[2]} and h.candidate_id = ${input.candidateId}
       and s.application_id = ${input.applicationId}
       and h.stage = 'account' and d.outcome = 'account_ready'
+  `)) as unknown as { rows: unknown[] };
+  return result.rows.length > 0;
+}
+
+// The form handoff a retry's key names (`application:<id>:handoff:<handoffId>:retry`, NS-420), of
+// this candidate and application, at the `form` stage and closed by retryHandoff. The outcome's own
+// trigger already refused a `retry` after a press, so a row here is one Paul may send back.
+const RETRY_KEY = /^application:([0-9a-f-]{36}):handoff:([0-9a-f-]{36}):retry$/;
+async function retriedHandoff(tx: Tx, input: TransitionInput): Promise<boolean> {
+  const key = RETRY_KEY.exec(input.idempotencyKey);
+  if (!key || key[1] !== input.applicationId) return false;
+  const result = (await tx.execute(sql`
+    select 1 as yes from apply_handoff h
+    join apply_submission s on s.id = h.submission_id
+    join apply_handoff_done d on d.handoff_id = h.id
+    where h.id = ${key[2]} and h.candidate_id = ${input.candidateId}
+      and s.application_id = ${input.applicationId}
+      and h.stage = 'form' and d.outcome in ('retry', 'retry_not_sent')
   `)) as unknown as { rows: unknown[] };
   return result.rows.length > 0;
 }

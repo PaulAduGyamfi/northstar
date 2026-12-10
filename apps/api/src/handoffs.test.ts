@@ -4,6 +4,7 @@ import type {
   HandoffOutcome,
   HandoffView,
   MissingFields,
+  RetryHandoffRefusal,
 } from "@northstar/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
@@ -45,6 +46,8 @@ let missingFields: Map<string, MissingFields>;
 let missingFails: boolean;
 let finished: string[];
 let finishRefusal: FinishAccountRefusal | null;
+let retried: string[];
+let retryRefusal: RetryHandoffRefusal | null;
 
 beforeEach(async () => {
   stored = new Map();
@@ -57,6 +60,8 @@ beforeEach(async () => {
   missingFails = false;
   finished = [];
   finishRefusal = null;
+  retried = [];
+  retryRefusal = null;
   const ports: HandoffPorts = {
     listOpen: async () => open,
     missing: async () => {
@@ -89,6 +94,11 @@ beforeEach(async () => {
       if (finishRefusal) return { ok: false, error: finishRefusal };
       finished.push(handoffId);
       return { ok: true, value: { applicationId: APPLICATION, replayed: finished.length > 1 } };
+    },
+    retry: async (handoffId, notSent) => {
+      if (retryRefusal) return { ok: false, error: retryRefusal };
+      retried.push(`${handoffId} ${notSent}`);
+      return { ok: true, value: { applicationId: APPLICATION, replayed: retried.length > 1 } };
     },
   };
   const sessions = createSessions(() => 0);
@@ -345,5 +355,75 @@ describe("POST /handoffs/account-done (NS-322 slice 3d-2d)", () => {
       "409 no_password",
       "409 account_changed",
     ]);
+  });
+});
+
+const retryPost = (body: unknown, withCookie = true): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path: "/handoffs/retry",
+    headers: {
+      "content-type": "application/json",
+      origin: WEB,
+      ...(withCookie ? { cookie } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+
+describe("POST /handoffs/retry (NS-420)", () => {
+  it("refuses a request without a session with 401 and sends nothing back", async () => {
+    expect([
+      (await retryPost({ handoffId: HANDOFF, notSent: false }, false)).status,
+      retried,
+    ]).toEqual([401, []]);
+  });
+
+  it("passes Paul's word on whether it went through and says whether it was a replay", async () => {
+    const first = await retryPost({ handoffId: HANDOFF, notSent: true });
+    const again = await retryPost({ handoffId: HANDOFF, notSent: true });
+    expect([first.status, JSON.parse(first.body), JSON.parse(again.body), retried]).toEqual([
+      200,
+      { replayed: false },
+      { replayed: true },
+      [`${HANDOFF} true`, `${HANDOFF} true`],
+    ]);
+  });
+
+  it("refuses a body without Paul's word before calling anything", async () => {
+    expect([(await retryPost({ handoffId: HANDOFF })).status, retried]).toEqual([400, []]);
+  });
+
+  it("answers 404 for an unknown handoff", async () => {
+    retryRefusal = { kind: "NotFound" };
+    const res = await retryPost({ handoffId: HANDOFF, notSent: false });
+    expect([res.status, JSON.parse(res.body).error]).toEqual([404, "not_found"]);
+  });
+
+  it("answers each refusal as its own 409 code", async () => {
+    const codes: string[] = [];
+    for (const kind of [
+      "AccountStage",
+      "MayHaveGone",
+      "AlreadyResolved",
+      "NotNeedsHuman",
+    ] as const) {
+      retryRefusal = { kind };
+      const res = await retryPost({ handoffId: HANDOFF, notSent: false });
+      codes.push(`${res.status} ${JSON.parse(res.body).error}`);
+    }
+    expect(codes).toEqual([
+      "409 account_stage",
+      "409 may_have_gone",
+      "409 already_resolved",
+      "409 not_needs_human",
+    ]);
+  });
+});
+
+describe("POST /handoffs/resolve after another way of closing", () => {
+  it("answers 409 already_resolved, moving nothing, when the handoff was sent back", async () => {
+    stored.set(HANDOFF, "retry");
+    const res = await resolve({ handoffId: HANDOFF, outcome: "submitted" });
+    expect([res.status, JSON.parse(res.body).error, moves]).toEqual([409, "already_resolved", []]);
   });
 });

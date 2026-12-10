@@ -62,6 +62,11 @@ describe("handoffCards", () => {
         prefill: true,
         kind: "person_check",
         lead: "Northstar never answers these. Pass it on the site yourself, then finish the form.",
+        actions: [
+          { kind: "link", label: "Open the site", href: "https://careers.example.com/a" },
+          { kind: "retry", label: "Prepare it again", notSent: false },
+          { kind: "submitted", label: "I submitted it" },
+        ],
       },
     ]);
   });

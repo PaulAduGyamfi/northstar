@@ -8,6 +8,7 @@ import {
   DEAD_LETTER_ACTIONS,
   type DeadLetterAction,
   type DeadLetterItem,
+  letterFix,
   letterLine,
   nextStep,
   resolveMessage,
@@ -75,6 +76,7 @@ export function StuckWork({ items }: { items: DeadLetterItem[] }) {
         <ul className="status-list">
           {items.map((item) => {
             const line = letterLine(item);
+            const fix = letterFix(item.kind);
             return (
               <li key={item.deadLetterId}>
                 <span className="status-label status-word">Stuck</span>
@@ -83,6 +85,14 @@ export function StuckWork({ items }: { items: DeadLetterItem[] }) {
                 {/* When, in words, worked out in the browser only (web.md). */}
                 {now ? <span className="muted">{whenFull(item.deadAt, now)}</span> : null}
                 <span>
+                  {/* Its own step forward (NS-420), before the three choices. */}
+                  {fix ? (
+                    <>
+                      <a className="link-arrow" href={fix.href}>
+                        {fix.label}
+                      </a>{" "}
+                    </>
+                  ) : null}
                   {DEAD_LETTER_ACTIONS.map((action) => (
                     <button
                       key={action}

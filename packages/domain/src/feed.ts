@@ -242,6 +242,11 @@ const TEMPLATES: Record<string, Template> = {
     const outcome = name(p, "outcome");
     if (outcome === "submitted") return `${who(e.actor)} finished an application by hand`;
     if (outcome === "gave_up") return `${who(e.actor)} set an application aside after a challenge`;
+    // NS-420: sent back to be prepared again, after Paul checked it didn't go out, or before any
+    // press.
+    if (outcome === "retry_not_sent")
+      return `${who(e.actor)} said an application didn't go through and asked for it again`;
+    if (outcome === "retry") return `${who(e.actor)} asked for an application to be prepared again`;
     return `${who(e.actor)} closed an application that needed you`;
   },
   // Employer accounts and consent (NS-124): the tenant key, statuses and notice kind only, never
@@ -392,6 +397,10 @@ const TEMPLATES: Record<string, Template> = {
     // Paul finished an account step's handoff (NS-322, ADR-0039 item 7).
     if (to === "queued" && p.reasonCode === "account_ready") {
       return "You finished the job site's account step: Northstar will prepare the application again";
+    }
+    // Paul sent a form's stop back to be prepared again (NS-420).
+    if (to === "queued" && p.reasonCode === "handoff_retry") {
+      return "You asked Northstar to prepare an application again after it stopped";
     }
     // A round that never reached the Queue, whose details changed meanwhile (NS-374 finding 4).
     if (to === "queued" && p.reasonCode === "inputs_changed") {

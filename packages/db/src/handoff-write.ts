@@ -254,7 +254,9 @@ export type ResolveError = { kind: "NotFound" } | { kind: "NotNeedsHuman" };
 // writes nothing, so a retried click is safe (RES-006).
 export async function resolveHandoff(
   db: Db,
-  input: { candidateId: CandidateId; handoffId: string; outcome: HandoffOutcome },
+  // Only Paul's own "I submitted it" or "I gave up": the outcomes that send an application back to
+  // be prepared (`account_ready`, `retry`, `retry_not_sent`) each have their own write path.
+  input: { candidateId: CandidateId; handoffId: string; outcome: "submitted" | "gave_up" },
 ): Promise<Result<Resolved, ResolveError>> {
   return inSpan(
     "db.apply.handoff_resolve",

@@ -143,6 +143,7 @@ import {
   requeueTurnedDown,
   resolveDeadLetter,
   resolveHandoff,
+  retryHandoff,
   retryWatch,
   reviewApplicationAnswer,
   reviewVoiceProfile,
@@ -488,6 +489,10 @@ try {
     // write path that marks the account ready and sends the application back to be prepared.
     finishAccount: async (handoffId) =>
       finishAccountHandoff(db, { candidateId: await candidateId(), handoffId }),
+    // "Prepare it again" on a form's stop (NS-420): retryHandoff, which refuses one whose submit
+    // was pressed unless Paul said it didn't go through.
+    retry: async (handoffId, notSent) =>
+      retryHandoff(db, { candidateId: await candidateId(), handoffId, notSent }),
   });
   // The handoff pre-fill's read (NS-192, ADR-0029 option 2): a one-time grant from Paul's session,
   // then the extension's read of that one handoff's package, re-checked by readHandoffFill.

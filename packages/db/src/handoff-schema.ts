@@ -10,7 +10,17 @@ import { candidate } from "./schema.js";
 
 // `account_ready` (NS-322 slice 3d-2c): Paul finished an account step's handoff, so the
 // application goes back to be prepared again (ADR-0039 item 7). Only finishAccountHandoff writes it.
-export const HANDOFF_OUTCOMES = ["submitted", "gave_up", "account_ready"] as const;
+// `retry` and `retry_not_sent` (NS-420, migration 0160): Paul sent a form's stop back to be
+// prepared again. `retry` only when submit was never pressed (the form can't have gone out);
+// `retry_not_sent` is his own word that it didn't go through after a press. Only retryHandoff
+// writes them, and a trigger refuses either at the account stage, and `retry` after a press.
+export const HANDOFF_OUTCOMES = [
+  "submitted",
+  "gave_up",
+  "account_ready",
+  "retry",
+  "retry_not_sent",
+] as const;
 export type HandoffOutcome = (typeof HANDOFF_OUTCOMES)[number];
 
 // Where the run stopped (NS-322 slice 3d-2c, ADR-0039 item 7): `account` for an account step,
@@ -62,7 +72,7 @@ export const applyHandoffDone = pgTable(
     unique("apply_handoff_done_once").on(t.handoffId),
     check(
       "apply_handoff_done_outcome_valid",
-      sql`${t.outcome} in ('submitted', 'gave_up', 'account_ready')`,
+      sql`${t.outcome} in ('submitted', 'gave_up', 'account_ready', 'retry', 'retry_not_sent')`,
     ),
   ],
 );

@@ -237,6 +237,10 @@ export type PolicyOutcome =
         // Set by the Gate: the application was once offered "apply on the job site yourself"
         // (#794), so Paul may have applied already and a rule never sends it again.
         | "offered_by_hand"
+        // Set by the Gate: Paul sent the application back from a form's stop (NS-420). It may
+        // have gone already, by Northstar's press or his own hand on the site, so a rule never
+        // sends it again.
+        | "sent_back_by_you"
         // Set by the Gate: the package sends a resume Claude reworded (NS-187), which Paul
         // approves himself (#794).
         | "reworded_resume"

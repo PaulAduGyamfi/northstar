@@ -104,7 +104,11 @@ it("shows only this application's handoff and asks the user to check an uncertai
   expect(html).toContain("the site gave no clear receipt");
   expect(html).toContain("Check the site or your email before you send it again.");
   expect(html).toContain(`href="${postingUrl}"`);
-  expect(html).toContain("I submitted it");
+  // NS-420: where it may have gone, "I submitted it" reads "It went through", beside Paul's
+  // "It didn't go through" and its warning.
+  expect(html).toContain("It went through");
+  expect(html).toContain("It didn&#x27;t go through, prepare it again");
+  expect(html).toContain("If it did go through, this sends a second application.");
   expect(html).toContain("I gave up");
   expect(html).not.toContain("Pre-fill");
   expect(html).not.toContain("other.example.com");

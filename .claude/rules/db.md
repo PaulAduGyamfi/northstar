@@ -801,14 +801,26 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   the candidate's own handoff and that handoff's own application.
   Since NS-322 slice 3d-2c (migration 0141) a handoff has a `stage` (`form`, or `account` for an
   account step's stop before the form opened) and an outcome may be `account_ready`, written only
-  by `finishAccountHandoff` (`account-handoff-write.ts`), the one caller of the `needs_human` →
-  `queued` move: `transitionApplication` refuses it but by `user` with reason code
+  by `finishAccountHandoff` (`account-handoff-write.ts`), one of the two callers of the
+  `needs_human` → `queued` move (the other is NS-420's `retryHandoff`, below):
+  `transitionApplication` refuses it but by `user` with reason code
   `account_ready` and a key naming this application's `account` handoff closed as `account_ready`.
-  Never send a `form` handoff back: its form may have gone out (RES-006). Such a finished account
+  Never send a `form` handoff back but through `retryHandoff`'s checks: its form may have gone
+  out (RES-006). Such a finished account
   stop sent nothing, so it releases its claim key and requisition (`keyChain`: the next claim takes
   `<key>#<n>`), and the trigger `apply_submission_one_per_application` (in place of the old unique
   key) lets the next round's row in; any other earlier row still holds. Never widen that release.
   One claim per approval decision (`apply_submission_decision_unique`): a spent decision replays.
+  Since NS-420 (migration 0160) a `form` handoff may also close as `retry` or `retry_not_sent`,
+  written only by `retryHandoff` (`handoff-retry-write.ts`), the other caller of the `needs_human`
+  → `queued` move (by `user`, reason code `handoff_retry`, a key naming that closed handoff). A
+  trigger (`apply_handoff_done_retry_guard`) refuses `retry` once the submission has a press row
+  and either outcome at the `account` stage: after a press only Paul's own "It didn't go through"
+  (`retry_not_sent`) sends it back. Both release the claim as `account_ready` does (in `keyChain`
+  and the one-per-application trigger; change them together). After either outcome the Gate never
+  rule-approves a round of that application (`applicationSentBackByPaul`, `sent_back_by_you`, and
+  the same rule in 0160's `approval_policy_profile_check`): Paul may have submitted on the site
+  himself from the card, so a plain `retry` is no proof nothing went out. Never drop that check.
   Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`), and that stop's
   `apply_submission.needs_human` event keeps `missingFields` (the form's field names only, at most
   20, `keptMissingFields`), read back with the job's stored form labels by
