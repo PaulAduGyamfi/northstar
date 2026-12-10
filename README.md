@@ -165,8 +165,9 @@ under "Layout" in [AGENTS.md](AGENTS.md).
 
 Follow **[docs/runbooks/beta.md](docs/runbooks/beta.md)**: install Docker Desktop and Node, then
 `pnpm start`, which sets itself up the first time (settings files, keys, database login, and a
-question for your Claude key), and open the link it prints. `pnpm beta:check` says what is still
-to set up.
+question for your Claude key), open the link it prints, sign in, and follow **Get started** on
+Activity: your resume, contact details and address, two form questions and the jobs you want.
+Everything else starts on.
 
 To work on the code:
 
