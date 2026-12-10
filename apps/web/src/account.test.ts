@@ -3,7 +3,6 @@ import {
   AGENT_PAGES,
   CANT_READ,
   jobsSummary,
-  limitSummary,
   otherSettings,
   presetSummary,
   resumeSummary,
@@ -32,16 +31,26 @@ describe("Account's rows", () => {
       presetSummary({ features: [], preset: "assisted" }),
       presetSummary({ features: [], preset: "custom" }),
       presetSummary(null),
-    ]).toEqual(["Assisted apply", "Your own mix", CANT_READ]);
+    ]).toEqual(["I approve each one", "Your own mix", CANT_READ]);
   });
 
-  it("says whether a rule sends for Paul, with its daily limit", () => {
+  it("says whether a rule sends for Paul and how many get ready, in one line (#574)", () => {
     const rule = { minFit: 80, allowHighConfidenceAnswers: false, maxFreeTextWords: 0 };
+    const cap = { key: "queue_daily_cap", kind: "count" as const, value: 10, min: 1, max: 25 };
+    const feats = { features: [{ ...cap, setByYou: true }] };
     expect([
-      sendSummary({ on: false, rule: null, otherRules: 0 }),
-      sendSummary({ on: true, rule: { ...rule, maxPerDay: 5 }, otherRules: 0 }),
-      sendSummary({ on: true, rule: { ...rule, maxPerDay: null }, otherRules: 0 }),
-    ]).toEqual(["Off: each one waits for your OK", "On, up to 5 a day", "On"]);
+      sendSummary({ on: false, rule: null, otherRules: 0 }, feats),
+      sendSummary({ on: true, rule: { ...rule, maxPerDay: 5 }, otherRules: 0 }, feats),
+      sendSummary({ on: true, rule: { ...rule, maxPerDay: null }, otherRules: 0 }, null),
+      sendSummary(null, feats),
+      sendSummary(null, { features: [] }),
+    ]).toEqual([
+      "Off: each one waits for your OK. Gets up to 10 ready a day.",
+      "On: sends up to 5 a day. Gets up to 10 ready a day. Open it to turn it off.",
+      "On: sends what your rule allows. Open it to turn it off.",
+      "Gets up to 10 ready a day.",
+      CANT_READ,
+    ]);
   });
 
   it("names the first two job titles and counts the rest", () => {
@@ -62,14 +71,6 @@ describe("Account's rows", () => {
       "Not added yet",
       CANT_READ,
     ]);
-  });
-
-  it("reads the daily limit from the setting itself", () => {
-    const cap = { key: "queue_daily_cap", kind: "count" as const, value: 5, min: 1, max: 25 };
-    expect([
-      limitSummary({ features: [{ ...cap, setByYou: true }] }),
-      limitSummary({ features: [] }),
-    ]).toEqual(["Up to 5 new a day", CANT_READ]);
   });
 
   it("lists the rest of Settings without the pages the agent rows open", () => {

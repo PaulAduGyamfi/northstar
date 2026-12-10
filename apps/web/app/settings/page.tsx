@@ -1,7 +1,6 @@
 import {
   ChevronRight,
   FileText,
-  Gauge,
   type LucideIcon,
   Send,
   SlidersHorizontal,
@@ -14,7 +13,6 @@ import {
   AGENT_ROWS,
   type AgentRowKey,
   jobsSummary,
-  limitSummary,
   otherSettings,
   presetSummary,
   resumeSummary,
@@ -64,14 +62,12 @@ export default async function AccountPage() {
     send: Send,
     jobs: Target,
     resume: FileText,
-    limit: Gauge,
   };
   const now: Record<AgentRowKey, string> = {
     preset: presetSummary(feats),
-    send: sendSummary(sending.kind === "ok" ? sending.body : null),
+    send: sendSummary(sending.kind === "ok" ? sending.body : null, feats),
     jobs: jobsSummary(jobs.kind === "ok" ? jobs.body : null),
     resume: resumeSummary(setup.kind === "ok" ? setup.body.resume : null),
-    limit: limitSummary(feats),
   };
   // A read that failed: say so once, with Try again, never a dead end (NS-328 slice 4c).
   const someUnread = [features, sending, jobs, setup].some((read) => read.kind !== "ok");

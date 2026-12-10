@@ -128,7 +128,7 @@ function words(data) {
     Object.hasOwn(CHALLENGE, data.reason)
   ) {
     return {
-      title: "Needs your hands",
+      title: "Finish it yourself",
       body: `${ATS_FORM[data.ats]} stopped at ${CHALLENGE[data.reason]}. Open Northstar to finish it.`,
       tag: `handoff:${data.id}`,
     };

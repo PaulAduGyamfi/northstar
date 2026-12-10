@@ -177,7 +177,7 @@ export function pushWords(payload: PushPayload): PushWords {
     };
   }
   return {
-    title: "Needs your hands",
+    title: "Finish it yourself",
     body: `${ATS_FORM[payload.ats]} stopped at ${CHALLENGE[payload.reason]}. Open Northstar to finish it.`,
     tag: `handoff:${payload.id}`,
   };
@@ -196,7 +196,7 @@ const REQUEST_WORDS: Record<PushRequestKind, string> = {
 
 // Where a tap opens (NS-204): the Queue with that request marked, built from the parsed id only,
 // never from text in a push; the overflow push opens the Queue itself. Handoffs and fresh jobs
-// open Today, where "Needs your hands" and the feed live.
+// open Today, where "Finish it yourself" and the feed live.
 export function pushPath(payload: PushPayload): string {
   if (payload.kind === "approval") return `/approvals?request=${payload.id}`;
   return payload.kind === "approvals_waiting" || payload.kind === "quick_items"

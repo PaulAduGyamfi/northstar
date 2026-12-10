@@ -2414,7 +2414,7 @@ Exists now:
   `follow_up_nudges`, and since slice 5 `job_embeddings` and
   `duplicate_threshold`, a `share` shown as a whole number out of 100, and since NS-351
   `board_poll`, listed first). Since NS-351 slice 2 also autonomy presets (`autonomy-presets.ts`:
-  `AUTONOMY_PRESETS`, `PRESET_VALUES`, `presetOf`): Observe and draft, Assisted apply and High
+  `AUTONOMY_PRESETS`, `PRESET_VALUES`, `presetOf`): Observe and draft, I approve each one ("Assisted apply" before NS-328 slice 4l) and High
   throughput, each a full set of values for `PRESET_KEYS` (every live setting but embeddings and
   their threshold), stored by `setFeaturePreset` (`packages/db`: each changed key its own row and
   event, plus one `features.preset_chosen`, in one transaction; the same preset again stores
@@ -2572,10 +2572,12 @@ Exists now:
   of approvals waiting and needs-your-hands items (`src/today.ts`); since NS-328 slice 4d Today reads as a dashboard (a greeting, an "Up next" card with its
   one button, three number tiles, this week's interviews, then the activity); since NS-296 nothing unbuilt
   is listed, and the account buttons and notifications sit in a "Your account" card at the bottom
-  (since NS-366, issue #746, Paul's Activity instead: "New jobs found for you", the newest five
-  matches from `GET /jobs` (`newestMatches`, `src/activity-feed.ts`) with a Live chip, then Sent ·
-  In queue · Needs you with counts and one row per application (`app/activity-feed.tsx`, polled
-  every 5 s); below them the next step, setup, Needs your hands (`handsIntro`), how Northstar is
+  (since NS-366, issue #746, Paul's Activity instead: the next step first (NS-328 slice 4l), then
+  "New jobs found for you", the newest five
+  matches from `GET /jobs` (`newestMatches`, `src/activity-feed.ts`) with a Live chip, then "Your
+  applications": Sent · In queue · Needs you with counts and one row per application
+  (`app/activity-feed.tsx`, polled every 5 s); below them setup, "Finish it yourself" ("Needs your
+  hands" before slice 4l; `handsIntro`), how Northstar is
   running, What happened, This week and Notifications. Applications has Live and List views
   (`app/pipeline/applications-view.tsx`, `src/applications.ts`: status chips and search; round
   marks round a count of what Northstar is working on now). A row or mark opens the peek drawer

@@ -12,7 +12,7 @@ describe("feedLine: verification windows (NS-151)", () => {
     expect(feedLine(ev("verification.verified", p))).toBe("Verified email for Acme");
     expect(feedLine(ev("verification.resend", p))).toBe("Sent the email code again for Acme");
     expect(feedLine(ev("verification.needs_human", p))).toBe(
-      "Couldn't verify email for Acme: needs your hands",
+      "Couldn't verify email for Acme: finish it yourself",
     );
   });
 
@@ -29,16 +29,16 @@ describe("feedLine: verification windows (NS-151)", () => {
 describe("feedLine: human handoffs (NS-121)", () => {
   it("says which kind of form needs Paul's hands, and why", () => {
     expect(feedLine(ev("handoff.opened", { ats: "greenhouse", reason: "captcha" }))).toBe(
-      "Needs your hands: the company's job site stopped at a CAPTCHA",
+      "Finish it yourself: the company's job site stopped at a CAPTCHA",
     );
     expect(feedLine(ev("handoff.opened", { ats: "ashby", reason: "login" }))).toBe(
-      "Needs your hands: the company's job site stopped at a sign-in",
+      "Finish it yourself: the company's job site stopped at a sign-in",
     );
   });
 
   it("says a handoff for required fields stopped at a question, not a check (NS-361)", () => {
     expect(feedLine(ev("handoff.opened", { reason: "unmapped_required" }))).toBe(
-      "Needs your hands: a form stopped at a required question it can't answer",
+      "Finish it yourself: a form stopped at a required question it can't answer",
     );
   });
 
@@ -52,7 +52,9 @@ describe("feedLine: human handoffs (NS-121)", () => {
   });
 
   it("falls back to plain words for an unknown ATS or reason", () => {
-    expect(feedLine(ev("handoff.opened", {}))).toBe("Needs your hands: a form stopped at a check");
+    expect(feedLine(ev("handoff.opened", {}))).toBe(
+      "Finish it yourself: a form stopped at a check",
+    );
   });
 
   it("says a known job site in everyday words, never its software or a code (NS-309, NS-328 slice 4j)", () => {
@@ -61,8 +63,8 @@ describe("feedLine: human handoffs (NS-121)", () => {
         feedLine(ev("handoff.opened", { ats, reason: "captcha" })),
       ),
     ).toEqual([
-      "Needs your hands: the company's job site stopped at a CAPTCHA",
-      "Needs your hands: a form stopped at a CAPTCHA",
+      "Finish it yourself: the company's job site stopped at a CAPTCHA",
+      "Finish it yourself: a form stopped at a CAPTCHA",
     ]);
   });
 
@@ -312,7 +314,7 @@ describe("feedLine: applications and approvals", () => {
       "Prepared the application",
       "The application is waiting for your OK",
       "Sending the application",
-      "The application needs your hands",
+      "The application needs you to finish it",
       "Sent the application",
       "The company confirmed it got your application",
       "You're interviewing for this job",

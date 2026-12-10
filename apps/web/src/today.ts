@@ -59,7 +59,13 @@ export function todayMain(
     };
   }
   if (waiting !== null && waiting > 0) {
-    return { label: `Review ${waiting} waiting for your OK`, href: "/approvals" };
+    // Named as To approve's items (#574 item 2), so it never reads as Activity's "Needs you"
+    // count of applications: To approve also holds answers, replies and prep times.
+    return {
+      label:
+        waiting === 1 ? "Review 1 item in To approve" : `Review ${waiting} items in To approve`,
+      href: "/approvals",
+    };
   }
   return { label: "Find jobs", href: "/jobs" };
 }

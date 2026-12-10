@@ -73,7 +73,7 @@ describe("pushWords (NS-193)", () => {
   it("says where it stopped and why, in the feed's own words", () => {
     const words = pushWords(handoff);
     expect(words).toEqual({
-      title: "Needs your hands",
+      title: "Finish it yourself",
       body: "The company's job site stopped at a CAPTCHA. Open Northstar to finish it.",
       tag: `handoff:${ID}`,
     });
@@ -86,8 +86,8 @@ describe("pushWords (NS-193)", () => {
           reason: "",
           payload: { ats, reason },
         });
-        // "Needs your hands: the company's job site stopped at a CAPTCHA" ↔ the push's body.
-        const rest = feed.replace(/^Needs your hands: /, "");
+        // "Finish it yourself: the company's job site stopped at a CAPTCHA" ↔ the push's body.
+        const rest = feed.replace(/^Finish it yourself: /, "");
         const fromFeed = rest.charAt(0).toUpperCase() + rest.slice(1);
         expect(pushWords(p).body).toBe(`${fromFeed}. Open Northstar to finish it.`);
       }

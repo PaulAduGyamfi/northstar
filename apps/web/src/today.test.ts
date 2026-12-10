@@ -19,8 +19,8 @@ describe("todayMain (NS-328)", () => {
       { label: "Finish setting up", href: "#get-started" },
       { label: "Finish 2 applications yourself", href: "#needs-your-hands" },
       { label: "Finish 1 application yourself", href: "#needs-your-hands" },
-      { label: "Review 1 waiting for your OK", href: "/approvals" },
-      { label: "Review 4 waiting for your OK", href: "/approvals" },
+      { label: "Review 1 item in To approve", href: "/approvals" },
+      { label: "Review 4 items in To approve", href: "/approvals" },
       { label: "Find jobs", href: "/jobs" },
       { label: "Find jobs", href: "/jobs" },
     ]);

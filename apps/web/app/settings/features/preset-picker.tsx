@@ -64,7 +64,7 @@ export function PresetPicker({ preset }: { preset: string | undefined }) {
                 type="button"
                 className="secondary"
                 disabled={busy}
-                aria-label={`Use ${PRESET_WORDS[p].title}`}
+                aria-label={`Use “${PRESET_WORDS[p].title}”`}
                 onClick={() => void choose(p)}
               >
                 Use this
