@@ -346,7 +346,9 @@ are CSS variables in `apps/web/app/globals.css`.
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,
   whether it is reused, and counts of what it cites, never an id. An approve of an answer with no
-  draft comes back `missing_answer` and stays in the queue. Since NS-203 slice 6 its Edit (on the
+  draft comes back `missing_answer` and stays in the queue. Since #794's audit an answer is approved only once "Show the
+  answer" ran (`mayApprove`, `READ_ANSWER_FIRST` on its card; the API refuses it unread,
+  `read_answer_first`), and "Decide several at once" never lists one (`batchItems`). Since NS-203 slice 6 its Edit (on the
   card and on the Quick items card) changes only the answer's text, through
   `POST /approvals/edit-answer` after `answerEditProblem`, worded by `answerEditResultWords`: the
   saved words are Paul's own answer, waiting for his OK, and the queue reloads. An answer Paul

@@ -719,7 +719,10 @@ Exists now:
   request's question in the canon's words, its kind, texts and counts of the stories and atoms it
   cites (never an id), the web app's "Show the answer" words it (`answerLines`,
   `src/answer-draft.ts`), and `POST /approvals/decide` never approves an `answer` request with no
-  stored draft (`missing_answer`, via `missingAnswerDrafts`); a reject still clears one. Since
+  stored draft (`missing_answer`, via `missingAnswerDrafts`); a reject still clears one. Since #794's
+  audit it never approves one, alone or in a batch, before `GET /approvals/answer` served its text
+  (`read_answer_first`, `answerRequestIds`, 30 minutes in memory), the card's Approve waits for
+  "Show the answer", and "Decide several at once" never lists an answer. Since
   slice 3c-1 the producer exists as plain code in `packages/pipeline` (`answers.ts`), and since
   slice 3c-2 the worker's job pipeline calls it (below): `draftableQuestions` (`assemble.ts`) picks the required
   free-text questions a package left at `no_bank_answer` whose narrative question code itself
