@@ -11,8 +11,13 @@ export type GenericPageState =
   | { kind: "form"; url: string; page: GenericFormPage }
   // Something only Paul's hands may get past.
   | { kind: "challenge"; challenge: Challenge }
-  // Any other page.
-  | { kind: "page"; url: string };
+  // Any other page. `shown` is what an Ashby page showed after its press (NS-401 slice 3), for
+  // isAshbyConfirmation; no other site's page carries it.
+  | { kind: "page"; url: string; shown?: ShownPage };
+
+// What a page showed after a press: its HTML (proof only, never read for a marker), the words the
+// browser showed (`innerText`, NS-395) and whether the application's submit button is gone.
+export type ShownPage = { html: string; visibleText: string; formGone: boolean };
 
 // One approved value for one field, found by its locator. A choice field's value is picked by the
 // option index Paul approved, never by matching text.

@@ -40,7 +40,14 @@ import {
   type DomDocument,
   formProblem,
 } from "./collect.js";
-import { DriverError, type DriverPage, type DriverRoute, onHosts } from "./driver.js";
+import {
+  DriverError,
+  type DriverPage,
+  type DriverRoute,
+  onHosts,
+  readShownWords,
+  shownWords,
+} from "./driver.js";
 import { checkGenericCollected, collectGenericPage } from "./generic-collect.js";
 
 // The general form filler's browser driver (NS-316 slice 7b, ADR-0034 items 5 and 7):
@@ -676,7 +683,17 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       // A page that won't read cleanly is just another page here: the press already happened, and
       // Paul checks it, as before this slice. Ashby's application is one page (NS-373's
       // recordings show no second one), so after its press nothing is read as a later form.
-      if (ashby) return { kind: "page", url: page.url() };
+      if (ashby) {
+        // Ashby confirms in place (the page Paul sent, 2026-12-10): what the page shows now and
+        // whether its one submit button is gone, for the gateway's check (isAshbyConfirmation).
+        guard();
+        const html = await page.content();
+        guard();
+        const visibleText = shownWords(await page.evaluate(readShownWords, null));
+        guard();
+        const formGone = (await page.locator(`button.${ASHBY.submit}`).count()) === 0;
+        return { kind: "page", url: page.url(), shown: { html, visibleText, formGone } };
+      }
       const next = await read(true).catch(() => null);
       if (next === null || next.kind !== "form") return { kind: "page", url: page.url() };
       form = { index: next.index, count: next.count, page: next.page, getMethod: next.getMethod };

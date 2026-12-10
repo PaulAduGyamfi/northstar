@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { isAshbyConfirmation } from "../ashby-confirmation.js";
 import type { GenericFill } from "../generic-driver.js";
 import { ASHBY_LOCATION_LOCATOR } from "./ashby-collect.js";
 import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
@@ -52,6 +53,17 @@ document.querySelector(".ashby-application-form-submit-button").addEventListener
     why: field("q-why").value,
     resume: document.getElementById("_systemfield_resume").files[0]?.name ?? null,
   };
+});`;
+// Ashby confirming in place, as on the page Paul sent (2026-12-10): the form goes, a green
+// "Success" box shows in its place, and the URL stays the application page.
+const CONFIRMING = `${SCRIPT}
+document.querySelector(".ashby-application-form-submit-button").addEventListener("click", () => {
+  // After the submit button's own handler (above) has read the form: both go, as on Ashby.
+  document.querySelector(".ashby-application-form-submit-button").remove();
+  const box = document.querySelector(".ashby-application-form-container");
+  box.replaceWith(Object.assign(document.createElement("div"), {
+    innerText: "Success\\nYour application was successfully submitted. We'll contact you if there are next steps.",
+  }));
 });`;
 // A page whose Yes/No buttons undo themselves right after a press, as a misbehaving script might.
 const UNDOING = `${SCRIPT}
@@ -188,13 +200,36 @@ const sent = () => tab.evaluate("window.sent ?? null");
 
 describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
   it(
+    "reports Ashby's in-place confirmation: the success words shown and the submit button gone",
+    async () => {
+      const driver = await driverOn(CONFIRMING);
+      await driver.open(URL_);
+      const after = await driver.fillAndSubmit(FILLS, RESUME);
+      const shown = after.kind === "page" ? after.shown : undefined;
+      expect([
+        after.kind === "page" ? after.url : null,
+        shown?.formGone,
+        shown?.visibleText.includes("Your application was successfully submitted."),
+        isAshbyConfirmation(URL_, after),
+      ]).toEqual([URL_, true, true, true]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "fills the approved answers, presses Ashby's one submit button and reports the page after",
     async () => {
       const driver = await driverOn(SCRIPT);
       await driver.open(URL_);
       const after = await driver.fillAndSubmit(FILLS, RESUME);
-      expect([after, await sent()]).toEqual([
-        { kind: "page", url: URL_ },
+      expect([
+        after.kind,
+        after.kind === "page" ? [after.url, after.shown?.formGone] : null,
+        await sent(),
+      ]).toEqual([
+        "page",
+        // The stand-in leaves its form in place: no confirmation (NS-401 slice 3).
+        [URL_, false],
         {
           name: "Ada Example",
           email: "ada@example.com",

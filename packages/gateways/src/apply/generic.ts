@@ -25,10 +25,12 @@ import {
 import type { Span } from "@opentelemetry/api";
 import { ACCOUNT_CREATE_SUBSYSTEM } from "./accounts/ports.js";
 import { nextUtcDay } from "./accounts/precheck.js";
+import { isAshbyConfirmation } from "./ashby-confirmation.js";
 import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
 import type { GenericFill, GenericFormDriver, GenericUpload } from "./generic-driver.js";
 import { admit, genericDependency, genericExtraSwitches } from "./guard.js";
 import type { ApplyPorts, ApplyStep } from "./ports.js";
+import { keepProof } from "./proof.js";
 import { ApplyInvariantError, applyMoveKey, closeStaleClaim } from "./stale.js";
 import {
   closeQuietly,
@@ -314,10 +316,49 @@ export async function submitGeneric(
   );
   span.setAttribute("northstar.apply.pages", driven.pages);
   if (driven.ats !== "unknown") await report(driven.ats);
-  return handOff(driven.reason, "submitting", driven.diagnostic, "form", driven.missing);
+  if (driven.kind === "handoff") {
+    return handOff(driven.reason, "submitting", driven.diagnostic, "form", driven.missing);
+  }
+  // 9. The job site confirmed it (NS-401 slice 3: only Ashby's page, by isAshbyConfirmation).
+  // Proof, then the status, as the deterministic path keeps them. Only this run holds a live
+  // claim, so the ledger refusing here means the invariant broke.
+  const recorded = await keepProof(
+    ports,
+    input.candidateId,
+    id,
+    {
+      confirmationHtml: driven.html,
+      screenshotPng: driven.screenshotPng,
+      fieldValues: driven.fieldValues,
+      resumeSha256: pkg.resume.sha256,
+    },
+    span,
+  );
+  if (!recorded.ok) throw new ApplyInvariantError(`submitted: ${recorded.error.kind}`);
+  const moved = await move("submitting", "submitted");
+  if (!moved.ok) throw new ApplyInvariantError(`move submitting to submitted: ${moved.error.kind}`);
+  return ok({
+    outcome: "submitted" as const,
+    submissionId: id,
+    proofId: recorded.value.proof.proofId,
+    replayed: false,
+  });
 }
 
-type DrivenGeneric = {
+type DrivenGeneric =
+  | ({ kind: "handoff" } & HandedOff)
+  // The site's own confirmation page (NS-401 slice 3): its HTML and picture, and what was typed
+  // and uploaded by locator, for the proof.
+  | {
+      kind: "confirmed";
+      ats: CallOutcome;
+      pages: number;
+      html: string;
+      screenshotPng: Uint8Array;
+      fieldValues: Record<string, string>;
+    };
+
+type HandedOff = {
   reason: NeedsHumanReason;
   ats: CallOutcome | "unknown";
   diagnostic: Diagnostic;
@@ -398,6 +439,7 @@ async function driveGeneric(
   ): Promise<DrivenGeneric> => {
     trace.end(outcome);
     return {
+      kind: "handoff",
       reason,
       ats: OK,
       diagnostic: { trace: trace.read(reason), screenshotPng: await lastScreenshot(driver) },
@@ -473,6 +515,22 @@ async function driveGeneric(
     const used = new Map<string, number>();
     for (;;) {
       if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
+      // Ashby confirms in place (NS-401 slice 3): its approved page, its form gone, its words shown.
+      if (isAshbyConfirmation(pkg.applyUrl, after) && after.kind === "page" && after.shown) {
+        trace.end("done");
+        const fieldValues: Record<string, string> = {};
+        for (const f of pkg.firstPage.fields) {
+          fieldValues[f.locator] = f.key.source === "file" ? resumeFileName(pkg.contact) : f.value;
+        }
+        return {
+          kind: "confirmed",
+          ats: OK,
+          pages,
+          html: after.shown.html,
+          screenshotPng: (await lastScreenshot(driver)) ?? new Uint8Array(),
+          fieldValues,
+        };
+      }
       // Not a form, a page already pressed shown again (a refused submit), page 1 again with a
       // field more or less (any of its controls back), the page limit, or no list to fill a later
       // page from: Paul checks what the page says.
@@ -528,6 +586,7 @@ async function driveGeneric(
     const timedOut = !spent && stepTimedOut;
     trace.end(timedOut ? "timed_out" : "failed");
     return {
+      kind: "handoff",
       reason: "driver_error",
       ats: timedOut ? { ok: false, error: "Timeout" } : "unknown",
       diagnostic: {

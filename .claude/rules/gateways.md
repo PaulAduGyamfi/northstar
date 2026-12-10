@@ -249,8 +249,10 @@ For every gateway (the Apply Gateway now, the others when they land):
   words the browser showed (`innerText`, read by `readShownWords` right after submit and checked
   by `shownWords`), through `shownText`: never the saved HTML, where a page script can hide or
   fake what a person sees. Never read a marker from `html`, never use `textContent` (it keeps
-  hidden text), and never trust the reader's answer unchecked. Lever's and Ashby's still match on
-  less, since neither site can submit yet (#794 items 5 and 7); tighten them before either can.
+  hidden text), and never trust the reader's answer unchecked. Lever's still matches on less,
+  since it can't submit yet (#794 item 5); tighten it before it can. Ashby's (NS-401 slice 3) needs
+  the posting's `/application` path, and the general filler's `isAshbyConfirmation` also needs that
+  exact approved page and its submit button gone: never relax any of the three.
 - No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. A challenge
   returns `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121), on
@@ -288,9 +290,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   action behind the driver's guard. Never hand the steps another page or a host the package
   doesn't name.
   Its browser is a `GenericFormDriver` bound to the apply host alone; the read form must hash to
-  the approved first page (`fieldListSha256`) before anything is typed. Until a confirmation
-  recognizer exists every ending after submit is a handoff: never record a generic submission as
-  submitted on a guess. Its page reader (slice 7a) is `collectGenericPage`, self-contained like
+  the approved first page (`fieldListSha256`) before anything is typed. Every ending after submit is a
+  handoff except Ashby's confirmation (`isAshbyConfirmation`, NS-401 slice 3): never record a
+  generic submission as submitted on a guess, and add another site's only from a real page. Its page reader (slice 7a) is `collectGenericPage`, self-contained like
   `collectPage` (a test runs it from its own source), checked by `checkGenericCollected`. A
   label with a hidden character or lookalike letters is read as none. An option it can't show
   refuses the whole form, never dropped, since options are picked by place. Comboboxes, submits

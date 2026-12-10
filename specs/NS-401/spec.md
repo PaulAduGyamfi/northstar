@@ -56,3 +56,28 @@ and used for location questions. He said "Ok" to building this, then the Ashby r
 - Ashby's suggestions read like "City, State, Country". Paul's answer must use the same words to
   match exactly. The Settings hint under "Where do you live now?" says so ("Write it the way job sites
   list places…"). A loose match would type a place he never approved.
+
+## Slice 3: recognize Ashby's confirmation
+
+Paul applied by hand to an Ashby posting and sent the page that followed (2026-12-10). Ashby
+confirms in place: the posting's Application tab shows a green "Success" box saying "Your
+application was successfully submitted. We'll contact you if there are next steps."
+
+- After the press, the general driver reports what an Ashby page shows: its HTML (proof only),
+  the words the browser showed (`innerText`, NS-395) and whether the application's submit button
+  is gone (`ShownPage`).
+- `isAshbyConfirmation` takes it as a confirmation only when all three hold: the page is the
+  approved application page's exact path on Ashby's host over https, its submit button is gone,
+  and the words are shown. A job description that quotes the words, a form still waiting, or a
+  page anywhere else hands off as before (`no_confirmation`).
+- A confirmed run keeps its proof (`keepProof`, now in `proof.ts`, shared with the deterministic
+  path: the HTML, a screenshot, what was typed by locator, the resume's hash) and moves the
+  application `submitting` → `submitted` by Paul's approval.
+- The deterministic Ashby adapter's marker (never used to send today) now also needs the
+  posting's `/application` path.
+
+**Remaining:** the address Ashby shows after submitting wasn't in the screenshot. The rule assumes
+the page stays on the application path, as the Application tab suggests; if Ashby moves to
+another address, runs keep handing off (the safe side) until a page from the new address is
+seen. "What was sent" for a general filler submission shows its page and the time, but not the
+answers by label (its reader reads the deterministic package only).
