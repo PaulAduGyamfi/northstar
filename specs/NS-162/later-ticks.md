@@ -1,0 +1,57 @@
+# NS-162 (#113), item 2 slice 3a: Paul ticks sensitive later-page values (storage and API)
+
+Status: approved (autonomous lane, ADR-0016; Paul's issue #113; the orchestrator: "go ahead with
+slice 3", 2026-12-10, with Paul's blanket OK)
+Requirements: APPLY-008, APPLY-012
+Rules that apply: ADR-0034 item 6, ADR-0002, `.claude/rules/gateways.md`, `.claude/rules/db.md`
+
+## Why
+Slice 2 (#880) lists only Paul's plain settings for later pages. The Gate refuses everything else
+until Paul ticks it (`laterValueNeedsTick`): APPLY-012 fields (work authorization, sponsorship,
+salary), keyed settings and NS-397's eligibility questions. ADR-0034 item 6 says those keys are in
+the list "only when Paul ticks each one". This slice builds the tick: storage, the Gate's rule and
+the API. The To approve checkboxes are slice 3b.
+
+## Behavior
+- **Ticking is an edit of the waiting request** (`tickGenericLaterValues`, `packages/db`,
+  `generic-package-tick.ts`).
+  - It adds the ticked values to a waiting generic package's list, each once (`maxUses` 1).
+  - It derives the edited package again with `deriveGenericPackage(…, { ticked: true })`: every
+    value is resolved from storage now, every one counts as `new`, and the account part is
+    checked again.
+  - In one transaction, through `editRequest`, the old request is withdrawn by Paul and the new
+    one is filed under the same subject. The edited package is stored behind the new request
+    (`storeGenericPackage`).
+  - A repeat answers the same new request. Only values that need a tick come this way: a plain
+    one, a second use, or a key already listed or ticked twice is refused by its place.
+- **Only Paul's edit lists a key that needs a tick.** The producer's filing
+  (`requestGenericPackageApproval`) still refuses one. The `ticked` option is set only by the edit
+  path.
+- **What may be ticked** (`tickableLaterValues`, `packages/pipeline`, `later-page.ts`) comes from
+  Paul's stored settings that need a tick, and only those page 1 didn't use and the list doesn't
+  hold.
+  - Each value is rendered as code's own reading renders the field's canonical question, with a
+    keyed setting's qualifier in its slot. So a later page's mapper produces that same text.
+  - Each comes with that question in words.
+  - Banked answers come with a later slice.
+- **The API** (session only, `apps/api/src/approvals.ts`, ports in `approval-ports.ts`):
+  - `GET /approvals/generic-package/tickable?requestId=` answers each tickable value's id
+    (`valueKeyId`), question and Paul's own value; 404 with no generic package.
+  - `POST /approvals/tick-later` takes `{ requestId, ids }` (1–20). The server matches each id
+    against what may be ticked now (`pickTicked`): a value never comes from the browser, and an id
+    no longer offered refuses the tick. It then calls `tickGenericLaterValues` and answers the new
+    request's id. Errors are the package edit's codes.
+
+## Acceptance criteria
+- [x] Ticking a stored sponsorship setting files an edit: the old request is withdrawn, and the new one waits with the value listed.
+- [x] A repeat answers the same new request.
+- [x] A value that needs no tick, a second use, or a key already listed is refused by its place.
+- [x] A ticked value Paul's stored setting doesn't give is refused by the Gate.
+- [x] Another candidate's or an unknown request finds nothing.
+- [x] `tickableLaterValues` offers each stored setting that needs a tick with its question, never a plain one or a key already used or listed; a ticked value maps exactly on a later page.
+- [x] The API lists, ticks (matched again on the server) and refuses without a session.
+
+## Out of scope
+- The To approve checkboxes (slice 3b).
+- Ticking banked answers.
+- Confirmation recognition (#76).

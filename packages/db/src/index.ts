@@ -342,6 +342,7 @@ export {
 } from "./funnel-write.js";
 // The general form filler's package, filed with the Gate (NS-316 slice 5, ADR-0034).
 export { requestGenericPackageApproval } from "./generic-package-approval.js";
+export { readGenericTickContext, tickGenericLaterValues } from "./generic-package-tick.js";
 export {
   type GenericFill,
   type GenericPackageView,

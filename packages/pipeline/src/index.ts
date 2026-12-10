@@ -64,6 +64,8 @@ export { genericApplyUrl } from "./generic-source.js";
 export {
   type LaterPageMap,
   laterPageValuesFor,
+  type TickableValue,
+  tickableLaterValues,
   mapLaterPage,
   mapStoredLaterPage,
 } from "./later-page.js";

@@ -375,7 +375,14 @@ Exists now:
     location, relocation, notice period, start date and profile links; `maxUses` 1; each value as
     code's own reading renders it). Never a contact or file key. The Gate refuses any key that needs
     Paul's tick (`laterValueNeedsTick`: an APPLY-012, keyed or eligibility setting, or a banked
-    answer) until ticking in To approve exists. A run's uses count page 1's map too.
+    answer) unless Paul ticked it. A run's uses count page 1's map too. Since slice 3a Paul's tick
+    is an edit of the waiting request (`tickGenericLaterValues`, `packages/db`): the ticked values
+    are added once each, the Gate derives the package again with `{ ticked: true }` (only this path
+    sets it) and files it through `editRequest`, still waiting for his OK. `tickableLaterValues`
+    (`packages/pipeline`) offers his stored settings that need a tick, each with its question. The
+    API's `GET /approvals/generic-package/tickable` and `POST /approvals/tick-later` serve it; the
+    server matches each ticked id against what may be ticked now (`pickTicked`). No web page yet,
+    and no banked answers.
     `apply.submit` carries `northstar.apply.pages`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and

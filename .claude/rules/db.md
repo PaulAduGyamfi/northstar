@@ -331,7 +331,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   locators or the account's email; `genericPackageSites` gives each one's host (null when it can't
   be shown, never a throw) and account mode for the card, since NS-322 `missingPackages` treats
   one with an account step like any other stored generic package (the card words the step), and `readPackageResume` finds its
-  resume.
+  resume. Since NS-162 slice 3a Paul's tick of later-page values is the one other write:
+  `tickGenericLaterValues` (`generic-package-tick.ts`) stores the edited package behind the
+  request `editRequest` files, in the same transaction; `readGenericTickContext` is its
+  server-side reader.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
   transaction; `saveTailoredResume` and, since NS-390 slice 2a, `setCoverLetter`). CHECKs make the hash the bytes' own
