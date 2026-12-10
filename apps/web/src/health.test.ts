@@ -319,3 +319,52 @@ describe("the sending pool stopped while sending may be on (NS-367)", () => {
     ]);
   });
 });
+
+describe("scoring's inputs (NS-379)", () => {
+  const rows = (...codes: string[]) =>
+    statusView(
+      {
+        overall: "degraded",
+        subsystems: codes.map((code) => part(code, "setup", "degraded", "Server reason")),
+      },
+      () => "",
+    ).problems;
+
+  it("says jobs wait for a resume and links to Your resume", () => {
+    const [row] = rows("scoring:resume");
+    expect([row?.label, row?.meaning, row?.link]).toEqual([
+      "Needs setting up",
+      "Northstar can't score new jobs until you add your resume. It still saves them, and scores them once you add it.",
+      { href: "/settings/resume", text: "Go to Your resume" },
+    ]);
+  });
+
+  it("says jobs wait for job preferences and links to What jobs you want", () => {
+    const [row] = rows("scoring:preferences");
+    expect([row?.label, row?.meaning, row?.link]).toEqual([
+      "Needs setting up",
+      "Northstar can't score new jobs until you say what jobs you want. It still saves them, and scores them once you do.",
+      { href: "/settings/jobs", text: "Go to What jobs you want" },
+    ]);
+  });
+
+  it("counts each missing input as one thing that needs a look", () => {
+    expect(
+      statusView(
+        {
+          overall: "degraded",
+          subsystems: [
+            part("scoring:preferences", "setup", "degraded"),
+            part("scoring:resume", "setup", "degraded"),
+          ],
+        },
+        () => "",
+      ).needs,
+    ).toBe(2);
+  });
+
+  it("never takes a prototype name for a scoring part", () => {
+    const [row] = rows("toString");
+    expect([row?.meaning, row?.link]).toEqual([HEADLESS_MEANING, null]);
+  });
+});

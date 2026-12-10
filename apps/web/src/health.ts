@@ -65,6 +65,25 @@ const RECONNECT = { href: "/settings/google", text: "Go to Gmail and Calendar" }
 // Where sending can be turned off while the browser isn't set up (NS-360 slice 2).
 const FEATURES = { href: "/settings/features", text: "Go to What Northstar does for you" };
 
+// Scoring's inputs (NS-379): one part per missing input, each sending Paul to the page that adds it.
+// Codes as in packages/domain's health.ts (SCORING_RESUME_PART, SCORING_PREFERENCES_PART).
+const SCORING: Record<string, { meaning: string; link: { href: string; text: string } }> = {
+  "scoring:resume": {
+    meaning:
+      "Northstar can't score new jobs until you add your resume. It still saves them, and scores them once you add it.",
+    link: { href: "/settings/resume", text: "Go to Your resume" },
+  },
+  "scoring:preferences": {
+    meaning:
+      "Northstar can't score new jobs until you say what jobs you want. It still saves them, and scores them once you do.",
+    link: { href: "/settings/jobs", text: "Go to What jobs you want" },
+  },
+};
+
+// Only the table's own codes: never one inherited from Object's prototype (`toString`).
+const scoringOf = (subsystem: string) =>
+  Object.hasOwn(SCORING, subsystem) ? SCORING[subsystem] : undefined;
+
 // The sending browser's setup (NS-360 slice 2), by how bad it is: with no browser nothing can be
 // sent; with Playwright's headless shell only other career sites' forms can't be filled.
 export const NO_BROWSER_MEANING = `Sending is on, but Northstar has no browser to send with. Set one up as ${inGuide("turningOn")} says.`;
@@ -86,6 +105,8 @@ export function meaningOf(part: PartState): string {
   if (part.cause === "setting_unreadable") return SETTING_UNREADABLE_MEANING;
   // The domain marks a background process only healthy or down (`fromWorker`).
   if (part.kind === "worker") return `${name} isn't running. It starts with Northstar.`;
+  const scoring = scoringOf(part.subsystem);
+  if (scoring) return scoring.meaning;
   if (part.kind === "setup") {
     return part.health === "down" ? NO_BROWSER_MEANING : HEADLESS_MEANING;
   }
@@ -112,6 +133,8 @@ const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 // Where Paul can act on a part, when that is another page.
 function linkOf(s: PartState): { href: string; text: string } | null {
   if (isStoppedBoard(s)) return COMPANIES;
+  const scoring = scoringOf(s.subsystem);
+  if (scoring) return scoring.link;
   if (s.kind === "connection") return RECONNECT;
   // Sending can be turned off there until a browser is set up.
   if (s.kind === "setup" && s.health === "down") return FEATURES;

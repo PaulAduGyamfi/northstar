@@ -1,6 +1,6 @@
 import type { recordDeadLetter } from "@northstar/db";
 import { CandidateId } from "@northstar/domain";
-import type { AlertConfig, PassSummary } from "@northstar/sources";
+import type { AlertConfig, PassSummary, ScoreRun } from "@northstar/sources";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ApplicationFailure } from "@temporalio/common";
 import { BOARD_POLL_ATTEMPTS } from "../workflows/types.js";
@@ -20,7 +20,8 @@ export type BoardPollPorts = {
   // One pollDue pass over the candidate's due boards.
   poll: (candidateId: CandidateId) => Promise<PassSummary>;
   // One scoring pass (scorePending): every ready job not yet scored for the current preferences.
-  score: (candidateId: CandidateId) => Promise<unknown>;
+  // Its result is kept (NS-379): without a resume or search preferences it scores nothing.
+  score: (candidateId: CandidateId) => Promise<ScoreRun>;
   // One fresh-job alert pass (alertPass) with the ALERT_* defaults.
   alertPass: (candidateId: CandidateId, defaults: AlertConfig) => Promise<unknown>;
   // An alert pass that threw, by error class: logged, never a failed poll.
@@ -64,6 +65,10 @@ export type BoardPollPass =
       quarantined: number;
       paused: number;
       alerted: boolean;
+      // What scoring did (NS-379): `done`, or why it couldn't run (no resume import, no search
+      // preferences; Status names the same), and how many jobs it scored. Codes and a count only.
+      scoring: ScoreRun["status"];
+      scored: number;
       // Only when the worker can embed (NS-355): what the embedding step did.
       embed?: EmbedStep;
     };
@@ -104,6 +109,9 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
             }
             if (result.on && "alerted" in result) {
               span.setAttribute("northstar.board_poll.alerted", result.alerted);
+              // Why scoring did nothing, when it couldn't run (NS-379): a code only.
+              span.setAttribute("northstar.board_poll.scoring", result.scoring);
+              span.setAttribute("northstar.board_poll.scored", result.scored);
               if (!result.alerted) {
                 span.setAttribute(
                   "northstar.board_poll.alerts_skipped",
@@ -166,6 +174,7 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
     alerts: AlertConfig | null,
   ): Promise<BoardPollPass> {
     let summary: PassSummary;
+    let scoring: ScoreRun;
     try {
       // One board's failure is that board's result (backoff, quarantine); only a failure of
       // the pass itself, the database say, throws here.
@@ -174,7 +183,7 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       if (summary.busy && summary.boards === 0) return { on: true, busy: true };
       // Every pass, not only after new postings: a preference change made in the app re-scores
       // here too (SRC-017), as `jobs run` does. With nothing pending it does nothing.
-      await ports.score(candidateId);
+      scoring = await ports.score(candidateId);
     } catch (error) {
       throw ApplicationFailure.retryable(errorName(error), "BoardPollFailed");
     }
@@ -197,6 +206,8 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       quarantined: summary.quarantined,
       paused: summary.paused ?? 0,
       alerted,
+      scoring: scoring.status,
+      scored: scoring.status === "done" ? scoring.counts.jobs : 0,
       ...(embed === undefined ? {} : { embed }),
     };
   }

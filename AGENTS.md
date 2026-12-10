@@ -1825,6 +1825,12 @@ Exists now:
   with a plain reason, and `feedLine` (`feed.ts`) turns an event into one plain sentence from
   checked payload fields only. `packages/db` reads them with `readSystemHealth` and `readFeed`
   (newest first, paged by position) and `readFeedAfter` (what's new after a position).
+  Since NS-379 `systemHealth` also takes `scoring` (`{ resume, preferences }`, read by
+  `readSystemHealth` with one-row queries by `readScoringProfile`'s and `readPreferences`' rules)
+  and adds a degraded `setup` part for each missing input (`scoring:resume`,
+  `scoring:preferences`): without either, scoring does nothing and new jobs wait unscored. Status
+  words each with a link to "Your resume" or "What jobs you want" (`apps/web/src/health.ts`);
+  with both stored there is no part.
   Since NS-153 they're in the app: the API's `GET /system/health`, `GET /feed` and
   `POST /system/kill-switches` (session only; a flip is Paul's, ADR-0002), the web app's
   `/health` page (titled **Status** since NS-292, in the nav's "More") with kill-switch toggles under "Pause or resume", the nav's health dot, and a feed on Today that polls
@@ -3040,6 +3046,8 @@ Exists now:
   setting that blocks it is named once per process (`warnOnce`, the name only). With a real key a
   malformed `LLM_*_CAP_USD` stops the worker at start, as for drafting. Use the
   worker's poll or `jobs run`, not both at once.
+  Since NS-379 the pass keeps scoring's answer: `scoring` (`done`, `no_profile` or
+  `no_preferences`) and `scored` (jobs scored) in its result and on the `board_poll.pass` span.
   Since NS-356 running both is safe anyway: `pollDue` takes the candidate's board-poll lease first
   (`board_poll_lease`, `packages/db`, `board-poll-lease-write.ts`: `takePollLease` claims or renews
   it for a random holder on the database's clock, `POLL_LEASE_SECONDS` 300; `releasePollLease`), renews
