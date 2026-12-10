@@ -1,0 +1,27 @@
+{
+  "requestSha256": "21f4b513d00765d2296e54c17e7ebdf4cdd7992cb70fb1eb30bf760e82ac58d7",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval cover-letter --record.",
+  "response": {
+    "id": "msg_handwritten_2",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"paragraphs\":[{\"sentences\":[{\"text\":\"I owned the nightly importer and rewrote it in Go, adding tests for each file format.\",\"cites\":[{\"id\":\"s-importer\",\"quote\":\"I owned the importer.\"},{\"id\":\"s-importer\",\"quote\":\"I rewrote it in Go and added tests for each file format.\"}]},{\"text\":\"The import now runs in 20 minutes.\",\"cites\":[{\"id\":\"s-importer\",\"quote\":\"The import now runs in 20 minutes.\"}]}]}],\"followUps\":[]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}

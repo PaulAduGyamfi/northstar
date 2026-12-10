@@ -683,6 +683,28 @@ Exists now:
     Prompt v3 adds "never quote a story's title", recorded from the real model at 8/8.
 
   Since NS-281 its caller is the worker's job pipeline (answer drafts, below), off by default.
+- Cover letters (NS-390, #816), slice 1, in `packages/profile/src/cover-letter/`, off by default
+  with no caller:
+  - The `cover-letter` route drafts only a letter's body from three untrusted blocks: the job's
+    requirement lines (`requirementLines`: trimmed, a line with a control or hidden character
+    left out, at most 20 of 300 characters), Paul's voice notes and up to 6 of his stories and
+    resume lines (`selectEvidence` against the requirements). It is never given the company, the
+    role or Paul's name.
+  - `validateCoverLetter` holds every body sentence (1–3 paragraphs, at most 10 sentences) to the
+    answer-draft rules (`validateAnswerDraft`) and the reply-draft word rules
+    (`claimWordFailures`, now exported: no link, symbol, lookalike letter, time or commitment word
+    its quotes don't hold, no hidden space), within `COVER_LETTER_MAX_CHARS` (2,500) or the
+    caller's limit.
+  - The frame is plain code (`coverLetterParagraphs`): "Dear hiring team,", a fixed opening naming
+    the role and company only when both are plain short text (`isSafeTitle`, `isSafeCompany`) that
+    passes the body's word rules with no quotes and holds no digit or first-person word (`isPlainFramePart`; the
+    company alone, else "this role"), the body, "Thank you for your time." and "Sincerely," with
+    Paul's name when it is a plain name. The model's follow-up questions are never checked, so
+    they are only ever shown to Paul, never put in a letter or a Gate request.
+  - `draftCoverLetter` answers `off`, `drafted` or `needs_human` (`no_requirements`,
+    `no_evidence`, `refused`, `truncated`, `invalid_output`, `provenance`, `voice`). Its fixtures
+    are hand-written (ADR-0016 item 8); Paul records real ones. Storage and the Gate, Paul's own
+    uploaded letter and filling a form's cover letter field are later slices.
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no

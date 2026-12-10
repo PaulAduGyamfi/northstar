@@ -1,0 +1,27 @@
+{
+  "requestSha256": "a4df62cd16ce61af646bb8173564c13d64ca28ea681c4e16910a157771f0b0fd",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval cover-letter --record.",
+  "response": {
+    "id": "msg_handwritten_4",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"paragraphs\":[{\"sentences\":[{\"text\":\"I built the nightly data pipeline that loads sales data into the warehouse.\",\"cites\":[{\"id\":\"a-pipeline\",\"quote\":\"Built the nightly data pipeline that loads sales data into the warehouse.\"}]}]}],\"followUps\":[]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}
