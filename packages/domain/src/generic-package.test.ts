@@ -655,6 +655,15 @@ describe("the cover letter (NS-390)", () => {
     refused({ ...withLetter, firstPage: { page: letterPage, fields } }, ["firstPage.fields"]);
   });
 
+  it("refuses a second box taking the same letter", () => {
+    const twice: GenericFormPage = {
+      ...letterPage,
+      fields: [...letterPage.fields, { ...(letterPage.fields[4] as GenericField), locator: "l2" }],
+    };
+    const fields = [...map, letterField, { ...letterField, locator: "l2" }];
+    refused({ ...withLetter, firstPage: { page: twice, fields } }, ["coverLetter"]);
+  });
+
   it("refuses a letter on a later page, which Paul never saw", () => {
     refused(
       {

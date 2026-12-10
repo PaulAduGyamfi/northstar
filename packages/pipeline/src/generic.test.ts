@@ -643,6 +643,40 @@ describe("a built package at the Gate", () => {
       });
     };
     const other = await fileWith("d".repeat(64));
+    // The Gate reads each file box's label itself: a package that puts the letter, or the resume,
+    // into a "Portfolio" box is refused by its place, whoever built it.
+    const relabelled = async (locator: string) => {
+      const built = buildGenericPackage({
+        packageId: randomUUID(),
+        applicationId: seeded.applicationId,
+        applyUrl: "https://careers.example.com/jobs/42/apply",
+        page: p,
+        contact: { ...CONTACT, phone: null },
+        resume: { fileName: RESUME.fileName, sha256: pdf },
+        coverLetter: { fileName: "Test-Person-cover-letter.pdf", sha256: letter.sha256 },
+        settings: inputs.settings,
+        bank: new Map(),
+        company: inputs.companyName,
+      });
+      if (!built.ok) throw new Error(JSON.stringify(built.error));
+      const pkg = built.value.package;
+      const page = {
+        ...pkg.firstPage.page,
+        fields: pkg.firstPage.page.fields.map((f) =>
+          f.locator === locator ? { ...f, label: "Portfolio" } : f,
+        ),
+      };
+      return requestGenericPackageApproval(db, {
+        candidateId,
+        package: { ...pkg, firstPage: { ...pkg.firstPage, page } },
+        actor: "system",
+        idempotencyKey: `package:${pkg.packageId}`,
+      });
+    };
+    expect([await relabelled("cl"), await relabelled("cv")]).toEqual([
+      { ok: false, error: { kind: "InvalidRequest", fields: ["package.firstPage.fields.2"] } },
+      { ok: false, error: { kind: "InvalidRequest", fields: ["package.firstPage.fields.1"] } },
+    ]);
     const own = await fileWith(letter.sha256);
     expect([other, own.ok]).toEqual([
       { ok: false, error: { kind: "InvalidRequest", fields: ["package.coverLetter"] } },

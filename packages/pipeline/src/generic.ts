@@ -12,12 +12,15 @@ import {
   genericPackageSha256,
   type InvalidGenericPackage,
   isApplicationShaped,
+  isCoverLetterLabel,
   isDisguisedLabel,
   isKnownWording,
   isLookupBox,
   isNegatedQuestion,
+  isResumeLabel,
   LOOKUP_KEY,
   type MappedField,
+  namesCoverLetter,
   ok,
   type PackageAccount,
   type PackageFile,
@@ -157,15 +160,8 @@ function contactFieldOf(label: string): keyof typeof CONTACT_LABELS | null {
   return fieldOfText(text);
 }
 
-const COVER_LETTER = /\bcover\s+letter\b/;
-// The resume, by its own words; a label that also names a cover letter is not it.
-const RESUME = /(?<![\p{L}\p{N}])(r[eé]sum[eé]|cv|curriculum vitae)(?![\p{L}\p{N}])/u;
-const isResumeLabel = (label: string) =>
-  RESUME.test(plain(label)) && !COVER_LETTER.test(plain(label));
-// A cover letter, by its own words; a label that also names the resume ("Resume or cover letter")
-// is neither, so it waits for Paul.
-const isCoverLetterLabel = (label: string) =>
-  COVER_LETTER.test(plain(label)) && !RESUME.test(plain(label));
+// Which file an upload asks for (`isResumeLabel`, `isCoverLetterLabel`) lives in packages/domain
+// (NS-390), so the Gate reads a file box's label by the same rule.
 
 const CHOICE_KINDS: ReadonlySet<string> = new Set([
   "select",
@@ -416,7 +412,7 @@ export function needsCodes(page: GenericFormPage, checked: CheckedMap, ctx: MapC
     const label = field?.label ?? "";
     // A cover letter with nothing to fill it: a text box (no letter is ever pasted), or an upload
     // with no stored letter. Paul writes or adds one.
-    if (COVER_LETTER.test(plain(label))) {
+    if (namesCoverLetter(label)) {
       add("cover_letter");
     } else if (field?.kind === "file") {
       add("file_upload");

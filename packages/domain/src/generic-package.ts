@@ -438,7 +438,8 @@ export const GenericApplicationPackage = z
     const letterFields = pkg.firstPage.fields.filter(
       (f) => f.key.source === "file" && f.key.file === "cover_letter",
     );
-    if (letterFields.length > 0 !== (pkg.coverLetter !== undefined)) {
+    // At most one box takes it: two would send the same file twice under one approval.
+    if (letterFields.length > 0 !== (pkg.coverLetter !== undefined) || letterFields.length > 1) {
       ctx.addIssue({ code: "custom", message: "cover_letter", path: ["coverLetter"] });
     }
     const letter = pkg.coverLetter;

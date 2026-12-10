@@ -187,7 +187,11 @@ upload path as the resume), and needs no migration.
   Paul's current letter, else the application's drafted one). An optional one stays empty; with no
   letter the form still stops for Paul. A letter box alone never makes a map an application.
 - **Gate.** `deriveGenericPackage` takes the letter only when it is that SHA-256 now, read from
-  storage, so it counts as `new` like every generic value and no rule approves it.
+  storage, named from Paul's name, so it counts as `new` like every generic value and no rule
+  approves it. It reads each file box's label itself (`isResumeLabel`, `isCoverLetterLabel`, moved
+  to `packages/domain`): the letter only into a required cover letter box, the resume only into a
+  resume box, whoever built the package (the security review's should-fix). At most one box takes
+  the letter.
 - **Gateway.** `submitGeneric` re-hashes it before the claim (`FileChanged: coverLetter`) and
   uploads it as `coverLetterFileName`, never the package's string.
 - **To approve.** `packagesWithCoverLetter` and `readPackageCoverLetter` read generic packages

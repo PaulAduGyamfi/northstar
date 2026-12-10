@@ -878,8 +878,11 @@ Exists now:
     the resume, from the producer's `MapContext.coverLetter` (`readPackageInputs`'
     `coverLetterSha256`: Paul's current letter, else the application's drafted one, named
     `coverLetterFileName`); an optional one stays empty, and with no letter it still stops
-    (`cover_letter`). A cover letter box alone never makes a map application-shaped. The Gate
-    (`deriveGenericPackage`) takes a letter only when it is that SHA-256 now, `submitGeneric`
+    (`cover_letter`). A cover letter box alone never makes a map application-shaped, and at most
+    one box takes it. The Gate (`deriveGenericPackage`) takes a letter only when it is that SHA-256
+    now, named `coverLetterFileName`, and only in a required box whose label names a cover letter;
+    since this slice it also holds the resume to a box labelled as the resume, by the producer's own
+    rule (`isResumeLabel`, `isCoverLetterLabel`, `packages/domain`'s `file-labels.ts`). `submitGeneric`
     re-hashes it before the claim (`FileChanged: coverLetter`) and uploads it named from Paul's
     name, and To approve sees it: `packagesWithCoverLetter` and `readPackageCoverLetter` read
     generic packages too (so the card, "Show the cover letter", `letter_changed` and the
