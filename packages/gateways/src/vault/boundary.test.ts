@@ -427,12 +427,16 @@ describe("the stored Google write grant's boundary (NS-415)", () => {
   );
 
   it(
-    "only the API's wiring names the write grant's connect and revoke steps",
+    "only the gateway and the API's wiring name the write grant's connect and revoke steps",
     async () => {
-      // Slice 2: bin.ts binds them to the connect endpoints; no other API file calls them.
+      // Slice 2: bin.ts binds them to the connect endpoints; nothing else anywhere calls them.
       const found = await offenders(
         /\b(finishGoogleWriteConnect|revokeGoogleWriteGrant|googleWriteConsentUrl)\b/,
-        (rel) => !rel.startsWith("apps/api/") || rel === "apps/api/src/bin.ts",
+        (rel) =>
+          rel.startsWith("packages/gateways/src/google/") ||
+          rel === "packages/gateways/src/index.ts" ||
+          rel === "packages/gateways/src/vault/boundary.test.ts" ||
+          rel === "apps/api/src/bin.ts",
       );
       expect(found).toEqual([]);
     },

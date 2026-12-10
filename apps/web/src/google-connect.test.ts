@@ -112,8 +112,8 @@ describe("writeView (NS-415)", () => {
     expect([v.lines, v.button, v.canDisconnect]).toEqual([
       [
         "Allowed today.",
-        "Replies you approve go to your Gmail drafts. You send each one yourself.",
-        "Prep time you approve goes on Northstar's own calendar.",
+        "Replies you approve will go to your Gmail drafts. You send each one yourself.",
+        "Prep time you approve will go on Northstar's own calendar.",
       ],
       null,
       true,
