@@ -1,6 +1,7 @@
 import { createSocket } from "node:dgram";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { chromium } from "playwright-core";
+import type { WorkdayPage } from "../accounts/workday-site.js";
 import type { FormDriver } from "../driver.js";
 import type { GenericFormDriver } from "../generic-driver.js";
 import {
@@ -164,6 +165,10 @@ export const GENERIC_BROWSER_ARGS: readonly string[] = [
   "--webrtc-ip-handling-policy=disable_non_proxied_udp",
 ];
 
+// The general filler's page: the form driver's members and, on the same page, the ones Workday's
+// account steps use (NS-322 slice 3d-2b). A real Playwright page has both.
+export type GenericPage = DriverPage & WorkdayPage;
+
 // The members of playwright-core's `chromium` the general filler uses, so a test can pass a fake.
 export type GenericBrowserLauncher = {
   launch(options: {
@@ -175,7 +180,7 @@ export type GenericBrowserLauncher = {
     newContext(options: {
       acceptDownloads: boolean;
       serviceWorkers: "block";
-    }): Promise<GuardContext & { newPage(): Promise<DriverPage> }>;
+    }): Promise<GuardContext & { newPage(): Promise<GenericPage> }>;
     close(): Promise<void>;
   }>;
 };
@@ -196,8 +201,8 @@ export type GenericBrowserOptions = {
 
 // One browser session behind its own checking proxy. `close` ends the browser, then the proxy.
 export type GenericBrowser = {
-  context: GuardContext & { newPage(): Promise<DriverPage> };
-  page: DriverPage;
+  context: GuardContext & { newPage(): Promise<GenericPage> };
+  page: GenericPage;
   proxy: CheckingProxy;
   close(): Promise<void>;
 };
@@ -340,6 +345,7 @@ export async function launchGenericDriver(
       checks: options.checks,
       ...(options.stepTimeoutMs === undefined ? {} : { stepTimeoutMs: options.stepTimeoutMs }),
       onClose: () => session.close(),
+      accountPage: session.page,
     });
   } catch (error) {
     // The driver's own error is the one that matters; a close that fails can't hide it.

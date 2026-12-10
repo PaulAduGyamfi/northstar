@@ -24,7 +24,7 @@ import { pausableReads } from "./wiring.js";
 // proposed third use. Read-only, for that window only, behind the `google_reads` switch and the
 // `google` breaker (`googleReadAccess`). The Gmail reader is built here, never handed in, so every
 // read goes through `pausableReads` (the `google_reads` switch) and the `gmail` breaker. Plain code
-// over ports; no caller yet: the Workday account steps bind it.
+// over ports; bound into the account steps by `accountStepsPorts` (`wiring.ts`, slice 3d-2b).
 //
 // The access token is held in this process only, per window, and dropped when the window ends,
 // asks for a resend, a wait fails, or the window's own end passes with no wait (an account step

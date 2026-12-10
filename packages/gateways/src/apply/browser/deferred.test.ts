@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { AccountSite } from "../accounts/run.js";
 import type { FormDriver, PageState } from "../driver.js";
 import type { GenericFormDriver, GenericPageState } from "../generic-driver.js";
 import { deferredFormDriver, deferredGenericDriver } from "./deferred.js";
@@ -209,5 +210,41 @@ describe("the deferred driver's screenshot (NS-358)", () => {
     await d.close();
     const closed = await d.screenshot?.();
     expect([beforeOpen, open, closed, f.launches()]).toEqual([null, PNG, null, 1]);
+  });
+});
+
+describe("deferredGenericDriver's account view (NS-322 slice 3d-2b)", () => {
+  const INPUT = {
+    applyUrl: "https://acme.wd5.myworkdayjobs.com/External/job/Remote/Engineer_R1",
+    tenantKey: "workday:acme",
+  };
+
+  it("starts the browser for the account view and passes the request through", async () => {
+    const f = fakeGenericLauncher();
+    const asked: unknown[] = [];
+    const site = { ats: "Workday" } as AccountSite;
+    const launch = async () => ({
+      ...(await f.launch()),
+      accountSite: async (input: typeof INPUT) => {
+        asked.push(input);
+        return site;
+      },
+    });
+    const d = deferredGenericDriver(launch);
+    expect([await d.accountSite?.(INPUT), asked, f.log]).toEqual([site, [INPUT], ["launch"]]);
+  });
+
+  it("refuses when the browser has no account view", async () => {
+    const f = fakeGenericLauncher();
+    const d = deferredGenericDriver(f.launch);
+    await expect(d.accountSite?.(INPUT)).rejects.toThrow("the driver has no account view");
+  });
+
+  it("launches nothing for the account view once closed", async () => {
+    const f = fakeGenericLauncher();
+    const d = deferredGenericDriver(f.launch);
+    await d.close();
+    await expect(d.accountSite?.(INPUT)).rejects.toThrow(DriverError);
+    expect(f.log).toEqual([]);
   });
 });

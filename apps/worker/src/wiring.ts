@@ -7,6 +7,7 @@ import {
   countRouteCallsToday,
   type Db,
   dbSpendMeter,
+  dbWindowStore,
   dueWatches,
   fileAnswerDraft,
   isSubsystemOn,
@@ -66,6 +67,7 @@ import {
   type AddressChecks,
   type ApplyPorts,
   type ApplyStep,
+  dbAccountSteps,
   dbPorts,
   dbSweepPorts,
   deferredFormDriver,
@@ -80,7 +82,7 @@ import {
   submitApplication,
   sweepStaleClaims,
 } from "@northstar/gateways";
-import { CalendarAccess, GmailAccess } from "@northstar/inbox";
+import { CalendarAccess, createStoredCatcher, GmailAccess } from "@northstar/inbox";
 import {
   type CallGuard,
   createAnthropicClient,
@@ -170,10 +172,11 @@ import {
   type TemporalPort,
   temporalPort,
 } from "./client.js";
-import type { DraftingLlm, EmbeddingKey, WorkerConfig } from "./config.js";
+import type { DraftingLlm, EmbeddingKey, GoogleReads, WorkerConfig } from "./config.js";
 import { answerDraftsOn, applyBrowserOn, boardPollOn, jobPipelineSetting } from "./features.js";
 import { dbNotifyPorts } from "./notify-ports.js";
 import { isRequestRefusal } from "./permanent.js";
+import { createVerificationPort, type VerificationPortDeps } from "./verification-port.js";
 
 // The activities each pool runs, bound to the real write paths (NS-225). Plain code with no
 // Temporal connection, so the wiring is tested without a server; main.ts hands these to its
@@ -218,6 +221,17 @@ export function workerActivities(
   // candidate per process, since restarting the worker is what clears a stuck browser.
   processRun: string = randomUUID(),
 ): PoolActivities {
+  // The stored read-only Google grant's ports: the reads loops' and the account steps'
+  // verification wait share them (NS-322 slice 3d-2b).
+  const google = googleReadsPorts(
+    db,
+    {
+      googleReads: config.googleReads ?? null,
+      draftingLlm: config.draftingLlm ?? null,
+      featureEnv: config.featureEnv ?? {},
+    },
+    () => Context.current().heartbeat(),
+  );
   // Each loop's pass records its last outcome for Status (NS-351 slice 3); a record that fails is
   // logged by class and never fails the pass.
   const pipeline = recordingLoopPasses(
@@ -259,17 +273,7 @@ export function workerActivities(
       ),
       // Gmail and Calendar reads with the stored grant (NS-320 slice 3): registered always; a pass
       // does nothing until the reads client and vault key are set and Paul connects.
-      ...createGoogleReadsActivities(
-        googleReadsPorts(
-          db,
-          {
-            googleReads: config.googleReads ?? null,
-            draftingLlm: config.draftingLlm ?? null,
-            featureEnv: config.featureEnv ?? {},
-          },
-          () => Context.current().heartbeat(),
-        ),
-      ),
+      ...createGoogleReadsActivities(google),
       // Interview prep planning (NS-355 slice 2): registered always; a pass plans nothing while the
       // prep settings are bad.
       ...createPrepPlanActivities(prepPlanPorts(db, config.prep?.config ?? null)),
@@ -282,6 +286,7 @@ export function workerActivities(
   const chromium = config.chromiumPath;
   if (chromium === null) return { pipeline, applyBrowser: null };
   const leftRunning = leftRunningLetter(db, processRun);
+  const accountSteps = accountStepsPorts(db, config.googleReads ?? null, google.access);
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -299,6 +304,7 @@ export function workerActivities(
             onLeftRunning: leftRunning,
           }),
           onStep,
+          ...(accountSteps === undefined ? {} : { accountSteps }),
         },
         config.applyLimits,
       ),
@@ -379,6 +385,49 @@ export function leftRunningLetter(
       );
     }
   };
+}
+
+// The account steps (NS-322 slice 3d-2b, ADR-0039 item 3), bound only while the stored Google
+// reads are set up (the reads client and VAULT_MASTER_KEY_FILE): a new account's email check reads
+// mail with Paul's stored read-only grant (`createVerificationPort`), and its password is sealed
+// with the vault's key. Unset, the gateway refuses a package with an account step
+// (`AccountStepNotBuilt`), as before. The key is read from its file for each run that runs the
+// steps, and never kept.
+export function accountStepsPorts(
+  db: Db,
+  reads: GoogleReads | null,
+  access: VerificationPortDeps["access"],
+  clock: Pick<VerificationPortDeps, "now" | "sleep"> = {
+    now: () => new Date(),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  },
+): ApplyPorts["accountSteps"] {
+  if (reads === null) return undefined;
+  const verification = createVerificationPort({
+    access,
+    catcher: (candidateId) =>
+      createStoredCatcher({ store: dbWindowStore(db, candidateId), now: clock.now }),
+    // The window as stored now; a closed one is no window.
+    readWindow: async (candidateId, windowId) => {
+      const stored = await dbWindowStore(db, candidateId).read(windowId);
+      return stored && !stored.closed ? stored.window : null;
+    },
+    guard: (candidateId) => ({
+      isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
+      acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
+      report: async (dependency, outcome, probeToken) => {
+        await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
+      },
+    }),
+    fetch,
+    random: Math.random,
+    ...clock,
+  });
+  return dbAccountSteps(db, {
+    masterKey: () =>
+      loadVaultKey({ VAULT_MASTER_KEY_FILE: reads.vaultKeyFile }, (path) => readFile(path, "utf8")),
+    verification,
+  });
 }
 
 // One submission's file and browser ports. A file read is scoped to the submission's own

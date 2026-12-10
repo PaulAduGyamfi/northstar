@@ -2216,9 +2216,12 @@ Exists now:
   `accountPrecheck` (`accounts/precheck.ts`) answers another run's live start as `InProgress` and a
   paused `account_create` or a used-up day as `HeldBack`, with nothing claimed. After the claim the
   steps run on the same browser session: `ready` goes on to the form; a challenge hands off with its
-  own reason, and any other stop or a thrown step as `account`, before the form is opened. The
-  worker's binding (3d-2b) and the handoff stage with the move back to `queued` (3d-2c, a
-  migration) come next.
+  own reason, and any other stop or a thrown step as `account`, before the form is opened. Since
+  slice 3d-2b the worker binds them (`accountStepsPorts`, `wiring.ts`, only while the stored Google
+  reads are set up) through `dbAccountSteps` (`accounts/ports.ts`), on the general filler's own
+  page: `GenericFormDriver.accountSite` gives `createWorkdaySite` only for the apply URL's own
+  Workday tenant, loaded through `open`'s checks, each action behind the driver's guard. The
+  handoff stage with the move back to `queued` (3d-2c, a migration) comes next.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:
@@ -2382,7 +2385,7 @@ Exists now:
   - The token is held in memory per window and dropped when the window ends, asks for a resend or
     a wait fails, or its end passes with no wait; at most `MAX_HELD_TOKENS` (8) are held;
     a `verification.wait` span carries the window id, outcome and reason only.
-  No caller yet: the Workday account steps bind it.
+  Since NS-322 slice 3d-2b the account steps bind it (`accountStepsPorts`).
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
   settings and their numbers are stored in the database and win over the settings file's values,
   which stay the starting settings; secrets stay in the environment. The catalog is

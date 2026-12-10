@@ -236,6 +236,7 @@ export async function submitGeneric(
         candidateId: input.candidateId,
         claimId: id,
         account,
+        applyUrl: pkg.applyUrl,
         driver,
       },
       span,

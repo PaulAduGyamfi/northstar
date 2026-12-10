@@ -10,8 +10,10 @@ import {
   SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { WorkdayLocator } from "../accounts/workday-site.js";
 import { greenhouse } from "../adapters/greenhouse.js";
 import type { CheckingProxy } from "./checking-proxy.js";
+import type { DriverLocator } from "./driver.js";
 import type { AddressChecks } from "./generic-browser.js";
 import {
   BROWSER_CLOSE_MS,
@@ -120,8 +122,22 @@ function fakeProxy(log: string[]): CheckingProxy {
 // nothing (held); a test can pass its own page behaviour instead.
 function runnablePage(evaluate: (arg: unknown) => Promise<unknown> = async () => true) {
   const page = fakePage({ pages: {} });
+  // The account view's members (NS-322 slice 3d-2b) are never used here: each one throws.
+  const unused = async (): Promise<never> => {
+    throw new Error("not used by these tests");
+  };
+  const accountLocator = (selector: string): DriverLocator & WorkdayLocator => ({
+    ...page.locator(selector),
+    nth: () => accountLocator(selector),
+    inputValue: unused,
+    check: unused,
+    isChecked: unused,
+    innerText: unused,
+    evaluate: unused,
+  });
   return {
     ...page,
+    locator: accountLocator,
     evaluate: async <R, A>(_fn: (arg: A) => R, arg: A): Promise<R> => evaluate(arg) as Promise<R>,
   };
 }
