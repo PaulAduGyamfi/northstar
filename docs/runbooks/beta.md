@@ -310,8 +310,8 @@ to tick and where to look when something stops.
   knows and never presses a button. When you're done, choose **I applied**.
 - **Workday:** not ready yet. Its sign-up pages haven't been recorded, so Northstar doesn't
   prepare these, and preparing one yourself stops before anything opens.
-- **Oracle:** not ready yet. Its card in To approve says Northstar can't send forms on this kind
-  of site yet, so turn it down and apply yourself.
+- **Oracle:** not ready yet. **Show the answers** on its card in To approve says Northstar can't
+  send forms on this kind of site yet, so turn it down and apply yourself.
 - **Lever, SmartRecruiters and Workable:** Northstar can't prepare these yet and leaves them out.
 
 **What to tick in To approve.** Open **Show the resume** and **Show the answers** before you approve.
@@ -339,20 +339,21 @@ in Settings.
 - **Another file**, such as a transcript. The page has **Files this job asks for**. Add each as a
   PDF while the application is still being prepared. The card in To approve says which files go.
 
-**After the Oracle step lands** (it is merging now; skip this until an Oracle card can be
-approved):
+**After the Oracle step lands** (skip this until an Oracle card can be approved):
 
-- Fill in **Your postal address** on **Your contact details** first. Oracle's form needs it.
+- Oracle's form needs **Your postal address** (see "Fill these in first").
 - The site signs you in with a code it emails you. Northstar reads that email itself, so connect
   **Gmail and Calendar** and add the company under **Company web addresses**.
-- The card says "Approving lets Northstar sign it as: …" with your name. Approve only if that is
+- **Show the answers** on its card says "Approving lets Northstar sign it as: …" with your name. Approve only if that is
   right.
 - If the site already holds details from an earlier application, Northstar leaves them as they
   are and stops for you before Submit.
 - After Submit it shows under **Finish it yourself** for you to check it went through, until a
   real confirmation page is recorded.
 
-**Same job twice.** Jobs shows **These look like the same job** for pairs that read alike. Choose
+**Same job twice.** With **Spot the same job posted twice** on, **How alike two jobs must be**
+chosen (both in **What Northstar does for you**) and an OpenAI key in the settings file, Jobs
+shows **These look like the same job** for pairs that read alike. Choose
 **Not the same job** to hide a pair. Nothing is ever merged.
 
 **Where stops show:**
@@ -362,9 +363,9 @@ approved):
   the form may have gone out, check before you send it again.
 - **Needs your attention** on the Status page: work that gave up after several tries. A cover
   letter Northstar couldn't write shows here too. Some come at most once a day, such as new
-  postings or scores that keep failing, or job descriptions it couldn't read. "When something gets
+  postings or scores that keep failing, or reading job descriptions that keeps failing. "When something gets
   stuck" below says what to do.
-- **Notifications** on your phone: "Application sent" when Northstar sends one, and "A company
+- **Notifications** in your browser: "Application sent" when Northstar sends one, and "A company
   wrote back" when a company answers about one of your applications.
 - The rest of the Status page: anything paused, broken or still to set up.
 
