@@ -683,6 +683,28 @@ Exists now:
     Prompt v3 adds "never quote a story's title", recorded from the real model at 8/8.
 
   Since NS-281 its caller is the worker's job pipeline (answer drafts, below), off by default.
+- Cover letters (NS-390, #816), slice 1, in `packages/profile/src/cover-letter/`, off by default
+  with no caller:
+  - The `cover-letter` route drafts only a letter's body from three untrusted blocks: the job's
+    requirement lines (`requirementLines`: trimmed, a line with a control or hidden character
+    left out, at most 20 of 300 characters), Paul's voice notes and up to 6 of his stories and
+    resume lines (`selectEvidence` against the requirements). It is never given the company, the
+    role or Paul's name.
+  - `validateCoverLetter` holds every body sentence (1–3 paragraphs, at most 10 sentences) to the
+    answer-draft rules (`validateAnswerDraft`) and the reply-draft word rules
+    (`claimWordFailures`, now exported: no link, symbol, lookalike letter, time or commitment word
+    its quotes don't hold, no hidden space), within `COVER_LETTER_MAX_CHARS` (2,500) or the
+    caller's limit.
+  - The frame is plain code (`coverLetterParagraphs`): "Dear hiring team,", a fixed opening naming
+    the role and company only when both are plain short text (`isSafeTitle`, `isSafeCompany`) that
+    passes the body's word rules with no quotes and holds no digit or first-person word (`isPlainFramePart`; the
+    company alone, else "this role"), the body, "Thank you for your time." and "Sincerely," with
+    Paul's name when it is a plain name. The model's follow-up questions are never checked, so
+    they are only ever shown to Paul, never put in a letter or a Gate request.
+  - `draftCoverLetter` answers `off`, `drafted` or `needs_human` (`no_requirements`,
+    `no_evidence`, `refused`, `truncated`, `invalid_output`, `provenance`, `voice`). Its fixtures
+    are hand-written (ADR-0016 item 8); Paul records real ones. Storage and the Gate, Paul's own
+    uploaded letter and filling a form's cover letter field are later slices.
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no
@@ -1886,7 +1908,17 @@ Exists now:
   GET only): it has no form element, so the driver hands off there as well; name and email match by
   name and the resume input only by id (`_systemfield_resume`); phone is the board's own question,
   not a system field, so neither the adapter nor the extension fills `_systemfield_phone` any more. All confirmation markers stay hand-written
-  (recording one needs a submission). The package schema and its hash
+  (recording one needs a submission). Since NS-373 two more read-only recordings of a public Ashby
+  page (Paul, 2026-12-10; `specs/NS-373/`) show its fields in `.ashby-application-form-container`,
+  and slice 2a reads them: `collectAshbyPage` (`src/apply/browser/ashby-collect.ts`, self-contained
+  in the page) answers in the general reader's raw shape, leaving out the resume autofill uploader
+  and the voluntary survey, and counts any control it can't place (a hidden field, an unknown shape,
+  a title naming another control) as unreachable. `checkAshbyCollected` checks Ashby's own facts
+  (no `<form>`, one container, one submit) and then `checkGenericCollected`, which takes a
+  `combobox` (the location box, locator `path:_systemfield_location`) only when its caller names
+  the kind (`extraKinds`); the general reader never does. Required marks (a generated
+  `_required_…` class) count only when the name field's title carries one; otherwise every
+  question is required. No driver or caller yet (slices 2b and 2c). The package schema and its hash
   are in `packages/domain` (`apply-package.ts`). Its tests run on fakes and, through `dbPorts`,
   on the real write paths: `@northstar/db/testing` exports `createTestDb` and friends for that.
   Since NS-142 (slice 1, ADR-0028, Accepted) also the browser driver, `src/apply/browser/`:
@@ -2237,8 +2269,14 @@ Exists now:
   (`accounts/ports.ts`; the site and the verification wait stay the caller's; sealing through the
   run-bound `storeAccountSecret`, as the opening is) over
   `readAccountTenant`, `countAccountsStartedToday` and `hasTenantSecret` (`packages/db`, read-only;
-  a yes or no, never a byte). No caller yet: `submitGeneric` still refuses an account step until
-  3d-2 adds the handoff stage and the move back to `queued` (a migration).
+  a yes or no, never a byte). Since slice 3d-2a `submitGeneric` runs them when its optional
+  `accountSteps` port is bound (unbound, it still refuses, `AccountStepNotBuilt`). Before the claim,
+  `accountPrecheck` (`accounts/precheck.ts`) answers another run's live start as `InProgress` and a
+  paused `account_create` or a used-up day as `HeldBack`, with nothing claimed. After the claim the
+  steps run on the same browser session: `ready` goes on to the form; a challenge hands off with its
+  own reason, and any other stop or a thrown step as `account`, before the form is opened. The
+  worker's binding (3d-2b) and the handoff stage with the move back to `queued` (3d-2c, a
+  migration) come next.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:
@@ -2861,7 +2899,7 @@ Exists now:
   `pipeline`, every 10 minutes, continuing as new after 100 passes) runs `startPipelines`
   (`src/activities/starter.ts`, ports bound by `starterPorts` in `wiring.ts`). While
   `WORKER_JOB_PIPELINE=on` (`loadWorkerConfig`, default off; `WORKER_QUEUE_DAILY_CAP`, 1–25,
-  default 5) a pass runs `queueReadyJobs` at that cap, then reads `readPipelineWork` (`packages/db`,
+  default 25 since NS-381, Paul's decision on #794) a pass runs `queueReadyJobs` at that cap, then reads `readPipelineWork` (`packages/db`,
   `pipeline-state-read.ts`, read-only, at most 50 of each): it starts a pipeline run for each
   `queued` or `package_ready` application, freshest first (`startJobPipeline`, id
   `pipeline:<applicationId>:<round>:<UTC day>`, so one Paul unblocked runs again the next day; the
@@ -3048,7 +3086,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/db db:generate` | new migration from `packages/db/src/schema.ts` (no database needed); prints "No schema changes" when migrations match |
 | repo root | `pnpm --filter @northstar/db db:migrate` | apply pending migrations as the tables' owner, `DATABASE_MIGRATION_URL`, which Node loads from the root `.env` (Paul, outside the sandbox, stack up). Builds `domain` and `db` first. The apps use `DATABASE_URL`, the `northstar_app` role (NS-212) |
 | repo root | `pnpm --filter @northstar/api start` | build and run the API on 127.0.0.1:`NORTHSTAR_API_PORT` (8787), reading the root `.env.app`; refuses to start until `NORTHSTAR_SIGNIN_KEY_SHA256` and `DATABASE_URL` are set (Paul) |
-| repo root | `pnpm --filter @northstar/worker start` | build and run the worker process (NS-225): connects to Temporal on this machine (`TEMPORAL_ADDRESS`, default 127.0.0.1:7233; stack up) and runs the `pipeline` pool, plus the `apply-browser` pool only while sending applications is on (Settings → "What Northstar does for you", else `WORKER_APPLY_BROWSER=on`; checked every 30 s, no restart, NS-319) and `WORKER_CHROMIUM_PATH` names the installed Chromium (checked at start whenever it is set); reads the root `.env.app` like the API and needs `DATABASE_URL`. At start it ensures the stale-claim sweep and the package decision relay run, the handoff notifier (NS-193) while the `PUSH_VAPID_*` settings are set, the board poll (NS-294), which acts only while "Check company job lists for new jobs" is on (Settings → "What Northstar does for you" since NS-351, checked every pass, else `WORKER_BOARD_POLL=on`; off by default: checks your watched boards on their own schedule, scores and alerts, in place of `jobs run`), and the job pipeline's starter (NS-280) while `WORKER_JOB_PIPELINE=on` (off by default; `WORKER_QUEUE_DAILY_CAP`, default 5): it queues ready jobs in the queue band, files their packages to the Queue and starts their submission runs, which wait for Paul's approval or one by a policy he set. With answer drafts on too (Settings → "What Northstar does for you", else `WORKER_ANSWER_DRAFTS=on`; off by default; needs `ANTHROPIC_API_KEY`), a package that stops at a question the bank can't answer gets a drafted answer sent to the Queue (about 10 a day). Turning it off stops new runs; runs already started finish, and `auto_apply` off stops any submission at once. Paul only: real database and Temporal; agents never run it |
+| repo root | `pnpm --filter @northstar/worker start` | build and run the worker process (NS-225): connects to Temporal on this machine (`TEMPORAL_ADDRESS`, default 127.0.0.1:7233; stack up) and runs the `pipeline` pool, plus the `apply-browser` pool only while sending applications is on (Settings → "What Northstar does for you", else `WORKER_APPLY_BROWSER=on`; checked every 30 s, no restart, NS-319) and `WORKER_CHROMIUM_PATH` names the installed Chromium (checked at start whenever it is set); reads the root `.env.app` like the API and needs `DATABASE_URL`. At start it ensures the stale-claim sweep and the package decision relay run, the handoff notifier (NS-193) while the `PUSH_VAPID_*` settings are set, the board poll (NS-294), which acts only while "Check company job lists for new jobs" is on (Settings → "What Northstar does for you" since NS-351, checked every pass, else `WORKER_BOARD_POLL=on`; off by default: checks your watched boards on their own schedule, scores and alerts, in place of `jobs run`), and the job pipeline's starter (NS-280) while `WORKER_JOB_PIPELINE=on` (off by default; `WORKER_QUEUE_DAILY_CAP`, default 25): it queues ready jobs in the queue band, files their packages to the Queue and starts their submission runs, which wait for Paul's approval or one by a policy he set. With answer drafts on too (Settings → "What Northstar does for you", else `WORKER_ANSWER_DRAFTS=on`; off by default; needs `ANTHROPIC_API_KEY`), a package that stops at a question the bank can't answer gets a drafted answer sent to the Queue (about 10 a day). Turning it off stops new runs; runs already started finish, and `auto_apply` off stops any submission at once. Paul only: real database and Temporal; agents never run it |
 | repo root | `pnpm --filter @northstar/web build` / `pnpm --filter @northstar/web start` | build and serve the web app on 127.0.0.1:3100; open it at `http://northstar.localhost:3100` (`NORTHSTAR_WEB_ORIGIN`, ADR-0018). It doesn't read the root `.env` or `.env.app`: export `NORTHSTAR_API_ORIGIN` (default `http://127.0.0.1:8787`) in the shell before build and start if the API's port changed. `pnpm --filter @northstar/web dev` while developing |
 | repo root | `pnpm --filter @northstar/extension build` | build the browser extension into `apps/extension/dist`; load that folder in `chrome://extensions` ("Load unpacked"), then paste the extension token in its options (Paul). The API needs `NORTHSTAR_EXTENSION_TOKEN_SHA256` and `DATABASE_URL` for captures |
 

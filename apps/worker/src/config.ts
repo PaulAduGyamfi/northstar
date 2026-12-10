@@ -139,8 +139,9 @@ function chromiumPath(env: Record<string, string | undefined>): string | null {
   return value;
 }
 
-// The queueing cap when Paul doesn't set one: a few applications a day while he watches it.
-export const DEFAULT_QUEUE_DAILY_CAP = 5;
+// The queueing cap when Paul doesn't set one: APPLY-007's ceiling (Paul, 2026-12-10, #794).
+// Every application still waits for his OK or a rule he set.
+export const DEFAULT_QUEUE_DAILY_CAP = 25;
 // APPLY-007's ceiling: never more than 25 a day.
 const MAX_QUEUE_DAILY_CAP = 25;
 

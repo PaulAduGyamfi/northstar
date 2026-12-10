@@ -22,9 +22,17 @@ import {
   verifyApproval,
   withdrawApproval,
 } from "@northstar/db";
-import type { CallDecision, CallOutcome, CandidateId, SubmissionTrace } from "@northstar/domain";
+import type {
+  CallDecision,
+  CallOutcome,
+  CandidateId,
+  PackageAccount,
+  SubmissionTrace,
+} from "@northstar/domain";
 import type { AccountOpenPorts, OpenPorts } from "../vault/open.js";
 import type { AccountStorePorts, StorePorts } from "../vault/store.js";
+import type { AccountPrecheck } from "./accounts/precheck.js";
+import type { AccountOutcome } from "./accounts/run.js";
 import type { FormDriver } from "./driver.js";
 import type { GenericFormDriver } from "./generic-driver.js";
 import type { SweepPorts } from "./stale.js";
@@ -80,6 +88,20 @@ export type ApplyPorts = {
   // host alone. Optional until the real driver lands: unbound, a generic package is held back with
   // nothing claimed.
   openGenericDriver?: (host: string) => GenericFormDriver;
+  // The account steps of a general filler package with an account part (NS-322 slice 3d-2a,
+  // ADR-0039). Optional: unbound, such a package is refused right after the Gate
+  // (`AccountStepNotBuilt`). `precheck` looks before the claim, so a wait or a hold claims
+  // nothing; `run` is `runAccountSteps` under the run's claim, on the submission's own browser
+  // session, its ports bound through `dbAccountPorts` by the worker (slice 3d-2b).
+  accountSteps?: {
+    precheck: (candidateId: CandidateId, account: PackageAccount) => Promise<AccountPrecheck>;
+    run: (input: {
+      candidateId: CandidateId;
+      claimId: string;
+      account: PackageAccount;
+      driver: GenericFormDriver;
+    }) => Promise<AccountOutcome>;
+  };
   // Told which browser step starts (NS-225 slice 4), so the worker can heartbeat while a long
   // step runs. Optional and side-effect free: it may only report, never decide, and a hook that
   // throws is ignored. Never passed a field value, URL or page.

@@ -264,7 +264,11 @@ For every gateway (the Apply Gateway now, the others when they land):
   (uploaded as `resumeFileName`, never the package's name), `isPostingClosed`, the `auto_apply`
   and `adapter:generic` switches and the per-host breaker `ats:generic:<hash>` (the first 16 hex of the host's SHA-256: a punycode host's `--` breaks the name rule, and the site's name stays out of the table), then one claim.
   A package with an account step is refused right after the Gate (`AccountStepNotBuilt`, slice
-  8c) until ADR-0039's flow is built: never drive one.
+  8c) unless the `accountSteps` port is bound (NS-322 slice 3d-2a). Bound, its `precheck` runs
+  before the claim (a wait or hold claims nothing), and after the claim the account steps run
+  first on the same browser session; only `ready` reaches the form, and every other answer hands
+  off before the form is opened. Never fill the form after an account stop, and never take the
+  tenant from anywhere but the loaded package.
   Its browser is a `GenericFormDriver` bound to the apply host alone; the read form must hash to
   the approved first page (`fieldListSha256`) before anything is typed. Until a confirmation
   recognizer exists every ending after submit is a handoff: never record a generic submission as
@@ -273,6 +277,12 @@ For every gateway (the Apply Gateway now, the others when they land):
   label with a hidden character or lookalike letters is read as none. An option it can't show
   refuses the whole form, never dropped, since options are picked by place. Comboboxes, submits
   and challenges stay `collectPage`'s to judge.
+  Ashby's form-less page (NS-373) is read only by `collectAshbyPage`, checked by
+  `checkAshbyCollected`: only the one application container outside the survey, only the shapes
+  its recordings show, a locator naming exactly its own control in the page, and anything else
+  unreachable. Only it may pass `extraKinds` (`combobox`, the location box) to
+  `checkGenericCollected`; never let the general reader report a combobox. Change its shapes only
+  with a new recording.
   Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
   - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply
     host's address before `goto`, and every request's host name once per name per session (at

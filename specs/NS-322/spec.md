@@ -206,6 +206,61 @@ builds what needs none:
 - [x] The ports answer `daily_limit` from the locked count, a plain loss to a second start, and
   false for a stale move, writing nothing.
 
+#### Slice 3d-2a: the account steps inside `submitGeneric` (no migration)
+The orchestrator assigned it on 2026-12-09 ("build 3d's rest up to its migration"). It wires the
+engine into the submission and needs no new table or status, so it comes before 3d-2c's migration:
+- `ApplyPorts.accountSteps` (optional) has two parts. `precheck(candidateId, account)` looks before
+  the claim. `run({ candidateId, claimId, account, driver })` is `runAccountSteps` under the run's
+  claim, on the submission's own browser session. Unbound, a package with an account step is still
+  refused right after the Gate (`AccountStepNotBuilt`). The Queue still can't approve one
+  (`missingPackages`) until ADR-0039's wording is built, so nothing reaches this in production yet.
+- **Before the claim** (`accountPrecheck`, `accounts/precheck.ts`): a claim spends the approval's
+  one run, so what would only wait or hold is answered first, with nothing claimed. Another run's
+  live start on the account is `InProgress`. A paused `account_create` is `HeldBack` with no time,
+  and today's new accounts used up is `HeldBack` until the next UTC midnight; both name
+  `account_create`. Anything else goes on, and the engine decides again under the claim and the
+  write paths' locks.
+- **After the claim**, the account steps run first, on the same driver, so the form is reached
+  signed in. `ready` goes on to the form exactly as before. A challenge on the account pages hands
+  off with its own reason (`captcha`, `mfa`, `login`). Every other stop, a wait or hold the
+  precheck lost to a race, and a thrown step hand off as `account`, before the form is opened, so
+  nothing was sent. The span keeps the outcome, the stop's code and a thrown step's class only.
+- The tenant key is the loaded package's own (`pkg.account`), never anything else (3d-1's note).
+- The account steps have their own limit, `ACCOUNT_STEPS_TIMEOUT_MS` (4 minutes): past it they are
+  given up as `account` and the browser is closed at once, so a hung page can't outlast the
+  submission activity's 10 minutes (RES-005). The email check's 10-minute window doesn't fit
+  inside that. Workday's sender domains aren't recorded yet, so today every email check is a
+  handoff and nothing waits; 3d-2b sizes the activity's timeout before any wait is bound.
+- **Left for later, from the reviews:**
+  - 3d-2b binds `precheck` and `run` per call from the `account` they are given (the tenant key
+    and claim), never from the worker's own state, with a wiring test.
+  - A race the precheck loses (`go`, then `wait` or `held_back` after the claim) spends the
+    approval: the application goes to Paul as `account`. It fails closed. Its own reason code
+    needs a migration (3d-2c).
+  - An account stop keeps no "What the browser saw" record yet: `DIAGNOSTIC_STEPS` and its CHECK
+    have no `account` step, which needs a migration (3d-2c). A screenshot of an account page could
+    show Paul's email, so 3d-2c decides whether to keep one.
+  - A paused `account_create` holds back with no time, so the worker waits in 15-minute steps and
+    ends `gave_up_HeldBack` after its 20 waits, a visible dead letter. A used-up day says
+    `account_create` too, with the next UTC midnight (the worker's clock; an early wake is held
+    again by the database's count).
+- **3d-2b** (next, no migration): bind `accountSteps` in the worker. Give the generic driver an
+  account-site view of its page (`createWorkdaySite`, guarded to the tenant's host like the
+  filler), bind `dbAccountPorts` with the vault key and `createVerificationPort`, and bind
+  `precheck` over the same readers.
+- **3d-2c** (the migration, cleared with the orchestrator first): the handoff's `stage`, Paul's
+  "I'm done" (the tenant to `active`), and the `needs_human` → `queued` move by `user`, reason
+  `account_ready`, keyed per handoff and only from the `account` stage (ADR-0039 item 7).
+
+### Slice 3d-2a acceptance
+- [x] A package with an account step runs the steps under its claim on the same browser session,
+  then fills the approved form.
+- [x] Another run's live start, a paused switch and a used-up day claim nothing.
+- [x] A challenge keeps its reason; any other stop or a thrown step hands off as `account`, with
+  nothing typed into the form and the browser closed.
+- [x] Unbound, a package with an account step is still refused right after the Gate.
+- [x] The Gate refusing asks the account steps nothing, and hung steps are given up at their limit.
+
 ### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
 Paul approved recording one public Workday career site on 2026-12-04
 (`specs/NS-322/recorded-workday.md`: GET only, nothing typed, structure only). It answered

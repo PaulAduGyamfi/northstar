@@ -1,6 +1,6 @@
 # NS-373: Fill Ashby applications on the page Ashby builds without a form
 
-Status: slice 1 (recording) built; slice 2 (the form-less driver) waits on the open questions
+Status: slice 1 (recording) merged (#808); slice 2a (the reader) built; 2b (driver) and 2c (producer) next
 Requirements: APPLY-002, APPLY-006, APPLY-007
 Rules that apply: ADR-0002, ADR-0003, ADR-0028, `.claude/rules/gateways.md`, NS-142 slice 3's
 recording limits (`specs/NS-142/recorded-3.md`)
@@ -74,6 +74,77 @@ c. The combobox's options need a key press and the GeoLocation query, both beyon
 d. A package needs the posting's question list before the page is opened. Ashby's public job API
    doesn't publish questions, and the page's GraphQL is internal (its terms are unread). The
    general filler's read (NS-316 slice 8b) could stand in, but it requires a `<form>`.
+
+## Paul's answers (2026-12-10)
+
+- (a)–(c): "Allow both (Recommended)": one more read-only recording that keeps each entry's
+  `data-field-path` (made synthetic in the fixture) and the uploader's place, with one key press in
+  the location box and its own `ApiAutocompleteGeoLocation` lookup. Nothing submitted, structure
+  only, nothing personal.
+- (d): "Read the page (Recommended)": extend the general filler's one-time page read to Ashby's
+  container; never Ashby's internal GraphQL.
+
+## The second recording (`specs/NS-373/record-ashby-2.mjs`, run once on 2026-12-10)
+
+Same posting, same filter, plus the location lookup only after the key press. The page sent one
+location lookup on focus, before the press; it was refused.
+
+- (a) closed: "Autofill from resume" sits outside every `.ashby-application-form-container`, in
+  `.ashby-application-form-autofill-uploader`. The driver reads only inside the container.
+- Each question is a `.ashby-application-form-field-entry` with `data-field-path`: the system
+  fields keep their names (`_systemfield_name`, `_systemfield_email`, `_systemfield_resume`,
+  `_systemfield_location`), the company's questions a uuid.
+- Each entry's label is `label.ashby-application-form-question-title`. For text fields its `for`
+  names the input; for Yes/No and the location box it names nothing.
+- Required is the `required` attribute on name and email only. On every other question the only
+  mark is a generated `_required_…` class on the label, which can change any day. The driver
+  trusts that mark only when the name field's label (required by its own attribute) carries it,
+  which shows the mark still means required on that page. Otherwise it treats every question in
+  the application container as required: it fills it or hands off.
+- Radio and checkbox questions are `fieldset.ashby-application-form-input-radio-group` /
+  `-checkbox-group`, not field entries.
+- A second container sits inside `.ashby-survey-form-container`: Ashby's voluntary demographic
+  survey. The driver never fills it.
+- (b) and (c) closed: the location box is the one `[role=combobox]` in the
+  `_systemfield_location` entry. After one key press its `aria-controls` names one
+  `div[role=listbox]` (its id unique in the page) holding `div[role=option]` results with class
+  `ashby-application-form-input-autocomplete-popup-result`, no children, no button or label above.
+  The **first result is already `aria-selected="true"`**, so the driver never presses Enter: it
+  clicks the one option whose text equals the approved value, or hands off.
+
+## Acceptance criteria (slice 2a)
+
+- [x] The recorded page's questions read as a `GenericFormPage` (locator, kind, label, options,
+      required), leaving out the autofill uploader and the voluntary survey.
+- [x] Required marks are trusted only when the name field's title carries one; a question with
+      no title, or on a page whose marks aren't trusted, is required.
+- [x] Refused (`unreachable_field`): a control outside a question, an unknown shape, a field hidden
+      from sight, a text field whose title names another control, a combobox outside the location
+      entry, Yes/No in another order, a radio with no label, a nested question, two groups sharing
+      one title, a survey inside the application.
+- [x] Refused by Ashby's own facts: a `<form>` (`has_form`), not exactly one application container
+      (`no_application`), not exactly one submit button (`submits`).
+- [x] A locator names exactly its own control in the whole page (else the field's own id), never
+      a place (`@`) or `path:`; only the location box is `path:_systemfield_location`.
+- [x] The general reader still never reports a combobox.
+
+## Slice plan for the driver (each its own PR on #793)
+
+- **2a, the reader:** `collectAshbyPage` (self-contained in the page) with
+  `checkAshbyCollected`: the application container's entries as fields (locator, kind, label,
+  options, required), leaving out the uploader and the survey, refusing any control in the
+  container it can't place. Its tests run it from its own source in real Chromium on a synthetic
+  page built from the second recording's structure (above), with every request aborted, as
+  `launch-real.test.ts` does: the stand-in DOM can't show what `closest`, computed style and
+  `getClientRects` answer in a real page.
+- **2b, the driver:** fill text by name, the resume by its id, Yes/No by pressing the button and
+  reading `aria-pressed` and the hidden checkbox back, the location by typing and clicking the one
+  exact option, then read the page again and press the one submit button. Behind `adapter:ashby`.
+  The page reports the reader's counts itself, so the driver never acts on them: it counts the
+  one container and the one submit button with Playwright's own strict locators, reads again right
+  before the click, and finds a field by its entry path (`path:`) only for the location combobox.
+- **2c, the producer:** the general filler's one-time page read takes Ashby's container, so the
+  job pipeline files an Ashby package to the Gate.
 
 ## Out of scope
 
