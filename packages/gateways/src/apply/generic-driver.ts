@@ -1,4 +1,6 @@
 import type { GENERIC_FIELD_KINDS, GenericFormPage } from "@northstar/domain";
+import type { OracleSignInSite } from "./accounts/oracle-run.js";
+import type { OracleSectionSite } from "./accounts/oracle-sections.js";
 import type { AccountSite } from "./accounts/run.js";
 import type { Challenge } from "./driver.js";
 
@@ -48,4 +50,12 @@ export interface GenericFormDriver {
   // else is a DriverError. Optional, so a driver without it can't run account steps (the gateway
   // then hands off as `account`).
   accountSite?(input: { applyUrl: string; tenantKey: string }): Promise<AccountSite>;
+  // Oracle Recruiting Cloud's view of the same session (NS-391 slice 3d): loads the apply URL
+  // through the same checks as `open` and answers the site's email, code and section views. Only
+  // for an Oracle apply URL whose tenant is `tenantKey`; anything else is a DriverError. Optional,
+  // so a driver without it can't drive an Oracle package (the gateway hands off).
+  oracleSite?(input: {
+    applyUrl: string;
+    tenantKey: string;
+  }): Promise<OracleSignInSite & OracleSectionSite>;
 }

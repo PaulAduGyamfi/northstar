@@ -29,11 +29,15 @@ export type OracleSectionSite = {
   // Reads the section again (the same fields, every value still there, the honeypot empty),
   // presses Next and waits for the next section.
   next(actions: readonly OracleAction[]): Promise<SiteStep<"next">>;
+  // On the last section only: reads it again (the same fields, every value still there, the
+  // honeypot empty), presses Submit once with Enter and waits for the page to leave the section.
+  // `left`: it left; `stayed`: the site kept the section (a field it refused). Never pressed twice.
+  submit(actions: readonly OracleAction[]): Promise<SiteStep<"left" | "stayed">>;
 };
 
 export type OracleSectionsOutcome =
   // Every section filled; the last one's Submit waits for the caller.
-  | { kind: "ready_to_submit"; sections: number }
+  | { kind: "ready_to_submit"; sections: number; actions: OracleAction[] }
   // A required field nothing approved fills: by locator only, never a label or value.
   | { kind: "unmapped_required"; missing: string[] }
   // What the site already holds that Paul never approved: optional answers it kept (by locator)
@@ -64,7 +68,8 @@ export async function fillOracleSections(
     uses = plan.uses;
     const filled = await guarded("fill", () => site.fill(plan.actions));
     if (!filled.ok) return failed(filled);
-    if (read.value.last) return { kind: "ready_to_submit", sections: n };
+    // The last section's plan goes back with it: Submit checks every value again before its press.
+    if (read.value.last) return { kind: "ready_to_submit", sections: n, actions: plan.actions };
     const moved = await guarded("next", () => site.next(plan.actions));
     if (!moved.ok) return failed(moved);
   }

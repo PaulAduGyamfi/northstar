@@ -72,6 +72,8 @@ const S = {
   verify: 'form.pin-code-verification button[type="submit"]',
   // A section's own Next (slice 3c); its Submit is never pressed here.
   sectionNext: 'form.apply-flow__content-form button[data-qa="applyFlowPaginationNextButton"]',
+  // The last section's Submit (slice 3d), pressed once under the gateway's claim.
+  sectionSubmit: "form.apply-flow__content-form button.apply-flow-pagination__submit-button",
 } as const;
 
 // A section's form, and the one phone box with no name (in the contact block, as `tel`).
@@ -387,6 +389,25 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
       }
       // Read every value back once all are typed: a later box's script can clear an earlier one.
       return (await holds(actions)) ? { ok: true, value: "filled" } : UNKNOWN;
+    },
+
+    async submit(actions) {
+      // Read again right before the press (NS-256), on the last section only.
+      const before = await readSection();
+      if (!before.ok) return before;
+      if (!before.last || before.shape !== planned) return UNKNOWN;
+      if (!(await holds(actions)) || !(await honeypotEmpty())) return UNKNOWN;
+      const button = await only(S.sectionSubmit);
+      if (!button) return UNKNOWN;
+      await button.press("Enter");
+      // Once pressed it is never pressed again: the page either leaves the section or keeps it.
+      for (let i = 0; i < VIEW_TRIES; i++) {
+        await page.waitForTimeout(VIEW_WAIT_MS);
+        const after = await readSection().catch((): Section => UNKNOWN);
+        if (!after.ok && "challenge" in after) return after;
+        if (!after.ok || after.shape !== before.shape) return { ok: true, value: "left" };
+      }
+      return { ok: true, value: "stayed" };
     },
 
     async next(actions) {

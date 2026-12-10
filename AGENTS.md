@@ -2483,7 +2483,21 @@ Exists now:
     which makes the tenant (`oracleTenantOf` of the apply URL) and the signature (his stored name)
     itself. No policy approves it, and until To approve words the signature (4b) `missingPackages`
     keeps it unapprovable. `submitGeneric` refuses one right after the Gate (`OracleNotBuilt`)
-    until slice 3d drives it.
+    while its steps aren't bound.
+    Since slice 3d-1 the Apply Gateway drives one when the optional `oracleSteps` port is bound
+    (the worker's binding is 3d-2): after the Gate, the resume, the posting, the `auto_apply`,
+    `adapter:generic` and `adapter:oracle` switches (`genericExtraSwitches` names `oracle` for an
+    `isOracleHost` host) and the host's breaker, one claim and the press record (the email step's
+    Next acts on the employer's site), `driveOracle` (`apply/oracle-drive.ts`) opens the
+    driver's `oracleSite` (the apply URL loaded through `open`'s checks, only for the package's own
+    tenant; `deferredGenericDriver` passes it on), runs `runOracleSignIn` over the port's `signIn`
+    reads (which register the tenant under the package's email first) and `fillOracleSections`
+    with its `keyForQuestion`, then presses Submit once (`createOracleSite`'s `submit`: the last
+    section read again, every planned value and the empty honeypot checked first). Every ending is
+    Paul's handoff at the `form` stage: a sign-in stop is `account` (or its challenge), a required
+    field nothing fills `unmapped_required` with the locators, what the site kept or a page it
+    doesn't know `form_changed`, a thrown step `driver_error`, and a pressed Submit
+    `no_confirmation` (no confirmation is recognized yet).
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own

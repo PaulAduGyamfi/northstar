@@ -318,8 +318,10 @@ For every gateway (the Apply Gateway now, the others when they land):
   guess a field the recording doesn't name, and never type into one the plan didn't name.
   An Oracle package (NS-391 slice 4, the generic package's `oracle` part) is refused by
   `submitGeneric` right after the Gate (`OracleNotBuilt`), before any file is read or claim taken,
-  until slice 3d drives it: never let the general driver open its email step, whose Next sends a
-  real email. Its e-signature is only the part's `signature`, which the Gate makes from Paul's
+  while the `oracleSteps` port is unbound; bound (slice 3d), it is driven only by `driveOracle`,
+  behind `adapter:oracle` too, after the claim and the press record. Never let the general
+  driver open its email step, whose Next sends a real email, and never press its Submit but
+  through `createOracleSite`'s `submit`, once, after the walk's own checks. Its e-signature is only the part's `signature`, which the Gate makes from Paul's
   stored name; never type `fullName` from anything else, and a null signature stops before the
   signature page, never an empty name. Until To approve words the signature (slice 4b),
   `missingPackages` keeps an Oracle package unapprovable.

@@ -1,0 +1,249 @@
+import { randomUUID } from "node:crypto";
+import {
+  CandidateId,
+  type GenericApplicationPackage,
+  ORACLE_EMAIL_LOCATOR,
+  oracleEmailPage,
+} from "@northstar/domain";
+import { describe, expect, it } from "vitest";
+import type { OracleSignInPorts, OracleSignInSite } from "./accounts/oracle-run.js";
+import type { OracleSectionSite } from "./accounts/oracle-sections.js";
+import type { OracleField } from "./browser/oracle-collect.js";
+import type { ApplyPorts } from "./ports.js";
+import { NotApprovedError, submitApplication } from "./submit.js";
+import { fakeWorld } from "./test/fakes.js";
+import { RESUME, sha } from "./test/fixtures.js";
+
+// An Oracle Recruiting Cloud package through the Apply Gateway (NS-391 slice 3d), on fakes: the
+// order of the run (the press recorded, the code sign-in, the sections, Submit once) and every
+// ending as Paul's handoff. Invented people and a made-up tenant only.
+
+const candidateId = CandidateId.parse(randomUUID());
+const HOST = "acme.fa.us2.oraclecloud.com";
+const APPLY_URL = `https://${HOST}/hcmUI/CandidateExperience/en/sites/CX_1/job/1001`;
+const EMAIL = "ada@example.com";
+
+const oraclePkg = (over: Partial<GenericApplicationPackage> = {}): GenericApplicationPackage => ({
+  packageId: randomUUID(),
+  applicationId: randomUUID(),
+  ats: "generic",
+  applyUrl: APPLY_URL,
+  contact: { firstName: "Ada", lastName: "Example", email: EMAIL, phone: null },
+  resume: { fileName: "anything.pdf", sha256: sha(RESUME) },
+  firstPage: {
+    page: oracleEmailPage(HOST),
+    fields: [
+      {
+        locator: ORACLE_EMAIL_LOCATOR,
+        key: { source: "contact", field: "email" },
+        optionIndex: null,
+        value: EMAIL,
+      },
+    ],
+  },
+  laterPageValues: [
+    { key: { source: "contact", field: "firstName" }, value: "Ada", maxUses: 1 },
+    { key: { source: "contact", field: "lastName" }, value: "Example", maxUses: 1 },
+    { key: { source: "file", file: "resume" }, value: "x.pdf", maxUses: 1 },
+  ],
+  oracle: { tenantKey: "oracle:acme", signature: "Ada Example" },
+  ...over,
+});
+
+const text = (block: OracleField["block"], locator: string): OracleField => ({
+  block,
+  locator,
+  kind: "text",
+  required: true,
+  label: locator,
+  options: [],
+  maxLength: null,
+  filled: false,
+});
+const CONTACT = [
+  text("personal-information-basic", "firstName"),
+  text("personal-information-basic", "lastName"),
+];
+const SIGNATURE = [text("apply-flow-e-signature", "fullName")];
+
+type Script = {
+  sections: { last: boolean; fields: OracleField[]; savedItems?: number }[];
+  entered?: Awaited<ReturnType<OracleSignInSite["enterCode"]>>;
+  submitted?: Awaited<ReturnType<OracleSectionSite["submit"]>>;
+};
+
+// A fake Oracle site and the sign-in's stored reads; `log` keeps the order of what it did, and
+// the press record's count when the email went out.
+function oracleWorld(script: Script) {
+  const world = fakeWorld({
+    genericOpen: async () => {
+      throw new Error("the general driver must never open an Oracle page");
+    },
+  });
+  const log: string[] = [];
+  let at = 0;
+  const site: OracleSignInSite & OracleSectionSite = {
+    view: async () => ({ ok: true, view: "email" }),
+    readTerms: async () => ({ ok: true, value: { text: "Made-up terms.", url: APPLY_URL } }),
+    submitEmail: async () => {
+      log.push(`email:${world.presses.length}`);
+      return { ok: true, value: "sent" };
+    },
+    enterCode: async () => {
+      log.push("code");
+      return script.entered ?? { ok: true, value: "signed_in" };
+    },
+    section: async () => {
+      const s = script.sections[at];
+      if (!s) return { ok: false, unknown: true };
+      return { ok: true, value: { savedItems: 0, ...s } };
+    },
+    fill: async (actions) => {
+      log.push(`fill:${actions.map((a) => a.locator).join(",")}`);
+      return { ok: true, value: "filled" };
+    },
+    next: async () => {
+      log.push("next");
+      at++;
+      return { ok: true, value: "next" };
+    },
+    submit: async () => {
+      log.push("submit");
+      return script.submitted ?? { ok: true, value: "left" };
+    },
+  };
+  const signIn: Omit<OracleSignInPorts, "site"> = {
+    readTenant: async () => ({ status: "none", email: EMAIL, paulOwned: false }),
+    verification: {
+      open: async () => ({ ok: true, windowId: "w1" }),
+      wait: async () => ({
+        status: "verified",
+        windowId: "w1",
+        kind: "code",
+        secret: { reveal: () => "123456" },
+      }),
+    },
+    senderDomains: async () => ["acme.example.com"],
+    consentPolicy: async () => "auto",
+    recordConsent: async () => true,
+  };
+  const signInCalls: unknown[] = [];
+  const ports: ApplyPorts = {
+    ...world.ports,
+    openGenericDriver: (host) => {
+      const driver = world.ports.openGenericDriver?.(host);
+      if (!driver) throw new Error("no generic driver");
+      return { ...driver, oracleSite: async () => site };
+    },
+    oracleSteps: {
+      signIn: async (input) => {
+        signInCalls.push(input);
+        return signIn;
+      },
+      keyForQuestion: async () => () => null,
+    },
+  };
+  return { world, ports, log, signInCalls };
+}
+
+const submit = (ports: ApplyPorts, world: ReturnType<typeof fakeWorld>, p = oraclePkg()) =>
+  submitApplication(ports, { candidateId, decisionId: world.approveGeneric(p), package: p });
+const reason = (r: Awaited<ReturnType<typeof submit>>) =>
+  r.ok && r.value.outcome === "needs_human" ? r.value.reason : null;
+
+describe("submitApplication with an Oracle package (NS-391 slice 3d)", () => {
+  it("records the press, signs in, fills each section, presses Submit once and hands it to Paul to check", async () => {
+    const { world, ports, log, signInCalls } = oracleWorld({
+      sections: [
+        { last: false, fields: CONTACT },
+        { last: true, fields: SIGNATURE },
+      ],
+    });
+    const result = await submit(ports, world);
+    expect([reason(result), log, signInCalls.length]).toEqual([
+      "no_confirmation",
+      ["email:1", "code", "fill:firstName,lastName", "next", "fill:fullName", "submit"],
+      1,
+    ]);
+  });
+
+  it("registers the site under the package's own email and its site root", async () => {
+    const { world, ports, signInCalls } = oracleWorld({
+      sections: [{ last: true, fields: SIGNATURE }],
+    });
+    const p = oraclePkg();
+    await submit(ports, world, p);
+    expect(signInCalls).toEqual([
+      {
+        candidateId,
+        applicationId: p.applicationId,
+        tenantKey: "oracle:acme",
+        siteUrl: `https://${HOST}/hcmUI/CandidateExperience/en/sites/CX_1/`,
+        email: EMAIL,
+      },
+    ]);
+  });
+
+  it("never opens the general driver's form on an Oracle site", async () => {
+    const { world, ports } = oracleWorld({ sections: [{ last: true, fields: SIGNATURE }] });
+    await submit(ports, world);
+    expect(world.generic.fills).toEqual([]);
+  });
+
+  it("stops before Submit on a required field nothing approved fills, naming it", async () => {
+    const { world, ports, log } = oracleWorld({
+      sections: [{ last: true, fields: [...SIGNATURE, text("personal-information-basic", "ssn")] }],
+    });
+    const result = await submit(ports, world);
+    expect([reason(result), world.missingFields, log.includes("submit")]).toEqual([
+      "unmapped_required",
+      [["ssn"]],
+      false,
+    ]);
+  });
+
+  it("stops before any section on a sign-in that needs Paul, as the site's account step", async () => {
+    const { world, ports, log } = oracleWorld({
+      sections: [{ last: true, fields: SIGNATURE }],
+      entered: { ok: false, unknown: true },
+    });
+    const result = await submit(ports, world);
+    expect([reason(result), log.some((l) => l.startsWith("fill"))]).toEqual(["account", false]);
+  });
+
+  it("stops before Submit on items the site kept from an earlier application", async () => {
+    const { world, ports, log } = oracleWorld({
+      sections: [{ last: true, fields: SIGNATURE, savedItems: 2 }],
+    });
+    const result = await submit(ports, world);
+    expect([reason(result), log.includes("submit")]).toEqual(["form_changed", false]);
+  });
+
+  it("hands a challenge on Submit's own check to Paul as that challenge", async () => {
+    const { world, ports } = oracleWorld({
+      sections: [{ last: true, fields: SIGNATURE }],
+      submitted: { ok: false, challenge: "captcha" },
+    });
+    expect(reason(await submit(ports, world))).toBe("captcha");
+  });
+
+  it("claims nothing while Oracle is paused: held back by adapter:oracle", async () => {
+    const { world, ports } = oracleWorld({ sections: [{ last: true, fields: SIGNATURE }] });
+    const paused: ApplyPorts = {
+      ...ports,
+      isSubsystemOn: async (_c, subsystem) => subsystem !== "adapter:oracle",
+    };
+    const result = await submit(paused, world);
+    expect([result.ok ? null : result.error, world.submissions]).toEqual([
+      { kind: "HeldBack", by: "kill_switch", what: "adapter:oracle", retryAt: null },
+      [],
+    ]);
+  });
+
+  it("still refuses an Oracle package when its steps aren't bound", async () => {
+    const { world, ports } = oracleWorld({ sections: [] });
+    const { oracleSteps: _unbound, ...unbound } = ports;
+    await expect(submit(unbound, world)).rejects.toThrow(new NotApprovedError("OracleNotBuilt"));
+    expect(world.submissions).toEqual([]);
+  });
+});
