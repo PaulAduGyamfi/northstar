@@ -1,0 +1,150 @@
+import {
+  addWatch,
+  applySchema,
+  type Db,
+  listOpenHandoffs,
+  schema,
+  setFeatureSetting,
+} from "@northstar/db";
+import { createTestDb } from "@northstar/db/testing";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { CHROMIUM, IN_CI } from "./test/ats-pages.js";
+import { CAREER_HOST, routedGenericLaunch, stubCareerSite } from "./test/career-pages.js";
+import { FEED_URL, fakeAts, loop, seedCandidate } from "./test/loop-harness.js";
+
+// The general form filler end to end (#794 item 39, part 1): one synthetic job with no job-site
+// source, found in a watched feed, goes through the worker's own activities on PGlite. The board
+// poll saves and scores it, the starter queues it, the job pipeline tailors the resume and hands it
+// to the general filler. That reads the career site's page before approval and files the package
+// with the Gate. Paul approves it, the relay signals the run, and the submit activity drives the
+// real Apply Gateway's `submitGeneric` with the real generic driver, behind its checking proxy and
+// WebRTC check, in a real Chromium. The career site is a stub on 127.0.0.1 reached through a browser
+// route; only the fake ATS, Temporal and the site's DNS answer are stand-ins. In CI a missing
+// browser fails these tests instead of skipping them.
+
+let db: Db;
+let close: () => Promise<void>;
+let site: ReturnType<typeof stubCareerSite>;
+beforeEach(async () => {
+  ({ db, close } = await createTestDb());
+  site = stubCareerSite();
+  await site.start();
+});
+afterEach(async () => {
+  try {
+    // Every request the driver's guard let through went to the career site and nowhere else (the
+    // guard runs first and aborts what it refuses before this test's route sees it).
+    const asked = new Set(site.browserRequests);
+    expect(asked.size).toBeGreaterThan(0);
+    expect([...asked].filter((o) => o !== `https://${CAREER_HOST}`)).toEqual([]);
+    // And the checking proxy never dialled out: nothing reached the network.
+    expect(site.dials).toBe(0);
+  } finally {
+    // Cleanup runs even when an expect above fails, so the real failure isn't hidden by a leak.
+    await site.stop();
+    await close();
+  }
+});
+
+const RUN_1 = "11111111-1111-4111-8111-111111111111";
+const withBrowser = it.runIf(CHROMIUM !== null || IN_CI);
+
+// One multipart part's value as the site received it, or the file name of a file part.
+function part(body: Buffer | undefined, name: string): string | null {
+  const text = body?.toString("latin1") ?? "";
+  const match = new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)\\r\\n`).exec(text);
+  return match?.[1] ?? null;
+}
+function fileName(body: Buffer | undefined, name: string): string | null {
+  const text = body?.toString("latin1") ?? "";
+  return new RegExp(`name="${name}"; filename="([^"]+)"`).exec(text)?.[1] ?? null;
+}
+
+// One job from the watched feed to an approved round whose run was signalled.
+async function approvedRound() {
+  if (CHROMIUM === null) throw new Error("no Chromium for the general filler: install it first");
+  const candidateId = await seedCandidate(db, []);
+  await addWatch(db, {
+    candidateId,
+    now: new Date(Date.now() - 60 * 60_000),
+    watch: { ats: "feed", board: FEED_URL, url: FEED_URL, tier: 1 },
+  });
+  // Sending is on, so the general filler's read may open a browser (`genericReady`).
+  await setFeatureSetting(db, { candidateId, key: "apply_browser", value: true });
+  const l = loop(db, candidateId, fakeAts(), {
+    chromiumPath: CHROMIUM,
+    launch: async () => {
+      throw new Error("no job-site form in this test");
+    },
+    launchGeneric: routedGenericLaunch(site),
+  });
+  await l.poll();
+  await l.startPass();
+  const applicationId = l.applicationOf();
+  const run = await l.runOnce(applicationId, RUN_1);
+  const { pending } = await l.approve();
+  await l.relay();
+  return { candidateId, l, applicationId, run, pending };
+}
+
+withBrowser(
+  "a job on a company's own career site is read, filed, approved and sent once through the general filler, ending as a check for Paul",
+  async () => {
+    const { candidateId, l, applicationId, run, pending } = await approvedRound();
+    const sent = await l.submit(applicationId);
+    const retry = await l.submit(applicationId);
+    const body = site.received[0];
+    expect({
+      run: run.kind,
+      pending: pending.length,
+      sent: sent.kind === "done" && [sent.outcome, sent.reason],
+      retry: retry.kind === "done" && [retry.outcome, retry.replayed],
+      received: site.received.length,
+      answers: ["fname", "lname", "visa"].map((n) => part(body, n)),
+      // The application's own tagged address (VER-007).
+      email: /^test\+ns-[a-z2-7]{6}@example\.com$/.test(part(body, "mail") ?? ""),
+      resume: fileName(body, "cv"),
+      handoffs: (await listOpenHandoffs(db, candidateId)).map((h) => h.reason),
+      // The general filler's browser opened twice: the read before approval, then the submit. The
+      // retry found the claim and opened none.
+      launches: l.launches,
+      claims: (await db.select().from(applySchema.applySubmission)).length,
+      status: (await db.select().from(schema.application))[0]?.status,
+    }).toEqual({
+      run: "submission_started",
+      pending: 1,
+      sent: ["needs_human", "no_confirmation"],
+      retry: ["needs_human", true],
+      received: 1,
+      answers: ["Test", "Person", "no"],
+      email: true,
+      resume: "Test-Person-resume.pdf",
+      handoffs: ["no_confirmation"],
+      launches: ["generic", "generic"],
+      claims: 1,
+      status: "needs_human",
+    });
+  },
+  120_000,
+);
+
+withBrowser(
+  "a career site whose form asks a new question after approval gets nothing: the run stops before typing, as a check for Paul",
+  async () => {
+    const { candidateId, l, applicationId } = await approvedRound();
+    site.fault.changed = true;
+    const step = await l.submit(applicationId);
+    expect({
+      step: step.kind === "done" && [step.outcome, step.reason],
+      received: site.received.length,
+      handoffs: (await listOpenHandoffs(db, candidateId)).map((h) => h.reason),
+      status: (await db.select().from(schema.application))[0]?.status,
+    }).toEqual({
+      step: ["needs_human", "form_changed"],
+      received: 0,
+      handoffs: ["form_changed"],
+      status: "needs_human",
+    });
+  },
+  120_000,
+);

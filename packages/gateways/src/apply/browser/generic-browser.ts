@@ -5,8 +5,12 @@ import {
   fieldListSha256,
   type GenericFormPage,
   genericHost,
+  oracleTenantOf,
 } from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
+import type { OracleSignInSite } from "../accounts/oracle-run.js";
+import type { OracleSectionSite } from "../accounts/oracle-sections.js";
+import { createOracleSite, type OracleLocator, type OraclePage } from "../accounts/oracle-site.js";
 import type { AccountSite } from "../accounts/run.js";
 import {
   createWorkdaySite,
@@ -119,7 +123,48 @@ export type GenericDriverOptions = {
   // The same page as Workday's account steps see it (NS-322 slice 3d-2b): the launcher passes
   // the real page as both. Without it the driver has no account view.
   accountPage?: WorkdayPage;
+  // The same page as Oracle's views see it (NS-391 slice 3d), passed by the launcher too. Without
+  // it the driver has no Oracle view.
+  oraclePage?: OraclePage;
 };
+
+// Oracle's view of the page, with the driver's own guard before every action, as for Workday's.
+function guardedOracleLocator(locator: OracleLocator, guard: () => void): OracleLocator {
+  const guarded =
+    <A extends unknown[], R>(f: (...a: A) => Promise<R>) =>
+    async (...a: A): Promise<R> => {
+      guard();
+      return f(...a);
+    };
+  return {
+    count: guarded(() => locator.count()),
+    nth: (index) => guardedOracleLocator(locator.nth(index), guard),
+    fill: guarded((value: string) => locator.fill(value)),
+    inputValue: guarded(() => locator.inputValue()),
+    click: guarded(() => locator.click()),
+    press: guarded((key: string) => locator.press(key)),
+    isChecked: guarded(() => locator.isChecked()),
+    isVisible: guarded(() => locator.isVisible()),
+    getAttribute: guarded((name: string) => locator.getAttribute(name)),
+    // biome-ignore lint/performance/useDomNodeTextContent: Playwright's innerText, the words a person sees, as oracle-site.ts reads them.
+    innerText: guarded(() => locator.innerText()),
+    evaluate: <R>(fn: (root: unknown) => R) => {
+      guard();
+      return locator.evaluate(fn);
+    },
+  };
+}
+
+function guardedOraclePage(page: OraclePage, guard: () => void): OraclePage {
+  return {
+    url: () => page.url(),
+    locator: (selector) => guardedOracleLocator(page.locator(selector), guard),
+    waitForTimeout: async (ms) => {
+      guard();
+      return page.waitForTimeout(ms);
+    },
+  };
+}
 
 // The account view's page, with the driver's own guard before every action: after `close()` or a
 // screenshot (NS-358) no new action starts, as for the form's own steps.
@@ -607,6 +652,23 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         host,
         tenantLabel: tenant.tenantKey.slice("workday:".length),
       });
+    },
+
+    // Oracle Recruiting Cloud only (NS-391 slice 3d): the apply URL's own tenant must be the
+    // package's, so its views can never act on another employer's site, and they stay on this host.
+    async oracleSite(input: {
+      applyUrl: string;
+      tenantKey: string;
+    }): Promise<OracleSignInSite & OracleSectionSite> {
+      guard();
+      const oraclePage = options.oraclePage;
+      if (oraclePage === undefined) throw new DriverError("the driver has no Oracle view");
+      const tenant = oracleTenantOf(input.applyUrl);
+      if (tenant === null || tenant.tenantKey !== input.tenantKey) {
+        throw new DriverError("the apply URL isn't the package's Oracle site");
+      }
+      await reach(input.applyUrl);
+      return createOracleSite({ page: guardedOraclePage(oraclePage, guard), host });
     },
 
     async fillAndSubmit(fills: readonly GenericFill[], uploads: readonly GenericUpload[]) {

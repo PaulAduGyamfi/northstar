@@ -82,12 +82,14 @@ describe("readApi", () => {
 describe("switchList", () => {
   it("always offers the fixed switches, on when nothing switched them", () => {
     // agent:mail-status (NS-335) and agent:verification-extract (NS-194) are offered before they
-    // were ever flipped, so Paul can pause either first.
+    // were ever flipped, so Paul can pause either first; agent:resume-tailor (NS-187) too, since
+    // the model rewords resumes by default.
     expect(switchList(health([]))).toEqual([
       { subsystem: "auto_apply", on: true },
       { subsystem: "push", on: true },
       { subsystem: "agent:mail-status", on: true },
       { subsystem: "agent:verification-extract", on: true },
+      { subsystem: "agent:resume-tailor", on: true },
     ]);
   });
 
@@ -122,6 +124,7 @@ describe("switchList", () => {
       "push",
       "agent:mail-status",
       "agent:verification-extract",
+      "agent:resume-tailor",
       "source:greenhouse",
       "source:lever",
     ]);
@@ -151,6 +154,7 @@ describe("switchList", () => {
       { subsystem: "push", on: true },
       { subsystem: "agent:mail-status", on: true },
       { subsystem: "agent:verification-extract", on: true },
+      { subsystem: "agent:resume-tailor", on: true },
       { subsystem: "agent:mail-classify", on: true },
     ]);
   });
@@ -174,6 +178,7 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
       { subsystem: "push", on: true },
       { subsystem: "agent:mail-status", on: true },
       { subsystem: "agent:verification-extract", on: true },
+      { subsystem: "agent:resume-tailor", on: true },
     ]);
   });
 
@@ -194,6 +199,7 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
       { subsystem: "push", on: true },
       { subsystem: "agent:mail-status", on: true },
       { subsystem: "agent:verification-extract", on: true },
+      { subsystem: "agent:resume-tailor", on: true },
       { subsystem: "outreach_send", on: false },
     ]);
   });

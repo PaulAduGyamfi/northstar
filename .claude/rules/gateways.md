@@ -181,7 +181,11 @@ and never hand its `gmail.modify` token to code that reads mail.
 
 - Every page fetch goes through `safeFetch` (https only, public addresses on every redirect,
   2 MB, 15 s). Never call `fetch` on a pasted link directly. Whole-board listings (NS-115,
-  `boards/list.ts`) pass `BOARD_MAX_BYTES` (10 MB); nothing else does.
+  `boards/list.ts`) pass `BOARD_MAX_BYTES` (10 MB); nothing else does. A listing that pages
+  (Workday, SmartRecruiters, NS-374 item 30) reads at most its `*_MAX_PAGES`, and a posting's
+  details (`readPostingDetail`) are read only from the `detail` reference the list built from its
+  own checked fields, never from a link in the answer, only for a posting the poll will save, at
+  most `MAX_DETAIL_READS` a board a pass. A failed details read never stops a posting being saved.
 - Board polling (`poll.ts`) never throws for one board: a failure is that board's result, it
   backs off, and after 5 failures it is quarantined until Paul retries it (RES-002/003). A board
   gone for good (`boardGone`, NS-357: a 404 or 410, or a permanent `FetchRefused`; never the HN
@@ -326,8 +330,11 @@ For every gateway (the Apply Gateway now, the others when they land):
   An Oracle package (NS-391 slice 4, the generic package's `oracle` part), or any package whose
   apply URL `oracleTenantOf` reads, is refused by
   `submitGeneric` right after the Gate (`OracleNotBuilt`), before any file is read or claim taken,
-  until slice 3d drives it: never let the general driver open its email step, whose Next sends a
-  real email. Its e-signature is only the part's `signature`, which the Gate makes from Paul's
+  while the `oracleSteps` port is unbound; bound (slice 3d), it is driven only by `driveOracle`,
+  behind `adapter:oracle` too, after the claim and the press record. Never let the general
+  driver open its email step, whose Next sends a real email, and never press its Submit but
+  through `createOracleSite`'s `submit`, once, after the walk's own checks, within the run's
+  budget. Its e-signature is only the part's `signature`, which the Gate makes from Paul's
   stored name; the last page's `fullName` takes only it (the values never hold Paul's full name,
   so never map that locator to a value), and a null signature stops before the
   signature page, never an empty name. Until To approve words the signature (slice 4b),

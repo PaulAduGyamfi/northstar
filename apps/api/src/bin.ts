@@ -15,12 +15,14 @@ import {
   decideMailStatusProposal,
   decideQueuedThread,
   deleteGoogleGrant,
+  dismissDuplicateSuggestion,
   fileTypedAnswer,
   fillDraftJob,
   finishAccountHandoff,
   isSubsystemOn,
   listApplications,
   listConsentRecords,
+  listDuplicateSuggestions,
   listInterviews,
   listJobs,
   listOpenDeadLetters,
@@ -38,6 +40,7 @@ import {
   readAlertSettings,
   readAnswerDraftKeys,
   readApplicationAnswerDrafts,
+  readApplicationFileView,
   readApplicationHistories,
   readApplicationProgress,
   readApplicationResumePdf,
@@ -138,6 +141,7 @@ import {
   saveWeekReview,
   setAddress,
   setAlertSettings,
+  setApplicationFile,
   setApprovalPolicies,
   setCompanyDomain,
   setConsentPolicy,
@@ -208,6 +212,7 @@ import { addJobEndpoint } from "./add-job.js";
 import { addressEndpoints } from "./address.js";
 import { alertSettingsEndpoints } from "./alert-settings.js";
 import { answerEndpoints } from "./answers.js";
+import { applicationFileEndpoints } from "./application-files.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { ANSWERS_READ_MS, approvalEndpoints } from "./approvals.js";
 import { byHandEndpoints } from "./by-hand.js";
@@ -232,6 +237,7 @@ import { contactEndpoints } from "./contact.js";
 import { coverLetterEndpoints } from "./cover-letter.js";
 import { deadLetterEndpoints } from "./dead-letters.js";
 import { diagnosticEndpoints } from "./diagnostic.js";
+import { duplicateEndpoints } from "./duplicates.js";
 import { employmentFactsEndpoints } from "./employment-facts.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
 import { CALLBACK_PATH, createPendingConsents, googleConnectEndpoints } from "./google-connect.js";
@@ -647,6 +653,12 @@ try {
       const contact = await readContact(db, await candidateId());
       return contact ? resumeFileName(contact) : null;
     },
+  });
+  // Files a job asks for besides the resume and cover letter (#794 item 11): Paul adds them on the
+  // application's page, through packages/db's own checks.
+  const applicationFiles = applicationFileEndpoints({
+    read: async (id) => readApplicationFileView(db, await candidateId(), id),
+    save: async (input) => setApplicationFile(db, { candidateId: await candidateId(), ...input }),
   });
   // What was actually sent on an application (NS-327), read-only.
   const sent = sentEndpoints({
@@ -1106,6 +1118,7 @@ try {
       ...contact,
       ...address,
       ...coverLetter,
+      ...applicationFiles,
       ...jobPreferences,
       ...watches,
       ...answers,
@@ -1129,6 +1142,12 @@ try {
       ...careerDirections,
       ...careerOverlooked,
       ...jobsPage,
+      // Saved jobs that look like the same role, and "Not the same job" (NS-284).
+      ...duplicateEndpoints({
+        list: async () => listDuplicateSuggestions(db, await candidateId()),
+        dismiss: async (suggestionId) =>
+          dismissDuplicateSuggestion(db, { candidateId: await candidateId(), suggestionId }),
+      }),
       ...deadLetters,
       ...interviews,
       ...interviewBrief,

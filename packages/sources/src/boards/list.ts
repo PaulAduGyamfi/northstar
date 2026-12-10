@@ -8,13 +8,22 @@ import { BOARD_MAX_BYTES, type FetchDeps, safeFetch } from "../fetch.js";
 import type { BoardTarget } from "./detect.js";
 import { listFeed } from "./feed.js";
 import { listHnHiring } from "./hn.js";
-import { type BoardPosting, BoardUnavailable, MAX_POSTINGS } from "./types.js";
+import { type BoardPosting, BoardUnavailable, MAX_POSTINGS, type PostingDetail } from "./types.js";
 
 // Re-exported so callers keep importing them from here.
-export { type BoardPosting, BoardUnavailable, MAX_POSTINGS };
+export { type BoardPosting, BoardUnavailable, MAX_POSTINGS, type PostingDetail };
 
 // One request per board (SRC-003, ADR-0015): each ATS's public listing returns every open posting
-// with its content, so a poll never needs a request per posting and never calls the model.
+// with its content, so a poll never needs a request per posting and never calls the model. Two
+// listings page and carry no description (NS-374 item 30): Workday and SmartRecruiters are read
+// page by page, and each posting names where its details are (`detail`), which the poll reads
+// only for a posting it is about to save (`boards/details.ts`).
+
+// SmartRecruiters' list gives at most 100 a page; Workday's search 20. At most this many pages a
+// board a poll: 1,000 and 200 postings.
+export const SR_PAGE = 100;
+export const SR_MAX_PAGES = 10;
+export const WORKDAY_MAX_PAGES = 10;
 
 // Posting ids go into links and dedupe keys: only each ATS's own id shape is accepted.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,16 +31,20 @@ const DIGITS = /^\d{1,20}$/;
 
 type Board = Pick<BoardTarget, "ats" | "board">;
 
-// `now` dates Workday's relative "Posted 3 Days Ago" (the other ATSs give dates).
+// `now` dates Workday's relative "Posted 3 Days Ago" (the other ATSs give dates). `firstPageOnly`
+// reads one page of a listing that pages: discovery's check of a board it found (seed.ts) needs
+// only a matching posting, and must not cost an unknown board ten requests.
 export async function listBoard(
   deps: FetchDeps,
   t: Board,
   now: Date = new Date(),
+  opts: { firstPageOnly?: boolean } = {},
 ): Promise<BoardPosting[]> {
+  const pagesOf = (max: number) => (opts.firstPageOnly ? 1 : max);
   const enc = encodeURIComponent(t.board);
   switch (t.ats) {
     case "workday":
-      return listWorkday(deps, t.board, now);
+      return listWorkday(deps, t.board, now, pagesOf(WORKDAY_MAX_PAGES));
     // The monthly HN "Who is hiring?" thread (NS-282): a feed, not an ATS board.
     case "hn_hiring":
       return listHnHiring((url, shape) => read(deps, url, shape));
@@ -80,15 +93,24 @@ export async function listBoard(
       );
     }
     case "smartrecruiters": {
-      // Up to 100 postings per page; a company with more lists its newest first.
-      const body = await read(
-        deps,
-        `https://api.smartrecruiters.com/v1/companies/${enc}/postings?limit=100`,
-        z.object({ content: z.array(z.unknown()) }),
+      // 100 postings a page, newest first; later pages by offset, ended by `totalFound`.
+      const list = `https://api.smartrecruiters.com/v1/companies/${enc}/postings?limit=${SR_PAGE}`;
+      const shape = z.object({ content: z.array(z.unknown()), totalFound: z.number().nullish() });
+      const items = await readPages(
+        async () => {
+          const body = await read(deps, list, shape);
+          // A count of 0 beside postings is not a count to trust, as for Workday.
+          return { items: body.content, total: body.totalFound || null };
+        },
+        async (offset) => (await read(deps, `${list}&offset=${offset}`, shape)).content,
+        SR_PAGE,
+        pagesOf(SR_MAX_PAGES),
       );
-      return each(body.content, SrPosting, (p) => ({
+      return each(items, SrPosting, (p) => ({
         url: `https://jobs.smartrecruiters.com/${t.board}/${p.id}`,
         extraction: fromSmartRecruiters(p),
+        // The list's own checked company and numeric id, never a link from the answer.
+        detail: { kind: "smartrecruiters", company: t.board, id: p.id },
       }));
     }
     case "workable": {
@@ -111,7 +133,7 @@ const WORKDAY_BOARD = /^([a-z0-9-]{1,63})\.(wd\d{1,3})\/([A-Za-z0-9][A-Za-z0-9._
 // a letter or digit, so no `..` and no other host can be spliced into the link.
 const WORKDAY_PATH =
   /^\/job\/(?:[A-Za-z0-9][A-Za-z0-9._~%-]*\/)*[A-Za-z0-9][A-Za-z0-9._~%-]*_([A-Za-z0-9-]{1,40})$/;
-// Workday's search returns at most 20 postings a page; one page a poll (one request per board).
+// Workday's search returns at most 20 postings a page.
 const WORKDAY_PAGE = 20;
 
 // One posting in the career site's public job search (`/wday/cxs/<tenant>/<site>/jobs`). The search
@@ -124,26 +146,42 @@ const WorkdayPosting = z.object({
   remoteType: z.string().optional(),
 });
 
-async function listWorkday(deps: FetchDeps, board: string, now: Date): Promise<BoardPosting[]> {
+async function listWorkday(
+  deps: FetchDeps,
+  board: string,
+  now: Date,
+  maxPages: number,
+): Promise<BoardPosting[]> {
   const m = WORKDAY_BOARD.exec(board);
   const [, tenant, dc, site] = m ?? [];
   if (!tenant || !dc || !site) {
     throw new BoardUnavailable("the stored Workday board isn't tenant.wdN/site");
   }
   const host = `${tenant}.${dc}.myworkdayjobs.com`;
-  // The first page of open postings in Workday's own order, with no search or filter: exactly what
-  // the career site asks for when anyone opens it. No sign-in, no apply.
-  const body = await read(
-    deps,
-    `https://${host}/wday/cxs/${tenant}/${site}/jobs`,
-    z.object({ jobPostings: z.array(z.unknown()) }),
-    { appliedFacets: {}, limit: WORKDAY_PAGE, offset: 0, searchText: "" },
+  // Open postings in Workday's own order, with no search or filter: exactly what the career site
+  // asks for when anyone opens it and pages through it. No sign-in, no apply. Workday gives
+  // `total` on the first page only.
+  const search = `https://${host}/wday/cxs/${tenant}/${site}/jobs`;
+  const shape = z.object({ jobPostings: z.array(z.unknown()), total: z.number().nullish() });
+  const page = (offset: number) =>
+    read(deps, search, shape, { appliedFacets: {}, limit: WORKDAY_PAGE, offset, searchText: "" });
+  const items = await readPages(
+    async () => {
+      const body = await page(0);
+      // A first page that says 0 while it lists postings is not a count to trust.
+      return { items: body.jobPostings, total: body.total || null };
+    },
+    async (offset) => (await page(offset)).jobPostings,
+    WORKDAY_PAGE,
+    maxPages,
   );
-  return each(body.jobPostings, WorkdayPosting, (p) => {
+  return each(items, WorkdayPosting, (p) => {
     const location = p.locationsText ?? null;
     const reqId = WORKDAY_PATH.exec(p.externalPath)?.[1] ?? "";
     return {
       url: `https://${host}/${site}${p.externalPath}`,
+      // The checked job path (WORKDAY_PATH), so the details read stays on this site's job JSON.
+      detail: { kind: "workday", host, tenant, site, path: p.externalPath.slice(1) },
       extraction: {
         method: "ats_api",
         ats: "workday",
@@ -162,6 +200,35 @@ async function listWorkday(deps: FetchDeps, board: string, now: Date): Promise<B
       },
     };
   });
+}
+
+// Reads a listing page by page: the next page only while the last one was full, the count read so
+// far is under the first page's total (when given) and MAX_POSTINGS, and at most `maxPages`. The
+// first page's failure fails the board, as one read always did; a later page's ends the paging
+// with what was read, and the next poll reads them all again.
+async function readPages(
+  first: () => Promise<{ items: unknown[]; total: number | null }>,
+  next: (offset: number) => Promise<unknown[]>,
+  pageSize: number,
+  maxPages: number,
+): Promise<unknown[]> {
+  const { items, total } = await first();
+  const all = [...items];
+  let last = items.length;
+  for (let n = 1; n < maxPages; n++) {
+    if (last < pageSize || all.length >= MAX_POSTINGS) break;
+    if (total !== null && all.length >= total) break;
+    let more: unknown[];
+    try {
+      more = await next(n * pageSize);
+    } catch {
+      break;
+    }
+    // Only what MAX_POSTINGS still has room for is kept, so ten pages never pile up.
+    all.push(...more.slice(0, MAX_POSTINGS - all.length));
+    last = more.length;
+  }
+  return all;
 }
 
 async function read<T>(

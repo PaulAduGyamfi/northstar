@@ -37,8 +37,10 @@ import type {
 } from "@northstar/domain";
 import type { AccountOpenPorts, OpenPorts } from "../vault/open.js";
 import type { AccountStorePorts, StorePorts } from "../vault/store.js";
+import type { OracleSignInPorts } from "./accounts/oracle-run.js";
 import type { AccountPrecheck } from "./accounts/precheck.js";
 import type { AccountOutcome } from "./accounts/run.js";
+import type { KeyForQuestion } from "./browser/oracle-plan.js";
 import type { FormDriver } from "./driver.js";
 import type { GenericFormDriver } from "./generic-driver.js";
 import type { SweepPorts } from "./stale.js";
@@ -120,6 +122,24 @@ export type ApplyPorts = {
       driver: GenericFormDriver;
     }) => Promise<AccountOutcome>;
   };
+  // An Oracle Recruiting Cloud package's steps (NS-391 slice 3d), bound by the worker. Optional:
+  // unbound, an Oracle package is refused right after the Gate (`OracleNotBuilt`). `signIn` registers
+  // the site's tenant under the package's own email (the first time) and answers the sign-in run's
+  // stored reads and the verification port, never the site: the gateway hands that over itself.
+  // `keyForQuestion` reads an employer question by the pipeline's own factual rule.
+  oracleSteps?: {
+    signIn: (input: {
+      candidateId: CandidateId;
+      applicationId: string;
+      tenantKey: string;
+      siteUrl: string;
+      email: string;
+    }) => Promise<Omit<OracleSignInPorts, "site">>;
+    keyForQuestion: (input: {
+      candidateId: CandidateId;
+      applicationId: string;
+    }) => Promise<KeyForQuestion>;
+  };
   // Maps a general filler form's later page (ADR-0034 item 6, NS-162) from the values Paul approved
   // for later pages, by code's own reading of each label over the stored context (the worker binds
   // `mapLaterPage` from packages/pipeline). `used` counts each key's fields filled on earlier pages
@@ -164,7 +184,13 @@ export function dbPorts(
   db: Db,
   deps: Pick<
     ApplyPorts,
-    "readFile" | "openDriver" | "onStep" | "openGenericDriver" | "accountSteps" | "mapLaterPage"
+    | "readFile"
+    | "openDriver"
+    | "onStep"
+    | "openGenericDriver"
+    | "accountSteps"
+    | "mapLaterPage"
+    | "oracleSteps"
   >,
   limits: ApplyLimits = DEFAULT_APPLY_LIMITS,
 ): ApplyPorts {

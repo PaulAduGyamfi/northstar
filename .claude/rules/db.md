@@ -380,6 +380,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   of employer text only, and its text is never stored (the SHA-256 is). A suggestion never merges,
   edits or deletes a job. `job.duplicate_suggested` carries ids and the similarity; its feed line
   is a fixed-word `reason`. Storing a vector writes no event.
+  Paul's "Not the same job" (NS-284 item 3) is `job_duplicate_dismissal`, one per suggestion,
+  append-only (a trigger), written only through `dismissDuplicateSuggestion`; an insert trigger
+  (not a foreign key, which would change the suggestion table's TRUNCATE refusal) keeps the
+  suggestion the row's candidate's own. `listDuplicateSuggestions` leaves dismissed pairs out, and
+  `job.duplicate_dismissed` carries ids only.
 - LLM spend (NS-176, ADR-0021) is `llm_spend`, append-only (a trigger), written only through
   `spend-write.ts`: a route name and micro-dollars per reply, never a prompt, input or output.
   `readLlmSpend` sums by the UTC day and month.
@@ -754,7 +759,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`readJobsAtAppliedCompanies`, same `company_id`, ids only), only the freshest such job per
   company a pass (`readQueuePass` also counts those held back), only jobs whose sources
   `preparableKind` (`packages/domain`, NS-380) can build a package from (`cantPrepare` counts the
-  rest, read before the company rule so they never hold a preparable job back), and today's `application.created` events started by Northstar at
+  rest, read before the company rule so they never hold a preparable job back), not older than the
+  caller's `maxAgeDays` by `coalesce(posted_at, first_seen_at)` and `northstar_gate_now()` (`tooOld`
+  counts them, #794 item 31), and today's `application.created` events started by Northstar at
   `queued` by `system` (a count, by the Gate's clock; Paul's own picks, NS-293, don't count).
   Paul's "Prepare an application" is `queueJobForUser` (`queue-write.ts`): `createApplication`
   with actor `user` under the rule's `queueKey`, so one job never gets two applications

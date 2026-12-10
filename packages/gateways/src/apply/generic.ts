@@ -30,6 +30,7 @@ import { isAshbyConfirmation } from "./ashby-confirmation.js";
 import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
 import type { GenericFill, GenericFormDriver, GenericUpload } from "./generic-driver.js";
 import { admit, genericDependency, genericExtraSwitches } from "./guard.js";
+import { driveOracle } from "./oracle-drive.js";
 import type { ApplyPorts, ApplyStep } from "./ports.js";
 import { keepProof } from "./proof.js";
 import { ApplyInvariantError, applyMoveKey, closeStaleClaim } from "./stale.js";
@@ -102,14 +103,17 @@ export async function submitGeneric(
   if (account !== null && accountSteps === null) {
     throw new NotApprovedError("AccountStepNotBuilt");
   }
-  // An Oracle site's package (NS-391 slice 4) is driven only once its own steps are wired (slice
-  // 3d). The general driver would type Paul's email into the email step and press Next, which
-  // makes the site send a real code email. Refused here, before any file is read or claim taken.
-  // By the site as well as the part: a package for an Oracle site that left the part off is refused
-  // all the same.
-  if (pkg.oracle !== undefined || oracleTenantOf(pkg.applyUrl) !== null) {
+  // An Oracle site's package (NS-391 slice 4) is driven only through its own steps (slice 3d),
+  // never the general driver, which would type Paul's email into the email step and press Next.
+  // Unbound, it is refused here, before any file is read or claim taken.
+  // An Oracle site with no `oracle` part (a package filed some other way) is never driven either:
+  // the general driver must never open its email step (slice 4a's review).
+  const oracle = pkg.oracle ?? null;
+  const oracleSteps = oracle === null ? null : (ports.oracleSteps ?? null);
+  if (oracle === null && oracleTenantOf(pkg.applyUrl) !== null) {
     throw new NotApprovedError("OracleNotBuilt");
   }
+  if (oracle !== null && oracleSteps === null) throw new NotApprovedError("OracleNotBuilt");
 
   // 2. The resume Paul approved, by hash. Its name on the form is made here from his name, never
   // the package's string (the security review's note on slice 5).
@@ -266,6 +270,37 @@ export async function submitGeneric(
 
   // 8. The browser: one session on the apply host alone, closed whatever happens.
   const driver = openDriver(host);
+
+  // 8a'. An Oracle package's own run (NS-391 slice 3d): the emailed-code sign-in, the sections from
+  // the approved values only, then Submit once. Its email step's Next acts on the employer's site,
+  // so the run counts toward the daily cap and the gap from here (NS-389); a record that fails
+  // presses nothing. Every ending is Paul's handoff, at the form stage: no account was made, so
+  // there is nothing for "My account is ready" to finish.
+  if (oracle !== null && oracleSteps !== null) {
+    try {
+      await pressRecorder(ports, input.candidateId, id)();
+    } catch (error) {
+      span.setAttribute(
+        "northstar.apply.press_error",
+        error instanceof Error ? error.name : "UnknownError",
+      );
+      await closeQuietly(driver);
+      return handOff("driver_error", "submitting");
+    }
+    const driven = await driveOracle({
+      ports: oracleSteps,
+      driver,
+      pkg,
+      oracle,
+      candidateId: input.candidateId,
+      deadline,
+      span,
+    });
+    span.setAttribute("northstar.apply.oracle_pressed", driven.pressed);
+    await closeQuietly(driver);
+    if (driven.ats !== "unknown") await report(driven.ats);
+    return handOff(driven.reason, "submitting", driven.diagnostic, "form", driven.missing);
+  }
 
   // 8a. The account steps first (ADR-0039 item 3), under this run's claim, on the same session so
   // the form is reached signed in. Anything but `ready` hands off before the form is opened, so

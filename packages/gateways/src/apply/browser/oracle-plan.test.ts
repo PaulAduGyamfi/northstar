@@ -63,7 +63,6 @@ describe("planOracleSection", () => {
     const fields = [
       text(BASIC, "firstName"),
       text(BASIC, "lastName"),
-      text(BASIC, "namInformation15"),
       text(BASIC, "middleNames", false),
       text(BASIC, "phone", false),
     ];
@@ -71,9 +70,16 @@ describe("planOracleSection", () => {
     expect(plan.kind === "fill" ? plan.actions : plan).toEqual([
       { kind: "type", locator: "firstName", value: "Ada" },
       { kind: "type", locator: "lastName", value: "Example" },
-      { kind: "type", locator: "namInformation15", value: "Ada Example" },
       { kind: "type", locator: "phone", value: "555 0100" },
     ]);
+  });
+
+  it("never gives Preferred Full Name a value: it stops before Submit until it has its own mapping", () => {
+    expect(planOracleSection([text(BASIC, "namInformation15")], APPROVED, keyFor)).toEqual({
+      kind: "stop",
+      missing: ["namInformation15"],
+      prefilled: [],
+    });
   });
 
   it("answers an employer question only with the approved setting the canon names", () => {

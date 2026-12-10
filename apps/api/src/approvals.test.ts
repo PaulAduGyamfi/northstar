@@ -131,6 +131,7 @@ beforeEach(async () => {
         ? { ok: true, value: { requestId: R2, previousRequestId: R1, replayed: false } }
         : { ok: false, error: { kind: "NotPending" } };
     },
+    extraFiles: async () => [],
     editPackage: async (input) => {
       calls.push(["editPackage", input]);
       if (input.requestId === R1) {
@@ -175,6 +176,7 @@ beforeEach(async () => {
           coverLetters: (ids) => ports.coverLetters(ids),
           tickableLater: (id) => ports.tickableLater(id),
           tickLater: (input) => ports.tickLater(input),
+          extraFiles: (ids) => ports.extraFiles(ids),
         },
         Date.now,
         lettersRead,
@@ -250,6 +252,7 @@ describe("GET /approvals", () => {
             readAnswersFirst: false,
             coverLetter: null,
             coverLetterDrafted: false,
+            extraFiles: null,
           },
         ],
       },
@@ -745,6 +748,41 @@ describe("any-career-site packages in the queue (NS-336)", () => {
     expect(JSON.parse(res.body).outcomes[0].outcome).toBe("rejected");
   });
 
+  it("names the files a package sends that Paul added, a missing label in plain words (#794 item 11)", async () => {
+    ports.extraFiles = async (ids) =>
+      ids
+        .filter((id) => id === R1)
+        .map((requestId) => ({ requestId, labels: ["Transcript", null] }));
+    const res = await get("/approvals");
+    expect(JSON.parse(res.body).items[0].extraFiles).toEqual([
+      "Transcript",
+      "A file the job asks for",
+    ]);
+  });
+
+  it("never approves a package sending files Paul added in a batch (#794 item 11)", async () => {
+    ports.extraFiles = async (ids) =>
+      ids.filter((id) => id === R2).map((requestId) => ({ requestId, labels: ["Transcript"] }));
+    const res = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
+    expect(JSON.parse(res.body).outcomes[0]).toEqual({
+      requestId: R2,
+      outcome: "approve_alone_files",
+    });
+  });
+
+  it("approves a package sending files Paul added on its own card (#794 item 11)", async () => {
+    ports.extraFiles = async () => [{ requestId: R1, labels: ["Transcript"] }];
+    const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect(JSON.parse(res.body).outcomes[0].outcome).toBe("approved");
+  });
+
+  it("fails the queue when it can't tell which packages send files Paul added (#794 item 11)", async () => {
+    ports.extraFiles = async () => {
+      throw new Error("db down");
+    };
+    expect((await get("/approvals")).status).toBe(503);
+  });
+
   it("fails the queue when it can't tell which packages send a cover letter (NS-390)", async () => {
     ports.coverLetters = async () => {
       throw new Error("db down");
@@ -1079,6 +1117,16 @@ describe("POST /approvals/approve", () => {
 
   it("sends a package with Paul's cover letter to To approve, which shows it, deciding nothing (NS-390)", async () => {
     ports.coverLetters = async () => [{ requestId: R1, current: true, drafted: false }];
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
+      409,
+      "approve_in_queue",
+      0,
+    ]);
+  });
+
+  it("sends a package with files Paul added to To approve, which names them, deciding nothing (#794 item 11)", async () => {
+    ports.extraFiles = async () => [{ requestId: R1, labels: ["Transcript"] }];
     const res = await post("/approvals/approve", { requestId: R1 });
     expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
       409,
