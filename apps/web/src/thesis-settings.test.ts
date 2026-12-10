@@ -73,6 +73,7 @@ describe("initialPicks and visiblePicks", () => {
       { id: "new-2", text: "Mentored four new engineers" },
     ],
     current: { text: "Backend engineer.", atomIds: ["old-1", "new-2"] },
+    headline: { status: "stale" },
   };
 
   it("ticks only the saved lines still in the resume, so none is ticked out of sight", () => {
