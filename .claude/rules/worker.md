@@ -98,7 +98,10 @@ Since NS-390 slice 3 the same draft step first drafts a cover letter, only while
 most `MAX_COVER_LETTER_CALLS_PER_DAY` a UTC day, once per application, a `pipeline.cover_letter`
 letter when it gives up, and its failure only marks its span, never the answer drafts. A stored
 letter makes the run prepare the package once more (`reprepare`, behind
-`patched("ns-390-letter-reprepare")`); never a second draft in the same run.
+`patched("ns-390-letter-reprepare")`); never a second draft in the same run. Since #816 a general
+filler job's letter (its stored page wants one) makes the run hand the job to the general filler
+once more (`genericReprepare`, behind `patched("ns-390-generic-letter-reprepare")`), on the browser
+pool as the first time; a second hand-off is the same `generic_loop` letter.
 Since NS-320 slice 3 Gmail and Calendar are read with Paul's stored read-only grant
 (`src/workflows/google-reads.ts`, `src/activities/google-reads.ts`, ADR-0040): the inbox every 15
 minutes and interview detection hourly, on `pipeline` like the board poll, started only while the
