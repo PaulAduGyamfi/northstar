@@ -12,7 +12,7 @@ import {
   setKillSwitch,
 } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
-import { CandidateId, WORKER_LOOPS } from "@northstar/domain";
+import { CandidateId, type PolicyRule, WORKER_LOOPS } from "@northstar/domain";
 import {
   type AddressChecks,
   type FormDriver,
@@ -103,6 +103,61 @@ describe("workerActivities", () => {
       "submitApplication",
       "prepareGenericPackage",
     ]);
+  });
+});
+
+describe("the tailor step's rewording while an auto-approve rule is saved (NS-187 slice 2)", () => {
+  const temporal = () => {
+    throw new Error("the tailor step never reaches Temporal");
+  };
+  let testDb: Db;
+  let close: () => Promise<void>;
+  let candidate: CandidateId;
+  let jobId: string;
+  beforeEach(async () => {
+    ({ db: testDb, close } = await createTestDb());
+    const seeded = await seedApplication(testDb, "queued");
+    candidate = CandidateId.parse(seeded.candidateId);
+    jobId = seeded.jobId;
+  });
+  afterEach(() => close());
+
+  const packageRule: PolicyRule = {
+    name: "Strong matches",
+    kind: "application_package",
+    minFit: 80,
+    allowHighConfidenceAnswers: false,
+    maxFreeTextWords: 50,
+  };
+  const prepRule: PolicyRule = { name: "Interview prep time", kind: "prep_plan" };
+
+  // How often the tailor step bound the rewording for a candidate, given the saved rules.
+  const bindings = async (rules: PolicyRule[]): Promise<number> => {
+    let bound = 0;
+    const ports = pipelinePorts(
+      testDb,
+      temporal,
+      undefined,
+      null,
+      {},
+      {
+        reword: () => {
+          bound += 1;
+          return async () => "capped";
+        },
+        rules: async () => rules,
+      },
+    );
+    await ports.tailor(candidate, jobId);
+    return bound;
+  };
+
+  it("never binds the rewording while an application rule is saved", async () => {
+    expect(await bindings([packageRule])).toBe(0);
+  });
+
+  it("binds it when no rule is saved, or only a rule for another kind", async () => {
+    expect([await bindings([]), await bindings([prepRule])]).toEqual([1, 1]);
   });
 });
 

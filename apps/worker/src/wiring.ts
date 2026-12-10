@@ -17,6 +17,7 @@ import {
   readAlertCandidates,
   readAlertSettings,
   readAnswerDraftKeys,
+  readApprovalPolicies,
   readApprovedAnswerDrafts,
   readContact,
   readCurrentThesis,
@@ -59,7 +60,7 @@ import {
   saveTailoredResume,
   takePollLease,
 } from "@northstar/db";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, isPackageRule, type PolicyRule } from "@northstar/domain";
 import {
   loadInboxSteps,
   type PrepConfig,
@@ -563,6 +564,8 @@ export function pipelinePorts(
     step?: AnswerDraftStepPorts;
     // The tailor's rewording, per candidate (tailorRewordPort by default, with a Claude key).
     reword?: (candidateId: CandidateId) => TailorRunDeps["reword"];
+    // Paul's saved auto-approve rules (readApprovalPolicies).
+    rules?: (candidateId: CandidateId) => Promise<PolicyRule[]>;
     draftable?: typeof draftableForApplication;
     warn?: (line: string) => void;
   } = {},
@@ -573,6 +576,8 @@ export function pipelinePorts(
   // key: behind the `agent:resume-tailor` switch (Paul pauses it on Status), the breaker, the
   // spend cap and a daily count. A rerun reuses the stored rewording of the same page (readLatest).
   const reword = seams.reword ?? (drafting === null ? null : tailorRewordPort(db, drafting));
+  const rulesOf =
+    seams.rules ?? ((candidateId: CandidateId) => readApprovalPolicies(db, candidateId));
   // Without a Claude key nothing is drafted; banking still runs, so approved ones are used.
   const step = seams.step ?? (drafting === null ? null : answerDraftPorts(db, drafting));
   const draftable = seams.draftable ?? draftableForApplication;
@@ -582,6 +587,11 @@ export function pipelinePorts(
   return {
     state: (candidateId, applicationId) => readPipelineState(db, candidateId, applicationId),
     tailor: async (candidateId, jobId) => {
+      // Never while an application auto-approve rule is saved (NS-187 slice 2): a rule could send
+      // a reworded resume Paul never saw, so every reworded one is one he approves himself. The
+      // deterministic resume (his own lines) goes out then; a stored rewording isn't reused either.
+      const rewording =
+        reword !== null && !(await rulesOf(candidateId)).some(isPackageRule) ? reword : null;
       const run = await tailorForJob(
         {
           readInput: (id) => readTailorInput(db, candidateId, id),
@@ -594,10 +604,10 @@ export function pipelinePorts(
           // Paul's stored contact heads the resume (NS-333), so an employer knows whose it is.
           readContact: () => readContact(db, candidateId),
           readThesis: () => readCurrentThesis(db, candidateId),
-          ...(reword === null
+          ...(rewording === null
             ? {}
             : {
-                reword: reword(candidateId),
+                reword: rewording(candidateId),
                 readLatest: async (id: string) =>
                   (await readTailoredResumes(db, candidateId, id))[0]?.resume ?? null,
               }),
