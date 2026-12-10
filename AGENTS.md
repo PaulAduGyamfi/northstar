@@ -2318,6 +2318,18 @@ Exists now:
     own list whose whole words are exactly the value, never one cell, never by containment and
     never a row holding a control. Slices 3b–3d (the email and code steps, the sections, the
     wiring) and Paul's decisions for them are in `specs/NS-391/spec.md`.
+    Since slice 3b the sign-in steps exist, with no caller yet (`packages/gateways`,
+    `src/apply/accounts/oracle-run.ts`, `oracle-site.ts`): Oracle has no password, the emailed
+    code is the sign-in. `runOracleSignIn` checks the page is the email view, takes the company's
+    own mail domains Paul entered as the code's senders (none: nothing typed,
+    `no_sender_domain`), reads the terms notice as shown, decides it by Paul's consent policy and
+    keeps it with `recordConsent` before the box is ticked (under "ask me per site" it stops), opens
+    the `VerificationPort` window (`sign_in`, no link hosts) before Next sends the email, and types
+    only a code; a link, no email (no resend is recorded) or anything unread is Paul's.
+    `createOracleSite` acts only on views `checkOracleView` recognized, each target one match,
+    reads the email, box and honeypot back before pressing Next with Enter (the cookie banner can
+    cover a click), closes the notice without its "Agree", and types exactly six digits. Its
+    `apply.oracle_step` span holds the step, outcome and reason only.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
