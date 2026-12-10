@@ -1,0 +1,46 @@
+# NS-374 item 32: read the title and company of HN and feed postings that stay drafts
+
+Status: in progress (autonomous lane, ADR-0016)
+Issue: #794 (NS-374, "Robustness bar before add-ons"), item 32 of the 2026-12-10 re-audit
+Requirements: SRC-001 (a job from a posting, the model only with a provenance check), SRC-003,
+SRC-006, OBS-001, RES-002, RES-009 (spend cap)
+Rules that apply: ADR-0004 (code checks every value the model gives), ADR-0006, ADR-0007,
+ADR-0016, AGENTS.md (`packages/sources`, "Untrusted text is data")
+
+## Why
+An HN "Who is hiring?" comment or a feed item whose first line plain code can't read is saved as a
+draft with no title or company. A draft is never scored or queued, so those jobs are found and then
+lost unless Paul fills each one in by hand. `jobs add` already reads such text with the
+`job-extract` route and keeps only values the text holds (`checkJobProvenance`).
+
+## Behavior
+- **What is read.** After each board poll pass, before scoring, the worker reads up to
+  `DRAFTS_PER_PASS` (5) of the candidate's drafts that have a description and have never been
+  tried (`readExtractableDrafts`, `packages/db`, newest first). Each goes to the `job-extract`
+  route as `{ url, text }` (the posting's own stored text, never fetched again).
+- **What is kept.** Only the title and the company, and only where the draft lacks them, and only
+  values `checkJobProvenance` keeps (each appears in the text). Nothing else on the job changes.
+  With both present the job becomes `ready` and is scored in the same pass.
+- **Once per job.** Each attempt is recorded once (`recordDraftExtract`, one event keyed
+  `job:<id>:draft_extract`): `job.draft_completed` by `system` when it filled a field ("Northstar
+  completed a draft job"), else `job.draft_extract_tried` with an outcome code (`not_a_job`,
+  `unreadable`, `not_found`). A recorded job is never read again. Paul's own fill
+  (`fillDraftJob`) is untouched; a field Paul set is never overwritten.
+- **Held back or failing.** A held-back call (`agent:job-extract` off, the `anthropic` breaker,
+  the spend cap) or a call that throws stops the step for that pass, records nothing, and the next
+  pass tries again. A refused, cut-off or invalid answer is recorded as `unreadable`.
+- **Limits.** Only with a Claude key (`config.draftingLlm`), at most
+  `MAX_DRAFT_EXTRACTS_PER_DAY` (30) `job-extract` calls a UTC day (`countRouteCallsToday`, which
+  also counts `jobs add`), through one gateway per candidate behind the switch, breaker and spend
+  cap. A step that throws is logged by class and never fails the poll.
+- **Visible.** The pass's result and span carry the step's counts (`drafts`: tried, filled,
+  held back or off); the events are the feed lines.
+
+## Out of scope
+- `jobs poll` / `jobs run` don't run it (the worker's poll does).
+
+## Tasks
+- [ ] `packages/db`: `readExtractableDrafts`, `recordDraftExtract`, with tests.
+- [ ] `packages/sources`: `completeDrafts`, with tests.
+- [ ] `apps/worker`: the board poll runs it before scoring, with tests.
+- [ ] Feed line for `job.draft_extract_tried`; docs.
