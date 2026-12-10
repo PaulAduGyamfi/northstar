@@ -38,6 +38,14 @@ and drafted letters wait for a table (in the migration line).
 - **2b.** A form that requires a cover letter takes Paul's current letter (counted `new`), the
   Gate checks a package's letter is his current one, and To approve shows it ("Show the cover
   letter", like the resume).
+  From 2a's security review, 2b must:
+  - derive the letter's SHA-256 in the Gate's filing transaction from `readCoverLetter`, never
+    take it from the producer, and check its `stored_file` row is the candidate's own;
+  - keep each file pinned to its own source (the resume to `tailored_resume.pdf_sha256`, the
+    letter to the cover-letter events), so neither goes in the other's field; the Apply Gateway
+    already re-hashes both before it sends;
+  - show the uploaded PDF only from a `blob:` URL typed `application/pdf`, as the resume preview
+    does (it may hold scripts), and say it is sent exactly as uploaded, metadata included.
 
 ### 2a acceptance
 

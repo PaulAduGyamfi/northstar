@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -93,6 +93,25 @@ describe("setCoverLetter and readCoverLetter", () => {
     const other = CandidateId.parse((await seedApplication(db, "discovered")).candidateId);
     await setCoverLetter(db, { candidateId: other, bytes: LETTER });
     expect(await readCoverLetter(db, candidateId)).toBeNull();
+  });
+
+  it("ignores an event of the same type that this file didn't write", async () => {
+    await setCoverLetter(db, { candidateId, bytes: LETTER });
+    await db.insert(domainEvent).values({
+      id: randomUUID(),
+      candidateId,
+      aggregate: "job:not-a-candidate",
+      type: COVER_LETTER_SET,
+      actor: "system",
+      reason: "x",
+      inputsSummary: "",
+      payload: { sha256: sha(OTHER), byteSize: OTHER.byteLength },
+      links: [],
+      traceId: null,
+      idempotencyKey: `other:${randomUUID()}`,
+      occurredAt: new Date(),
+    });
+    expect((await readCoverLetter(db, candidateId))?.sha256).toBe(sha(LETTER));
   });
 });
 

@@ -31,6 +31,11 @@ export async function readCoverLetter(
       and(
         eq(domainEvent.candidateId, candidateId),
         inArray(domainEvent.type, [COVER_LETTER_SET, COVER_LETTER_REMOVED]),
+        // Only what this file writes: Paul's own act, on his candidate. The log is shared, so a
+        // future writer reusing the type with another actor or aggregate never picks the letter
+        // sent under his name.
+        eq(domainEvent.actor, "user"),
+        eq(domainEvent.aggregate, `candidate:${candidateId}`),
       ),
     )
     .orderBy(desc(domainEvent.position))
