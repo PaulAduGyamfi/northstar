@@ -191,7 +191,8 @@ export async function readApplicationTimeline(
   });
 }
 
-// The metrics read at most this many applications: years of applying.
+// The metrics read at most this many applications: years of applying. Past it the newest are kept
+// (NS-414): "Your results" counts this week, which must never be the part cut.
 const MAX_HISTORIES = 5000;
 const STATUS_SET: ReadonlySet<string> = new Set(APPLICATION_STATUSES);
 
@@ -217,8 +218,10 @@ export async function readApplicationHistories(
       .from(application)
       .innerJoin(job, eq(job.id, application.jobId))
       .where(eq(application.candidateId, candidateId))
-      .orderBy(asc(application.createdAt), asc(application.id))
-      .limit(MAX_HISTORIES);
+      .orderBy(desc(application.createdAt), desc(application.id))
+      .limit(MAX_HISTORIES)
+      // Oldest first again, as callers read them.
+      .then((rows) => rows.reverse());
     const moves = await db
       .select({
         aggregate: domainEvent.aggregate,
@@ -266,6 +269,10 @@ export async function readApplicationHistories(
 // `edited` when Paul's edit filed that package (an `approval_edit` names its request),
 // `reworded` when its resume PDF is a tailored version of the application's own job that Claude
 // reworded (`rewordedFrom`, as resumeIsReworded reads it), else `tailored`. Ids and codes only.
+// The newest package is the one sent: results() reads a variant
+// only for a submitted application, and nothing files a package for one once it went out (a new
+// round needs a rejection first, before any submit). Keep that true, or read the package behind
+// the submission's approved decision instead.
 async function readResumeVariants(
   db: Db,
   candidateId: CandidateId,

@@ -40,7 +40,8 @@ with `rewordedFrom`, else tailored). The API's `GET /pipeline/results` (session 
   (`pipeline-histories.test.ts`: tailored, reworded, edited).
 - [x] `GET /pipeline/results` refuses without a session and answers 503 without the reason
   (`pipeline.test.ts`).
-- [x] The words pass the plain-words and readability tests (`results.test.ts`).
+- [x] The words are tested (`results.test.ts`) and pass the repo-wide plain-words and
+  readability scan (`plain-words.test.ts`, which reads `src/results.ts`).
 
 ## Failure modes
 - The histories can't be read: the API answers 503 and the section says "Your results can't be
@@ -56,3 +57,7 @@ Read-only. `db.pipeline.histories` keeps its span; no new event.
 
 ## Open questions
 - Is 20 minutes per application the right figure? It is one constant to change.
+- An approved package Paul edited counts under "Answers you edited", even when its resume was
+  reworded too: what went out was then his. The list is headed "by what was sent" for that reason.
+- An application Paul finished himself after a handoff counts in this week's "sent" but not in the
+  time saved, since he did the sending.

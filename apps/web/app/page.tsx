@@ -155,13 +155,13 @@ export default async function ActivityPage() {
   const matches = jobs.kind === "ok" ? newestMatches(jobs.body.jobs) : [];
   // Approved applications that can't go out now (NS-384 slice 2), shown before the job list.
   const waiting = waitingView(waitingRead);
-  // Suggested company addresses: a few here, the rest on Settings. An unreadable list shows
-  // nothing here; Settings says it can't be read.
   // The one step "Your results" points to (NS-414); a rule it can't read is never suggested.
   const nextFromResults =
     results.kind === "ok"
       ? resultsNext(results.body, sending.kind === "ok" ? sending.body.on : null)
       : null;
+  // Suggested company addresses: a few here, the rest on Settings. An unreadable list shows
+  // nothing here; Settings says it can't be read.
   const suggestions = activitySuggestions(domains.kind === "ok" ? domains.body.suggestions : null);
 
   return (
@@ -262,7 +262,7 @@ export default async function ActivityPage() {
               rows={resultRows(results.body.bySource, "source")}
             />
             <ResultTable
-              title="Who wrote back, by resume"
+              title="Who wrote back, by what was sent"
               rows={resultRows(results.body.byVariant, "variant")}
             />
             {nextFromResults ? (

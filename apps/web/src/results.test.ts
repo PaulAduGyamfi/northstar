@@ -38,6 +38,13 @@ describe("weekLines", () => {
     ]);
   });
 
+  it("says when Northstar sent every one and Paul's rule sent some", () => {
+    expect(weekLines(view({ week: { since: "x", sent: 3, byNorthstar: 3, auto: 1 } }))).toEqual([
+      "3 applications went out this week, since Monday.",
+      "Northstar sent all of them, 1 by your own rule.",
+    ]);
+  });
+
   it("says plainly when nothing went out this week", () => {
     expect(weekLines(view({ week: { since: "x", sent: 0, byNorthstar: 0, auto: 0 } }))).toEqual([
       "Nothing went out yet this week.",
