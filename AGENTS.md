@@ -2211,6 +2211,34 @@ Exists now:
   `parsePolicySet` and keep every other rule; the web app's `KindSwitch`
   (`app/settings/send-for-me/kind-switch.tsx`, words in `src/send-for-me.ts`) says what each does
   and that a follow-up only reaches Gmail drafts.
+  Since NS-407 (ADR-0050, Proposed; Paul, 2026-12-10: "when it's using generic information that's
+  already been provided in my user profile or from my resume, it should just automatically apply")
+  a built-in rule, "Your profile only" (`PROFILE_RULE_NAME`, `evaluateProfileRule`,
+  `packages/domain`), approves a package by itself when none of Paul's own rules did and the Gate
+  derived `profileOnly` from storage. That means a job in the queue band, no account or Oracle part,
+  no drafted or rule-banked words, no value that needed his tick, and his own cover letter only.
+  For a general filler package (`fromPaulsDetails`, `generic-package-approval.ts`), every first-page
+  value must be one the Gate's own reading of its label gives:
+  - a contact box by `contactFieldOf`;
+  - a setting by `answerFactual` and NS-277's `knownWording`, all moved to `packages/domain`;
+  - a banked answer by `labelReuse`.
+
+  For a Greenhouse package (slice 1), every field must be a verified claim of an answer Paul banked
+  himself, or his own answer for this application. It drops the APPLY-003 floor and "factual
+  settings count as new" for this rule only. It is on unless Paul pauses `agent:profile-send`
+  (Status offers it from the start).
+  - The decision names no policy set (`approval_decision_policy_fields` allows that for this rule
+    name only).
+  - The deferred `approval_policy_profile_check` (migration 0155) re-checks the stored facts and
+    the switch at commit.
+  - The trigger also refuses an application once offered the by-hand exit.
+  - `declined_before`, `offered_by_hand`, `reworded_resume`, the undo window and the daily limit
+    (25) still hold. So does a daily limit on Paul's own rule: once his rule reaches it, the
+    built-in rule sends nothing more that day.
+  - `submitGeneric` refuses a policy decision, except one under this rule with no account step
+    or Oracle part (`VerifiedApproval.ruleName`). A saved rule can't take this rule's name
+    (`parsePolicySet`).
+  - Its feed line is "Approved automatically: every answer came from your profile".
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per
   dependency in `packages/db` (`dependency_breaker`, `breaker-write.ts`: `acquireCall`,

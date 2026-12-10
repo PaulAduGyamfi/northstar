@@ -572,6 +572,22 @@ describe("the generic path's own guards", () => {
     expect(world.submissions).toEqual([]);
   });
 
+  it("sends a package the built-in 'Your profile only' rule approved (ADR-0050)", async () => {
+    const world = fakeWorld({
+      genericOpen: form,
+      genericSubmit: thanks,
+      decidedBy: "policy",
+      ruleName: "Your profile only",
+    });
+    const p = pkg();
+    await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    expect(world.submissions).toHaveLength(1);
+  });
+
   it("never drives a package with an account step while the account steps aren't bound (NS-316 slice 8c)", async () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const p = {

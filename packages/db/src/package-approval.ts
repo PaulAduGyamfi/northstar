@@ -227,23 +227,10 @@ export async function derivePackage(
   // A rule-banked draft is approved for storage, but its words have never been reviewed by Paul.
   // Read the immutable decision behind each bank row; even an exact form label earns no reuse
   // credit for a policy-origin answer (ADR-0043 item 7).
-  const bankIds = inputs.bank.map((b) => b.answerId);
-  const policyAnswers = new Set(
-    bankIds.length === 0
-      ? []
-      : (
-          await db
-            .select({ id: bankAnswer.id })
-            .from(bankAnswer)
-            .innerJoin(approvalDecision, eq(approvalDecision.id, bankAnswer.approvalDecisionId))
-            .where(
-              and(
-                eq(bankAnswer.candidateId, candidateId),
-                inArray(bankAnswer.id, bankIds),
-                eq(approvalDecision.decidedBy, "policy"),
-              ),
-            )
-        ).map((r) => r.id),
+  const policyAnswers = await ruleBankedAnswerIds(
+    db,
+    candidateId,
+    inputs.bank.map((b) => b.answerId),
   );
 
   // A claim counts only when the field's value is exactly Paul's approved text for it, in the
@@ -272,10 +259,17 @@ export async function derivePackage(
   if (pkg.coverLetter !== null) answers.push({ source: "new", freeTextWords: 0 });
   // So is each extra file Paul added (#794 item 11).
   for (const _ of pkg.extraFiles ?? []) answers.push({ source: "new", freeTextWords: 0 });
+  // ADR-0050: whether every filled field is Paul's own approved words. Slice 1 knows two kinds: a
+  // verified claim of an answer he banked himself (claimSource leaves a rule-banked one `new`), and
+  // his own answer for this application's question. Any other field (a factual setting the
+  // producer doesn't name yet) keeps the package waiting for him.
+  let everyFieldPauls = true;
   for (const [fieldName, value] of Object.entries(pkg.fields)) {
     const claim = claims.get(fieldName);
+    const source = claim ? claimSource(fieldName, value, claim) : "new";
+    if (source === "new" && !ownFields.has(fieldName)) everyFieldPauls = false;
     answers.push({
-      source: claim ? claimSource(fieldName, value, claim) : "new",
+      source,
       // A choice (or a list of picked choices) is no free text; any other field, or one the form
       // doesn't list, counts its words. A factual setting's value counts too: it is `new` anyway,
       // so it never auto-approves either way.
@@ -293,10 +287,40 @@ export async function derivePackage(
     // Only stored shapes and the ledger count (APPLY-003), and only for this package's ATS.
     formSeenBefore: form !== null && inputs.formSeenBefore,
     answers,
+    // ADR-0050 item 1, from storage only: a job in the queue band, every field Paul's own words,
+    // and a cover letter only when it is his own (never one Northstar drafted). His contact,
+    // resume and extra files were checked against storage above.
+    profileOnly:
+      inputs.fitBand === "queue" &&
+      everyFieldPauls &&
+      (pkg.coverLetter === null || inputs.coverLetterIsPauls),
   };
   // These reads run before the Gate's own transaction: a fit or form stored in between
   // only shows on the next package, and the request still pins this package's content.
   return { ok: true, value: { pkg, sha: packageSha256(pkg), facts } };
+}
+
+// The banked answers among `ids` that a rule banked (ADR-0043 item 7, ADR-0046), read from the
+// immutable decision behind each bank row: Paul never reviewed their words, so they earn no reuse
+// credit and never count as his own details (ADR-0050). Shared with the generic package's Gate.
+export async function ruleBankedAnswerIds(
+  db: Db,
+  candidateId: CandidateId,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: bankAnswer.id })
+    .from(bankAnswer)
+    .innerJoin(approvalDecision, eq(approvalDecision.id, bankAnswer.approvalDecisionId))
+    .where(
+      and(
+        eq(bankAnswer.candidateId, candidateId),
+        inArray(bankAnswer.id, [...ids]),
+        eq(approvalDecision.decidedBy, "policy"),
+      ),
+    );
+  return new Set(rows.map((r) => r.id));
 }
 
 // Stores the package behind its Gate request, inside the caller's transaction (NS-192). It hashes

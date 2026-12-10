@@ -103,6 +103,8 @@ describe("editPackage", () => {
       adapter: "known",
       formSeenBefore: true,
       answers: [{ source: "new", freeTextWords: 7 }],
+      // Paul's edited words aren't an answer he approved yet (ADR-0050): never sent unseen.
+      profileOnly: false,
     });
   });
 
