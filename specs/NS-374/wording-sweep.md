@@ -65,9 +65,15 @@ Six places tell Paul the wrong cause, or nothing at all:
 ## Out of scope
 - New outcomes for the background list (a `blocked` row would need a migration).
 - Push words. The handoff push keeps its fixed "check before you send it again".
+- "What the browser saw" keeps "It may have gone out" for every such stop. It shows only after
+  the browser opened, and the sweep's `outcome_unknown` keeps no picture, so it is rarely wrong.
 
 ## Decisions made without Paul
 - Paul (relayed 2026-12-10): "give all agents my yes to everything that needs my approval". New
   reason codes fit the existing dead-letter and needs-human shapes, so no migration is needed.
 - "Blocked" for discovery reads as `off`, the closest outcome Status already has. Its words say it
   is waiting for job titles.
+- The Pre-fill read (`readHandoffPackage`) refuses `MayHaveGone` only when the submission has a
+  press row, the same rule as the card, so the card never offers a Pre-fill the server refuses.
+- A left-running browser's letter is keyed per reason, so a general-filler one never hides that a
+  Greenhouse browser still has its network.

@@ -424,11 +424,12 @@ export function workerActivities(
 
 // A general-filler browser left running (NS-346, #678, options 1 + 4): it stays until the worker
 // restarts, cut off from the network since its checking proxy closed, and Paul sees one "Needs your
-// attention" item a candidate per worker process (`browser_close:<process run>`), whose fix is
+// attention" item a candidate per worker process, whose fix is
 // restarting the worker. A failed record is logged by class and never fails the submission.
 // The Greenhouse driver's browser has no checking proxy, so one it left running still has its
 // network (the robustness pass's wording sweep, 2026-12-10): its letter says so
-// (`left_running_open`). Either way one letter a candidate per process: a restart clears both.
+// (`left_running_open`). One letter a candidate per process for each kind, so neither hides the
+// other's cause (`browser_close:<process run>:<reason>`): a restart clears both.
 export type LeftRunningReason = "left_running" | "left_running_open";
 export function leftRunningLetter(
   db: Db,
@@ -443,7 +444,7 @@ export function leftRunningLetter(
         subject: `candidate:${candidateId}`,
         reasonCode: reason,
         attempts: 1,
-        idempotencyKey: `browser_close:${processRun}`,
+        idempotencyKey: `browser_close:${processRun}:${reason}`,
       });
       // A refused letter is never dropped silently: its refusal's kind is logged.
       if (!recorded.ok) {

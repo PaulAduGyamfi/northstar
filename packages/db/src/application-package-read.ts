@@ -13,7 +13,7 @@ import {
 } from "@northstar/domain";
 import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import { applicationPackage } from "./application-package-schema.js";
-import { applySubmission } from "./apply-schema.js";
+import { applySubmission, applySubmissionPress } from "./apply-schema.js";
 import { inSpan } from "./apply-write.js";
 import { approvalDecision, approvalRequest } from "./approval-schema.js";
 import { verifyApproval } from "./approval-write.js";
@@ -78,6 +78,8 @@ async function read(
       decisionId: applySubmission.decisionId,
       reason: applySubmission.reason,
       done: applyHandoffDone.id,
+      // The wording sweep (2026-12-10): only a stop after the recorded press may have sent it.
+      pressed: sql<boolean>`exists (select 1 from ${applySubmissionPress} where ${applySubmissionPress.submissionId} = ${applySubmission.id})`,
     })
     .from(applyHandoff)
     .innerJoin(applySubmission, eq(applySubmission.id, applyHandoff.submissionId))
@@ -85,7 +87,9 @@ async function read(
     .where(and(eq(applyHandoff.id, handoffId), eq(applyHandoff.candidateId, candidateId)));
   if (!h) return err({ kind: "NotFound" });
   if (h.done !== null) return err({ kind: "Closed" });
-  if (MAY_HAVE_GONE_REASONS.some((r) => r === h.reason)) return err({ kind: "MayHaveGone" });
+  if (h.pressed && MAY_HAVE_GONE_REASONS.some((r) => r === h.reason)) {
+    return err({ kind: "MayHaveGone" });
+  }
 
   // The package stored behind the request this submission's decision approved.
   const [row] = await db
