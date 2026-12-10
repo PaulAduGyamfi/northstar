@@ -478,8 +478,13 @@ Exists now:
   pass retries. A suggestion step that throws for one job is counted and printed, not retried: a
   job embedded later still finds it, but its pairs with earlier jobs wait until its text changes. `jobs dupes` (`dupes-cli.ts`, `listDuplicateSuggestions`) lists the newest 50
   pairs with both jobs' titles, companies and ids. The API's capture scoring doesn't embed; since NS-355 the worker's board poll does, after its scoring pass. The
-  threshold's measurement and dismissing a suggestion need Paul's recordings (slice 4); until then
-  `JOB_EMBEDDINGS` stays off. An embedding never merges a job.
+  threshold's measurement needs Paul's recordings (slice 4). Since NS-284 item 3 Paul can say a
+  pair isn't the same job: append-only `job_duplicate_dismissal` (`dismissDuplicateSuggestion`,
+  one per suggestion, an insert trigger keeping it the candidate's own; `job.duplicate_dismissed`
+  by `user`, ids only), left out of `listDuplicateSuggestions`, through `jobs dupes dismiss
+  <job-id> <job-id>`, the API's `GET /jobs/duplicates` and `POST /jobs/duplicates/dismiss`
+  (session only, `apps/api/src/duplicates.ts`) and Jobs' "These look like the same job" with
+  "Not the same job" (`apps/web/src/duplicates.ts`). An embedding never merges a job.
 - `evals/` (NS-106): the eval harness and CLI. One folder per route arrives with that route
   (`cases.jsonl`, `baseline.json`, `fixtures/`). Real-mail cases go in `evals/**/private/`
   (gitignored). A route's eval only reads the public `cases.jsonl`. CI runs

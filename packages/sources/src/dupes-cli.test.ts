@@ -1,6 +1,7 @@
+import type { DismissResult } from "@northstar/db";
 import { describe, expect, it } from "vitest";
 import { parseDuplicateThreshold } from "./dupes.js";
-import { DUPES_USAGE, dupesCommand } from "./dupes-cli.js";
+import { DISMISS_USAGE, DUPES_USAGE, dupesCommand } from "./dupes-cli.js";
 
 // `jobs dupes` and the threshold setting (NS-129 slice 3). Synthetic jobs only.
 
@@ -85,5 +86,72 @@ describe("parseDuplicateThreshold (NS-129 slice 3)", () => {
         parseDuplicateThreshold,
       ),
     ).toEqual(new Array(9).fill(refused));
+  });
+});
+
+describe("jobs dupes dismiss (NS-284)", () => {
+  const item = {
+    suggestionId: "s1",
+    similarity: 0.9,
+    suggestedAt: new Date("2026-11-28T08:00:00Z"),
+    jobs: [
+      { jobId: "a", title: "Backend Engineer", company: "Example Corp" },
+      { jobId: "b", title: "Backend Engineer II", company: "Example Corp" },
+    ] as [
+      { jobId: string; title: string; company: string },
+      { jobId: string; title: string; company: string },
+    ],
+  };
+  // The command over a list of one pair, with what it asked to dismiss.
+  async function dismiss(
+    argv: string[],
+    result: DismissResult = { ok: true, status: "dismissed" },
+  ) {
+    const lines: string[] = [];
+    const asked: string[] = [];
+    const code = await dupesCommand(
+      {
+        list: async () => [item],
+        dismiss: async (id) => {
+          asked.push(id);
+          return result;
+        },
+        print: (l) => lines.push(l),
+      },
+      argv,
+    );
+    return { code, lines, asked };
+  }
+
+  it("dismisses the listed pair named by its two job ids, either way round", async () => {
+    expect(await dismiss(["dupes", "dismiss", "b", "a"])).toEqual({
+      code: 0,
+      lines: ["Noted: those two aren't the same job. Nothing was merged."],
+      asked: ["s1"],
+    });
+  });
+
+  it("says so when the pair was dismissed before", async () => {
+    const run = await dismiss(["dupes", "dismiss", "a", "b"], { ok: true, status: "already" });
+    expect(run.lines).toEqual(["You already said those two aren't the same job."]);
+  });
+
+  it("dismisses nothing for two jobs that aren't a listed pair", async () => {
+    expect(await dismiss(["dupes", "dismiss", "a", "c"])).toEqual({
+      code: 1,
+      lines: ["Those two jobs aren't a listed pair. See jobs dupes."],
+      asked: [],
+    });
+  });
+
+  it("prints its usage for one job, the same job twice or a third argument", async () => {
+    const runs = [
+      await dismiss(["dupes", "dismiss", "a"]),
+      await dismiss(["dupes", "dismiss", "a", "a"]),
+      await dismiss(["dupes", "dismiss", "a", "b", "c"]),
+    ];
+    expect(runs.map((r) => [r.code, r.lines, r.asked])).toEqual(
+      new Array(3).fill([1, [DISMISS_USAGE], []]),
+    );
   });
 });

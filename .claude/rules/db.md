@@ -373,6 +373,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   of employer text only, and its text is never stored (the SHA-256 is). A suggestion never merges,
   edits or deletes a job. `job.duplicate_suggested` carries ids and the similarity; its feed line
   is a fixed-word `reason`. Storing a vector writes no event.
+  Paul's "Not the same job" (NS-284 item 3) is `job_duplicate_dismissal`, one per suggestion,
+  append-only (a trigger), written only through `dismissDuplicateSuggestion`; an insert trigger
+  (not a foreign key, which would change the suggestion table's TRUNCATE refusal) keeps the
+  suggestion the row's candidate's own. `listDuplicateSuggestions` leaves dismissed pairs out, and
+  `job.duplicate_dismissed` carries ids only.
 - LLM spend (NS-176, ADR-0021) is `llm_spend`, append-only (a trigger), written only through
   `spend-write.ts`: a route name and micro-dollars per reply, never a prompt, input or output.
   `readLlmSpend` sums by the UTC day and month.
