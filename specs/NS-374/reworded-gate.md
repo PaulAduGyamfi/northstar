@@ -33,6 +33,10 @@ The Gate decides it from storage, inside its filing transaction:
 No migration, no new table, no producer change. Generic packages pass their resume too, though no
 rule approves one today.
 
+The "Send applications for me" preview (`previewPolicy`) counts the rule's conditions only, as it
+already does for `declined_before` and `offered_by_hand`: a round held for a reworded resume still
+counts there.
+
 ## Tests
 
 `reworded-resume-read.test.ts`:
