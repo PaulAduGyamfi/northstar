@@ -25,6 +25,12 @@ export async function tailorCommand(
     deps.print(REFUSED[run.reason] ?? run.reason);
     return 1;
   }
+  // The page failed its own check: each problem, and that nothing was saved (NS-374 R10).
+  if (run.kind === "invalid") {
+    for (const f of run.failures) deps.print(`Problem: ${f.item}: ${f.problem}`);
+    deps.print("Not saved: the resume failed its own check, so no application will send it.");
+    return 1;
+  }
   if (run.kind === "bad_toggle") {
     deps.print(
       `Not tailored: only skills the tailor added can be turned off (${run.names.join(", ")}).`,

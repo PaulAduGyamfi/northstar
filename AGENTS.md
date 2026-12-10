@@ -673,6 +673,10 @@ Exists now:
   SHA-256, the database checks the hash is the bytes' own, PDF only, at most 5 MiB) and names it
   in `tailored_resume.pdf_sha256`; an unchanged save keeps the first PDF. `readStoredFile` is the
   Apply Gateway's `readFile` port, for the worker to bind (#230).
+  Since NS-374 R10 a page that fails `validateTailoredResume` is never scored or saved (`invalid`
+  with its failures): `profile tailor` prints them and exits 1, and the worker's tailor answers
+  `refused` (`invalid_resume`), so the package step stops with `no_resume_file` when the job has no
+  stored version. A version saved before that while failing its check is still read.
   Since NS-159 also the resume audit (`audit/`, AUD-001/002), plain code with no model or
   database yet:
   - `auditResume(master, targets)` scores impact, verbs, ATS re-parse, length, keyword coverage

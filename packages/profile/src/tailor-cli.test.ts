@@ -117,6 +117,28 @@ describe("profile tailor", () => {
     expect(printed.at(-1)).toBe("Unchanged since version 2.");
   });
 
+  it("says a resume that failed its own check was not saved, with each problem (NS-374 R10)", async () => {
+    const printed: string[] = [];
+    const code = await tailorCommand(
+      {
+        print: (l) => printed.push(l),
+        runTailor: async () => ({
+          kind: "invalid",
+          failures: [{ item: "section 0 line 1", problem: "cites no atom" }],
+        }),
+      },
+      "job-1",
+      [],
+    );
+    expect([code, printed]).toEqual([
+      1,
+      [
+        "Problem: section 0 line 1: cites no atom",
+        "Not saved: the resume failed its own check, so no application will send it.",
+      ],
+    ]);
+  });
+
   it("exits 1 and lists the problems when validation fails", async () => {
     const { deps, printed } = fake(
       tailored({ validation: { ok: false, failures: [{ item: "line 1", problem: "no atom" }] } }),

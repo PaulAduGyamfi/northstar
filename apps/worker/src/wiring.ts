@@ -779,6 +779,9 @@ export function pipelinePorts(
         [],
       );
       if (run.kind === "tailored") return { kind: "tailored", saved: run.saved };
+      // A page that failed its own check is never saved (NS-374 R10): a code only, never the
+      // failures, which quote resume lines.
+      if (run.kind === "invalid") return { kind: "refused", reason: "invalid_resume" };
       return run.kind === "refused"
         ? { kind: "refused", reason: run.reason }
         : { kind: "bad_toggle", reason: "bad_toggle" };
