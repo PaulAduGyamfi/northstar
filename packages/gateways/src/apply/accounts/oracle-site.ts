@@ -401,10 +401,11 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
       if (!button) return UNKNOWN;
       await button.press("Enter");
       // Once pressed it is never pressed again: the page either leaves the section or keeps it.
+      // A challenge shown after the press is a page it left to (the security review on 3d-1): the
+      // form may have gone out, so it is never answered as "nothing pressed".
       for (let i = 0; i < VIEW_TRIES; i++) {
         await page.waitForTimeout(VIEW_WAIT_MS);
         const after = await readSection().catch((): Section => UNKNOWN);
-        if (!after.ok && "challenge" in after) return after;
         if (!after.ok || after.shape !== before.shape) return { ok: true, value: "left" };
       }
       return { ok: true, value: "stayed" };

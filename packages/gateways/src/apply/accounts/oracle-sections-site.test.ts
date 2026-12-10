@@ -206,6 +206,24 @@ describe.runIf(RUNS)("fillOracleSections on a walk built like the recording", ()
   );
 
   it(
+    "reads a challenge shown after Submit as a press that left the page, never as nothing pressed",
+    async () => {
+      const captcha = `document.addEventListener("click", (e) => {
+        if (e.target.closest(".apply-flow-pagination__submit-button"))
+          document.body.innerHTML = '<div class="h-captcha"></div>';
+      });`;
+      const site = await open(walk([signatureSection()], captcha));
+      const ready = await fillOracleSections(site, APPROVED, keyFor);
+      if (ready.kind !== "ready_to_submit") throw new Error("not ready");
+      expect([await site.submit(ready.actions), await read("__submitted")]).toEqual([
+        { ok: true, value: "left" },
+        true,
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "presses no Next when the page clears a typed value",
     async () => {
       const clears = `document.addEventListener("input", (e) => {

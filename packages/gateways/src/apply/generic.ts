@@ -16,6 +16,7 @@ import {
   mapProblems,
   type NeedsHumanReason,
   ok,
+  oracleTenantOf,
   parseGenericPackage,
   type Result,
   resumeFileName,
@@ -103,8 +104,13 @@ export async function submitGeneric(
   // An Oracle site's package (NS-391 slice 4) is driven only through its own steps (slice 3d),
   // never the general driver, which would type Paul's email into the email step and press Next.
   // Unbound, it is refused here, before any file is read or claim taken.
+  // An Oracle site with no `oracle` part (a package filed some other way) is never driven either:
+  // the general driver must never open its email step (slice 4a's review).
   const oracle = pkg.oracle ?? null;
   const oracleSteps = oracle === null ? null : (ports.oracleSteps ?? null);
+  if (oracle === null && oracleTenantOf(pkg.applyUrl) !== null) {
+    throw new NotApprovedError("OracleNotBuilt");
+  }
   if (oracle !== null && oracleSteps === null) throw new NotApprovedError("OracleNotBuilt");
 
   // 2. The resume Paul approved, by hash. Its name on the form is made here from his name, never
@@ -285,11 +291,13 @@ export async function submitGeneric(
       pkg,
       oracle,
       candidateId: input.candidateId,
+      deadline,
       span,
     });
     span.setAttribute("northstar.apply.oracle_pressed", driven.pressed);
     await closeQuietly(driver);
-    return handOff(driven.reason, "submitting", null, "form", driven.missing);
+    if (driven.ats !== "unknown") await report(driven.ats);
+    return handOff(driven.reason, "submitting", driven.diagnostic, "form", driven.missing);
   }
 
   // 8a. The account steps first (ADR-0039 item 3), under this run's claim, on the same session so

@@ -321,7 +321,8 @@ For every gateway (the Apply Gateway now, the others when they land):
   while the `oracleSteps` port is unbound; bound (slice 3d), it is driven only by `driveOracle`,
   behind `adapter:oracle` too, after the claim and the press record. Never let the general
   driver open its email step, whose Next sends a real email, and never press its Submit but
-  through `createOracleSite`'s `submit`, once, after the walk's own checks. Its e-signature is only the part's `signature`, which the Gate makes from Paul's
+  through `createOracleSite`'s `submit`, once, after the walk's own checks, within the run's
+  budget. Never give Paul's full name to any box but the e-signature's, from the part's signature. Its e-signature is only the part's `signature`, which the Gate makes from Paul's
   stored name; never type `fullName` from anything else, and a null signature stops before the
   signature page, never an empty name. Until To approve words the signature (slice 4b),
   `missingPackages` keeps an Oracle package unapprovable.

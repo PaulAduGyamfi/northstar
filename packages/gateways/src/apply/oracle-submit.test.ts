@@ -5,10 +5,11 @@ import {
   ORACLE_EMAIL_LOCATOR,
   oracleEmailPage,
 } from "@northstar/domain";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OracleSignInPorts, OracleSignInSite } from "./accounts/oracle-run.js";
 import type { OracleSectionSite } from "./accounts/oracle-sections.js";
 import type { OracleField } from "./browser/oracle-collect.js";
+import { GENERIC_RUN_BUDGET_MS } from "./generic.js";
 import type { ApplyPorts } from "./ports.js";
 import { NotApprovedError, submitApplication } from "./submit.js";
 import { fakeWorld } from "./test/fakes.js";
@@ -70,6 +71,11 @@ type Script = {
   sections: { last: boolean; fields: OracleField[]; savedItems?: number }[];
   entered?: Awaited<ReturnType<OracleSignInSite["enterCode"]>>;
   submitted?: Awaited<ReturnType<OracleSectionSite["submit"]>>;
+  // How the press store behaves (NS-389), as the fake world's.
+  pressStore?: "keep" | "throw" | "refuse";
+  // Called when the fake fills a section, to move the clock or fail the step.
+  onFill?: () => void;
+  onSubmit?: () => void;
 };
 
 // A fake Oracle site and the sign-in's stored reads; `log` keeps the order of what it did, and
@@ -79,6 +85,7 @@ function oracleWorld(script: Script) {
     genericOpen: async () => {
       throw new Error("the general driver must never open an Oracle page");
     },
+    ...(script.pressStore === undefined ? {} : { pressStore: script.pressStore }),
   });
   const log: string[] = [];
   let at = 0;
@@ -99,6 +106,7 @@ function oracleWorld(script: Script) {
       return { ok: true, value: { savedItems: 0, ...s } };
     },
     fill: async (actions) => {
+      script.onFill?.();
       log.push(`fill:${actions.map((a) => a.locator).join(",")}`);
       return { ok: true, value: "filled" };
     },
@@ -108,6 +116,7 @@ function oracleWorld(script: Script) {
       return { ok: true, value: "next" };
     },
     submit: async () => {
+      script.onSubmit?.();
       log.push("submit");
       return script.submitted ?? { ok: true, value: "left" };
     },
@@ -240,10 +249,96 @@ describe("submitApplication with an Oracle package (NS-391 slice 3d)", () => {
     ]);
   });
 
+  it("refuses an Oracle site's package with no Oracle part, steps bound or not, claiming nothing", async () => {
+    const { world, ports } = oracleWorld({ sections: [] });
+    const { oracle: _none, ...rest } = oraclePkg();
+    // A general filler page on the Oracle host, as a package filed some other way would carry.
+    const plain: GenericApplicationPackage = {
+      ...rest,
+      firstPage: {
+        page: {
+          actionHost: HOST,
+          method: "post",
+          fields: [
+            {
+              locator: "cv",
+              kind: "file",
+              required: true,
+              label: "Resume",
+              options: [],
+              maxLength: null,
+            },
+          ],
+        },
+        fields: [
+          {
+            locator: "cv",
+            key: { source: "file", file: "resume" },
+            optionIndex: null,
+            value: "x.pdf",
+          },
+        ],
+      },
+    };
+    await expect(submit(ports, world, plain)).rejects.toThrow(
+      new NotApprovedError("OracleNotBuilt"),
+    );
+    expect([world.submissions, world.generic.fills]).toEqual([[], []]);
+  });
+
   it("still refuses an Oracle package when its steps aren't bound", async () => {
     const { world, ports } = oracleWorld({ sections: [] });
     const { oracleSteps: _unbound, ...unbound } = ports;
     await expect(submit(unbound, world)).rejects.toThrow(new NotApprovedError("OracleNotBuilt"));
     expect(world.submissions).toEqual([]);
+  });
+
+  describe("the run's own limits and records (3d-1 review)", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("presses nothing on the site when the press can't be recorded", async () => {
+      const { world, ports, log } = oracleWorld({
+        sections: [{ last: true, fields: SIGNATURE }],
+        pressStore: "throw",
+      });
+      expect([reason(await submit(ports, world)), log]).toEqual(["driver_error", []]);
+    });
+
+    it("stops before the next step once the run's time is spent, pressing nothing more", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const { world, ports, log } = oracleWorld({
+        sections: [
+          { last: false, fields: CONTACT },
+          { last: true, fields: SIGNATURE },
+        ],
+        onFill: () => vi.setSystemTime(Date.now() + GENERIC_RUN_BUDGET_MS + 1),
+      });
+      const result = await submit(ports, world);
+      expect([reason(result), log]).toEqual([
+        "driver_error",
+        ["email:1", "code", "fill:firstName,lastName"],
+      ]);
+    });
+
+    it("hands off as driver_error when Submit's step throws", async () => {
+      const { world, ports } = oracleWorld({
+        sections: [{ last: true, fields: SIGNATURE }],
+        onSubmit: () => {
+          throw new TypeError("page closed");
+        },
+      });
+      expect(reason(await submit(ports, world))).toBe("driver_error");
+    });
+
+    it("tells the host's breaker the site answered, and keeps what the browser saw", async () => {
+      const { world, ports } = oracleWorld({ sections: [{ last: true, fields: SIGNATURE }] });
+      await submit(ports, world);
+      expect([
+        world.reports.map((r) => r.outcome),
+        world.diagnostics.map((d) => d.trace.steps.map((s) => `${s.step}:${s.outcome}`)),
+      ]).toEqual([[{ ok: true }], [["open:done", "fill:done", "submit:done"]]]);
+    });
   });
 });

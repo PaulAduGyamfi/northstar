@@ -2497,7 +2497,12 @@ Exists now:
     Paul's handoff at the `form` stage: a sign-in stop is `account` (or its challenge), a required
     field nothing fills `unmapped_required` with the locators, what the site kept or a page it
     doesn't know `form_changed`, a thrown step `driver_error`, and a pressed Submit
-    `no_confirmation` (no confirmation is recognized yet).
+    `no_confirmation` (no confirmation is recognized yet). No step starts once the run's budget
+    (`GENERIC_RUN_BUDGET_MS` from the claim) is spent; a challenge shown after Submit still counts
+    as pressed; the site's breaker hears a served page as working and its own timeout as a
+    failure; and each stop keeps what the browser saw (NS-358). "Preferred Full Name" takes
+    nothing (slice 4a's review: the package never holds Paul's full name), so a form requiring it
+    stops before Submit, and an Oracle site's apply URL with no `oracle` part is refused too.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own

@@ -12,12 +12,13 @@ import { ORACLE_PHONE_LOCATOR } from "./oracle-collect.js";
 // Paul never approved it.
 
 // The recorded fixed fields (`specs/NS-391/recorded-oracle.md`) and the contact detail each takes.
-// "Preferred Full Name" is Oracle's required box for the name the employer uses: Paul's own full
-// name, as on his contact details (never a nickname: nothing stores one).
+// Never Paul's full name: the package's values don't hold it (slice 4a's review), and the only box
+// that takes it is the e-signature's, from the package's own signature. "Preferred Full Name"
+// (`namInformation15`) takes nothing, so a form requiring it stops before Submit until it has its
+// own recorded mapping.
 const FIXED: Readonly<Record<string, ValueKey>> = {
   firstName: { source: "contact", field: "firstName" },
   lastName: { source: "contact", field: "lastName" },
-  namInformation15: { source: "contact", field: "fullName" },
   [ORACLE_PHONE_LOCATOR]: { source: "contact", field: "phone" },
 };
 

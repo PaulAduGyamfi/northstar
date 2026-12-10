@@ -31,7 +31,8 @@ export type OracleSectionSite = {
   next(actions: readonly OracleAction[]): Promise<SiteStep<"next">>;
   // On the last section only: reads it again (the same fields, every value still there, the
   // honeypot empty), presses Submit once with Enter and waits for the page to leave the section.
-  // `left`: it left; `stayed`: the site kept the section (a field it refused). Never pressed twice.
+  // `left`: it left (to any page, a challenge included); `stayed`: the site kept the section (a
+  // field it refused). A not-ok answer only ever comes from the read before the press. Never pressed twice.
   submit(actions: readonly OracleAction[]): Promise<SiteStep<"left" | "stayed">>;
 };
 
@@ -45,15 +46,21 @@ export type OracleSectionsOutcome =
   | { kind: "unapproved_on_site"; prefilled: string[]; savedItems: number }
   | { kind: "challenge"; challenge: Challenge }
   // A page the recording doesn't show, a value that didn't take, or more sections than it knows.
-  | { kind: "unknown" };
+  | { kind: "unknown" }
+  // The run's time was spent before a step: nothing more was typed or pressed.
+  | { kind: "out_of_time" };
 
 export async function fillOracleSections(
   site: OracleSectionSite,
   approved: OracleApproved,
   keyForQuestion: KeyForQuestion,
+  // Whether the run still has time; asked before every step, so a spent run types and presses
+  // nothing more (the gateway's run budget, below the claim's lease).
+  timeLeft: () => boolean = () => true,
 ): Promise<OracleSectionsOutcome> {
   let uses: ReadonlyMap<number, number> = new Map();
   for (let n = 1; n <= MAX_ORACLE_SECTIONS; n++) {
+    if (!timeLeft()) return { kind: "out_of_time" };
     const read = await guarded("section", () => site.section());
     if (!read.ok) return failed(read);
     if (read.value.savedItems > 0) {
@@ -66,10 +73,12 @@ export async function fillOracleSections(
         : { kind: "unapproved_on_site", prefilled: plan.prefilled, savedItems: 0 };
     }
     uses = plan.uses;
+    if (!timeLeft()) return { kind: "out_of_time" };
     const filled = await guarded("fill", () => site.fill(plan.actions));
     if (!filled.ok) return failed(filled);
     // The last section's plan goes back with it: Submit checks every value again before its press.
     if (read.value.last) return { kind: "ready_to_submit", sections: n, actions: plan.actions };
+    if (!timeLeft()) return { kind: "out_of_time" };
     const moved = await guarded("next", () => site.next(plan.actions));
     if (!moved.ok) return failed(moved);
   }
