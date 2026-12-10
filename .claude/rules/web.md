@@ -179,8 +179,8 @@ are CSS variables in `apps/web/app/globals.css`.
   runs (`everyWords`) and its last pass in words (`agoWords`); "Never yet" before its first pass,
   and an unreadable list never says a loop is off. A loop the worker leaves unstarted until its settings are
   there (notifications, Gmail and Calendar reads, interview prep) gets an `off` pass at start and
-  reads "Off" with what turns it on (`LOOP_TURNS_ON`); when no loop has ever run, Status's
-  headline says Northstar hasn't started (`NEVER_STARTED`), never "Everything is working." (the
+  reads "Off" with every reason it may be off and when it last checked (`LOOP_OFF_WORDS`); when no loop has ever run, Status's
+  headline says Northstar hasn't started (`NEVER_STARTED`, `neverStarted`), never "Everything is working." (the
   2026-12-10 click-through).
 - Companies to watch (NS-330 slice 4) says how many companies Northstar found (`foundCountLine`)
   and has one "Stop/Start finding new companies" button (`DiscoveryToggle`), which only flips the

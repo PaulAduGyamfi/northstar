@@ -174,6 +174,12 @@ add the key. Other settings are lines in `.env.app` (remove the `#` at the start
    on the same page, or pause **Reading your Gmail and Calendar on its own** on the Status page. If Google stops
    accepting the sign-in (for example after you change your Google password), Today and
    `pnpm beta:check` say "Reconnect Gmail and Calendar": open the same page and connect again.
+6. Planning interview prep on its own: once you confirm an interview, Northstar can plan prep time
+   for it every hour and put each plan in **To approve**. It plans only from what it already knows
+   and never writes your calendar (approved plans still go to your calendar through the prep step
+   under "Steps you run yourself"). It is off until you set `WORKER_PREP_PLAN=on` and your time
+   zone in `PREP_TIME_ZONE` (or `ALERT_TIME_ZONE`) in `.env.app`; then stop Northstar with Ctrl-C
+   and run `pnpm start` again. Until then the Status page lists it as off.
 
 **To stop sending at once**, pause **Sending applications** on the Status page: nothing is sent
 from the next step on, with no restart. The Status page can also pause new jobs from each kind of

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoWords, everyWords, type Loops, loopRows } from "./loops";
+import { agoWords, everyWords, type Loops, loopRows, neverStarted } from "./loops";
 
 const loop = (
   key: string,
@@ -60,7 +60,7 @@ describe("loopRows", () => {
     ]);
   });
 
-  it("says what turns on a loop the worker left unstarted, not when it last checked", () => {
+  it("says every reason a set-up loop may be off, and when it last checked", () => {
     const rows = loopRows({
       loops: [
         loop("prep_plan", { outcome: "off", minutesAgo: 9 }, null),
@@ -71,14 +71,27 @@ describe("loopRows", () => {
     expect(rows.map((r) => [r.label, r.lines[1]])).toEqual([
       [
         "Off",
-        "It stays off until you turn on interview prep planning in Northstar's settings file.",
+        'Off. It stays off until you turn it on, as "Turning things on" in the setup guide says. It last checked 9 minutes ago.',
       ],
-      ["Off", "It starts once you connect Gmail in Settings, Gmail and Calendar."],
       [
         "Off",
-        'It starts once notifications are set up. "Turn on notifications" in the setup guide shows how.',
+        'Off. Gmail and Calendar must be set up, as "Turning things on" in the setup guide says, and connected in Settings. Or it is paused. It last checked 9 minutes ago.',
+      ],
+      [
+        "Off",
+        'Off. It needs notifications set up, as "Turn on notifications" in the setup guide says, or it is paused. It last checked 9 minutes ago.',
       ],
     ]);
+  });
+
+  it("says Northstar never started only when it read loops and none has run", () => {
+    expect([
+      neverStarted({ loops: [] }),
+      neverStarted({ loops: [loop("board_poll", null), loop("notify", null)] }),
+      neverStarted({
+        loops: [loop("board_poll", null), loop("notify", { outcome: "off", minutesAgo: 1 })],
+      }),
+    ]).toEqual([false, true, false]);
   });
 
   it("reads a loop as off when Paul turned its setting off since its last pass", () => {

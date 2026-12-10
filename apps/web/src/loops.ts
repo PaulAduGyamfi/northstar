@@ -34,14 +34,22 @@ export const LOOP_NAMES: Record<string, string> = {
   stale_sweep: "Clearing sends that got stuck",
 };
 
-// What turns on a loop the worker doesn't start until its settings are there (the 2026-12-10
-// click-through): the worker records an "off" pass for each at start, and its row says this.
-export const LOOP_TURNS_ON: Record<string, string> = {
-  notify: `It starts once notifications are set up. ${inGuide("notifications")} shows how.`,
-  google_inbox: "It starts once you connect Gmail in Settings, Gmail and Calendar.",
-  google_interviews: "It starts once you connect your calendar in Settings, Gmail and Calendar.",
-  prep_plan: "It stays off until you turn on interview prep planning in Northstar's settings file.",
+// Why a loop that can't run until its settings are there may be off, and what to do (the
+// 2026-12-10 click-through). The worker records an "off" pass for each at start, and a running one
+// records "off" while it is paused or not set up, so each line covers every reason and keeps when
+// it last checked.
+export const LOOP_OFF_WORDS: Record<string, (ago: string) => string> = {
+  notify: (ago) =>
+    `Off. It needs notifications set up, as ${inGuide("notifications")} says, or it is paused. It last checked ${ago}.`,
+  google_inbox: (ago) => googleOff(ago),
+  google_interviews: (ago) => googleOff(ago),
+  prep_plan: (ago) =>
+    `Off. It stays off until you turn it on, as ${inGuide("turningOn")} says. It last checked ${ago}.`,
 };
+
+function googleOff(ago: string): string {
+  return `Off. Gmail and Calendar must be set up, as ${inGuide("turningOn")} says, and connected in Settings. Or it is paused. It last checked ${ago}.`;
+}
 
 export type LoopRow = {
   key: string;
@@ -74,6 +82,12 @@ export function agoWords(minutes: number): string {
 }
 
 export const NEVER_YET = "Never yet";
+
+// No loop has ever run: Northstar was never started (the 2026-12-10 click-through). An empty list
+// says nothing either way.
+export function neverStarted(body: Loops): boolean {
+  return body.loops.length > 0 && body.loops.every((loop) => loop.lastPass === null);
+}
 
 // One row per loop the page knows, in the API's order.
 export function loopRows(body: Loops): LoopRow[] {
@@ -118,7 +132,7 @@ export function loopRows(body: Loops): LoopRow[] {
         health: "off",
         lines: [
           every,
-          (outcome.data === "off" && !settingOff ? LOOP_TURNS_ON[loop.key] : undefined) ??
+          (outcome.data === "off" && !settingOff ? LOOP_OFF_WORDS[loop.key]?.(ago) : undefined) ??
             `Off or not set up yet. It last checked ${ago}.`,
         ],
       });

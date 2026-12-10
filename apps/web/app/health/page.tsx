@@ -6,7 +6,7 @@ import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { DeadLettersBody } from "../../src/dead-letters";
 import { shortTime, statusView } from "../../src/health";
-import { type LoopRow, LoopsBody, loopRows } from "../../src/loops";
+import { type LoopRow, LoopsBody, loopRows, neverStarted } from "../../src/loops";
 import { SESSION_COOKIE } from "../../src/session";
 import { inGuide } from "../../src/setup-guide";
 import { SpendBody, spendView } from "../../src/spend";
@@ -51,10 +51,7 @@ export default async function HealthPage() {
   // list is null, so it doesn't say so then either. No loop ever run means Northstar never started.
   const status = statusView(health, shortTime, {
     stuck: letters.kind === "ok" ? letters.body.items.length : null,
-    neverStarted:
-      loops.kind === "ok" &&
-      loops.body.loops.length > 0 &&
-      loops.body.loops.every((loop) => loop.lastPass === null),
+    neverStarted: loops.kind === "ok" && neverStarted(loops.body),
   });
   // Approved applications that can't go out now (NS-384 slice 2): never green while they wait.
   const waiting = waitingView(waitingRead, "/health");

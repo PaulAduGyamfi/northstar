@@ -184,6 +184,7 @@ export function statusView(
       parts.length,
       needs,
       paused,
+      // Not `?? 0`: null (the list couldn't be read) must stay null.
       extra.stuck === undefined ? 0 : extra.stuck,
       extra.neverStarted === true,
     ),
