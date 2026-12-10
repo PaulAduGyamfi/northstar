@@ -174,7 +174,8 @@ export const MAX_ATTENTION_PER_PUSH = 50;
 
 // Things that need Paul (NS-374 item 23): stuck work, an email that may change an application, a
 // package stopped for him, a Google sign-in that broke. How many, nothing else; a tap opens
-// Status, where each one is listed. It names nothing and acts on nothing.
+// Status, which lists the stuck work and the sign-in and links on to the rest (an email to decide
+// is in the Inbox, a stopped package on its application). It names nothing and acts on nothing.
 export const AttentionPush = z
   .object({
     v: z.literal(1),

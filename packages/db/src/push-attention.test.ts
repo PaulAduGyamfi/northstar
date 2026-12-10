@@ -10,6 +10,7 @@ import {
   readAttentionToNotify,
   recordAttentionPushResult,
 } from "./push-attention-write.js";
+import { readStalePushClaims } from "./push-notify-write.js";
 import { pushNotification } from "./push-schema.js";
 import { domainEvent } from "./schema.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
@@ -145,6 +146,21 @@ describe("claiming an attention push", () => {
       id,
       [`attention_event:${id}:notify`],
     ]);
+  });
+});
+
+describe("a lost attention push", () => {
+  it("is reported once, under its first claim, whatever it counted", async () => {
+    const covered = await claimAttentionNotifications(db, candidateId, [
+      await letter("pipeline.job"),
+      await letter("jobs.poll"),
+      await event("google.grant_broken", {}),
+    ]);
+    // Twenty minutes later by the Gate's clock: past the 15-minute lease.
+    await gateNow(new Date(Date.now() + 20 * 60_000));
+    const stale = await readStalePushClaims(db, candidateId);
+    const lowest = covered.map((c) => c.notificationId).sort()[0];
+    expect([covered.length, stale.map((c) => c.notificationId)]).toEqual([3, [lowest]]);
   });
 });
 

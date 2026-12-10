@@ -20,7 +20,9 @@ sends are pushed already.
 - **The push.** A new strict payload, `{ v: 1, kind: "attention", count }` (`AttentionPush`,
   `packages/domain`), at most 256 bytes.
   - Words: "Needs your attention" / "N things need you in Northstar. Open it to see them."
-  - A tap opens Status (`/health`). One replacing tag, `attention`.
+  - A tap opens Status (`/health`). One replacing tag, `attention`. Status lists the stuck work
+    and the sign-in; an email to decide is in the Inbox and a stopped package on its application,
+    both also on Activity. (Remaining: a line on Status pointing to those two.)
   - The words are fixed and mirrored in `sw.js`, and the parity test holds them equal.
   - It names no item, company or reason.
 - **What counts.** The candidate's `domain_event`s of these types, from the last 24 hours by the
@@ -68,7 +70,9 @@ sends are pushed already.
   - nothing goes while `push` is off or no browser listens;
   - a second pass within the hour sends nothing;
   - an undelivered push is one letter, never pushed again, and a stale claim is `outcome_unknown`,
-    both on `candidate:<id>`;
+    both on `candidate:<id>`, and a lost push of several events is one `outcome_unknown` letter
+    (`readStalePushClaims` reports an attention batch once, by its shared claim time);
+  - nothing is claimed or sent while `push` is switched off;
   - a `push.notify` letter is never pushed.
 
 ## Decisions made without Paul

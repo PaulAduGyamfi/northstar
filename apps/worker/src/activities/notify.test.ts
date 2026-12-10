@@ -611,8 +611,28 @@ describe("notifyPass: things that need Paul's attention (NS-374 item 23)", () =>
     ]);
   });
 
-  it("reports a claim left without a result as outcome_unknown on Paul's own aggregate", async () => {
+  it("claims and sends nothing while push is switched off", async () => {
     await stuck("pipeline.job");
+    await subscribe();
+    await setKillSwitch(db, {
+      candidateId,
+      subsystem: "push",
+      enabled: false,
+      actor: "user",
+      reason: "Quiet for a while",
+    });
+    const { ports: p, sent } = ports();
+    const pass = await notifyPass(p, candidateId);
+    expect([pass.idle, sent, (await p.attentionToNotify(candidateId)).length]).toEqual([
+      "switched_off",
+      [],
+      1,
+    ]);
+  });
+
+  it("reports a lost push of several items as one outcome_unknown letter on Paul's own aggregate", async () => {
+    await stuck("pipeline.job");
+    await stuck("jobs.poll");
     await subscribe();
     const { ports: p, sent } = ports();
     const listed = await p.attentionToNotify(candidateId);
