@@ -11,6 +11,8 @@ const Fill = z.discriminatedUnion("from", [
     field: z.enum(["firstName", "lastName", "fullName", "email", "phone"]),
   }),
   z.object({ from: z.literal("resume") }),
+  // NS-390: the cover letter, shown by "Show the cover letter" on the card.
+  z.object({ from: z.literal("cover_letter") }),
   z.object({ from: z.literal("value"), value: z.string() }),
 ]);
 export type GenericFillView = z.infer<typeof Fill>;
@@ -35,6 +37,7 @@ const CONTACT_WORDS: Record<"firstName" | "lastName" | "fullName" | "email" | "p
 export function fillWords(fill: GenericFillView): string {
   if (fill.from === "contact") return CONTACT_WORDS[fill.field];
   if (fill.from === "resume") return "your resume";
+  if (fill.from === "cover_letter") return "your cover letter";
   return fill.value;
 }
 

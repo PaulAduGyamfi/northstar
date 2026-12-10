@@ -7,6 +7,7 @@ import {
   connectDb,
   dbSpendMeter,
   discoverBoard,
+  dismissDuplicateSuggestion,
   dueWatches,
   listDuplicateSuggestions,
   listJobs,
@@ -262,7 +263,10 @@ try {
         }),
     },
     // Duplicate suggestions from job embeddings (NS-129 slice 3), for Paul to compare.
-    dupes: { list: () => listDuplicateSuggestions(db, candidateId) },
+    dupes: {
+      list: () => listDuplicateSuggestions(db, candidateId),
+      dismiss: (suggestionId) => dismissDuplicateSuggestion(db, { candidateId, suggestionId }),
+    },
     // A company's own mail domains, entered by Paul (NS-252).
     domains: {
       read: () => readCompanyDomains(db, candidateId),

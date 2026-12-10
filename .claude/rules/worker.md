@@ -153,7 +153,11 @@ with a real OpenAI key (`config.embedding`) runs job embeddings last (`embedForP
 setting read each pass, nothing sent unless it is on with a threshold, one client per candidate
 behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll.
 Since NS-374 item 25 an alert or embedding pass that throws is also one `jobs.poll` letter a step a
-UTC day (`stepLetter`, best effort): never only a log line, and never a failed poll. Since
+UTC day (`stepLetter`, best effort): never only a log line, and never a failed poll.
+Since NS-374 item 32 a pass with a Claude key (`config.draftingLlm`) reads drafts again before
+scoring (`draftExtractStep`, `completeDrafts`): a few a pass within a daily limit, one gateway per
+candidate behind `agent:job-extract`, the breaker and the spend cap; a throw is logged by class and a
+`drafts_pass_failed` letter a day, never a failed poll. Since
 NS-379 the pass keeps scoring's answer (`scoring`, `scored`; codes and a count only): never throw
 it away, since a pass with no resume or preferences scores nothing. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
@@ -226,6 +230,8 @@ same way: a feed's career-site posting through the read, the filing, the approva
 `submitGeneric` in a real Chromium, with the real WebRTC check and guard and its checking proxy started (it carries no traffic: the route answers first; the proxy's own rules are `generic-browser-e2e.test.ts`'s and its own tests'). Its
 launcher (`routedGenericLaunch`, `src/test/career-pages.ts`) changes only the career site's DNS
 answer; never loosen any other check there to make it pass.
+Its part 2, `src/feeds-scoring-e2e.test.ts`, runs the board poll pass over an HN watch and an RSS
+feed to scored jobs and unscored drafts; it reads the readers' answers, never their parsing rules.
 `src/limits-e2e.test.ts` (#794 item 39) holds the same-company hold, the queue's daily cap and
 the apply daily cap end to end on the worker's own activities; its browser is a stand-in
 `FormDriver`, so the claim, the press record and the submitted move stay the gateway's own.

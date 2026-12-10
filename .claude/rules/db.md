@@ -84,7 +84,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   email matching never writes either.
 - Jobs (NS-114) are written through `job-write.ts` only: `saveIngestedJob` (create, merge as a new
   `job_source`, or unchanged) and `setJobField` (Paul's edits; since NS-338 slice 3 also
-  `fillDraftJob`, a draft's title and company from the app, through it). A job missing a title or
+  `fillDraftJob`, a draft's title and company from the app, through it). The one other writer is
+  `recordDraftExtract` (`draft-extract-write.ts`, NS-374 item 32), which fills only a draft's
+  missing title or company with job-write's own `missingOf` and `companyIdFor`. A job missing a title or
   company is a `draft`; a check refuses a `ready` one without them. Job events carry ids, counts
   and methods, never a title, company or URL.
 - The watchlist (NS-115, ADR-0015) is `company_watch`, written only through `watch-write.ts`. It
@@ -125,7 +127,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Removing it never deletes the file: a package already filed with it still reads the same bytes.
   Since slice 2b-1 `requestPackageApproval` takes a package's `coverLetter` only when its SHA-256 is
   `readPackageInputs`' `coverLetterSha256` (the Gate derives it; never the producer's word), and the
-  Queue reads a package's letter only through `package-cover-letter-read.ts` (read-only).
+  Queue reads a package's letter only through `package-cover-letter-read.ts` (read-only), which
+  since the general filler slice reads `generic_application_package` rows too;
+  `requestGenericPackageApproval` holds a generic package's letter to the same rule.
   Letters Northstar drafted (NS-390 slice 3, migration 0146) are `cover_letter`, one per candidate
   and application, append-only (a trigger), written only through `cover-letter-draft-write.ts`
   (`saveDraftedCoverLetter`, under the application's row lock; a second save stores nothing). The
@@ -140,6 +144,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   of its job's newest form (`extraFileFields`), under the application's row lock. They are read by
   `readApplicationFiles`. `requestPackageApproval` takes a package's `extraFiles` only when each one
   is that field's file there.
+  Drafts read again (NS-374 item 32) have no table either: one event per job by `system`, keyed
+  `job:<id>:draft_extract` (`job.draft_completed` when it filled a field, else
+  `job.draft_extract_tried` with an outcome code), written only through `recordDraftExtract`
+  (`draft-extract-write.ts`) under the job's row lock. It fills only a title or company the draft
+  lacks, never one Paul set; `readExtractableDrafts` lists drafts with a description and no such
+  event. Field names and codes only, never a title, company or text.
   Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
@@ -373,6 +383,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   of employer text only, and its text is never stored (the SHA-256 is). A suggestion never merges,
   edits or deletes a job. `job.duplicate_suggested` carries ids and the similarity; its feed line
   is a fixed-word `reason`. Storing a vector writes no event.
+  Paul's "Not the same job" (NS-284 item 3) is `job_duplicate_dismissal`, one per suggestion,
+  append-only (a trigger), written only through `dismissDuplicateSuggestion`; an insert trigger
+  (not a foreign key, which would change the suggestion table's TRUNCATE refusal) keeps the
+  suggestion the row's candidate's own. `listDuplicateSuggestions` leaves dismissed pairs out, and
+  `job.duplicate_dismissed` carries ids only.
 - LLM spend (NS-176, ADR-0021) is `llm_spend`, append-only (a trigger), written only through
   `spend-write.ts`: a route name and micro-dollars per reply, never a prompt, input or output.
   `readLlmSpend` sums by the UTC day and month.
