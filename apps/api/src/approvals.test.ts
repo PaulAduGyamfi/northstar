@@ -98,7 +98,7 @@ beforeEach(async () => {
       return { ok: false, error: { kind: "NotPending" } };
     },
     // NS-203 slice 6: R1's answer is for Globex; an edit of R1 files R2.
-    answerContext: async () => ({ company: "Globex", maxLength: 40 }),
+    answerContext: async () => ({ company: "Globex", maxLength: 40, reused: true }),
     editAnswer: async (input) => {
       calls.push(["editAnswer", input]);
       return input.requestId === R1
@@ -584,6 +584,15 @@ describe("POST /approvals/edit-answer (NS-203 slice 6)", () => {
     ]);
   });
 
+  it("lets an answer for one application's own question name its company (NS-374 item 10)", async () => {
+    ports.answerContext = async () => ({ company: "Globex", maxLength: 40, reused: false });
+    const res = await post("/approvals/edit-answer", { requestId: R1, text: "I love Globex." });
+    expect([res.status, calls]).toEqual([
+      200,
+      [["editAnswer", { requestId: R1, text: "I love Globex." }]],
+    ]);
+  });
+
   it("answers 409 not_pending for an answer that no longer waits", async () => {
     const res = await post("/approvals/edit-answer", { requestId: D1, text: "I built it." });
     expect([res.status, JSON.parse(res.body).error]).toEqual([409, "not_pending"]);
@@ -979,6 +988,21 @@ describe("an answer draft in the queue (NS-281 slice 3b)", () => {
       storyCount: 0,
       atomCount: 0,
       writtenByYou: true,
+    });
+  });
+
+  it("shows the employer's own question for an answer for this application only (NS-374 item 10)", async () => {
+    ports.readAnswer = async () => ({
+      ...STORED,
+      canonicalId: "field-0123456789abcdef",
+      kind: "this_application",
+      // A hidden right-to-left mark the page must never show.
+      question: "What would you change\u200f about our onboarding?",
+    });
+    const res = await get(`/approvals/answer?requestId=${R1}`);
+    expect(JSON.parse(res.body)).toMatchObject({
+      question: "What would you change about our onboarding?",
+      kind: "this_application",
     });
   });
 

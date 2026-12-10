@@ -1,4 +1,5 @@
 import {
+  askedAs,
   CANONICAL_QUESTIONS,
   type ContactDetails,
   type ContactKeyField,
@@ -37,7 +38,12 @@ import {
   QUALIFIED_FIELDS,
   type Setting,
 } from "@northstar/profile";
-import type { BankEntry } from "./assemble.js";
+import {
+  type BankEntry,
+  type DraftableQuestion,
+  fieldAnswerId,
+  genericWording,
+} from "./assemble.js";
 
 // The general form filler's map and package (NS-316 slice 8a, ADR-0034 items 3 and 4), as plain
 // code with no model or I/O. A page the generic reader read (its labels and options are the
@@ -65,6 +71,9 @@ export type MapContext = {
   bank: ReadonlyMap<string, BankEntry>;
   // The job's company, for a banked answer's {company} slot.
   company: string | null;
+  // This application's approved answers to its own unmatched questions (NS-374 item 10), by the
+  // field's locator, with the question each was approved for.
+  fieldAnswers?: ReadonlyMap<string, { question: string; text: string }>;
 };
 
 // Why a field has no value. The locator is the employer's own text, kept for the caller to match
@@ -296,6 +305,22 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
       if (adapted.status !== "ok") return { ok: false, reason: "no_value" };
       return { ok: true, value: adapted.text };
     }
+    case "this_application": {
+      // Paul's approved answer to this field's own question (NS-374 item 10), only while the form
+      // still asks exactly what he approved it for, and only into a text box.
+      if (!isFreeText(field)) return { ok: false, reason: "kind_mismatch" };
+      const found = ctx.fieldAnswers?.get(field.locator);
+      if (found === undefined) return { ok: false, reason: "no_value" };
+      if (found.question !== askedAs(label)) return { ok: false, reason: "not_matched" };
+      // The same slot filling as a banked answer ({company}), and never cut to fit.
+      const adapted = adaptAnswer(
+        { shortText: found.text, longText: null },
+        { company: ctx.company, maxLength: field.maxLength },
+      );
+      if (adapted.status === "too_long") return { ok: false, reason: "too_long" };
+      if (adapted.status !== "ok") return { ok: false, reason: "no_value" };
+      return { ok: true, value: adapted.text };
+    }
   }
 }
 
@@ -304,7 +329,7 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
 // take, and a field with no pick all come back unmapped. A pick for a locator not on the page, or
 // a second pick for one, is ignored: the page is the list of fields.
 export function checkFieldMap(
-  page: GenericFormPage,
+  page: Pick<GenericFormPage, "fields">,
   picks: readonly FieldPick[],
   ctx: MapContext,
 ): CheckedMap {
@@ -371,7 +396,7 @@ export function checkFieldMap(
 // Code's own picks for a page: each field's label read by code alone, with no model. A contact
 // label, the resume, a factual question Paul's settings answer, or a narrative question with a
 // banked answer; anything else is no pick. The result still goes through checkFieldMap.
-export function codePicks(page: GenericFormPage, ctx: MapContext): FieldPick[] {
+export function codePicks(page: Pick<GenericFormPage, "fields">, ctx: MapContext): FieldPick[] {
   return page.fields.map((field) => ({ locator: field.locator, key: codeKey(field, ctx) }));
 }
 
@@ -385,6 +410,13 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
     return field.required && hasLetter && isCoverLetterLabel(label)
       ? { source: "file", file: "cover_letter" }
       : null;
+  }
+  // Paul's approved answer to this very question for this application (NS-374 item 10) comes
+  // first: it was drafted or typed because code's own reading gave the field no value (a label
+  // that matches a question but adds its own ask), so that reading must not shadow it.
+  const own = ctx.fieldAnswers?.get(field.locator);
+  if (isFreeText(field) && own !== undefined && own.question === askedAs(label)) {
+    return { source: "this_application" };
   }
   const contact = contactFieldOf(label);
   if (contact !== null) return { source: "contact", field: contact };
@@ -401,6 +433,61 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
     if (code !== undefined) return { source: "answer", code };
   }
   return null;
+}
+
+// The required free-text questions of a generic page a drafter may draft for (NS-374 item 10),
+// as `draftableQuestions` gives them for a Greenhouse form. A narrative question with no banked
+// answer is asked in the canonical wording, its answer banked for reuse; any other question code
+// can't answer is asked in the employer's own words, for this application only, after them. A
+// negated, disguised or unlabelled field, a choice, a file, an optional field and a value that
+// can't fit are never offered: the general filler gives such fields no value anyway.
+export function genericDraftable(
+  page: Pick<GenericFormPage, "fields">,
+  ctx: MapContext,
+): DraftableQuestion[] {
+  const picks = new Map(codePicks(page, ctx).map((p) => [p.locator, p.key]));
+  const checked = checkFieldMap(
+    page,
+    [...picks].map(([locator, key]) => ({ locator, key })),
+    ctx,
+  );
+  const fields = new Map(page.fields.map((f) => [f.locator, f]));
+  const banked: DraftableQuestion[] = [];
+  const own: DraftableQuestion[] = [];
+  for (const miss of checked.unmapped) {
+    const field = fields.get(miss.locator);
+    const label = field?.label ?? null;
+    if (!miss.required || field === undefined || label === null || !isFreeText(field)) continue;
+    if (isNegatedQuestion(label) || isDisguisedLabel(label)) continue;
+    const key = picks.get(miss.locator) ?? null;
+    if (key?.source === "answer" && miss.reason === "no_value") {
+      const match = matchQuestion(label);
+      const canonical = CANONICAL_QUESTIONS.find((q) => q.id === key.code);
+      if (match.status !== "matched" || canonical === undefined) continue;
+      banked.push({
+        fieldName: field.locator,
+        canonicalId: key.code,
+        confidence: match.confidence,
+        question: genericWording(canonical.text),
+        maxLength: field.maxLength,
+      });
+      continue;
+    }
+    // Code found nothing for it, or a banked answer it can't take (its other words): the
+    // employer's own question. A value that is there but doesn't fit is Paul's to shorten.
+    if (miss.reason !== "no_pick" && miss.reason !== "not_matched") continue;
+    const question = askedAs(label);
+    if (question.length === 0 || /\p{Cc}/u.test(question)) continue;
+    own.push({
+      fieldName: field.locator,
+      canonicalId: fieldAnswerId(field.locator, question),
+      confidence: 0,
+      question,
+      maxLength: field.maxLength,
+      thisApplication: true,
+    });
+  }
+  return [...banked, ...own];
 }
 
 // The needs-you codes for a checked map's required fields with no value, with counts.

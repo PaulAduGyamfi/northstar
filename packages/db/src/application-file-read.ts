@@ -37,7 +37,7 @@ export async function readApplicationFileView(
     .where(and(eq(application.id, applicationId), eq(application.candidateId, candidateId)));
   if (!app) return null;
   const [form] = await db
-    .select({ questions: jobForm.questions })
+    .select({ ats: jobForm.ats, questions: jobForm.questions })
     .from(jobForm)
     .where(and(eq(jobForm.candidateId, candidateId), eq(jobForm.jobId, app.jobId)))
     .orderBy(desc(jobForm.position))
@@ -45,7 +45,7 @@ export async function readApplicationFileView(
   const files = await readApplicationFiles(db, candidateId, applicationId);
   return {
     open: OPEN.has(app.status),
-    fields: extraFileFields(form?.questions ?? []).map((f) => {
+    fields: extraFileFields(form?.ats === "greenhouse" ? form.questions : []).map((f) => {
       const added = files.get(f.fieldName);
       return {
         ...f,

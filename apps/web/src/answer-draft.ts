@@ -6,9 +6,11 @@ import type { QueueItem } from "./approvals";
 // later forms (ANS-006), so Paul reads exactly the text that would be banked.
 
 export const AnswerBody = z.object({
-  // The canon's wording, or null when the canon doesn't know the question any more.
+  // The canon's wording, or null when the canon doesn't know the question any more. For an answer
+  // for this application only (NS-374 item 10), the employer's own question, already cleaned by
+  // the API; shown as text only.
   question: z.string().nullable(),
-  kind: z.enum(["reusable_narrative", "company_specific"]),
+  kind: z.enum(["reusable_narrative", "company_specific", "this_application"]),
   shortText: z.string(),
   longText: z.string().nullable(),
   storyCount: z.number().int().nonnegative(),
@@ -27,6 +29,7 @@ export function hasAnswerPreview(kind: QueueItem["kind"]): boolean {
 const KIND_WORDS: Record<AnswerBody["kind"], string> = {
   reusable_narrative: "Reused for other companies once you approve it.",
   company_specific: "Written for this company only.",
+  this_application: "Written for this job's own question. Northstar won't reuse it.",
 };
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -34,7 +37,11 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 // What Paul reads before he approves an answer, line by line, as plain text: the question, the
 // answer, its longer version when there is one, how it is reused, and what it cites.
 export function answerLines(answer: AnswerBody): string[] {
-  const lines = [`Question: ${answer.question ?? "a question Northstar no longer knows"}`];
+  const lines = [
+    answer.kind === "this_application"
+      ? `The job's question: ${answer.question ?? "a question Northstar can't show"}`
+      : `Question: ${answer.question ?? "a question Northstar no longer knows"}`,
+  ];
   lines.push(`Answer: ${answer.shortText}`);
   if (answer.longText !== null) lines.push(`Longer version: ${answer.longText}`);
   lines.push(KIND_WORDS[answer.kind]);

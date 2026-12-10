@@ -146,6 +146,10 @@ export const ValueKey = z.discriminatedUnion("source", [
   // Oracle site's package carries one, since its form requires the address and no other path's
   // mapper reads one. The Gate resolves it from `profile_address`.
   z.object({ source: z.literal("address"), field: z.enum(POSTAL_ADDRESS_FIELDS) }).strict(),
+  // Paul's approved answer to this application's own question in this very field (NS-374 item
+  // 10): the field is the mapped field's own locator, so the key holds nothing else. Only on the
+  // first page, on a free-text field; the Gate reads the answer again from storage.
+  z.object({ source: z.literal("this_application") }).strict(),
 ]);
 export type ValueKey = z.infer<typeof ValueKey>;
 
@@ -199,7 +203,8 @@ export const LATER_PAGE_PLAIN_FIELDS = [
 // approved). The producer
 // lists none of them anyway. The Gate refuses a key that needs a tick until ticking exists (slice 3).
 export function laterValueNeedsTick(key: ValueKey): boolean {
-  if (key.source === "answer") return true;
+  // An answer for one field of one form: never a later page's (the Gate refuses it there anyway).
+  if (key.source === "answer" || key.source === "this_application") return true;
   if (key.source !== "setting") return false;
   return (
     key.qualifier !== null || !(LATER_PAGE_PLAIN_FIELDS as readonly string[]).includes(key.field)
@@ -220,6 +225,8 @@ export function valueKeyId(key: ValueKey): string {
       return `answer:${key.code}`;
     case "address":
       return `address:${key.field}`;
+    case "this_application":
+      return "this_application";
   }
 }
 
@@ -264,6 +271,14 @@ export function mapProblems(page: GenericFormPage, fields: readonly MappedField[
       }
     } else if (mapped.optionIndex !== null) {
       problems.push(`option_on_free_text:${field.locator}`);
+    }
+    // An answer to the field's own question goes only into a text box (NS-374 item 10).
+    if (
+      mapped.key.source === "this_application" &&
+      field.kind !== "text" &&
+      field.kind !== "textarea"
+    ) {
+      problems.push(`own_answer_kind:${field.locator}`);
     }
     // A value longer than the field allows stops; it is never cut (ANS-003).
     if (field.maxLength !== null && mapped.value.length > field.maxLength) {

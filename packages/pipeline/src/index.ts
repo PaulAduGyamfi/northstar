@@ -87,6 +87,8 @@ export { buildOraclePackage, keyForOracleQuestion, oracleApplyUrlOf } from "./or
 // The caller that assembles and files a package (NS-227).
 export {
   draftableForApplication,
+  type MissingSettingReason,
+  missingSettingsForApplication,
   type PrepareResult,
   packageIdFor,
   preparePackage,

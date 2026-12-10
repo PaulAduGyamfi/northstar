@@ -1,6 +1,6 @@
 import type { CallGuard } from "@northstar/llm";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
-import { createGoogleGet } from "./google-get.js";
+import { createGoogleGet, isGoogleRefusal } from "./google-get.js";
 import type { GmailAccess } from "./oauth.js";
 import { GMAIL_AUTHSERV } from "./prefilter.js";
 
@@ -71,6 +71,15 @@ export class GmailError extends Error {
   ) {
     super(message);
   }
+}
+
+// The name a step reports when Gmail stops it (robustness pass 2026-12-10, #794): Google refusing
+// the account (a 403 it marked as a refusal: the API turned off, a missing permission) is
+// `GmailRefused`, since no breaker counts it and a caller must say so; anything else keeps its
+// class name. Only Google's own mark counts, never a status alone.
+export function gmailStopName(e: unknown): string {
+  if (e instanceof GmailError && e.status === 403 && isGoogleRefusal(e)) return "GmailRefused";
+  return e instanceof Error ? e.name : "Error";
 }
 
 export type GmailClient = {

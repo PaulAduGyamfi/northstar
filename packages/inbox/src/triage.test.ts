@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { FullMessage } from "./gmail.js";
 import { type MailClassifyInput, mailClassifyRoute } from "./mail-classify-route.js";
 import type { MailClassification } from "./mail-schema.js";
-import { classifyLinkedMail } from "./triage.js";
+import { classifyLinkedMail, NeedsModel } from "./triage.js";
 
 // Synthetic companies and mail only (the repo is public). A scripted gateway: no model, no network.
 const RECORD: CallRecord = {
@@ -104,6 +104,18 @@ describe("classifyLinkedMail", () => {
       },
     });
     expect(calls).toEqual([]);
+  });
+
+  it("sorts by rules with no Claude key, and throws NeedsModel for mail only the model could sort (NS-374 item 38)", async () => {
+    const noModel = { gateway: null, route: mailClassifyRoute() };
+    const byRules = await classifyLinkedMail(
+      noModel,
+      mail({ subject: "Thank you for applying for the Platform Engineer role at Globex" }),
+    );
+    await expect(
+      classifyLinkedMail(noModel, mail({ subject: "Next steps for your application" })),
+    ).rejects.toThrow(NeedsModel);
+    expect(byRules.kind).toBe("classified");
   });
 
   it("sends a confirmation subject from a forged sender to the model", async () => {
