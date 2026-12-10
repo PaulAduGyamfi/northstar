@@ -268,7 +268,10 @@ export async function derivePackage(
   // answer for this application's question, and (NS-416) a value the Gate itself reads from his
   // stored settings for the stored label (settingIsPauls). Anything else keeps it waiting for him.
   const settingIsPauls = (fieldName: string, value: string | string[]): boolean => {
-    const question = form?.questions.find((q) => q.fieldName === fieldName);
+    // Exactly one question of that name: a form naming a field twice leaves which label the page
+    // shows under it to chance, so nothing there goes out unseen (NS-416 security review).
+    const named = form?.questions.filter((q) => q.fieldName === fieldName) ?? [];
+    const question = named.length === 1 ? named[0] : undefined;
     if (question === undefined || typeof value !== "string") return false;
     if (!ANSWERABLE_KINDS.has(question.kind) || question.kind === "multi_select") return false;
     // A label that can hide a "not" is never answered from settings (the producer's own rule).
@@ -283,8 +286,10 @@ export async function derivePackage(
     // yesNoOption picks for a Yes or No (NS-388), exactly as assemblePackage fills it.
     const labels = question.choices.map((c) => c.label);
     const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
-    const equal = labels.find((l) => norm(l) === norm(read.answer));
-    if (equal !== undefined) return value === equal;
+    // Exactly one equal choice: two that read alike ("Yes", "yes ") leave the pick to chance.
+    const equal = labels.filter((l) => norm(l) === norm(read.answer));
+    if (equal.length > 1) return false;
+    if (equal.length === 1) return value === equal[0];
     const index = yesNoOption(read.answer, labels);
     return index !== null && value === labels[index];
   };

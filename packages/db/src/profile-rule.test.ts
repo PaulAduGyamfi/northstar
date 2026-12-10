@@ -169,6 +169,32 @@ describe("factual settings count as Paul's own details (NS-416)", () => {
     expect(await outcome(fx, "No")).toBeNull();
   });
 
+  it("waits for Paul when the stored form names the field twice", async () => {
+    const fx = await packageFixture(db, candidateId, { now: NOW, profileRule: true });
+    const q = question("Will you now or in the future require visa sponsorship?", ["Yes", "No"]);
+    await saveJobForm(db, {
+      candidateId,
+      jobId: fx.jobId,
+      ats: "greenhouse",
+      questions: [q, { ...q, label: "Do you smoke?" }],
+    });
+    const saved = await setProfileSetting(db, {
+      candidateId,
+      field: "needs_sponsorship",
+      value: "no",
+    });
+    if (!saved.ok) throw new Error(saved.error.kind);
+    expect(await outcome(fx, "No")).toBeNull();
+  });
+
+  it("waits for Paul when two choices read alike", async () => {
+    const fx = await setUp(
+      question("Will you now or in the future require visa sponsorship?", ["Yes", "No", "no "]),
+      { field: "needs_sponsorship", value: "no" },
+    );
+    expect(await outcome(fx, "No")).toBeNull();
+  });
+
   it("waits for Paul when no setting answers the question", async () => {
     const fx = await setUp(
       question("Are you legally authorized to work in Canada?", ["Yes", "No"]),

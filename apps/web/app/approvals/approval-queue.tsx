@@ -61,6 +61,10 @@ import { AnswerPreview } from "./answer-preview";
 import { CoverLetterPreview } from "./cover-letter-preview";
 import { DigestCard } from "./digest-card";
 import { LaterTicks } from "./later-ticks";
+
+// After "Add them and approve" on a package whose answers or letter must be read first (NS-416).
+const READ_THEN_APPROVE = "Show it again and read it, then approve it.";
+
 import { PrepPlanPreview } from "./prep-plan-preview";
 import { ResumePreview } from "./resume-preview";
 
@@ -507,7 +511,11 @@ export function ApprovalQueue({
               setMessage(words);
               // "Add them and approve" (NS-416): Paul's own approval of the edited request, through
               // the same decide as the card's Approve, so the server's checks and the undo hold.
-              if (approve === true) void decide([newId], "approve");
+              // A package whose answers or letter must be read first waits for that on its new card:
+              // the server keeps its read marks by request, so the edit has none yet.
+              if (approve === true && !current.readAnswersFirst && !current.coverLetter)
+                void decide([newId], "approve");
+              else if (approve === true) setMessage(`${words} ${READ_THEN_APPROVE}`);
             }}
             onAnswersShown={(id) => setAnswersShown((was) => new Set(was).add(id))}
             onLetterShown={(id) => setLettersShown((was) => new Set(was).add(id))}
