@@ -28,6 +28,10 @@ from verified senders without a model. Only the model's sorting needs the key.
   letters.
   - Replies by grade find nothing new to file, since nothing new is graded.
 - Nothing about an email is logged or stored for a skipped sort.
+- Known cost (security review): with no key, up to 25 emails waiting on the model are read
+  again on every pass, in memory only and under the `gmail` breaker. That costs Gmail quota but
+  leaks and drops nothing. Older mail that rules could sort may wait behind newer emails that
+  need the model, and `moreWaiting` shows it.
 
 ## Not in scope
 - `funnel inbox` itself still asks for `ANTHROPIC_API_KEY` as before (the command is Paul's;
