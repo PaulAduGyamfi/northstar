@@ -354,10 +354,12 @@ For every gateway (the Apply Gateway now, the others when they land):
   signature page, never an empty name. To approve words the signature since slice 4b-1. Since
   slice 4c a combobox is filled only by `choose` (all but the value's last character typed, then
   the one shown row whose whole words equal the value, read back as the whole value, so typed text
-  alone never passes), never by containment, Escape or the highlighted row. Only when the shorter
+  alone never passes, but for the fallback below), never by containment, Escape or the highlighted row. Only when the shorter
   text shows no exact row is the whole value typed once more (a list that answers only a whole
   value, such as ZIP codes; the site's own check before Next then guards that pick), and a list
-  showing no row at all is opened once with the box's own `<id>-toggle-button`. Those presses,
+  showing no row at all is opened once with the box's own shown `button[type="button"]`
+  `<id>-toggle-button`. A Yes/No label is pressed only when its radio's id is that element's alone
+  in the page. Those presses,
   the row's click and a Yes/No label's are made in the page (`tapInPage`), so the cookie banner
   can't take them; Next, Verify and Submit stay Enter. The `KeyForQuestion` port is bound only to `keyForOracleQuestion`
   (`packages/pipeline`): never a looser reading of an employer's question. An address part

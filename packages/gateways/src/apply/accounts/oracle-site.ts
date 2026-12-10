@@ -243,10 +243,11 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
   // value's last character is typed to filter the list, the one shown row whose words are exactly
   // the value is clicked (`oracleChooseRow`: never containment, never a row holding a control), and
   // the box must then show the whole value. Typing less than the value is what makes that read-back
-  // prove the click took: typed text alone never shows it. A list that answers only a whole value
-  // (the recording's ZIP list answered the typed code) shows no exact row for the shorter text, so
-  // the whole value is typed once more; there the site's own check before Next is what refuses a
-  // box nobody picked in. A list that shows no row at all is opened once with the box's own toggle
+  // prove the click took: typed text alone never shows it. The one exception: a list that answers
+  // only a whole value (the recording's ZIP list answered the typed code) shows no exact row for
+  // the shorter text, so the whole value is typed once more and an exact row must still be found
+  // and clicked, but the read-back can't tell a click that didn't take; there the site's own check
+  // before Next is what refuses a box nobody picked in. A list that shows no row at all is opened once with the box's own toggle
   // button (the recording opened each that way). No row, two rows or a box that never shows the
   // value is false. Never presses Escape (the recording: it can clear what was typed).
   const choose = async (locator: string, value: string): Promise<boolean> => {
@@ -255,9 +256,11 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
     if ((await comboValue(locator)) === value) return true;
     const shorter = value.length > 1 ? value.slice(0, -1) : value;
     let picked = false;
+    // The toggle is pressed at most once a pick: a second press could close what the first opened.
+    const toggle = { pressed: false };
     for (const typed of shorter === value ? [value] : [shorter, value]) {
       await box.fill(typed);
-      const found = await pickAfterTyping(box, locator, value);
+      const found = await pickAfterTyping(box, locator, value, toggle);
       if (found === "refused") return false;
       if (found === "picked") {
         picked = true;
@@ -278,8 +281,8 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
     box: OracleLocator,
     locator: string,
     value: string,
+    toggle: { pressed: boolean },
   ): Promise<"picked" | "none" | "refused"> => {
-    let opened = false;
     for (let i = 0; i < PICK_TRIES; i++) {
       await page.waitForTimeout(PICK_WAIT_MS);
       if (!onHost()) return "refused";
@@ -287,8 +290,8 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
       if (matched === -1 || matched > 1) return "refused";
       if (matched === 1) return "picked";
       // Halfway with no row shown at all: open the list with the box's own toggle button, once.
-      if (!opened && i === PICK_TRIES / 2 && !(await rowsShown(locator))) {
-        opened = true;
+      if (!toggle.pressed && i === PICK_TRIES / 2 && !(await rowsShown(locator))) {
+        toggle.pressed = true;
         if (!(await openList(box))) return "none";
       }
     }
@@ -304,8 +307,9 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
   const openList = async (box: OracleLocator): Promise<boolean> => {
     const id = await box.getAttribute("id");
     if (id === null || !PLAIN.test(id)) return false;
-    const toggle = await only(`${CONTENT} button[id="${id}-toggle-button"]`);
-    if (!toggle || !onHost()) return false;
+    // A plain button only (a button with no type submits the form), shown, as the recording's is.
+    const toggle = await only(`${CONTENT} button[type="button"][id="${id}-toggle-button"]`);
+    if (!toggle || !(await toggle.isVisible()) || !onHost()) return false;
     await toggle.evaluate(tapInPage);
     return true;
   };
@@ -323,6 +327,9 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
       const radio = all.nth(i);
       const id = await radio.getAttribute("id");
       if (id === null || !PLAIN.test(id)) return null;
+      // The label's press reaches the first element with that id in the whole page, so the id
+      // must be this radio's alone.
+      if ((await page.locator(`[id="${id}"]`).count()) !== 1) return null;
       const label = await only(`${CONTENT} label[for="${id}"]`);
       if (!label || !(await label.isVisible())) return null;
       // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees pick the answer (NS-395).

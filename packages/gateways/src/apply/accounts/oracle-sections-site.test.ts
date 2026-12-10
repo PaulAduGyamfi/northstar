@@ -294,6 +294,29 @@ describe.runIf(RUNS)("fillOracleSections on a walk built like the recording", ()
         box.closest(".apply-flow-block").insertAdjacentHTML("beforeend", ${JSON.stringify(laterBox)});
       }
     });`;
+  // Rows that show only once the box's own toggle button is pressed; typing filters nothing.
+  const toggleOnlyScript = () =>
+    `
+        document.addEventListener("click", (e) => {
+          const t = e.target.closest && e.target.closest('button[id$="-toggle-button"]');
+          if (t) {
+            const box = document.getElementById(t.id.replace(/-toggle-button$/, ""));
+            const list = document.getElementById(box.getAttribute("aria-controls"));
+            for (const row of list.querySelectorAll('[role="row"]')) {
+              if (row.innerText.startsWith(box.value)) row.removeAttribute("hidden");
+            }
+            return;
+          }
+          const row = e.target.closest && e.target.closest('[role="row"]');
+          if (!row) return;
+          const list = row.closest('[role="grid"]');
+          document.querySelector('[aria-controls="' + list.id + '"]').value = row.innerText.trim();
+        });
+        const hideRows = () => {
+          for (const row of document.querySelectorAll('[role="row"]')) row.setAttribute("hidden", "");
+        };
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hideRows);
+        else hideRows();`;
   const addressSection = () =>
     `<!doctype html><html><body><form class="apply-flow__content-form">` +
     `<div class="apply-flow-block apply-flow-block--personal-information-address-v2">` +
@@ -377,27 +400,7 @@ describe.runIf(RUNS)("fillOracleSections on a walk built like the recording", ()
     "opens a list that typing doesn't open with the box's own toggle button",
     async () => {
       // Typing filters nothing here: the rows show only once the toggle button is pressed.
-      const toggleOnly = `
-        document.addEventListener("click", (e) => {
-          const t = e.target.closest && e.target.closest('button[id$="-toggle-button"]');
-          if (t) {
-            const box = document.getElementById(t.id.replace(/-toggle-button$/, ""));
-            const list = document.getElementById(box.getAttribute("aria-controls"));
-            for (const row of list.querySelectorAll('[role="row"]')) {
-              if (row.innerText.startsWith(box.value)) row.removeAttribute("hidden");
-            }
-            return;
-          }
-          const row = e.target.closest && e.target.closest('[role="row"]');
-          if (!row) return;
-          const list = row.closest('[role="grid"]');
-          document.querySelector('[aria-controls="' + list.id + '"]').value = row.innerText.trim();
-        });
-        const hideRows = () => {
-          for (const row of document.querySelectorAll('[role="row"]')) row.setAttribute("hidden", "");
-        };
-        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hideRows);
-        else hideRows();`;
+      const toggleOnly = toggleOnlyScript();
       const site = await open(walk([addressSection(), signatureSection()], toggleOnly));
       const outcome = await fillOracleSections(site, ADDRESS_VALUES, keyFor);
       expect([outcome.kind, await read("__pages")]).toEqual([
@@ -422,6 +425,41 @@ describe.runIf(RUNS)("fillOracleSections on a walk built like the recording", ()
         "ready_to_submit",
         [{ "300000111-1": "Y", "300000222-2": "N" }],
       ]);
+    },
+    TIMEOUT_MS,
+  );
+  it(
+    "never presses a toggle the page hides, so a list only it would open stays shut",
+    async () => {
+      // The same page as the toggle case, but its toggle buttons are hidden: a press nobody could
+      // make by hand is never made, and the pick stops.
+      const html = walk([addressSection(), signatureSection()], toggleOnlyScript()).replaceAll(
+        'type="button" id="',
+        'type="button" hidden id="',
+      );
+      const site = await open(html);
+      const outcome = await fillOracleSections(site, ADDRESS_VALUES, keyFor);
+      expect([outcome.kind, await read("__pages")]).toEqual(["unknown", []]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "never presses a Yes/No label whose radio's id another element in the page also has",
+    async () => {
+      // A second element with the first question's radio id, outside the form: the label's press
+      // would reach whichever comes first, so the question isn't answered and nothing goes on.
+      const twin = `document.addEventListener("DOMContentLoaded", () => {
+        const id = document.querySelector('input[type="radio"]').id;
+        document.body.insertAdjacentHTML("afterbegin", '<input type="checkbox" id="' + id + '">');
+      });`;
+      const site = await open(walk([sectionThree(), signatureSection()], twin));
+      const outcome = await fillOracleSections(site, APPROVED, keyFor);
+      expect([
+        outcome.kind,
+        await read("__pages"),
+        await tab.isChecked('body > input[type="checkbox"]'),
+      ]).toEqual(["unknown", [], false]);
     },
     TIMEOUT_MS,
   );
