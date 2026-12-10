@@ -1,9 +1,9 @@
 # NS-402: The extension fills by-hand sites from a one-time code (ADR-0048)
 
-Status: plan sent to the orchestrator (autonomous lane, ADR-0016)
+Status: built (autonomous lane, ADR-0016; plan sent to the orchestrator)
 Requirements: APPLY-006 (human handoff), ANS-001 (factual answers), ANS-003 (answer reuse)
 Rules that apply: ADR-0048 (Accepted), ADR-0029, ADR-0030, ADR-0019 (extension token), ADR-0003,
-NFR-SEC-004, `.claude/rules/api.md`, `.claude/rules/extension.md`, `.claude/rules/web.md`,
+NFR-SEC-004, `.claude/rules/extension.md`, `.claude/rules/web.md`,
 `.claude/rules/db.md`
 Issue: #853 (agent-filed, `Parent: #819`), slice 3 of NS-393
 

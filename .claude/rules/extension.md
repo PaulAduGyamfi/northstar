@@ -32,6 +32,15 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   gateway's adapters, and `packages/gateways`' `apply/prefill-parity.test.ts` fails if they differ:
   change both together. Turbo hashes only the gateways package for that test, so after changing the
   extension's table run it with `--force` (CI always does).
+- The by-hand fill (NS-402, ADR-0048, amending ADR-0029/0030 for sites Paul applies to himself):
+  `by-hand.ts`. The popup routes a pasted code by the active tab: a by-hand site's tab
+  (`byHandSite`, a copy of `packages/domain`'s held equal by `by-hand-parity.test.ts` there:
+  change both together) goes to `POST /applications/by-hand-values`, any other to the handoff
+  read. It fills only by exact label (after `fillByLabel`'s normalizing) on the answer's own site,
+  in the main frame, after re-checking the host and (on Google) the careers path inside the page.
+  It never fills a box already typed in, a password, a file, a hidden field, a checkbox or a
+  button, never a label sent with two values, and never clicks or submits. Never match labels
+  loosely or by a model (ADR-0048).
 - The capture request carries a time limit (`CAPTURE_TIMEOUT_MS`, 5 min, NS-176); any new request
   from the extension needs one too (RES-005).
 - Plain words (NS-304, #493): the popup, the options page and every message Paul sees use

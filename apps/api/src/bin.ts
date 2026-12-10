@@ -40,6 +40,7 @@ import {
   readApplicationTimeline,
   readApprovalPolicies,
   readBriefTarget,
+  readByHandTarget,
   readCareerDnaHistory,
   readCheckIns,
   readCompanyDomains,
@@ -72,6 +73,7 @@ import {
   readLinkTargets,
   readLlmSpendByRoute,
   readLoopPasses,
+  readNewestBankAnswers,
   readNewestVoice,
   readOpenInterviewFor,
   readOpenStatusProposals,
@@ -99,6 +101,7 @@ import {
   readWeekPlan,
   readWeekReview,
   recordAnswer,
+  recordByHandPrefill,
   recordCallOutcome,
   recordCheckIn,
   recordDraftOutcome,
@@ -196,6 +199,7 @@ import { alertSettingsEndpoints } from "./alert-settings.js";
 import { answerEndpoints } from "./answers.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { approvalEndpoints } from "./approvals.js";
+import { byHandEndpoints, createByHandGrants } from "./by-hand.js";
 import { cachedFor } from "./cached.js";
 import { captureEndpoint } from "./capture.js";
 import { captureListEndpoint } from "./capture-list.js";
@@ -419,6 +423,25 @@ try {
     recordPrefill: async (input) =>
       (await recordHandoffPrefill(db, { candidateId: await candidateId(), ...input })).ok,
     grants: createPrefillGrants(Date.now),
+  });
+  // The by-hand fill (NS-402, ADR-0048): a one-time grant for one application stopped with
+  // `apply_by_hand`, then the extension's read of Paul's stored contact, settings and banked
+  // answers. Its own grant store: a handoff code never opens it, nor it the package read.
+  const byHand = byHandEndpoints({
+    target: async (applicationId) => readByHandTarget(db, await candidateId(), applicationId),
+    values: async () => {
+      const id = await candidateId();
+      return {
+        contact: await readContact(db, id),
+        settings: await readProfileSettings(db, id),
+        // Only answers Paul approved himself: never one a rule banked (ADR-0046, ADR-0048).
+        bank: await readNewestBankAnswers(db, id, { approvedByPaulOnly: true }),
+      };
+    },
+    // by_hand.prefilled before anything is served.
+    recordPrefill: async (input) =>
+      (await recordByHandPrefill(db, { candidateId: await candidateId(), ...input })).ok,
+    grants: createByHandGrants(Date.now),
   });
   // Employer accounts (NS-124), read from the tenant registry; since NS-322 slice 5 also Paul's
   // "I already have an account here", stored under his own contact address as `user`.
@@ -988,6 +1011,7 @@ try {
       ...run,
       ...handoffs,
       ...prefill,
+      ...byHand,
       ...accounts,
       ...consent,
       ...alertSettings,

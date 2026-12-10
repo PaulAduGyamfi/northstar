@@ -164,7 +164,6 @@ export {
   type StoredSuggestion,
   saveResumeAudit,
 } from "./audit-write.js";
-// One board poll pass at a time per candidate (NS-356).
 export * as boardPollLeaseSchema from "./board-poll-lease-schema.js";
 export {
   POLL_LEASE_SECONDS,
@@ -177,6 +176,14 @@ export {
   readBreakers,
   recordCallOutcome,
 } from "./breaker-write.js";
+// The by-hand fill's reads and event (NS-402, ADR-0048).
+export {
+  type ByHandTarget,
+  readByHandTarget,
+  readNewestBankAnswers,
+  recordByHandPrefill,
+} from "./by-hand-write.js";
+// One board poll pass at a time per candidate (NS-356).
 export { soleCandidate } from "./candidate.js";
 export * as careerDnaSchema from "./career-dna-schema.js";
 // Career DNA report history (NS-130 slice 4, DNA-008).
