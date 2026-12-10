@@ -10,6 +10,7 @@ import {
   type RequestResult,
   readPackageInputs,
   readPackageRounds,
+  readPipelineState,
   recordPackageNeedsHuman,
   transitionApplication,
 } from "@northstar/db";
@@ -69,6 +70,16 @@ export type PrepareResult =
       // A rerun after a crash found the request already decided: Paul's own approval or rejection.
       decision: "approved" | "rejected" | null;
       replayed: boolean;
+    }
+  // A crashed round whose inputs changed since had already filed its package (NS-374 finding 4):
+  // the application moved on to awaiting_approval with that round's stored package, and its
+  // waiting request is the one Paul decides. Nothing new was filed.
+  // A crashed round's own stored package, of whichever kind was filed (the round's, not this run's).
+  | {
+      kind: "resumed";
+      packageId: string;
+      packageSha256: string;
+      packageKind: "deterministic" | "generic";
     }
   // The Gate refused the request, or a status move was refused: the error's kind only. The caller
   // (the worker, #230) turns these into a dead letter, so they are never silently dropped.
@@ -302,10 +313,7 @@ export async function fileRound(
     resuming ? rounds.rounds - 1 : rounds.rounds,
     draftSha256,
   );
-  // A crashed round whose inputs changed since: its package id is fixed (package_ready only moves
-  // on), so a second package is never filed beside the first. Paul withdraws or restores inputs.
-  if (resuming && packageId !== rounds.lastPackageId) return needsYou("inputs_changed");
-  const move = (from: ApplicationStatus, to: ApplicationStatus) =>
+  const moveFor = (id: string) => (from: ApplicationStatus, to: ApplicationStatus) =>
     transitionApplication(db, {
       candidateId: input.candidateId,
       applicationId: ApplicationId.parse(inputs.application.id),
@@ -315,8 +323,41 @@ export async function fileRound(
       reason: "",
       inputsSummary: "",
       links: [],
-      idempotencyKey: `application:${inputs.application.id}:package:${packageId}:${to}`,
+      idempotencyKey: `application:${inputs.application.id}:package:${id}:${to}`,
     });
+  const move = moveFor(packageId);
+  // A crashed round whose inputs changed since (NS-374 finding 4): its package id is fixed, so a
+  // second package is never filed beside the first. Filed already, the round moves on as it is;
+  // never filed, the application goes back to queued and a fresh round opens with the new inputs.
+  if (resuming && rounds.lastPackageId !== null && packageId !== rounds.lastPackageId) {
+    const stuck = rounds.lastPackageId;
+    const state = await readPipelineState(db, input.candidateId, inputs.application.id);
+    if (state?.packageSha256) {
+      const onward = await moveFor(stuck)("package_ready", "awaiting_approval");
+      if (!onward.ok) return { kind: "move_refused", reason: onward.error.kind };
+      return {
+        kind: "resumed",
+        packageId: stuck,
+        packageSha256: state.packageSha256,
+        packageKind: state.packageKind === "generic" ? "generic" : "deterministic",
+      };
+    }
+    const requeued = await transitionApplication(db, {
+      candidateId: input.candidateId,
+      applicationId: ApplicationId.parse(inputs.application.id),
+      from: "package_ready",
+      to: "queued",
+      actor: "system",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      reasonCode: "inputs_changed",
+      idempotencyKey: `application:${inputs.application.id}:package:${stuck}:requeued`,
+    });
+    if (!requeued.ok) return { kind: "move_refused", reason: requeued.error.kind };
+    const queued = { ...inputs, application: { ...inputs.application, status: "queued" as const } };
+    return fileRound(db, input, queued, draftSha256, needsYou, file);
+  }
   if (!resuming) {
     const opened = await move("queued", "package_ready");
     if (!opened.ok) return { kind: "move_refused", reason: opened.error.kind };

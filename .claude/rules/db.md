@@ -79,6 +79,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   only while the application's newest status move or package stop is `apply_by_hand`, checked in
   the move's own transaction (`stoppedForHand`). Its one caller is `markAppliedByHand`
   (`by-hand-write.ts`); never let anything else skip the Gate this way.
+  Since NS-374 (finding 4) its one `package_ready` → `queued` move is a crashed round whose
+  inputs changed before it filed: by `system`, reason code `inputs_changed`, a key naming the
+  application's newest round (`application:<id>:package:<package id>:requeued`), and only while
+  no Gate request exists for that round's package, checked in the move's own transaction
+  (`NotRequeueable`). Its one caller is `preparePackage`'s `fileRound`; never requeue a filed
+  round, which would strand its waiting request. The Gate's package filings take the
+  application's row lock first and refuse a round with that key (`refuseRequeuedRound`), and the
+  requeue's check takes the same lock: keep both, or a late run files a stale round.
   A move to `submitted` must pass `submittedVia` (INB-007, NS-188); new applications are created
   only through `createApplication`, which records `startedBy`. Origin lives in those events:
   email matching never writes either.

@@ -263,7 +263,7 @@ describe("prepareGenericPackage", () => {
     ]).toEqual([true, "awaiting_approval", 1, 1]);
   });
 
-  it("files nothing beside a crashed round's package when the page changed since", async () => {
+  it("moves a crashed round that filed on with its own package when the page changed since", async () => {
     await storeProfile();
     const pg = (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
     await pg.exec(`
@@ -276,9 +276,11 @@ describe("prepareGenericPackage", () => {
     const fewer = { ...PAGE, fields: PAGE.fields.slice(0, 4) };
     const again = await prepare(reader({ kind: "form", page: fewer }).read);
     expect([
-      again.kind === "needs_human" && again.reasons,
+      again.kind,
+      again.kind === "resumed" ? again.packageKind : null,
+      await status(),
       (await listPendingApprovals(db, candidateId)).length,
-    ]).toEqual([{ inputs_changed: 1 }, 1]);
+    ]).toEqual(["resumed", "generic", "awaiting_approval", 1]);
   });
 
   it("opens no page until the package could be built from what Paul stored", async () => {

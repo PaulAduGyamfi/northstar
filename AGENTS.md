@@ -3275,8 +3275,11 @@ Exists now:
   (`queued → package_ready`), files the package and moves it to `awaiting_approval`. The id
   (`packageIdFor`) is a v8 UUID from the application, the round (`readPackageRounds` in
   `packages/db`, from its own events) and the package's hash, so a crashed round replays the same
-  Gate request and a round after a rejection gets a new one; a crashed round whose inputs changed
-  files nothing (`inputs_changed`). `autoApproved` only for a policy's approval at filing. The
+  Gate request and a round after a rejection gets a new one. Since NS-374 (finding 4) a crashed
+  round whose inputs changed is never stuck: one whose package was stored moves on to
+  `awaiting_approval` (`resumed`, filing nothing new), and one never filed moves back
+  `package_ready` → `queued` by `system` (reason code `inputs_changed`) and a fresh round is filed
+  in the same call. `autoApproved` only for a policy's approval at filing. The
   resume goes as `<first>-<last>-resume.pdf`. Nothing calls it yet (the worker, #230).
   Since NS-213 (slice 1) `filePackage` files through the Gate's own entry point,
   `requestPackageApproval` (`packages/db`, `package-approval.ts`), which derives the package's

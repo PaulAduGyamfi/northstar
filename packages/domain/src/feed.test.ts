@@ -390,6 +390,18 @@ describe("feedLine: applications and approvals", () => {
     ).toBe("You asked Northstar to prepare an application again");
   });
 
+  it("says a round sent back because Paul's details changed will be prepared again (NS-374)", () => {
+    expect(
+      feedLine(
+        ev(
+          "application.queued",
+          { from: "package_ready", to: "queued", reasonCode: "inputs_changed" },
+          { actor: "system" },
+        ),
+      ),
+    ).toBe("Your details changed while Northstar worked: it will prepare the application again");
+  });
+
   it("says an email moved an application, by itself or after Paul confirmed (NS-321)", () => {
     expect(
       feedLine(
