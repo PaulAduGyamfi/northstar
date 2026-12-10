@@ -2425,8 +2425,8 @@ Exists now:
   on the real write paths: `@northstar/db/testing` exports `createTestDb` and friends for that.
   Since NS-142 (slice 1, ADR-0028, Accepted) also the browser driver, `src/apply/browser/`:
   - `launchFormDriver({ hosts, executablePath? })` starts headless Chromium through
-    `playwright-core@1.63.0` (it downloads no browser) in a fresh context: no downloads, no
-    service workers, no stealth.
+    `playwright-core` (ADR-0028 chose 1.63.0; 1.65.1 since Dependabot's #959; it downloads no
+    browser) in a fresh context: no downloads, no service workers, no stealth.
   - `createPlaywrightDriver` implements `FormDriver` and reads the page's largest form with
     `collectPage`, a self-contained in-page function.
   - It reports a visible CAPTCHA, sign-in, one-time code or account wall as a challenge
@@ -3922,9 +3922,32 @@ Exists now:
   and Next.js's own address left out (`shownLine`, `output.ts`), and the link
   (`http://northstar.localhost:3100`) printed once the app answers. A failed step prints one plain
   sentence with the command that shows the details. Ctrl-C stops the three (ended after 10 s) and
-  keeps the data; an app that stops by itself stops the rest. The launcher loads no settings file:
+  keeps the data; an app that stops by itself stops the rest. The launcher passes no setting on:
   each child loads its own. `stopStack` runs `docker compose -f docker-compose.yml stop`, never
   `down`.
+  Since #794 (Paul: "There shouldn't be anything for me to do besides login and test it out") its
+  first step is the first run (`first-run.ts`, `prepareSettings`, ports in `settingsPorts`):
+  - It makes `.env` and `.env.app` from `.env.example`'s two parts when either is missing (`wx`,
+    mode 600). A file that exists is never made again.
+  - It fills only a line still holding `change-me`: the database owner's password (also in
+    `DATABASE_MIGRATION_URL`), the storage key, `DATABASE_URL`'s password, and the sign-in key's
+    SHA-256. The key itself is printed once, only after its file is written, and "Sign in with the
+    sign-in key shown above." follows the link.
+  - Also `VAULT_MASTER_KEY_FILE`: `~/.northstar/vault.key`, 32 random bytes, folder 700 and file
+    600, an existing file kept.
+  - Only while no active line sets them: the three `PUSH_VAPID_*` lines (a P-256 pair, subject
+    the project's public page) and `WORKER_CHROMIUM_PATH` (Playwright's newest full Chromium,
+    else the system's; never its headless shell, only looked at with `browserRuns`). Each says
+    so in one line, since an existing file gets them too. Push lines set empty stay off.
+  - While `ANTHROPIC_API_KEY` is still the placeholder, every start asks for it, input hidden
+    (the app tells Paul to start again to be asked). A skip, no terminal or a key that isn't one
+    line of plain characters leaves the placeholder, and the AI steps are off.
+  - The extension key, the Google clients and the OpenAI key stay Paul's.
+  - After `db:migrate`, `appLoginCommand` runs `docker compose -f docker-compose.yml exec -T
+    postgres psql` as the owner. It gives `northstar_app` LOGIN and a SCRAM verifier of
+    `DATABASE_URL`'s password, sent on stdin (never the password or an argument), only while the
+    role can't log in, so a password Paul set stays.
+  No secret is printed but the sign-in key, and none is logged.
 - `data/`, `private/`: **gitignored.** Paul's real resume, stories, writing samples, inbox exports
   and real-mail eval labels live here and never get committed.
 
@@ -3998,9 +4021,9 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs discover` | find company job boards through Common Crawl's public index (NS-330): reads the newest crawl's Greenhouse, Lever, Ashby, Workable, SmartRecruiters and Workday boards, checks each new one with one read of its public job list, and adds up to 100 a day that have a job matching your titles and places (checked hourly after that; remove any in Companies to watch). Off until `DISCOVERY_SEED=on`; prints counts only. Paul only: real network and database |
 | repo root | `pnpm --filter @northstar/sources jobs dupes` | the newest 50 pairs of saved jobs that look like the same role (from job embeddings, NS-129), each with both jobs' titles, companies and ids and how alike they are; nothing is merged. With "Spot the same job posted twice" on and "How alike two jobs must be" chosen (Settings → "What Northstar does for you", NS-319; else `JOB_EMBEDDINGS` and `JOB_DUPLICATE_THRESHOLD`; on by default since NS-398, but nothing is sent before a threshold is chosen), every `jobs` scoring pass embeds up to 64 changed jobs through OpenAI first (costs money, behind the `agent:job-embed` switch, the `openai` breaker and the spend cap). Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs check` | re-check the postings of saved jobs not tried in a day (closed ones weekly; at most 50 a pass); a job closes after two closed answers in a row and leaves scoring; prints counts only. Since NS-374 (#794 item 31) the worker runs the same pass hourly, so this isn't needed while it runs, and running both at once could close a job on one look. Paul only: real network and database |
-| repo root | `cp .env.example .env` | once per clone (Paul): keep the part above the "Apps" line in `.env` (compose and `db:migrate`: the owner's credentials) and move the "Apps" part into `.env.app`, which the API and the `profile`, `jobs`, `funnel` and `eval` commands load (NS-235); then replace every `change-me`. An app refuses to start while `DATABASE_MIGRATION_URL` or `POSTGRES_PASSWORD` is in its environment |
+| repo root | `cp .env.example .env` | not needed since #794: `pnpm start` makes `.env` (above the "Apps" line: compose and `db:migrate`, the owner's credentials) and `.env.app` (the "Apps" part, which the API and the `profile`, `jobs`, `funnel` and `eval` commands load, NS-235) the first time, with new passwords and keys. Replace any other `change-me` yourself when you need it. An app refuses to start while `DATABASE_MIGRATION_URL` or `POSTGRES_PASSWORD` is in its environment |
 | repo root | `pnpm keys` | make a new sign-in key and extension token (NS-295): prints each once, for Paul to keep, and the two `…_SHA256=` lines to put in `.env.app`; stores nothing. Paul only: agents never run it (it prints a key) |
-| repo root | `pnpm start` | the whole of Northstar in one terminal (NS-295 slice 2): checks the settings, starts the local stack, applies new database updates, checks the rest, builds, then runs the API, the web app and the worker with short labelled lines and prints the link to open; a problem stops it with one plain sentence and the fix. Ctrl-C stops the three apps and keeps the data. Paul only: real settings, Docker and database; agents never run it |
+| repo root | `pnpm start` | the whole of Northstar in one terminal (NS-295 slice 2): the first time it makes the settings files, keys and the database login, and it asks for the Claude key while none is set (#794); then it checks the settings, starts the local stack, applies new database updates, checks the rest, builds, then runs the API, the web app and the worker with short labelled lines and prints the link to open; a problem stops it with one plain sentence and the fix. Ctrl-C stops the three apps and keeps the data. Paul only: real settings, Docker and database; agents never run it |
 | repo root | `pnpm stop` | stop the local stack (`docker compose -f docker-compose.yml stop`) and keep the data; never `down -v`. Paul only: agents ask |
 | repo root | `pnpm beta:check` | read-only setup check (NS-295, `pnpm --filter @northstar/worker check`): one plain line per item with the command that fixes each problem: the settings files (names only, never a value), the database and its updates (migration 0118's count), Temporal, Paul's profile (resume, contact, factual answers, preferences, watched boards), the worker's settings and every safety switch. Fails only on what Northstar can't start without. Paul only: it reads his settings and database; agents never run it |
 | repo root | `docker compose -f docker-compose.yml up -d --wait` | local stack: Postgres+pgvector :5432, Temporal :7233 (UI :8233), SeaweedFS S3 :8333, Grafana :3000 + OTLP :4317/:4318, all on 127.0.0.1. Agents must use this exact form (runs outside the sandbox) |

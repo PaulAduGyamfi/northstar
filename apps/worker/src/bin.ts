@@ -7,8 +7,9 @@ import { main } from "./main.js";
 // hands to the config loaders. `pnpm --filter @northstar/worker start` loads the apps' settings
 // file, like the API. `… check` (NS-295, `pnpm beta:check`) runs the read-only setup check instead
 // (`--settings` and `--ready`: `pnpm start`'s two stages of it), `… launch` is `pnpm start` and
-// `… stop` is `pnpm stop` (slice 2). The launcher is run without the settings file: it holds no
-// secret, and each app it starts loads its own.
+// `… stop` is `pnpm stop` (slice 2). The launcher is run without the settings file in its
+// environment, and each app it starts loads its own. Since #794 its first run writes the settings
+// files and reads them for the database login, holding those secrets only in its own memory.
 
 // dist/bin.js is three folders under the repo root, where the settings files live.
 const ROOT = new URL("../../../", import.meta.url);
