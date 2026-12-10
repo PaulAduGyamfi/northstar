@@ -24,7 +24,7 @@ import type { TemporalPort } from "../client.js";
 import { boardPollPorts, pipelinePorts, starterPorts, workerActivities } from "../wiring.js";
 import { decide } from "../workflows/decide.js";
 import { endingLetter } from "../workflows/ending.js";
-import { runPipeline } from "../workflows/pipeline-run.js";
+import { PIPELINE_ATTEMPTS, runPipeline } from "../workflows/pipeline-run.js";
 
 // The fault-injection test's harness (NS-372): the beta acceptance test's synthetic profile, board
 // and fakes (`beta-e2e.test.ts`), with a fault switch on each ATS call. Only the ATS and Temporal
@@ -267,8 +267,9 @@ export function loop(db: Db, candidateId: CandidateId, ats: ReturnType<typeof fa
     })();
 
   // One pipeline run for an application, as the workflow runs it: each step retried up to its
-  // attempts (Temporal's retry policy, with no waiting), a step out of attempts recorded as the
-  // run's one dead letter. `beforeAttempt` lets a test clear a fault between attempts.
+  // attempts (the workflow's own PIPELINE_ATTEMPTS), a step out of attempts recorded as the run's
+  // one dead letter. Retries come back to back: the workflow waits 1, 2, 4… minutes between them,
+  // so how many reads a breaker lets through differs here; assert endings, not read counts. `beforeAttempt` lets a test clear a fault between attempts.
   async function runOnce(
     applicationId: string,
     runId: string,
@@ -288,12 +289,17 @@ export function loop(db: Db, candidateId: CandidateId, ats: ReturnType<typeof fa
         }
       };
     return runPipeline({
-      tailor: retried("tailor", 3, () => steps.tailorResume(args)),
-      form: retried("form", 10, () => steps.readJobForm(args)),
-      prepare: retried("prepare", 3, () => steps.preparePackage(args)),
-      start: (packageSha256) => steps.startSubmission({ ...args, packageSha256 }),
+      tailor: retried("tailor", PIPELINE_ATTEMPTS.tailor, () => steps.tailorResume(args)),
+      form: retried("form", PIPELINE_ATTEMPTS.form, () => steps.readJobForm(args)),
+      prepare: retried("prepare", PIPELINE_ATTEMPTS.prepare, () => steps.preparePackage(args)),
+      start: (packageSha256) =>
+        retried("start", PIPELINE_ATTEMPTS.start, () =>
+          steps.startSubmission({ ...args, packageSha256 }),
+        )(),
       letter: (reasonCode, attempts) =>
         steps.recordPipelineEnding({ ...args, runId, reasonCode, attempts }),
+      // Every throw here is treated as retryable. The workflow reads a non-retryable failure
+      // (InvalidInput, PermanentFailure) as failed after one attempt; no slice-1 fault throws one.
       failureOf: (error) =>
         (error as { exhausted?: boolean }).exhausted === true ? "exhausted" : "failed",
       stop: (code) => {
@@ -332,7 +338,8 @@ export function loop(db: Db, candidateId: CandidateId, ats: ReturnType<typeof fa
   }
 
   // What the submission run does with one call's answer (`decide`): wait and call again, or finish,
-  // recording its one dead letter when the ending isn't already visible elsewhere.
+  // recording its one dead letter when the ending isn't already visible elsewhere. It decides one
+  // call as the first (no earlier waits), so the backoff and MAX_WAITS' gave_up aren't exercised.
   async function settle(
     applicationId: string,
     runId: string,

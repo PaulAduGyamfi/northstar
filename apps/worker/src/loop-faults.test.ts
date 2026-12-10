@@ -4,6 +4,7 @@ import {
   approvalSchema,
   type Db,
   listOpenDeadLetters,
+  listOpenHandoffs,
   readBreakers,
   readPipelineState,
   readSystemHealth,
@@ -41,7 +42,7 @@ describe("the loop with no fault (the harness itself)", () => {
     await l.poll();
     await l.startPass();
     const applicationId = l.applicationOf();
-    const piped = await l.runOnce(applicationId, "11111111-1111-4111-8111-111111111111");
+    const piped = await l.runOnce(applicationId, RUN_1);
     const { decided } = await l.approve();
     const relayed = await l.relay();
     expect([piped.kind, decided.ok, relayed, ats.requests]).toEqual([
@@ -54,6 +55,8 @@ describe("the loop with no fault (the harness itself)", () => {
 });
 
 // Moves the wall clock (the breakers' and the watches' schedules read it) without faking timers.
+// Only Date is faked, and it stands still between moves: two breaker changes of the same status at
+// one instant would share an event key, so a test opening a breaker twice must move the clock.
 function laterBy(minutes: number) {
   vi.setSystemTime(new Date(Date.now() + minutes * 60_000));
 }
@@ -154,8 +157,6 @@ describe("the form read fails (5xx)", () => {
     );
     const letters = await listOpenDeadLetters(db, candidateId);
     const stateWhileDown = await readPipelineState(db, candidateId, applicationId);
-    // Five failed reads opened the breaker, so the last attempts asked Greenhouse nothing.
-    const readsWhileDown = ats.requests.filter((u) => u === FORM_URL).length;
 
     // Greenhouse answers again, and an hour later the next day's run goes through.
     ats.faults.clear();
@@ -166,14 +167,12 @@ describe("the form read fails (5xx)", () => {
       failed,
       letters: letters.map((d) => [d.kind, d.reasonCode, d.attempts]),
       stateWhileDown: stateWhileDown?.status,
-      readsWhileDown,
       piped: piped.kind,
       packages: packages.length,
     }).toEqual({
       failed: "failed",
       letters: [["pipeline.job", "form_failed", 10]],
       stateWhileDown: "queued",
-      readsWhileDown: 5,
       piped: "submission_started",
       packages: 1,
     });
@@ -256,6 +255,9 @@ async function approvedRound() {
 
 const claims = async () => (await db.select().from(applySchema.applySubmission)).length;
 
+// The relay asks the run's `waiting` query before it signals (the fake answers it as the real
+// query does: false once a decision arrived). The workflow's first-decision-wins rule and the
+// gateway's claim are the guards behind it; slice 2 shows the claim in a real submission.
 describe("the same approval relayed twice", () => {
   it("signals the waiting run once, and a later starter pass starts no second run", async () => {
     const { candidateId, l } = await approvedRound();
@@ -344,18 +346,23 @@ describe.each(["auto_apply", "adapter:greenhouse"])("Paul pauses %s", (subsystem
     const status = (await readSystemHealth(db, candidateId)).subsystems.find(
       (s) => s.subsystem === subsystem,
     );
+    const lettersWhileHeld = await listOpenDeadLetters(db, candidateId);
 
-    // On again: the same call claims the submission and asks for the browser (which this test
-    // refuses, so it stops there; the browser's side is slice 2's).
+    // On again: the same call claims the submission and asks for the browser. This test's
+    // launcher refuses, which the gateway reads as a driver error: the application goes to Paul
+    // as a handoff (NS-383), claimed once. That it then goes out once in a real browser is slice 2's.
     await pause(true);
     const resumed = await l.submit(applicationId);
+    const [application] = await db.select().from(schema.application);
     expect({
       held,
       decision: decision.kind,
       claimsWhileHeld,
       status: status?.health,
-      lettersWhileHeld: [],
-      resumedHeld: resumed.kind === "refused" && resumed.refusal === "HeldBack",
+      lettersWhileHeld,
+      resumed,
+      application: application?.status,
+      handoffs: (await listOpenHandoffs(db, candidateId)).length,
       claimsAfter: await claims(),
       launches: l.launches.length,
     }).toEqual({
@@ -365,7 +372,14 @@ describe.each(["auto_apply", "adapter:greenhouse"])("Paul pauses %s", (subsystem
       claimsWhileHeld: 0,
       status: "down",
       lettersWhileHeld: [],
-      resumedHeld: false,
+      resumed: expect.objectContaining({
+        kind: "done",
+        outcome: "needs_human",
+        reason: "driver_error",
+        replayed: false,
+      }),
+      application: "needs_human",
+      handoffs: 1,
       claimsAfter: 1,
       launches: 1,
     });
