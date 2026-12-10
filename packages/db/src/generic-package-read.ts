@@ -1,5 +1,6 @@
 import {
   type CandidateId,
+  type ContactKeyField,
   type GenericApplicationPackage,
   genericHost,
   parseGenericPackage,
@@ -21,7 +22,7 @@ import { genericApplicationPackage } from "./generic-package-schema.js";
 
 // What fills a field: a contact detail or the resume by name, or a value Paul approves.
 export type GenericFill =
-  | { from: "contact"; field: "firstName" | "lastName" | "email" | "phone" }
+  | { from: "contact"; field: ContactKeyField }
   | { from: "resume" }
   | { from: "value"; value: string };
 

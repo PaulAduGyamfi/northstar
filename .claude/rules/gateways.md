@@ -318,7 +318,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   whose shown words equal it (spacing and case aside, `ashbyPickPlace`), require the box to keep
   it with the list closed (`ashbyPlaceSettled`: typed words alone never pass), and read the box
   back before submit. Never match
-  by containment, take the highlighted row, press Enter or pick a suggestion by place. That host also needs `adapter:ashby` on
+  by containment, take the highlighted row, press Enter or pick a suggestion by place. Since NS-401
+  slice 2 an Ashby job's apply page is only `ashbyApplyUrlOf`'s, built from the job's own Ashby
+  source: never another company's page on that shared host. That host also needs `adapter:ashby` on
   (`genericExtraSwitches`). Never fill the survey or the autofill uploader.
   Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
   - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply

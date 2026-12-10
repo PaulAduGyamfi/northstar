@@ -714,3 +714,45 @@ describe("a lookup box (NS-401)", () => {
     expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).fields).toEqual([]);
   });
 });
+
+describe("a name box (NS-401)", () => {
+  it("takes Paul's full name for a box labelled just Name, or Full name", () => {
+    const p = page(
+      field({ locator: "n", label: "Name *" }),
+      field({ locator: "f", label: "Full name" }),
+    );
+    expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).fields).toEqual([
+      {
+        locator: "n",
+        key: { source: "contact", field: "fullName" },
+        optionIndex: null,
+        value: "Test Person",
+      },
+      {
+        locator: "f",
+        key: { source: "contact", field: "fullName" },
+        optionIndex: null,
+        value: "Test Person",
+      },
+    ]);
+  });
+
+  it("takes nothing for a preferred name or another thing's name", () => {
+    const p = page(
+      field({ locator: "p", label: "Preferred name" }),
+      field({ locator: "s", label: "*Ｐreferred name" }),
+      field({ locator: "pf", label: "Preferred full name" }),
+      field({ locator: "pfirst", label: "Preferred first name" }),
+      field({ locator: "c", label: "Company name" }),
+      field({ locator: "r", label: "Referrer's name" }),
+    );
+    expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).unmapped.map((u) => u.reason)).toEqual([
+      "no_pick",
+      "no_pick",
+      "no_pick",
+      "no_pick",
+      "no_pick",
+      "no_pick",
+    ]);
+  });
+});

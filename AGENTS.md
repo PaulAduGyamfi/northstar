@@ -129,7 +129,9 @@ Exists now:
   Since slice 5 the Gate files one: `requestGenericPackageApproval` (`packages/db`,
   `generic-package-approval.ts`) resolves every value again from storage (the checked contact, the
   stored setting for its field and qualifier, the newest banked answer with only `{company}`
-  filled, the resume's own name), requires an apply URL on one of the job's own source hosts,
+  filled, the resume's own name), requires an apply URL on one of the job's own source hosts
+  (since NS-401, for a job whose every ATS source is Ashby, exactly that posting's own application
+  page, `ashbyPageOf`, since Ashby's host is every company's),
   Paul's contact and the newest tailored PDF, derives `adapter: generic`, `formSeenBefore: false`
   and every value `new` (so no policy approves it), and stores it in its own append-only
   `generic_application_package` (the deterministic readers never see it, but for
@@ -2027,7 +2029,16 @@ Exists now:
   that doesn't take, presses nothing. Paul's place is his setting in Settings → "Answers for application
   forms", never in code.
   The read before approval and the submission on that host also ask `adapter:ashby`
-  (`genericExtraSwitches`, `guard.ts`). No caller sends an Ashby job there yet (slice 2c). The package schema and its hash
+  (`genericExtraSwitches`, `guard.ts`). Since NS-401 slice 2 Ashby jobs go there: a job whose
+  every ATS source is Ashby and names one and the same application page is `generic`
+  (`ashbyApplyUrlOf`, `ashbyPageOf` in `packages/domain`:
+  `https://jobs.ashbyhq.com/<org>/<posting id>/application`, built only from an Ashby source whose
+  own URL names that posting on Ashby's host; two pages, as when dedupe merged another company's
+  copy, or a source it can't read as a posting, give none), the producer reads and maps that page,
+  and the Gate takes exactly that page and no other on Ashby's shared host. Ashby's one "Name" box
+  takes a new contact key, `fullName` (`CONTACT_KEY_FIELDS`, `contactValue`: Paul's stored first
+  and last name joined, never stored itself; labels "Name" and "Full name", never "Preferred
+  name"). A full name never makes a map application-shaped: Ashby's page counts by its resume box. The package schema and its hash
   are in `packages/domain` (`apply-package.ts`). Its tests run on fakes and, through `dbPorts`,
   on the real write paths: `@northstar/db/testing` exports `createTestDb` and friends for that.
   Since NS-142 (slice 1, ADR-0028, Accepted) also the browser driver, `src/apply/browser/`:
@@ -2955,8 +2966,8 @@ Exists now:
   Since NS-380 it also leaves out a job no application package can be built for, so it never
   uses a day's slot and then stops for good: `preparableKind` (`packages/domain`, `preparable.ts`)
   names `greenhouse` (a Greenhouse source with a posting id) or `generic` (no source has an ATS and
-  one source's page passes `genericHost`), else null (Lever, Ashby, SmartRecruiters, Workable,
-  Workday). `preparePackage` and `genericApplyUrl` decide through the same rule, and the pass
+  one source's page passes `genericHost`; since NS-401 also a job whose every ATS source is Ashby),
+  else null (Lever, SmartRecruiters, Workable, Workday). `preparePackage` and `genericApplyUrl` decide through the same rule, and the pass
   counts the rest as `cantPrepare`. The worker also passes `termsFor` as `mayOpen`, so a job whose
   only page is on a prohibited site is never queued either. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
   and Jobs says "You already applied to this company…" beside "Prepare an application", which

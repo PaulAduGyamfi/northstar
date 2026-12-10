@@ -98,13 +98,29 @@ export type GenericFormPage = z.infer<typeof GenericFormPage>;
 
 const CANON_CODES = CANONICAL_QUESTIONS.map((q) => q.id) as [string, ...string[]];
 
+// The contact details a field may take (NS-401): Paul's stored ones, plus his full name, which is
+// his stored first and last name joined (Ashby asks one "Name" box), never a stored value of its own.
+export const CONTACT_KEY_FIELDS = ["firstName", "lastName", "fullName", "email", "phone"] as const;
+export type ContactKeyField = (typeof CONTACT_KEY_FIELDS)[number];
+
+// The value a contact key gives from Paul's details: the full name only when both parts are there.
+export function contactValue(
+  contact: { firstName: string; lastName: string; email: string; phone: string | null },
+  field: ContactKeyField,
+): string | null {
+  if (field !== "fullName") return contact[field];
+  const first = contact.firstName.trim();
+  const last = contact.lastName.trim();
+  return first !== "" && last !== "" ? `${first} ${last}` : null;
+}
+
 // Where a value comes from: never a value, never free text (item 3). A structured key, so nothing
 // about it is encoded in a string a later slice would have to parse.
 export const ValueKey = z.discriminatedUnion("source", [
   z
     .object({
       source: z.literal("contact"),
-      field: z.enum(["firstName", "lastName", "email", "phone"]),
+      field: z.enum(CONTACT_KEY_FIELDS),
     })
     .strict(),
   z
@@ -212,6 +228,8 @@ export function mapProblems(page: GenericFormPage, fields: readonly MappedField[
 export function isApplicationShaped(fields: readonly MappedField[]): boolean {
   if (fields.some((f) => f.key.source === "file")) return true;
   const contact = new Set(fields.flatMap((f) => (f.key.source === "contact" ? [f.key.field] : [])));
+  // A full name never counts here (NS-401 review): "Name" and "Email" is a newsletter's or a
+  // contact form's whole shape. Ashby's page counts by its resume box.
   return contact.has("firstName") && contact.has("lastName") && contact.has("email");
 }
 
