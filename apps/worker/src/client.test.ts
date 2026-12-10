@@ -19,6 +19,7 @@ import {
   signalApproval,
   signalWithdrawn,
   startJobPipeline,
+  startRedrive,
   startSubmission,
   type TemporalPort,
   temporalPort,
@@ -240,6 +241,53 @@ describe("ensureLoops' prep planning (NS-355 slice 2)", () => {
       CANDIDATE,
     ]);
     expect(prepStarts(t)).toEqual([]);
+  });
+});
+
+describe("startRedrive (NS-385)", () => {
+  const LETTER = "00000000-0000-4000-8000-0000000000e1";
+  const REDRIVE_ID = `${ID}:redrive:${LETTER}`;
+  const at = { deadLetterId: LETTER, decisionId: DECISION };
+
+  it("starts the round again beside its ended first run, then hands it the approval", async () => {
+    const t = fakeTemporal();
+    await startSubmission(t.port, input);
+    t.end(ID);
+    expect([await startRedrive(t.port, input, at), t.signals]).toEqual([
+      { ok: true, value: { workflowId: REDRIVE_ID, started: true } },
+      [{ workflowId: REDRIVE_ID, signal: "approval", args: [{ decisionId: DECISION }] }],
+    ]);
+  });
+
+  it("starts one run per letter: a second call signals the same run and starts nothing", async () => {
+    const t = fakeTemporal();
+    await startRedrive(t.port, input, at);
+    const again = await startRedrive(t.port, input, at);
+    expect([again, t.starts.length]).toEqual([
+      { ok: true, value: { workflowId: REDRIVE_ID, started: false } },
+      2,
+    ]);
+  });
+
+  it("says not running once the letter's run has ended, and starts nothing new", async () => {
+    const t = fakeTemporal();
+    await startRedrive(t.port, input, at);
+    t.end(REDRIVE_ID);
+    expect(await startRedrive(t.port, input, at)).toEqual({
+      ok: false,
+      error: { kind: "NotRunning" },
+    });
+  });
+
+  it("refuses ids that aren't uuids before anything reaches Temporal", async () => {
+    const t = fakeTemporal();
+    expect([await startRedrive(t.port, input, { ...at, deadLetterId: "x" }), t.starts]).toEqual([
+      {
+        ok: false,
+        error: { kind: "InvalidInput", problem: "deadLetterId and decisionId must be uuids" },
+      },
+      [],
+    ]);
   });
 });
 

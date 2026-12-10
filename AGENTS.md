@@ -2911,7 +2911,17 @@ Exists now:
   the submit call has a one-hour start limit (behind `patched("ns-384-start-limit")`): when no
   browser pool picks it up (sending off), the run ends as `not_started` with one
   `not_started_sending_off` letter. It never sends later by itself, so Paul's choice on the letter
-  holds; the approval stays live for a restart (NS-385). Since NS-242 the workflow carries ids only
+  holds; the approval stays live for a restart (NS-385). Since NS-385 only waits with no known end
+  (`InProgress`, `AtsBusy`; `COUNTED_REFUSALS`) count toward the 20; a pause, pacing, the daily cap
+  and the undo window don't, and any run stops after `MAX_TOTAL_WAITS` (2,000) waits (behind
+  `patched("ns-385-counted-waits")`). Paul's Try again on an `apply.submission` letter whose run
+  ended without sending (`gave_up_*`, `activity_failed`, `not_started_sending_off`) starts the round
+  once more: the starter's pass, on or off, reads `readRedriveRounds` (`packages/db`,
+  `submission-redrive.ts`: retried, not yet redriven, the application still `awaiting_approval`, its
+  newest stored package with a live approval past its undo window), starts
+  `submission:<applicationId>:<packageSha256>:redrive:<letterId>` with the same three ids and
+  signals it the approval (`startRedrive`, `client.ts`), then records `apply.submission_redriven`
+  keyed per letter (`recordRedrive`), so one Try again starts one run. Since NS-242 the workflow carries ids only
   (`candidateId`, `applicationId`, `packageSha256`; `inputProblem` refuses any other key, so the
   package never enters Temporal's history), and the activity loads the package with
   `readDecisionPackage` (`packages/db`: the package behind the decision's request, refused as

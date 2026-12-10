@@ -1,6 +1,6 @@
 # NS-385: A submission that gave up after 20 waits can be started again
 
-Status: in progress
+Status: in review
 Requirements: RES-006 (safe to repeat), RES-007 (dead letters), APPLY-006
 Rules that apply: ADR-0001, ADR-0002, ADR-0007, `.claude/rules/worker.md`, `.claude/rules/db.md`,
 `.claude/rules/web.md`
@@ -46,14 +46,15 @@ round sending couldn't start (`not_started_sending_off`) ends the same way.
 - Status words what Try again does for each.
 
 ## Acceptance criteria
-- [ ] `decide` keeps waiting behind a pause past 20 waits and gives up on 20 counted ones, or on
+- [x] `decide` keeps waiting behind a pause past 20 waits and gives up on 20 counted ones, or on
   `MAX_TOTAL_WAITS` (`decide.test.ts`).
-- [ ] `readRedriveRounds` gives a retried, redrivable letter's round with its live approval,
-  and nothing for a skipped letter, a refused one, a recorded one, a withdrawn request or an
-  application that moved on (`packages/db` test).
-- [ ] The starter starts one redrive run per letter, signals it, records it once, and a second
-  pass starts nothing (`starter.test.ts`).
-- [ ] Status words Try again on a submission letter in plain words (`dead-letters.test.ts`).
+- [x] `readRedriveRounds` gives a retried, redrivable letter's round with its live approval,
+  and nothing for a letter not retried, a refused or Gate ending, a recorded one, an approval in
+  its undo window or a withdrawn request (`submission-redrive.test.ts`).
+- [x] The starter starts a retried round with its approval and records it, even while off; a run
+  that already ended is recorded too, and a failed start records nothing (`starter.test.ts`).
+  `startRedrive` starts one run per letter and signals it (`client.test.ts`).
+- [x] Status words Try again on a submission letter in plain words (`dead-letters.test.ts`).
 
 ## Failure modes
 - The start works but the signal or the record fails: the next pass finds the run already

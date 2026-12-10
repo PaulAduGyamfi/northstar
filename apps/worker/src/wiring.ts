@@ -31,6 +31,7 @@ import {
   readPipelineState,
   readPipelineWork,
   readPreferences,
+  readRedriveRounds,
   readScorableJobs,
   readScoreKeys,
   readScoringProfile,
@@ -44,6 +45,7 @@ import {
   recordDeadLetter,
   recordFreshAlert,
   recordLoopPass,
+  recordRedrive,
   recordRoundStart,
   releasePollLease,
   saveFitScore,
@@ -168,6 +170,7 @@ import {
 import { createSweepActivities } from "./activities/sweep.js";
 import {
   startJobPipeline,
+  startRedrive,
   startSubmission,
   submissionWorkflowId,
   type TemporalPort,
@@ -791,6 +794,10 @@ export function starterPorts(
       temporal().known(submissionWorkflowId(round.applicationId, round.packageSha256)),
     recordMissed: (candidateId, round) =>
       recordDeadLetter(db, missedRoundLetter(candidateId, round)),
+    // NS-385: Paul's Try again on a submission letter starts its round again, once.
+    redriveRounds: (candidateId) => readRedriveRounds(db, candidateId),
+    startRedrive: (input, at) => startRedrive(temporal(), input, at),
+    recordRedrive: (candidateId, round) => recordRedrive(db, { candidateId, round }),
   };
 }
 

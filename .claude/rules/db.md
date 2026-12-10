@@ -723,6 +723,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   window with no record: the open rounds' rule with a live approval that took effect over
   `OPEN_ROUND_APPROVED_HOURS` and under `MISSED_ROUND_DAYS` (7) ago, at most 50; each is one
   `pipeline.round` dead letter, never a fresh start.
+  Paul's Try again on a submission letter (NS-385) has no table: `readRedriveRounds`
+  (`submission-redrive.ts`, read-only) gives retried `apply.submission` letters of a run that ended
+  without sending (`gave_up_*`, `activity_failed`, `not_started_sending_off`) whose application is
+  still `awaiting_approval`, with its newest stored package and a live approval past its undo window;
+  `recordRedrive` writes one `apply.submission_redriven` event keyed per letter (ids only), so a
+  letter is never read again.
   `readApplicationProgress` (`progress-read.ts`, NS-318 slice 2b) is live progress's read-only
   reader: per candidate's own application, whether its job has a tailored resume stored since the
   application began and the

@@ -1,8 +1,8 @@
-import type { PipelineWork, recordDeadLetter } from "@northstar/db";
+import type { PipelineWork, RedriveRound, recordDeadLetter } from "@northstar/db";
 import { CandidateId, type Result } from "@northstar/domain";
 import type { QueueResult } from "@northstar/pipeline";
 import { ApplicationFailure } from "@temporalio/common";
-import type { StartError } from "../client.js";
+import type { SignalError, StartError } from "../client.js";
 import type { JobPipelineSetting } from "../features.js";
 import type { PipelineInput } from "../workflows/pipeline-plan.js";
 import type { SubmissionInput } from "../workflows/submission.js";
@@ -42,6 +42,15 @@ export type StarterPorts = {
   runKnown: (round: Round) => Promise<boolean>;
   // One letter per missed round (missedRoundLetter); a repeat stores nothing.
   recordMissed: (candidateId: CandidateId, round: Round) => ReturnType<typeof recordDeadLetter>;
+  // NS-385: rounds Paul asked to try again (Try again on their letter), not yet started again.
+  redriveRounds: (candidateId: CandidateId) => Promise<RedriveRound[]>;
+  // Starts one round again under its letter's own id and hands it the approval (startRedrive).
+  startRedrive: (
+    input: SubmissionInput,
+    at: { deadLetterId: string; decisionId: string },
+  ) => Promise<Result<{ workflowId: string; started: boolean }, StartError | SignalError>>;
+  // Records the restart once (recordRedrive), so the letter is never read again.
+  recordRedrive: (candidateId: CandidateId, round: RedriveRound) => Promise<unknown>;
 };
 
 type Round = { applicationId: string; packageSha256: string };
@@ -101,6 +110,42 @@ async function letterMissedRounds(
   return failures;
 }
 
+// Starts each round Paul asked to try again (NS-385), on or off: Try again is his own ask, apart
+// from the job pipeline's setting. A run that exists for the letter (started now or by an earlier
+// pass, running or ended) is recorded, so the letter is never read again and one Try again starts
+// one run. Failures come back as class names.
+async function redriveRounds(ports: StarterPorts, candidateId: CandidateId): Promise<string[]> {
+  const failures: string[] = [];
+  let rounds: RedriveRound[];
+  try {
+    rounds = await ports.redriveRounds(candidateId);
+  } catch (error) {
+    return [errorName(error)];
+  }
+  for (const round of rounds) {
+    try {
+      const started = await ports.startRedrive(
+        {
+          candidateId,
+          applicationId: round.applicationId,
+          packageSha256: round.packageSha256,
+        },
+        { deadLetterId: round.deadLetterId, decisionId: round.decisionId },
+      );
+      if (!started.ok && started.error.kind === "InvalidInput") {
+        failures.push("InvalidInput");
+        continue;
+      }
+      // Started and signalled, or a run for this letter already existed: either way, recorded.
+      await ports.recordRedrive(candidateId, round);
+    } catch (error) {
+      // One round's restart failing doesn't stop the others; the next pass tries it again.
+      failures.push(errorName(error));
+    }
+  }
+  return failures;
+}
+
 export function createStarterActivities(ports: StarterPorts) {
   return {
     async startPipelines(args: { candidateId: string }): Promise<StartPass> {
@@ -117,6 +162,7 @@ export function createStarterActivities(ports: StarterPorts) {
       // nothing starts it, so it must be visible. Checked before this pass's starts, which can
       // only start rounds still inside the window.
       const failures: string[] = await letterMissedRounds(ports, candidateId);
+      failures.push(...(await redriveRounds(ports, candidateId)));
       if (!setting.on) {
         if (failures.length > 0) {
           throw ApplicationFailure.retryable(
