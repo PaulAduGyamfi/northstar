@@ -18,6 +18,7 @@ import type { DraftResult } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGoogleReadsActivities } from "./activities/google-reads.js";
 import { createNotifyActivities } from "./activities/notify.js";
+import type { DraftingLlm } from "./config.js";
 import { dbNotifyPorts } from "./notify-ports.js";
 import { CHROMIUM, GREENHOUSE_HOSTS, IN_CI, routedLaunch, stubAtsPages } from "./test/ats-pages.js";
 import {
@@ -61,11 +62,12 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.unstubAllGlobals();
-  // The browser asked for nothing but the ATS's own pages.
   const asked = new Set(stub.browserRequests);
-  expect([...asked].filter((o) => !GREENHOUSE_HOSTS.some((h) => o === `https://${h}`))).toEqual([]);
   await stub.stop();
   await close();
+  // The browser asked for nothing but the ATS's own pages (checked after cleanup, so a failure
+  // here leaks no server or database into the next test).
+  expect([...asked].filter((o) => !GREENHOUSE_HOSTS.some((h) => o === `https://${h}`))).toEqual([]);
 });
 
 const withBrowser = it.runIf(CHROMIUM !== null || IN_CI);
@@ -237,7 +239,6 @@ describe("Paul's hands-off flow end to end (NS-418)", () => {
       const confirmedPush = notify.pushed.find((p) => p.kind === "confirmed");
 
       expect({
-        queued: applicationId !== "",
         piped: piped.kind,
         pending: pending.length,
         decisions,
@@ -247,12 +248,11 @@ describe("Paul's hands-off flow end to end (NS-418)", () => {
         claims: (await db.select().from(applySchema.applySubmission)).length,
         pushedAfterSend,
         inbox,
-        gmailAsked: gmail.asked.length > 0,
+        gmailAsked: gmail.asked,
         otherHosts: gmail.otherHosts,
         status: timeline?.application.status,
         confirmedPush,
       }).toEqual({
-        queued: true,
         piped: "submission_started",
         pending: 0,
         decisions: [
@@ -265,7 +265,13 @@ describe("Paul's hands-off flow end to end (NS-418)", () => {
         // The job's fresh alert too: it was posted ten minutes before the board poll found it.
         pushedAfterSend: ["applied", "fresh_job"],
         inbox: { ran: true },
-        gmailAsked: true,
+        // Paul's address, the new mail, its headers, then its body (sorting reads it): nothing more.
+        gmailAsked: [
+          "/gmail/v1/users/me/profile",
+          "/gmail/v1/users/me/messages",
+          "/gmail/v1/users/me/messages/18c2a1f0e3b4d601",
+          "/gmail/v1/users/me/messages/18c2a1f0e3b4d601",
+        ],
         otherHosts: [],
         status: "confirmed",
         confirmedPush: { v: 1, kind: "confirmed", id: applicationId, checked: true },
@@ -282,7 +288,10 @@ describe("Paul's hands-off flow end to end (NS-418)", () => {
       // drafted sentence citing his resume line.
       const step = answerDraftPorts(
         db,
-        { llm: { apiKey: "test-key" }, budget: { dailyUsd: null, monthlyUsd: null } } as never,
+        {
+          llm: { apiKey: "test-key" },
+          budget: { dailyUsd: null, monthlyUsd: null },
+        } satisfies DraftingLlm,
         {
           draftWith: () => async (request) => {
             asked.push(request.question);
