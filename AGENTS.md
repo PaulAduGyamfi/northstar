@@ -1902,7 +1902,12 @@ Exists now:
   GET only): it has no form element, so the driver hands off there as well; name and email match by
   name and the resume input only by id (`_systemfield_resume`); phone is the board's own question,
   not a system field, so neither the adapter nor the extension fills `_systemfield_phone` any more. All confirmation markers stay hand-written
-  (recording one needs a submission). Since NS-373 two more read-only recordings of a public Ashby
+  (recording one needs a submission). Since NS-387 Greenhouse's needs the `/confirmation` path and
+  the visible words, as SmartRecruiters' does, and `pageText` drops what a person never sees (script,
+  style, template, noscript, title, iframe and text box contents, and comments) in one linear pass
+  that fails closed, so Greenhouse's marker never takes a phrase in a
+  script or a job description for a confirmation (Lever's and Ashby's still match on less: neither
+  site can submit yet). Since NS-373 two more read-only recordings of a public Ashby
   page (Paul, 2026-12-10; `specs/NS-373/`) show its fields in `.ashby-application-form-container`,
   and slice 2a reads them: `collectAshbyPage` (`src/apply/browser/ashby-collect.ts`, self-contained
   in the page) answers in the general reader's raw shape, leaving out the resume autofill uploader
