@@ -326,3 +326,53 @@ describe("runPipeline's prepare-again after a cover letter (NS-390 slice 3)", ()
     ]);
   });
 });
+
+describe("runPipeline's prepare-again for a general filler job's letter (#816)", () => {
+  // A general filler job: the producer stops on the cover letter, then files once it is stored.
+  function genericStopsThenFiles(newer: boolean, second?: PackageStep) {
+    const f = fakeSteps({ prepared: { kind: "generic" } });
+    let runs = 0;
+    f.steps.generic = async () => {
+      runs++;
+      f.ran.push("generic");
+      return runs === 1
+        ? { kind: "needs_human" }
+        : (second ?? { kind: "generic_filed", packageSha256: SHA });
+    };
+    f.steps.startsGeneric = true;
+    f.steps.draft = async () => ({ kind: "drafted", letter: "drafted" });
+    f.steps.reprepare = true;
+    if (newer) f.steps.genericReprepare = true;
+    return f;
+  }
+
+  it("hands the job to the general filler once more and starts the filed round", async () => {
+    const f = genericStopsThenFiles(true);
+    expect([await runPipeline(f.steps), f.ran]).toEqual([
+      { kind: "submission_started", packageSha256: SHA },
+      ["tailor", "form", "prepare", "generic", "prepare", "generic", "start:true"],
+    ]);
+  });
+
+  it("files once only: a page that still stops waits for Paul", async () => {
+    const f = genericStopsThenFiles(true, { kind: "needs_human" });
+    expect([await runPipeline(f.steps), f.ran]).toEqual([
+      { kind: "needs_human" },
+      ["tailor", "form", "prepare", "generic", "prepare", "generic"],
+    ]);
+  });
+
+  it("stops as before in a run from before the change", async () => {
+    const f = genericStopsThenFiles(false);
+    expect([await runPipeline(f.steps), f.ran]).toEqual([
+      { kind: "needs_human" },
+      ["tailor", "form", "prepare", "generic", "prepare"],
+    ]);
+  });
+
+  it("records the loop and stops when the producer hands the job over again", async () => {
+    const f = genericStopsThenFiles(true, { kind: "generic" });
+    await expect(runPipeline(f.steps)).rejects.toThrow("generic_loop");
+    expect(f.letters).toEqual([["generic_loop", 1]]);
+  });
+});

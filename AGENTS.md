@@ -949,8 +949,8 @@ Exists now:
     name, and To approve sees it: `packagesWithCoverLetter` and `readPackageCoverLetter` read
     generic packages too (so the card, "Show the cover letter", `letter_changed` and the
     read-first rules hold), and `readGenericPackageView` names the field `cover_letter` ("your
-    cover letter"). Nothing drafts a letter for a generic form yet (`letterWanted` reads only
-    Greenhouse forms), and the `form-map` route's menu doesn't offer it.
+    cover letter"). Since #816 slice 3's drafting covers it too (below); the
+    `form-map` route's menu still doesn't offer it.
   - Since slice 3 Northstar can draft one when Paul has none of his own, off unless
     `WORKER_COVER_LETTERS=on` (a starting setting only, like `WORKER_PREP_PLAN`) and a Claude key
     is set.
@@ -958,6 +958,11 @@ Exists now:
       for a queued application that wants one (`letterWanted`, `packages/pipeline`,
       `cover-letter.ts`): a required `cover_letter` upload, no letter of Paul's or drafted one,
       and the rest of the package's inputs there.
+      Since #816 also a general filler job (career site or Ashby): its stored page
+      (`job_form` with ats `generic`, `storedPage`) with exactly one required upload labelled
+      as a cover letter, not negated or disguised (the map's own rule: `checkFieldMap`, `codeKey`), on an apply page `genericApplyUrl` still
+      names. After a letter is stored, the run hands the job to the general filler once more
+      (behind `patched("ns-390-generic-letter-reprepare")`), which files it with the letter.
     - **Drafting.** `draftLetterForApplication` drafts through `draftCoverLetter` with the answer
       drafts' evidence (`draftEvidence`, `apps/worker/src/wiring.ts`). It frames the body with the
       job's stored title and company and Paul's name, and renders it with `renderCoverLetterPdf`
@@ -3473,6 +3478,14 @@ Exists now:
   with why (`no_setting`, `no_qualifier`, `form_mismatch`), `GET /applications/questions` answers it
   as `settings` (keys only, sent only when some are missing), and the page lists each in the
   Settings page's own words, linked to its question (`missingAnswerRows`, `src/answers.ts`).
+  Since its guard (`specs/NS-374/by-hand-guard.md`) no rule ever approves a round of an
+  application once offered that exit, since Paul may have applied there: inside the filing
+  transaction `applicationOfferedByHand` (`packages/db`, `by-hand-offered-read.ts`) reads the
+  application's own `package.needs_human` events for `apply_by_hand` or a no-fix code
+  (`BY_HAND_OFFER_CODES`), and the outcome is `offered_by_hand`. `GET /approvals` marks such a
+  package `byHandOffered` (`packagesOfferedByHand`), the card warns he may have applied
+  (`MAY_HAVE_APPLIED`), a batch refuses it (`approve_alone_by_hand`) and the Approve page sends
+  him to To approve (`approve_in_queue`). No migration.
   Since NS-402 (#853, slice 3, ADR-0048) the extension fills such a form by label. The
   application page's "Fill the form with the extension" (`ByHandCode`, `app/prefill-code.tsx`) asks
   the API's `POST /applications/by-hand-grant` (session only, `apps/api/src/by-hand-fill.ts`) for a
@@ -3722,6 +3735,11 @@ Exists now:
   step a UTC day (`alert_pass_failed`, `embed_pass_failed`, 1 try, key
   `jobs.poll:<candidate>:<step>_pass_failed:<day>`), still never failing the poll; a letter that
   can't be stored is logged by class. A held-back embedding request makes none.
+  Since #794 R8 postings a board read but couldn't save (`PassSummary.saveFailed`, `pollDue`) and
+  jobs a scoring pass couldn't save (`counts.failed`) are each one `jobs.poll` letter a UTC day too
+  (`save_pass_failed`, `score_pass_failed`), only once `FAILING_PASSES` (3) passes that day saw
+  them (counted in the worker process; a restart only delays a letter); the pass's result and span
+  carry both counts.
   Since NS-356 running both is safe anyway: `pollDue` takes the candidate's board-poll lease first
   (`board_poll_lease`, `packages/db`, `board-poll-lease-write.ts`: `takePollLease` claims or renews
   it for a random holder on the database's clock, `POLL_LEASE_SECONDS` 300; `releasePollLease`), renews

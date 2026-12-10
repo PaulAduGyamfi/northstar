@@ -11,6 +11,7 @@ import {
   missingPackages,
   missingReplyDrafts,
   otherDomainReplies,
+  packagesOfferedByHand,
   packagesWithCoverLetter,
   packagesWithExtraFiles,
   readAnswerDraft,
@@ -134,6 +135,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
       });
     },
     extraFiles: async (requestIds) => packagesWithExtraFiles(db, await candidateId(), requestIds),
+    offeredByHand: async (requestIds) => packagesOfferedByHand(db, await candidateId(), requestIds),
   };
 
   async function tickableFor(requestId: string) {

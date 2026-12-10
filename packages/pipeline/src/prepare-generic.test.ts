@@ -9,6 +9,7 @@ import {
   readEventsAfter,
   readPackageInputs,
   readPipelineState,
+  saveDraftedCoverLetter,
   saveTailoredResume,
   schema,
   setApprovalPolicies,
@@ -24,6 +25,7 @@ import { ApplicationId, CandidateId, type GenericFormPage } from "@northstar/dom
 import { matchQuestion } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fieldAnswerId } from "./assemble.js";
+import { letterWanted } from "./cover-letter.js";
 import { draftableForApplication, preparePackage } from "./prepare.js";
 import { type GenericPageRead, prepareGenericPackage } from "./prepare-generic.js";
 
@@ -385,6 +387,43 @@ describe("prepareGenericPackage", () => {
     const stored = await db.select().from(genericPackageSchema.genericApplicationPackage);
     expect([before, after.kind, stored[0]?.package.coverLetter]).toEqual([
       { kind: "needs_human", reasons: { cover_letter: 1 }, recorded: true },
+      "filed",
+      { fileName: "Test-Person-cover-letter.pdf", sha256: letter.sha256 },
+    ]);
+  });
+
+  it("wants a drafted letter for the stored page, and files it once one is stored (#816)", async () => {
+    await storeProfile();
+    const page: GenericFormPage = {
+      ...PAGE,
+      fields: [
+        ...PAGE.fields,
+        {
+          locator: "cl",
+          kind: "file",
+          required: true,
+          label: "Cover letter",
+          options: [],
+          maxLength: null,
+        },
+      ],
+    };
+    const before = await prepare(reader({ kind: "form", page }).read);
+    const wanted = letterWanted(await readPackageInputs(db, candidateId, applicationId));
+    const letter = await saveDraftedCoverLetter(db, {
+      candidateId,
+      applicationId,
+      draft: { paragraphs: [], followUps: [] },
+      letterText: "Dear hiring team,\n\nI am applying for this role.",
+      evidenceIds: ["story-1"],
+      promptVersion: "v1",
+      pdf: new TextEncoder().encode("%PDF-1.7 synthetic drafted letter"),
+    });
+    const after = await prepare(reader({ kind: "form", page }).read);
+    const stored = await db.select().from(genericPackageSchema.genericApplicationPackage);
+    expect([before, wanted, after.kind, stored[0]?.package.coverLetter]).toEqual([
+      { kind: "needs_human", reasons: { cover_letter: 1 }, recorded: true },
+      true,
       "filed",
       { fileName: "Test-Person-cover-letter.pdf", sha256: letter.sha256 },
     ]);

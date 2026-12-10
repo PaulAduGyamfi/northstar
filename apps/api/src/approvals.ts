@@ -121,6 +121,10 @@ export type ApprovalPorts = {
   // each file's form label: the card names them, and such a package is approved only on its own
   // card, never in a batch or from the notification's Approve page. Required, as above.
   extraFiles: (requestIds: string[]) => Promise<{ requestId: string; labels: (string | null)[] }[]>;
+  // Which of these packages belong to an application once offered "apply on the job site
+  // yourself" (#794): Paul may already have applied there, so its card warns him, a batch never
+  // carries it and the notification's Approve page sends him to the Queue. Required.
+  offeredByHand: (requestIds: string[]) => Promise<string[]>;
 };
 
 // A text's SHA-256 as the API names it: 64 lowercase hex characters.
@@ -284,6 +288,9 @@ const Queue = z.object({
       coverLetterDrafted: z.boolean(),
       // The labels of the files Paul added that the package sends (#794 item 11), or null.
       extraFiles: z.array(z.string()).nullable(),
+      // Its application was once offered "apply on the job site yourself" (#794): Paul may have
+      // applied already. Sent only when true.
+      byHandOffered: z.literal(true).optional(),
     }),
   ),
 });
@@ -333,6 +340,9 @@ const Outcome = z.union([
       "read_letter_first",
       // approve_alone_files: a package sending files Paul added is approved only on its own card.
       "approve_alone_files",
+      // approve_alone_by_hand: a package whose application was once offered "apply on the job
+      // site yourself" is approved only on its own card, which warns he may have applied (#794).
+      "approve_alone_by_hand",
     ]),
   }),
 ]);
@@ -498,6 +508,18 @@ export function approvalEndpoints(
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }
+      // An application once offered "apply on the job site yourself" (#794): its card warns Paul.
+      // A failed read fails the queue, as for letters: never a card without the warning.
+      let byHand: Set<string>;
+      try {
+        byHand = new Set(
+          await ports.offeredByHand(
+            pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
+          ),
+        );
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
       // Posting text: hidden characters removed and cut, as every page that shows it.
       const shown = (text: string | null | undefined) => (text ? postingText(text) || null : null);
       return {
@@ -523,6 +545,7 @@ export function approvalEndpoints(
             extraFiles:
               extras.get(p.requestId)?.map((label) => shown(label) ?? "A file the job asks for") ??
               null,
+            ...(byHand.has(p.requestId) ? { byHandOffered: true as const } : {}),
           })),
         },
       };
@@ -579,6 +602,11 @@ export function approvalEndpoints(
           ? (await ports.extraFiles(requestIds)).map((e) => e.requestId)
           : [],
       );
+      // A package whose application was offered "apply on the job site yourself" (#794): never in
+      // a batch, where its warning isn't shown.
+      const aloneByHand = new Set(
+        approving && requestIds.length > 1 ? await ports.offeredByHand(requestIds) : [],
+      );
       // A letter Northstar drafted (NS-390 slice 3): alone, only once this server served it to him.
       const unreadLetter = new Set(
         requestIds.length === 1
@@ -610,7 +638,9 @@ export function approvalEndpoints(
                             ? ("read_letter_first" as const)
                             : aloneFiles.has(id)
                               ? ("approve_alone_files" as const)
-                              : null;
+                              : aloneByHand.has(id)
+                                ? ("approve_alone_by_hand" as const)
+                                : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {
@@ -938,6 +968,7 @@ export function approvalEndpoints(
       let ruleBanked: string[];
       let letters: PackageLetter[];
       let extras: { requestId: string }[];
+      let byHand: string[];
       try {
         pending = await ports.list("application_package");
         missing = await ports.missingPackages([requestId]);
@@ -945,6 +976,7 @@ export function approvalEndpoints(
         ruleBanked = await ports.ruleBankedAnswers([requestId]);
         letters = await ports.coverLetters([requestId]);
         extras = await ports.extraFiles([requestId]);
+        byHand = await ports.offeredByHand([requestId]);
       } catch {
         // Storage couldn't be read: say so, never "not pending", and decide nothing.
         span.setAttribute("northstar.approve.outcome", "unavailable");
@@ -964,7 +996,15 @@ export function approvalEndpoints(
       // So is one sending an answer a rule banked: this page doesn't show the answers (NS-365).
       // And one sending Paul's cover letter: this page doesn't show it either (NS-390).
       // And one sending files Paul added (#794 item 11): this page doesn't name them.
-      if (sites.length > 0 || ruleBanked.length > 0 || letters.length > 0 || extras.length > 0) {
+      // And one whose application was offered "apply on the job site yourself" (#794): this page
+      // doesn't warn that Paul may have applied already.
+      if (
+        sites.length > 0 ||
+        ruleBanked.length > 0 ||
+        letters.length > 0 ||
+        extras.length > 0 ||
+        byHand.length > 0
+      ) {
         span.setAttribute("northstar.approve.outcome", "approve_in_queue");
         return { ok: false, status: 409, error: "approve_in_queue" };
       }

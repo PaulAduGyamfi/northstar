@@ -2,7 +2,12 @@ import { CandidateId, err, ok } from "@northstar/domain";
 import type { AlertConfig, PassSummary } from "@northstar/sources";
 import { ApplicationFailure } from "@temporalio/common";
 import { describe, expect, it } from "vitest";
-import { type BoardPollPorts, boardPollLetter, createBoardPollActivities } from "./board-poll.js";
+import {
+  type BoardPollPorts,
+  boardPollLetter,
+  createBoardPollActivities,
+  FAILING_PASSES,
+} from "./board-poll.js";
 
 // The worker's board poll pass (NS-294) on fakes: no database, network or Temporal.
 
@@ -476,5 +481,108 @@ describe("drafts read again before scoring (NS-374 item 32)", () => {
   it("says nothing about drafts when the worker has no Claude key", async () => {
     const { activities } = fakes({});
     expect(await activities.pollBoards({ candidateId: CANDIDATE })).not.toHaveProperty("drafts");
+  });
+});
+
+// #794 R8: postings that keep failing to save, or jobs that keep failing to score, are a letter
+// a day once FAILING_PASSES passes that day saw it, never only a span.
+describe("letters for saves and scores that keep failing (#794 R8)", () => {
+  const CID = CandidateId.parse(CANDIDATE);
+
+  function failing(options: { saveFailed?: number; scoreFailed?: number }) {
+    const { ports } = fakes({});
+    let now = new Date("2026-12-10T05:00:00.000Z");
+    const letters: unknown[] = [];
+    ports.now = () => now;
+    ports.poll = async () => ({
+      ...SUMMARY,
+      ...(options.saveFailed ? { saveFailed: options.saveFailed } : {}),
+    });
+    ports.score = async () => ({
+      ...SCORED,
+      counts: { ...SCORED.counts, failed: options.scoreFailed ?? 0 },
+    });
+    ports.recordLetter = async (letter) => {
+      letters.push(letter);
+      return ok({ status: "recorded", deadLetterId: "00000000-0000-4000-8000-0000000000d1" });
+    };
+    const activities = createBoardPollActivities(ports);
+    const runs = async (n: number) => {
+      for (let i = 0; i < n; i++) await activities.pollBoards({ candidateId: CANDIDATE });
+    };
+    return { letters, runs, setNow: (d: string) => (now = new Date(d)), activities };
+  }
+
+  const letter = (step: "save" | "score", day = "2026-12-10") => ({
+    candidateId: CANDIDATE,
+    key: `jobs.poll:${CANDIDATE}:${step}_pass_failed:${day}`,
+    step,
+  });
+
+  it("records no letter until the third pass of the day whose saves failed", async () => {
+    const { letters, runs } = failing({ saveFailed: 2 });
+    await runs(FAILING_PASSES - 1);
+    const before = [...letters];
+    await runs(1);
+    expect([before, letters]).toEqual([[], [letter("save")]]);
+  });
+
+  it("records the score letter on the third failing pass, apart from saves", async () => {
+    const { letters, runs } = failing({ scoreFailed: 1 });
+    await runs(FAILING_PASSES);
+    expect(letters).toEqual([letter("score")]);
+  });
+
+  it("asks again on later failing passes that day under the same key, so the store keeps one", async () => {
+    const { letters, runs } = failing({ saveFailed: 1 });
+    await runs(FAILING_PASSES + 1);
+    expect(letters).toEqual([letter("save"), letter("save")]);
+  });
+
+  it("starts counting again on a new UTC day", async () => {
+    const { letters, runs, setNow } = failing({ saveFailed: 1 });
+    await runs(FAILING_PASSES - 1);
+    setNow("2026-12-11T00:01:00.000Z");
+    await runs(FAILING_PASSES - 1);
+    expect(letters).toEqual([]);
+  });
+
+  it("says how many saves and scores failed in the pass's result", async () => {
+    const { activities } = failing({ saveFailed: 2, scoreFailed: 3 });
+    const pass = await activities.pollBoards({ candidateId: CANDIDATE });
+    expect(pass.on && "alerted" in pass ? [pass.saveFailed, pass.scoreFailed] : null).toEqual([
+      2, 3,
+    ]);
+  });
+
+  it("keeps the pass and its counts when the save letter can't be written", async () => {
+    const { ports } = fakes({});
+    const errors: string[] = [];
+    ports.poll = async () => ({ ...SUMMARY, saveFailed: 1 });
+    ports.recordLetter = async () => {
+      throw new TypeError("connect refused db.example.com:5432");
+    };
+    ports.onLetterError = (errorClass) => errors.push(errorClass);
+    const activities = createBoardPollActivities(ports);
+    let pass = await activities.pollBoards({ candidateId: CANDIDATE });
+    for (let i = 1; i < FAILING_PASSES; i++) {
+      pass = await activities.pollBoards({ candidateId: CANDIDATE });
+    }
+    expect([pass.on && "alerted" in pass ? pass.saveFailed : null, errors]).toEqual([
+      1,
+      ["TypeError"],
+    ]);
+  });
+
+  it("names the save and score letters' codes, each one try", () => {
+    expect(
+      (["save", "score"] as const).map((s) => [
+        boardPollLetter(CID, "k", s).reasonCode,
+        boardPollLetter(CID, "k", s).attempts,
+      ]),
+    ).toEqual([
+      ["save_pass_failed", 1],
+      ["score_pass_failed", 1],
+    ]);
   });
 });

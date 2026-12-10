@@ -227,6 +227,9 @@ Cut in two PRs:
     `ORACLE_FORMS_READY` and the `missingPackages` hold lifted together. Decided without Paul,
     under his "yes to everything" (2026-12-10): saved tiles pass; the phone is typed as stored,
     so whether a `+1` typed into the phone box duplicates the chosen code is for his first run.
+    The security review found the card showed the e-signature only behind "Show the answers", so
+    since this slice `GET /approvals`' `site` carries it and the card says it without a click,
+    with what else the run fills (preferred name, phone code, what he saved on the site).
 
 Done when (4b): an Oracle job Paul prepares himself files a package that waits in To approve
 with the signature shown and a line saying it can't be sent yet; no policy can approve it, the

@@ -98,7 +98,10 @@ Since NS-390 slice 3 the same draft step first drafts a cover letter, only while
 most `MAX_COVER_LETTER_CALLS_PER_DAY` a UTC day, once per application, a `pipeline.cover_letter`
 letter when it gives up, and its failure only marks its span, never the answer drafts. A stored
 letter makes the run prepare the package once more (`reprepare`, behind
-`patched("ns-390-letter-reprepare")`); never a second draft in the same run.
+`patched("ns-390-letter-reprepare")`); never a second draft in the same run. Since #816 a general
+filler job's letter (its stored page wants one) makes the run hand the job to the general filler
+once more (`genericReprepare`, behind `patched("ns-390-generic-letter-reprepare")`), on the browser
+pool as the first time; a second hand-off is the same `generic_loop` letter.
 Since NS-320 slice 3 Gmail and Calendar are read with Paul's stored read-only grant
 (`src/workflows/google-reads.ts`, `src/activities/google-reads.ts`, ADR-0040): the inbox every 15
 minutes and interview detection hourly, on `pipeline` like the board poll, started only while the
@@ -159,6 +162,10 @@ setting read each pass, nothing sent unless it is on with a threshold, one clien
 behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll.
 Since NS-374 item 25 an alert or embedding pass that throws is also one `jobs.poll` letter a step a
 UTC day (`stepLetter`, best effort): never only a log line, and never a failed poll.
+Since #794 R8 postings a board read but couldn't save (`pollDue`'s `saveFailed`) and jobs scoring
+couldn't save (`counts.failed`) are each one `jobs.poll` letter a UTC day (`save_pass_failed`,
+`score_pass_failed`) once `FAILING_PASSES` (3) passes that day saw them, counted in the process:
+one failure is often a blip the next pass clears. Never letter on the first, and never fail the poll.
 Since NS-374 item 32 a pass with a Claude key (`config.draftingLlm`) reads drafts again before
 scoring (`draftExtractStep`, `completeDrafts`): a few a pass within a daily limit, one gateway per
 candidate behind `agent:job-extract`, the breaker and the spend cap; a throw is logged by class and a

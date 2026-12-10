@@ -1,7 +1,9 @@
 import type { JobFormQuestion, PackageInputs } from "@northstar/db";
+import type { GenericField } from "@northstar/domain";
 import type { CoverLetterDraft, CoverLetterRequest, CoverLetterResult } from "@northstar/profile";
 import { describe, expect, it } from "vitest";
 import { draftLetterForApplication, letterWanted } from "./cover-letter.js";
+import { pageQuestions } from "./generic-form-store.js";
 
 // A cover letter drafted when Paul has none of his own (NS-390 slice 3). Synthetic inputs, a
 // synthetic person and a fake drafter: no model is called.
@@ -133,6 +135,95 @@ describe("letterWanted", () => {
       letterWanted(inputs({ application: { id: "x", status: "awaiting_approval", jobId: "j" } })),
       letterWanted(null),
     ]).toEqual([false, false, false, false, false]);
+  });
+});
+
+// A general filler job (#816): a career site's page, read and kept by its producer (#923).
+const gfield = (over: Partial<GenericField> & Pick<GenericField, "locator">): GenericField => ({
+  kind: "text",
+  required: true,
+  label: null,
+  options: [],
+  maxLength: null,
+  ...over,
+});
+const CAREER_FIELDS = [
+  gfield({ locator: "first_name", label: "First name" }),
+  gfield({ locator: "resume", kind: "file", label: "Resume" }),
+  gfield({ locator: "cover", kind: "file", label: "Cover letter" }),
+];
+const careerInputs = (fields: GenericField[] = CAREER_FIELDS, over: Partial<PackageInputs> = {}) =>
+  inputs({
+    sources: [{ ats: null, url: "https://careers.example.com/jobs/12", postingId: null }],
+    form: {
+      ats: "generic",
+      sha256: "e".repeat(64),
+      questions: pageQuestions({ fields }),
+    },
+    ...over,
+  });
+
+describe("letterWanted on a general filler page", () => {
+  it("wants a letter for a stored page that requires a cover letter upload", () => {
+    expect(letterWanted(careerInputs())).toBe(true);
+  });
+
+  it("wants none for an optional upload, a text box or a box that also names the resume", () => {
+    const optional = CAREER_FIELDS.map((f) =>
+      f.locator === "cover" ? { ...f, required: false } : f,
+    );
+    const textBox = CAREER_FIELDS.map((f) =>
+      f.locator === "cover" ? { ...f, kind: "textarea" as const } : f,
+    );
+    const both = CAREER_FIELDS.map((f) =>
+      f.locator === "cover" ? { ...f, label: "Resume and cover letter" } : f,
+    );
+    expect([optional, textBox, both].map((f) => letterWanted(careerInputs(f)))).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("wants none for a label the map refuses: negated or disguised", () => {
+    const relabel = (label: string) =>
+      CAREER_FIELDS.map((f) => (f.locator === "cover" ? { ...f, label } : f));
+    expect([
+      letterWanted(careerInputs(relabel("Cover letter (do not include salary)"))),
+      // A Cyrillic "е" in "letter" hides what the box asks for.
+      letterWanted(careerInputs(relabel("Cover lettеr"))),
+    ]).toEqual([false, false]);
+  });
+
+  it("wants none for two cover letter boxes, which the package can't fill both of", () => {
+    const two = [
+      ...CAREER_FIELDS,
+      gfield({ locator: "cover2", kind: "file", label: "Cover letter" }),
+    ];
+    expect(letterWanted(careerInputs(two))).toBe(false);
+  });
+
+  it("wants none once a letter is there, or while the package couldn't go out anyway", () => {
+    expect([
+      letterWanted(careerInputs(CAREER_FIELDS, { coverLetterSha256: "c".repeat(64) })),
+      letterWanted(careerInputs(CAREER_FIELDS, { contact: null })),
+      letterWanted(careerInputs(CAREER_FIELDS, { resume: null })),
+      // No career-site page the general filler would open.
+      letterWanted(careerInputs(CAREER_FIELDS, { sources: [] })),
+      letterWanted(
+        careerInputs(CAREER_FIELDS, {
+          application: { id: "x", status: "awaiting_approval", jobId: "j" },
+        }),
+      ),
+    ]).toEqual([false, false, false, false, false]);
+  });
+
+  it("wants none for a stored page that no longer reads as one", () => {
+    const broken = careerInputs();
+    const form = broken.form;
+    if (form === null) throw new Error("no form");
+    const questions = form.questions.map((q) => ({ ...q, genericKind: "not_a_kind" }));
+    expect(letterWanted({ ...broken, form: { ...form, questions } })).toBe(false);
   });
 });
 

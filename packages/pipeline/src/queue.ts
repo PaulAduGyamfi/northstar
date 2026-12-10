@@ -65,7 +65,8 @@ export const ACCOUNT_WALL_FORMS_READY = false;
 // since NS-391 slice 4c, which chooses in their address boxes.
 export function queueMayOpen(mayOpen?: (url: string) => boolean): (url: string) => boolean {
   return (url) =>
-    (ACCOUNT_WALL_FORMS_READY || accountTenantOf(url) === null) && (mayOpen?.(url) ?? true);
+    (ACCOUNT_WALL_FORMS_READY || accountTenantOf(url) === null) &&
+    (mayOpen?.(url) ?? true);
 }
 
 export async function queueReadyJobs(

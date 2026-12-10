@@ -918,6 +918,15 @@ describe("an Oracle site's package (NS-391 slice 4)", () => {
     expect([view?.oracle, tick?.oracle]).toEqual([{ signature: "Test Person" }, true]);
   });
 
+  it("shows To approve the name its e-signature takes, and says it is Oracle's to the tick list", async () => {
+    await oracleSource();
+    const filed = await request(oraclePkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const view = await readGenericPackageView(db, candidateId, filed.value.requestId);
+    const tick = await readGenericTickContext(db, candidateId, filed.value.requestId);
+    expect([view?.oracle, tick?.oracle]).toEqual([{ signature: "Test Person" }, true]);
+  });
+
   it("refuses a tenant the apply URL doesn't name", async () => {
     await oracleSource();
     expect(

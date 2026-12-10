@@ -320,6 +320,10 @@ are CSS variables in `apps/web/app/globals.css`.
   An any-career-site application (NS-336) is never approved there: the page doesn't name its site,
   so the API answers `409 approve_in_queue` and the page sends Paul to To approve. Since NS-365 the
   same goes for a package sending an answer a rule banked: the page doesn't show its answers.
+- A package whose application was once offered "apply on the job site yourself" (#794, the API's
+  `byHandOffered`) shows `MAY_HAVE_APPLIED` on its card, is never in "Decide several at once"
+  (`batchItems`; the API refuses a batch, `approve_alone_by_hand`) and is never approved from the
+  notification's Approve page (`approve_in_queue`).
 - A package sending an answer a rule banked (NS-365, ADR-0046) is approved only on its own card,
   once its answers are shown. `GET /approvals` marks it `readAnswersFirst`; the card says why
   (`READ_ANSWERS_FIRST`), and its Approve and the `a` key wait for "Show the answers"

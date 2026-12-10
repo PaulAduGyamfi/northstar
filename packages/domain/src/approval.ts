@@ -149,6 +149,9 @@ export type PolicyOutcome =
         // Set by the Gate, not the evaluator: Paul rejected or undid this subject before, so a
         // new request for it always waits for him.
         | "declined_before"
+        // Set by the Gate: the application was once offered "apply on the job site yourself"
+        // (#794), so Paul may have applied already and a rule never sends it again.
+        | "offered_by_hand"
         | { rule: string; failed: PolicyCondition[] }[];
     };
 
