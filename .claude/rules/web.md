@@ -505,6 +505,9 @@ are CSS variables in `apps/web/app/globals.css`.
   and "Remove from queue" (`QueueActions`, `app/queue-actions.tsx`) on its own page and its job's
   page. They go only through `POST /applications/keep` and `POST /applications/remove`, and are
   worded by `keepWords` and `removeWords`, never a code. Remove asks once more before it acts.
+  Since slice 3 Applications has a Queue view beside Live and List (`queueRows`): the order is the
+  starter's own (starred, then freshest being prepared), then those waiting for an OK; never an
+  order the server doesn't follow.
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not

@@ -2113,3 +2113,11 @@ button.quiet:hover:not(:disabled) {
   flex-basis: 100%;
   margin: 0;
 }
+
+/* One application in the Queue view (NS-405 slice 3): its row, then its buttons under it. */
+.queue-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+}
