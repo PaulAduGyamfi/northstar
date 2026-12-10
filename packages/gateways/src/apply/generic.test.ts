@@ -876,7 +876,20 @@ describe("a general filler form's later pages (NS-162, ADR-0034 item 6)", () => 
   });
 
   it("stops after MAX_GENERIC_PAGES pages, pressing nothing more", async () => {
-    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(SECOND)) });
+    // A new page each time (another locator), so only the page limit stops the run.
+    let n = 0;
+    const world = fakeWorld({
+      genericOpen: form,
+      genericSubmit: () => {
+        n += 1;
+        return asForm({
+          ...SECOND,
+          fields: [
+            { ...SECOND.fields[0], locator: `phone_${n}` } as GenericFormPage["fields"][number],
+          ],
+        })();
+      },
+    });
     const reason = await run(
       world,
       pkg({ laterPageValues: [{ key: PHONE, value: "+1 555 0100", maxUses: 10 }] }),
@@ -903,9 +916,57 @@ describe("a general filler form's later pages (NS-162, ADR-0034 item 6)", () => 
         vi.setSystemTime(Date.now() + GENERIC_RUN_BUDGET_MS);
         return mapPhone(input);
       });
-      expect([reason, world.driverCalls.submit]).toEqual(["driver_error", 1]);
+      expect([reason, world.driverCalls.submit, world.reports]).toEqual(["driver_error", 1, []]);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("presses nothing when the mapper answers a value the list doesn't hold", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(SECOND)) });
+    const reason = await run(world, laterPkg(), async () => ({
+      fields: [{ locator: "phone", key: PHONE, optionIndex: null, value: "+1 555 9999" }],
+      missing: [],
+    }));
+    expect([reason, world.driverCalls.submit, world.presses.length]).toEqual([
+      "driver_error",
+      1,
+      1,
+    ]);
+  });
+
+  it("presses nothing when the mapper answers a key the list doesn't hold", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(SECOND)) });
+    const reason = await run(world, laterPkg(), async () => ({
+      fields: [
+        {
+          locator: "phone",
+          key: { source: "contact", field: "email" },
+          optionIndex: null,
+          value: "ada@example.com",
+        },
+      ],
+      missing: [],
+    }));
+    expect([reason, world.driverCalls.submit]).toEqual(["driver_error", 1]);
+  });
+
+  it("never presses page 1 again when the site shows it with a field more", async () => {
+    const again: GenericFormPage = {
+      ...PAGE,
+      fields: [...PAGE.fields, ...SECOND.fields],
+    };
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(again)) });
+    const reason = await run(world, laterPkg());
+    expect([reason, world.driverCalls.submit]).toEqual(["no_confirmation", 1]);
+  });
+
+  it("never presses a later page twice when the site shows it again after its press", async () => {
+    const world = fakeWorld({
+      genericOpen: form,
+      genericSubmit: pagesAfter(asForm(SECOND), asForm(SECOND)),
+    });
+    const reason = await run(world, laterPkg());
+    expect([reason, world.driverCalls.submit]).toEqual(["no_confirmation", 2]);
   });
 });

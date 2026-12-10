@@ -355,8 +355,12 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     });
   }
 
-  // Reads the page: a challenge, the approved-shape form, or any other page.
-  async function read(): Promise<
+  // Reads the page: a challenge, the approved-shape form, or any other page. `quiet` (the read after
+  // a press) leaves the span's form problem alone: there it means only "the opened form was refused",
+  // and a thank-you page is no refused form.
+  async function read(
+    quiet = false,
+  ): Promise<
     | { kind: "challenge"; state: GenericPageState }
     | { kind: "form"; index: number; count: number; page: GenericFormPage; getMethod: boolean }
     | { kind: "other" }
@@ -370,7 +374,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     if (ashby) {
       const read = checkAshbyCollected(await page.evaluate(collectAshbyPage, null), page.url());
       if (!read.ok) {
-        trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, read.problem);
+        if (!quiet) trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, read.problem);
         return { kind: "other" };
       }
       return { kind: "form", index: NO_FORM, count: 0, page: read.page, getMethod: false };
@@ -380,7 +384,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       page.url(),
     );
     if (!generic.ok) {
-      trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, generic.problem);
+      if (!quiet) trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, generic.problem);
       return { kind: "other" };
     }
     const facts = collected.facts[generic.formIndex];
@@ -400,7 +404,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       (comboboxes ? "combobox" : null) ??
       (generic.page.fields.some((f) => f.locator.startsWith("@")) ? "unnamed_fields" : null);
     if (problem !== null) {
-      trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, problem);
+      if (!quiet) trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, problem);
       return { kind: "other" };
     }
     return {
@@ -670,8 +674,10 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       const after = challengeOf(checkCollected(await page.evaluate(collectPage, null)).signals);
       if (after !== null) return { kind: "challenge", challenge: after };
       // A page that won't read cleanly is just another page here: the press already happened, and
-      // Paul checks it, as before this slice.
-      const next = await read().catch(() => null);
+      // Paul checks it, as before this slice. Ashby's application is one page (NS-373's
+      // recordings show no second one), so after its press nothing is read as a later form.
+      if (ashby) return { kind: "page", url: page.url() };
+      const next = await read(true).catch(() => null);
       if (next === null || next.kind !== "form") return { kind: "page", url: page.url() };
       form = { index: next.index, count: next.count, page: next.page, getMethod: next.getMethod };
       return { kind: "form", url: page.url(), page: next.page };

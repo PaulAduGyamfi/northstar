@@ -13,6 +13,7 @@ import {
   genericPackageSha256,
   genericRequisitionTarget,
   MAX_GENERIC_PAGES,
+  mapProblems,
   type NeedsHumanReason,
   ok,
   parseGenericPackage,
@@ -172,6 +173,9 @@ export async function submitGeneric(
   const applicationId = ApplicationId.parse(pkg.applicationId);
   const { submission } = claim.value;
   const id = submission.submissionId;
+  // The run's clock starts at the claim (item 6): the account steps and every page share one
+  // budget, so the whole run stays below the activity's 10 minutes and the claim's lease.
+  const deadline = Date.now() + GENERIC_RUN_BUDGET_MS;
 
   const move = (from: ApplicationStatus, to: ApplicationStatus) =>
     ports.transitionApplication({
@@ -290,6 +294,7 @@ export async function submitGeneric(
   const driven = await driveGeneric(
     driver,
     host,
+    deadline,
     pkg,
     resume,
     stepReporter(ports.onStep),
@@ -336,6 +341,35 @@ export const GENERIC_RUN_BUDGET_MS = 8 * 60_000;
 // Thrown when the run's time is spent: nothing more is pressed. Not the ATS's fault, so it never
 // counts against the host's breaker.
 class RunBudgetSpent extends Error {}
+// Thrown when the mapper's answer breaks the list's rules: nothing is pressed.
+class LaterMapRefused extends Error {}
+// Thrown when the later-page mapper (our own storage) is too slow: never the ATS's fault either.
+class MapperTimedOut extends Error {}
+
+// The mapper's answer checked again here, where the press happens (ADR-0002, item 6): every field
+// a key on the approved list with exactly its approved value, no key twice on a page, no key past
+// its maxUses, and the map itself sound for the page (`mapProblems`). A mapper bug, or a later
+// binding, can never type a value Paul didn't approve.
+function laterMapProblem(
+  page: GenericFormPage,
+  fields: MapLaterFields,
+  values: GenericApplicationPackage["laterPageValues"],
+  used: ReadonlyMap<string, number>,
+): string | null {
+  if (mapProblems(page, fields).length > 0) return "map";
+  const approved = new Map(values.map((v) => [valueKeyId(v.key), v]));
+  const onPage = new Set<string>();
+  for (const f of fields) {
+    const id = valueKeyId(f.key);
+    const listed = approved.get(id);
+    if (listed === undefined) return "unlisted";
+    if (f.value !== listed.value) return "value";
+    if (onPage.has(id)) return "twice";
+    onPage.add(id);
+    if ((used.get(id) ?? 0) >= listed.maxUses) return "max_uses";
+  }
+  return null;
+}
 
 // Opens the apply URL, checks the form is the one Paul approved (its field list's hash, item 5),
 // fills exactly the approved map and presses submit once. Then each later page (item 6, NS-162) is
@@ -346,6 +380,7 @@ class RunBudgetSpent extends Error {}
 async function driveGeneric(
   driver: GenericFormDriver,
   host: string,
+  deadline: number,
   pkg: GenericApplicationPackage,
   resume: Uint8Array,
   step: (s: ApplyStep) => void,
@@ -370,13 +405,20 @@ async function driveGeneric(
       ...(missing === undefined ? {} : { missing }),
     };
   };
-  // One clock for the whole run: each step gets what is left, never more than its own limit.
-  const deadline = Date.now() + GENERIC_RUN_BUDGET_MS;
+  // One clock for the whole run (from the claim): each step gets what is left, never more than its
+  // own limit. `cut` says the last step's limit was the budget's, not its own: a timeout there is
+  // the run's time spent, never the ATS's.
+  let cut = false;
   const budget = (limit: number): number => {
     const left = deadline - Date.now();
     if (left <= 0) throw new RunBudgetSpent();
+    cut = left < limit;
     return Math.min(limit, left);
   };
+  // Field-list hashes of every page pressed so far (page 1's included): a page shown again after
+  // its press is never pressed twice.
+  const pressed = new Set<string>([pageHash(pkg.firstPage.page)]);
+  const firstLocators = new Set(pkg.firstPage.page.fields.map((f) => f.locator));
   const toFills = (page: GenericFormPage, fields: MapLaterFields) => {
     const fills: GenericFill[] = [];
     const uploads: GenericUpload[] = [];
@@ -421,23 +463,24 @@ async function driveGeneric(
     trace.end("done");
     step("submit");
     trace.start("submit");
-    // Recorded before the click and never cleared (NS-389): a crash mid-press still counts.
+    // Recorded before the click and never cleared (NS-389): a crash mid-press still counts. The
+    // budget is asked first, so a spent run records no press it won't make.
+    const firstLimit = budget(SUBMIT_TIMEOUT_MS);
     await press();
-    let after = await within(
-      budget(SUBMIT_TIMEOUT_MS),
-      driver.fillAndSubmit(first.fills, first.uploads),
-    );
+    let after = await within(firstLimit, driver.fillAndSubmit(first.fills, first.uploads));
     pages = 1;
     // Each key's fields filled on later pages, by valueKeyId (item 6's per-application limit).
     const used = new Map<string, number>();
     for (;;) {
       if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
-      // Not a form, page 1 shown again (a refused submit), the page limit, or no list to fill a
-      // later page from: Paul checks what the page says.
+      // Not a form, a page already pressed shown again (a refused submit), page 1 again with a
+      // field more or less (any of its controls back), the page limit, or no list to fill a later
+      // page from: Paul checks what the page says.
       if (
         after.kind !== "form" ||
         genericHost(after.url) !== host ||
-        sameFieldList(after.page, pkg.firstPage.page) ||
+        pressed.has(pageHash(after.page)) ||
+        after.page.fields.some((f) => firstLocators.has(f.locator)) ||
         pages >= MAX_GENERIC_PAGES ||
         mapLater === null ||
         pkg.laterPageValues.length === 0
@@ -447,7 +490,11 @@ async function driveGeneric(
       trace.end("done");
       trace.start("fill");
       const laterPage = after.page;
-      const mapped = await within(budget(OPEN_TIMEOUT_MS), mapLater(laterPage, used));
+      const mapped = await within(budget(OPEN_TIMEOUT_MS), mapLater(laterPage, used)).catch(
+        (error: unknown) => {
+          throw error instanceof StepTimeout ? new MapperTimedOut() : error;
+        },
+      );
       if (mapped.missing.length > 0) {
         return await handoff("unmapped_required", "changed", mapped.missing);
       }
@@ -455,6 +502,10 @@ async function driveGeneric(
       // pressed: nothing Paul approved goes there.
       const next = mapped.fields.length === 0 ? null : toFills(laterPage, mapped.fields);
       if (next === null) return await handoff("no_confirmation", "done");
+      // Anything the list doesn't allow is our own bug: nothing is typed or pressed.
+      if (laterMapProblem(laterPage, mapped.fields, pkg.laterPageValues, used) !== null) {
+        throw new LaterMapRefused();
+      }
       trace.end("done");
       for (const f of mapped.fields) {
         const id = valueKeyId(f.key);
@@ -462,18 +513,19 @@ async function driveGeneric(
       }
       step("submit");
       trace.start("submit");
+      const limit = budget(SUBMIT_TIMEOUT_MS);
+      pressed.add(pageHash(laterPage));
       await press();
-      after = await within(
-        budget(SUBMIT_TIMEOUT_MS),
-        driver.fillAndSubmit(next.fills, next.uploads),
-      );
+      after = await within(limit, driver.fillAndSubmit(next.fills, next.uploads));
       pages += 1;
     }
   } catch (error) {
-    const spent = error instanceof RunBudgetSpent;
-    const timedOut =
-      !spent &&
-      (error instanceof StepTimeout || (error instanceof Error && error.name === "TimeoutError"));
+    const stepTimedOut =
+      error instanceof StepTimeout || (error instanceof Error && error.name === "TimeoutError");
+    // A timeout the budget set, a spent run or a slow mapper is ours, never the ATS's.
+    const spent =
+      error instanceof RunBudgetSpent || error instanceof MapperTimedOut || (stepTimedOut && cut);
+    const timedOut = !spent && stepTimedOut;
     trace.end(timedOut ? "timed_out" : "failed");
     return {
       reason: "driver_error",
@@ -523,6 +575,15 @@ async function accountStop(
       error instanceof Error ? error.name : "UnknownError",
     );
     return "account";
+  }
+}
+
+// A page's field-list hash, or a value no hash equals when it doesn't parse.
+function pageHash(page: GenericFormPage): string {
+  try {
+    return fieldListSha256(page);
+  } catch {
+    return "unhashable";
   }
 }
 

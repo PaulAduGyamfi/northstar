@@ -336,10 +336,15 @@ Exists now:
     resume. It keeps only keys on the approved `laterPageValues`, each exactly its approved value
     (a choice only an equal option, never a Yes/No first-word pick), once a page and within
     `maxUses` (counted by `valueKeyId`, `packages/domain`).
-  - **The loop.** `driveGeneric` presses a later page only when it isn't page 1 shown again, every
-    required field mapped and at least one field takes a listed value. Each press is recorded
-    first. The run stops at `MAX_GENERIC_PAGES`, within one `GENERIC_RUN_BUDGET_MS` (8 minutes,
-    below the activity and the claim lease).
+  - **The loop.** `driveGeneric` presses a later page only when it isn't a page already pressed
+    (its field-list hash) or page 1 back with any of its controls, every required field mapped and
+    at least one field takes a listed value. It checks the mapper's answer again
+    (`laterMapProblem`: listed keys, exact values, once a page, `maxUses`, `mapProblems`); a
+    breach presses nothing (`driver_error`). Each press is recorded first. The run stops at
+    `MAX_GENERIC_PAGES`, within one `GENERIC_RUN_BUDGET_MS` (8 minutes from the claim, account
+    steps included, below the activity and the claim lease). A slow mapper or a step the budget cut
+    short never counts against the host's breaker. Ashby's page is one page: nothing after its
+    press is read as a later form.
   - **Endings.** A required field the list can't fill is `unmapped_required` with its name.
     Anything else after a press is still a handoff (`no_confirmation`): no confirmation is
     recognized until a real one is recorded.

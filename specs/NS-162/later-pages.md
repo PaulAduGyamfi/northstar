@@ -29,16 +29,25 @@ filled. The package schema, the Gate and To approve already hold the approved la
   - each key fills at most one field a page and at most its `maxUses` in the whole run.
 - **The run goes page by page** (`driveGeneric`), up to `MAX_GENERIC_PAGES` pages in all. A later
   form is pressed only when:
-  - it isn't page 1 shown again;
+  - it isn't a page already pressed (its field-list hash), nor page 1 back with any of its controls
+    (a validation error that adds a field);
   - every required field mapped;
-  - at least one field takes a value from the list.
+  - at least one field takes a value from the list;
+  - the gateway's own check of the mapper's answer passes (`laterMapProblem`: every key listed,
+    every value exactly the listed one, once a page, within `maxUses`, and `mapProblems` clean).
+    A breach is our bug, so nothing is pressed and it hands off as `driver_error`.
 
   So a page asking nothing from the list (a "talent community" or newsletter box on a thank-you
   page) is never pressed.
 - **Each press is recorded first** (`recordSubmitPressed`, a repeat stores nothing), as on page 1.
-- **The whole run has one time budget.** `GENERIC_RUN_BUDGET_MS` is 8 minutes, below the activity's
-  10 minutes and the 15-minute claim lease. Each step gets what is left of it. Once it runs out the
-  run presses nothing more and hands off as `driver_error`.
+- **The whole run has one time budget.** `GENERIC_RUN_BUDGET_MS` is 8 minutes from the claim (the
+  account steps included), below the activity's 10 minutes and the 15-minute claim lease. Each step
+  gets what is left of it, and the budget is asked before a press is recorded. Once it runs out the
+  run presses nothing more and hands off as `driver_error`. A step the budget cut short, or a slow
+  mapper (our storage), never counts against the host's breaker.
+- **Ashby stays one page.** NS-373's recordings show no second Ashby page, so the driver reads
+  nothing after Ashby's press as a later form. The read after any press leaves the span's
+  `form_problem` alone (it means only "the opened form was refused").
 - **Endings are handoffs, as today:**
   - a challenge is its own;
   - a page that isn't a form, page 1 shown again, or the page limit reached is `no_confirmation`;
@@ -55,7 +64,8 @@ filled. The package schema, the Gate and To approve already hold the approved la
 - [x] With no port bound, or an empty list, a later page hands off exactly as before.
 - [x] A later page whose required fields all map from the list is filled with the approved values and pressed once, with a press recorded first; a third page works the same way.
 - [x] A later page with an unmapped required field stops as `unmapped_required`, naming it, and presses nothing.
-- [x] A later page that takes nothing from the list, or page 1 shown again, presses nothing.
+- [x] A later page that takes nothing from the list, page 1 shown again (also with a field more), or a later page shown again after its press, presses nothing.
+- [x] A mapper answer with an unlisted key or value presses nothing.
 - [x] A key is used at most once a page and at most `maxUses` in the run; a choice takes only an equal option.
 - [x] The run stops at `MAX_GENERIC_PAGES` and when its time budget is spent, pressing nothing more.
 - [x] The real driver reports a form after a press as a form and fills it (stand-in DOM), with NS-256's checks before the click.
