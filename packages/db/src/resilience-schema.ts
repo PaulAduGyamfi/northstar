@@ -29,7 +29,7 @@ export const NAME_PATTERN = "^[a-z0-9]+([_.:-][a-z0-9]+)*$";
 // `push` since NS-193 (web push, ADR-0032); `google_reads` since NS-320 (the stored read-only
 // Google grant, ADR-0040); `account_create` since NS-322 (creating and resetting accounts on job
 // sites, ADR-0039 item 9). Since NS-415 (migration 0157) `google_writes` (the stored write grant,
-// ADR-0051) and the two writers' own switches, `gmail_drafts` (ADR-0025) and `calendar_writes`
+// ADR-0052) and the two writers' own switches, `gmail_drafts` (ADR-0025) and `calendar_writes`
 // (ADR-0031), which their code already named but the pattern left out, so neither could be asked.
 export const SUBSYSTEM_PATTERN =
   "^(auto_apply|outreach_send|inbox_auto_label|vault|push|google_reads|google_writes|gmail_drafts|calendar_writes|account_create|(source|adapter|agent):[a-z0-9]+([_.-][a-z0-9]+)*)$";

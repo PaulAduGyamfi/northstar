@@ -24,7 +24,7 @@ import {
   revokeGoogleWriteGrant,
 } from "./writes.js";
 
-// The stored Google write grant (NS-415, ADR-0051), against a fake Google: the global `fetch` is
+// The stored Google write grant (NS-415, ADR-0052), against a fake Google: the global `fetch` is
 // stubbed per test. Every token here is invented.
 
 const CANDIDATE = CandidateId.parse("00000000-0000-4000-8000-000000000001");

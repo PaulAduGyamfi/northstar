@@ -120,7 +120,7 @@ export {
   type WritePrepInput,
   writePrepPlan,
 } from "./calendar/gateway.js";
-// The stored Google write grant (NS-415, ADR-0051): connecting it, Disconnect, and the two
+// The stored Google write grant (NS-415, ADR-0052): connecting it, Disconnect, and the two
 // writers' own tokens from it. Its raw access token is never exported: only src/mail/stored.ts and
 // src/calendar/stored.ts unwrap it (a boundary test).
 export { type StoredCalendarAccess, storedCalendarAccess } from "./calendar/stored.js";

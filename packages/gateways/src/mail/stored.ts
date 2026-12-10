@@ -2,7 +2,7 @@ import type { CandidateId } from "@northstar/domain";
 import { type GoogleWritePorts, googleWriteAccess, type WriteAccess } from "../google/writes.js";
 import { GmailComposeAccess } from "./access.js";
 
-// The draft writer's token from the stored write grant (NS-415, ADR-0051 item 3), in place of a
+// The draft writer's token from the stored write grant (NS-415, ADR-0052 item 3), in place of a
 // per-run consent: the grant is swapped for an access token in src/google/writes.ts and unwrapped
 // here straight into the writer's own `GmailComposeAccess`, so no caller ever holds a token another
 // writer, or a reader, could use. Its scopes are Google's own answer, so `hasComposeScope` still

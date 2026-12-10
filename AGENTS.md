@@ -3328,7 +3328,7 @@ Exists now:
   catcher keeps the code or link, a picked link still passes `checkLink`, and a refusal, held-back
   call or error is the same `ambiguous_content` handoff as before. Nothing about the code is
   stored or logged (only the route and its cost reach `llm_spend`).
-- The stored Google write grant (NS-415, #982, ADR-0051, Proposed; Paul's "Yes" of 2026-12-10),
+- The stored Google write grant (NS-415, #982, ADR-0052, Proposed; Paul's "Yes" of 2026-12-10),
   slice 1: storage and the gateway. It is the read grant's twin and never mixed with it:
   - **Storage.** `google_write_grant` and append-only `google_write_grant_event` (`packages/db`,
     `google-write-grant-schema.ts`, `google-write-grant-write.ts`, migration 0157: insert and delete

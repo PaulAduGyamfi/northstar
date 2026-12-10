@@ -124,12 +124,12 @@ and never hand its `gmail.modify` token to code that reads mail.
   has its own domain and is bound to its row id: never seal or open it with the vault's domain.
   The refresh token goes only to Google's token and revoke endpoints, through the global `fetch`:
   never a fetch-shaped port, a return value, a log or an error. It never covers a write: since NS-415
-  (ADR-0051) writes have their own stored grant, below, and still the Gate. Connecting (NS-320 slice 2) goes
+  (ADR-0052) writes have their own stored grant, below, and still the Gate. Connecting (NS-320 slice 2) goes
   only through `googleConsentUrl` and `finishGoogleConnect` (`src/google/connect.ts`). The code is
   swapped inside the gateway, and anything but exactly the two read scopes with a refresh token
   is revoked and never stored. The API holds only the `state` and verifier, never a token. Never
   add `include_granted_scopes`, and never connect on the per-run consents' client.
-- The stored Google write grant (NS-415, ADR-0051) is the read grant's twin, never mixed with it:
+- The stored Google write grant (NS-415, ADR-0052) is the read grant's twin, never mixed with it:
   sealed and opened only by `src/vault/google-write-grant.ts` (its own domain,
   `northstar-google-write-grant:v1`, bound to its row id) and used only in `src/google/writes.ts`
   (`googleWriteAccess` behind the `google_writes` switch and the `google` breaker; connect through

@@ -17,7 +17,7 @@ import { candidate, domainEvent } from "./schema.js";
 import { createTestDb, sqlState } from "./test/pglite.js";
 import type { SealedSecret } from "./vault-write.js";
 
-// The stored Google write grant (NS-415, ADR-0051), apart from the read grant: one sealed row per
+// The stored Google write grant (NS-415, ADR-0052), apart from the read grant: one sealed row per
 // candidate, deleted on Disconnect, with an append-only history. The bytes here are made up.
 
 const NOW = new Date("2026-12-02T12:00:00Z");

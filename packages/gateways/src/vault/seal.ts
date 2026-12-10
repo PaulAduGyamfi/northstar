@@ -15,7 +15,7 @@ const DATA_KEY_BYTES = 32;
 
 // What a sealed secret is for. Each domain has its own associated data, so a secret sealed for one
 // never opens as another's: a tenant password is never a Google grant (NS-320), whatever its key.
-// `northstar-google-write-grant:v1` since NS-415: the stored write grant (ADR-0051), apart from both.
+// `northstar-google-write-grant:v1` since NS-415: the stored write grant (ADR-0052), apart from both.
 export type SealDomain =
   | "northstar-vault:v1"
   | "northstar-google-grant:v1"

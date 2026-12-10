@@ -1,4 +1,4 @@
-# ADR-0051 — A stored Google write grant puts approved drafts and prep blocks in place
+# ADR-0052 — A stored Google write grant puts approved drafts and prep blocks in place
 
 **Status:** Proposed (decided by Paul on 2026-12-10, relayed by the orchestrator; awaiting his
 accept on the PR) · **Date:** 2026-12-10

@@ -324,7 +324,7 @@ describe("the stored Google grant's boundary (NS-320)", () => {
   });
 });
 
-// The stored Google write grant (NS-415, ADR-0051): sealed and opened only by its own vault module
+// The stored Google write grant (NS-415, ADR-0052): sealed and opened only by its own vault module
 // and src/google/writes.ts, its table read only through packages/db's write-grant files, and its
 // raw access token unwrapped only into the two writers' own token types. The read path never
 // names any of it, so a read can never hold a token that writes.

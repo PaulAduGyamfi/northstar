@@ -30,7 +30,7 @@ ALTER TABLE "kill_switch" DROP CONSTRAINT "kill_switch_subsystem_valid";--> stat
 ALTER TABLE "google_write_grant" ADD CONSTRAINT "google_write_grant_candidate_id_candidate_id_fk" FOREIGN KEY ("candidate_id") REFERENCES "public"."candidate"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "google_write_grant_event" ADD CONSTRAINT "google_write_grant_event_candidate_id_candidate_id_fk" FOREIGN KEY ("candidate_id") REFERENCES "public"."candidate"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "kill_switch" ADD CONSTRAINT "kill_switch_subsystem_valid" CHECK ("kill_switch"."subsystem" ~ '^(auto_apply|outreach_send|inbox_auto_label|vault|push|google_reads|google_writes|gmail_drafts|calendar_writes|account_create|(source|adapter|agent):[a-z0-9]+([_.-][a-z0-9]+)*)$');--> statement-breakpoint
--- What happened to the stored Google write grant is append-only (NS-415, ADR-0051), like the read
+-- What happened to the stored Google write grant is append-only (NS-415, ADR-0052), like the read
 -- grant's history (migration 0124).
 CREATE TRIGGER google_write_grant_event_no_update_or_delete
   BEFORE UPDATE OR DELETE ON google_write_grant_event

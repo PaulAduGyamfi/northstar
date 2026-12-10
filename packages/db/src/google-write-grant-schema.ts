@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { check, customType, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { candidate } from "./schema.js";
 
-// The stored Google write grant (NS-415, ADR-0051), apart from the read grant (ADR-0040) in every
+// The stored Google write grant (NS-415, ADR-0052), apart from the read grant (ADR-0040) in every
 // way: its own table, events, client, seal domain and kill switch. Write it only through
 // google-write-grant-write.ts. `google_write_grant` holds the sealed refresh token: one row per
 // candidate, deleted on Disconnect (insert and delete are its only writes, a trigger). Sealing and
@@ -12,7 +12,7 @@ const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
   dataType: () => "bytea",
 });
 
-// The two write scopes the write grant may hold, in this order, and nothing else (ADR-0051 item 1):
+// The two write scopes the write grant may hold, in this order, and nothing else (ADR-0052 item 1):
 // Gmail drafts (ADR-0025) and the calendar Northstar makes (ADR-0031).
 export const GOOGLE_WRITE_SCOPES = [
   "https://www.googleapis.com/auth/gmail.compose",

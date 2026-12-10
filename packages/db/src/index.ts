@@ -436,7 +436,7 @@ export {
   type SealedGoogleGrant,
   saveGoogleGrant,
 } from "./google-grant-write.js";
-// The stored Google write grant (NS-415, ADR-0051), apart from the read grant.
+// The stored Google write grant (NS-415, ADR-0052), apart from the read grant.
 export * as googleWriteGrantSchema from "./google-write-grant-schema.js";
 export {
   deleteGoogleWriteGrant,

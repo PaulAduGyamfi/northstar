@@ -8,7 +8,7 @@ import { VaultSecret } from "../vault/secret.js";
 import { inSpan, json, post, revokeAtGoogle, TOKEN_URL } from "./http.js";
 import { GOOGLE_TOKEN_DEPENDENCY, type GoogleClient, type TokenBreaker } from "./reads.js";
 
-// The stored Google write grant (NS-415, ADR-0051): connecting it, swapping it for a short-lived
+// The stored Google write grant (NS-415, ADR-0052): connecting it, swapping it for a short-lived
 // access token, and Disconnect. It is the read grant's twin (reads.ts, connect.ts) over its own
 // table, seal domain, OAuth client and kill switch, so neither grant can stand in for the other.
 // The refresh token is opened here and only here, sent only to Google's token and revoke
@@ -16,7 +16,7 @@ import { GOOGLE_TOKEN_DEPENDENCY, type GoogleClient, type TokenBreaker } from ".
 // which nothing but src/mail/stored.ts and src/calendar/stored.ts unwrap, straight into the
 // writers' own token types (the boundary test). Nothing in the package entry exports this file.
 
-// The kill switch that pauses every use of the stored write grant (ADR-0051 item 3).
+// The kill switch that pauses every use of the stored write grant (ADR-0052 item 3).
 export const GOOGLE_WRITES_SUBSYSTEM = "google_writes";
 
 const REDACTED = "[redacted]";
@@ -240,7 +240,7 @@ async function swap(ports: GoogleWritePorts, candidateId: CandidateId): Promise<
   }
   // An answer that doesn't list its scopes is never used; a later pass asks again.
   if (typeof body.scope !== "string") return { kind: "unavailable" };
-  // A grant that now holds any other scope is never used and is revoked at once (ADR-0051 item 1).
+  // A grant that now holds any other scope is never used and is revoked at once (ADR-0052 item 1).
   if (!isWriteOnlyGrant(body.scope)) {
     await revokeAtGoogle(opened.value.reveal());
     await ports.markBroken(candidateId, sealed.grantId);
@@ -261,7 +261,7 @@ export type WriteRevokePorts = {
   ) => Promise<{ deleted: boolean }>;
 };
 
-// Disconnect (ADR-0051 item 6): ask Google to revoke, then delete that grant's sealed copy either
+// Disconnect (ADR-0052 item 6): ask Google to revoke, then delete that grant's sealed copy either
 // way. A grant a reconnect saved in the meantime is left alone.
 export async function revokeGoogleWriteGrant(
   ports: WriteRevokePorts,

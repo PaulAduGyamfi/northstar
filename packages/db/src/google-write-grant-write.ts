@@ -11,7 +11,7 @@ import { appendEvent, inSpan } from "./resilience-event.js";
 import { candidate } from "./schema.js";
 import type { SealedSecret } from "./vault-write.js";
 
-// The one write path for the stored Google write grant (NS-415, ADR-0051), a copy of the read
+// The one write path for the stored Google write grant (NS-415, ADR-0052), a copy of the read
 // grant's (google-grant-write.ts) over its own tables. The sealed bytes never leave this file
 // except through `readSealedGoogleWriteGrant`, whose result only packages/gateways' write-access
 // module opens. Events and spans carry the grant's row id and a kind, never bytes.
@@ -28,7 +28,7 @@ export type GoogleWriteGrantStatus =
 
 export type SealedGoogleWriteGrant = SealedSecret & { grantId: string };
 
-// The feed's words for each change: fixed, with no names (ADR-0051).
+// The feed's words for each change: fixed, with no names (ADR-0052).
 const FEED: Record<
   GoogleWriteGrantEventKind,
   { type: string; reason: string; actor: "user" | "system" }
@@ -83,7 +83,7 @@ async function record(
 
 // Stores a newly sealed grant. Refused while the candidate still has one: a reconnect must first
 // revoke and delete it (`revokeGoogleWriteGrant` in packages/gateways), so a live refresh token
-// is never dropped here without being revoked at Google (ADR-0051 item 6).
+// is never dropped here without being revoked at Google (ADR-0052 item 6).
 // `grantId` is the id the grant was sealed for (packages/gateways binds the seal to it), made by
 // the caller; the row is stored under it.
 export async function saveGoogleWriteGrant(
