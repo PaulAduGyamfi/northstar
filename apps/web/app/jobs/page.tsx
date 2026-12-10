@@ -4,6 +4,12 @@ import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import {
+  DUPLICATES_HEADING,
+  DUPLICATES_INTRO,
+  DuplicatesBody,
+  pairRow,
+} from "../../src/duplicates";
+import {
   ADDED_HEADING,
   addedRow,
   JOBS_INTRO,
@@ -24,6 +30,7 @@ import { SetupBody } from "../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { AddJobForm } from "./add-job-form";
 import { FillDraftForm } from "./fill-draft-form";
+import { NotSameButton } from "./not-same-button";
 import { QueueButton } from "./queue-button";
 
 // Asked for on every request: a new or re-scored job shows at once, behind Paul's session.
@@ -46,10 +53,12 @@ export default async function JobsPage({
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
   const path = role === null ? "/jobs" : `/jobs?role=${encodeURIComponent(role)}`;
-  const [jobs, health, setup] = await Promise.all([
+  const [jobs, health, setup, dupes] = await Promise.all([
     readApi(deps, path, JobsBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/setup", SetupBody),
+    // Saved jobs that look alike (NS-284), read apart so it fails alone.
+    readApi(deps, "/jobs/duplicates", DuplicatesBody),
   ]);
   if (jobs.kind === "signed_out") redirect("/sign-in");
   const list = jobs.kind === "ok" ? jobs.body.jobs : [];
@@ -176,6 +185,28 @@ export default async function JobsPage({
               ))}
             </ul>
           )}
+        </section>
+      )}
+      {/* Pairs that look like one job posted twice (NS-284): only on the full list. */}
+      {role !== null || jobs.kind !== "ok" ? null : dupes.kind !== "ok" ? (
+        <section className="card job-panel" aria-labelledby="look-alike">
+          <h2 id="look-alike">{DUPLICATES_HEADING}</h2>
+          <Unreadable what="Jobs that look alike" unreachable={dupes.kind === "unreachable"} />
+        </section>
+      ) : dupes.body.pairs.length === 0 ? null : (
+        <section className="card job-panel" aria-labelledby="look-alike">
+          <h2 id="look-alike">{DUPLICATES_HEADING}</h2>
+          <p className="muted">{DUPLICATES_INTRO}</p>
+          <ul className="mail-list">
+            {dupes.body.pairs.map(pairRow).map((p) => (
+              <li key={p.key}>
+                <strong>{p.first}</strong>
+                <strong>{p.second}</strong>
+                <span className="muted">{p.alike}</span>
+                <NotSameButton suggestionId={p.suggestionId} label={p.first} />
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </AppShell>

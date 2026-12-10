@@ -62,5 +62,30 @@ wrongly pairs. This slice builds everything except the one paid recording, which
   once, at the end).
 
 ## Out of scope
-- Item 3 (dismissing a suggestion), which needs a migration and waits for the lane.
+- Item 3 (dismissing a suggestion): below, in its own slice.
 - Choosing the threshold and turning embeddings on: Paul's.
+
+## Item 3: "Not the same job" (#469)
+
+Paul says two saved jobs that embeddings suggested as one aren't the same job, and the pair
+leaves the list for good. Nothing is merged, edited or deleted.
+
+- `packages/db` (one migration, `job_duplicate_dismissal`): one row per suggestion Paul dismissed,
+  append-only (`approval_reject_change`). An insert trigger checks the suggestion is the row's
+  candidate's own. It isn't a foreign key: a key to the append-only suggestion table would make
+  its TRUNCATE fail on the key before its own refusal, which an existing test pins.
+  `dismissDuplicateSuggestion` stores one dismissal with a `job.duplicate_dismissed` event by
+  `user` (ids only, a fixed-word reason). A second dismissal of the same pair stores nothing
+  (`already`), and another candidate's or a malformed id is `NotFound`.
+  `listDuplicateSuggestions` leaves dismissed pairs out. A pair is never suggested twice anyway
+  (the suggestion's unique key).
+- `jobs dupes dismiss <job-id> <job-id>`: the pair as `jobs dupes` lists it, either way round. The
+  list's own lines are unchanged.
+- The API's `GET /jobs/duplicates` (titles and companies through `postingText`, how alike as a
+  whole percent) and `POST /jobs/duplicates/dismiss` (session only, `apps/api/src/duplicates.ts`).
+- Jobs shows "These look like the same job" (`apps/web/src/duplicates.ts`), read apart so it
+  fails alone, with "Not the same job" on each pair (`app/jobs/not-same-button.tsx`).
+
+Done when a dismissed pair no longer shows in `jobs dupes` or on Jobs, a second dismissal stores
+nothing, another candidate's suggestion is refused in code and by the table, and `checks` is green.
+

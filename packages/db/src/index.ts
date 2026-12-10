@@ -468,14 +468,18 @@ export {
 // Job embeddings and duplicate suggestions (NS-129 slice 2, ADR-0033): vectors of employer text
 // only, and suggestions that never merge a job.
 export {
+  jobDuplicateDismissal,
   jobDuplicateSuggestion,
   jobEmbedding,
   STORED_EMBED_DIMENSIONS,
   STORED_EMBED_MODEL,
 } from "./job-embedding-schema.js";
 export {
+  type DismissResult,
+  DUPLICATE_DISMISSED_REASON,
   DUPLICATE_SUGGESTED_REASON,
   type DuplicateSuggestionItem,
+  dismissDuplicateSuggestion,
   type EmbeddableJob,
   type EmbeddingRefusal,
   findSimilarJobs,

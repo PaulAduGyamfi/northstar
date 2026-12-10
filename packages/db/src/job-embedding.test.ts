@@ -2,9 +2,15 @@ import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
-import { jobDuplicateSuggestion, jobEmbedding } from "./job-embedding-schema.js";
 import {
+  jobDuplicateDismissal,
+  jobDuplicateSuggestion,
+  jobEmbedding,
+} from "./job-embedding-schema.js";
+import {
+  DUPLICATE_DISMISSED_REASON,
   DUPLICATE_SUGGESTED_REASON,
+  dismissDuplicateSuggestion,
   findSimilarJobs,
   listDuplicateSuggestions,
   readEmbeddableJobs,
@@ -20,6 +26,7 @@ import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
 
 const RESTRICT_VIOLATION = "23001";
 const CHECK_VIOLATION = "23514";
+const FOREIGN_KEY_VIOLATION = "23503";
 
 let db: Db;
 let close: () => Promise<void>;
@@ -388,5 +395,87 @@ describe("listDuplicateSuggestions (NS-129 slice 3)", () => {
     await recordDuplicateSuggestion(db, { candidateId, jobIds: [jobId, other], similarity: 0.9 });
     const stranger = await seedApplication(db, "queued");
     expect(await listDuplicateSuggestions(db, CandidateId.parse(stranger.candidateId))).toEqual([]);
+  });
+});
+
+// Paul's "Not the same job" (NS-284, #469 item 3).
+describe("dismissDuplicateSuggestion (NS-284)", () => {
+  // One suggestion for the seeded job and a second one, and its id.
+  async function suggest(): Promise<string> {
+    const other = await addJob("Backend Engineer II");
+    await recordDuplicateSuggestion(db, { candidateId, jobIds: [jobId, other], similarity: 0.9 });
+    const [item] = await listDuplicateSuggestions(db, candidateId);
+    if (item === undefined) throw new Error("no suggestion");
+    return item.suggestionId;
+  }
+
+  it("leaves a dismissed pair out of the list", async () => {
+    const suggestionId = await suggest();
+    const result = await dismissDuplicateSuggestion(db, { candidateId, suggestionId });
+    expect([result, await listDuplicateSuggestions(db, candidateId)]).toEqual([
+      { ok: true, status: "dismissed" },
+      [],
+    ]);
+  });
+
+  it("stores one dismissal and one event by Paul when he dismisses it twice", async () => {
+    const suggestionId = await suggest();
+    await dismissDuplicateSuggestion(db, { candidateId, suggestionId });
+    const again = await dismissDuplicateSuggestion(db, { candidateId, suggestionId });
+    const events = await db
+      .select({ actor: domainEvent.actor, reason: domainEvent.reason })
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "job.duplicate_dismissed"));
+    expect([again, events]).toEqual([
+      { ok: true, status: "already" },
+      [{ actor: "user", reason: DUPLICATE_DISMISSED_REASON }],
+    ]);
+  });
+
+  it("puts ids only in the event, never a title or company", async () => {
+    const suggestionId = await suggest();
+    await dismissDuplicateSuggestion(db, { candidateId, suggestionId });
+    const [event] = await db
+      .select({ payload: domainEvent.payload })
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "job.duplicate_dismissed"));
+    expect(Object.keys(event?.payload ?? {}).sort()).toEqual(["jobA", "jobB", "suggestionId"]);
+  });
+
+  it("refuses another candidate's suggestion and a malformed id, and stores nothing", async () => {
+    const suggestionId = await suggest();
+    const stranger = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    const results = [
+      await dismissDuplicateSuggestion(db, { candidateId: stranger, suggestionId }),
+      await dismissDuplicateSuggestion(db, { candidateId, suggestionId: "not-an-id" }),
+    ];
+    const rows = await db.select().from(jobDuplicateDismissal);
+    expect([results, rows.length]).toEqual([
+      [
+        { ok: false, error: { kind: "NotFound" } },
+        { ok: false, error: { kind: "NotFound" } },
+      ],
+      0,
+    ]);
+  });
+
+  it("is refused by the table for another candidate's suggestion", async () => {
+    const suggestionId = await suggest();
+    const stranger = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    const state = await sqlState(
+      db.insert(jobDuplicateDismissal).values({ candidateId: stranger, suggestionId }),
+    );
+    expect(state).toBe(FOREIGN_KEY_VIOLATION);
+  });
+
+  it("refuses UPDATE, DELETE and TRUNCATE on dismissals", async () => {
+    const suggestionId = await suggest();
+    await dismissDuplicateSuggestion(db, { candidateId, suggestionId });
+    const states = [
+      await sqlState(db.execute(sql.raw("UPDATE job_duplicate_dismissal SET created_at = now()"))),
+      await sqlState(db.execute(sql.raw("DELETE FROM job_duplicate_dismissal"))),
+      await sqlState(db.execute(sql.raw("TRUNCATE job_duplicate_dismissal"))),
+    ];
+    expect(states).toEqual(new Array(3).fill(RESTRICT_VIOLATION));
   });
 });
