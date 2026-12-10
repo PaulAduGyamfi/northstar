@@ -1853,6 +1853,12 @@ describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
     ]);
   });
 
+  it("never counts a package Paul ticked later values on as built only from his details", async () => {
+    await scoreJob(40);
+    const derived = await deriveGenericPackage(db, candidateId, genericPkg(), { ticked: true });
+    expect(derived.ok ? derived.value.facts.profileOnly : derived.error).toBe(false);
+  });
+
   it("keeps a job outside the queue band waiting", async () => {
     // No score stored: no band, so nothing is sent unseen.
     const filed = await request(genericPkg());

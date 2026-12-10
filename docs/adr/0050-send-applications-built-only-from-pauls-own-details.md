@@ -62,8 +62,8 @@ them to application packages.
    - a round of an application he rejected, undid or withdrew before (`declined_before`), or one
      once offered "apply on the job site yourself" (`offered_by_hand`).
 4. **On by default, with one off switch.** The rule is on unless Paul pauses the switch
-   `agent:profile-send` ("Sending applications built only from your details"). He can pause it on
-   Status or in Settings → "Send applications for me". The Gate checks the switch in the filing
+   `agent:profile-send` ("Sending applications made only from your details"). He can pause it on
+   Status; Settings → "Send applications for me" gets the same switch in a later slice. The Gate checks the switch in the filing
    transaction, so a pause holds for every package filed after it.
 5. **The database checks the decision too.** A policy decision whose rule name is the built-in
    rule's needs all of these:
