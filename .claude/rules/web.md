@@ -249,6 +249,13 @@ are CSS variables in `apps/web/app/globals.css`.
   joins it, and one Paul opens or a notification names leaves it for the one-by-one card. Its
   Approve waits until every drafted answer on it was shown (`digestActions`), and its list is
   `digest-rows`, which the row keys skip.
+  Since NS-419 each card says why it needs Paul (`needLine`, from the API's `needs` codes; an
+  unknown code is left out) with a risk badge in words (`riskOf`, `RISK_WORDS`, never color
+  alone), and the rows are grouped by main reason (`groupRows`). "Approve all in this group"
+  (never `.primary`) approves only `groupBatch`'s items through `POST /approvals/decide`, with the
+  same undo; everything `batchItems` leaves out, and a career site's application, reads "Approve
+  on its own card". It takes low-risk cards only and sends `batch: true`, as "Decide several at
+  once" does, so the server's approve-alone checks run even for one card.
   A notification's request waits behind "Show it" like any other. Every "Show
   the …" view puts its buttons in one `.preview-actions` row (Show or Hide, then Edit), and none of
   them is a `.primary`: Approve stays the card's one main button.

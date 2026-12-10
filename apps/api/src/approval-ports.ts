@@ -22,6 +22,7 @@ import {
   readPackageInputs,
   readQueueNames,
   readReplyDraft,
+  readRequestFacts,
   readUndoableAutoApprovals,
   routineRequests,
   ruleBankedAnswerPackages,
@@ -53,6 +54,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     decide: async (input) => decideApprovals(db, { ...input, candidateId: await candidateId() }),
     undo: async (decisionId) => undoDecision(db, { candidateId: await candidateId(), decisionId }),
     autoApproved: async () => readUndoableAutoApprovals(db, await candidateId()),
+    requestFacts: async (requestIds) => readRequestFacts(db, await candidateId(), requestIds),
     readReply: async (requestId) => {
       const draft = await readReplyDraft(db, await candidateId(), requestId);
       return draft === null

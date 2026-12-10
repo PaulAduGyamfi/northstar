@@ -89,6 +89,11 @@ const Item = z.object({
   // Its application was once offered "apply on the job site yourself" (#794): the card warns that
   // Paul may have applied already. Optional, so a page served before the API has it still reads.
   byHandOffered: z.literal(true).optional(),
+  // Why it needs Paul (NS-419): the API's reason codes, riskiest first, worded by
+  // src/approval-needs.ts (an unknown one is left out), and how many written answers are new.
+  // Optional, so a page served before the API has them still reads the queue.
+  needs: z.array(z.string()).optional(),
+  newAnswers: z.number().int().min(0).optional(),
 });
 export type QueueItem = z.infer<typeof Item>;
 

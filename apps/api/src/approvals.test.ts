@@ -82,6 +82,8 @@ beforeEach(async () => {
     },
     // NS-416: nothing a rule approved unless a test sets it.
     autoApproved: async () => [],
+    // NS-419: no stored facts unless a test sets them.
+    requestFacts: async () => new Map(),
     // NS-237: no reply drafts unless a test sets them; these record nothing.
     readReply: async () => null,
     missingReplies: async () => [],
@@ -165,6 +167,7 @@ beforeEach(async () => {
           decide: (i) => ports.decide(i),
           undo: (d) => ports.undo(d),
           autoApproved: () => ports.autoApproved(),
+          requestFacts: (ids) => ports.requestFacts(ids),
           readReply: (id) => ports.readReply(id),
           missingReplies: (ids) => ports.missingReplies(ids),
           otherDomainReplies: (ids) => ports.otherDomainReplies(ids),
@@ -261,6 +264,8 @@ describe("GET /approvals", () => {
             coverLetter: null,
             coverLetterDrafted: false,
             extraFiles: null,
+            needs: ["facts_unknown"],
+            newAnswers: 0,
           },
         ],
       },
@@ -1409,5 +1414,45 @@ describe("GET /approvals/auto-approved (NS-416)", () => {
   it("answers 401 without a session", async () => {
     const res = await get("/approvals/auto-approved", {});
     expect(res.status).toBe(401);
+  });
+});
+
+describe("GET /approvals: why each request needs Paul (NS-419)", () => {
+  it("names the reasons from the stored facts and the card's own flags, riskiest first", async () => {
+    ports.requestFacts = async () =>
+      new Map([[R1, { formSeenBefore: false, adapter: "known" as const, newWrittenAnswers: 2 }]]);
+    ports.coverLetters = async () => [{ requestId: R1, current: true, drafted: true }];
+    const res = await get("/approvals");
+    const item = JSON.parse(res.body).items[0];
+    expect([item.needs, item.newAnswers]).toEqual([
+      ["drafted_letter", "new_form", "new_answers"],
+      2,
+    ]);
+  });
+
+  it("still lists the queue when the stored facts can't be read", async () => {
+    ports.requestFacts = async () => {
+      throw new Error("down");
+    };
+    const res = await get("/approvals");
+    expect([res.status, JSON.parse(res.body).items[0].needs]).toEqual([200, ["facts_unknown"]]);
+  });
+});
+
+describe("POST /approvals/decide: cards chosen together (NS-419)", () => {
+  it("refuses one other-domain reply sent as a batch, as it would two", async () => {
+    ports.otherDomainReplies = async (ids) => ids;
+    const res = await post("/approvals/decide", {
+      requestIds: [R1],
+      decision: "approve",
+      batch: true,
+    });
+    expect(JSON.parse(res.body).outcomes).toEqual([{ requestId: R1, outcome: "approve_alone" }]);
+  });
+
+  it("approves one card Paul opened, sent without the batch mark", async () => {
+    ports.otherDomainReplies = async (ids) => ids;
+    const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect(JSON.parse(res.body).outcomes[0].outcome).toBe("approved");
   });
 });
