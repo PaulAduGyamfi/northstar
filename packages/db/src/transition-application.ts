@@ -263,6 +263,8 @@ async function accountReadyHandoff(tx: Tx, input: TransitionInput): Promise<bool
 
 // Whether the application's newest status move or package stop is a `package.needs_human` whose
 // reasons name `apply_by_hand` (the progress reader's rule, readApplicationProgress).
+// It takes no row lock: a pipeline run that moves the application meanwhile changes its status,
+// and step 4's conditional update (`status = 'queued'`) then refuses the move as StaleStatus.
 async function stoppedForHand(tx: Tx, input: TransitionInput): Promise<boolean> {
   const result = (await tx.execute(sql`
     select type, payload from domain_event

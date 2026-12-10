@@ -20,11 +20,13 @@ let cookie: string;
 let calls: string[];
 let failing: boolean;
 let waiting: boolean;
+let name: string | null;
 
 beforeEach(async () => {
   calls = [];
   failing = false;
   waiting = true;
+  name = "Test-Person-resume.pdf";
   const ports: ByHandPorts = {
     applied: async (id) => {
       calls.push(`applied:${id}`);
@@ -39,7 +41,7 @@ beforeEach(async () => {
       if (failing) throw new Error("database down");
       return id === A1 ? PDF : null;
     },
-    fileName: async () => "Test-Person-resume.pdf",
+    fileName: async () => name,
   };
   const sessions = createSessions(() => 0);
   cookie = `ns_session=${sessions.open().token}`;
@@ -106,6 +108,18 @@ describe("GET /applications/by-hand-resume", () => {
       200,
       { pdfBase64: Buffer.from(PDF).toString("base64"), fileName: "Test-Person-resume.pdf" },
     ]);
+  });
+
+  it("names the file plainly when no contact details are stored", async () => {
+    name = null;
+    const res = await resume(A1);
+    expect(JSON.parse(res.body).fileName).toBe("resume.pdf");
+  });
+
+  it("answers 503 when the resume can't be read, never not found", async () => {
+    failing = true;
+    const res = await resume(A1);
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
   });
 
   it("answers 404 when there is no resume for it", async () => {

@@ -87,6 +87,15 @@ describe("markAppliedByHand (NS-393 slice 2)", () => {
     expect(await status()).toBe("queued");
   });
 
+  it("refuses when a newer stop for another reason followed the by-hand one", async () => {
+    await stop({ apply_by_hand: 1 });
+    await stop({ no_contact: 1 });
+    expect(await markAppliedByHand(db, candidateId, applicationId)).toEqual({
+      ok: false,
+      error: { kind: "NotWaiting" },
+    });
+  });
+
   it("refuses one stopped for another reason", async () => {
     await stop({ no_contact: 1 });
     expect(await markAppliedByHand(db, candidateId, applicationId)).toEqual({
@@ -146,6 +155,24 @@ describe("transitionApplication's queued → submitted (NS-393 slice 2)", () => 
       ok: false,
       error: { kind: "NotAppliedByHand" },
     });
+  });
+
+  it("refuses it as anything but Paul's own handoff", async () => {
+    await stop({ apply_by_hand: 1 });
+    const res = await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "queued",
+      to: "submitted",
+      actor: "user",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: randomUUID(),
+      submittedVia: "approved",
+      reasonCode: "applied_by_hand",
+    });
+    expect(res).toEqual({ ok: false, error: { kind: "NotAppliedByHand" } });
   });
 
   it("refuses it without its reason code", async () => {

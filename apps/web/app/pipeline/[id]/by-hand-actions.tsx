@@ -14,8 +14,8 @@ import {
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 
 // A job Paul applies to himself (NS-393 slice 2): download the resume made for it, then say he
-// applied. The file is made into a blob: URL in this component only and revoked at once; never a
-// data: URL, storage or the page URL.
+// applied. The file is made into a blob: URL in this component only and revoked right after the
+// click; never a data: URL, storage or the page URL.
 export function ByHandActions({ applicationId }: { applicationId: string }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
@@ -42,7 +42,9 @@ export function ByHandActions({ applicationId }: { applicationId: string }) {
       link.href = url;
       link.download = body.data.fileName;
       link.click();
-      URL.revokeObjectURL(url);
+      // Revoked once the click has handed the file to the browser: revoking in the same tick can
+      // cancel the download in some browsers.
+      setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (caught) {
       setMessage(isTimeout(caught) ? TIMED_OUT_MESSAGE : downloadWords(null));
     } finally {

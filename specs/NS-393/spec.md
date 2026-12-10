@@ -1,6 +1,6 @@
 # NS-393: Jobs Paul applies to himself: Google careers and Deloitte
 
-Status: slice 1 built (plan sent to the orchestrator before building)
+Status: slice 1 merged (#850); slice 2 built; slice 3 is NS-402 (agent 9)
 Requirements: APPLY-006 (human handoff), SRC-001, TLR-001
 Rules that apply: ADR-0003 (no evasion, no sign-in on Paul's behalf), ADR-0002 (the Gate),
 ADR-0048 (Accepted: pre-fill on these sites, slice 3),
@@ -103,6 +103,20 @@ the canonical wording.
 - [ ] The queue keeps a by-hand job, even where its `mayOpen` would refuse the page (db test).
 - [ ] The API passes `apply_by_hand` on, and the web's stop sentence passes the plain-words and
       readability tests. It links to the job site only through `safeHref` (api and web tests).
+
+## Acceptance criteria (slice 2)
+
+- [ ] Paul's "I applied" on an `apply_by_hand` stop moves the application `queued` → `submitted`
+      as his handoff, and a second press replays the first (db tests).
+- [ ] The move is refused for anyone but Paul, without its reason code, as anything but a
+      handoff, for a queued application still being prepared, for another stop, and when a newer
+      stop or a status move followed the by-hand one (db tests).
+- [ ] Another candidate's application answers `NotFound`, never `NotWaiting` (db test).
+- [ ] The API answers `submitted`, `409 not_waiting`, `404 not_found` and `503 unavailable`, and the
+      resume route the PDF with its file name (`resume.pdf` without contact details), `404` and
+      `503` (api tests).
+- [ ] The page saves only bytes that start as a PDF (`pdfBytes`), and its words pass the
+      plain-words and readability tests (web tests).
 
 ## Failure modes
 
