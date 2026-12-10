@@ -344,7 +344,8 @@ engine into the submission and needs no new table or status, so it comes before 
 - "Finish it yourself" shows, on an account step's card only, that nothing was sent yet, a link to
   the password Northstar saved (Settings → Job site accounts, behind Paul's passkey: no new
   "Show the password" button, the existing reveal is the one way in), and an "I made the account"
-  button. Each refusal is worded (`accountDoneMessage`); "I submitted it" and "I gave up" stay.
+  button in place of "I submitted it" (nothing was sent, so that would record a wrong status);
+  "I gave up" stays. Each refusal is worded (`accountDoneMessage`).
 
 ### Slice 3d-2d acceptance
 - [x] `POST /handoffs/account-done` needs Paul's session, finishes once and replays, and answers

@@ -162,14 +162,20 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
                   </button>{" "}
                 </>
               ) : null}
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy === card.handoffId}
-                onClick={() => void resolve(card.handoffId, "submitted")}
-              >
-                I submitted it
-              </button>{" "}
+              {/* An account step's stop sent nothing, so "I submitted it" would record a wrong
+                  status: that card offers "I made the account" in its place. */}
+              {card.account ? null : (
+                <>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy === card.handoffId}
+                    onClick={() => void resolve(card.handoffId, "submitted")}
+                  >
+                    I submitted it
+                  </button>{" "}
+                </>
+              )}
               <button
                 type="button"
                 className="secondary"
