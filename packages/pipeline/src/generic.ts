@@ -1,6 +1,8 @@
 import {
   CANONICAL_QUESTIONS,
   type ContactDetails,
+  type ContactKeyField,
+  contactValue,
   err,
   FACTUAL_FIELDS,
   type FactualField,
@@ -105,9 +107,12 @@ function plain(label: string): string {
 
 // Contact fields by their whole label, never by a word inside it: "Referrer's email" or "Hiring
 // manager's phone" is not Paul's. A label not listed here is no contact field.
-const CONTACT_LABELS: Record<"firstName" | "lastName" | "email" | "phone", readonly string[]> = {
+const CONTACT_LABELS: Record<ContactKeyField, readonly string[]> = {
   firstName: ["first name", "given name", "forename"],
   lastName: ["last name", "surname", "family name"],
+  // Paul's first and last name joined (NS-401): Ashby's one "Name" box. "Your name" and "Legal
+  // name" read as "name"; a preferred name is a nickname, so it never takes this (below).
+  fullName: ["name", "full name"],
   email: [
     "email",
     "e-mail",
@@ -131,6 +136,8 @@ const CONTACT_LABELS: Record<"firstName" | "lastName" | "email" | "phone", reado
 };
 function contactFieldOf(label: string): keyof typeof CONTACT_LABELS | null {
   const text = plain(label);
+  // "Preferred name" is what Paul goes by, which only he can say: never his full legal name.
+  if (text === "name" && /^\s*preferred\b/i.test(label)) return null;
   for (const [field, labels] of Object.entries(CONTACT_LABELS)) {
     if (labels.includes(text)) return field as keyof typeof CONTACT_LABELS;
   }
@@ -211,7 +218,7 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
       // A contact detail goes only into a text field whose whole label names it.
       if (field.kind !== "text") return { ok: false, reason: "kind_mismatch" };
       if (contactFieldOf(label) !== key.field) return { ok: false, reason: "not_matched" };
-      const value = ctx.contact[key.field];
+      const value = contactValue(ctx.contact, key.field);
       return value === null ? { ok: false, reason: "no_value" } : { ok: true, value };
     }
     case "file": {

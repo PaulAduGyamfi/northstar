@@ -712,6 +712,74 @@ describe("requestGenericPackageApproval", () => {
   });
 });
 
+describe("an Ashby posting and a full name (NS-401)", () => {
+  const ID = "00000000-0000-4000-8000-00000000a5b1";
+  const PAGE_URL = `https://jobs.ashbyhq.com/globex/${ID}/application`;
+  const HOST = "jobs.ashbyhq.com";
+  const FULL: MappedField = {
+    locator: "first_name",
+    key: { source: "contact", field: "fullName" },
+    optionIndex: null,
+    value: "Test Person",
+  };
+  const ashbySource = (org = "globex") =>
+    db.insert(jobSource).values({
+      candidateId,
+      jobId,
+      url: `https://${HOST}/${org}/${ID}`,
+      method: "ats_api",
+      ats: "ashby",
+      atsPostingId: ID,
+    });
+  const onAshby = (applyUrl: string, fields: MappedField[] = [NAME, CV]) =>
+    genericPkg(undefined, {
+      applyUrl,
+      firstPage: { page: { ...PAGE, actionHost: HOST }, fields },
+    });
+
+  it("files a package at the job's own Ashby application page", async () => {
+    await ashbySource();
+    expect(await refusal(onAshby(PAGE_URL))).toBe("filed");
+  });
+
+  it("refuses another company's page on Ashby's shared host, and another posting's", async () => {
+    await ashbySource();
+    const other = "00000000-0000-4000-8000-00000000a5b2";
+    expect([
+      await refusal(onAshby(`https://${HOST}/initech/${ID}/application`)),
+      await refusal(onAshby(`https://${HOST}/globex/${other}/application`)),
+      await refusal(onAshby(`https://${HOST}/globex/${ID}`)),
+    ]).toEqual([
+      { kind: "InvalidRequest", fields: ["package.applyUrl"] },
+      { kind: "InvalidRequest", fields: ["package.applyUrl"] },
+      { kind: "InvalidRequest", fields: ["package.applyUrl"] },
+    ]);
+  });
+
+  it("refuses an Ashby page for a job that also has another ATS's source", async () => {
+    await ashbySource();
+    await db.insert(jobSource).values({
+      candidateId,
+      jobId,
+      url: "https://jobs.lever.co/globex/abc",
+      method: "ats_api",
+      ats: "lever",
+      atsPostingId: "abc",
+    });
+    expect(await refusal(onAshby(PAGE_URL))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.applyUrl"],
+    });
+  });
+
+  it("fills a name box with Paul's stored first and last name joined, and nothing else", async () => {
+    expect([
+      await refusal(genericPkg([FULL, CV])),
+      await refusal(genericPkg([{ ...FULL, value: "Someone Else" }, CV])),
+    ]).toEqual(["filed", { kind: "InvalidRequest", fields: ["package.firstPage.fields.0"] }]);
+  });
+});
+
 describe("the account part (ADR-0039 item 1, NS-322 slice 2b)", () => {
   const TENANT = {
     tenantKey: "workday:globex",

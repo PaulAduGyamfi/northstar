@@ -105,7 +105,7 @@ const Account = z.enum(["create", "sign_in"]).nullable();
 const GenericFill = z.discriminatedUnion("from", [
   z.object({
     from: z.literal("contact"),
-    field: z.enum(["firstName", "lastName", "email", "phone"]),
+    field: z.enum(["firstName", "lastName", "fullName", "email", "phone"]),
   }),
   z.object({ from: z.literal("resume") }),
   z.object({ from: z.literal("value"), value: z.string() }),

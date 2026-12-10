@@ -66,10 +66,16 @@ describe("siteLines", () => {
 describe("fillWords", () => {
   it("names each contact detail and the resume, never a value", () => {
     expect(
-      (["firstName", "lastName", "email", "phone"] as const).map((field) =>
+      (["firstName", "lastName", "fullName", "email", "phone"] as const).map((field) =>
         fillWords({ from: "contact", field }),
       ),
-    ).toEqual(["your first name", "your last name", "your email address", "your phone number"]);
+    ).toEqual([
+      "your first name",
+      "your last name",
+      "your full name",
+      "your email address",
+      "your phone number",
+    ]);
     expect(fillWords({ from: "resume" })).toBe("your resume");
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  contactValue,
   fieldListSha256,
   type GenericApplicationPackage,
   type GenericField,
@@ -8,6 +9,7 @@ import {
   genericHost,
   genericPackageSha256,
   genericRequisitionTarget,
+  isApplicationShaped,
   type MappedField,
   mapProblems,
   parseGenericPackage,
@@ -417,5 +419,34 @@ describe("genericRequisitionTarget", () => {
 
   it("is null for a URL the general filler may never go to", () => {
     expect(genericRequisitionTarget("https://localhost/apply")).toBeNull();
+  });
+});
+
+describe("a full name (NS-401)", () => {
+  const contact = { firstName: "Ada", lastName: "Example", email: "ada@example.com", phone: null };
+  const mapped = (field: "firstName" | "lastName" | "fullName" | "email"): MappedField => ({
+    locator: field,
+    key: { source: "contact", field },
+    optionIndex: null,
+    value: "x",
+  });
+
+  it("is Paul's stored first and last name joined by a space", () => {
+    expect(contactValue({ ...contact, firstName: " Ada ", lastName: "Example " }, "fullName")).toBe(
+      "Ada Example",
+    );
+  });
+
+  it("is none when either part is blank", () => {
+    expect(contactValue({ ...contact, lastName: "  " }, "fullName")).toBeNull();
+  });
+
+  it("with an email makes an application, as a first and last name do", () => {
+    expect([
+      isApplicationShaped([mapped("fullName"), mapped("email")]),
+      isApplicationShaped([mapped("firstName"), mapped("lastName"), mapped("email")]),
+      isApplicationShaped([mapped("fullName")]),
+      isApplicationShaped([mapped("firstName"), mapped("email")]),
+    ]).toEqual([true, true, false, false]);
   });
 });
