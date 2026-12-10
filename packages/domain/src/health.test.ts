@@ -6,6 +6,7 @@ import {
   type HealthInput,
   systemHealth,
   WORKER_READINESS,
+  type WorkerReadiness,
 } from "./health.js";
 
 const RETRY = new Date("2026-11-25T14:05:00Z");
@@ -246,11 +247,7 @@ describe("worker pools (NS-225 slice 3)", () => {
 });
 
 describe("the browser pool's readiness (NS-360 slice 2)", () => {
-  const browser = (
-    readiness: "no_browser" | "headless_shell" | null,
-    enabled: boolean,
-    secondsSinceSeen = 10,
-  ) => {
+  const browser = (readiness: WorkerReadiness | null, enabled: boolean, secondsSinceSeen = 10) => {
     const [part] = systemHealth({
       ...NONE,
       workers: [{ queue: "apply-browser", enabled, secondsSinceSeen, readiness }],
@@ -291,7 +288,59 @@ describe("the browser pool's readiness (NS-360 slice 2)", () => {
   });
 
   it("lists the codes the database allows", () => {
-    expect(WORKER_READINESS).toEqual(["no_browser", "headless_shell"]);
+    expect(WORKER_READINESS).toEqual([
+      "no_browser",
+      "headless_shell",
+      "start_failed",
+      "setting_unreadable",
+    ]);
+  });
+
+  it("shows a pool that won't start as down with its cause, never as turned off (NS-367)", () => {
+    const [part] = systemHealth({
+      ...NONE,
+      workers: [
+        { queue: "apply-browser", enabled: false, secondsSinceSeen: 10, readiness: "start_failed" },
+      ],
+    }).subsystems;
+    expect(part).toEqual({
+      subsystem: "worker:apply-browser",
+      kind: "worker",
+      health: "down",
+      reason: "Sending applications is on, but its browser won't start",
+      retryAt: null,
+      cause: "start_failed",
+    });
+  });
+
+  it("shows a setting it can't read as down with its cause (NS-367)", () => {
+    const [part] = systemHealth({
+      ...NONE,
+      workers: [
+        {
+          queue: "apply-browser",
+          enabled: false,
+          secondsSinceSeen: 10,
+          readiness: "setting_unreadable",
+        },
+      ],
+    }).subsystems;
+    expect([part?.health, part?.reason, part?.cause]).toEqual([
+      "down",
+      "Northstar can't read whether sending is on, so it stopped sending",
+      "setting_unreadable",
+    ]);
+  });
+
+  it("says a worker gone quiet has stopped, whatever stop it last reported (NS-367)", () => {
+    expect(browser("start_failed", false, 600)).toEqual([
+      "worker",
+      "down",
+      "Not running: last seen 10 minutes ago",
+    ]);
+    expect(browser("setting_unreadable", false, 600)[2]).toBe(
+      "Not running: last seen 10 minutes ago",
+    );
   });
 });
 

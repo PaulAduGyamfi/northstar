@@ -27,7 +27,8 @@ function fakePool(): FakePool {
 function harness(opts: {
   on: boolean[];
   chromium?: boolean;
-  createFails?: boolean;
+  // How many creates throw before one succeeds; true is every one.
+  createFails?: boolean | number;
   // Holds the pool's creation until the test lets it finish.
   holdCreate?: Promise<void>;
   // Reads in order, an Error being a failed read; overrides `on` when given.
@@ -40,6 +41,7 @@ function harness(opts: {
   let tick: (() => void) | null = null;
   const intervals: number[] = [];
   let cancelled = 0;
+  let failsLeft = opts.createFails === true ? Number.POSITIVE_INFINITY : opts.createFails || 0;
   const pool = browserPool({
     setting: async () => {
       const next = settings.shift();
@@ -51,7 +53,10 @@ function harness(opts: {
       opts.chromium === false
         ? null
         : async () => {
-            if (opts.createFails) throw new RangeError("could not connect");
+            if (failsLeft > 0) {
+              failsLeft -= 1;
+              throw new RangeError("could not connect");
+            }
             await opts.holdCreate;
             const p = fakePool();
             pools.push(p);
@@ -167,7 +172,39 @@ describe("browserPool", () => {
       true,
       false,
       1,
-      ["running", "off"],
+      ["running", "setting_unreadable"],
+    ]);
+  });
+
+  it("says the setting can't be read after three failed reads in a row, with no pool running too", async () => {
+    const fail = () => new TypeError("read failed");
+    const h = harness({ on: [], reads: [false, fail(), fail(), fail(), true] });
+    void h.pool.run();
+    await h.settle();
+    for (let i = 0; i < 2; i++) await h.next();
+    const afterTwo = [...h.states];
+    await h.next();
+    const afterThree = [...h.states];
+    await h.next();
+    expect([afterTwo, afterThree, h.states, h.pool.running()]).toEqual([
+      ["off"],
+      ["off", "setting_unreadable"],
+      ["off", "setting_unreadable", "running"],
+      true,
+    ]);
+  });
+
+  it("says the pool won't start while creating it throws, and running once it starts", async () => {
+    const h = harness({ on: [true, true, true], createFails: 2 });
+    void h.pool.run();
+    await h.settle();
+    await h.next();
+    const failing = [...h.states];
+    await h.next();
+    expect([failing, h.states, h.pool.running()]).toEqual([
+      ["start_failed"],
+      ["start_failed", "running"],
+      true,
     ]);
   });
 
