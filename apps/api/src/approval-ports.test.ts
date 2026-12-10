@@ -9,7 +9,7 @@ import {
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { dbApprovalPorts, pickTicked } from "./approval-ports.js";
+import { dbApprovalPorts, pickTicked, tickableAnswer } from "./approval-ports.js";
 
 // The approval queue's ports on the Gate's real write paths (NS-139), PGlite. Synthetic subjects.
 const NOW = new Date("2026-11-25T12:00:00Z");
@@ -215,6 +215,19 @@ describe("ticking later-page values through the real ports (NS-162 slice 3)", ()
       await ports.tickableLater(a),
       await ports.tickLater({ requestId: a, ids: ["setting:needs_sponsorship:"] }),
     ]).toEqual([null, { ok: false, error: { kind: "NotFound" } }]);
+  });
+
+  it("offers a waiting request's tickable settings, and nothing once it no longer waits", () => {
+    const context = {
+      firstPage: [],
+      laterPageValues: [],
+      settings: [{ field: "needs_sponsorship" as const, qualifier: "", value: "no" }],
+      pending: true,
+    };
+    expect([tickableAnswer(context), tickableAnswer({ ...context, pending: false })]).toEqual([
+      [{ id: "setting:needs_sponsorship:", question: SPONSOR.question, value: "No" }],
+      [],
+    ]);
   });
 
   it("takes only values still offered, and refuses an id that isn't, by its place", () => {

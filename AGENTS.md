@@ -388,8 +388,11 @@ Exists now:
     sets it) and files it through `editRequest`, still waiting for his OK. `tickableLaterValues`
     (`packages/pipeline`) offers his stored settings that need a tick, each with its question. The
     API's `GET /approvals/generic-package/tickable` and `POST /approvals/tick-later` serve it; the
-    server matches each ticked id against what may be ticked now (`pickTicked`). No web page yet,
-    and no banked answers.
+    server matches each ticked id against what may be ticked now (`pickTicked`); the list is empty
+    once the request no longer waits (`readGenericTickContext`'s `pending`). Since slice 3b To
+    approve's "Show the answers" on a general filler package offers them as checkboxes
+    (`app/approvals/later-ticks.tsx`, words in `src/generic-package.ts`), and "Add the ticked
+    answers" files the edit, which waits for his OK again. No banked answers yet.
     `apply.submit` carries `northstar.apply.pages`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and

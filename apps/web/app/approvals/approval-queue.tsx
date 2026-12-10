@@ -56,6 +56,7 @@ import { hasPlanPreview } from "../../src/prep-plan";
 import { AnswerPreview } from "./answer-preview";
 import { CoverLetterPreview } from "./cover-letter-preview";
 import { DigestCard } from "./digest-card";
+import { LaterTicks } from "./later-ticks";
 import { PrepPlanPreview } from "./prep-plan-preview";
 import { ResumePreview } from "./resume-preview";
 
@@ -957,6 +958,7 @@ function PackagePreview({
             {line}
           </p>
         ))}
+        <LaterTicks requestId={requestId} onEdited={onEdited} />
         <div className="preview-actions">
           <button type="button" className="secondary" onClick={() => setGeneric(null)}>
             Hide the answers
