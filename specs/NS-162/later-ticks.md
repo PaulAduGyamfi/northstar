@@ -79,5 +79,14 @@ the API. The To approve checkboxes are slice 3b.
 - [x] A ticked banked answer is filed, exactly its text; another text is refused by its place.
 - [x] The API lists a banked answer after the settings.
 
+## Follow-up: a tick names the text Paul saw
+- The tickable list gives each value's SHA-256 (`textSha256`), and `POST /approvals/tick-later`
+  takes `ticks: [{ id, sha }]` in place of `ids`. `pickTicked` refuses a tick whose id is no longer
+  offered or whose text's SHA-256 isn't the one shown (`ticks.<n>`, `400 invalid_body`, which the
+  page words as "Your saved answers changed…"). No migration.
+- [x] A tick whose text changed since the page showed it is refused by its place.
+- [x] The API refuses a tick with no proper SHA-256 before reaching the Gate.
+- [x] The page sends each ticked value's id and SHA-256, never the text.
+
 ## Out of scope
 - Confirmation recognition (#76).

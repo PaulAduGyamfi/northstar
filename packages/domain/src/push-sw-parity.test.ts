@@ -8,12 +8,14 @@ import {
   MAX_FRESH_AGE_MINUTES,
   MAX_WAITING_MORE,
   PUSH_HANDOFF_REASONS,
+  PUSH_REPLY_ABOUT,
   PUSH_REQUEST_KINDS,
   PushPayload,
   pushActions,
   pushApprovePath,
   pushPath,
   pushWords,
+  replyAboutOf,
 } from "./push-payload.js";
 
 // The service worker (apps/web/public/sw.js, NS-193 slice 2) keeps its own copy of pushWords: it
@@ -207,6 +209,75 @@ describe("the service worker and the quick-items push (NS-353)", () => {
   });
 });
 
+describe("the service worker and the applied and reply pushes (NS-374 item 23)", () => {
+  it("match pushWords and pushPath for an application sent and every reply", () => {
+    const sw = serviceWorker();
+    const pushes = [
+      { v: 1, kind: "applied", id: ID } as const,
+      ...PUSH_REPLY_ABOUT.map((about) => ({ v: 1, kind: "reply", id: ID, about }) as const),
+    ];
+    for (const p of pushes) {
+      expect([sw.words(p), sw.path(p), sw.actions(p)]).toEqual([
+        pushWords(p),
+        pushPath(p),
+        pushActions(p),
+      ]);
+    }
+  });
+
+  it("open Today and show the generic line for a bad applied or reply push, never its text", () => {
+    const sw = serviceWorker();
+    for (const data of [
+      { v: 1, kind: "applied", id: "../../evil" },
+      { v: 1, kind: "applied", id: ID, company: "Acme" },
+      { v: 2, kind: "applied", id: ID },
+      { v: 1, kind: "reply", id: ID, about: "rejection" },
+      { v: 1, kind: "reply", id: ID, about: "toString" },
+      { v: 1, kind: "reply", id: ID },
+      { v: 1, kind: "reply", id: ID, about: "other", subject: "You're hired" },
+      { v: 1, kind: "reply", id: "https://evil.example.com", about: "offer" },
+    ]) {
+      expect([sw.words(data), sw.path(data)]).toEqual([GENERIC, "/"]);
+    }
+  });
+
+  it("never says rejected in a reply push", () => {
+    const bodies = PUSH_REPLY_ABOUT.map(
+      (about) => pushWords({ v: 1, kind: "reply", id: ID, about }).body,
+    );
+    expect(bodies.filter((b) => /reject/i.test(b))).toEqual([]);
+  });
+});
+
+describe("what a reply push says it is about (NS-374 item 23)", () => {
+  it("maps each company answer to a code, a rejection to other, and leaves the rest out", () => {
+    const kinds = [
+      "confirmation",
+      "rejection",
+      "assessment",
+      "interview_request",
+      "scheduling",
+      "recruiter_inbound",
+      "follow_up_needed",
+      "offer",
+      "info_other",
+      "constructor",
+    ];
+    expect(kinds.map(replyAboutOf)).toEqual([
+      null,
+      "other",
+      "assessment",
+      "interview",
+      "interview",
+      null,
+      "other",
+      "offer",
+      "other",
+      null,
+    ]);
+  });
+});
+
 // An application's notification has "Approve" and "See it" (NS-325, ADR-0041).
 describe("the service worker's notification buttons", () => {
   const kinds = PUSH_REQUEST_KINDS;
@@ -251,8 +322,14 @@ describe("the service worker's notification buttons", () => {
       "/approvals",
       `/approvals?request=${ID}`,
       `/approvals/approve?request=${ID}`,
+      `/pipeline/${ID}`,
+      "/inbox",
     ];
     const refused = [
+      "/pipeline",
+      "/pipeline/x",
+      `/pipeline/${ID}/answers`,
+      "/inboxX",
       "/approvals/approve",
       "/approvals/approve?request=x",
       `/approvals/approve?request=${ID.toUpperCase()}`,

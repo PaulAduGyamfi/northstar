@@ -1,11 +1,14 @@
 import type {
+  AppliedToNotify,
   ApprovalToNotify,
   ClaimResult,
+  EventClaimResult,
   FreshAlertToNotify,
   HandoffToNotify,
   LivePushSubscription,
   PushCounts,
   PushSubject,
+  ReplyToNotify,
   StaleClaim,
 } from "@northstar/db";
 import {
@@ -20,8 +23,9 @@ import { NOTIFY_ATTEMPTS } from "../workflows/types.js";
 import { pushApprovals } from "./notify-approvals.js";
 
 // The notifier's activities (NS-193 slice 3, ADR-0032 item 6; NS-199 item 1 slice 2; NS-204
-// slice 2): one pass that pushes each new open handoff, each request newly waiting in the Queue
-// and each new fresh-job alert to Paul's browsers, at most once, and the dead letter for a pass
+// slice 2; NS-374 item 23): one pass that pushes each new open handoff, each request newly waiting
+// in the Queue, each company's reply, each application Northstar sent and each new fresh-job alert
+// to Paul's browsers, at most once, and the dead letter for a pass
 // that kept failing (RES-007). A push only shows fixed words and opens Today or the Queue: it
 // acts on nothing, and never approves.
 //
@@ -46,6 +50,12 @@ export type NotifyPorts = {
   // Fresh-job alerts (NS-199): the reader keeps quiet hours (never a held alert) and the window.
   freshToNotify: (candidateId: CandidateId) => Promise<FreshAlertToNotify[]>;
   claimFresh: (candidateId: CandidateId, jobId: string) => Promise<ClaimResult>;
+  // A company writing back, and an application Northstar sent (NS-374 item 23): the readers keep
+  // to answer kinds on Paul's applications and to Northstar's own submissions, within a day.
+  repliesToNotify: (candidateId: CandidateId) => Promise<ReplyToNotify[]>;
+  claimReply: (candidateId: CandidateId, replyId: string) => Promise<EventClaimResult>;
+  appliedToNotify: (candidateId: CandidateId) => Promise<AppliedToNotify[]>;
+  claimApplied: (candidateId: CandidateId, applicationId: string) => Promise<EventClaimResult>;
   // Requests waiting in the Queue (NS-204): the reader leaves out reveals, policy approvals and
   // anything Paul decided, withdrew or edited.
   approvalsToNotify: (candidateId: CandidateId) => Promise<ApprovalToNotify[]>;
@@ -92,11 +102,14 @@ export type NotifyCounts = {
 
 const HANDOFF_REASONS: ReadonlySet<string> = new Set(PUSH_HANDOFF_REASONS);
 // A claim's key names what it was for (PUSH_ITEM_KEY_PATTERN in packages/db): the dead letter's
-// subject is that entity, `apply_handoff:<id>`, `job:<id>` or `approval:<id>`.
+// subject is that entity, `apply_handoff:<id>`, `job:<id>`, `approval:<id>`, `application:<id>`
+// or `mail_classification:<id>`.
 const STALE_SUBJECT: ReadonlyArray<readonly [RegExp, string]> = [
   [/^apply_handoff:([0-9a-f-]{36}):notify$/, "apply_handoff"],
   [/^job_fresh_alert:([0-9a-f-]{36}):notify$/, "job"],
   [/^approval_request:([0-9a-f-]{36}):notify$/, "approval"],
+  [/^application_submitted:([0-9a-f-]{36}):notify$/, "application"],
+  [/^mail_reply:([0-9a-f-]{36}):notify$/, "mail_classification"],
 ];
 
 function staleSubject(itemKey: string): string | null {
@@ -247,6 +260,36 @@ export async function notifyPass(
   const approvals = await pushApprovals(ports, candidateId, pushOne);
   if (approvals !== "done")
     return approvals === "switched_off" ? { ...counts, idle: "switched_off" } : counts;
+
+  // Then a company writing back (NS-374 item 23): an interview, an assessment or any answer.
+  for (const reply of await ports.repliesToNotify(candidateId)) {
+    if (!(await ports.isOn(candidateId))) return { ...counts, idle: "switched_off" };
+    const claim = await ports.claimReply(candidateId, reply.replyId);
+    if (claim.kind !== "claimed") continue;
+    const go = await pushOne({
+      notificationId: claim.notificationId,
+      payload: { v: 1, kind: "reply", id: reply.replyId, about: reply.about },
+      record: recordOne(ports, candidateId, claim.notificationId, { replyId: reply.replyId }),
+      letterSubject: `mail_classification:${reply.replyId}`,
+    });
+    if (!go) return counts;
+  }
+
+  // Then an application Northstar sent (NS-374 item 23): news, never a request.
+  for (const applied of await ports.appliedToNotify(candidateId)) {
+    if (!(await ports.isOn(candidateId))) return { ...counts, idle: "switched_off" };
+    const claim = await ports.claimApplied(candidateId, applied.applicationId);
+    if (claim.kind !== "claimed") continue;
+    const go = await pushOne({
+      notificationId: claim.notificationId,
+      payload: { v: 1, kind: "applied", id: applied.applicationId },
+      record: recordOne(ports, candidateId, claim.notificationId, {
+        appliedApplicationId: applied.applicationId,
+      }),
+      letterSubject: `application:${applied.applicationId}`,
+    });
+    if (!go) return counts;
+  }
 
   // Then fresh-job alerts (NS-199): only alerts the alert pass sent (never a held one), from the
   // last hour, so quiet hours stay exactly what that pass decided.

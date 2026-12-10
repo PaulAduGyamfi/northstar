@@ -3,7 +3,8 @@
 // Nothing else: no caching, no fetch handling, no action on Paul's behalf. A push carries codes
 // and numbers only ({ v, kind, id, ats, reason } for a handoff, { v, kind, id, age, fit } for a
 // fresh job, NS-199, { v, kind, id, request } for a waiting request, NS-204, { v, kind, more } for
-// more waiting requests than a pass pushes one by one, NS-204 slice 2); the words below are
+// more waiting requests than a pass pushes one by one, NS-204 slice 2, { v, kind, id } for an
+// application sent and { v, kind, id, about } for a company's reply, NS-374); the words below are
 // a copy of pushWords in packages/domain (push-payload.ts), and a test there checks they agree.
 
 const ATS_FORM = {
@@ -82,11 +83,48 @@ function isQuickItems(data) {
   );
 }
 
+// An application Northstar sent (NS-374 item 23): a valid id and nothing else, else false.
+function isApplied(data) {
+  return (
+    data &&
+    data.v === 1 &&
+    data.kind === "applied" &&
+    Object.keys(data).length === 3 &&
+    typeof data.id === "string" &&
+    UUID.test(data.id)
+  );
+}
+
+// What a company's answer was about (REPLY_WORDS in push-payload.ts). Never "rejected".
+const REPLY = {
+  interview: "A company wants to talk about an interview.",
+  assessment: "A company sent you an assessment.",
+  offer: "A company wrote about an offer.",
+  other: "A company replied about one of your applications.",
+};
+
+// A company wrote back (NS-374 item 23): a valid id and a known code, else false.
+function isReply(data) {
+  return (
+    data &&
+    data.v === 1 &&
+    data.kind === "reply" &&
+    Object.keys(data).length === 4 &&
+    typeof data.id === "string" &&
+    UUID.test(data.id) &&
+    typeof data.about === "string" &&
+    Object.hasOwn(REPLY, data.about)
+  );
+}
+
 // Where a tap opens: the Queue with that request marked, built from the checked id only, never a
-// URL from the push; the overflow push opens the Queue; every other push opens Today (pushPath in
-// push-payload.ts). A push never approves: Paul approves in the Queue himself, signed in.
+// URL from the push; the overflow push opens the Queue; an application sent opens its own page and
+// a reply the Inbox; every other push opens Today (pushPath in push-payload.ts). A push never
+// approves: Paul approves in the Queue himself, signed in.
 function path(data) {
   if (isApproval(data)) return `/approvals?request=${data.id}`;
+  if (isApplied(data)) return `/pipeline/${data.id}`;
+  if (isReply(data)) return "/inbox";
   return isWaiting(data) || isQuickItems(data) ? "/approvals" : "/";
 }
 
@@ -167,6 +205,20 @@ function words(data) {
       tag: "quick_items",
     };
   }
+  if (isApplied(data)) {
+    return {
+      title: "Application sent",
+      body: "Northstar sent one of your applications. Open it to see what was sent.",
+      tag: `applied:${data.id}`,
+    };
+  }
+  if (isReply(data)) {
+    return {
+      title: "A company wrote back",
+      body: `${REPLY[data.about]} Open the Inbox to read it.`,
+      tag: `reply:${data.id}`,
+    };
+  }
   if (
     data &&
     data.v === 1 &&
@@ -205,11 +257,12 @@ self.addEventListener("push", (event) => {
 });
 
 // Tapping opens this app's own page for the push on its own origin (Today, the Queue, the Queue
-// with the request marked, or an application's approve page), never a URL from the push. Only the
-// paths `path` and `approvePath` build are taken; the approve page always names its request.
+// with the request marked, an application's approve page, an application's own page or the
+// Inbox), never a URL from the push. Only the paths `path` and `approvePath` build are taken; the
+// approve page and an application's page always name their id.
 const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const OPENABLE = new RegExp(
-  `^/(?:approvals(?:\\?request=${UUID_RE})?|approvals/approve\\?request=${UUID_RE})?$`,
+  `^/(?:approvals(?:\\?request=${UUID_RE})?|approvals/approve\\?request=${UUID_RE}|pipeline/${UUID_RE}|inbox)?$`,
 );
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
