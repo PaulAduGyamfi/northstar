@@ -32,7 +32,9 @@ and used for location questions. He said "Ok" to building this, then the Ashby r
 - **Paul's real location** goes in no code, test, fixture, issue or commit. Tests use made-up places.
 
 ## Slice 2: route Ashby jobs to the general filler
-- **Which jobs.** A job whose every ATS source is Ashby (`ashbyPageOf`); a job with Greenhouse
+- **Which jobs.** A job whose every ATS source is Ashby and names the same one posting
+  (`ashbyPageOf`; dedupe can merge another company's copy, and To approve shows only Ashby's
+  shared host, so two pages give none); a job with Greenhouse
   stays on Greenhouse, and one with Ashby and another ATS goes nowhere. NS-380's test drops Ashby
   from its "no package step" list (Paul OKed the change).
 - **Which page.** Only `https://jobs.ashbyhq.com/<org>/<posting id>/application`, built from an
@@ -44,8 +46,9 @@ and used for location questions. He said "Ok" to building this, then the Ashby r
   first and last name joined with a space (`contactValue`), never a value of its own, so nothing is
   stored and no migration is needed. The producer maps it only for a box labelled "Name" or "Full
   name" (also "Your name", "Legal name"), never "Preferred name" (what Paul goes by is his to say).
-  The Gate resolves it the same way, To approve says "your full name", and a full name and email
-  count as an application's shape, as a first and last name do.
+  The Gate resolves it the same way and To approve says "your full name". A full name and email
+  never make a map application-shaped ("Name" and "Email" is a newsletter's shape); Ashby's page
+  counts by its resume box.
 - **Unchanged.** The read before approval still only reads; the submission still needs
   `adapter:ashby` and `adapter:generic` on; every value is `new`, so Paul approves each one.
 

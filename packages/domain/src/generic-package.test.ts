@@ -441,12 +441,10 @@ describe("a full name (NS-401)", () => {
     expect(contactValue({ ...contact, lastName: "  " }, "fullName")).toBeNull();
   });
 
-  it("with an email makes an application, as a first and last name do", () => {
+  it("with an email is no application on its own, since that is a newsletter's whole shape", () => {
     expect([
       isApplicationShaped([mapped("fullName"), mapped("email")]),
       isApplicationShaped([mapped("firstName"), mapped("lastName"), mapped("email")]),
-      isApplicationShaped([mapped("fullName")]),
-      isApplicationShaped([mapped("firstName"), mapped("email")]),
-    ]).toEqual([true, true, false, false]);
+    ]).toEqual([false, true]);
   });
 });

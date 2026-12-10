@@ -722,14 +722,14 @@ describe("an Ashby posting and a full name (NS-401)", () => {
     optionIndex: null,
     value: "Test Person",
   };
-  const ashbySource = (org = "globex") =>
+  const ashbySource = (org = "globex", id = ID) =>
     db.insert(jobSource).values({
       candidateId,
       jobId,
-      url: `https://${HOST}/${org}/${ID}`,
+      url: `https://${HOST}/${org}/${id}`,
       method: "ats_api",
       ats: "ashby",
-      atsPostingId: ID,
+      atsPostingId: id,
     });
   const onAshby = (applyUrl: string, fields: MappedField[] = [NAME, CV]) =>
     genericPkg(undefined, {
@@ -754,6 +754,15 @@ describe("an Ashby posting and a full name (NS-401)", () => {
       { kind: "InvalidRequest", fields: ["package.applyUrl"] },
       { kind: "InvalidRequest", fields: ["package.applyUrl"] },
     ]);
+  });
+
+  it("refuses even the first Ashby page when the job's Ashby sources name two companies", async () => {
+    await ashbySource();
+    await ashbySource("initech", "00000000-0000-4000-8000-00000000a5b3");
+    expect(await refusal(onAshby(PAGE_URL))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.applyUrl"],
+    });
   });
 
   it("refuses an Ashby page for a job that also has another ATS's source", async () => {

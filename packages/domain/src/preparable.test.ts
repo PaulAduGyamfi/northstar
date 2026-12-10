@@ -53,6 +53,23 @@ describe("preparableKind", () => {
     ]);
   });
 
+  it("sends nothing when the job's Ashby sources name two companies' boards", () => {
+    const copy = { ...ashby, url: `https://jobs.ashbyhq.com/initech/${ASHBY_ID}` };
+    expect([genericApplyUrlOf([ashby, copy]), preparableKind([ashby, copy])]).toEqual([null, null]);
+  });
+
+  it("sends nothing when one of the job's Ashby sources isn't a posting it can read", () => {
+    const board = { ...ashby, url: "https://jobs.ashbyhq.com/globex" };
+    expect(genericApplyUrlOf([ashby, board])).toBeNull();
+  });
+
+  it("takes two Ashby sources naming the same posting as one page", () => {
+    const again = { ...ashby, url: `https://jobs.ashbyhq.com/globex/${ASHBY_ID}/application` };
+    expect(genericApplyUrlOf([ashby, again])).toBe(
+      `https://jobs.ashbyhq.com/globex/${ASHBY_ID}/application`,
+    );
+  });
+
   it("takes an Ashby posting's page over a plain page on the same job", () => {
     expect(genericApplyUrlOf([page, ashby])).toBe(
       `https://jobs.ashbyhq.com/globex/${ASHBY_ID}/application`,

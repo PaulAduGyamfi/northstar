@@ -222,14 +222,15 @@ export function mapProblems(page: GenericFormPage, fields: readonly MappedField[
 }
 
 // Whether a map fills an application form, not just any form on the page (a newsletter box, a
-// search, a comment form): the resume goes into a file field, or Paul's name (first and last, or his
-// full name, NS-401) and email have their own fields. Anything else is never filed (NS-316 slice 8b review): a page's
+// search, a comment form): the resume goes into a file field, or Paul's first name, last name and
+// email all have their own fields. Anything else is never filed (NS-316 slice 8b review): a page's
 // one "Email address" box must not take Paul's address under an application's name.
 export function isApplicationShaped(fields: readonly MappedField[]): boolean {
   if (fields.some((f) => f.key.source === "file")) return true;
   const contact = new Set(fields.flatMap((f) => (f.key.source === "contact" ? [f.key.field] : [])));
-  const named = (contact.has("firstName") && contact.has("lastName")) || contact.has("fullName");
-  return named && contact.has("email");
+  // A full name never counts here (NS-401 review): "Name" and "Email" is a newsletter's or a
+  // contact form's whole shape. Ashby's page counts by its resume box.
+  return contact.has("firstName") && contact.has("lastName") && contact.has("email");
 }
 
 export const GenericApplicationPackage = z

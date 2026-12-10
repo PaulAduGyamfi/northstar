@@ -740,10 +740,12 @@ describe("a name box (NS-401)", () => {
   it("takes nothing for a preferred name or another thing's name", () => {
     const p = page(
       field({ locator: "p", label: "Preferred name" }),
+      field({ locator: "s", label: "*Ｐreferred name" }),
       field({ locator: "c", label: "Company name" }),
       field({ locator: "r", label: "Referrer's name" }),
     );
     expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).unmapped.map((u) => u.reason)).toEqual([
+      "no_pick",
       "no_pick",
       "no_pick",
       "no_pick",

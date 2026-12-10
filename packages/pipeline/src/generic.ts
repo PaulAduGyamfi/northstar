@@ -95,14 +95,18 @@ export type GenericNeedsHuman = {
 // A label as a plain lowercase phrase: NFKC, the required marks and trailing colon dropped,
 // whitespace collapsed. Used only to compare against fixed phrases, never to match questions.
 function plain(label: string): string {
+  return marksOff(label).replace(/^(your|legal|preferred) /, "");
+}
+// A label folded (NFKC, case) with its required marks, stars and colons dropped, before plain()
+// drops a leading "your", "legal" or "preferred".
+function marksOff(label: string): string {
   return label
     .normalize("NFKC")
     .toLowerCase()
     .replace(/\(required\)|\(optional\)/g, " ")
     .replace(/[*:]+/g, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^(your|legal|preferred) /, "");
+    .trim();
 }
 
 // Contact fields by their whole label, never by a word inside it: "Referrer's email" or "Hiring
@@ -137,7 +141,7 @@ const CONTACT_LABELS: Record<ContactKeyField, readonly string[]> = {
 function contactFieldOf(label: string): keyof typeof CONTACT_LABELS | null {
   const text = plain(label);
   // "Preferred name" is what Paul goes by, which only he can say: never his full legal name.
-  if (text === "name" && /^\s*preferred\b/i.test(label)) return null;
+  if (text === "name" && marksOff(label).startsWith("preferred ")) return null;
   for (const [field, labels] of Object.entries(CONTACT_LABELS)) {
     if (labels.includes(text)) return field as keyof typeof CONTACT_LABELS;
   }

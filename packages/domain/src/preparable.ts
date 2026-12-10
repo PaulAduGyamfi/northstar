@@ -55,15 +55,16 @@ export function ashbyApplyUrlOf(source: PreparableSource): string | null {
 }
 
 // The Ashby page the general filler would open (NS-401): only for a job whose every ATS source is
-// Ashby, the first such source's application page. Null for any other job.
+// Ashby and names the same one application page. Null for any other job: dedupe can merge a copy
+// of a posting from another company's Ashby board, and To approve shows only Ashby's shared host,
+// so two pages (or one source Northstar can't read as a posting) mean Paul applies by his own pick.
 export function ashbyPageOf(sources: readonly PreparableSource[]): string | null {
   const withAts = sources.filter((s) => s.ats !== null);
   if (withAts.length === 0 || withAts.some((s) => s.ats !== "ashby")) return null;
-  for (const s of withAts) {
-    const page = ashbyApplyUrlOf(s);
-    if (page !== null) return page;
-  }
-  return null;
+  const pages = new Set(withAts.map((s) => ashbyApplyUrlOf(s)));
+  if (pages.size !== 1) return null;
+  const [page] = pages;
+  return page ?? null;
 }
 
 // The by-hand site's posting Paul applies through (NS-393): only for a job none of whose sources

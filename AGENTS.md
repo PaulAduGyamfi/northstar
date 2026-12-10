@@ -304,7 +304,7 @@ Exists now:
     (`fileRound`, now shared: the same package ids, moves and crash resume). Anything else is
     `package.needs_human` with `no_apply_page`, `browser_off`, `page_challenge`, `not_a_form` or
     8a's codes, recorded again when the page's fields change. A map that takes neither the resume
-    nor Paul's name (first and last, or since NS-401 his full name) and email is no application (`isApplicationShaped`,
+    nor Paul's first name, last name and email is no application (`isApplicationShaped`,
     `packages/domain`: a newsletter or search box) and is `not_a_form`; the package schema refuses
     it too, so the Gate never files one.
   - **The worker.** `preparePackage` answers `generic` for such a job. The `preparePackage`
@@ -2010,12 +2010,15 @@ Exists now:
   forms", never in code.
   The read before approval and the submission on that host also ask `adapter:ashby`
   (`genericExtraSwitches`, `guard.ts`). Since NS-401 slice 2 Ashby jobs go there: a job whose
-  every ATS source is Ashby is `generic` (`ashbyApplyUrlOf`, `ashbyPageOf` in `packages/domain`:
+  every ATS source is Ashby and names one and the same application page is `generic`
+  (`ashbyApplyUrlOf`, `ashbyPageOf` in `packages/domain`:
   `https://jobs.ashbyhq.com/<org>/<posting id>/application`, built only from an Ashby source whose
-  own URL names that posting on Ashby's host), the producer reads and maps that page, and the Gate
-  takes exactly that page and no other on Ashby's shared host. Ashby's one "Name" box takes a new
-  contact key, `fullName` (`CONTACT_KEY_FIELDS`, `contactValue`: Paul's stored first and last name
-  joined, never stored itself; labels "Name" and "Full name", never "Preferred name"). The package schema and its hash
+  own URL names that posting on Ashby's host; two pages, as when dedupe merged another company's
+  copy, or a source it can't read as a posting, give none), the producer reads and maps that page,
+  and the Gate takes exactly that page and no other on Ashby's shared host. Ashby's one "Name" box
+  takes a new contact key, `fullName` (`CONTACT_KEY_FIELDS`, `contactValue`: Paul's stored first
+  and last name joined, never stored itself; labels "Name" and "Full name", never "Preferred
+  name"). A full name never makes a map application-shaped: Ashby's page counts by its resume box. The package schema and its hash
   are in `packages/domain` (`apply-package.ts`). Its tests run on fakes and, through `dbPorts`,
   on the real write paths: `@northstar/db/testing` exports `createTestDb` and friends for that.
   Since NS-142 (slice 1, ADR-0028, Accepted) also the browser driver, `src/apply/browser/`:
