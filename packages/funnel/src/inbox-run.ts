@@ -22,6 +22,7 @@ import {
   recordMailLink,
   recordRecruiterGrade,
   saveMailCursor,
+  suggestCompanyDomain,
 } from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
 import type { GmailAccess } from "@northstar/inbox";
@@ -102,6 +103,8 @@ export async function runInboxWith(deps: InboxRunDeps) {
         ...input,
         decision: input.decision,
       }),
+    // A domain Gmail vouched for on mail its tag linked, offered for Paul's Yes (NS-404).
+    suggest: (input) => suggestCompanyDomain(db, { candidateId, ...input }),
   };
   const letter = async (
     kind: "mail.poll" | "mail.classify" | "mail.grade" | "mail.reply" | "mail.nudge",

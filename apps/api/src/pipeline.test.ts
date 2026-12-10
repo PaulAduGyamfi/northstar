@@ -17,9 +17,11 @@ const EXT_HASH = "2f50a0607c1fb6606c98272169b134502f7c188b1e17f3d1579320aa3e3fb6
 const WEB = "http://northstar.localhost:3100";
 const T = new Date("2026-11-25T12:00:00Z");
 const A1 = "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01";
+const J1 = "5c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
 
 const ROW: ApplicationRow = {
   applicationId: A1,
+  jobId: J1,
   status: "submitted",
   jobTitle: "Backend Engineer",
   company: "Example Corp",
@@ -138,6 +140,7 @@ const get = (path: string, withCookie = true): Promise<Sent> =>
 
 const APP_JSON = {
   applicationId: A1,
+  jobId: J1,
   status: "submitted",
   jobTitle: "Backend Engineer",
   company: "Example Corp",

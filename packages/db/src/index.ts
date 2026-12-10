@@ -235,6 +235,16 @@ export {
   type StoredCareerDna,
   saveCareerDnaReport,
 } from "./career-dna-write.js";
+// Suggested company domains Paul answers (NS-404, #313's decision).
+export {
+  type AnswerRefusal,
+  answerDomainSuggestion,
+  type DomainSuggestion,
+  readDomainSuggestions,
+  type SuggestionSource,
+  type SuggestSkip,
+  suggestCompanyDomain,
+} from "./company-domain-suggest.js";
 // A company's own mail domains, entered by Paul (NS-252).
 export {
   type CompanyDomainRefusal,
@@ -514,6 +524,7 @@ export {
   readJobsAddedByUser,
   recordJobAddedByUser,
 } from "./job-added-write.js";
+export { type JobDetail, readJobDetail } from "./job-detail-read.js";
 // Job embeddings and duplicate suggestions (NS-129 slice 2, ADR-0033): vectors of employer text
 // only, and suggestions that never merge a job.
 export {

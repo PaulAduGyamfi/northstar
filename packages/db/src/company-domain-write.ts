@@ -56,6 +56,38 @@ const SHARED_ROOTS = [
   "smartrecruiters.com",
   "workable.com",
   "workablemail.com",
+  // The rest of the inbox's ATS list (packages/inbox ATS_DOMAINS); packages/funnel's
+  // shared-domain-parity test holds every one of them shared here.
+  "icims.com",
+  "jobvite.com",
+  "bamboohr.com",
+  "rippling.com",
+  "breezy.hr",
+  "recruitee.com",
+  "teamtailor.com",
+  "applytojob.com",
+  "successfactors.com",
+  "taleo.net",
+  // HR suites and the vendors that write to applicants for many companies (NS-404 security
+  // review): assessments, scheduling, signing and screening. Their mail reaches a tagged address
+  // for every company that uses them.
+  "oraclecloud.com",
+  "adp.com",
+  "ultipro.com",
+  "avature.net",
+  "paradox.ai",
+  "eightfold.ai",
+  "dayforcehcm.com",
+  "hackerrank.com",
+  "codesignal.com",
+  "codility.com",
+  "hirevue.com",
+  "goodtime.io",
+  "calendly.com",
+  "docusign.net",
+  "docusign.com",
+  "checkr.com",
+  "sterlingcheck.com",
   // Hosts where anyone can have a name of their own.
   "github.io",
   "gitlab.io",
@@ -76,7 +108,7 @@ const SHARED_ROOTS = [
   "onmicrosoft.com",
 ];
 // Public suffixes with a dot: refused as a whole (a typo for `acme.co.uk`), names under them are fine.
-const PUBLIC_SUFFIXES = new Set([
+export const PUBLIC_SUFFIXES: ReadonlySet<string> = new Set([
   "co.uk",
   "org.uk",
   "ac.uk",

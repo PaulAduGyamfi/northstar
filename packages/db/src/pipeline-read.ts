@@ -18,6 +18,8 @@ import { application, company, domainEvent, job, jobSource } from "./schema.js";
 
 export type ApplicationRow = {
   applicationId: string;
+  // The job it is for (the job queue: its own page at /jobs/<id>).
+  jobId: string;
   status: ApplicationStatus;
   // Null while the job is a draft without them (NS-114).
   jobTitle: string | null;
@@ -57,6 +59,7 @@ const latestFit = (column: "score" | "band") =>
 
 const columns = {
   applicationId: application.id,
+  jobId: job.id,
   status: application.status,
   jobTitle: job.title,
   company: company.name,
@@ -132,7 +135,7 @@ export async function readApplicationTimeline(
 } | null> {
   return inSpan("db.pipeline.timeline", {}, async (span) => {
     const [row] = await db
-      .select({ ...columns, postingUrl: job.url, jobId: job.id })
+      .select({ ...columns, postingUrl: job.url })
       .from(application)
       .innerJoin(job, eq(job.id, application.jobId))
       .leftJoin(company, eq(company.id, job.companyId))
@@ -168,7 +171,7 @@ export async function readApplicationTimeline(
       .from(jobSource)
       .where(and(eq(jobSource.candidateId, candidateId), eq(jobSource.jobId, jobId)))
       .orderBy(jobSource.fetchedAt, jobSource.id);
-    const { postingUrl, jobId: _jobId, ...applicationRow } = row;
+    const { postingUrl, ...applicationRow } = row;
     return {
       application: toRow(applicationRow),
       postingUrl,

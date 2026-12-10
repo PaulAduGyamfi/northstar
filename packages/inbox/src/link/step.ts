@@ -1,11 +1,13 @@
-import { SpanStatusCode, trace } from "@opentelemetry/api";
+import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import type { MessageHeaders } from "../gmail.js";
 import { type VerificationWindow, windowMatches } from "../verify/catcher.js";
 import { hasVerificationSubject } from "../verify/detect.js";
 import {
+  authenticatedSenderDomains,
   type LinkCandidate,
   type MatchResult,
   matchMail,
+  SHARED_DOMAINS,
   type TagRow,
   type VerifiedBy,
 } from "./match.js";
@@ -64,6 +66,9 @@ export type LinkStepDeps = {
     message: { id: string; threadId: string; receivedAt: Date };
     decision: LinkDecision;
   }) => Promise<{ recorded: boolean }>;
+  // Offers a company domain for Paul to accept (NS-404, #313): suggestCompanyDomain. Optional; it
+  // never adds a domain, and its failure never fails the link.
+  suggest?: (input: { applicationId: string; domain: string }) => Promise<unknown>;
 };
 
 export type SkipReason = "spam" | "unstamped" | "verification_window" | "verification";
@@ -148,7 +153,7 @@ export async function linkNewMessage(
 ): Promise<StepResult> {
   return tracer.startActiveSpan("mail.link", async (span) => {
     try {
-      const result = await decideAndRecord(deps, mail);
+      const result = await decideAndRecord(deps, mail, span);
       // The outcome only: never an address, subject or sender.
       span.setAttribute(
         "northstar.mail_link.outcome",
@@ -170,7 +175,11 @@ export async function linkNewMessage(
   });
 }
 
-async function decideAndRecord(deps: LinkStepDeps, mail: MessageHeaders): Promise<StepResult> {
+async function decideAndRecord(
+  deps: LinkStepDeps,
+  mail: MessageHeaders,
+  span: Span,
+): Promise<StepResult> {
   if ((mail.labelIds ?? []).some((l) => SPAM_LABELS.has(l))) {
     return { kind: "skipped", reason: "spam" };
   }
@@ -206,6 +215,7 @@ async function decideAndRecord(deps: LinkStepDeps, mail: MessageHeaders): Promis
         verifiedBy: match.verifiedBy,
       },
     });
+    if (recorded) await offerDomain(deps, mail, match, span);
     return { kind: "linked", applicationId: match.applicationId, step: match.step, recorded };
   }
   const { recorded } = await deps.record({
@@ -213,4 +223,43 @@ async function decideAndRecord(deps: LinkStepDeps, mail: MessageHeaders): Promis
     decision: { kind: "queued", reason: match.reason },
   });
   return { kind: "queued", reason: match.reason, recorded };
+}
+
+// The domain to offer for a newly linked message, or null. Only a link to one application by its
+// tag, or by a thread already linked to it, is evidence about that application's company; a sender-step
+// link already has its domain. The shortest domain Gmail vouched for, never a shared one. The
+// database then refuses vendors, hosting domains and public suffixes, and any domain whose
+// registrable name isn't the company's (suggestCompanyDomain), since a tagged address also gets
+// mail from the vendors a company uses.
+export function domainToSuggest(
+  mail: MessageHeaders,
+  match: { step: "tag" | "thread" | "sender"; verifiedBy: VerifiedBy },
+): string | null {
+  if (match.step === "sender" || match.verifiedBy === "company") return null;
+  const own = authenticatedSenderDomains(mail)
+    .map((d) => d.toLowerCase())
+    .filter((d) => d.includes("."))
+    .filter((d) => !SHARED_DOMAINS.some((s) => d === s || d.endsWith(`.${s}`)))
+    .sort((a, b) => a.length - b.length);
+  return own[0] ?? null;
+}
+
+async function offerDomain(
+  deps: LinkStepDeps,
+  mail: MessageHeaders,
+  match: { applicationId: string; step: "tag" | "thread" | "sender"; verifiedBy: VerifiedBy },
+  span: Span,
+): Promise<void> {
+  const domain = deps.suggest === undefined ? null : domainToSuggest(mail, match);
+  if (domain === null || deps.suggest === undefined) return;
+  try {
+    await deps.suggest({ applicationId: match.applicationId, domain });
+    span.setAttribute("northstar.mail_link.suggest", "asked");
+  } catch (e) {
+    // The link is recorded already; a failed offer is tried again on the sender's next message.
+    span.setAttribute(
+      "northstar.mail_link.suggest",
+      `failed:${e instanceof Error ? e.name : "unknown"}`,
+    );
+  }
 }

@@ -174,6 +174,9 @@ const REMOTE_WORDS = { remote: "Remote", hybrid: "Hybrid", onsite: "On site" } a
 export const safeLink = (url: string | null): string | null =>
   url === null ? null : safeHref(url);
 
+// A job's own page (NS-405), from its id: the one address every list links to.
+export const jobPage = (id: string): string => `/jobs/${encodeURIComponent(id)}`;
+
 export type JobRow = {
   key: string;
   title: string;
@@ -182,6 +185,8 @@ export type JobRow = {
   fit: string;
   why: string[];
   link: string | null;
+  // The job's own page (the job queue, slice 1), or null when the API sent no id.
+  page: string | null;
   // The job's id for "Prepare an application", or null where the button shouldn't show (it has
   // an application, or the API didn't say).
   queueId: string | null;
@@ -197,7 +202,7 @@ export type JobRow = {
 // "Prepare an application" still does it when Paul asks.
 export const APPLIED_AT_COMPANY =
   "You already applied to this company. Northstar won't prepare this one unless you ask.";
-const sameCompanyLine = (j: {
+export const sameCompanyLine = (j: {
   appliedAtCompany?: boolean;
   application?: unknown;
 }): string | null =>
@@ -211,7 +216,7 @@ export const CANT_PREPARE =
   "Northstar can't fill in this job's form, so it won't prepare one by itself. If you ask, it will stop and you can apply yourself.";
 export const TOO_OLD =
   "This job was posted over a month ago. Northstar won't prepare it unless you ask.";
-const notQueuedLine = (j: {
+export const notQueuedLine = (j: {
   notQueued?: "cant_prepare" | "too_old" | null;
   application?: unknown;
 }): string | null => {
@@ -235,6 +240,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
     fit: fitWords(j.fit, block),
     why: whyLines(j.why),
     link: safeLink(j.url),
+    page: j.id === undefined ? null : jobPage(j.id),
     queueId: j.id !== undefined && j.application === null ? j.id : null,
     application: j.application
       ? {
@@ -322,6 +328,8 @@ export type AddedRow = {
   where: string;
   state: string;
   link: string | null;
+  // The job's own page (the job queue, slice 1).
+  page: string;
   queueId: string | null;
   application: { words: string; link: string } | null;
   sameCompany: string | null;
@@ -339,6 +347,7 @@ export function addedRow(a: AddedJobView): AddedRow {
     where: a.company ?? "Company unknown",
     state: addedStateWords(a),
     link: safeLink(a.url),
+    page: jobPage(a.id),
     // Only a ready job can be prepared; a draft or closed posting can't get an application.
     queueId: a.state === "ready" && a.application === null ? a.id : null,
     application: a.application

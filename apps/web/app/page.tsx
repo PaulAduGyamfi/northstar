@@ -11,7 +11,8 @@ import { DeadLettersBody } from "../src/dead-letters";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
 import { statusView } from "../src/health";
 import { InterviewsBody } from "../src/interviews";
-import { JobsBody } from "../src/jobs";
+import { jobPage } from "../src/job-page";
+import { JobsBody, type JobView } from "../src/jobs";
 import { ApplicationsBody } from "../src/pipeline";
 import { isWorking } from "../src/progress";
 import { KeyBody as PushKeyBody } from "../src/push";
@@ -185,12 +186,17 @@ export default async function ActivityPage() {
           <RowList label="Newest matches">
             {matches.map((job) => (
               <li key={job.id ?? job.rank}>
-                <ListRow
-                  lead={<Monogram name={job.company ?? job.title ?? ""} />}
-                  title={job.title ?? "Job opening"}
-                  subtitle={companyPlace(job.company, job.location)}
-                  trailing={<span>{postedAgo(job.ageHours)}</span>}
-                />
+                {/* Each match opens its own page (the job queue, slice 1). */}
+                {job.id === undefined ? (
+                  <MatchRow job={job} />
+                ) : (
+                  <Link
+                    href={jobPage(job.id)}
+                    className="row-link block text-ink no-underline hover:bg-hover"
+                  >
+                    <MatchRow job={job} />
+                  </Link>
+                )}
               </li>
             ))}
           </RowList>
@@ -308,6 +314,18 @@ export default async function ActivityPage() {
         </div>
       </section>
     </AppShell>
+  );
+}
+
+// One new match's row: its company's mark, title, company and place, and when it was posted.
+function MatchRow({ job }: { job: JobView }) {
+  return (
+    <ListRow
+      lead={<Monogram name={job.company ?? job.title ?? ""} />}
+      title={job.title ?? "Job opening"}
+      subtitle={companyPlace(job.company, job.location)}
+      trailing={<span>{postedAgo(job.ageHours)}</span>}
+    />
   );
 }
 
