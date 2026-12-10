@@ -209,6 +209,85 @@ const replyRule = sql`c.outcome = 'classified'
   and c.classified_at > northstar_gate_now() - make_interval(hours => ${REPLY_PUSH_WINDOW_HOURS})
   and l.received_at > northstar_gate_now() - make_interval(hours => ${REPLY_PUSH_WINDOW_HOURS})`;
 
+// A company confirming it got an application (#794): one push per application, ever.
+export const confirmedNotifyKey = (applicationId: string): string =>
+  `application_confirmed:${applicationId}:notify`;
+
+// How recent the confirmation must be to be pushed, by the Gate's clock: no backlog.
+export const CONFIRMED_PUSH_WINDOW_HOURS = 24;
+
+// `checked`: an email the company's own domain vouched for moved the application to confirmed by
+// itself. Otherwise an email only may confirm it (a proposal waiting in the Inbox).
+export type ConfirmedToNotify = { applicationId: string; checked: boolean };
+
+// One rule for the reader and the claim, over the application's own events inside the window:
+// the inbox run's move to `confirmed` by `system` with reason code `mail_verified` (never Paul's
+// own confirm from the Inbox, `mail_confirmed` by `user`), or its `mail.status_proposed` toward
+// `confirmed`. Both are written only by mail-status-write.ts.
+const confirmedRule = sql`e.aggregate ~ ${APPLICATION_AGGREGATE}
+  and (
+    (e.type = 'application.confirmed' and e.actor = 'system'
+      and (e.payload ->> 'reasonCode') = 'mail_verified')
+    or (e.type = 'mail.status_proposed' and (e.payload ->> 'to') = 'confirmed')
+  )
+  and e.occurred_at > northstar_gate_now() - make_interval(hours => ${CONFIRMED_PUSH_WINDOW_HOURS})`;
+
+// The candidate's applications a company confirmed (or may have) within the window, with no
+// claim yet, oldest first. Checked when any of its events is the verified move.
+export async function readConfirmedToNotify(
+  db: Db,
+  candidateId: CandidateId,
+): Promise<ConfirmedToNotify[]> {
+  return inSpan("db.push.read_confirmed", {}, async (span) => {
+    const { rows } = (await db.execute(sql`
+      select substring(e.aggregate from 13) as "applicationId",
+        bool_or(e.type = 'application.confirmed') as checked
+      from domain_event e
+      where e.candidate_id = ${candidateId}
+        and ${confirmedRule}
+        and not exists (
+          select 1 from push_notification p
+          where p.candidate_id = e.candidate_id
+            and p.item_key = 'application_confirmed:' || substring(e.aggregate from 13) || ':notify'
+        )
+      group by e.aggregate
+      order by min(e.occurred_at) asc, e.aggregate asc
+      limit ${MAX_NOTIFY_PER_PASS}
+    `)) as unknown as Rows<ConfirmedToNotify>;
+    const confirmed = rows
+      .filter((r) => UUID.test(r.applicationId))
+      .map((r) => ({ applicationId: r.applicationId, checked: r.checked === true }));
+    span.setAttribute("northstar.push.confirmed", confirmed.length);
+    return confirmed;
+  });
+}
+
+// Takes an application's one confirmation claim, only when the reader's rule still holds for it.
+export async function claimConfirmedNotification(
+  db: Db,
+  candidateId: CandidateId,
+  applicationId: string,
+): Promise<EventClaimResult> {
+  if (!UUID.test(applicationId)) return { kind: "not_found" };
+  return inSpan("db.push.claim_confirmed", {}, (span) =>
+    db.transaction(async (tx) => {
+      const { rows } = (await tx.execute(sql`
+        select 1 as found
+        from domain_event e
+        where e.candidate_id = ${candidateId}
+          and e.aggregate = ${`application:${applicationId}`}
+          and ${confirmedRule}
+        limit 1
+      `)) as unknown as Rows<{ found: number }>;
+      if (rows.length === 0) {
+        span.setAttribute("northstar.push.claim", "not_found");
+        return { kind: "not_found" as const };
+      }
+      return insertClaim(tx, span, candidateId, confirmedNotifyKey(applicationId));
+    }),
+  );
+}
+
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Span = { setAttribute: (key: string, value: string) => unknown };
 
