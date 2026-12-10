@@ -22,7 +22,10 @@ own transaction (`packages/gateways/src/apply/submit.ts`).
    application is still at `submitting` and whose ledger ended. That is either `submitted`, or
    `needs_human` for any reason but `outcome_unknown` (NS-177's) and `status_conflict` (which
    never moved the application). Each comes with `submittedVia`, from its decision's
-   `decided_by`: `auto` for a policy's decision, `approved` for Paul's.
+   `decided_by`: `auto` for a policy's decision, `approved` for Paul's. It lists one only while the
+   application's newest status move is that claim's own move into `submitting` (`applyMoveKey`'s
+   key). The state machine allows `needs_human` → `submitting`, so a later resume must never be
+   undone by an old ending (security review). At most `HALF_FINISHED_PER_PASS` (50) a pass.
 2. **Sweep.** `sweepStaleClaims` finishes each of those moves (`finishHalfEnded`). It uses the
    run's own key (`applyMoveKey`) and `submittedVia`, so a move the run did make replays. An
    application that moved on meanwhile is left alone.

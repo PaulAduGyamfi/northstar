@@ -615,8 +615,12 @@ export async function listHalfClosedClaims(
 // submitting for good. The sweep finishes those moves. A submitted claim carries how it went out
 // (INB-007), from its decision: a policy's is "auto", Paul's is "approved". Left out: a close as
 // outcome_unknown (listHalfClosedClaims has those) and status_conflict, which never moved the
-// application. Oldest first.
+// application, and one whose application reached submitting by any move but this claim's own
+// (the newest status move must carry applyMoveKey's key). Oldest first.
 export type HalfFinishedClaim = { submission: SubmissionView; submittedVia: "auto" | "approved" };
+
+// At most this many a sweep pass, oldest first: the rest wait for the next pass.
+export const HALF_FINISHED_PER_PASS = 50;
 
 export async function listHalfFinishedClaims(
   db: Db,
@@ -643,6 +647,19 @@ export async function listHalfFinishedClaims(
       and(
         eq(applySubmission.candidateId, candidateId),
         eq(application.status, "submitting"),
+        // Only while this claim's own move put the application at submitting (its newest status
+        // move has the gateway's key for it): the state machine lets needs_human go back to
+        // submitting, and such a later move must never be undone by an old ending.
+        sql`(
+          select e.idempotency_key from ${domainEvent} e
+          where e.candidate_id = ${applySubmission.candidateId}
+            and e.aggregate = 'application:' || ${applySubmission.applicationId}::text
+            and e.type like 'application.%'
+            and e.payload->>'to' is not null
+          order by e.position desc
+          limit 1
+        ) = 'application:' || ${applySubmission.applicationId}::text || ':apply:'
+            || ${applySubmission.id}::text || ':submitting'`,
         or(
           eq(applySubmission.status, "submitted"),
           and(
@@ -652,7 +669,8 @@ export async function listHalfFinishedClaims(
         ),
       ),
     )
-    .orderBy(applySubmission.startedAt);
+    .orderBy(applySubmission.startedAt)
+    .limit(HALF_FINISHED_PER_PASS);
   return rows.map((r) => ({
     submission: toView(r.submission),
     submittedVia: r.decidedBy === "policy" ? ("auto" as const) : ("approved" as const),
