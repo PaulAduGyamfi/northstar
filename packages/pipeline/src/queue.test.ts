@@ -274,6 +274,11 @@ describe("queueMayOpen (NS-322)", () => {
     ]).toEqual([false, false, true]);
   });
 
+  it("is the rule the package exports, so the API's Jobs page binds the queue's own check", async () => {
+    const index = await import("./index.js");
+    expect(index.queueMayOpen).toBe(queueMayOpen);
+  });
+
   it("queues an Oracle posting now that its whole form can be sent (NS-391 slice 4c)", () => {
     const may = queueMayOpen();
     expect(

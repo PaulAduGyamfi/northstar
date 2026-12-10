@@ -1,4 +1,5 @@
 import type { FitWhy, JobListItem, ScorableJob } from "@northstar/db";
+import { MAX_QUEUE_AGE_DAYS } from "@northstar/pipeline";
 import { INVISIBLE_IN_WORK } from "@northstar/profile";
 import { ageHours, freshness, queueScore, roleFamily } from "@northstar/sources";
 import { z } from "zod";
@@ -49,6 +50,9 @@ export type JobsPorts = {
   // Jobs at a company with an open application for another job (NS-354, readJobsAtAppliedCompanies).
   // Absent, or a failed read: no job is marked, and the list still shows.
   appliedCompanies?: () => Promise<Set<string>>;
+  // Which of these jobs no application package can be built for (NS-374 finding 6,
+  // readCantPrepare with the queue's own `mayOpen`). Absent, or a failed read: no job says why.
+  cantPrepare?: (jobIds: string[]) => Promise<Set<string>>;
   // Paul fills a draft's title and company (NS-338 slice 3, setJobField). Absent: 503.
   fill?: (input: { jobId: string; title: string; company: string }) => Promise<FillAnswer>;
   // One Fit Score pass after a fill, as after `jobs set`; a failure never fails the fill.
@@ -97,6 +101,8 @@ const Job = z.object({
   // No application of its own, but an open one at the same company (NS-354): Northstar won't queue
   // it, and Paul's "Prepare an application" still can.
   appliedAtCompany: z.boolean(),
+  // Why the queue leaves out this strong match (NS-374 finding 6), or null.
+  notQueued: z.enum(["cant_prepare", "too_old"]).nullable(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   location: z.string().nullable(),
@@ -136,6 +142,7 @@ const Added = z.object({
   state: z.enum(["ready", "draft", "closed"]),
   application: z.object({ id: z.string().min(1), open: z.boolean() }).nullable(),
   appliedAtCompany: z.boolean(),
+  notQueued: z.enum(["cant_prepare", "too_old"]).nullable(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   fit: z.object({ score: z.number().int(), band: z.enum(["queue", "suggest", "skip"]) }).nullable(),
@@ -248,6 +255,32 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       } catch {
         appliedAt = new Set();
       }
+      // Why the queue leaves out a strong match with no application (NS-374 finding 6): the
+      // queueing rule's own checks, age first as the pass checks it. A job at a company Paul
+      // already applied to has its own line (NS-354), so it gets none here.
+      const queueBand = all.filter(
+        (j) =>
+          j.status === "ready" &&
+          remoteOf.has(j.id) &&
+          j.fit?.band === "queue" &&
+          !applied.has(j.id) &&
+          !appliedAt.has(j.id),
+      );
+      let cantPrepare = new Set<string>();
+      try {
+        cantPrepare = (await ports.cantPrepare?.(queueBand.map((j) => j.id))) ?? new Set();
+      } catch {
+        // No reason rather than a wrong one; the list still answers.
+        cantPrepare = new Set();
+      }
+      const notQueued = new Map<string, "cant_prepare" | "too_old">();
+      for (const j of queueBand) {
+        if (ageHours(j.postedAt, j.firstSeenAt, now) > MAX_QUEUE_AGE_DAYS * 24) {
+          notQueued.set(j.id, "too_old");
+        } else if (cantPrepare.has(j.id)) {
+          notQueued.set(j.id, "cant_prepare");
+        }
+      }
       let whys = new Map<string, FitWhy>();
       try {
         whys = await ports.why(shown.filter(({ j }) => j.fit !== null).map(({ j }) => j.id));
@@ -272,6 +305,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
               state,
               application: applied.get(j.id) ?? null,
               appliedAtCompany: appliedAt.has(j.id),
+              notQueued: notQueued.get(j.id) ?? null,
               title: text(j.title),
               company: text(j.company),
               fit: j.fit ? { score: Math.round(j.fit.score), band: j.fit.band } : null,
@@ -291,6 +325,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
             id: j.id,
             application: applied.get(j.id) ?? null,
             appliedAtCompany: appliedAt.has(j.id),
+            notQueued: notQueued.get(j.id) ?? null,
             title: text(j.title),
             company: text(j.company),
             location: text(j.location),

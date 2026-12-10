@@ -850,6 +850,7 @@ export { readQueueNames } from "./queue-names-read.js";
 export {
   countQueuedToday,
   MAX_QUEUE_READ,
+  readCantPrepare,
   readJobsAtAppliedCompanies,
   readQueueCandidates,
   readQueuePass,
