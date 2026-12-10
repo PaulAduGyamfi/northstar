@@ -126,6 +126,21 @@ describe("recordingLoopPasses (NS-351 slice 3)", () => {
     ]);
   });
 
+  it("reads a Google read whose inbox steps stopped partway as failed, and one only held back as ran (NS-375)", async () => {
+    const results = [
+      { ran: true, stopped: ["poll"] },
+      { ran: true, heldBack: ["classify"] },
+    ];
+    let next = 0;
+    const { wrapped, recorded } = harness({ readGoogle: async () => results[next++] });
+    const call = wrapped.readGoogle as (a: {
+      candidateId: string;
+      what: string;
+    }) => Promise<unknown>;
+    for (const _ of results) await call({ candidateId: ID, what: "inbox" });
+    expect(recorded.map((r) => r[2])).toEqual(["failed", "ran"]);
+  });
+
   it("reads a notifier pass with push switched off as off", async () => {
     const { wrapped, recorded } = harness({
       notifyHandoffs: async () => ({

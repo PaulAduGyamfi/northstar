@@ -92,6 +92,9 @@ is off, nothing is connected, the grant is broken or the `google` breaker is ope
 stops a pass under way (`pausableReads`: each Gmail and Calendar read asks the switch first). A
 grant the worker can't open is one `grant_unreadable` letter a run, never a silent skip. It runs
 `runInboxWith` and `runInterviewsWith`, the commands' own code: never fork their steps here.
+Since NS-375 the inbox pass keeps the run's report (`inboxStops`): a step stopped partway by a fault
+is one letter a step a day and reads as trouble on Status; never drop the report, and never letter
+a step held back on purpose (`HeldBack`, `RecruiterExtractOff`).
 Since NS-357 an upstream answer that won't change on a retry (`permanentReason`,
 `src/permanent.ts`: a Google refusal, a non-retryable Claude error) is thrown as a non-retryable
 `PermanentFailure` (`PERMANENT`, `src/workflows/types.ts`, listed in the workflow's

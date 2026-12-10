@@ -146,6 +146,7 @@ import {
   createGoogleReadsActivities,
   type GoogleReadsPorts,
   googleReadsLetter,
+  inboxStops,
 } from "./activities/google-reads.js";
 import { recordingLoopPasses } from "./activities/loop-pass.js";
 import { createNotifyActivities } from "./activities/notify.js";
@@ -825,10 +826,11 @@ export function googleReadsPorts(
           guard,
           access: new CalendarAccess(token.value()),
         });
-        return;
+        return undefined;
       }
       const steps = await loadInboxSteps(stepsFile, () => readFeatureSettings(db, candidateId));
-      await runInboxWith({
+      // The run's own report says which steps stopped partway (NS-375); kept, never dropped.
+      const report = await runInboxWith({
         db,
         candidateId,
         guard,
@@ -836,10 +838,11 @@ export function googleReadsPorts(
         access: new GmailAccess(token.value()),
         steps,
       });
+      return inboxStops(report);
     },
     beat,
-    recordLetter: ({ candidateId, what, key, why }) =>
-      recordDeadLetter(db, googleReadsLetter(candidateId, what, key, why)),
+    recordLetter: ({ candidateId, what, key, why, step }) =>
+      recordDeadLetter(db, googleReadsLetter(candidateId, what, key, why, step)),
   };
 }
 
