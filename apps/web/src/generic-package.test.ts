@@ -110,8 +110,8 @@ describe("an address part (NS-391 slice 4b)", () => {
   });
 });
 
-describe("the Oracle e-signature (NS-391 slice 4b)", () => {
-  it("says the last page signs the company's statement with the name Northstar types, and that it can't send yet", () => {
+describe("the Oracle e-signature (NS-391 slices 4b and 4c)", () => {
+  it("says the last page signs the company's statement with the name Northstar types, and what else the run fills", () => {
     expect(
       genericLines({
         ...body,
@@ -120,17 +120,32 @@ describe("the Oracle e-signature (NS-391 slice 4b)", () => {
         oracle: { signature: "Test Person" },
       }).slice(2),
     ).toEqual([
-      "It fills nothing on the form's first page.",
       "The last page asks you to sign the company's statement with your name.",
       "Approving lets Northstar sign it as: Test Person",
+      "It also gives that name as your preferred name.",
+      "It picks your phone's country code from your phone number.",
+      "Anything you saved on this site before goes with it, unchanged.",
       "After it sends the form, Northstar asks you to check on the site that it went through.",
+      "It fills nothing on the form's first page.",
     ]);
+  });
+
+  it("shows the signature on the card itself, so Paul reads it before Approve", () => {
+    expect(
+      siteLines({
+        host: "acme.fa.us2.oraclecloud.com",
+        account: null,
+        oracle: { signature: "Test Person" },
+      }),
+    ).toContain("Approving lets Northstar sign it as: Test Person");
   });
 
   it("says Northstar stops before the signature when it has no name to give", () => {
     expect(signatureLines({ signature: null })).toEqual([
       "The last page asks you to sign the company's statement with your name.",
       "Northstar stops before that page, so you sign it yourself.",
+      "It picks your phone's country code from your phone number.",
+      "Anything you saved on this site before goes with it, unchanged.",
       "After it sends the form, Northstar asks you to check on the site that it went through.",
     ]);
   });

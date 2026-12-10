@@ -894,6 +894,14 @@ describe("an Oracle site's package (NS-391 slice 4)", () => {
     expect(await refusal(oraclePkg())).toBe("filed");
   });
 
+  it("gives the card its e-signature without a click (slice 4c)", async () => {
+    await oracleSource();
+    const filed = await request(oraclePkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const [site] = await genericPackageSites(db, candidateId, [filed.value.requestId]);
+    expect(site?.oracle).toEqual({ signature: "Test Person" });
+  });
+
   it("can be approved once its run fills the address boxes (slice 4c)", async () => {
     await oracleSource();
     const filed = await request(oraclePkg());
@@ -1137,7 +1145,12 @@ describe("the account part (ADR-0039 item 1, NS-322 slice 2b)", () => {
     if (!filed.ok) throw new Error(filed.error.kind);
     expect(await missingPackages(db, candidateId, [filed.value.requestId])).toEqual([]);
     expect(await genericPackageSites(db, candidateId, [filed.value.requestId])).toEqual([
-      { requestId: filed.value.requestId, host: "careers.example.com", account: "create" },
+      {
+        requestId: filed.value.requestId,
+        host: "careers.example.com",
+        account: "create",
+        oracle: null,
+      },
     ]);
   });
 
@@ -1416,7 +1429,12 @@ describe("readGenericPackageView (NS-336)", () => {
     const filed = await request(genericPkg());
     if (!filed.ok) throw new Error(filed.error.kind);
     expect(await genericPackageSites(db, candidateId, [filed.value.requestId])).toEqual([
-      { requestId: filed.value.requestId, host: "careers.example.com", account: null },
+      {
+        requestId: filed.value.requestId,
+        host: "careers.example.com",
+        account: null,
+        oracle: null,
+      },
     ]);
   });
 

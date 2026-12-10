@@ -81,9 +81,15 @@ export type ApprovalPorts = {
   // The site and account step of each general filler package among these (NS-336, ADR-0034 item
   // 5): its card shows them, it is approved only on its own card, and never while its site can't
   // be shown (host null). Required, so a wiring that leaves it out doesn't compile.
-  sites: (
-    requestIds: string[],
-  ) => Promise<{ requestId: string; host: string | null; account: "create" | "sign_in" | null }[]>;
+  // An Oracle site's package also gives its e-signature (NS-391 slice 4c), shown on the card.
+  sites: (requestIds: string[]) => Promise<
+    {
+      requestId: string;
+      host: string | null;
+      account: "create" | "sign_in" | null;
+      oracle: { signature: string | null } | null;
+    }[]
+  >;
   editPackage: (input: {
     requestId: string;
     fields: Record<string, string>;
@@ -256,7 +262,15 @@ const Queue = z.object({
       // An application for any career site (NS-336, ADR-0034 item 5): the site that gets Paul's
       // details and any account step, shown on the card without a click; null for any other.
       // A null host: the site can't be shown, so the card says it can't be approved here.
-      site: z.object({ host: Host.nullable(), account: Account }).nullable(),
+      // An Oracle site's package also carries its e-signature (NS-391 slice 4c): approving lets
+      // Northstar sign with it, so the card shows it without a click.
+      site: z
+        .object({
+          host: Host.nullable(),
+          account: Account,
+          oracle: z.object({ signature: z.string().nullable() }).nullable(),
+        })
+        .nullable(),
       // A routine request (NS-353): the Queue gathers these into its digest card.
       routine: z.boolean(),
       // A package sending an answer a rule banked (NS-365): approved only on its own card, once
@@ -426,12 +440,21 @@ export function approvalEndpoints(
       }
       // An any-career-site application's card names its site without a click (ADR-0034 item 5).
       // Unlike names, a failed read fails the queue: such a card must never show without its site.
-      let sites: Map<string, { host: string | null; account: "create" | "sign_in" | null }>;
+      let sites: Map<
+        string,
+        {
+          host: string | null;
+          account: "create" | "sign_in" | null;
+          oracle: { signature: string | null } | null;
+        }
+      >;
       try {
         const found = await ports.sites(
           pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
         );
-        sites = new Map(found.map((x) => [x.requestId, { host: x.host, account: x.account }]));
+        sites = new Map(
+          found.map((x) => [x.requestId, { host: x.host, account: x.account, oracle: x.oracle }]),
+        );
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }

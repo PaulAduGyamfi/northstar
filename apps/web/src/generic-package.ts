@@ -70,10 +70,12 @@ export function fillWords(fill: GenericFillView): string {
 }
 
 // The site and any account step, which the card shows without a click (ADR-0034 item 5): the
-// site's own host on its own line, whole, and what approving means for it.
+// site's own host on its own line, whole, and what approving means for it. An Oracle site's
+// e-signature too (NS-391 slice 4c): approving signs with Paul's name, so he reads it before.
 export function siteLines(site: {
   host: string | null;
   account: "create" | "sign_in" | null;
+  oracle?: GenericPackageBody["oracle"] | undefined;
 }): string[] {
   // A site Northstar can't show is never approved here (the API refuses it).
   if (site.host === null) {
@@ -96,6 +98,7 @@ export function siteLines(site: {
   } else if (site.account === "sign_in") {
     lines.push("Northstar will also sign in to the account it made for you on this site.");
   }
+  lines.push(...signatureLines(site.oracle ?? null));
   return lines;
 }
 
@@ -109,7 +112,6 @@ export function genericLines(body: GenericPackageBody): string[] {
     const label = f.label === null ? "A box with no label" : `"${f.label}"`;
     lines.push(`${label}: ${fillWords(f.fill)}`);
   }
-  lines.push(...signatureLines(body.oracle));
   if (body.laterPages.length > 0) {
     lines.push("May also be used on later pages:");
     for (const v of body.laterPages) {
@@ -132,9 +134,14 @@ export function signatureLines(oracle: GenericPackageBody["oracle"]): string[] {
       ? "Northstar stops before that page, so you sign it yourself."
       : `Approving lets Northstar sign it as: ${oracle.signature}`,
   );
-  // No Oracle confirmation page is recorded yet (NS-391 slice 4c), so a pressed Submit always
-  // ends as a check for Paul: he is told before he approves.
+  // What else the run fills from what he approved (NS-391 slice 4c): his preferred name from the
+  // signature, the phone's country code, and the details he saved on this site before, which pass
+  // unchanged. No Oracle confirmation page is recorded yet, so a pressed Submit always ends as a
+  // check for Paul: he is told before he approves.
+  if (oracle.signature !== null) lines.push("It also gives that name as your preferred name.");
   lines.push(
+    "It picks your phone's country code from your phone number.",
+    "Anything you saved on this site before goes with it, unchanged.",
     "After it sends the form, Northstar asks you to check on the site that it went through.",
   );
   return lines;
