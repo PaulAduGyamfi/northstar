@@ -9,8 +9,11 @@ Rules that apply: ADR-0016, ADR-0021 (spend cap), ADR-0040 item 6, `.claude/rule
 Step 2 asked whether the verification wait calls `offerAssisted` with `modelPick({ enabled: true })`.
 The orchestrator assigned it "on by default and with no migration", relaying Paul's standing
 words on 2026-12-10: "I approve all bash commands and anything that needs approval". That is a
-blanket line relayed by an agent, not Paul's own answer to this question, so the PR records it
-under "Decisions made without Paul" and asks him to confirm on #164. Two things make it easy to
+blanket line relayed by an agent, not Paul's own answer to this question, so the orchestrator
+asked him that question on 2026-12-10: "Should it send that email's text and codes to Claude
+(Anthropic) to pick the right one? It would be on by default and pausable on Status, and the code
+is never logged or stored." He chose "Yes, on by default" (relayed by the orchestrator, posted on
+#164). Two things make it easy to
 undo: `agent:verification-extract` is always offered under Status → Pause or resume (added to the
 web app's fixed switches), and without a Claude key nothing is sent.
 
