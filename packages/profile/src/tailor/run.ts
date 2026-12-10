@@ -8,7 +8,7 @@ import type {
 import { type DraftedThesis, thesisProblems } from "../thesis-draft.js";
 import { applySkillToggles, diffResume, type ResumeDiff } from "./diff.js";
 import { type FittedResume, preSendScoreFromPdf, tailorToPages } from "./fit.js";
-import { type ModelTailorResult, unbackedWords } from "./model-tailor.js";
+import { checkModelResume, type ModelTailorResult, unbackedWords } from "./model-tailor.js";
 import { renderResumePdf } from "./pdf.js";
 import { contactLines } from "./render.js";
 import type { PreSendScore } from "./score.js";
@@ -272,8 +272,19 @@ async function acceptReworded(
   // An approved thesis is Paul's own summary: it stays, whatever the model wrote.
   const resume: TailoredResume =
     fitted.resume.summary.length > 0 ? { ...reworded, summary: fitted.resume.summary } : reworded;
-  // tailorWithModel ran these already; checked again here, whatever the port returned.
-  if (!validateTailoredResume(resume, master, job).ok || unbackedWords(resume, master).length > 0) {
+  // tailorWithModel ran these already; checked again here, whatever the port returned or the
+  // stored row holds (a reused rewording gets every check a fresh one does): the provenance
+  // validator, the same skills, notes and lines as the fitted page, no number or name the cited
+  // atoms lack, and every word backed. An approved thesis is Paul's own words and its own check's.
+  const modelText: TailoredResume =
+    fitted.resume.summary.length > 0 ? { ...resume, summary: [] } : resume;
+  const modelBase: TailoredResume =
+    fitted.resume.summary.length > 0 ? { ...fitted.resume, summary: [] } : fitted.resume;
+  if (
+    !validateTailoredResume(resume, master, job).ok ||
+    checkModelResume(modelText, master, job, modelBase).length > 0 ||
+    unbackedWords(resume, master).length > 0
+  ) {
     return keep("invalid");
   }
   const pdf = await renderResumePdf(resume, master);

@@ -434,6 +434,52 @@ describe("tailorForJob with the model's rewording", () => {
     expect([run.reword, calls]).toEqual(["used", 1]);
   });
 
+  it("asks anew when a stored rewording claims a number its atoms don't hold", async () => {
+    const first = fake();
+    first.deps.reword = reworded((t) => t.replace(" in Go and", " with Go and"));
+    await tailorForJob(first.deps, JOB_ID, []);
+    const good = first.saved[0]?.resume as TailoredResume & { rewordedFrom: string };
+    const [section, ...rest] = good.sections;
+    if (!section) throw new Error("no section");
+    const [line, ...others] = section.lines;
+    if (!line) throw new Error("no line");
+    const tampered = {
+      ...good,
+      sections: [
+        { ...section, lines: [{ ...line, text: `${line.text} by 90%` }, ...others] },
+        ...rest,
+      ],
+    };
+    const again = fake();
+    let calls = 0;
+    again.deps.reword = async (...args) => {
+      calls += 1;
+      return reworded((t) => t.replace(" in Go and", " with Go and"))(...args);
+    };
+    again.deps.readLatest = async () => tampered;
+    const run = await tailorForJob(again.deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, calls]).toEqual(["used", 1]);
+  });
+
+  it("asks anew when a stored rewording lists other skills than the page", async () => {
+    const first = fake();
+    first.deps.reword = reworded((t) => t.replace(" in Go and", " with Go and"));
+    await tailorForJob(first.deps, JOB_ID, []);
+    const good = first.saved[0]?.resume as TailoredResume & { rewordedFrom: string };
+    const tampered = { ...good, skills: good.skills.slice(1) };
+    const again = fake();
+    let calls = 0;
+    again.deps.reword = async (...args) => {
+      calls += 1;
+      return reworded((t) => t.replace(" in Go and", " with Go and"))(...args);
+    };
+    again.deps.readLatest = async () => tampered;
+    const run = await tailorForJob(again.deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, calls]).toEqual(["used", 1]);
+  });
+
   it("keeps the deterministic resume when the daily count is used up", async () => {
     const { deps, saved } = fake();
     deps.reword = async () => "capped";
