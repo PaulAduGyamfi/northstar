@@ -311,7 +311,8 @@ are CSS variables in `apps/web/app/globals.css`.
   the same lists their pages show; one that can't be read says so, never 0, and a feature that
   isn't built has no row (NS-296). Today opens with whether Northstar is running and, until
   everything is set up, "Get started" (`todaySetup`, `src/setup.ts`, from `GET /setup`: yes-or-no
-  facts only). Notifications are one button whose words follow this browser's state
+  facts only; since NS-377 also whatever still stops an application from going out, so it never
+  reads as done while nothing can be sent). Notifications are one button whose words follow this browser's state
   (`pushControl`, `pushedHere` in `src/push.ts`). Since NS-366 Activity follows Paul's order (Up
   next first since NS-328 slice 4l, so the next step is never below the fold): Up next with the
   page's one `.primary` (To approve's count named as its items, "Review 5 items in To approve"),

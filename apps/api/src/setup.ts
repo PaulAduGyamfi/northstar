@@ -6,9 +6,17 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 // Read-only, and yes or no only: never a value, id or count leaves this route, so the page can
 // show only which steps are done. bin.ts wires readSetupFacts; tests fake it.
 
-export type SetupPorts = { read: () => Promise<SetupFacts> };
+export type SetupPorts = {
+  read: () => Promise<SetupFacts>;
+  // Whether a real Claude key is set (NS-377): bin.ts reads it with `isRealKey`, never the key.
+  claudeKey: boolean;
+};
 
-// Exactly these eight booleans, in this order; `strict` refuses anything the read adds later.
+// A key that is set and isn't the .env.example placeholder. Only the yes or no leaves here.
+export const isRealKey = (key: string | undefined): boolean =>
+  key !== undefined && key.trim() !== "" && key !== "change-me";
+
+// Exactly these booleans, in this order; `strict` refuses anything the read adds later.
 const Setup = z
   .object({
     resume: z.boolean(),
@@ -19,6 +27,14 @@ const Setup = z
     notifications: z.boolean(),
     running: z.boolean(),
     googleWorking: z.boolean(),
+    // What still stops an application from going out (NS-377).
+    findingJobs: z.boolean(),
+    preparing: z.boolean(),
+    sending: z.boolean(),
+    browserReady: z.boolean(),
+    sendingUnpaused: z.boolean(),
+    claudeKey: z.boolean(),
+    companyDomains: z.boolean(),
   })
   .strict();
 
@@ -49,6 +65,13 @@ export function setupEndpoints(ports: SetupPorts): AnyEndpoint[] {
           notifications: facts.notifications,
           running: facts.running,
           googleWorking: facts.googleWorking,
+          findingJobs: facts.findingJobs,
+          preparing: facts.preparing,
+          sending: facts.sending,
+          browserReady: facts.browserReady,
+          sendingUnpaused: facts.sendingUnpaused,
+          claudeKey: ports.claudeKey,
+          companyDomains: facts.companyDomains,
         },
       };
     },

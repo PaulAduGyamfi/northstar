@@ -840,7 +840,12 @@ export {
   setProfileSetting,
 } from "./settings-write.js";
 // What's set up, for the first-run checklist (NS-297): booleans only.
-export { REQUIRED_FACTUAL_FIELDS, readSetupFacts, type SetupFacts } from "./setup-read.js";
+export {
+  REQUIRED_FACTUAL_FIELDS,
+  readSetupFacts,
+  type SetupEnvText,
+  type SetupFacts,
+} from "./setup-read.js";
 // LLM spend for the spend cap (NS-176, ADR-0021).
 export {
   countRouteCallsToday,
