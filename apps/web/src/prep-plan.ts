@@ -8,9 +8,26 @@ import type { QueueItem } from "./approvals";
 // ISO times only: anything else is "couldn't be read", never a render-time RangeError.
 const Interval = z.object({ start: z.iso.datetime(), end: z.iso.datetime() });
 
+// Why each block landed where it did (NS-412), and why any prep is missing; null on plans stored
+// before, or left out by an older API. The codes match PREP_BLOCK_REASONS and the missing reasons in packages/domain.
+const BlockReason = z.enum([
+  "start_of_hours",
+  "after_busy",
+  "after_other_block",
+  "after_now",
+  "first_free",
+]);
+
 export const PrepPlanBody = z.object({
   interview: Interval,
-  blocks: z.array(Interval.extend({ kind: z.enum(["prep", "warm_up"]) })),
+  blocks: z.array(
+    Interval.extend({
+      kind: z.enum(["prep", "warm_up"]),
+      reason: BlockReason.nullable().optional(),
+    }),
+  ),
+  missingReason: z.enum(["no_time_left", "no_free_time"]).nullable().optional(),
+  warmUpMissingReason: z.enum(["passed", "busy"]).nullable().optional(),
   rescheduled: z.boolean(),
 });
 export type PrepPlanBody = z.infer<typeof PrepPlanBody>;
@@ -25,6 +42,22 @@ const BLOCK_WORDS: Record<PrepPlanBody["blocks"][number]["kind"], string> = {
   prep: "Prep",
   warm_up: "Warm-up",
 };
+
+// Each reason in plain words, after the block's time.
+const REASON_WORDS: Record<z.infer<typeof BlockReason>, string> = {
+  start_of_hours: "when your working hours start that day",
+  after_busy: "your first free time after something on your calendar, with a gap",
+  after_other_block: "right after your other prep block, the only free day left",
+  after_now: "the first free time from now",
+  first_free: "your first free time that day",
+};
+
+export const NO_TIME_LEFT_LINE =
+  "Some prep didn't fit: the interview is too soon for working hours before it.";
+export const NO_FREE_TIME_LINE =
+  "Some prep didn't fit: your working hours before the interview are full.";
+export const WARM_UP_PASSED_LINE = "No warm-up: its time, an hour before, has passed.";
+export const WARM_UP_BUSY_LINE = "No warm-up: something is on your calendar an hour before.";
 
 export const RESCHEDULED_LINE =
   "The interview moved after this plan was made: reject it, and Northstar plans prep for the new time next time.";
@@ -57,10 +90,16 @@ export function prepPlanLines(plan: PrepPlanBody, timeZone: string): string[] {
   const blocks = [...plan.blocks].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   if (blocks.length === 0) lines.push("No prep blocks fit before this interview.");
   for (const b of blocks) {
+    // The warm-up's place is fixed (an hour before); a prep block says why when the plan knows.
+    const why = b.kind === "prep" && b.reason ? `, ${REASON_WORDS[b.reason]}` : "";
     lines.push(
-      `${BLOCK_WORDS[b.kind]}: ${dayAndTime(b.start, timeZone)} to ${timeOnly(b.end, timeZone)}`,
+      `${BLOCK_WORDS[b.kind]}: ${dayAndTime(b.start, timeZone)} to ${timeOnly(b.end, timeZone)}${why}`,
     );
   }
+  if (plan.missingReason === "no_time_left") lines.push(NO_TIME_LEFT_LINE);
+  if (plan.missingReason === "no_free_time") lines.push(NO_FREE_TIME_LINE);
+  if (plan.warmUpMissingReason === "passed") lines.push(WARM_UP_PASSED_LINE);
+  if (plan.warmUpMissingReason === "busy") lines.push(WARM_UP_BUSY_LINE);
   if (plan.rescheduled) lines.push(RESCHEDULED_LINE);
   return lines;
 }

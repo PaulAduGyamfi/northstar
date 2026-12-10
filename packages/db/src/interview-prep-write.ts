@@ -1,9 +1,12 @@
 import {
   type CandidateId,
   MAX_PREP_BUFFER_MINUTES,
+  type PrepBlockReason,
   type PrepInterval,
+  type PrepMissingReason,
   planPrepBlocks,
   type Result,
+  type WarmUpMissingReason,
 } from "@northstar/domain";
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -75,9 +78,14 @@ export type PrepBlockKind = "prep" | "warm_up";
 export type StoredPrepProposal = {
   proposalId: string;
   detectionId: string;
-  blocks: { kind: PrepBlockKind; start: Date; end: Date }[];
+  // A prep block's reason says why it landed where it did (NS-412); null on the warm-up and on
+  // blocks stored before migration 0156.
+  blocks: { kind: PrepBlockKind; start: Date; end: Date; reason: PrepBlockReason | null }[];
   missingPrep: number;
   warmUpMissing: boolean;
+  // Why prep or the warm-up couldn't be placed (NS-412); null when nothing is missing.
+  missingReason: PrepMissingReason | null;
+  warmUpMissingReason: WarmUpMissingReason | null;
   proposedAt: Date;
 };
 
@@ -168,12 +176,22 @@ export async function proposeInterviewPrep(
           detectionId: detection.id,
           missingPrep: plan.missingPrep,
           warmUpMissing: plan.warmUpMissing,
+          missingReason: plan.missingReason,
+          warmUpMissingReason: plan.warmUpMissingReason,
         })
         .returning();
       if (!row) throw new Error("prep proposal not stored");
-      const blocks: { kind: PrepBlockKind; interval: PrepInterval }[] = [
-        ...plan.blocks.map((interval) => ({ kind: "prep" as const, interval })),
-        ...(plan.warmUp ? [{ kind: "warm_up" as const, interval: plan.warmUp }] : []),
+      const blocks: {
+        kind: PrepBlockKind;
+        interval: PrepInterval;
+        reason: PrepBlockReason | null;
+      }[] = [
+        ...plan.blocks.map((interval, i) => ({
+          kind: "prep" as const,
+          interval,
+          reason: plan.blockReasons[i] ?? null,
+        })),
+        ...(plan.warmUp ? [{ kind: "warm_up" as const, interval: plan.warmUp, reason: null }] : []),
       ];
       if (blocks.length > 0) {
         await tx.insert(interviewPrepBlock).values(
@@ -181,6 +199,7 @@ export async function proposeInterviewPrep(
             candidateId: input.candidateId,
             proposalId: row.id,
             kind: b.kind,
+            reason: b.reason,
             startsAt: b.interval.start,
             endsAt: b.interval.end,
           })),
@@ -190,6 +209,13 @@ export async function proposeInterviewPrep(
         "northstar.interview.prep_blocks": plan.blocks.length,
         "northstar.interview.prep_missing": plan.missingPrep,
         "northstar.interview.warm_up": plan.warmUp !== null,
+        // Codes only (NS-412): never a time or zone.
+        ...(plan.missingReason === null
+          ? {}
+          : { "northstar.interview.prep_missing_reason": plan.missingReason }),
+        ...(plan.warmUpMissingReason === null
+          ? {}
+          : { "northstar.interview.warm_up_missing_reason": plan.warmUpMissingReason }),
       });
       await appendEvent(tx, span, {
         candidateId: input.candidateId,
@@ -259,9 +285,12 @@ async function readProposalIn(
       kind: b.kind as PrepBlockKind,
       start: b.startsAt,
       end: b.endsAt,
+      reason: b.reason as PrepBlockReason | null,
     })),
     missingPrep: proposal.missingPrep,
     warmUpMissing: proposal.warmUpMissing,
+    missingReason: proposal.missingReason as PrepMissingReason | null,
+    warmUpMissingReason: proposal.warmUpMissingReason as WarmUpMissingReason | null,
     proposedAt: proposal.proposedAt,
   };
 }

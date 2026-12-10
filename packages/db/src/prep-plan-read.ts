@@ -1,8 +1,17 @@
-import type { CandidateId } from "@northstar/domain";
+import type {
+  CandidateId,
+  PrepBlockReason,
+  PrepMissingReason,
+  WarmUpMissingReason,
+} from "@northstar/domain";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import type { PrepBlockKind } from "./interview-prep-write.js";
-import { interviewDetection } from "./interview-schema.js";
+import {
+  interviewDetection,
+  interviewPrepBlock,
+  interviewPrepProposal,
+} from "./interview-schema.js";
 import { readPrepPlan } from "./prep-plan-write.js";
 
 // The prep plans Paul approved that the Calendar writer hasn't written yet (NS-241 slice 5), for
@@ -62,9 +71,14 @@ export async function readApprovedPrepPlans(
 // since (a newer version of its detection). Read-only; never the calendar event id, a title, an
 // address, the calendar id or the plan's hash. Null for a request that isn't the candidate's
 // `prep_plan`.
+// Since NS-412 also why each prep block landed where it did and why anything couldn't be placed:
+// codes only, null on a plan stored before migration 0156. They are read beside the plan, never
+// through it: the plan's blocks are what its hash covers, and the hash stays as filed.
 export type PrepPlanView = {
   interview: { start: Date; end: Date };
-  blocks: { kind: PrepBlockKind; start: Date; end: Date }[];
+  blocks: { kind: PrepBlockKind; start: Date; end: Date; reason: PrepBlockReason | null }[];
+  missingReason: PrepMissingReason | null;
+  warmUpMissingReason: WarmUpMissingReason | null;
   rescheduled: boolean;
 };
 
@@ -85,15 +99,67 @@ export async function readPrepPlanView(
       ),
     );
   if (!interview) return null;
+  const reasons = await reasonsOf(db, candidateId, plan.proposalId);
   return {
     interview: { start: interview.start, end: interview.end },
     // In time order, whatever order they were stored in.
     blocks: [...plan.blocks]
       .sort((a, b) => a.start.getTime() - b.start.getTime())
-      .map((b) => ({ kind: b.kind, start: b.start, end: b.end })),
+      .map((b) => ({
+        kind: b.kind,
+        start: b.start,
+        end: b.end,
+        // A block starts once per proposal (a unique constraint), so its start finds its reason.
+        reason: b.kind === "prep" ? (reasons.blocks.get(b.start.getTime()) ?? null) : null,
+      })),
+    missingReason: reasons.missingReason,
+    warmUpMissingReason: reasons.warmUpMissingReason,
     // No current version, or a newer one: the writer would withdraw this plan. The writer also
     // withdraws when the current version isn't confirmed; that can't differ here, since a plan is
     // proposed only for a confirmed detection and a decision never changes.
     rescheduled: plan.current === null || plan.current.version !== plan.filedFor.version,
+  };
+}
+
+// The stored reason codes of one of the candidate's proposals (NS-412), read-only.
+async function reasonsOf(
+  db: Db,
+  candidateId: CandidateId,
+  proposalId: string,
+): Promise<{
+  blocks: Map<number, PrepBlockReason>;
+  missingReason: PrepMissingReason | null;
+  warmUpMissingReason: WarmUpMissingReason | null;
+}> {
+  const [proposal] = await db
+    .select({
+      missingReason: interviewPrepProposal.missingReason,
+      warmUpMissingReason: interviewPrepProposal.warmUpMissingReason,
+    })
+    .from(interviewPrepProposal)
+    .where(
+      and(
+        eq(interviewPrepProposal.id, proposalId),
+        eq(interviewPrepProposal.candidateId, candidateId),
+      ),
+    );
+  const rows = await db
+    .select({ start: interviewPrepBlock.startsAt, reason: interviewPrepBlock.reason })
+    .from(interviewPrepBlock)
+    .where(
+      and(
+        eq(interviewPrepBlock.proposalId, proposalId),
+        eq(interviewPrepBlock.candidateId, candidateId),
+      ),
+    );
+  const blocks = new Map<number, PrepBlockReason>();
+  for (const row of rows) {
+    // The table's CHECK keeps a stored reason to the planner's codes.
+    if (row.reason !== null) blocks.set(row.start.getTime(), row.reason as PrepBlockReason);
+  }
+  return {
+    blocks,
+    missingReason: (proposal?.missingReason ?? null) as PrepMissingReason | null,
+    warmUpMissingReason: (proposal?.warmUpMissingReason ?? null) as WarmUpMissingReason | null,
   };
 }
