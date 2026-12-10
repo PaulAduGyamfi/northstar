@@ -48,9 +48,11 @@ describe("tailorResume", () => {
       maxLines: 3,
       keep: new Set(["atom-5"]),
     });
+    // Each role's best line outlasts every second line (NS-424), so role-2 keeps atom-4 and
+    // role-1 gives up atom-3; the kept project line still stays.
     expect(ids(resume)).toEqual([
-      ["role-1", ["atom-1", "atom-3"]],
-      ["role-2", []],
+      ["role-1", ["atom-1"]],
+      ["role-2", ["atom-4"]],
       [null, ["atom-5"]],
     ]);
   });
@@ -85,9 +87,37 @@ describe("tailorResume", () => {
         maxLines: 2,
       },
     );
+    // atom-3 and atom-5 go first, the further down on the tie; then role-1's second line before
+    // either role's first (NS-424).
+    expect(ids(resume)).toEqual([
+      ["role-1", ["atom-1"]],
+      ["role-2", ["atom-4"]],
+      [null, []],
+    ]);
+  });
+
+  it("keeps the current role's best line when only one line fits, even for an older role's match", () => {
+    const resume = tailorResume(
+      sampleMaster(),
+      { title: null, requirements: ["Python"], niceToHaves: [] },
+      { maxLines: 1 },
+    );
+    expect(ids(resume)).toEqual([
+      ["role-1", ["atom-1"]],
+      ["role-2", []],
+      [null, []],
+    ]);
+  });
+
+  it("drops lines past each role's top two before any role's second line", () => {
+    const resume = tailorResume(
+      sampleMaster(),
+      { title: null, requirements: [], niceToHaves: [] },
+      { maxLines: 3 },
+    );
     expect(ids(resume)).toEqual([
       ["role-1", ["atom-1", "atom-2"]],
-      ["role-2", []],
+      ["role-2", ["atom-4"]],
       [null, []],
     ]);
   });

@@ -699,6 +699,14 @@ Exists now:
   (`recordTailorRefused`: `resume.tailor_refused` on the job by `system`, ids and counts only, keyed
   by the newest version and the page's SHA-256), and while that refusal is newer than every usable
   version the package stops with `invalid_resume` (`resumeRefused`, `resumeStop`), never an older page.
+  Since NS-424 (#1010, slice 1) a page that would reach an employer broken is refused the same
+  way (`invalid`, recorded by `recordTailorRefused`, nothing saved; `renderFailures`, `run.ts`):
+  a character the PDF's font can't show (`RenderedPdf.lost`, counted by `unencodable`, which
+  would print as "?"), more pages than `RESUME_MAX_PAGES` (1), or a PDF the re-parse check
+  fails (`ats.pass`). The one-page trim also drops lines by tier (`tailorResume`): lines past
+  each role's top two (`RESERVED_PER_ROLE`), then each role's second line, then its first, a
+  past role's before the current one's, and Paul's kept lines last, so no role is left a bare
+  title while another shows three.
   Since NS-159 also the resume audit (`audit/`, AUD-001/002), plain code with no model or
   database yet:
   - `auditResume(master, targets)` scores impact, verbs, ATS re-parse, length, keyword coverage
