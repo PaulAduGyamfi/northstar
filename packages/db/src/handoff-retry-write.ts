@@ -9,7 +9,7 @@ import {
 } from "@northstar/domain";
 import { isSpanContextValid, trace } from "@opentelemetry/api";
 import { sql } from "drizzle-orm";
-import { gateNow } from "./apply-write.js";
+import { gateNow, inSpan } from "./apply-write.js";
 import type { Db } from "./db.js";
 import { applyHandoffDone } from "./handoff-schema.js";
 import { domainEvent } from "./schema.js";
@@ -143,7 +143,7 @@ async function closeForRetry(
   });
 }
 
-export async function retryHandoff(
+export function retryHandoff(
   db: Db,
   input: {
     candidateId: CandidateId;
@@ -151,6 +151,18 @@ export async function retryHandoff(
     // Paul's own "It didn't go through": needed when submit was pressed, or may have been.
     notSent: boolean;
   },
+): Promise<Result<{ applicationId: string; replayed: boolean }, RetryHandoffRefusal>> {
+  // One span per press, with the outcome code only (OBS-001).
+  return inSpan(
+    "db.apply.handoff_retry",
+    { "northstar.handoff.not_sent": String(input.notSent) },
+    () => retryInner(db, input),
+  );
+}
+
+async function retryInner(
+  db: Db,
+  input: { candidateId: CandidateId; handoffId: string; notSent: boolean },
 ): Promise<Result<{ applicationId: string; replayed: boolean }, RetryHandoffRefusal>> {
   const { candidateId, handoffId } = input;
   if (!UUID.test(handoffId)) return err({ kind: "NotFound" });
@@ -177,10 +189,12 @@ export async function retryHandoff(
   throw new Error(`moving an application back to queued was refused: ${moved.error.kind}`);
 }
 
-// Whether Paul ever sent this application back after saying a run didn't go through (NS-420):
-// it may have gone after all, so no rule sends a later round for him; it waits for his own OK.
-// Read-only; for the Gate's filing transaction.
-export async function applicationRetriedAfterSend(
+// Whether Paul ever sent this application back from a form's stop (NS-420): either way it may
+// have gone already, by Northstar's press (`retry_not_sent`, on his word that it didn't) or by his
+// own hand on the site the card opened (`retry`, after "Open the site" or Pre-fill), so no rule
+// sends a later round for him; it waits for his own OK, as the card says. Read-only; for the
+// Gate's filing transaction and its commit-time check (migration 0160).
+export async function applicationSentBackByPaul(
   db: Pick<Db, "execute">,
   candidateId: CandidateId,
   applicationId: string,
@@ -190,7 +204,7 @@ export async function applicationRetriedAfterSend(
     join apply_handoff h on h.id = d.handoff_id
     join apply_submission s on s.id = h.submission_id
     where d.candidate_id = ${candidateId} and s.application_id = ${applicationId}
-      and d.outcome = 'retry_not_sent'
+      and d.outcome in ('retry', 'retry_not_sent')
     limit 1
   `)) as unknown as { rows: unknown[] };
   return result.rows.length > 0;

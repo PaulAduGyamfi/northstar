@@ -239,6 +239,10 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
                 I gave up
               </button>
             </span>
+            {/* After "Prepare it again" the next round always waits for Paul's OK (NS-420). */}
+            {card.actions.some((a) => a.kind === "retry") ? (
+              <p className="muted">{FORWARD_WORDS.retryAfter}</p>
+            ) : null}
             {card.actions.some((a) => a.kind === "retry" && a.notSent) ? (
               <p className="muted">{FORWARD_WORDS.notSentWarning}</p>
             ) : null}

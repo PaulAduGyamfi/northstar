@@ -423,7 +423,6 @@ const REASONS: Record<string, string> = {
     "it wasn't waiting for your OK any more when its turn came, so nothing was sent",
 };
 
-// Own keys only: a code such as "constructor" must not find Object's built-ins.
 // NS-420: each kind's own step forward, beside Try again: the page where Paul can see or fix
 // what it was doing. Every kind a producer records has one (dead-letter-fix.test.ts).
 export type LetterFix = { label: string; href: string };
@@ -463,6 +462,7 @@ export function letterFix(kind: string): LetterFix | null {
   return Object.hasOwn(FIXES, kind) ? (FIXES[kind] ?? null) : null;
 }
 
+// Own keys only: a code such as "constructor" must not find Object's built-ins.
 const own = <T>(map: Record<string, T>, key: string): T | undefined =>
   Object.hasOwn(map, key) ? map[key] : undefined;
 

@@ -34,7 +34,7 @@ import {
 } from "./approval-schema.js";
 import { applicationOfferedByHand } from "./by-hand-offered-read.js";
 import type { Db } from "./db.js";
-import { applicationRetriedAfterSend } from "./handoff-retry-write.js";
+import { applicationSentBackByPaul } from "./handoff-retry-write.js";
 import { isSubsystemOn } from "./kill-switch-write.js";
 import { resumeIsReworded } from "./reworded-resume-read.js";
 import { domainEvent } from "./schema.js";
@@ -745,14 +745,15 @@ async function requestOnce(
     ) {
       outcome = { auto: false, why: "offered_by_hand" };
     }
-    // A round of an application Paul sent back after saying a run didn't go through (NS-420): it
-    // may have gone after all, so a rule never sends it again; it waits for his own OK.
+    // A round of an application Paul sent back from a form's stop (NS-420): it may have gone
+    // already, by Northstar's press or by his own hand on the site the card opened, so a rule
+    // never sends it again; it waits for his own OK.
     if (
       outcome.auto &&
       applicationId !== null &&
-      (await applicationRetriedAfterSend(tx, candidateId, applicationId))
+      (await applicationSentBackByPaul(tx, candidateId, applicationId))
     ) {
-      outcome = { auto: false, why: "retried_after_send" };
+      outcome = { auto: false, why: "sent_back_by_you" };
     }
     // A package whose resume Claude reworded (NS-187) waits for Paul (#794): the producer stops
     // rewording while a package rule is saved, but a version reworded before the rule was saved

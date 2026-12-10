@@ -50,8 +50,9 @@ Status, a stuck item offers Try again even where the fix is on another page.
   `apply_submission_decision_unique` replays the old claim, ended. The pipeline files a new round,
   a new package and a new request that waits for an approval.
 - **No rule sends it after "It didn't go through".** The Gate holds a round of an application
-  whose handoff closed `retry_not_sent` (`applicationRetriedAfterSend`, outcome
-  `retried_after_send`). It waits for Paul's own OK, as `offered_by_hand` does.
+  whose handoff closed as `retry` or `retry_not_sent` (`applicationSentBackByPaul`, outcome
+  `sent_back_by_you`): Paul may have submitted on the site himself from the card. It waits for
+  his own OK, as `offered_by_hand` does, and 0160's profile check holds the same at commit.
 - **The API.** `POST /handoffs/retry` (session only, `{ handoffId, notSent }`) calls it. Each
   refusal is a fixed `409` code.
 
@@ -67,7 +68,7 @@ Status, a stuck item offers Try again even where the fix is on another page.
 | page, no press | Prepare it again; What the browser saw; I submitted it; I gave up |
 | any stop after a press | It went through; It didn't go through, prepare it again (with its warning); What the browser saw; I gave up |
 
-A plain test fails when a handoff reason (`HANDOFF_REASONS`, read from `packages/db`) has no card
+A plain test fails when a handoff reason (`NEEDS_HUMAN_REASONS`, read from `packages/domain`, a superset of `HANDOFF_REASONS`) has no card
 wording or no forward action, at either stage, pressed or not.
 
 ### 3. Needs your attention
@@ -83,7 +84,7 @@ forward: a fix link, or a Try again that starts work again.
 - [ ] An account-stage handoff can't be retried.
 - [ ] The next claim after a retry takes a fresh key, and the old decision's claim replays ended:
       a retried round can never claim under the old approval.
-- [ ] A round after `retry_not_sent` is never rule-approved (`retried_after_send`).
+- [ ] A round after either retry is never rule-approved (`sent_back_by_you`), in code and at commit.
 - [ ] The API refuses without a session and words each refusal by code.
 - [ ] Every handoff reason has words and a forward action (web test).
 - [ ] Every dead-letter kind has words and a way forward (web test).
@@ -98,7 +99,7 @@ forward: a fix link, or a Try again that starts work again.
 ## Observability
 - `handoff.resolved` carries the outcome `retry` or `retry_not_sent`; ids only.
 - The move's event carries reason code `handoff_retry`.
-- The Gate's feed line names `retried_after_send`.
+- The Gate's hold is `sent_back_by_you`.
 
 ## Out of scope
 - Changing what a run does after a retry (it is a fresh round, as after "My account is ready").

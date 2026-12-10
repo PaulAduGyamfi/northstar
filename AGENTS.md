@@ -2796,11 +2796,11 @@ Exists now:
     as `retry` (no press row) or `retry_not_sent` (a press, on Paul's own word), then moves the
     application `needs_human` → `queued` by `user` (reason code `handoff_retry`, keyed per handoff),
     which `transitionApplication` checks against the handoff its key names. The migration's trigger
-    refuses `retry` after a press and either outcome at the account stage, and releases the
-    submission's claim key, requisition and one-per-application hold as an account step's does.
-    The stopped run's approval stays spent, so the next round waits for a new one, and after
-    `retry_not_sent` no rule ever approves a round of that application (`retried_after_send`,
-    `applicationRetriedAfterSend`).
+    refuses `retry` after a press and either outcome at the account stage; its one-per-application
+    trigger and `keyChain` release the stop as an account step's is. The stopped run's approval
+    stays spent, so the next round waits for a new one, and no rule ever approves a round of an
+    application Paul sent back (`sent_back_by_you`, `applicationSentBackByPaul`, checked again at
+    commit for the built-in rule): he may have submitted on the site himself from the card.
   - **The API.** `POST /handoffs/retry` (session only, `{ handoffId, notSent }`; 409
     `account_stage`, `may_have_gone`, `already_resolved`, `not_needs_human`).
     `POST /handoffs/resolve` answers `409 already_resolved` for a handoff closed another way.

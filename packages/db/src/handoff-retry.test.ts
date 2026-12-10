@@ -1,18 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { ApplicationId, CandidateId, feedLine, UNDO_WINDOW_MS } from "@northstar/domain";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applySubmission } from "./apply-schema.js";
 import { claimSubmission, recordNeedsHuman, recordSubmitPressed } from "./apply-write.js";
 import { decideApprovals, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
-import {
-  applicationRetriedAfterSend,
-  handoffRetryKey,
-  retryHandoff,
-} from "./handoff-retry-write.js";
+import { applicationSentBackByPaul, handoffRetryKey, retryHandoff } from "./handoff-retry-write.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
 import { resolveHandoff } from "./handoff-write.js";
+import { setKillSwitch } from "./kill-switch-write.js";
 import { application, domainEvent } from "./schema.js";
 import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
@@ -327,16 +324,52 @@ describe("the Gate after Paul said a run didn't go through", () => {
     await setGateClock(db, new Date(NOW.getTime() + 60 * 60_000));
     const filed = await fx.file({ packageId: randomUUID() });
     expect([
-      await applicationRetriedAfterSend(db, candidateId, fx.applicationId),
+      await applicationSentBackByPaul(db, candidateId, fx.applicationId),
       filed.ok ? [filed.value.outcome, filed.value.decision] : filed.error,
-    ]).toEqual([true, [{ auto: false, why: "retried_after_send" }, null]]);
+    ]).toEqual([true, [{ auto: false, why: "sent_back_by_you" }, null]]);
   });
 
-  it("still lets a rule send after a retry of a stop that never pressed submit", async () => {
+  it("lets the database refuse a profile-rule decision written straight in after retry_not_sent", async () => {
+    const fx = await packageFixture(db, candidateId, { now: NOW, profileRule: true });
+    const handoffId = await stoppedOnForm(true, fx.applicationId);
+    expect(await rawRetry(handoffId, "retry_not_sent")).toBeNull();
+    await setGateClock(db, new Date(NOW.getTime() + 60 * 60_000));
+    const filed = await fx.file({ packageId: randomUUID() });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await expect(forgeProfileDecision(filed.value.requestId)).rejects.toThrow();
+  });
+
+  it("lets the database take that decision when nothing was sent back", async () => {
+    const fx = await packageFixture(db, candidateId, { now: NOW, profileRule: true });
+    await pauseProfileSend(true);
+    const filed = await fx.file({ packageId: randomUUID() });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await pauseProfileSend(false);
+    await expect(forgeProfileDecision(filed.value.requestId)).resolves.toBeUndefined();
+  });
+
+  // Paul may have submitted on the site himself from "Open the site" or Pre-fill (the reviewer's
+  // case): a plain retry is no proof that nothing went out.
+  it("never lets a rule send a later round after a plain retry either", async () => {
     const fx = await packageFixture(db, candidateId, { now: NOW, profileRule: true });
     const handoffId = await stoppedOnForm(false, fx.applicationId);
     expect(await rawRetry(handoffId, "retry")).toBeNull();
-    expect(await applicationRetriedAfterSend(db, candidateId, fx.applicationId)).toBe(false);
+    await setGateClock(db, new Date(NOW.getTime() + 60 * 60_000));
+    const filed = await fx.file({ packageId: randomUUID() });
+    expect([
+      await applicationSentBackByPaul(db, candidateId, fx.applicationId),
+      filed.ok ? [filed.value.outcome, filed.value.decision] : filed.error,
+    ]).toEqual([true, [{ auto: false, why: "sent_back_by_you" }, null]]);
+  });
+
+  it("lets the database refuse a profile-rule decision written straight in after a plain retry", async () => {
+    const fx = await packageFixture(db, candidateId, { now: NOW, profileRule: true });
+    const handoffId = await stoppedOnForm(false, fx.applicationId);
+    expect(await rawRetry(handoffId, "retry")).toBeNull();
+    await setGateClock(db, new Date(NOW.getTime() + 60 * 60_000));
+    const filed = await fx.file({ packageId: randomUUID() });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await expect(forgeProfileDecision(filed.value.requestId)).rejects.toThrow();
   });
 });
 
@@ -355,3 +388,27 @@ describe("the feed's words for a retry", () => {
     ]);
   });
 });
+
+// A policy decision under the built-in rule written straight to the table, past every check in
+// code: only the commit-time check stands between it and a send.
+async function forgeProfileDecision(requestId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`
+      insert into approval_decision
+        (candidate_id, request_id, decision, decided_by, rule_name, decided_at, effective_at)
+      values (${candidateId}, ${requestId}, 'approved', 'policy', 'Your profile only', now(), now())
+    `);
+  });
+}
+
+// Pausing the built-in rule while filing, so the request waits undecided for the forged decision.
+async function pauseProfileSend(paused: boolean): Promise<void> {
+  const set = await setKillSwitch(db, {
+    candidateId,
+    subsystem: "agent:profile-send",
+    enabled: !paused,
+    actor: "user",
+    reason: "test",
+  });
+  if (!set.ok) throw new Error("switch not set");
+}
