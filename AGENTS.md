@@ -3589,8 +3589,8 @@ Exists now:
   (`readQueuePass`), and the pass's `QueueResult.sameCompany` counts every job held back.
   Since NS-409 (#980) it also leaves out a job a stored duplicate suggestion (NS-129) pairs with a job
   Paul already applied to (`readDuplicatesOfApplied`, `packages/db`, `duplicate-hold-read.ts`,
-  read-only: pairs he didn't mark "Not the same job", the other job's application not rejected,
-  withdrawn or ghosted, `CLOSED_FOR_DUPLICATES`), and queues only the freshest of a pair in one pass
+  read-only: pairs he didn't mark "Not the same job", the other job's application not rejected
+  or withdrawn, `CLOSED_FOR_DUPLICATES`, the terminal statuses), and queues only the freshest of a pair in one pass
   (`readDuplicatePairs`); `QueueResult.duplicate` counts both. The shingle rule needs no copy here:
   `findDuplicate` merges such postings into one job at ingest. `GET /jobs` and `GET /jobs/detail`
   answer `duplicateOf` (the applied job's title and company through `postingText`, and its

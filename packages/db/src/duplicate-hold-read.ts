@@ -1,4 +1,4 @@
-import type { CandidateId } from "@northstar/domain";
+import type { ApplicationStatus, CandidateId } from "@northstar/domain";
 import { and, desc, eq, inArray, notExists, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { jobDuplicateDismissal, jobDuplicateSuggestion } from "./job-embedding-schema.js";
@@ -8,9 +8,14 @@ import { application } from "./schema.js";
 // duplicate suggestion (NS-129) pairs with a job he already applied to. The queueing rule leaves
 // them out, and Jobs names the job applied to. Read-only, ids only, never a title or company.
 
-// An application that ended this way no longer stands for the role: rejected, withdrawn (Paul's
-// or a closed posting's) or ghosted. Anything else, from queued to an offer, does.
-export const CLOSED_FOR_DUPLICATES = ["rejected", "withdrawn", "ghosted"] as const;
+// An application that ended this way no longer stands for the role: rejected or withdrawn (Paul's
+// or a closed posting's), the state machine's terminal statuses (`isTerminal`), as NS-354's
+// company rule reads them. Anything else, from queued to an offer, does, ghosted included: a late
+// reply revives a ghosted application, so its duplicate would be repeated work.
+export const CLOSED_FOR_DUPLICATES = [
+  "rejected",
+  "withdrawn",
+] as const satisfies readonly ApplicationStatus[];
 
 // The job a duplicate stands for, and that job's application.
 export type AppliedTwin = { jobId: string; applicationId: string };

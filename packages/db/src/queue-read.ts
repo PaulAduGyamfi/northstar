@@ -178,8 +178,10 @@ export async function readQueuePass(
   // Each job's suggested twins, both ways, for the one-per-pair rule below.
   const twinsOf = new Map<string, string[]>();
   for (const [a, b] of pairs) {
-    twinsOf.set(a, [...(twinsOf.get(a) ?? []), b]);
-    twinsOf.set(b, [...(twinsOf.get(b) ?? []), a]);
+    if (!twinsOf.has(a)) twinsOf.set(a, []);
+    if (!twinsOf.has(b)) twinsOf.set(b, []);
+    twinsOf.get(a)?.push(b);
+    twinsOf.get(b)?.push(a);
   }
   const queueBand = [...newest.entries()].filter(
     ([id, s]) => s.band === "queue" && !closed.has(id),
@@ -207,11 +209,12 @@ export async function readQueuePass(
   // where the first one's application leaves them out.
   const seen = new Set<string>();
   const kept: string[] = [];
+  const keptIds = new Set<string>();
   let sameCompany = 0;
   for (const [id, s] of fresh) {
     // Two new copies of one role in a pass (NS-409): the freshest goes, the other waits, and its
     // twin's application leaves it out of later passes.
-    if ((twinsOf.get(id) ?? []).some((t) => kept.includes(t))) {
+    if ((twinsOf.get(id) ?? []).some((t) => keptIds.has(t))) {
       duplicate++;
       continue;
     }
@@ -221,6 +224,7 @@ export async function readQueuePass(
     }
     if (s.companyId !== null) seen.add(s.companyId);
     kept.push(id);
+    keptIds.add(id);
   }
   return {
     jobIds: kept.slice(0, MAX_QUEUE_READ),

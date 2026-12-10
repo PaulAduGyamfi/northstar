@@ -16,7 +16,7 @@ tailors his resume again, fills in the form again and asks for his OK again on t
   suggestion pairs with a job Paul already applied to. It counts that job as `duplicate`, the same
   way as `sameCompany`.
   - A pair Paul marked "Not the same job" (`job_duplicate_dismissal`) doesn't count.
-  - An application closed as rejected, withdrawn or ghosted doesn't count.
+  - An application closed as rejected or withdrawn (the terminal statuses, as NS-354 reads them; a ghosted one can revive, so it still counts) doesn't count.
 - The new read is `readDuplicatesOfApplied` (`packages/db`, read-only, ids only). For each such job
   it gives the job applied to and its application.
 - Jobs (the list and "Added by you") and the job's own page (`/jobs/<id>`) say: "Looks like the

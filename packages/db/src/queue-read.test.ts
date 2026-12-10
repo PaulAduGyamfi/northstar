@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { ApplicationId, CandidateId } from "@northstar/domain";
+import { ApplicationId, type ApplicationStatus, CandidateId } from "@northstar/domain";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
-import { readDuplicatesOfApplied } from "./duplicate-hold-read.js";
+import { readDuplicatePairs, readDuplicatesOfApplied } from "./duplicate-hold-read.js";
 import { searchPreference } from "./fit-schema.js";
 import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
 import { jobDuplicateSuggestion } from "./job-embedding-schema.js";
@@ -544,6 +544,93 @@ describe("duplicates of a job Paul already applied to (NS-409)", () => {
     await applyTo(appliedTo);
     await suggest(appliedTo, copy);
     const other = await newCandidate();
-    expect((await readDuplicatesOfApplied(db, other.candidateId)).size).toBe(0);
+    expect([
+      await readDuplicatePairs(db, other.candidateId),
+      (await readDuplicatesOfApplied(db, other.candidateId)).size,
+    ]).toEqual([[], 0]);
+  });
+
+  // Moves an application from queued to `to` through the state machine's own steps.
+  async function move(applicationId: string, path: readonly ApplicationStatus[]): Promise<void> {
+    for (let i = 1; i < path.length; i += 1) {
+      const moved = await transitionApplication(db, {
+        candidateId,
+        applicationId: ApplicationId.parse(applicationId),
+        from: path[i - 1] as ApplicationStatus,
+        to: path[i] as ApplicationStatus,
+        actor: "system",
+        reason: "Moved",
+        inputsSummary: "",
+        links: [],
+        idempotencyKey: randomUUID(),
+        ...(path[i] === "submitted" ? { submittedVia: "approved" as const } : {}),
+      });
+      if (!moved.ok) throw new Error(`no move to ${path[i]}`);
+    }
+  }
+
+  it("names the newest application when a job pairs with several, whatever order the pairs were stored in", async () => {
+    const copy = await newJob({ companyId: await otherCompany() });
+    const first = await newJob();
+    const second = await newJob();
+    await applyTo(first);
+    const newer = await applyTo(second);
+    // The older application's pair is stored first, so reading in stored order would name it.
+    await suggest(first, copy);
+    await suggest(second, copy);
+    expect((await readDuplicatesOfApplied(db, candidateId)).get(copy)).toEqual({
+      jobId: second,
+      applicationId: newer,
+    });
+  });
+
+  it("names the older application when the newer one was withdrawn", async () => {
+    const copy = await newJob({ companyId: await otherCompany() });
+    const first = await newJob();
+    const second = await newJob();
+    const older = await applyTo(first);
+    const newer = await applyTo(second);
+    await suggest(first, copy);
+    await suggest(second, copy);
+    await move(newer, ["queued", "withdrawn"]);
+    expect((await readDuplicatesOfApplied(db, candidateId)).get(copy)).toEqual({
+      jobId: first,
+      applicationId: older,
+    });
+  });
+
+  it("still holds a duplicate while the other application is ghosted, since a late reply revives it", async () => {
+    const appliedTo = await newJob();
+    const copy = await newJob({ companyId: await otherCompany() });
+    await score(copy, "queue");
+    const applicationId = await applyTo(appliedTo);
+    await suggest(appliedTo, copy);
+    await move(applicationId, [
+      "queued",
+      "package_ready",
+      "awaiting_approval",
+      "submitting",
+      "submitted",
+      "ghosted",
+    ]);
+    const pass = await readQueuePass(db, candidateId);
+    expect([pass.jobIds, pass.duplicate]).toEqual([[], 1]);
+  });
+
+  it("queues it again once the other application is rejected", async () => {
+    const appliedTo = await newJob();
+    const copy = await newJob({ companyId: await otherCompany() });
+    await score(copy, "queue");
+    const applicationId = await applyTo(appliedTo);
+    await suggest(appliedTo, copy);
+    await move(applicationId, [
+      "queued",
+      "package_ready",
+      "awaiting_approval",
+      "submitting",
+      "submitted",
+      "rejected",
+    ]);
+    expect((await readQueuePass(db, candidateId)).jobIds).toEqual([copy]);
   });
 });
