@@ -23,9 +23,10 @@ through Google's consent each time. ADR-0052 records the decision.
   `google_writes` kill switch and the `google` breaker, and it hands back only the writers' own
   token types (`GmailComposeAccess`, `CalendarWriteAccess`). A boundary test keeps the read worker,
   the read grant's module and the API from opening it.
-- **Connect and disconnect (slice 2).** Settings → "Gmail and Calendar" gets a second card, "Let
-  Northstar put approved drafts and prep blocks in place", with Connect and Disconnect, through the
-  API's session routes and the existing callback, as the read grant's do. Reconnect revokes and
+- **Connect and disconnect (slice 2).** Settings → "Gmail and Calendar" gets a second card, "Drafts
+  and prep time" (its button "Let Northstar add approved drafts and prep time"), with Connect and Disconnect, through the
+  API's session routes and a callback of its own (`/auth/google/writes/callback`, its own pending
+  store, so a state issued for one grant never finishes the other), as the read grant's do. Reconnect revokes and
   deletes first, as the read grant's route does (slice 1's `finishGoogleWriteConnect` already
   revokes a grant it can't store). Its client loader (`GOOGLE_WRITES_OAUTH_CLIENT_*`, an
   `.env.example` line) refuses a client id equal to the reads client's or the per-run consents'

@@ -13,7 +13,30 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 export const CONNECT_TTL_MS = 10 * 60_000;
 // The callback's own path; Google is told the full loopback address (ADR-0040 item 1).
 export const CALLBACK_PATH = "/auth/google/callback";
-const OUTCOME = "northstar.google.connect";
+// The write grant's callback (NS-415, ADR-0052): its own path and its own pending store, so a
+// state issued for one grant never finishes the other.
+export const WRITES_CALLBACK_PATH = "/auth/google/writes/callback";
+
+// Which stored grant a set of endpoints connects: the read grant (NS-320) or the write grant
+// (NS-415). Both answer on Settings → "Gmail and Calendar", each under its own query key.
+export type GrantRoutes = {
+  settingsPath: string;
+  callbackPath: string;
+  resultKey: "result" | "writes";
+  outcome: string;
+};
+export const READ_ROUTES: GrantRoutes = {
+  settingsPath: "/settings/google",
+  callbackPath: CALLBACK_PATH,
+  resultKey: "result",
+  outcome: "northstar.google.connect",
+};
+export const WRITE_ROUTES: GrantRoutes = {
+  settingsPath: "/settings/google/writes",
+  callbackPath: WRITES_CALLBACK_PATH,
+  resultKey: "writes",
+  outcome: "northstar.google.write_connect",
+};
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const base64url = (b: Buffer) => b.toString("base64url");
@@ -61,7 +84,8 @@ export type FinishKind =
   | "unavailable";
 
 export type GoogleConnectPorts = {
-  // Both the reads client (GOOGLE_READS_OAUTH_CLIENT_*) and the vault key file are set.
+  // Both the grant's own client (GOOGLE_READS_ or GOOGLE_WRITES_OAUTH_CLIENT_*) and the vault key
+  // file are set.
   canConnect: boolean;
   status: () => Promise<GoogleGrantStatus>;
   consentUrl: (at: { redirectUri: string; state: string; codeChallenge: string }) => string;
@@ -69,8 +93,9 @@ export type GoogleConnectPorts = {
   // Revokes at Google and deletes the stored grant (revokeGoogleGrant); null when the vault key
   // can't be loaded, so nothing can be opened to revoke.
   disconnect: () => Promise<{ deleted: boolean; revoked: boolean } | null>;
+  // Its own store per grant, never shared.
   pending: PendingConsents;
-  // The API's own loopback callback, e.g. http://127.0.0.1:8787/auth/google/callback.
+  // The API's own loopback callback for this grant, e.g. http://127.0.0.1:8787/auth/google/callback.
   redirectUri: string;
 };
 
@@ -114,10 +139,14 @@ const Callback = z.object({
   error: z.string().optional(),
 });
 
-export function googleConnectEndpoints(deps: GoogleConnectPorts): AnyEndpoint[] {
+export function googleConnectEndpoints(
+  deps: GoogleConnectPorts,
+  routes: GrantRoutes = READ_ROUTES,
+): AnyEndpoint[] {
+  const OUTCOME = routes.outcome;
   const read = endpoint({
     method: "GET",
-    path: "/settings/google",
+    path: routes.settingsPath,
     auth: "session",
     input: z.object({}),
     output: Status,
@@ -136,7 +165,7 @@ export function googleConnectEndpoints(deps: GoogleConnectPorts): AnyEndpoint[] 
 
   const connect = endpoint({
     method: "POST",
-    path: "/settings/google/connect",
+    path: `${routes.settingsPath}/connect`,
     auth: "session",
     input: z.object({}),
     output: z.object({ url: z.string() }),
@@ -169,11 +198,11 @@ export function googleConnectEndpoints(deps: GoogleConnectPorts): AnyEndpoint[] 
 
   const callback = endpoint({
     method: "GET",
-    path: CALLBACK_PATH,
+    path: routes.callbackPath,
     auth: "none",
     input: Callback,
     output: z.object({ result: z.enum(CALLBACK_RESULTS) }),
-    redirect: ({ result }) => `/settings/google?result=${result}`,
+    redirect: ({ result }) => `/settings/google?${routes.resultKey}=${result}`,
     handler: async ({ state, code, error }, { span }) => {
       const done = (result: CallbackResult) => {
         span.setAttribute(OUTCOME, result);
@@ -197,7 +226,7 @@ export function googleConnectEndpoints(deps: GoogleConnectPorts): AnyEndpoint[] 
 
   const disconnect = endpoint({
     method: "POST",
-    path: "/settings/google/disconnect",
+    path: `${routes.settingsPath}/disconnect`,
     auth: "session",
     input: z.object({}),
     output: z.object({ result: z.enum(["disconnected", "revoke_failed", "not_connected"]) }),

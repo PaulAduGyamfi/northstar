@@ -17,6 +17,7 @@ import {
   decideMailStatusProposal,
   decideQueuedThread,
   deleteGoogleGrant,
+  deleteGoogleWriteGrant,
   dismissDuplicateSuggestion,
   fileTypedAnswer,
   fillDraftJob,
@@ -72,6 +73,7 @@ import {
   readFeedNames,
   readFitWhy,
   readGoogleGrantStatus,
+  readGoogleWriteGrantStatus,
   readGrowthKeysEverUsed,
   readGrowthSettings,
   readGrowthTracks,
@@ -108,6 +110,7 @@ import {
   readScoreKeys,
   readScoringProfile,
   readSealedGoogleGrant,
+  readSealedGoogleWriteGrant,
   readSentApplication,
   readSetupFacts,
   readSnapshotJobs,
@@ -147,6 +150,7 @@ import {
   saveCompanySnapshot,
   saveFitScore,
   saveGoogleGrant,
+  saveGoogleWriteGrant,
   saveIngestedJob,
   savePasskey,
   savePreferences,
@@ -187,9 +191,12 @@ import {
 } from "@northstar/domain";
 import {
   finishGoogleConnect,
+  finishGoogleWriteConnect,
   googleConsentUrl,
+  googleWriteConsentUrl,
   loadVaultKey,
   revokeGoogleGrant,
+  revokeGoogleWriteGrant,
 } from "@northstar/gateways";
 import {
   type CallGuard,
@@ -256,6 +263,7 @@ import {
   loadBriefSummary,
   loadExtensionTokenHash,
   loadGoogleReadsClient,
+  loadGoogleWritesClient,
   loadPushPublicKey,
 } from "./config.js";
 import { consentEndpoints } from "./consent.js";
@@ -266,7 +274,13 @@ import { diagnosticEndpoints } from "./diagnostic.js";
 import { duplicateEndpoints } from "./duplicates.js";
 import { employmentFactsEndpoints } from "./employment-facts.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
-import { CALLBACK_PATH, createPendingConsents, googleConnectEndpoints } from "./google-connect.js";
+import {
+  CALLBACK_PATH,
+  createPendingConsents,
+  googleConnectEndpoints,
+  WRITE_ROUTES,
+  WRITES_CALLBACK_PATH,
+} from "./google-connect.js";
 import { growthEndpoints } from "./growth.js";
 import { growthTrackEndpoints } from "./growth-tracks.js";
 import { markHandoffSubmitted } from "./handoff-ports.js";
@@ -311,6 +325,8 @@ try {
   const extensionTokenSha256 = loadExtensionTokenHash(process.env);
   // Gmail and Calendar's stored read-only grant (NS-320): its own OAuth client, or null.
   const googleReadsClient = loadGoogleReadsClient(process.env);
+  // The stored write grant's own client (NS-415, ADR-0052), never the reads or per-run one.
+  const googleWritesClient = loadGoogleWritesClient(process.env);
   // The VAPID public key only (NS-193): the API never reads the private key.
   const pushPublicKey = loadPushPublicKey(process.env);
   // The interview brief's model summary (NS-283 slice 6): off unless INTERVIEW_BRIEF_SUMMARY=on.
@@ -1205,6 +1221,63 @@ try {
     pending: createPendingConsents(Date.now),
     redirectUri: `http://127.0.0.1:${config.port}${CALLBACK_PATH}`,
   });
+  // The write grant (NS-415, ADR-0052): the same steps on its own client, table, seal and callback,
+  // so Paul can let Northstar put approved drafts and prep blocks in Gmail and Calendar.
+  const googleWriteConnect = googleConnectEndpoints(
+    {
+      canConnect:
+        googleWritesClient !== null && vaultKeySettings.VAULT_MASTER_KEY_FILE !== undefined,
+      status: async () => readGoogleWriteGrantStatus(db, await candidateId()),
+      consentUrl: (at) => {
+        if (googleWritesClient === null) throw new Error("GoogleWritesNotSetUp");
+        return googleWriteConsentUrl(googleWritesClient, at);
+      },
+      finish: async (at) => {
+        const masterKey = await vaultKeyOrNull();
+        if (googleWritesClient === null || masterKey === null) return "unavailable";
+        const owner = await candidateId();
+        const r = await finishGoogleWriteConnect(
+          {
+            masterKey,
+            client: googleWritesClient,
+            save: async (candidate, grantId, sealed) =>
+              saveGoogleWriteGrant(db, {
+                candidateId: candidate,
+                grantId,
+                sealed,
+                now: new Date(),
+              }),
+          },
+          owner,
+          at,
+        );
+        return r.kind;
+      },
+      disconnect: async () => {
+        const masterKey = await vaultKeyOrNull();
+        if (masterKey === null) return null;
+        return revokeGoogleWriteGrant(
+          {
+            masterKey,
+            // A broken grant is revoked too (ADR-0052 item 6).
+            readSealedForRevoke: (candidate) =>
+              readSealedGoogleWriteGrant(db, candidate, { includeBroken: true }),
+            deleteGrant: (candidate, grantId, revoked) =>
+              deleteGoogleWriteGrant(db, {
+                candidateId: candidate,
+                grantId,
+                revoked,
+                now: new Date(),
+              }),
+          },
+          await candidateId(),
+        );
+      },
+      pending: createPendingConsents(Date.now),
+      redirectUri: `http://127.0.0.1:${config.port}${WRITES_CALLBACK_PATH}`,
+    },
+    WRITE_ROUTES,
+  );
   const handler = createApi({
     config,
     sessions,
@@ -1271,6 +1344,7 @@ try {
       ...passkeys,
       ...vaultReveal,
       ...googleConnect,
+      ...googleWriteConnect,
     ],
   });
   const server = createServer(handler);

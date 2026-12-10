@@ -105,3 +105,64 @@ export function connectWords(status: number): string {
   if (status === 503) return "This isn't set up yet, so nothing changed.";
   return "Couldn't start. Try again in a moment.";
 }
+
+// The second card (NS-415 slice 2, ADR-0052): letting Northstar put replies Paul approved into his
+// Gmail drafts and prep time he approved on its own calendar. Its own sign-in, apart from reading.
+// It never sends: the words say so wherever they say what it does.
+export const WRITE_CONNECT_BUTTON = "Let Northstar add approved drafts and prep time";
+
+export function writeView(
+  s: GoogleState,
+  now: Date,
+): { lines: string[]; button: string | null; canDisconnect: boolean } {
+  if (s.status === "connected") {
+    const day = s.connectedAt === null ? null : dayLabel(s.connectedAt, now);
+    return {
+      lines: [
+        day === null ? "Drafts and prep time are allowed." : `Allowed ${connectedOn(day)}.`,
+        "Replies you approve go to your Gmail drafts. You send each one yourself.",
+        "Prep time you approve goes on Northstar's own calendar.",
+      ],
+      button: null,
+      canDisconnect: true,
+    };
+  }
+  if (s.status === "broken") {
+    return {
+      lines: [
+        "Google stopped letting Northstar add drafts and prep time.",
+        "Allow it again to keep them coming.",
+      ],
+      button: s.canConnect ? "Allow it again" : null,
+      canDisconnect: true,
+    };
+  }
+  return {
+    lines: [
+      "Northstar can put replies you approved in your Gmail drafts, and prep time on its own calendar.",
+      "It never sends an email. You send each draft yourself.",
+    ],
+    button: s.canConnect ? WRITE_CONNECT_BUTTON : null,
+    canDisconnect: false,
+  };
+}
+
+// While the writes client or the vault key isn't set up.
+export const WRITE_NOT_SET_UP_LINES = [
+  "This isn't set up yet.",
+  "Add a third Google sign-in app to your settings file, then restart Northstar.",
+];
+
+// Google's answer for the second card: the same codes, with its own words for success.
+export function writeResultLine(code: string | undefined): { line: string; ok: boolean } | null {
+  if (code === "connected") {
+    return { line: "Allowed. Northstar can now add approved drafts and prep time.", ok: true };
+  }
+  return resultLine(code);
+}
+
+// What the second card says after Disconnect.
+export function writeDisconnectWords(status: number, result: unknown): string {
+  if (status === 200 && result === "not_connected") return "Nothing was allowed.";
+  return disconnectWords(status, result);
+}

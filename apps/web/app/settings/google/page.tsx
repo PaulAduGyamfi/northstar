@@ -3,7 +3,13 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { CantReach, Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
-import { GoogleBody, NOT_SET_UP_LINES, resultLine } from "../../../src/google-connect";
+import {
+  GoogleBody,
+  NOT_SET_UP_LINES,
+  resultLine,
+  WRITE_NOT_SET_UP_LINES,
+  writeResultLine,
+} from "../../../src/google-connect";
 import { Icon } from "../../../src/icons";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
@@ -24,13 +30,18 @@ export default async function GoogleSettingsPage({
 }) {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [google, health] = await Promise.all([
+  const [google, writes, health] = await Promise.all([
     readApi(deps, "/settings/google", GoogleBody),
+    // The second sign-in (NS-415): drafts and prep time. Read apart, so it fails alone.
+    readApi(deps, "/settings/google/writes", GoogleBody),
     readApi(deps, "/system/health", HealthBody),
   ]);
   if (google.kind === "signed_out") redirect("/sign-in");
-  const raw = (await searchParams).result;
+  const params = await searchParams;
+  const raw = params.result;
   const result = resultLine(typeof raw === "string" ? raw : undefined);
+  const rawWrites = params.writes;
+  const writesResult = writeResultLine(typeof rawWrites === "string" ? rawWrites : undefined);
   return (
     <AppShell current="/settings/google" health={dotStatus(health)}>
       <div className={styles.layout}>
@@ -66,6 +77,33 @@ export default async function GoogleSettingsPage({
                 ))}
               </div>
             ) : null}
+          </div>
+        ) : null}
+        {google.kind === "ok" ? (
+          <div className={`card ${styles.panel} ${googleStyles.connection}`}>
+            <h2>Drafts and prep time</h2>
+            {writes.kind !== "ok" ? (
+              <Unreadable what="This sign-in" />
+            ) : (
+              <>
+                {writesResult !== null ? (
+                  <p
+                    className={`${googleStyles.result} ${writesResult.ok ? "muted" : "error"}`}
+                    role={writesResult.ok ? "status" : "alert"}
+                  >
+                    {writesResult.line}
+                  </p>
+                ) : null}
+                <GoogleControls state={writes.body} grant="write" />
+                {!writes.body.canConnect && writes.body.status !== "connected" ? (
+                  <div className={`muted ${googleStyles.setup}`}>
+                    {WRITE_NOT_SET_UP_LINES.map((line) => (
+                      <p key={line}>{line}</p>
+                    ))}
+                  </div>
+                ) : null}
+              </>
+            )}
           </div>
         ) : null}
       </div>

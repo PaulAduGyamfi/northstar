@@ -3408,8 +3408,16 @@ Exists now:
   - **The switch pattern.** Migration 0157 also adds `google_writes`, `gmail_drafts` and
     `calendar_writes` to the kill switches' pattern and CHECK. The last two were named in code but
     refused, so `funnel drafts` couldn't ask its switch.
-  - **Still to come.** The Settings card (connect and disconnect, slice 2) and the worker's draft
-    and prep-write loops (slice 3).
+  - **Connecting (slice 2).** Settings → "Gmail and Calendar" has a second card, "Drafts and prep
+    time" (`writeView`, `src/google-connect.ts`; the same `GoogleControls` with `grant="write"`),
+    which says it never sends. The API serves it with the read grant's own endpoints on
+    `WRITE_ROUTES` (`apps/api/src/google-connect.ts`): `GET /settings/google/writes`,
+    `POST /settings/google/writes/connect|disconnect` (session only; a reconnect revokes first) and
+    its own callback `/auth/google/writes/callback` with its own pending store, answering
+    `/settings/google?writes=<code>`. Its client is `GOOGLE_WRITES_OAUTH_CLIENT_*`
+    (`loadGoogleWritesClient`, `packages/domain`), refused when it is the reads or per-run client.
+  - **Still to come.** The worker's draft and prep-write loops (slice 3); until then nothing uses
+    the grant.
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
   settings and their numbers are stored in the database and win over the settings file's values,
   which stay the starting settings; secrets stay in the environment. The catalog is
