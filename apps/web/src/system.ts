@@ -82,8 +82,10 @@ export async function readApi<T>(
 
 // The switches always offered (RES-008), before any source or other switch. `push` since NS-193:
 // it stops every web push (ADR-0032). `agent:mail-status` since NS-335: it stops emails moving an
-// application's status, and Paul may want to pause it before it ever acts.
-const FIXED = ["auto_apply", "push", "agent:mail-status"];
+// application's status, and Paul may want to pause it before it ever acts. `agent:resume-tailor`
+// since NS-187: the model rewords tailored resumes on its own, on by default, so it is offered
+// before it was ever flipped too.
+const FIXED = ["auto_apply", "push", "agent:mail-status", "agent:resume-tailor"];
 
 // A copy of packages/domain's `NOT_BUILT_SWITCHES` (NS-313: this app doesn't depend on that
 // package; `unbuilt-switches-parity.test.ts` fails when they differ).

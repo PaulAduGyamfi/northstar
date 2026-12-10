@@ -110,7 +110,9 @@ import {
   draftAnswer,
   loadVoice,
   storyEvidence,
+  type TailorRunDeps,
   tailorForJob,
+  tailorWithModel,
 } from "@northstar/profile";
 import {
   alertPass,
@@ -558,12 +560,19 @@ export function pipelinePorts(
   // Test seams: the step and the question read, so a test sees what drafting touched.
   seams: {
     step?: AnswerDraftStepPorts;
+    // The tailor's rewording, per candidate, or a fake Anthropic client for the real one.
+    reword?: (candidateId: CandidateId) => TailorRunDeps["reword"];
+    client?: MessagesClient;
     draftable?: typeof draftableForApplication;
     warn?: (line: string) => void;
   } = {},
   // WORKER_CHROMIUM_PATH: without a browser the general filler can't read a page (NS-316 slice 8b).
   chromiumPath: string | null = null,
 ): PipelinePorts {
+  // The model's rewording of a tailored resume (NS-187): only with a Claude key, on by default
+  // (Paul: "Turn them all on by default"), paused by the agent:resume-tailor switch on Status.
+  const reword =
+    seams.reword ?? (drafting === null ? null : tailorRewordPort(db, drafting, seams.client));
   // Without a Claude key nothing is drafted; banking still runs, so approved ones are used.
   const step = seams.step ?? (drafting === null ? null : answerDraftPorts(db, drafting));
   const draftable = seams.draftable ?? draftableForApplication;
@@ -585,11 +594,16 @@ export function pipelinePorts(
           // Paul's stored contact heads the resume (NS-333), so an employer knows whose it is.
           readContact: () => readContact(db, candidateId),
           readThesis: () => readCurrentThesis(db, candidateId),
+          ...(reword === null ? {} : { reword: reword(candidateId) }),
         },
         jobId,
         [],
       );
-      if (run.kind === "tailored") return { kind: "tailored", saved: run.saved };
+      if (run.kind === "tailored") {
+        // What became of the rewording, a code only, on the activity's span.
+        trace.getActiveSpan()?.setAttribute("northstar.tailor.reword", run.reword);
+        return { kind: "tailored", saved: run.saved };
+      }
       return run.kind === "refused"
         ? { kind: "refused", reason: run.reason }
         : { kind: "bad_toggle", reason: "bad_toggle" };
@@ -697,6 +711,39 @@ async function spanned<T>(name: string, body: (span: Span) => Promise<T>): Promi
       span.end();
     }
   });
+}
+
+// The tailor step's rewording (NS-187, TLR-001): tailorWithModel turned on, through one Claude
+// gateway per candidate behind the stored `agent:resume-tailor` switch, the `anthropic` breaker
+// and the spend cap. tailorForJob keeps the deterministic resume unless every check holds.
+export function tailorRewordPort(
+  db: Db,
+  llm: DraftingLlm,
+  client: MessagesClient = createAnthropicClient(llm.llm),
+): (candidateId: CandidateId) => NonNullable<TailorRunDeps["reword"]> {
+  const gateways = new Map<CandidateId, LlmGateway>();
+  return (candidateId) => {
+    let gateway = gateways.get(candidateId);
+    if (gateway === undefined) {
+      const guard: CallGuard = {
+        isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
+        acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
+        report: async (dependency, outcome, probeToken) => {
+          await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
+        },
+      };
+      gateway = createLlmGateway({
+        client,
+        now: () => performance.now(),
+        guard,
+        budget: { caps: llm.budget, meter: dbSpendMeter(db, () => candidateId) },
+      });
+      gateways.set(candidateId, gateway);
+    }
+    const bound = gateway;
+    return (master, job, maxLines) =>
+      tailorWithModel({ gateway: bound, enabled: true }, master, job, { maxLines });
+  };
 }
 
 // The answer-draft step's ports (NS-281 slice 3c-2): the Claude gateway behind the stored
