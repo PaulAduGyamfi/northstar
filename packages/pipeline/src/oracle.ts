@@ -4,11 +4,11 @@ import {
   FACTUAL_FIELDS,
   type GenericApplicationPackage,
   genericPackageSha256,
-  KNOWN_WORDING_FIELDS,
   type LaterPageValue,
   MAX_LATER_PAGE_VALUES,
   ORACLE_EMAIL_LOCATOR,
   oracleEmailPage,
+  oracleSettingAllowed,
   oracleTenantOf,
   type PackageFile,
   type PreparableSource,
@@ -29,15 +29,6 @@ export function oracleApplyUrlOf(sources: readonly PreparableSource[]): string |
   if (sources.length === 0 || sources.some((s) => s.ats !== null)) return null;
   return sources.find((s) => oracleTenantOf(s.url) !== null)?.url ?? null;
 }
-
-// The settings section 3's Yes/No questions may take (decision 3): work authorization (each stored
-// country), sponsorship, and the NS-397 eligibility answers, plus "worked here before" for this
-// company only. Every other setting answers a question Oracle's recorded sections don't ask.
-const SECTION_FIELDS: ReadonlySet<string> = new Set([
-  "work_authorization",
-  "needs_sponsorship",
-  ...KNOWN_WORDING_FIELDS,
-]);
 
 export type OracleSetting = { field: string; qualifier: string; value: string };
 
@@ -70,11 +61,9 @@ export function buildOraclePackage(
   };
   add({ key: { source: "contact", field: "firstName" }, value: contact.firstName, maxUses: 1 });
   add({ key: { source: "contact", field: "lastName" }, value: contact.lastName, maxUses: 1 });
-  // "Preferred Full Name": the first and last name joined, never a stored value of its own.
+  // Never Paul's full name: those are the e-signature's words, which only the `oracle` part types
+  // ("Preferred Full Name" waits for a recorded mapping of its own).
   const fullName = contactValue(contact, "fullName");
-  if (fullName !== null) {
-    add({ key: { source: "contact", field: "fullName" }, value: fullName, maxUses: 1 });
-  }
   if (contact.phone !== null) {
     add({ key: { source: "contact", field: "phone" }, value: contact.phone, maxUses: 1 });
   }
@@ -117,13 +106,9 @@ function sectionSettings(
   settings: readonly OracleSetting[],
   company: string | null,
 ): LaterPageValue[] {
-  const companyName = company?.trim().toLowerCase() ?? "";
-  const kept = settings.filter((s) => {
-    if (s.field === "previously_employed") {
-      return companyName !== "" && s.qualifier.trim().toLowerCase() === companyName;
-    }
-    return SECTION_FIELDS.has(s.field);
-  });
+  const kept = settings.filter((s) =>
+    oracleSettingAllowed(s.field, s.qualifier === "" ? null : s.qualifier, company),
+  );
   const order = (field: string) => FACTUAL_FIELDS.indexOf(field as (typeof FACTUAL_FIELDS)[number]);
   kept.sort(
     (a, b) => order(a.field) - order(b.field) || a.qualifier.localeCompare(b.qualifier, "en"),

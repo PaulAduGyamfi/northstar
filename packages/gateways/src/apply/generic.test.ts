@@ -424,6 +424,22 @@ describe("the generic path's own guards", () => {
     expect([world.submissions, world.generic.fills]).toEqual([[], []]);
   });
 
+  it("never drives a package for an Oracle site that left the Oracle part off (NS-391 slice 4)", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const oracleHost = "acme.fa.us2.oraclecloud.com";
+    const p = pkg({
+      applyUrl: `https://${oracleHost}/hcmUI/CandidateExperience/en/sites/CX_1/job/1001`,
+      firstPage: { ...pkg().firstPage, page: { ...PAGE, actionHost: oracleHost } },
+    });
+    const refused = submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    await expect(refused).rejects.toThrow(new NotApprovedError("OracleNotBuilt"));
+    expect([world.submissions, world.generic.fills]).toEqual([[], []]);
+  });
+
   it("hands off as form_changed when the form loaded over http or another port", async () => {
     const reasons = [];
     for (const url of [`http://${HOST}/jobs/42/apply`, `https://${HOST}:8443/jobs/42/apply`]) {

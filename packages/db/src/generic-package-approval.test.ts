@@ -882,6 +882,50 @@ describe("an Oracle site's package (NS-391 slice 4)", () => {
     ]);
   });
 
+  it("refuses another company's 'worked here before', and a setting the sections don't ask", async () => {
+    await oracleSource();
+    await setProfileSetting(db, {
+      candidateId,
+      field: "previously_employed",
+      qualifier: "Initech",
+      value: "yes",
+    });
+    await setProfileSetting(db, { candidateId, field: "salary_expectation", value: "150000" });
+    const p = oraclePkg();
+    const extra = (later: GenericApplicationPackage["laterPageValues"][number]) => ({
+      ...p,
+      laterPageValues: [...p.laterPageValues, later],
+    });
+    expect([
+      await refusal(
+        extra({
+          key: { source: "setting", field: "previously_employed", qualifier: "Initech" },
+          value: "yes",
+          maxUses: 1,
+        }),
+      ),
+      await refusal(
+        extra({
+          key: { source: "setting", field: "salary_expectation", qualifier: null },
+          value: "150000",
+          maxUses: 1,
+        }),
+      ),
+    ]).toEqual([
+      { kind: "InvalidRequest", fields: ["package.laterPageValues.4"] },
+      { kind: "InvalidRequest", fields: ["package.firstPage.fields"] },
+    ]);
+  });
+
+  it("refuses a package for an Oracle site that leaves the Oracle part off", async () => {
+    await oracleSource();
+    const p = genericPkg(undefined, {
+      applyUrl: POSTING,
+      firstPage: { page: { ...PAGE, actionHost: HOST }, fields: [NAME, AUTHORIZED, CV] },
+    });
+    expect(await refusal(p)).toEqual({ kind: "InvalidRequest", fields: ["package.oracle"] });
+  });
+
   it("refuses a section value that isn't Paul's stored setting", async () => {
     await oracleSource();
     const p = oraclePkg();

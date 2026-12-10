@@ -9,6 +9,7 @@ import {
   genericPackageSha256,
   isDisguisedLabel,
   isNegatedQuestion,
+  oracleSettingAllowed,
   oracleTenantOf,
   type PackageFacts,
   parseGenericPackage,
@@ -131,7 +132,7 @@ export async function deriveGenericPackage(
       : "package.firstPage.page.actionHost",
     sameContact(inputs.contact, pkg.contact, tag) ? null : "package.contact",
     inputs.resume?.pdfSha256 === pkg.resume.sha256 ? null : "package.resume",
-    ...oracleMismatches(pkg),
+    ...oracleMismatches(pkg, inputs.companyName),
   ].filter((f): f is string => f !== null);
   if (mismatched.length > 0) {
     return { ok: false, error: { kind: "InvalidRequest", fields: mismatched } };
@@ -245,9 +246,14 @@ function resolves(
 // An Oracle site's part (NS-391 slice 4), derived again here: its tenant is the one the apply URL
 // names (`oracleTenantOf`), and its e-signature is Paul's own name, his stored first and last name
 // joined (the package's contact was already checked against them), or null when that can't be
-// given whole. Only a name the Gate made itself ever signs the employer's statement.
-function oracleMismatches(pkg: GenericApplicationPackage): string[] {
-  if (pkg.oracle === undefined) return [];
+// given whole. Only a name the Gate made itself ever signs the employer's statement. Its settings
+// are only those its sections may take, "worked here before" for this job's company alone (Paul's
+// decision 3): the producer's choice is never trusted. And a package for an Oracle site always
+// carries the part, so the general filler never gets one by leaving it off.
+function oracleMismatches(pkg: GenericApplicationPackage, company: string | null): string[] {
+  if (pkg.oracle === undefined) {
+    return oracleTenantOf(pkg.applyUrl) === null ? [] : ["package.oracle"];
+  }
   const wrong: string[] = [];
   if (oracleTenantOf(pkg.applyUrl)?.tenantKey !== pkg.oracle.tenantKey) {
     wrong.push("package.oracle.tenantKey");
@@ -255,6 +261,12 @@ function oracleMismatches(pkg: GenericApplicationPackage): string[] {
   if (pkg.oracle.signature !== contactValue(pkg.contact, "fullName")) {
     wrong.push("package.oracle.signature");
   }
+  pkg.laterPageValues.forEach((value, i) => {
+    const key = value.key;
+    if (key.source === "setting" && !oracleSettingAllowed(key.field, key.qualifier, company)) {
+      wrong.push(`package.laterPageValues.${i}`);
+    }
+  });
   return wrong;
 }
 
