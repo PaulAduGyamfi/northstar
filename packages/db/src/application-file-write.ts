@@ -17,14 +17,15 @@ import { application, domainEvent } from "./schema.js";
 export const APPLICATION_FILE_ADDED = "package.file_added";
 
 // The form's own fields the Greenhouse adapter fills itself, as `packages/pipeline`'s form reader
-// lists them: never a field for an extra file.
+// lists them (`RESUME_FIELDS`, `COVER_LETTER_FIELDS` in its form.ts; change both together): never
+// a field for an extra file.
 const NOT_EXTRA = new Set(["resume", "resume_text", "cover_letter", "cover_letter_text"]);
 // A field name as the form names it, and a file's hash.
 const FIELD = /^[A-Za-z0-9_[\]-]{1,200}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
-// Statuses where a package is still being made or waits for Paul: a file added later changes
-// nothing that went out.
-const OPEN = new Set(["queued", "package_ready", "awaiting_approval"]);
+// Statuses where the package is still being made. Not once it waits in To approve: a file added
+// then would never reach the package Paul approves, and the old one would go out.
+const OPEN = new Set(["queued", "package_ready"]);
 
 export type ApplicationFile = { sha256: string; byteSize: number; addedAt: Date };
 
@@ -72,7 +73,8 @@ export async function readApplicationFiles(
 export type SetApplicationFileRefusal =
   // No such application of this candidate's.
   | "not_found"
-  // It has gone out, closed or is being sent: a file added now would change nothing.
+  // Its package waits for Paul, is being sent, went out or closed: a file added now would change
+  // nothing.
   | "not_open"
   // The job's stored form has no such upload field (or it is the resume or cover letter's).
   | "no_such_field";

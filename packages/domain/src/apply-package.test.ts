@@ -64,8 +64,12 @@ describe("extra files (#794 item 11)", () => {
   });
 
   it("leaves a package without them hashing as it always did", () => {
-    // The hash of this fixture before extra files existed.
-    expect(packageSha256(pkg)).toBe(packageSha256({ ...pkg, extraFiles: undefined }));
+    // The hash of this fixture under main's code, before extra files existed.
+    const before = "ab4d5996d0a2e2e77432337cfc7bdecd796512c98ecfbb9ce31de6a9dad1a18a";
+    expect([packageSha256(pkg), packageSha256({ ...pkg, extraFiles: undefined })]).toEqual([
+      before,
+      before,
+    ]);
     expect(packageSha256({ ...pkg, extraFiles: [file("q1")] })).not.toBe(packageSha256(pkg));
   });
 

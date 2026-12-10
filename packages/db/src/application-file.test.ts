@@ -214,6 +214,18 @@ describe("setApplicationFile", () => {
     ]);
   });
 
+  it("takes a file while the package is being made, but not once it waits for Paul", async () => {
+    const at = async (status: "package_ready" | "awaiting_approval") => {
+      await db.update(application).set({ status }).where(eq(application.id, applicationId));
+      const r = await add("question_7", status);
+      return r.ok ? "stored" : r.reason;
+    };
+    expect([await at("package_ready"), await at("awaiting_approval")]).toEqual([
+      "stored",
+      "not_open",
+    ]);
+  });
+
   it("refuses an application that already went out or closed", async () => {
     await db
       .update(application)
@@ -291,6 +303,15 @@ describe("requestPackageApproval with extra files", () => {
       await refusedFields(pkg([{ field: "question_8", sha256: sha }])),
       await refusedFields(pkg([{ field: "resume", sha256: sha }])),
     ]).toEqual([["package.extraFiles"], ["package.extraFiles"], ["package.extraFiles"]]);
+  });
+
+  it("refuses a file for a field the package also fills with text", async () => {
+    const added = await add("question_7", "transcript");
+    const both = {
+      ...pkg([{ field: "question_7", sha256: added.ok ? added.sha256 : "" }]),
+      fields: { question_7: "some text" },
+    };
+    expect(await refusedFields(both)).toEqual(["package.extraFiles"]);
   });
 
   it("refuses a file for a field the job's current form no longer has", async () => {

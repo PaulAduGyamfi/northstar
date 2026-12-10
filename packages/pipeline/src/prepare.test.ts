@@ -435,6 +435,36 @@ describe("preparePackage", () => {
     ]);
   });
 
+  it("puts required uploads first, so the package's limit never leaves one out", async () => {
+    const upload = (n: number, required: boolean): JobFormQuestion => ({
+      fieldName: `question_${100 + n}`,
+      label: `Upload ${n}`,
+      required,
+      kind: "file",
+      choices: null,
+      group: 10 + n,
+    });
+    // Five optional uploads come first on the form, then a required one.
+    const uploads = [1, 2, 3, 4, 5].map((n) => upload(n, false)).concat(upload(6, true));
+    await complete([...STANDARD, SPONSORSHIP, ...uploads]);
+    for (const u of uploads) {
+      await setApplicationFile(db, {
+        candidateId,
+        applicationId,
+        fieldName: u.fieldName,
+        bytes: new TextEncoder().encode(`%PDF-1.7 synthetic ${u.fieldName}`),
+      });
+    }
+    const result = await prepare();
+    const sent = (await storedPackages()).map((p) =>
+      (p as { extraFiles?: { field: string }[] }).extraFiles?.map((f) => f.field),
+    );
+    expect([result.kind, sent]).toEqual([
+      "filed",
+      [["question_106", "question_101", "question_102", "question_103", "question_104"]],
+    ]);
+  });
+
   it("sends no extra files and keeps the package's shape when Paul added none", async () => {
     await complete();
     await prepare();

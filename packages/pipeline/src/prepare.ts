@@ -149,7 +149,14 @@ export async function preparePackage(
   // assemblePackage doesn't see these two: they must stop the package here (slice 4).
   if (fields?.phoneRequired && contact && contact.phone === null) add("no_phone");
   // A required upload stops the package until Paul adds its file (#794 item 11).
-  const missingFiles = fields?.unsupported.filter((u) => !inputs.extraFiles.has(u.fieldName)) ?? [];
+  const attached = new Set(
+    form
+      ? (
+          extraFilesFor(form.questions, inputs, contact ?? PLACEHOLDER_CONTACT).extraFiles ?? []
+        ).map((f) => f.field)
+      : [],
+  );
+  const missingFiles = fields?.unsupported.filter((u) => !attached.has(u.fieldName)) ?? [];
   if (missingFiles.length > 0) add("file_upload", missingFiles.length);
 
   // The form gets the application's tagged address (VER-007), so its mail links by tag first. The
@@ -401,15 +408,19 @@ export function letterFor(
   return { fileName: coverLetterFileName(contact), sha256: inputs.coverLetterSha256 };
 }
 
-// The files Paul added for this application's upload fields (#794 item 11), in the form's order:
-// each goes in the field he added it for, named by number, never by the employer's label. An
+// The files Paul added for this application's upload fields (#794 item 11), required ones first,
+// then in the form's order: each goes in the field he added it for, named by number, never by the
+// employer's label. An
 // optional field he added one for gets it too: he chose to. The Gate checks each is his.
 export function extraFilesFor(
   questions: readonly JobFormQuestion[],
   inputs: PackageInputs,
   contact: ContactDetails,
 ): { extraFiles?: NonNullable<ApplicationPackage["extraFiles"]> } {
-  const files = extraFileFields(questions)
+  const fields = extraFileFields(questions);
+  // Required uploads first, so the package's limit never leaves one out while an optional one goes.
+  const ordered = [...fields.filter((f) => f.required), ...fields.filter((f) => !f.required)];
+  const files = ordered
     .map((f) => ({ field: f.fieldName, added: inputs.extraFiles.get(f.fieldName) }))
     .filter((f): f is { field: string; added: ApplicationFile } => f.added !== undefined)
     .slice(0, MAX_EXTRA_FILES)
@@ -422,3 +433,10 @@ export function extraFilesFor(
 
 // The package schema's limit.
 const MAX_EXTRA_FILES = 5;
+// Which fields get a file doesn't depend on the contact: a stand-in when there is none yet.
+const PLACEHOLDER_CONTACT: ContactDetails = {
+  firstName: "x",
+  lastName: "x",
+  email: "x@example.com",
+  phone: null,
+};
