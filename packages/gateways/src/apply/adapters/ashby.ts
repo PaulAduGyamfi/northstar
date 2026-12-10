@@ -1,4 +1,4 @@
-import { type AtsAdapter, capture, pageText } from "./adapter.js";
+import { type AtsAdapter, capture, shownText } from "./adapter.js";
 
 // Ashby hosted job boards. Ashby's standard fields use `_systemfield_*` names; custom questions
 // are field ids from the package's field map. The standard names are RECORDED (NS-142 slice 3,
@@ -18,6 +18,6 @@ export const ashby: AtsAdapter = {
   ),
   resumeField: "_systemfield_resume",
   coverLetterField: null,
-  isConfirmation: ({ html }) =>
-    pageText(html).includes("your application was successfully submitted"),
+  isConfirmation: ({ visibleText }) =>
+    shownText(visibleText).includes("your application was successfully submitted"),
 };

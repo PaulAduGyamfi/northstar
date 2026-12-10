@@ -87,6 +87,7 @@ describe("open", () => {
       kind: "page",
       url: URL_GH,
       html: `<html><body>synthetic page at ${URL_GH}</body></html>`,
+      visibleText: "Closed",
       screenshotPng: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
     });
   });
@@ -175,6 +176,8 @@ describe("fillAndSubmit", () => {
       { action: "waitForLoadState", value: "networkidle" },
       { action: "evaluate", value: "collectPage" },
       { action: "content" },
+      // NS-395: the words the browser shows, which the confirmation markers read.
+      { action: "evaluate", value: "readShownWords" },
       { action: "screenshot" },
     ]);
     expect(after).toMatchObject({ kind: "page", url: DONE });
@@ -195,6 +198,7 @@ describe("fillAndSubmit", () => {
       // NS-256: the form is read again just before the submit (approved on #359).
       "collectPage",
       "collectPage",
+      "readShownWords",
     ]);
   });
 

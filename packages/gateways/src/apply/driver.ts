@@ -34,8 +34,9 @@ export type PageState =
   | { kind: "form"; url: string; fields: readonly FormField[] }
   // Something only Paul's hands may get past.
   | { kind: "challenge"; challenge: Challenge }
-  // Any other page, captured as proof material.
-  | { kind: "page"; url: string; html: string; screenshotPng: Uint8Array };
+  // Any other page, captured as proof material. `visibleText` is what the browser showed
+  // (`innerText`, NS-395): the confirmation markers read it, never the HTML.
+  | { kind: "page"; url: string; html: string; visibleText: string; screenshotPng: Uint8Array };
 
 export type Fill = { field: string; value: string | readonly string[] };
 export type Upload = { field: string; fileName: string; bytes: Uint8Array };

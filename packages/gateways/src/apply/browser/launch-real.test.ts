@@ -5,7 +5,7 @@ import { chromium } from "playwright-core";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { greenhouse } from "../adapters/greenhouse.js";
 import type { FormDriver } from "../driver.js";
-import { DriverError } from "./driver.js";
+import { DriverError, readShownWords, shownWords } from "./driver.js";
 import { type BrowserLauncher, launchFormDriver } from "./launch.js";
 
 // The form driver in a real browser (NS-251, ADR-0028). Its other tests use a fake page, and
@@ -186,6 +186,121 @@ describe("the form driver in a real browser (NS-251)", () => {
       // other site's form; the driver's check of where the page ended up is what refuses it.
       await expect(driver.open(POSTING)).rejects.toThrow("the page left the adapter's hosts");
       expect(started).toContain(`document ${new URL(elsewhere).host}/apply`);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+// What the confirmation markers read since NS-395: the words the browser shows (`innerText`),
+// never the saved HTML. Each page below hides "thank you for applying" in a way NS-387's HTML
+// scanner had to guess at, or couldn't see at all (a script writing raw text into the DOM).
+const THANKS = "thank you for applying";
+const HIDDEN_THANKS: ReadonlyArray<readonly [string, string]> = [
+  ["a script's string", `<p>Shown</p><script>window.msg = "Thank you for applying";</script>`],
+  ["a script never closed", "<p>Shown</p><script>Thank you for applying"],
+  [
+    "a script after a letter that grows when lower-cased",
+    "İ<script>x</script><script>Thank you for applying</script>",
+  ],
+  ["a closer that only starts with the name", "<script></script-x>Thank you for applying</script>"],
+  ["a style with a near-miss closer", "<style></styles>Thank you for applying</style>"],
+  ["a nested template", "<template><template>x</template>Thank you for applying</template>"],
+  ["a comment with a > inside", "<p>Shown</p><!-- a > Thank you for applying -->"],
+  [
+    "a script holding a comment opener",
+    "<script><!--<script></script>thank you for applying</script>-->",
+  ],
+  ["a closer after a vertical tab", "<script></script\u000b>thank you for applying</script>"],
+  [
+    "a template holding a script",
+    "<template><script></template></script>thank you for applying</template>",
+  ],
+  ["a template holding a comment", "<template><!--</template>-->thank you for applying</template>"],
+  [
+    "a title, an iframe's fallback and a text box",
+    "<title>Thank you for applying</title><iframe>thank you for applying</iframe><textarea>thank you for applying</textarea><p>Shown</p>",
+  ],
+  ["a noscript element", "<noscript>Thank you for applying</noscript><p>Shown</p>"],
+  [
+    "text CSS doesn't render",
+    `<p>Shown</p><p hidden>Thank you for applying</p><div style="display:none">Thank you for applying</div>`,
+  ],
+  [
+    "a comment a script writes with -->",
+    `<p>Shown</p><script>document.body.append(document.createComment("--> Thank you for applying"))</script>`,
+  ],
+  [
+    "a style whose text a script sets with </style>",
+    `<p>Shown</p><script>const s = document.createElement("style"); s.textContent = "</style>Thank you for applying"; document.body.append(s)</script>`,
+  ],
+  [
+    "a template attribute holding </template>",
+    `<template><p title="</template>">Thank you for applying</p></template><p>Shown</p>`,
+  ],
+  [
+    "100,000 unclosed script openers",
+    `<p>Shown</p>${"<script>".repeat(100_000)}Thank you for applying`,
+  ],
+];
+
+// The same form, posting straight to the confirmation path: the route never sees a redirect's
+// next hop, so the page the post answers is the confirmation page itself.
+const DONE = `https://${SITE}/globex/jobs/4012345/confirmation`;
+const FORM_TO_DONE = FORM.replace(
+  'action="/globex/jobs/4012345/apply"',
+  `action="${new URL(DONE).pathname}"`,
+);
+const FILLS = [
+  { field: "first_name", value: "Ada" },
+  { field: "email", value: "ada@example.com" },
+];
+
+describe("the words the driver reads as shown (NS-395)", () => {
+  it.runIf(RUNS).each(HIDDEN_THANKS)(
+    "leaves out thanks hidden in %s",
+    async (_name, body) => {
+      if (CHROMIUM === null) throw new Error("no Chromium: install it first");
+      const browser = await chromium.launch({ executablePath: CHROMIUM });
+      try {
+        const tab = await browser.newPage();
+        await tab.setContent(page(body));
+        const shown = shownWords(await tab.evaluate(readShownWords, null));
+        // The thanks is left out, and the page's visible words, where it has some, are still read.
+        expect([shown.toLowerCase().includes(THANKS), shown.includes("Shown")]).toEqual([
+          false,
+          body.includes("<p>Shown</p>"),
+        ]);
+      } finally {
+        await browser.close();
+      }
+    },
+    TIMEOUT_MS,
+  );
+
+  it.runIf(RUNS)(
+    "takes the job site's confirmation page with its visible thanks as a confirmation",
+    async () => {
+      const driver = await driverFor({
+        [POSTING]: { html: page(FORM_TO_DONE) },
+        [DONE]: { html: page("<h1>Thank you for applying.</h1>") },
+      });
+      expect((await driver.open(POSTING)).kind).toBe("form");
+      const after = await driver.fillAndSubmit(FILLS, []);
+      expect(after.kind === "page" && greenhouse.isConfirmation(after)).toBe(true);
+    },
+    TIMEOUT_MS,
+  );
+
+  it.runIf(RUNS)(
+    "doesn't take the confirmation page as one when its thanks is only in a script",
+    async () => {
+      const driver = await driverFor({
+        [POSTING]: { html: page(FORM_TO_DONE) },
+        [DONE]: { html: page(`<p>Done</p><script>window.m = "Thank you for applying"</script>`) },
+      });
+      await driver.open(POSTING);
+      const after = await driver.fillAndSubmit(FILLS, []);
+      expect(after.kind === "page" && greenhouse.isConfirmation(after)).toBe(false);
     },
     TIMEOUT_MS,
   );
