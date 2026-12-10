@@ -1,3 +1,4 @@
+import { trace } from "@opentelemetry/api";
 import type { OracleField } from "../browser/oracle-collect.js";
 import {
   type KeyForQuestion,
@@ -5,6 +6,7 @@ import {
   type OracleApproved,
   planOracleSection,
 } from "../browser/oracle-plan.js";
+import { OracleStepFailed } from "./oracle-run.js";
 import type { Challenge, SiteStep } from "./run.js";
 
 // Filling Oracle Recruiting Cloud's sections after the sign-in (NS-391 slice 3c), as plain code
@@ -44,15 +46,15 @@ export async function fillOracleSections(
 ): Promise<OracleSectionsOutcome> {
   let uses: ReadonlyMap<number, number> = new Map();
   for (let n = 1; n <= MAX_ORACLE_SECTIONS; n++) {
-    const read = await site.section();
+    const read = await guarded("section", () => site.section());
     if (!read.ok) return failed(read);
     const plan = planOracleSection(read.value.fields, approved, keyForQuestion, uses);
     if (plan.kind === "stop") return { kind: "unmapped_required", missing: plan.missing };
     uses = plan.uses;
-    const filled = await site.fill(plan.actions);
+    const filled = await guarded("fill", () => site.fill(plan.actions));
     if (!filled.ok) return failed(filled);
     if (read.value.last) return { kind: "ready_to_submit", sections: n };
-    const moved = await site.next(plan.actions);
+    const moved = await guarded("next", () => site.next(plan.actions));
     if (!moved.ok) return failed(moved);
   }
   return { kind: "unknown" };
@@ -62,4 +64,29 @@ function failed(step: Exclude<SiteStep<unknown>, { ok: true }>): OracleSectionsO
   return "challenge" in step
     ? { kind: "challenge", challenge: step.challenge }
     : { kind: "unknown" };
+}
+
+// One `apply.oracle_step` span per page step: the step and its outcome only. A step that throws is
+// rethrown with its class only (`OracleStepFailed`): Playwright's own messages quote what a step
+// typed (Paul's name or phone), and nothing past this boundary may carry them.
+async function guarded<T>(name: string, run: () => Promise<SiteStep<T>>): Promise<SiteStep<T>> {
+  return trace
+    .getTracer("@northstar/gateways")
+    .startActiveSpan("apply.oracle_step", async (span) => {
+      span.setAttribute("northstar.oracle.step", `section_${name}`);
+      try {
+        const result = await run();
+        span.setAttribute(
+          "northstar.oracle.outcome",
+          result.ok ? "ok" : "challenge" in result ? "challenge" : "unknown",
+        );
+        return result;
+      } catch (error) {
+        const errorClass = error instanceof Error ? error.name : "UnknownError";
+        span.setAttribute("northstar.oracle.error", errorClass);
+        throw new OracleStepFailed(errorClass);
+      } finally {
+        span.end();
+      }
+    });
 }

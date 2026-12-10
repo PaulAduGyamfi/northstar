@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { OracleStepFailed } from "./oracle-run.js";
 import {
   fillOracleSections,
   MAX_ORACLE_SECTIONS,
@@ -31,6 +32,20 @@ describe("fillOracleSections", () => {
       kind: "challenge",
       challenge: "captcha",
     });
+  });
+
+  it("rethrows a page step that threw with its class only, never the value it typed", async () => {
+    const site = fake({
+      fill: async () => {
+        throw new TypeError("locator.fill: typing 'Ada Example 555 0100' timed out");
+      },
+    });
+    const thrown = await fillOracleSections(site, APPROVED, none).catch((e: unknown) => e);
+    expect([
+      thrown instanceof OracleStepFailed,
+      (thrown as Error).message.includes("Ada"),
+      (thrown as OracleStepFailed).errorClass,
+    ]).toEqual([true, false, "TypeError"]);
   });
 
   it("stops as unknown past the most sections it walks, never reaching a Submit", async () => {
