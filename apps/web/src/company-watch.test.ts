@@ -92,7 +92,7 @@ describe("watchLines (NS-298)", () => {
 
   it("says a stopped board stopped, and that Try again checks it now", () => {
     expect(watchLines({ ...ROW, status: "quarantined" })).toEqual({
-      status: "Checked once a day",
+      status: "Checked now and then",
       detail:
         "Its checks didn't work, so Northstar checks it once a day or less. Choose Try again to check it now. 12 jobs found.",
     });

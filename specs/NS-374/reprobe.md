@@ -31,10 +31,10 @@ jobs it posts in the meantime are never found.
   or less, not that it stopped. "Try again" still checks it now.
 
 ## Decisions made without Paul
-Paul, relayed 2026-12-10: "give all agents my yes to everything that needs my approval".
 - Two existing assertions encoded the old rule and change with it: `dueWatches`' "quarantined
   ones never" test, and the backoff test, whose 4- and 5-failure cases now quarantine (covered by
-  the new probe tests). Nothing else is loosened.
+  the new probe tests). Nothing else is loosened. AGENTS.md stops on an assertion change, so this
+  PR waits for Paul to confirm these two before it merges.
 - Two probes a pass at most, so the deploy-time backlog drains over a few passes.
 - A day between probes, a week for a gone board. A day keeps a recovered board's jobs at most a
   day late; a week keeps a dead URL to about 50 requests a year. Both stay under the board's switch

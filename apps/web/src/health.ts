@@ -42,11 +42,11 @@ export type StatusView = {
 
 // A part's status in a word or two, which never contradicts its meaning (NS-312): only a switch
 // Paul paused and a background process that isn't running are stopped. A board whose checks kept
-// failing is still checked once a day (NS-374 item 33). Anything else is still being retried, so
+// failing is still checked once a day or less (NS-374 item 33). Anything else is still being retried, so
 // it reads as such, however bad it is.
 export function labelOf(p: PartState): string {
   if (p.kind === "switch") return "Paused";
-  if (isSlowBoard(p)) return "Checked once a day";
+  if (isSlowBoard(p)) return "Checked now and then";
   if (p.kind === "worker") return "Not running";
   // A sign-in Google stopped honouring (NS-360): only Paul connecting again fixes it.
   if (p.kind === "connection") return "Needs reconnecting";
@@ -119,7 +119,7 @@ export function meaningOf(part: PartState): string {
   if (part.kind === "board") {
     // Wording as on the Companies page (src/company-watch.ts), where Try again lives.
     return isSlowBoard(part)
-      ? `Northstar checks ${lower(name)} only once a day because its checks didn't work. Choose Try again for it on Companies to watch to check it now.`
+      ? `Northstar checks ${lower(name)} only once a day or less because its checks didn't work. Choose Try again for it on Companies to watch to check it now.`
       : `${name}: the last checks didn't work. Northstar keeps trying, less often for now.`;
   }
   return part.health === "down"

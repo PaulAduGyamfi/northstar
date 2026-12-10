@@ -834,6 +834,18 @@ describe("pollDue for boards Northstar found (NS-330)", () => {
     ]);
   });
 
+  it("never probes a quarantined board while its breaker holds calls back", async () => {
+    const q = watch({ status: "quarantined", consecutiveFailures: 5 });
+    const w = world({ [GH]: { body: { jobs: [] } } }, [q]);
+    w.g.decisions.set("source:greenhouse", {
+      allowed: false,
+      retryAt: at(5),
+      lastError: "Http503",
+    });
+    await pollDue(w.deps, T0);
+    expect([w.asked, w.recorded]).toEqual([[], []]);
+  });
+
   it("never probes a quarantined board while its ATS is switched off", async () => {
     const q = watch({ status: "quarantined", consecutiveFailures: 5 });
     const w = world({ [GH]: { body: { jobs: [] } } }, [q]);

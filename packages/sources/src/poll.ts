@@ -118,7 +118,8 @@ export function pollDue(deps: PollDeps, now: Date): Promise<PassSummary> {
 
 async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<PassSummary> {
   const dueNow = await deps.store.due(now);
-  // The quarantined boards' probes, at most QUARANTINE_PROBES_PER_PASS a pass, in due order.
+  // The quarantined boards' probes, at most QUARANTINE_PROBES_PER_PASS a pass, in due order. A
+  // probe held back by its switch or breaker still takes its slot: the rest wait a pass.
   let probes = 0;
   const all = dueNow.filter(
     (w) => w.status !== "quarantined" || probes++ < QUARANTINE_PROBES_PER_PASS,

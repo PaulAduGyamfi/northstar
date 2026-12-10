@@ -72,7 +72,7 @@ describe("statusView", () => {
             "board:greenhouse:4",
             "board",
             "degraded",
-            "Checking this company's job board only once a day after 5 tries that didn't work. Open Companies to watch to check it now",
+            "Checking this company's job board only once a day or less after 5 tries that didn't work. Open Companies to watch to check it now",
           ),
           part(
             "board:lever:7",
@@ -88,9 +88,9 @@ describe("statusView", () => {
       {
         key: "board:board:greenhouse:4",
         health: "degraded",
-        label: "Checked once a day",
+        label: "Checked now and then",
         meaning:
-          "Northstar checks a job board on Greenhouse only once a day because its checks didn't work. Choose Try again for it on Companies to watch to check it now.",
+          "Northstar checks a job board on Greenhouse only once a day or less because its checks didn't work. Choose Try again for it on Companies to watch to check it now.",
         detail: null,
         link: { href: "/settings/companies", text: "Go to Companies to watch" },
       },

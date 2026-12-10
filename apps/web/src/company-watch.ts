@@ -92,7 +92,7 @@ export function watchLines(w: WatchRow): { status: string; detail: string } {
       : `Last check that worked: ${ago(w.lastReadMinutesAgo)}`;
   if (w.status === "quarantined")
     return {
-      status: "Checked once a day",
+      status: "Checked now and then",
       detail: `Its checks didn't work, so Northstar checks it once a day or less. Choose Try again to check it now. ${jobs(w.jobsFound)}.`,
     };
   if (w.status === "backing_off")

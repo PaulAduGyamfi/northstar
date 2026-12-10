@@ -104,7 +104,7 @@ describe("readSystemHealth", () => {
       [
         `board:greenhouse:${watchId}`,
         "degraded",
-        "Checking this company's job board only once a day after 5 tries that didn't work. Open Companies to watch to check it now",
+        "Checking this company's job board only once a day or less after 5 tries that didn't work. Open Companies to watch to check it now",
       ],
       ["gmail", "healthy", "Working"],
     ]);
