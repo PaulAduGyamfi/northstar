@@ -22,6 +22,7 @@ import {
   NO_ROLE_JOBS,
   roleHeading,
   SEE_IN_PIPELINE,
+  SEE_THAT_APPLICATION,
   scoreBlock,
   scoreHelp,
   WATCH_COMPANIES,
@@ -148,6 +149,11 @@ export default async function JobsPage({
                       </ul>
                     </details>
                   )}
+                  {j.duplicate === null ? null : (
+                    <span className="muted">
+                      {j.duplicate.words} <a href={j.duplicate.link}>{SEE_THAT_APPLICATION}</a>
+                    </span>
+                  )}
                   {j.sameCompany === null ? null : <span className="muted">{j.sameCompany}</span>}
                   {j.notQueued === null ? null : <span className="muted">{j.notQueued}</span>}
                   {j.application !== null ? (
@@ -190,6 +196,11 @@ export default async function JobsPage({
                   ) : a.queueId !== null ? (
                     <QueueButton jobId={a.queueId} label={a.title} />
                   ) : null}
+                  {a.duplicate === null ? null : (
+                    <span className="muted">
+                      {a.duplicate.words} <a href={a.duplicate.link}>{SEE_THAT_APPLICATION}</a>
+                    </span>
+                  )}
                   {a.sameCompany === null ? null : <span className="muted">{a.sameCompany}</span>}
                   {a.notQueued === null ? null : <span className="muted">{a.notQueued}</span>}
                   {a.fill === null ? null : <FillDraftForm {...a.fill} />}

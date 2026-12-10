@@ -7,6 +7,7 @@ import {
 } from "@northstar/domain";
 import { aliasedTable, and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
+import { readDuplicatePairs, readDuplicatesOfApplied } from "./duplicate-hold-read.js";
 import { fitScore } from "./fit-schema.js";
 import { readClosedJobIds } from "./liveness-write.js";
 import { application, domainEvent, job, jobSource } from "./schema.js";
@@ -126,7 +127,13 @@ export async function readQueuePass(
   db: Db,
   candidateId: CandidateId,
   options: QueuePassOptions = {},
-): Promise<{ jobIds: string[]; sameCompany: number; cantPrepare: number; tooOld: number }> {
+): Promise<{
+  jobIds: string[];
+  sameCompany: number;
+  cantPrepare: number;
+  tooOld: number;
+  duplicate: number;
+}> {
   const { maxAgeDays } = options;
   if (maxAgeDays !== undefined && (!Number.isInteger(maxAgeDays) || maxAgeDays < 1)) {
     throw new RangeError("maxAgeDays must be a whole number of at least 1");
@@ -162,10 +169,18 @@ export async function readQueuePass(
     { band: string; seen: Date; companyId: string | null; old: boolean }
   >();
   for (const s of scores) if (!newest.has(s.jobId)) newest.set(s.jobId, s);
-  const [closed, appliedAt] = await Promise.all([
+  const [closed, appliedAt, pairs] = await Promise.all([
     readClosedJobIds(db, candidateId),
     readJobsAtAppliedCompanies(db, candidateId),
+    readDuplicatePairs(db, candidateId),
   ]);
+  const twins = await readDuplicatesOfApplied(db, candidateId, pairs);
+  // Each job's suggested twins, both ways, for the one-per-pair rule below.
+  const twinsOf = new Map<string, string[]>();
+  for (const [a, b] of pairs) {
+    twinsOf.set(a, [...(twinsOf.get(a) ?? []), b]);
+    twinsOf.set(b, [...(twinsOf.get(b) ?? []), a]);
+  }
   const queueBand = [...newest.entries()].filter(
     ([id, s]) => s.band === "queue" && !closed.has(id),
   );
@@ -183,13 +198,23 @@ export async function readQueuePass(
     .filter(([id]) => preparableKind(sources.get(id) ?? [], options) !== null)
     .sort(([, a], [, b]) => new Date(b.seen).getTime() - new Date(a.seen).getTime());
   const cantPrepare = inBand.length - open.length;
+  // A duplicate of a job Paul already applied to (NS-409): the same role would be tailored, filled
+  // in and put to him again. Before the company rule, so it never holds back another job there.
+  const fresh = open.filter(([id]) => !twins.has(id));
+  let duplicate = open.length - fresh.length;
   // One job per company a pass (NS-354): two new jobs at one company would otherwise both be
   // queued before either has an application. The freshest goes; the rest wait for a later pass,
   // where the first one's application leaves them out.
   const seen = new Set<string>();
   const kept: string[] = [];
   let sameCompany = 0;
-  for (const [id, s] of open) {
+  for (const [id, s] of fresh) {
+    // Two new copies of one role in a pass (NS-409): the freshest goes, the other waits, and its
+    // twin's application leaves it out of later passes.
+    if ((twinsOf.get(id) ?? []).some((t) => kept.includes(t))) {
+      duplicate++;
+      continue;
+    }
     if (appliedAt.has(id) || (s.companyId !== null && seen.has(s.companyId))) {
       sameCompany++;
       continue;
@@ -197,7 +222,13 @@ export async function readQueuePass(
     if (s.companyId !== null) seen.add(s.companyId);
     kept.push(id);
   }
-  return { jobIds: kept.slice(0, MAX_QUEUE_READ), sameCompany, cantPrepare, tooOld };
+  return {
+    jobIds: kept.slice(0, MAX_QUEUE_READ),
+    sameCompany,
+    cantPrepare,
+    tooOld,
+    duplicate,
+  };
 }
 
 // How many applications the queueing rule created today (UTC day, by the Gate's clock): the

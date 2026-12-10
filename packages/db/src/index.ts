@@ -336,6 +336,13 @@ export {
   readExtractableDrafts,
   recordDraftExtract,
 } from "./draft-extract-write.js";
+// Duplicates of a job Paul already applied to (NS-409), held out of the queue.
+export {
+  type AppliedTwin,
+  CLOSED_FOR_DUPLICATES,
+  readDuplicatePairs,
+  readDuplicatesOfApplied,
+} from "./duplicate-hold-read.js";
 export type { StoredEvent } from "./events.js";
 export {
   type OfficialPosition,

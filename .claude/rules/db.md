@@ -819,7 +819,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   rule's read-only readers: ready jobs whose newest score is `queue`, with no application, an
   open posting and (NS-354) no application before closed at the same company
   (`readJobsAtAppliedCompanies`, same `company_id`, ids only), only the freshest such job per
-  company a pass (`readQueuePass` also counts those held back), only jobs whose sources
+  company a pass (`readQueuePass` also counts those held back), no job a stored duplicate suggestion Paul didn't
+  dismiss pairs with a job whose application isn't closed (NS-409, `readDuplicatesOfApplied`,
+  `duplicate-hold-read.ts`, read-only, ids only; only the freshest of a pair a pass, `duplicate`
+  counts both), only jobs whose sources
   `preparableKind` (`packages/domain`, NS-380) can build a package from (`cantPrepare` counts the
   rest, read before the company rule so they never hold a preparable job back), not older than the
   caller's `maxAgeDays` by `coalesce(posted_at, first_seen_at)` and `northstar_gate_now()` (`tooOld`
