@@ -49,7 +49,8 @@ export function labelOf(p: PartState): string {
   if (p.kind === "worker") return "Not running";
   // A sign-in Google stopped honouring (NS-360): only Paul connecting again fixes it.
   if (p.kind === "connection") return "Needs reconnecting";
-  // A setting Paul changes before it can work (NS-360 slice 2): the sending browser.
+  // A setting Paul changes before it can work: the sending browser (NS-360 slice 2) or scoring's
+  // inputs, a resume and job preferences (NS-379).
   if (p.kind === "setup") return "Needs setting up";
   return p.kind === "dependency" && p.health === "down" ? "Not answering" : "Having trouble";
 }
