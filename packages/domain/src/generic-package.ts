@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ContactDetails, PackageFile } from "./apply-package.js";
 import { canonicalJson } from "./canonical-json.js";
 import { PackageAccount } from "./package-account.js";
+import { POSTAL_ADDRESS_FIELDS } from "./postal-address.js";
 import { CANONICAL_QUESTIONS, FACTUAL_FIELDS, KNOWN_WORDING_FIELDS } from "./question-canon.js";
 import { err, ok, type Result } from "./result.js";
 
@@ -141,6 +142,10 @@ export const ValueKey = z.discriminatedUnion("source", [
   // The tailored resume, or (NS-390) the cover letter the package names: each a stored PDF by its
   // SHA-256, never a value.
   z.object({ source: z.literal("file"), file: z.enum(["resume", "cover_letter"]) }).strict(),
+  // One part of Paul's stored postal address (NS-391 slice 4b, his decision 5 on #817): only an
+  // Oracle site's package carries one, since its form requires the address and no other path's
+  // mapper reads one. The Gate resolves it from `profile_address`.
+  z.object({ source: z.literal("address"), field: z.enum(POSTAL_ADDRESS_FIELDS) }).strict(),
   // Paul's approved answer to this application's own question in this very field (NS-374 item
   // 10): the field is the mapped field's own locator, so the key holds nothing else. Only on the
   // first page, on a free-text field; the Gate reads the answer again from storage.
@@ -193,8 +198,9 @@ export const LATER_PAGE_PLAIN_FIELDS = [
 ] as const satisfies readonly (typeof FACTUAL_FIELDS)[number][];
 
 // Whether a later-page key needs Paul's tick (ADR-0034 item 6): a banked answer, or any setting but
-// a plain, unkeyed one. Contact and file keys need none: item 6 names only APPLY-012 and answer
-// keys, so the Gate accepts them on purpose (they go only to the host Paul approved). The producer
+// a plain, unkeyed one. Contact, file and (NS-391) address keys need none: item 6 names only
+// APPLY-012 and answer keys, so the Gate accepts them on purpose (they go only to the host Paul
+// approved). The producer
 // lists none of them anyway. The Gate refuses a key that needs a tick until ticking exists (slice 3).
 export function laterValueNeedsTick(key: ValueKey): boolean {
   // An answer for one field of one form: never a later page's (the Gate refuses it there anyway).
@@ -217,6 +223,8 @@ export function valueKeyId(key: ValueKey): string {
       return `setting:${key.field}:${key.qualifier ?? ""}`;
     case "answer":
       return `answer:${key.code}`;
+    case "address":
+      return `address:${key.field}`;
     case "this_application":
       return "this_application";
   }

@@ -89,6 +89,11 @@ describe("every stop says what it needs and where to go (NS-339)", () => {
   it.each([
     ["no_contact", "Northstar needs you to add your contact details.", "/settings/contact"],
     ["no_phone", "Northstar needs you to add your phone number.", "/settings/contact"],
+    [
+      "no_address",
+      "Northstar needs you to add your postal address in Settings, under Your contact details.",
+      "/settings/contact",
+    ],
     ["no_resume_file", "Northstar needs you to add your resume.", "/settings/resume"],
     ["no_setting", "Northstar needs you to answer 1 question.", "/settings/answers"],
     ["no_qualifier", "Northstar needs you to answer 1 question.", "/settings/answers"],

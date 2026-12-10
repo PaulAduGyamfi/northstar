@@ -628,6 +628,7 @@ describe("any-career-site packages in the queue (NS-336)", () => {
       { label: null, required: true, fill: { from: "resume" as const } },
     ],
     laterPages: [{ fill: { from: "contact" as const, field: "email" as const }, maxUses: 2 }],
+    oracle: { signature: "Test Person" },
   };
 
   it("shows a waiting generic package field by field, with labels cleaned, and 404 for none", async () => {
@@ -650,6 +651,7 @@ describe("any-career-site packages in the queue (NS-336)", () => {
           { label: null, required: true, fill: { from: "resume" } },
         ],
         laterPages: [{ fill: { from: "contact", field: "email" }, maxUses: 2 }],
+        oracle: { signature: "Test Person" },
       },
       404,
     ]);

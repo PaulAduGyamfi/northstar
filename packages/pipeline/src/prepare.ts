@@ -28,6 +28,7 @@ import {
   generateMailTag,
   greenhouseSourceOf,
   isTaggableAddress,
+  oracleApplyUrlOf,
   type PackageFile,
   type Result,
   resumeFileName,
@@ -59,6 +60,9 @@ export type PrepareResult =
   // A job with no job-site source but a page the general filler may open (NS-316 slice 8b): the
   // caller prepares it with prepareGenericPackage instead, in the browser pool. Nothing recorded.
   | { kind: "generic" }
+  // An Oracle Recruiting Cloud posting (NS-391 slice 4b): `prepareApplication` hands it to
+  // prepareOraclePackage, which opens nothing. Nothing recorded.
+  | { kind: "oracle" }
   // The general filler's read was held back by the apply host's breaker: try again later.
   | { kind: "held"; retryAt: Date | null }
   | { kind: "needs_human"; reasons: Record<string, number>; recorded: boolean }
@@ -146,6 +150,10 @@ export async function preparePackage(
     if (!recorded.ok) throw new Error("package needs-human event refused");
     return { kind: "needs_human", reasons, recorded: recorded.value.recorded };
   }
+
+  // An Oracle posting: its own producer, from Paul's stored data alone (NS-391 slice 4b). The same
+  // rule the queue asks (`preparableKind`).
+  if (oracleApplyUrlOf(inputs.sources) !== null) return { kind: "oracle" };
 
   // No job-site source but a page the general filler may open: its own producer (slice 8b).
   if (genericApplyUrl(inputs.sources) !== null) return { kind: "generic" };

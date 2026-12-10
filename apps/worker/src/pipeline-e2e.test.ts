@@ -3,14 +3,17 @@ import {
   type Db,
   decideApprovals,
   fitSchema,
+  genericPackageSchema,
   listPendingApprovals,
   PREFERENCE_DEFAULTS,
   profileSchema,
+  queueJobForUser,
   readPipelineState,
   readPipelineWork,
   saveFitScore,
   savePreferences,
   schema,
+  setAddress,
   setContact,
   setFeatureSetting,
   setProfileSetting,
@@ -19,7 +22,7 @@ import {
   writeProfileImport,
 } from "@northstar/db";
 import { createTestDb, setGateClock } from "@northstar/db/testing";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, type GenericApplicationPackage } from "@northstar/domain";
 import type { FetchDeps } from "@northstar/sources";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createPipelineActivities } from "./activities/pipeline.js";
@@ -321,5 +324,86 @@ describe("the job pipeline end to end (NS-280)", () => {
     const soon = await openRounds();
     await setGateClock(db, new Date(now + 2 * 3_600_000));
     expect([soon, await openRounds()]).toEqual([[applicationId], []]);
+  });
+});
+
+describe("an Oracle job through the job pipeline (NS-391 slice 4b)", () => {
+  it("leaves it out of the daily queue while an Oracle form can't be sent whole, and prepares Paul's own pick without opening the site", async () => {
+    // The same job (its one source row), posted on an employer's Oracle site instead of Greenhouse.
+    const oracle =
+      "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001";
+    await db
+      .update(schema.jobSource)
+      .set({ url: oracle, method: "jsonld", ats: null, atsPostingId: null });
+    // Any request at all would be the site being opened before Paul approves.
+    const requests: string[] = [];
+    const noFetch: FetchDeps = {
+      resolve: async () => ["93.184.216.34"],
+      fetch: (async (input: string | URL | Request) => {
+        requests.push(String(input));
+        return new Response("not found", { status: 404 });
+      }) as typeof fetch,
+    };
+    // The form's first section requires Paul's address (synthetic).
+    await setAddress(db, {
+      candidateId,
+      address: {
+        country: "United States",
+        addressLine1: "1 Example Street",
+        addressLine2: null,
+        city: "Springfield",
+        region: "NY",
+        postalCode: "10001",
+        county: null,
+      },
+    });
+    const temporal = fakeTemporal();
+    await setFeatureSetting(db, { candidateId, key: "job_pipeline", value: true });
+    const starter = createStarterActivities(
+      starterPorts(
+        db,
+        {},
+        () => temporal.port,
+        () => "2026-12-10",
+      ),
+    );
+    const steps = createPipelineActivities(pipelinePorts(db, () => temporal.port, noFetch));
+
+    // The daily queue leaves it out (`ORACLE_FORMS_READY`): no application, no run.
+    const ruleQueued = await starter.startPipelines({ candidateId });
+    const startedByRule = [...temporal.started];
+    // Paul's own "Prepare an application", then the starter's next pass starts its run.
+    const [jobRow] = await db.select({ id: schema.job.id }).from(schema.job);
+    const picked = await queueJobForUser(db, candidateId, jobRow?.id ?? "");
+    if (!picked.ok) throw new Error(picked.error.kind);
+    await starter.startPipelines({ candidateId });
+    const applicationId = temporal.started[0]?.split(":")[1] ?? "";
+    const args = { candidateId, applicationId };
+    const result = await runPipeline({
+      tailor: () => steps.tailorResume(args),
+      form: () => steps.readJobForm(args),
+      prepare: () => steps.preparePackage(args),
+      start: (packageSha256) => steps.startSubmission({ ...args, packageSha256 }),
+      letter: async () => {
+        throw new Error("no letter expected");
+      },
+      failureOf: () => "failed",
+      stop: (code) => {
+        throw new Error(`stopped: ${code}`);
+      },
+    });
+    const [row] = await db.select().from(genericPackageSchema.genericApplicationPackage);
+    const stored = row?.package as GenericApplicationPackage | undefined;
+
+    expect([
+      ruleQueued.on && ruleQueued.queue.queued,
+      startedByRule,
+      result.kind,
+      stored?.applyUrl,
+      stored?.oracle?.tenantKey,
+      (await readPipelineState(db, candidateId, applicationId))?.packageKind,
+      temporal.started.filter((id) => id.startsWith("submission:")).length,
+      requests,
+    ]).toEqual([0, [], "submission_started", oracle, "oracle:acme", "generic", 1, []]);
   });
 });

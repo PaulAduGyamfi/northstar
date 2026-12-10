@@ -26,7 +26,12 @@ import {
   tickGenericLaterValues,
   undoDecision,
 } from "@northstar/db";
-import { type CandidateId, type LaterPageValue, valueKeyId } from "@northstar/domain";
+import {
+  type CandidateId,
+  type LaterPageValue,
+  oracleSettingAllowed,
+  valueKeyId,
+} from "@northstar/domain";
 import {
   draftableForApplication,
   type TickableValue,
@@ -179,8 +184,22 @@ function tickableOf(
       { shortText: b.shortText, longText: b.longText, answerId: b.answerId, version: b.version },
     ]),
   );
+  const settings = tickableLaterValues(
+    context.settings,
+    context.firstPage,
+    context.laterPageValues,
+  );
+  // An Oracle site's sections answer only the settings `oracleSettingAllowed` names (NS-391 slice
+  // 4b) and take no banked answer: the Gate would refuse any other tick, so none is offered.
+  if (context.oracle) {
+    return settings.filter(
+      (t) =>
+        t.value.key.source === "setting" &&
+        oracleSettingAllowed(t.value.key.field, t.value.key.qualifier, context.companyName),
+    );
+  }
   return [
-    ...tickableLaterValues(context.settings, context.firstPage, context.laterPageValues),
+    ...settings,
     ...tickableLaterAnswers(bank, context.companyName, context.firstPage, context.laterPageValues),
   ];
 }

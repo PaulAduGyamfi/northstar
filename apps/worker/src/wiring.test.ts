@@ -10,6 +10,7 @@ import {
   registerTenant,
   setFeatureSetting,
   setKillSwitch,
+  setProfileSetting,
 } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { CandidateId, WORKER_LOOPS } from "@northstar/domain";
@@ -27,6 +28,7 @@ import { LOOP_ACTIVITIES } from "./activities/loop-pass.js";
 import { loadWorkerConfig } from "./config.js";
 import {
   accountStepsPorts,
+  boundOracleSteps,
   browserPorts,
   embedForPass,
   genericAddressChecks,
@@ -884,6 +886,20 @@ describe("oracleStepsPorts (NS-391 slice 3d-2)", () => {
       applicationId: seeded.applicationId,
     });
     expect(keyFor?.("Are you legally authorized to work in the country of this job?")).toBe(null);
+  });
+
+  it("binds the pipeline's question rule in the worker, answering from Paul's stored settings (slice 4b)", async () => {
+    const candidateId = CandidateId.parse(seeded.candidateId);
+    await setProfileSetting(testDb, { candidateId, field: "needs_sponsorship", value: "no" });
+    const keyFor = await boundOracleSteps(testDb, READS, noAccess)?.keyForQuestion({
+      candidateId,
+      applicationId: seeded.applicationId,
+    });
+    expect(keyFor?.("Will you now or in the future require visa sponsorship?")).toEqual({
+      source: "setting",
+      field: "needs_sponsorship",
+      qualifier: null,
+    });
   });
 
   it("registers the site under the package's email when the sign-in's reads are asked for", async () => {

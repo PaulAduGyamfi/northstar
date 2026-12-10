@@ -717,3 +717,13 @@ describe("an answer to the field's own question (NS-374 item 10)", () => {
     ]).toEqual([true, "this_application"]);
   });
 });
+
+describe("an address key (NS-391 slice 4b)", () => {
+  it("has its own id by the part of the address it names", () => {
+    expect(valueKeyId({ source: "address", field: "postalCode" })).toBe("address:postalCode");
+  });
+
+  it("needs no tick, as a contact detail needs none", () => {
+    expect(laterValueNeedsTick({ source: "address", field: "city" })).toBe(false);
+  });
+});

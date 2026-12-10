@@ -31,6 +31,8 @@ export const NEEDS_CODES = [
   "no_ats_source",
   "no_form",
   "no_contact",
+  // NS-391 slice 4b: an Oracle site's form requires Paul's postal address.
+  "no_address",
   "no_resume_file",
   "no_phone",
   "file_upload",

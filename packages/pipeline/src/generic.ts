@@ -212,7 +212,7 @@ function optionFor(field: GenericField, value: string): number | null {
 // a filler word, the company's whole name or, for a setting, its whole qualifier (NS-277's rule).
 // "Are you authorized to work in a country other than the United States?" or "Will your spouse
 // require visa sponsorship?" matches a factual question but asks something else: never answered.
-function knownWording(
+export function knownWording(
   label: string,
   canonicalId: string,
   company: string,
@@ -228,7 +228,7 @@ function knownWording(
   return isKnownWording(rest, canonical, company);
 }
 
-const isFactualField = (field: string): field is FactualField =>
+export const isFactualField = (field: string): field is FactualField =>
   (FACTUAL_FIELDS as readonly string[]).includes(field);
 
 type Resolved = { ok: true; value: string } | { ok: false; reason: UnmappedReason };
@@ -259,6 +259,10 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
       if (!isResumeLabel(label)) return { ok: false, reason: "not_matched" };
       return { ok: true, value: ctx.resume.fileName };
     }
+    // An address part fills only an Oracle site's sections (NS-391 slice 4b): the general filler
+    // never reads a label as one.
+    case "address":
+      return { ok: false, reason: "not_matched" };
     case "setting": {
       if (!isFreeText(field) && !isChoice(field)) return { ok: false, reason: "kind_mismatch" };
       // Code answers the label from the settings itself; the pick stands only if that answer used

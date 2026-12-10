@@ -1,5 +1,6 @@
-import type { CandidateId, ContactDetails } from "@northstar/domain";
+import type { CandidateId, ContactDetails, PostalAddress } from "@northstar/domain";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { readAddress } from "./address-write.js";
 import { type FieldAnswer, readFieldAnswers } from "./answer-draft-write.js";
 import type { BankAnswerView } from "./answer-write.js";
 import { type ApplicationFile, readApplicationFiles } from "./application-file-write.js";
@@ -27,6 +28,8 @@ export type PackageInputs = {
   // The job's sources, oldest first: the caller picks the one its ATS adapter can open.
   sources: { ats: string | null; url: string; postingId: string | null }[];
   contact: ContactDetails | null;
+  // Paul's postal address (NS-391), for an Oracle site's form; null when he stored none.
+  address: PostalAddress | null;
   // The newest tailored version; its PDF is null on versions made before NS-227 slice 2.
   resume: { version: number; pdfSha256: string | null } | null;
   // The cover letter a package may send (NS-390): Paul's own current letter's stored PDF SHA-256
@@ -105,6 +108,7 @@ export async function readPackageInputs(
     companyName: app.companyName ?? null,
     sources,
     contact: await readContact(db, candidateId),
+    address: await readAddress(db, candidateId),
     resume: resume ?? null,
     coverLetterSha256:
       (await currentLetterSha(db, candidateId)) ??

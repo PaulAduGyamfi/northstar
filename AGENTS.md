@@ -2732,8 +2732,8 @@ Exists now:
     which makes the tenant (`oracleTenantOf` of the apply URL) and the signature (his stored name)
     itself, re-checks every setting with `oracleSettingAllowed` ("worked here before" for the job's
     own company only) and refuses an Oracle site's package without the part. No policy approves
-    it, and until To approve words the signature (4b) `missingPackages`
-    keeps it unapprovable. `submitGeneric` refuses one, or any package whose apply URL
+    it, and until slice 4c chooses in its address boxes (with `ORACLE_FORMS_READY`)
+    `missingPackages` keeps it unapprovable. `submitGeneric` refuses one, or any package whose apply URL
     `oracleTenantOf` reads, right after the Gate (`OracleNotBuilt`, a letter the worker names)
     while its steps aren't bound.
     Since slice 3d-1 the Apply Gateway drives one when the optional `oracleSteps` port is bound
@@ -2764,6 +2764,28 @@ Exists now:
     (`verificationPortFor`), whose wait the gateway caps to the run's time left (`capped`). Its
     `keyForQuestion` answers nothing until the pipeline's question rule is bound (slice 4b), so a
     required employer question stops before Submit.
+    Since slice 4b-1 To approve words the e-signature (`readGenericPackageView`'s `oracle`,
+    `signatureLines` in `apps/web/src/generic-package.ts`: the name Northstar signs with, or that
+    it stops before that page), the tick list for an Oracle package offers only
+    `oracleSettingAllowed` settings and no banked answer, and `keyForOracleQuestion`
+    (`packages/pipeline`) is the `KeyForQuestion` rule 3d binds: the general filler's own reading
+    of a setting's label, a plain Yes or No, and only an `oracleSettingAllowed` setting.
+    Since slice 4b-2 Oracle jobs are routed: a job with
+    no ATS source and an Oracle posting is `preparableKind` `oracle` (`oracleApplyUrlOf`, moved to
+    `packages/domain`; never the general filler's page), `preparePackage` answers `oracle`, and
+    `prepareApplication` (`packages/pipeline`), which the worker binds as its package step, hands
+    it to `prepareOraclePackage` on the `pipeline` pool, opening nothing. A new value key,
+    `{ source: "address", field }` (a `POSTAL_ADDRESS_FIELDS` part), lists Paul's stored address
+    (`readPackageInputs`' `address`, from `profile_address`): the producer lists each part he gave
+    and stops at `no_address` without one, the Gate takes a part only on an Oracle site's package
+    and only exactly the stored value, no tick needed, and To approve names each part ("your
+    street address"), never its value. The worker binds `oracleQuestionRule` (`packages/pipeline`:
+    `keyForOracleQuestion` over Paul's settings and the job's company, read when the run starts)
+    as `oracleStepsPorts`' `keyForQuestion`. To approve also says the run ends with a check of the
+    site, since no Oracle confirmation is recorded yet. Until slice 4c chooses in Oracle's address
+    comboboxes (country, ZIP, city, state, county), the daily queue leaves Oracle jobs out
+    (`ORACLE_FORMS_READY = false` in `queueMayOpen`) and `missingPackages` keeps their packages
+    unapprovable; Paul can still prepare one himself.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own

@@ -5,7 +5,7 @@ import {
   queueKey,
   readQueuePass,
 } from "@northstar/db";
-import { accountTenantOf, type CandidateId } from "@northstar/domain";
+import { accountTenantOf, type CandidateId, oracleTenantOf } from "@northstar/domain";
 
 // The queueing rule (NS-280 slice 1, MAT-003, APPLY-001): plain code, no model or network. A ready
 // job whose newest Fit Score is in the queue band, with no application and an open posting,
@@ -60,11 +60,20 @@ export { queueKey };
 // day's slot. The rule leaves them out until then; Paul can still prepare one himself.
 export const ACCOUNT_WALL_FORMS_READY = false;
 
-// The page the general filler may open for the queue: the caller's own check, and never an
-// account-wall site while its forms aren't ready.
+// Whether a whole Oracle Recruiting Cloud application can be sent (NS-391). Not yet: its address
+// boxes are comboboxes the run can't choose in until the next slice, so every run would stop on
+// the first section after sending Paul a sign-in code, and To approve keeps the package
+// unapprovable meanwhile (`missingPackages`). The rule leaves Oracle jobs out until then; Paul can
+// still prepare one himself.
+export const ORACLE_FORMS_READY = false;
+
+// The page the general filler or Oracle's producer may open for the queue: the caller's own
+// check, and never an account-wall or Oracle site while its forms aren't ready.
 export function queueMayOpen(mayOpen?: (url: string) => boolean): (url: string) => boolean {
   return (url) =>
-    (ACCOUNT_WALL_FORMS_READY || accountTenantOf(url) === null) && (mayOpen?.(url) ?? true);
+    (ACCOUNT_WALL_FORMS_READY || accountTenantOf(url) === null) &&
+    (ORACLE_FORMS_READY || oracleTenantOf(url) === null) &&
+    (mayOpen?.(url) ?? true);
 }
 
 export async function queueReadyJobs(

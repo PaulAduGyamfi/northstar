@@ -14,6 +14,7 @@ import {
   APPROVAL_KINDS,
   type ApprovalKind,
   CANONICAL_QUESTIONS,
+  POSTAL_ADDRESS_FIELDS,
   type Result,
 } from "@northstar/domain";
 import { z } from "zod";
@@ -149,6 +150,8 @@ const GenericFill = z.discriminatedUnion("from", [
   z.object({ from: z.literal("resume") }),
   // NS-390: the cover letter by name; "Show the cover letter" serves the file itself.
   z.object({ from: z.literal("cover_letter") }),
+  // A part of Paul's address (NS-391 slice 4b), by name: its value never reaches the page.
+  z.object({ from: z.literal("address"), field: z.enum(POSTAL_ADDRESS_FIELDS) }),
   z.object({ from: z.literal("value"), value: z.string() }),
 ]);
 
@@ -161,6 +164,9 @@ const GenericPackageBody = z.object({
     z.object({ label: z.string().nullable(), required: z.boolean(), fill: GenericFill }),
   ),
   laterPages: z.array(z.object({ fill: GenericFill, maxUses: z.number() })),
+  // An Oracle site's e-signature (NS-391 slice 4b): Paul's own name as the Gate made it, or null
+  // when the run signs nothing; null for any other package.
+  oracle: z.object({ signature: z.string().nullable() }).nullable(),
 });
 
 // An edit names at most this many fields (a form's own bound, job-form-write.ts) and each value at
@@ -809,14 +815,21 @@ export function approvalEndpoints(
       const found = await ports.readGenericPackage(requestId);
       if (found === null) return { ok: false, status: 404, error: "not_found" };
       markRead(requestId);
-      const fill = (f: (typeof found.fields)[number]["fill"]) =>
-        f.from === "contact"
-          ? { from: "contact" as const, field: f.field }
-          : f.from === "resume"
-            ? { from: "resume" as const }
-            : f.from === "cover_letter"
-              ? { from: "cover_letter" as const }
-              : { from: "value" as const, value: f.value };
+      // Field by field, by kind: a contact detail, file or address part by name, never its value.
+      const fill = (f: (typeof found.fields)[number]["fill"]) => {
+        switch (f.from) {
+          case "contact":
+            return { from: "contact" as const, field: f.field };
+          case "resume":
+            return { from: "resume" as const };
+          case "cover_letter":
+            return { from: "cover_letter" as const };
+          case "address":
+            return { from: "address" as const, field: f.field };
+          case "value":
+            return { from: "value" as const, value: f.value };
+        }
+      };
       // Field by field: nothing else from the stored package reaches the page.
       return {
         ok: true,
@@ -829,6 +842,7 @@ export function approvalEndpoints(
             return { label: label === "" ? null : label, required: f.required, fill: fill(f.fill) };
           }),
           laterPages: found.laterPages.map((v) => ({ fill: fill(v.fill), maxUses: v.maxUses })),
+          oracle: found.oracle === null ? null : { signature: found.oracle.signature },
         },
       };
     },

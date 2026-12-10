@@ -226,6 +226,8 @@ export async function deriveGenericPackage(
 // producer's check (checkFieldMap); every value here is `new`, so Paul reads each one.
 function labelTakes(key: ValueKey, label: string | null, required = false): boolean {
   if (key.source === "contact") return true;
+  // An address part fills only an Oracle section, never the first page (`resolves`).
+  if (key.source === "address") return false;
   // A file goes only into a box whose label asks for that file, by the producer's own rule
   // (`packages/domain`'s file labels), and the cover letter only into a required one (NS-390): a
   // package can't put Paul's letter into a "Portfolio" box.
@@ -304,6 +306,13 @@ function resolves(
       return key.file === "cover_letter"
         ? pkg.coverLetter !== undefined && value === pkg.coverLetter.fileName
         : value === pkg.resume.fileName;
+    case "address": {
+      // A part of Paul's stored address, exactly (NS-391 slice 4b), and only on an Oracle site's
+      // package: no other form's mapper reads an address, so none other may carry one.
+      if (pkg.oracle === undefined) return false;
+      const stored = inputs.address?.[key.field] ?? null;
+      return stored !== null && stored === value;
+    }
   }
 }
 

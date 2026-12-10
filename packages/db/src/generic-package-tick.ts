@@ -151,6 +151,9 @@ export async function readGenericTickContext(
   // The newest banked answer per question and the job's company, for banked answers to tick.
   bank: PackageInputs["bank"];
   companyName: string | null;
+  // Whether the package is an Oracle site's (NS-391 slice 4): its sections take only the settings
+  // `oracleSettingAllowed` names, so nothing else is offered for a tick.
+  oracle: boolean;
   pending: boolean;
 } | null> {
   if (!UUID.test(requestId)) return null;
@@ -175,6 +178,7 @@ export async function readGenericTickContext(
     settings: inputs?.settings ?? [],
     bank: inputs?.bank ?? [],
     companyName: inputs?.companyName ?? null,
+    oracle: stored.value.oracle !== undefined,
     pending: waiting.some((p) => p.requestId === requestId),
   };
 }
