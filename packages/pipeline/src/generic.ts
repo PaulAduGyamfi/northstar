@@ -200,7 +200,7 @@ function optionFor(field: GenericField, value: string): number | null {
 // a filler word, the company's whole name or, for a setting, its whole qualifier (NS-277's rule).
 // "Are you authorized to work in a country other than the United States?" or "Will your spouse
 // require visa sponsorship?" matches a factual question but asks something else: never answered.
-function knownWording(
+export function knownWording(
   label: string,
   canonicalId: string,
   company: string,

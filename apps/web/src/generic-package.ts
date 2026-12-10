@@ -20,6 +20,8 @@ export const GenericPackageBody = z.object({
   account: z.enum(["create", "sign_in"]).nullable(),
   fields: z.array(z.object({ label: z.string().nullable(), required: z.boolean(), fill: Fill })),
   laterPages: z.array(z.object({ fill: Fill, maxUses: z.number() })),
+  // An Oracle site's e-signature (NS-391 slice 4b), shown so Paul approves it knowingly.
+  oracle: z.object({ signature: z.string().nullable() }).nullable(),
 });
 export type GenericPackageBody = z.infer<typeof GenericPackageBody>;
 
@@ -78,6 +80,7 @@ export function genericLines(body: GenericPackageBody): string[] {
     const label = f.label === null ? "A box with no label" : `"${f.label}"`;
     lines.push(`${label}: ${fillWords(f.fill)}`);
   }
+  lines.push(...signatureLines(body.oracle));
   if (body.laterPages.length > 0) {
     lines.push("May also be used on later pages:");
     for (const v of body.laterPages) {
@@ -86,6 +89,21 @@ export function genericLines(body: GenericPackageBody): string[] {
     }
   }
   return lines;
+}
+
+// An Oracle site's e-signature in words (NS-391 slice 4b, Paul's decision 2 on #817): the last
+// page asks for a typed name that signs the company's statement, and approving lets Northstar type
+// it. His name is shown as the Gate made it, as text only. With no name to give whole, the run
+// stops before that page and leaves it to him.
+export function signatureLines(oracle: GenericPackageBody["oracle"]): string[] {
+  if (oracle === null) return [];
+  if (oracle.signature === null) {
+    return ["The last page asks you to sign with your name. Northstar stops before it."];
+  }
+  return [
+    "The last page asks you to sign the company's statement with your name.",
+    `Approving lets Northstar sign it as: ${oracle.signature}`,
+  ];
 }
 
 // Answers Paul may let later pages use (NS-162 slice 3, ADR-0034 item 6): the API's

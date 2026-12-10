@@ -150,6 +150,9 @@ const GenericPackageBody = z.object({
     z.object({ label: z.string().nullable(), required: z.boolean(), fill: GenericFill }),
   ),
   laterPages: z.array(z.object({ fill: GenericFill, maxUses: z.number() })),
+  // An Oracle site's e-signature (NS-391 slice 4b): Paul's own name as the Gate made it, or null
+  // when the run signs nothing; null for any other package.
+  oracle: z.object({ signature: z.string().nullable() }).nullable(),
 });
 
 // An edit names at most this many fields (a form's own bound, job-form-write.ts) and each value at
@@ -747,6 +750,7 @@ export function approvalEndpoints(
             return { label: label === "" ? null : label, required: f.required, fill: fill(f.fill) };
           }),
           laterPages: found.laterPages.map((v) => ({ fill: fill(v.fill), maxUses: v.maxUses })),
+          oracle: found.oracle === null ? null : { signature: found.oracle.signature },
         },
       };
     },

@@ -1,16 +1,24 @@
 import {
   type ContactDetails,
   contactValue,
+  FACTUAL_FIELDS,
+  type FactualField,
   type GenericApplicationPackage,
   genericPackageSha256,
+  isDisguisedLabel,
+  isNegatedQuestion,
   type LaterPageValue,
   ORACLE_EMAIL_LOCATOR,
   oracleEmailPage,
+  oracleSettingAllowed,
   oracleTenantOf,
   type PackageFile,
   type PreparableSource,
   parseGenericPackage,
+  type ValueKey,
 } from "@northstar/domain";
+import { answerFactual, QUALIFIED_FIELDS, type Setting } from "@northstar/profile";
+import { knownWording } from "./generic.js";
 
 // An Oracle Recruiting Cloud package (NS-391 slice 4), plain code with no I/O. Nothing on the site
 // is read before Paul approves: its sections are behind an emailed code, and the email step's Next
@@ -90,3 +98,34 @@ export function buildOraclePackage(
   }
   return { ok: true, value: { package: parsed.value, sha256: genericPackageSha256(parsed.value) } };
 }
+
+// The setting an Oracle section's Yes/No question asks for (NS-391 slice 4b), by code alone: the
+// gateway's `KeyForQuestion` port (`planOracleSection`), which the worker binds per run with Paul's
+// settings read then and the job's stored company. The same reading the general filler gives a
+// label (`checkFieldMap`'s setting rule): never a negated or disguised question, only one
+// `answerFactual` answers from a stored setting, every word of it the canonical question's own
+// wording (so "Will your spouse require sponsorship?" asks for nothing), the answer a plain Yes or
+// No, and only a setting an Oracle package may carry (`oracleSettingAllowed`). Null otherwise: the
+// question stays unanswered, and a required one stops the run before Submit. The key only names a
+// setting; the value typed is still the approved package's own.
+export function keyForOracleQuestion(
+  settings: readonly Setting[],
+  company: string | null,
+): (label: string) => ValueKey | null {
+  return (label) => {
+    if (isNegatedQuestion(label) || isDisguisedLabel(label)) return null;
+    const found = answerFactual(label, settings);
+    if (found.status !== "answered") return null;
+    const field = found.setting.field;
+    if (!isFactualField(field)) return null;
+    if (found.answer !== "Yes" && found.answer !== "No") return null;
+    if (!knownWording(label, found.canonical.id, "", found.setting.qualifier)) return null;
+    // An unkeyed field's stored qualifier is empty; the key says null.
+    const qualifier = QUALIFIED_FIELDS.has(field) ? found.setting.qualifier : null;
+    if (!oracleSettingAllowed(field, qualifier, company)) return null;
+    return { source: "setting", field, qualifier };
+  };
+}
+
+const isFactualField = (field: string): field is FactualField =>
+  (FACTUAL_FIELDS as readonly string[]).includes(field);

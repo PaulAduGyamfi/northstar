@@ -2608,10 +2608,16 @@ Exists now:
     which makes the tenant (`oracleTenantOf` of the apply URL) and the signature (his stored name)
     itself, re-checks every setting with `oracleSettingAllowed` ("worked here before" for the job's
     own company only) and refuses an Oracle site's package without the part. No policy approves
-    it, and until To approve words the signature (4b) `missingPackages`
+    it, and until slice 4b-2 routes Oracle jobs (after 3d) `missingPackages`
     keeps it unapprovable. `submitGeneric` refuses one, or any package whose apply URL
     `oracleTenantOf` reads, right after the Gate (`OracleNotBuilt`, a letter the worker names)
     until slice 3d drives it.
+    Since slice 4b-1 To approve words the e-signature (`readGenericPackageView`'s `oracle`,
+    `signatureLines` in `apps/web/src/generic-package.ts`: the name Northstar signs with, or that
+    it stops before that page), the tick list for an Oracle package offers only
+    `oracleSettingAllowed` settings and no banked answer, and `keyForOracleQuestion`
+    (`packages/pipeline`) is the `KeyForQuestion` rule 3d binds: the general filler's own reading
+    of a setting's label, a plain Yes or No, and only an `oracleSettingAllowed` setting.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own

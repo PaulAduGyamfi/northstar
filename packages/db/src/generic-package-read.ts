@@ -35,6 +35,10 @@ export type GenericPackageView = {
   fields: { label: string | null; required: boolean; fill: GenericFill }[];
   // The values later pages may use, each with how many fields it may fill.
   laterPages: { fill: GenericFill; maxUses: number }[];
+  // An Oracle site's package (NS-391 slice 4b): the name its e-signature takes, which the Gate made
+  // from Paul's stored name, or null when it signs nothing (the run stops before that page). Null
+  // for any other package. Paul approves the signature knowingly: it is shown, never auto-approved.
+  oracle: { signature: string | null } | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -91,7 +95,8 @@ export async function readGenericPackageView(
   // would be a stored package the Gate never accepted.
   const host = genericHost(pkg.applyUrl);
   if (host === null) throw new Error("stored generic package has no usable host");
-  return { host, account: pkg.account?.mode ?? null, fields, laterPages };
+  const oracle = pkg.oracle === undefined ? null : { signature: pkg.oracle.signature };
+  return { host, account: pkg.account?.mode ?? null, fields, laterPages, oracle };
 }
 
 // The site and any account step of each request among these that has a stored general filler

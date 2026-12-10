@@ -77,7 +77,7 @@ export {
   tickableLaterAnswers,
   tickableLaterValues,
 } from "./later-page.js";
-export { buildOraclePackage, oracleApplyUrlOf } from "./oracle.js";
+export { buildOraclePackage, keyForOracleQuestion, oracleApplyUrlOf } from "./oracle.js";
 // The caller that assembles and files a package (NS-227).
 export {
   draftableForApplication,

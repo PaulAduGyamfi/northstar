@@ -291,7 +291,10 @@ are CSS variables in `apps/web/app/globals.css`.
   it with `genericLines` (`src/generic-package.ts`): the job site's host on its own line and that
   approving gives these details to it (ADR-0034 item 5), any account step, each box's label in
   quotes and what fills it, a contact detail or the resume named ("your email address"), never its
-  value, then what later pages may use. Since NS-162 slice 3b it may also offer Paul's saved answers to
+  value, then what later pages may use. An Oracle site's package (NS-391 slice 4b-1) also says,
+  through `signatureLines`, that its last page signs the company's statement and the name
+  Northstar signs with (Paul's own, as the API sends it), or that it stops before that page; never
+  hide or shorten it. Since NS-162 slice 3b it may also offer Paul's saved answers to
   sensitive questions as checkboxes (`LaterTicks`, `app/approvals/later-ticks.tsx`, from
   `GET /approvals/generic-package/tickable`, shown only when the list isn't empty; since slice 3c
   a banked answer's whole text too, as text only): "Add the

@@ -174,11 +174,25 @@ Cut in two PRs:
   - `prepareOraclePackage` (`packages/pipeline`, plain code over ports): with Paul's contact and
     the job's tailored PDF stored, it builds the package and files it in the producer's round
     (`fileRound`); otherwise `package.needs_human` with `no_contact` or `no_resume_file`.
-- **4b. Routing and wording.**
-  - `preparableKind` answers `oracle` for a job with no ATS source whose source
-    `oracleTenantOf` reads (never `generic`), and the job pipeline builds it on the `pipeline`
-    pool (no browser: nothing is read).
-  - To approve names the site and says "Signs the statement with your name: <name>".
+- **4b. Routing and wording**, cut in two again (agent ns-391-routing, 2026-12-10), since 3d
+  isn't merged: routing Oracle jobs before it would fill To approve with packages Paul can't
+  approve, or, with the hold lifted, approvals that end as `OracleNotBuilt` letters.
+  - **4b-1 (now, nothing routed):**
+    - `keyForOracleQuestion` (`packages/pipeline`): the `KeyForQuestion` rule 3d binds. It uses
+      the general filler's own label reading for a setting: not negated or disguised,
+      `answerFactual` from a stored setting, every word known, a plain Yes or No, and only
+      `oracleSettingAllowed`.
+    - The tick list for an Oracle package offers only `oracleSettingAllowed` settings and no
+      banked answer (`readGenericTickContext`'s `oracle`).
+    - To approve's view of the package carries `oracle.signature` and words it:
+      "The last page asks you to sign the company's statement with your name." and "Approving
+      lets Northstar sign it as: <name>" (or that Northstar stops before it, for none). The
+      `missingPackages` hold stays.
+  - **4b-2 (after 3d merges):**
+    - `preparableKind` answers `oracle` for a job with no ATS source whose source
+      `oracleTenantOf` reads (never `generic`), and the job pipeline builds it on the `pipeline`
+      pool (no browser: nothing is read), behind `patched`.
+    - The `missingPackages` hold is lifted, and the address keys join.
 
 Done when: an Oracle job's package waits in To approve with the signature shown, no policy can
 approve it, and an approved one sends nothing (`OracleNotBuilt`) until 3d.

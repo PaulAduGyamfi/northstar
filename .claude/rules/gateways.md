@@ -326,8 +326,10 @@ For every gateway (the Apply Gateway now, the others when they land):
   real email. Its e-signature is only the part's `signature`, which the Gate makes from Paul's
   stored name; the last page's `fullName` takes only it (the values never hold Paul's full name,
   so never map that locator to a value), and a null signature stops before the
-  signature page, never an empty name. Until To approve words the signature (slice 4b),
-  `missingPackages` keeps an Oracle package unapprovable.
+  signature page, never an empty name. To approve words the signature since slice 4b-1, and
+  until 4b-2 routes Oracle jobs (after 3d), `missingPackages` keeps an Oracle package
+  unapprovable. The `KeyForQuestion` port is bound only to `keyForOracleQuestion`
+  (`packages/pipeline`): never a looser reading of an employer's question.
   On `jobs.ashbyhq.com` the general driver fills that page (slice 2b) only through the reader's
   locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`
   (`browser/ashby-fill.ts`: inside the application container only). It presses a Yes/No button
