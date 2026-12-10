@@ -654,7 +654,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   ago by `northstar_gate_now()`, `claimApprovalNotification` re-checks it under the
   request's row lock (`claimApprovalNotifications` takes an overflow push's set all or nothing,
   locking the rows in id order), and `recordApprovalPushResult` checks each claim's key and records one push for every claim it covered
-  (an overflow push covers many) with one event. The endpoint must pass `endpointAllowed` (`packages/domain`) before it
+  (an overflow push covers many) with one event. Since NS-374 item 23 (migration 0147) a claim may
+  also be an application Northstar sent (`application_submitted:<application id>:notify`) or a
+  company's reply (`mail_reply:<mail_classification id>:notify`), read and claimed only through
+  `push-event-write.ts`: the `application.submitted` event with `submittedVia` `auto` or
+  `approved`, or a `classified` answer kind on the candidate's own application (the link step's or
+  Paul's link, never a dismissal), each within 24 hours by `northstar_gate_now()` (a reply both
+  received and sorted in it), the claim checking the same rule again. The endpoint must pass `endpointAllowed` (`packages/domain`) before it
   is stored. Never put an endpoint, key or a push's words in an event or span: events carry row
   ids only.
 - Human handoffs (NS-121) are `apply_handoff` (one per submission a challenge or another stop for Paul stopped, with its

@@ -124,15 +124,15 @@ const KINDS: Record<string, KindWords> = {
         "Later inbox checks prepare no reply to this email. It is still in your Inbox here; open it in Gmail from there and reply yourself if you want to.",
     },
   },
-  // NS-193 slice 3: a notification about a handoff, or (NS-199) a fresh job, that didn't reach any
-  // browser, or whose outcome is unknown. The handoff or job itself stays where it was (Today, or
-  // the jobs page); nothing is pushed again (at most once).
+  // NS-193 slice 3: a notification about a handoff, or (NS-199) a fresh job, or (NS-374 item 23)
+  // an application sent or a company's reply, that didn't reach any browser, or whose outcome is
+  // unknown. What it was about stays where it was; nothing is pushed again (at most once).
   "push.notify": {
     what: "Sending you a notification",
     next: {
       retry:
-        "Nothing is sent again: each item gets at most one notification. An application you need to finish yourself is still on Activity. A new job is still on the jobs page.",
-      skip: "Nothing more is done about this notification. What it was about is still on Activity or the jobs page.",
+        "Nothing is sent again: each item gets at most one notification. An application you need to finish yourself is still on Activity. A new job is still on the jobs page. A company's reply is still in the Inbox.",
+      skip: "Nothing more is done about this notification. What it was about is still in Northstar: Activity, your applications, the Inbox or the jobs page.",
       hand_off:
         'Nothing is sent again. Check "Finish it yourself" on Activity and the jobs page yourself; check this page if notifications keep failing.',
     },

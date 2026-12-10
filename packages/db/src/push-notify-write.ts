@@ -266,9 +266,14 @@ export async function claimFreshJobNotification(
 
 export type PushCounts = { sent: number; gone: number; rejected: number };
 
-// What a claim was for: a handoff (NS-193) or a fresh job's alert (NS-199). It picks the event's
-// aggregate and its fixed-word feed line.
-export type PushSubject = { handoffId: string } | { jobId: string };
+// What a claim was for: a handoff (NS-193), a fresh job's alert (NS-199), an application
+// Northstar sent or a company's reply (NS-374 item 23). It picks the event's aggregate and its
+// fixed-word feed line.
+export type PushSubject =
+  | { handoffId: string }
+  | { jobId: string }
+  | { appliedApplicationId: string }
+  | { replyId: string };
 
 const RESULT_WORDS = {
   handoff: {
@@ -279,7 +284,31 @@ const RESULT_WORDS = {
     sent: "Sent you a notification: a fresh job fits you",
     failed: "Couldn't deliver a notification about a fresh job that fits you",
   },
+  applied: {
+    sent: "Sent you a notification: Northstar sent an application",
+    failed: "Couldn't deliver a notification about an application Northstar sent",
+  },
+  reply: {
+    sent: "Sent you a notification: a company wrote back",
+    failed: "Couldn't deliver a notification about a company writing back",
+  },
 } as const;
+
+// The event's aggregate and words for what a claim was for.
+function subjectOf(input: PushSubject): {
+  aggregate: string;
+  words: { sent: string; failed: string };
+} {
+  if ("jobId" in input) return { aggregate: `job:${input.jobId}`, words: RESULT_WORDS.fresh_job };
+  if ("appliedApplicationId" in input)
+    return {
+      aggregate: `application:${input.appliedApplicationId}`,
+      words: RESULT_WORDS.applied,
+    };
+  if ("replyId" in input)
+    return { aggregate: `mail_classification:${input.replyId}`, words: RESULT_WORDS.reply };
+  return { aggregate: `apply_handoff:${input.handoffId}`, words: RESULT_WORDS.handoff };
+}
 
 // Records what a claim came to, once, with its feed line: `push.sent` when at least one browser
 // took it, else `push.not_delivered`. A second record for the same claim stores nothing.
@@ -288,10 +317,7 @@ export async function recordPushResult(
   input: { candidateId: CandidateId; notificationId: string } & PushSubject & PushCounts,
 ): Promise<{ recorded: boolean }> {
   const outcome = input.sent > 0 ? "sent" : "failed";
-  const subject =
-    "jobId" in input
-      ? { aggregate: `job:${input.jobId}`, words: RESULT_WORDS.fresh_job }
-      : { aggregate: `apply_handoff:${input.handoffId}`, words: RESULT_WORDS.handoff };
+  const subject = subjectOf(input);
   return inSpan("db.push.result", { "northstar.push.outcome": outcome }, (span) =>
     db.transaction(async (tx) => {
       const [row] = await tx
