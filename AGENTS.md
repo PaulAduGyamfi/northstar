@@ -2258,7 +2258,8 @@ Exists now:
     body exactly that letter's fixed reply (`isRecruiterReplyBody`; `RECRUITER_REPLY_SENTENCES` and
     `recruiterReplyKind` moved to `packages/domain`, re-exported by `packages/profile`); no cites,
     follow-ups or Reply-To on another domain. Approving one only lets `funnel drafts` put it in
-    Gmail drafts; nothing is sent.
+    Gmail drafts; nothing is sent. `readApprovedReplies` leaves out one a recruiter rule approved
+    once Paul's regrade no longer fits its sentence (an F gets none), by the same SQL rule.
   - A nudge and a recruiter reply count their daily limits apart (`policyApprovalsToday`'s rule
     names).
   - Migration 0156 lets the decision CHECK take those names with no set. Its deferred

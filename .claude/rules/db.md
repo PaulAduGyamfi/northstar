@@ -243,8 +243,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   message's current letter (newest `recruiter_regrade`, else `weighted_grade`, else `grade`). Keep
   the names, switches and both bodies equal to the domain's (`builtin-kind-rules.test.ts` reads
   them from the migration), and the code's eligibility (`isEligibleRecruiterReply`,
-  `reply-write.ts`) reading the same letter. Tests of Paul's own flow for those kinds pause the
-  built-in rules first (`pauseBuiltInKindRules`, `src/test/pglite.ts`).
+  `reply-write.ts`) reading the same letter: both, and `readApprovedReplies`, go through the SQL
+  functions `recruiter_current_letter` and `recruiter_reply_fits`, so a reply a recruiter rule
+  approved is never put in Gmail drafts once Paul's regrade no longer fits it. A built-in prep plan
+  decision also needs its `prep_plan_request` row. Tests of Paul's own flow for those kinds pause
+  the built-in rules first (`pauseBuiltInKindRules`, `src/test/pglite.ts`).
 - The answer bank (GH-59) is `bank_answer`, `bank_answer_citation` and `bank_answer_use`:
   append-only (a trigger refuses UPDATE, DELETE and TRUNCATE), written only through
   `answer-write.ts`. An answer is stored only with a live Gate approval (kind `answer`, subject

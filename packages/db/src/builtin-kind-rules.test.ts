@@ -24,6 +24,7 @@ import { recordMailLink } from "./mail-link-write.js";
 import { requestPrepPlanApproval } from "./prep-plan-write.js";
 import { recordRecruiterGrade } from "./recruiter-grade-write.js";
 import { regradeRecruiterMessage } from "./recruiter-regrade-write.js";
+import { readApprovedReplies } from "./reply-approved-read.js";
 import { fileReplyDraft } from "./reply-write.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
 
@@ -328,6 +329,46 @@ describe("recruiter replies (ADR-0051)", () => {
   });
 });
 
+describe("a regrade after a recruiter reply was approved (ADR-0051)", () => {
+  // Past the approval's 2-minute undo window, so the Gmail draft list would take it.
+  const later = () => setGateClock(db, new Date(T0.getTime() + 5 * 60 * 1000));
+
+  it("lists the approved reply for Gmail drafts while the letter still fits", async () => {
+    await gradedRecruiterMail("B");
+    const requestId = await fileReply(reply());
+    await later();
+    expect((await readApprovedReplies(db, candidateId)).map((r) => r.requestId)).toEqual([
+      requestId,
+    ]);
+  });
+
+  it("leaves it out once Paul regrades the email to F", async () => {
+    await gradedRecruiterMail("B");
+    await fileReply(reply());
+    const regraded = await regradeRecruiterMessage(db, {
+      candidateId,
+      gmailMessageId: RECRUITER_MESSAGE,
+      grade: "F",
+    });
+    if (!regraded.ok) throw new Error(regraded.error.kind);
+    await later();
+    expect(await readApprovedReplies(db, candidateId)).toEqual([]);
+  });
+
+  it("leaves it out once a regrade picks another sentence", async () => {
+    await gradedRecruiterMail("A");
+    await fileReply(reply());
+    const regraded = await regradeRecruiterMessage(db, {
+      candidateId,
+      gmailMessageId: RECRUITER_MESSAGE,
+      grade: "D",
+    });
+    if (!regraded.ok) throw new Error(regraded.error.kind);
+    await later();
+    expect(await readApprovedReplies(db, candidateId)).toEqual([]);
+  });
+});
+
 // A recruiter reply on another graded message, for a case that needs a second live reply.
 async function fileReplyFor(r: ReplyPackage, message: string): Promise<string> {
   await recordMailLink(db, {
@@ -409,9 +450,41 @@ describe("the database's checks of the built-in rules (ADR-0051 item 3)", () => 
     expect(await forcedDecision("prep_plan", "Follow-ups by default", null)).toBe(CHECK_VIOLATION);
   });
 
-  it("refuses a built-in decision while its switch is paused", async () => {
+  // A real plan, filed while paused so it waits; only the switch can refuse a decision on it.
+  async function decideFiled(requestId: string, rule: string): Promise<string | null> {
+    return sqlState(
+      db.insert(approvalDecision).values({
+        candidateId,
+        requestId,
+        decision: "approved",
+        decidedBy: "policy",
+        policySetId: null,
+        ruleName: rule,
+        decidedAt: T0,
+        effectiveAt: T0,
+      }),
+    );
+  }
+
+  it("refuses a built-in decision on a filed plan while its switch is paused", async () => {
     await pause("agent:auto-prep-plan");
-    expect(await forcedDecision("prep_plan", "Prep plans by default", null)).toBe(CHECK_VIOLATION);
+    expect(await decideFiled(await prepPlanRequest(), "Prep plans by default")).toBe(
+      CHECK_VIOLATION,
+    );
+  });
+
+  it("allows a built-in decision on a filed plan while its switch is on", async () => {
+    await pause("agent:auto-prep-plan");
+    const requestId = await prepPlanRequest();
+    const resumed = await setKillSwitch(db, {
+      candidateId,
+      subsystem: "agent:auto-prep-plan",
+      enabled: true,
+      actor: "user",
+      reason: "Resumed in a test",
+    });
+    if (!resumed.ok) throw new Error("switch refused");
+    expect(await decideFiled(requestId, "Prep plans by default")).toBe(null);
   });
 
   it("refuses Paul's own rule's decision while its kind's switch is paused", async () => {
@@ -420,8 +493,9 @@ describe("the database's checks of the built-in rules (ADR-0051 item 3)", () => 
     expect(await forcedDecision("prep_plan", "Prep plans", setId)).toBe(CHECK_VIOLATION);
   });
 
-  it("allows a built-in prep plan decision while its switch is on", async () => {
-    expect(await forcedDecision("prep_plan", "Prep plans by default", null)).toBe(null);
+  // Filing through requestPrepPlanApproval, the allowed path, is covered above.
+  it("refuses a built-in prep plan decision with no plan filed from a stored proposal", async () => {
+    expect(await forcedDecision("prep_plan", "Prep plans by default", null)).toBe(CHECK_VIOLATION);
   });
 
   it("allows a recruiter reply rule's decision on the stored letter's reply", async () => {
@@ -458,9 +532,7 @@ describe("the database's checks of the built-in rules (ADR-0051 item 3)", () => 
 
   it("accepts exactly the recruiter reply bodies isRecruiterReplyBody accepts, per letter", async () => {
     const found = [
-      ...migration().matchAll(
-        /cur\.letter (?:IN \('A', 'B'\)|= '([CD])') AND rd\.body ~ '((?:[^']|'')*)'/g,
-      ),
+      ...migration().matchAll(/letter (?:IN \('A', 'B'\)|= '([CD])') AND body ~ '((?:[^']|'')*)'/g),
     ];
     const patterns: [RecruiterGradeLetter[], string][] = found.map((m) => [
       m[1] === undefined ? ["A", "B"] : [m[1] as RecruiterGradeLetter],

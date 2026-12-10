@@ -156,15 +156,12 @@ async function isEligibleRecruiterReply(
 ): Promise<boolean> {
   if (reply.cites.length > 0 || reply.followUps.length > 0 || reply.replyToOtherDomain)
     return false;
+  // The letter by the database's own rule (recruiter_current_letter, migration 0156), the one the
+  // commit check and the Gmail draft list read too.
   const result = (await db.execute(sql`
-    select coalesce(
-      (select rr.grade from recruiter_regrade rr
-        where rr.candidate_id = rg.candidate_id and rr.gmail_message_id = rg.gmail_message_id
-        order by rr.position desc limit 1),
-      rg.weighted_grade, rg.grade) as letter
-    from recruiter_grade rg
-    where rg.candidate_id = ${candidateId} and rg.gmail_message_id = ${reply.gmailMessageId}
-    limit 1`)) as unknown as { rows: { letter: string }[] };
+    select recruiter_current_letter(${candidateId}, ${reply.gmailMessageId}) as letter`)) as unknown as {
+    rows: { letter: string | null }[];
+  };
   const letter = result.rows[0]?.letter;
   if (letter !== "A" && letter !== "B" && letter !== "C" && letter !== "D") return false;
   return isRecruiterReplyBody(reply.body, letter);
