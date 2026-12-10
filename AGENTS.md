@@ -3558,6 +3558,12 @@ Exists now:
   the general filler's own context (`src/test/career-pages.ts`); only its DNS answer is a
   stand-in. It is sent once and ends as the `no_confirmation` handoff. A form that asks a new
   question after approval is `form_changed`, with nothing sent.
+  Since #794 item 39's limits slice also `src/limits-e2e.test.ts`, the limits on the same paths on
+  PGlite (only Greenhouse's API, Temporal and the browser, a stand-in `FormDriver`, are fakes):
+  the same-company hold (the freshest of two jobs at one company is queued, the other held while
+  that application is open and queued once it closes), Paul's `queue_daily_cap` across passes and
+  UTC days, and `APPLY_DAILY_CAP` (a second approved application waits `DailyCapReached` with no
+  browser opened until a day after the first claim, then goes).
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):

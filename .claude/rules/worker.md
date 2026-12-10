@@ -226,6 +226,9 @@ same way: a feed's career-site posting through the read, the filing, the approva
 `submitGeneric` in a real Chromium, with the real WebRTC check and guard and its checking proxy started (it carries no traffic: the route answers first; the proxy's own rules are `generic-browser-e2e.test.ts`'s and its own tests'). Its
 launcher (`routedGenericLaunch`, `src/test/career-pages.ts`) changes only the career site's DNS
 answer; never loosen any other check there to make it pass.
+`src/limits-e2e.test.ts` (#794 item 39) holds the same-company hold, the queue's daily cap and
+the apply daily cap end to end on the worker's own activities; its browser is a stand-in
+`FormDriver`, so the claim, the press record and the submitted move stay the gateway's own.
 Other domains' workflows arrive with their tickets.
 
 Rules:
