@@ -27,6 +27,9 @@ const SAME = "This is the cover letter you already added. Nothing changed.";
 const TYPE_FIX = "Northstar takes a PDF only. Save your letter as a PDF and try again.";
 const SIZE_FIX = "That file is bigger than 5 MB. Save it as a PDF without pictures.";
 const EMPTY = "That file is empty. Pick your cover letter again.";
+// The API refused the request's shape: a name over 255 characters, or a body too big to read.
+const NOT_TAKEN =
+  "Northstar couldn't take that file. Rename it to something short, then try again.";
 const UNAVAILABLE = "Northstar couldn't save it right now. Try again in a few minutes.";
 export const UNREACHABLE = "Couldn't reach Northstar. Nothing was changed.";
 const SIGNED_OUT = "You've been signed out. Sign in again, then add your letter.";
@@ -59,7 +62,8 @@ export function letterResultWords(
   if (status === 401) return SIGNED_OUT;
   if (status === 413) return SIZE_FIX;
   if (status === 400) {
-    if (error === "too_large" || error === "invalid_input") return SIZE_FIX;
+    if (error === "too_large") return SIZE_FIX;
+    if (error === "invalid_input") return NOT_TAKEN;
     if (error === "empty") return EMPTY;
     return TYPE_FIX;
   }

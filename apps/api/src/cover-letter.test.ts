@@ -132,7 +132,7 @@ describe("adding the cover letter (NS-390)", () => {
 
   it("refuses a name with a control character", async () => {
     const res = await upload("let\u0007ter.pdf", PDF);
-    expect([res.status, JSON.parse(res.body)]).toEqual([400, { error: "file_name" }]);
+    expect([res.status, JSON.parse(res.body), saves]).toEqual([400, { error: "file_name" }, []]);
   });
 
   it("answers 503 when it can't be stored, with nothing from the error", async () => {

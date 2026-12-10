@@ -63,6 +63,8 @@ export async function setCoverLetter(
           bytes: input.bytes,
           contentType: "application/pdf",
         });
+        // No lock: two identical saves at once may both record the letter, which names the same
+        // hash either way, so the newest is still the right one.
         const current = await readCoverLetter(tx, input.candidateId);
         if (current?.sha256 === file.sha256) return { saved: false, sha256: file.sha256 };
         await appendEvent(tx, span, {

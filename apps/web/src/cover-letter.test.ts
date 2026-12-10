@@ -43,10 +43,16 @@ describe("letterResultWords", () => {
     expect([
       letterResultWords(400, null, "file_type"),
       letterResultWords(400, null, "too_large"),
+      letterResultWords(400, null, "empty"),
+      letterResultWords(400, null, "invalid_input"),
+      letterResultWords(413, null),
       letterResultWords(401, null),
       letterResultWords(503, null, "unavailable"),
     ]).toEqual([
       "Northstar takes a PDF only. Save your letter as a PDF and try again.",
+      "That file is bigger than 5 MB. Save it as a PDF without pictures.",
+      "That file is empty. Pick your cover letter again.",
+      "Northstar couldn't take that file. Rename it to something short, then try again.",
       "That file is bigger than 5 MB. Save it as a PDF without pictures.",
       "You've been signed out. Sign in again, then add your letter.",
       "Northstar couldn't save it right now. Try again in a few minutes.",
