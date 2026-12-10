@@ -27,8 +27,8 @@ export type ProfileFacts = {
   settings: number;
   // Both answers nearly every form asks are given (REQUIRED_FACTUAL_FIELDS, NS-378), not just any.
   requiredAnswers: boolean;
-  // At least one browser gets notifications (NS-378).
-  pushSubscribed: boolean;
+  // At least one browser gets notifications (NS-378); null when its table isn't there yet.
+  pushSubscribed: boolean | null;
   preferences: boolean;
   watches: number;
   // Paul's stored Google sign-in for reading Gmail and Calendar (NS-320); "unknown" when the
@@ -116,9 +116,12 @@ export function checkItems(f: CheckFacts): CheckItem[] {
     temporalItem(f.temporal),
     ...profileItems(f.profile),
     ...googleItems(f.profile, f.flags.googleReadsSetUp, f.flags.claudeKeyNamed),
-    // The switches are Paul's settings in the app: unread with the database, they go unjudged.
-    ...(f.profile === null ? unreadFlagItems(f.flags) : flagItems(f.flags)),
-    ...notificationItems(f.flags.pushSetUp, f.profile),
+    // The switches are Paul's settings in the app, and they and the key pair are read through the
+    // worker's settings: unread with the database or a setting that won't load, they go unjudged.
+    ...(f.profile === null || f.badWorkerSetting !== null
+      ? unreadFlagItems(f.flags)
+      : flagItems(f.flags)),
+    ...(f.badWorkerSetting !== null ? [] : notificationItems(f.flags.pushSetUp, f.profile)),
     ...headlessShellItems(f.flags),
     ...switchItems(f.switches),
   ];
@@ -453,7 +456,7 @@ function unreadFlagItems(flags: CheckFacts["flags"]): CheckItem[] {
   return [
     {
       kind: "info",
-      text: "Whether finding jobs, preparing and sending are on wasn't checked: Northstar's database must answer first.",
+      text: "Whether finding jobs, preparing, sending and notifications are on wasn't checked: fix the problems above first.",
     },
     ...browserFileItems(flags),
   ];
@@ -516,6 +519,8 @@ function notificationItems(pushSetUp: boolean, p: ProfileFacts | null): CheckIte
       },
     ];
   }
+  // Unknown until its update is applied: the database's own line already says updates wait.
+  if (p.pushSubscribed === null) return [];
   return p.pushSubscribed
     ? [{ kind: "ok", text: "Notifications are on in at least one browser." }]
     : [

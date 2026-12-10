@@ -772,6 +772,40 @@ describe("the setup check's strict items (NS-378)", () => {
     ]);
   });
 
+  it("leaves the switches unjudged while the database can't be read, but still judges the browser file", async () => {
+    const r = await report(
+      finished({
+        database: async () => ({ reach: "unreachable" }),
+        browserRuns: async () => false,
+      }),
+    );
+    expect([
+      r.text.includes(
+        "Whether finding jobs, preparing, sending and notifications are on wasn't checked",
+      ),
+      r.text.includes("names a file that isn't there or can't be run"),
+      r.text.includes("finds no new jobs"),
+      r.text.includes("Notifications aren't set up"),
+    ]).toEqual([true, true, false, false]);
+  });
+
+  it("leaves the switches and notifications unjudged while a worker setting won't load", async () => {
+    const r = await report(finished({ env: { ...FINISHED_ENV, WORKER_BOARD_POLL: "maybe" } }));
+    expect([
+      r.text.includes(
+        "Whether finding jobs, preparing, sending and notifications are on wasn't checked",
+      ),
+      r.text.includes("finds no new jobs"),
+      r.text.includes("Notifications aren't set up"),
+    ]).toEqual([true, false, false]);
+  });
+
+  it("says nothing about a browser getting notifications while that table isn't there yet", async () => {
+    const db = { ...FINISHED_DB, profile: { ...FINISHED_DB.profile, pushSubscribed: null } };
+    const r = await report(finished({ database: async () => db }));
+    expect([todoCount(r.text), r.text.includes("Notifications are on")]).toEqual([0, false]);
+  });
+
   it("never prints the VAPID keys", async () => {
     const r = await report(finished());
     const keys = [FINISHED_ENV.PUSH_VAPID_PUBLIC_KEY, FINISHED_ENV.PUSH_VAPID_PRIVATE_KEY];

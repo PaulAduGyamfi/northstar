@@ -3057,7 +3057,9 @@ Exists now:
     `stat`, then `access(X_OK)`; never run, never printed).
   - So are the factual answers until both `REQUIRED_FACTUAL_FIELDS` are given.
   - So is notifications, until the `PUSH_VAPID_*` pair is set and a browser gets them.
-  - Unread with the database, the switches and notifications say they weren't checked.
+  - With the database unread or a worker setting that won't load, one line says the switches and
+    notifications weren't checked; the browser file is still judged. Subscriptions are counted
+    only (`countLivePushSubscriptions`), never read.
   Since NS-295 slice 2 also `pnpm start` and `pnpm stop` (`bin.ts launch|stop` → `src/launch/`):
   `launch` (`run.ts`, plain code over ports) runs the check's settings stage (`check --settings`,
   no database or Temporal, problems only), `docker compose -f docker-compose.yml up -d --wait`,

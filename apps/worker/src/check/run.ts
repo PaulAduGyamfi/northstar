@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { access, readFile, stat } from "node:fs/promises";
 import {
   connectDb,
+  countLivePushSubscriptions,
   type Db,
   listWatches,
   loadDbConfig,
@@ -10,7 +11,6 @@ import {
   readFeatureSettings,
   readGoogleGrantStatus,
   readKillSwitches,
-  readLivePushSubscriptions,
   readMigrationState,
   readPreferences,
   readProfileSettings,
@@ -145,17 +145,20 @@ export async function readDatabaseFacts(db: Db): Promise<DatabaseFacts> {
     };
   }
   const candidateId = CandidateId.parse(row.id);
-  const [resume, contact, settings, preferences, watches, switches, subscriptions] =
-    await Promise.all([
-      readScoringProfile(db, candidateId),
-      readContact(db, candidateId),
-      readProfileSettings(db, candidateId),
-      readPreferences(db, candidateId),
-      listWatches(db, candidateId),
-      readKillSwitches(db, candidateId),
-      readLivePushSubscriptions(db, candidateId),
-    ]);
+  const [resume, contact, settings, preferences, watches, switches] = await Promise.all([
+    readScoringProfile(db, candidateId),
+    readContact(db, candidateId),
+    readProfileSettings(db, candidateId),
+    readPreferences(db, candidateId),
+    listWatches(db, candidateId),
+    readKillSwitches(db, candidateId),
+  ]);
   const answered = new Set(settings.map((s) => s.field));
+  // A count only, never an endpoint or key (NS-378). Read apart: a database still waiting for
+  // NS-193's update has no subscription table, and "unknown" makes no line of its own.
+  const pushSubscribed = await countLivePushSubscriptions(db, candidateId)
+    .then((n) => n > 0)
+    .catch(() => null);
   // Read apart: a database still waiting for NS-319's update has no feature_setting yet, and the
   // check's own line about updates already says so.
   const features = await readFeatureSettings(db, candidateId).catch(() => ({}));
@@ -172,7 +175,7 @@ export async function readDatabaseFacts(db: Db): Promise<DatabaseFacts> {
       settings: settings.length,
       // The same two answers Today's checklist asks for (NS-378), not just any one.
       requiredAnswers: REQUIRED_FACTUAL_FIELDS.every((f) => answered.has(f)),
-      pushSubscribed: subscriptions.length > 0,
+      pushSubscribed,
       // Preferences count once they name at least one job title to look for.
       preferences: (preferences?.titles.length ?? 0) > 0,
       watches: watches.length,
