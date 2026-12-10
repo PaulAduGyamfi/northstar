@@ -444,6 +444,18 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
     expect([result.kind, page.urls]).toEqual(["needs_human", []]);
   });
 
+  it("stops for Paul, writing nothing, when his address already has its own + part", async () => {
+    await storeProfile();
+    await setContact(db, { candidateId, contact: { ...CONTACT, email: "test+jobs@example.com" } });
+    const page = reader({ kind: "form", page: WD_PAGE });
+    const result = await prepare(page.read);
+    expect([result.kind, page.urls, await listTenants(db, candidateId)]).toEqual([
+      "needs_human",
+      [],
+      [],
+    ]);
+  });
+
   it("gives a package on any other site no account step", async () => {
     await sourceAt(POSTING);
     await storeProfile();

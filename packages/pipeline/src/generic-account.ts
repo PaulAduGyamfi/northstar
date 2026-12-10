@@ -39,21 +39,18 @@ export async function accountPartFor(
 ): Promise<AccountPart> {
   const tenant = accountTenantOf(input.applyUrl);
   if (tenant === null) return { kind: "none" };
+  // An address that can't take a tag (it already has its own `+` part) would make Paul's own
+  // address the account's for good, and he may have an account there he never marked: Northstar
+  // would sign up beside it (ADR-0039 item 3). So it waits for Paul (security review).
+  if (!isTaggableAddress(input.contact.email)) return { kind: "needs_you" };
   // One address per tenant, kept for good once assigned, so every application there signs in
-  // with the same one. An address that can't take a tag (it already has its own `+` part) is used
-  // as it is.
-  const email = isTaggableAddress(input.contact.email)
-    ? taggedAddress(
-        input.contact.email,
-        (
-          await assignTag(db, {
-            candidateId: input.candidateId,
-            target: { tenantKey: tenant.tenantKey },
-            newTag: generateMailTag,
-          })
-        ).tag,
-      )
-    : input.contact.email;
+  // with the same one.
+  const { tag } = await assignTag(db, {
+    candidateId: input.candidateId,
+    target: { tenantKey: tenant.tenantKey },
+    newTag: generateMailTag,
+  });
+  const email = taggedAddress(input.contact.email, tag);
   const registered = await registerTenant(db, {
     candidateId: input.candidateId,
     tenantKey: tenant.tenantKey,

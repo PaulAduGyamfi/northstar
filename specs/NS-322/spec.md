@@ -356,7 +356,9 @@ The orchestrator agreed the plan on 2026-12-10 (#568's "Remaining" note):
   own address), and reads its status. `active` gives `sign_in`, any other usable status `create`,
   and no notice is pinned. The Gate derives the mode again (`deriveAccount`).
 - It stops for Paul, with `account_needs_you` and nothing opened, on Paul's own account, a tenant
-  at `needs_human` or `locked`, or a sign-up while the consent policy is "ask per site" (no notice
+  at `needs_human` or `locked`, an address that already has its own `+` part (it would make Paul's
+  own address the account's, beside one he may have; security review), or a sign-up while the
+  consent policy is "ask per site" (no notice
   is checked one by one yet, so the Gate would refuse it). The application page words it ("Northstar
   can't use its account on this job site, so you apply there yourself") and links to Job site
   accounts.
