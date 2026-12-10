@@ -105,6 +105,7 @@ export {
   readDiagnostic,
   recordDiagnostic,
   recordNeedsHuman,
+  recordSubmitPressed,
   recordSubmitted,
   type SubmissionView,
 } from "./apply-write.js";

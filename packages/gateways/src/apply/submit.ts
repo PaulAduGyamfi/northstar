@@ -31,6 +31,7 @@ import {
   NotApprovedError,
   OK,
   OPEN_TIMEOUT_MS,
+  pressRecorder,
   StepTimeout,
   SUBMIT_TIMEOUT_MS,
   stepReporter,
@@ -300,6 +301,7 @@ async function submit(
     resume,
     coverLetter,
     stepReporter(ports.onStep),
+    pressRecorder(ports, input.candidateId, id),
   );
   if (driven.ats !== "unknown") await report(driven.ats);
   if (driven.kind === "handoff") {
@@ -360,6 +362,7 @@ async function drive(
   resume: Uint8Array,
   coverLetter: Uint8Array | null,
   step: (s: ApplyStep) => void,
+  press: () => Promise<void>,
 ): Promise<Driven> {
   // The steps reached and how each ended (NS-358): fixed codes only, never a value or page text.
   const trace = traceRecorder();
@@ -408,6 +411,8 @@ async function drive(
     trace.end("done");
     step("submit");
     trace.start("submit");
+    // Recorded before the click and never cleared (NS-389): a crash mid-press still counts.
+    await press();
     const after = await within(SUBMIT_TIMEOUT_MS, driver.fillAndSubmit(plan.value.fills, uploads));
     if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
     if (after.kind === "page") pagePng = keptScreenshot(after.screenshotPng);
