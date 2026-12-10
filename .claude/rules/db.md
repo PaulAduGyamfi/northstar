@@ -658,6 +658,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `form_changed`, `no_confirmation`, `driver_error`, `outcome_unknown`; never `status_conflict`).
   A caller with no apply URL gets the one in the package its submission's decision approved
   (`storedApplyUrl`, the candidate's own rows only).
+  Since NS-383 slice 2 `readHandoffsToNotify` lists every `HANDOFF_REASONS` handoff for a push, but
+  one that isn't a challenge only within `ENDING_PUSH_WINDOW_HOURS` of opening by
+  `northstar_gate_now()`, so no backlog of old cards is pushed. Keep `HANDOFF_REASONS` equal to
+  `PUSH_HANDOFF_REASONS` (a test).
 - The tenant registry (NS-124) is `employer_tenant` (one per candidate and tenant key, never
   changed) and `tenant_account_status` (append-only; the newest row is the account's status, none
   means `none`), written only through `tenant-write.ts`. Start an account only with

@@ -2139,7 +2139,7 @@ Exists now:
   form label and counts the rest. `GET /handoffs` gives such an item `missing` (labels through
   `postingText`, at most 10, then a count; a failed read just leaves it off). The card lists the
   questions and links to "Answers for application forms" (`MISSING_WORDS`,
-  `apps/web/src/handoffs.ts`). Push stays challenge-only.
+  `apps/web/src/handoffs.ts`). It is pushed too since NS-383 slice 2 (below).
   Since NS-383 (slice 1) a handoff also opens for `form_changed`, `no_confirmation`,
   `driver_error` and `outcome_unknown`, so every stop that leaves an application at `needs_human`
   has a card with "I submitted it" (`status_conflict` doesn't: nothing was tried and the
@@ -2147,6 +2147,13 @@ Exists now:
   `outcome_unknown`), `openHandoff` reads it from the package the submission's own decision
   approved (`storedApplyUrl`). The card's Pre-fill and "check before you send it again" rules are
   unchanged: Pre-fill only on a known site where the form can't have gone out.
+  Since slice 2 every handoff reason is pushed, not only the challenges: `PUSH_HANDOFF_REASONS`
+  (`packages/domain`, the challenges plus `PUSH_ENDINGS`, held equal to `HANDOFF_REASONS` by a
+  test) in the feed's own words, ending "check before you send it again" for the three stops where
+  the form may have gone out (`PUSH_MAY_HAVE_GONE`), mirrored in `sw.js`. `readHandoffsToNotify`
+  lists a stop that isn't a challenge only within `ENDING_PUSH_WINDOW_HOURS` (24) of opening, by
+  the Gate's clock, so the cards already open when it shipped were never pushed. The claim, once
+  per handoff, is unchanged.
   Since NS-192 (slice 1) the package itself is stored: `requestPackageApproval` files the Gate
   request and stores the package in append-only `application_package` (`packages/db`,
   `application-package-schema.ts`) in one transaction. Its foreign key pins the request's id,
