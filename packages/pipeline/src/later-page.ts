@@ -5,7 +5,7 @@ import {
   type ContactDetails,
   type GenericFormPage,
   LATER_PAGE_PLAIN_FIELDS,
-  type LaterPageValue,
+  LaterPageValue,
   type MappedField,
   type PackageFile,
   valueKeyId,
@@ -118,10 +118,15 @@ export function laterPageValuesFor(
     if (usedOnPage1.has(valueKeyId(key))) continue;
     const question = CANONICAL_QUESTIONS.find((q) => q.factualField === field);
     if (question === undefined) continue;
+    // A canonical wording that reads as yes/no for a field that isn't yes/no renders nothing, and
+    // the field is left out: none of today's plain fields does (a canon change must keep it so).
     const found = answerFactual(question.text, settings);
     if (found.status !== "answered" || found.setting.field !== field) continue;
     if (gateNorm(found.answer) !== gateNorm(found.setting.value)) continue;
-    values.push({ key, value: found.answer, maxUses: 1 });
+    // A stored value the package refuses (a hidden character pasted in) is left out, so one
+    // setting no form asked about never stops every package.
+    const value = LaterPageValue.safeParse({ key, value: found.answer, maxUses: 1 });
+    if (value.success) values.push(value.data);
   }
   return values;
 }

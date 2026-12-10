@@ -139,8 +139,6 @@ describe("mapLaterPage", () => {
   });
 });
 
-// The first PGlite reads in a file warm the database up, which took over 6 s on a busy CI runner
-// (as run-read.test.ts found): these tests get 30 s, like those.
 describe("laterPageValuesFor (NS-162 slice 2)", () => {
   const RELOCATE = { field: "willing_to_relocate", qualifier: "", value: "yes" };
   const LINKEDIN = {
@@ -181,6 +179,13 @@ describe("laterPageValuesFor (NS-162 slice 2)", () => {
     expect(laterPageValuesFor([RELOCATE], [used])).toEqual([]);
   });
 
+  it("leaves out a stored value the package would refuse, listing the rest", () => {
+    const hidden = { field: "referral_source", qualifier: "", value: "A\u200Bfriend" };
+    expect(laterPageValuesFor([hidden, RELOCATE], [])).toEqual([
+      listed({ source: "setting", field: "willing_to_relocate", qualifier: null }, "Yes"),
+    ]);
+  });
+
   it("leaves out a rendering the Gate wouldn't accept", () => {
     expect(
       laterPageValuesFor([{ field: "work_arrangement", qualifier: "", value: "onsite" }], []),
@@ -198,6 +203,8 @@ describe("laterPageValuesFor (NS-162 slice 2)", () => {
   });
 });
 
+// The first PGlite reads in a file warm the database up, which took over 6 s on a busy CI runner
+// (as run-read.test.ts found): these tests get 30 s, like those.
 describe("mapStoredLaterPage (the worker's binding)", { timeout: 30_000 }, () => {
   let db: Db;
   let close: () => Promise<void>;
