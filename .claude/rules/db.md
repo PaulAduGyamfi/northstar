@@ -382,7 +382,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `application_package`; never copy it into an event, span, log or error. Readers that ask for
   an application's newest round look in both tables: `readPipelineWork` and
   `readMissedRounds` count a generic newest round (NS-316 slice 8c), `readPackageSignals` relays
-  its decisions, and `requeueTurnedDown` / `canPrepareAgain` read across both. Posting
+  its decisions, `requeueTurnedDown` / `canPrepareAgain` read across both, and (#794) `readQueueNames`
+  names a generic request from its row's application id (never the package body). Posting
   closure (`withdrawClosedApplications`) also closes a generic row's request. `missingPackages`
   lists the package requests with neither an `application_package` nor (since NS-336) a
   `generic_application_package` row, so the Queue never approves one Paul can't see. A generic
