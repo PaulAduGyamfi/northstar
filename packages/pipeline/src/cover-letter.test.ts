@@ -51,6 +51,7 @@ const inputs = (over: Partial<PackageInputs> = {}): PackageInputs => ({
   address: null,
   contact: { firstName: "Sam", lastName: "Rivera", email: "sam@example.com", phone: null },
   resume: { version: 1, pdfSha256: "a".repeat(64) },
+  resumeRefused: false,
   coverLetterSha256: null,
   settings: [],
   bank: [],

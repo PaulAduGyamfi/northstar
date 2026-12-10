@@ -71,8 +71,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   PGlite per test passed Vitest's 10 s hook limit on a busy CI runner. Since NS-370 the file's
   database starts while that setup file loads (`startSharedTestDb`), outside every hook, so the
   first test's `createTestDb()` only empties it: starting PGlite in the first `beforeEach` was what
-  still timed out. Never move that start back into a hook. Other packages' tests keep a fresh
-  database per call.
+  still timed out. Never move that start back into a hook. Since #794's health pass
+  `packages/pipeline` uses the same setup file (its vitest config): a fresh PGlite per test ran
+  every query cold and passed the 5 s test limit on a loaded runner. Other packages' tests keep a
+  fresh database per call.
 - Application status changes go through `transitionApplication` only, so each one writes its event.
   Since NS-393 slice 2 its one `queued` → `submitted` move is Paul's "I applied" on a site he
   applies to himself: by `user`, reason code `applied_by_hand`, `submittedVia: "handoff"`, and
@@ -246,7 +248,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (≤ 1,000 characters, no control characters); a CHECK ties the three together. It is never
   rule-approved, never banked (`readApprovedAnswerDrafts` leaves it out; `bankApprovedAnswer`
   refuses it) and read for a package only through `readFieldAnswers`, the application's own
-  approved ones. The question is the employer's text: never in an event, span or log.
+  approved ones. `requestPackageApproval` checks each field its producer names as one (`ownAnswers`) against
+  `readFieldAnswers` too, as the generic Gate does: never take an own answer on the producer's word. The question is the employer's text: never in an event, span or log.
 - Resilience state (NS-126, ADR-0007) is `dependency_breaker` (one row per dependency, written
   only through `breaker-write.ts`) and `kill_switch` (append-only, written only through
   `kill-switch-write.ts`; the newest row per subsystem is its state, no row means on). Breaker
@@ -301,6 +304,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   trigger), written only through `tailor-write.ts`; `readTailorInput` reads the current resume
   import (`kind = 'resume'`) and a ready job. The stored resume, validation and score hold Paul's
   lines and the job's requirements: `resume.tailored` carries ids, counts and flags only.
+  Since NS-403 a reader that sends a job's resume asks `readUsableTailoredResume`
+  (`tailor-usable.ts`): the current import's newest version whose stored `validation.ok` is true,
+  unless a later `resume.tailor_refused` event (`recordTailorRefused`, keyed per newest version and
+  page) stands, then nothing. Never read "the newest version" for sending.
 - Resume audits (NS-190) are `resume_audit`, `resume_audit_suggestion`, `resume_audit_decision`
   (one per suggestion of a run; accepted with a line or rejected) and `atom_line_edit` (Paul's
   line for an atom, from an accepted decision; the newest is the atom's current line),
@@ -499,6 +506,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Since slice 3d-1 an account step also seals only through `storeAccountSecret`, bound the same way
   (never `storeSealedSecret` under no claim), and reads through `readAccountTenant`,
   `countAccountsStartedToday` and `hasTenantSecret` (read-only; a yes or no, never a row or byte).
+  Since #794 the API's `GET /accounts` also reads `hasTenantSecret`, for that yes or no only.
   `claimLive` (tenant-write.ts) and `liveClaim` (vault-write.ts) are one rule written twice:
   change them together.
 - The positioning thesis (NS-127, stored since NS-155) is `positioning_thesis` and
@@ -717,7 +725,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `push-event-write.ts`: the `application.submitted` event with `submittedVia` `auto` or
   `approved`, or a `classified` answer kind on the candidate's own application (the link step's or
   Paul's link, never a dismissal), each within 24 hours by `northstar_gate_now()` (a reply both
-  received and sorted in it), the claim checking the same rule again. The endpoint must pass `endpointAllowed` (`packages/domain`) before it
+  received and sorted in it), the claim checking the same rule again. Since its last part
+  (migration 0152) a claim may also be an event that needs Paul
+  (`attention_event:<domain_event id>:notify`), read and claimed only through
+  `push-attention-write.ts`: a dead letter other than `push.notify`, `mail.status_proposed`,
+  `package.needs_human` other than `apply_by_hand`, or `google.grant_broken`, within 24 hours by
+  `northstar_gate_now()`. One push's events are claimed together under a per-candidate advisory
+  lock, never within `ATTENTION_PUSH_GAP_MINUTES` of the newest such claim (by `now()`, which
+  stamps claims), and `recordAttentionPushResult` records one event on `candidate:<id>`. The endpoint must pass `endpointAllowed` (`packages/domain`) before it
   is stored. Never put an endpoint, key or a push's words in an event or span: events carry row
   ids only.
 - Human handoffs (NS-121) are `apply_handoff` (one per submission a challenge or another stop for Paul stopped, with its

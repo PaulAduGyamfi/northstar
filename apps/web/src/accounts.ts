@@ -51,6 +51,8 @@ const Account = z.object({
   changedAt: z.string().nullable(),
   // Paul said he already has an account there (NS-322 slice 5).
   paulOwned: z.boolean(),
+  // Whether Northstar saved a password here (#794). An older API leaves it out: then Reveal shows.
+  hasPassword: z.boolean().default(true),
 });
 export const AccountsBody = z.object({ items: z.array(Account) });
 export type AccountView = z.infer<typeof Account>;
@@ -81,6 +83,9 @@ export type AccountRow = {
   added: string;
   // Paul's own account: Northstar holds no password for it, so there is nothing to reveal.
   mine: boolean;
+  // "Reveal password" shows only where Northstar saved one (#794): never a passkey prompt that
+  // ends in "No password is saved".
+  reveal: boolean;
 };
 export function accountRows(items: AccountView[]): AccountRow[] {
   return items.map((a) => ({
@@ -92,6 +97,7 @@ export function accountRows(items: AccountView[]): AccountRow[] {
     changed: a.changedAt === null ? "not changed since" : `changed ${day(a.changedAt)}`,
     added: a.paulOwned ? `You told Northstar on ${day(a.createdAt)}` : `Made ${day(a.createdAt)}`,
     mine: a.paulOwned,
+    reveal: !a.paulOwned && a.hasPassword,
   }));
 }
 

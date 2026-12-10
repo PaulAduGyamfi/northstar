@@ -181,6 +181,13 @@ const get = (detectionId: string, headers: Record<string, string> = { cookie }):
   send(server, { method: "GET", path: `/interviews/brief?detectionId=${detectionId}`, headers });
 
 describe("GET /interviews/brief", () => {
+  it("says no resume is imported, so the page can point to adding one (#794)", async () => {
+    await new Promise<void>((done) => server.close(() => done()));
+    await startServer({ ...basePorts, profile: async () => null });
+    const res = await get(D1);
+    expect([res.status, JSON.parse(res.body).hasResume]).toEqual([200, false]);
+  });
+
   it("refuses no session and the extension token with 401, reading nothing", async () => {
     const bearer = { authorization: "Bearer test-extension-token" };
     expect([(await get(D1, {})).status, (await get(D1, bearer)).status]).toEqual([401, 401]);
@@ -194,6 +201,7 @@ describe("GET /interviews/brief", () => {
       company: "Initech",
       canSummarize: false,
       leftOut: 0,
+      hasResume: true,
       lines: [
         {
           section: "role",

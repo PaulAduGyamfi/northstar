@@ -301,7 +301,7 @@ describe("kindWords (NS-301)", () => {
   });
   it("says what an empty inbox will show", () => {
     expect(INBOX_EMPTY).toBe(
-      'Emails about your applications show up here, grouped by job. That includes replies from companies and notes from recruiters. Northstar looks for them each time you check your inbox with it ("Check your inbox" in the setup guide shows how). Nothing has come in yet.',
+      "Emails about your applications show up here, grouped by job. That includes replies from companies and notes from recruiters. Connect Gmail in Settings, Gmail and Calendar. Then Northstar reads new email every 15 minutes. Nothing has come in yet.",
     );
   });
 });

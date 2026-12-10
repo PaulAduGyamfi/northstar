@@ -677,6 +677,19 @@ describe("answers for this application only (NS-374 item 10)", () => {
     expect(draftableQuestions(input, unanswered, { unmatched: true })).toEqual([]);
   });
 
+  it("never offers a negated unmatched question, as the general filler doesn't", () => {
+    const input = base({
+      questions: [q("question_8", "Why would you not want to ride in a submarine?")],
+    });
+    const result = assemblePackage(input);
+    const unanswered =
+      !result.ok && result.error.kind === "NeedsHuman" ? result.error.unanswered : [];
+    expect([
+      unanswered.map((u) => u.fieldName),
+      draftableQuestions(input, unanswered, { unmatched: true }),
+    ]).toEqual([["question_8"], []]);
+  });
+
   it("gives each form field and question its own id, never a catalog question's shape", () => {
     expect([
       fieldAnswerId("question_4", ASKED),

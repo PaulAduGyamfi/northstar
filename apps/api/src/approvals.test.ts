@@ -87,6 +87,8 @@ beforeEach(async () => {
     // NS-281 slice 3b: no answer drafts unless a test sets them.
     readAnswer: async () => null,
     missingAnswers: async () => [],
+    // #794 audit M1: no request is an answer unless a test says so.
+    answerRequests: async () => [],
     // NS-316: every package has a stored deterministic package unless a test says otherwise.
     missingPackages: async () => [],
     // NS-203: an edit of R1 files R2; anything else is no longer pending.
@@ -165,6 +167,7 @@ beforeEach(async () => {
           otherDomainReplies: (ids) => ports.otherDomainReplies(ids),
           readAnswer: (id) => ports.readAnswer(id),
           missingAnswers: (ids) => ports.missingAnswers(ids),
+          answerRequests: (ids) => ports.answerRequests(ids),
           missingPackages: (ids) => ports.missingPackages(ids),
           editReply: (input) => ports.editReply(input),
           answerContext: (id) => ports.answerContext(id),
@@ -1109,6 +1112,65 @@ describe("an answer draft in the queue (NS-281 slice 3b)", () => {
       reason: "Can't see it",
     });
     expect([asked, JSON.parse(res.body).outcomes[0].outcome]).toEqual([false, "rejected"]);
+  });
+});
+
+describe("an answer is approved only once its text was shown (#794 audit M1)", () => {
+  const STORED = {
+    canonicalId: "why-this-company",
+    kind: "company_specific" as const,
+    shortText: "I led a billing migration and want to do that work here.",
+    longText: null,
+    storyCount: 1,
+    atomCount: 2,
+  };
+  const decided = () => calls.filter((c) => Array.isArray(c) && c[0] === "decide");
+  const outcomesOf = (body: string) =>
+    (JSON.parse(body) as { outcomes: { requestId: string; outcome: string }[] }).outcomes;
+
+  it("refuses an answer whose text this server never served, reaching nothing", async () => {
+    ports.answerRequests = async (ids) => ids.filter((id) => id === R1);
+    const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect([outcomesOf(res.body), decided()]).toEqual([
+      [{ requestId: R1, outcome: "read_answer_first" }],
+      [],
+    ]);
+  });
+
+  it("approves it once Show the answer served its text, whatever the id's case", async () => {
+    ports.answerRequests = async (ids) => ids.filter((id) => id === R1);
+    // The store answers for any case of the id, as the database's uuid does.
+    ports.readAnswer = async (id) => (id.toLowerCase() === R1 ? STORED : null);
+    await get(`/approvals/answer?requestId=${R1.toUpperCase()}`);
+    const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect([res.status, decided()]).toEqual([
+      200,
+      [["decide", { requestIds: [R1], decision: "approve" }]],
+    ]);
+  });
+
+  it("passes only the shown answers of a batch to the Gate", async () => {
+    ports.answerRequests = async (ids) => ids;
+    ports.readAnswer = async (id) => (id === R1 ? STORED : null);
+    await get(`/approvals/answer?requestId=${R1}`);
+    const res = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
+    expect([outcomesOf(res.body)[0], decided()]).toEqual([
+      { requestId: R2, outcome: "read_answer_first" },
+      [["decide", { requestIds: [R1], decision: "approve" }]],
+    ]);
+  });
+
+  it("marks nothing read for an answer it couldn't find", async () => {
+    ports.answerRequests = async (ids) => ids;
+    await get(`/approvals/answer?requestId=${R2}`);
+    const res = await post("/approvals/decide", { requestIds: [R2], decision: "approve" });
+    expect(outcomesOf(res.body)).toEqual([{ requestId: R2, outcome: "read_answer_first" }]);
+  });
+
+  it("still turns down an answer whose text was never shown", async () => {
+    ports.answerRequests = async (ids) => ids;
+    await post("/approvals/decide", { requestIds: [R1], decision: "reject", reason: "no" });
+    expect(decided()).toEqual([["decide", { requestIds: [R1], decision: "reject", reason: "no" }]]);
   });
 });
 

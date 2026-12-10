@@ -32,6 +32,7 @@ import {
   type QueueKeyEvent,
   type QueueKeyState,
   queueKey,
+  READ_ANSWER_FIRST,
   READ_ANSWERS_FIRST,
   replyLines,
   secondsLeft,
@@ -288,9 +289,17 @@ describe("application package answers (NS-203 slice 5)", () => {
 
   it("shows one line per answer and says a choice can't be edited here", () => {
     expect(packageLines(ANSWERS)).toEqual([
-      "Why us?: I like what you build.",
-      "Relocate?: Yes (a choice: not editable here)",
+      "Why us? I like what you build.",
+      "Relocate? Yes (picked from a list, so it can't be changed here)",
     ]);
+  });
+
+  it("puts a colon only after a label with no mark of its own", () => {
+    expect(
+      packageLines([
+        { fieldName: "q", label: "Current city", value: "Springfield", editable: true },
+      ]),
+    ).toEqual(["Current city: Springfield"]);
   });
 
   it("says when Paul edited the answers, and when a package fills none", () => {
@@ -772,6 +781,39 @@ describe("a package sending an answer a rule banked (NS-365)", () => {
 
   it("says on the card why to read the answers first", () => {
     expect(READ_ANSWERS_FIRST).toContain("Show the answers");
+  });
+});
+
+describe("an answer waits for its text to be shown (#794 audit M1)", () => {
+  const answer = {
+    requestId: "a1",
+    kind: "answer" as const,
+    subject: "answer:a1",
+    requestedAt: "2026-12-10T12:00:00.000Z",
+    edited: false,
+  };
+
+  it("holds an answer's Approve until Show the answer ran on its card", () => {
+    expect([
+      mayApprove(answer, new Set()),
+      mayApprove(answer, new Set(["other"])),
+      mayApprove(answer, new Set(["a1"])),
+    ]).toEqual([false, false, true]);
+  });
+
+  it("never lists an answer under Decide several at once", () => {
+    const reply = { ...answer, requestId: "r1", kind: "email_reply" as const, subject: "x" };
+    expect(batchItems([answer, reply]).map((i) => i.requestId)).toEqual(["r1"]);
+  });
+
+  it("says an answer sent before it was shown wasn't approved", () => {
+    expect(summarizeOutcomes([{ requestId: "a1", outcome: "read_answer_first" }])).toBe(
+      "1 answer wasn't shown yet, so it wasn't approved. Show it first.",
+    );
+  });
+
+  it("says on the card to show the answer first", () => {
+    expect(READ_ANSWER_FIRST).toBe("Show the answer and read it before you approve it.");
   });
 });
 

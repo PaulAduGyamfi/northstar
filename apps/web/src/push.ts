@@ -19,7 +19,7 @@ export type PushOutcome = { ok: true; message: string } | { ok: false; message: 
 
 export const SW_PATH = "/sw.js";
 
-const KeyBody = z.object({
+export const KeyBody = z.object({
   publicKey: z.string().nullable(),
   subscriptions: z.number().nullable(),
 });

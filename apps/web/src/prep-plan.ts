@@ -29,25 +29,25 @@ const BLOCK_WORDS: Record<PrepPlanBody["blocks"][number]["kind"], string> = {
 export const RESCHEDULED_LINE =
   "The interview moved after this plan was made: reject it, and Northstar plans prep for the new time next time.";
 
-// "Tue, Dec 1, 10:00" in the given zone, 24-hour, so no AM/PM to misread.
+// "Tue, Dec 1, 10:00 AM" in the given zone, as Interviews and the rest of the app say times (#794).
 function dayAndTime(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", {
     timeZone,
     weekday: "short",
     month: "short",
     day: "numeric",
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
-    hourCycle: "h23",
+    hourCycle: "h12",
   }).format(new Date(iso));
 }
 
 function timeOnly(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", {
     timeZone,
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
-    hourCycle: "h23",
+    hourCycle: "h12",
   }).format(new Date(iso));
 }
 
@@ -58,7 +58,7 @@ export function prepPlanLines(plan: PrepPlanBody, timeZone: string): string[] {
   if (blocks.length === 0) lines.push("No prep blocks fit before this interview.");
   for (const b of blocks) {
     lines.push(
-      `${BLOCK_WORDS[b.kind]}: ${dayAndTime(b.start, timeZone)}-${timeOnly(b.end, timeZone)}`,
+      `${BLOCK_WORDS[b.kind]}: ${dayAndTime(b.start, timeZone)} to ${timeOnly(b.end, timeZone)}`,
     );
   }
   if (plan.rescheduled) lines.push(RESCHEDULED_LINE);

@@ -19,6 +19,8 @@ export const BriefBody = z.object({
   // Whether "Summarize it" works (NS-283 slice 6): the summary setting is on.
   canSummarize: z.boolean(),
   leftOut: z.number(),
+  // Whether a resume is imported (#794). An older API leaves it out: then nothing changes.
+  hasResume: z.boolean().default(true),
   lines: z.array(
     z.object({ section: z.enum(SECTIONS), text: z.string(), sources: z.array(Source) }),
   ),
@@ -141,7 +143,9 @@ export function briefIntro(brief: BriefBody, site: SiteResult | null = null): st
         : siteWords(site),
     );
   }
-  if (!brief.lines.some((l) => l.section === "match")) {
+  if (!brief.hasResume) {
+    lines.push("Add your resume, and Northstar matches it to this job's must-haves.");
+  } else if (!brief.lines.some((l) => l.section === "match")) {
     lines.push("Nothing on your resume matches this job's must-haves yet.");
   }
   if (brief.leftOut === 1) {
@@ -169,6 +173,11 @@ export function briefProblem(status: number, error: unknown): string {
     return "Northstar couldn't check every line of this brief, so it isn't shown.";
   }
   return "The brief couldn't be read right now. Try again in a minute.";
+}
+
+// With no resume imported, the brief links to adding one (#794).
+export function resumeLink(brief: BriefBody): { href: string; text: string } | null {
+  return brief.hasResume ? null : { href: "/settings/resume", text: "Add your resume" };
 }
 
 // Where Paul saves a company's web address, offered when a press finds none saved (NS-369).

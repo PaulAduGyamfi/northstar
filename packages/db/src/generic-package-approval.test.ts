@@ -132,7 +132,7 @@ async function storeJobInputs(): Promise<void> {
     jobId,
     profileSourceId: sourceId,
     resume: {},
-    validation: {},
+    validation: { ok: true },
     score: {},
     droppedSkills: [],
     summary: {

@@ -18,6 +18,7 @@ import {
   sourceWords,
   TimelineBody,
   tableRows,
+  timelineItems,
 } from "./pipeline";
 
 // The pipeline page's plain logic (NS-168), without a browser. Synthetic jobs only.
@@ -64,6 +65,13 @@ describe("STATUS_WORDS case (NS-312)", () => {
 });
 
 describe("nextStep", () => {
+  it("says Paul applies on the site himself when the job is one he applies to by hand (#794)", () => {
+    expect([nextStep("queued", false, true), nextStep("queued", false, false)]).toEqual([
+      "You apply on this job site yourself. Your resume and saved answers are below.",
+      "Northstar prepares the application next. If it needs something from you, it says so below.",
+    ]);
+  });
+
   it("says what happens next for every status, never a bare status word", () => {
     expect(
       ["discovered", "queued", "awaiting_approval", "submitting", "needs_human"].map((s) =>
@@ -279,5 +287,24 @@ describe("pipelineAction and detailAction (NS-301)", () => {
     expect(PIPELINE_EMPTY).toBe(
       "Every application Northstar prepares for you shows up here, from the first draft to an offer. To start one, pick a job you like.",
     );
+  });
+});
+
+describe("timelineItems (the 2026-12-10 click-through)", () => {
+  it("shows each sending step once: the status move, not the gateway's line that repeats it", () => {
+    const at = "2026-12-10T12:00:00.000Z";
+    const item = (type: string, line: string) => ({ occurredAt: at, type, actor: "system", line });
+    expect(
+      timelineItems([
+        item("apply_submission.claimed", "Sending an application through the company's job site"),
+        item("application.status_changed", "Sending the application"),
+        item(
+          "apply_submission.submitted",
+          "Submitted an application through the company's job site",
+        ),
+        item("application.status_changed", "Sent the application"),
+        item("apply_submission.needs_human", "The application needs you"),
+      ]).map((i) => i.line),
+    ).toEqual(["Sending the application", "Sent the application", "The application needs you"]);
   });
 });

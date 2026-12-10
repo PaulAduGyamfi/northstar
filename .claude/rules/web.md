@@ -276,6 +276,8 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-322 slice 5 "Accounts you already have" (`app/settings/accounts/mark-mine-form.tsx`)
   sends a pasted link only to `POST /accounts/mine` (never opened by the browser) and words the
   answer with `markWords`; Paul's own account reads `YOUR_OWN_WORDS` and has no Reveal password.
+  Since #794 Reveal password shows only where `GET /accounts`' `hasPassword` is true
+  (`accountRows`' `reveal`); a check the API couldn't make reads as true, never hiding a password.
 - An "Email reply" in the Queue (NS-237) shows its stored draft only when Paul asks ("Show the
   reply", the API's `GET /approvals/reply`), as plain text through `replyLines`: the recipient
   first, with the other-domain warning under it. An approve of a reply with no draft comes back
@@ -307,7 +309,9 @@ are CSS variables in `apps/web/app/globals.css`.
   through `signatureLines`, that its last page signs the company's statement and the name
   Northstar signs with (Paul's own, as the API sends it), or that it stops before that page; never
   hide or shorten it. Since slice 4c the card itself says it without a click (`siteLines`, from
-  `GET /approvals`' `site.oracle`), with what else the run fills. Since NS-162 slice 3b it may also offer Paul's saved answers to
+  `GET /approvals`' `site.oracle`), with what else the run fills. Since the security pass of 2026-12-10 it also says the statement's words are the company's own,
+  to read on its site, and that the street typed into the site's address box reaches the site's own
+  hints; never drop either line. Since NS-162 slice 3b it may also offer Paul's saved answers to
   sensitive questions as checkboxes (`LaterTicks`, `app/approvals/later-ticks.tsx`, from
   `GET /approvals/generic-package/tickable`, shown only when the list isn't empty; since slice 3c
   a banked answer's whole text too, as text only): "Add the
@@ -342,7 +346,9 @@ are CSS variables in `apps/web/app/globals.css`.
   the answer", `app/approvals/answer-preview.tsx`, the API's `GET /approvals/answer`), as plain
   text through `answerLines` (`src/answer-draft.ts`): the question, the answer, any longer version,
   whether it is reused, and counts of what it cites, never an id. An approve of an answer with no
-  draft comes back `missing_answer` and stays in the queue. Since NS-203 slice 6 its Edit (on the
+  draft comes back `missing_answer` and stays in the queue. Since #794's audit an answer is approved only once "Show the
+  answer" ran (`mayApprove`, `READ_ANSWER_FIRST` on its card; the API refuses it unread,
+  `read_answer_first`), and "Decide several at once" never lists one (`batchItems`). Since NS-203 slice 6 its Edit (on the
   card and on the Quick items card) changes only the answer's text, through
   `POST /approvals/edit-answer` after `answerEditProblem`, worded by `answerEditResultWords`: the
   saved words are Paul's own answer, waiting for his OK, and the queue reloads. An answer Paul
@@ -370,7 +376,9 @@ are CSS variables in `apps/web/app/globals.css`.
   everything is set up, "Get started" (`todaySetup`, `src/setup.ts`, from `GET /setup`: yes-or-no
   facts only; since NS-377 also whatever still stops an application from going out, so it never
   reads as done while nothing can be sent). Notifications are one button whose words follow this browser's state
-  (`pushControl`, `pushedHere` in `src/push.ts`). Since NS-366 Activity follows Paul's order (Up
+  (`pushControl`, `pushedHere` in `src/push.ts`). Until notifications' keys are set (`GET /push/key`'s `publicKey`
+  is null) there is no button, so the checklist's notifications step points to the guide instead
+  (`setupChecklist`'s `pushKeys`, the 2026-12-10 click-through). Since NS-366 Activity follows Paul's order (Up
   next first since NS-328 slice 4l, so the next step is never below the fold): Up next with the
   page's one `.primary` (To approve's count named as its items, "Review 5 items in To approve"),
   "New jobs found for you" (`newestMatches`: scored, not weak, newest first, at most 5) with "See
@@ -429,6 +437,12 @@ are CSS variables in `apps/web/app/globals.css`.
   folds them into its overall level too (`stuckCount`, `countOpenDeadLetters`: degraded while any
   wait, or while the count can't be read), so the nav's dot
   on every page never reads "All working" while one waits.
+  Since #794 Status also points to what the "needs your attention" push counts but other pages
+  decide (`elsewhereLines`, `src/status-elsewhere.ts`): applications stopped for Paul (not those
+  in To approve) and emails that may change an application, from `GET /applications` and
+  `GET /inbox/status-proposals`, each linked to its page; an unreadable list adds no line. Above
+  such a line, with every part working, the headline reads `WAITING_ELSEWHERE`, never "Everything
+  is working.".
 - The Inbox (NS-165, `/inbox`, `src/inbox.ts`) shows Gmail ids, counts, steps and flags only:
   subjects, senders and bodies are never stored, so never fetch or show them. A thread's link is
   shown only when `safeHref` passes and it points at `https://mail.google.com/`.
@@ -542,5 +556,6 @@ are CSS variables in `apps/web/app/globals.css`.
   from "Approve" only, `/approvals/approve?request=<uuid>`. Since NS-353 the day's quick-items push (`quick_items`,
   a count only, its words a copy of `pushWords` held by the parity test) opens `/approvals` too.
   Since NS-374 item 23 an application sent (`applied`, an id only) opens `/pipeline/<uuid>` and a
-  company's reply (`reply`, an id and an `about` code; never "rejected") opens `/inbox`; those two
-  are the only other paths `notificationclick` takes.
+  company's reply (`reply`, an id and an `about` code; never "rejected") opens `/inbox`, and
+  "needs your attention" (`attention`, a count only) opens `/health`; those three are the only
+  other paths `notificationclick` takes.

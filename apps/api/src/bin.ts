@@ -20,6 +20,7 @@ import {
   fileTypedAnswer,
   fillDraftJob,
   finishAccountHandoff,
+  hasTenantSecret,
   isSubsystemOn,
   listApplications,
   listConsentRecords,
@@ -483,6 +484,7 @@ try {
   // "I already have an account here", stored under his own contact address as `user`.
   const accounts = accountsEndpoints({
     listTenants: async () => listTenants(db, await candidateId()),
+    hasPassword: async (tenantKey) => hasTenantSecret(db, await candidateId(), tenantKey),
     markPaulOwned: async (tenant) => {
       const id = await candidateId();
       const contact = await readContact(db, id);

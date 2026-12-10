@@ -58,6 +58,11 @@ export type TailorRunDeps = {
   // the caller's own step limit (the worker's tailor activity has 2 minutes), so a slow call never
   // fails the tailoring. Default REWORD_TIMEOUT_MS.
   rewordTimeoutMs?: number;
+  // Records a refused page (NS-403: recordTailorRefused), so a job's older stored version is
+  // never sent in its place without a word. Given the page for its hash and the failures' count
+  // only: never the failures, which quote resume lines. A throw fails the tailoring, so the
+  // refusal is never lost.
+  refused?: (r: { profileSourceId: string; page: unknown; failures: number }) => Promise<void>;
 };
 
 export const REWORD_TIMEOUT_MS = 60_000;
@@ -147,7 +152,14 @@ export async function tailorForJob(
   const validation = validateTailoredResume(resume, master, job);
   // A line that cites no atom, a number or name its atoms don't hold, a lost role: never stored,
   // so the application waits for Paul rather than send a claim nothing backs (NS-374 R10).
-  if (!validation.ok) return { kind: "invalid", failures: validation.failures };
+  if (!validation.ok) {
+    await deps.refused?.({
+      profileSourceId: input.value.profileSourceId,
+      page: resume,
+      failures: validation.failures.length,
+    });
+    return { kind: "invalid", failures: validation.failures };
+  }
   const score = await preSendScoreFromPdf({ master, job, resume, pdf: pdf.bytes });
   const diff = diffResume(master, resume);
   const reworded = worded.outcome === "used" || worded.outcome === "reused";

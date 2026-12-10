@@ -52,7 +52,16 @@ export const STATUS_WORDS: Record<ApplicationStatus, string> = {
 // What happens next for an application, in one plain sentence under its title (NS-312), so its
 // page never shows a bare status word. One Paul turned down still reads "Waiting for your OK", but its
 // next step is "Prepare it again", not the Queue.
-export function nextStep(status: ApplicationStatus, canPrepareAgain: boolean | undefined): string {
+// `byHand`: the job is on a site Paul applies to himself (NS-393), so Northstar never prepares or
+// sends it there; the page offers its own link, resume and "I applied" below (#794).
+export function nextStep(
+  status: ApplicationStatus,
+  canPrepareAgain: boolean | undefined,
+  byHand = false,
+): string {
+  if (byHand && (status === "queued" || status === "package_ready")) {
+    return "You apply on this job site yourself. Your resume and saved answers are below.";
+  }
   // One case per status and no default, so a new status can't silently borrow another's sentence.
   switch (status) {
     case "discovered":
@@ -110,6 +119,15 @@ const Item = z.object({
   line: z.string(),
 });
 export type TimelineView = z.infer<typeof Item>;
+// The Apply Gateway's own lines that say again what the status moves say ("Sending an application
+// through the company's job site" beside "Sending the application"): an application's timeline
+// shows the move only (the 2026-12-10 click-through). Every claim is followed by its move.
+const REPEATS_A_MOVE = new Set(["apply_submission.claimed", "apply_submission.submitted"]);
+
+export function timelineItems<T extends { type: string }>(items: readonly T[]): T[] {
+  return items.filter((i) => !REPEATS_A_MOVE.has(i.type));
+}
+
 export const TimelineBody = z.object({
   application: Application,
   items: z.array(Item),

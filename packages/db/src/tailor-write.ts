@@ -6,8 +6,9 @@ import type { Db } from "./db.js";
 import { storeFileIn } from "./file-write.js";
 import { education, experienceAtom, profileSource, role, skill } from "./profile-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
-import { job } from "./schema.js";
+import { domainEvent, job } from "./schema.js";
 import { tailoredResume } from "./tailor-schema.js";
+import { TAILOR_REFUSED } from "./tailor-usable.js";
 
 // Tailored resumes (NS-146, TLR-001/003/005): the reader that feeds packages/profile's tailor and
 // the only writer of tailored_resume. Resume lines, requirements and skills stay in the table;
@@ -275,7 +276,25 @@ export async function saveTailoredResume(
             .limit(1);
           // A version from before NS-227 has no PDF: the same content makes a new version with
           // one (the table is append-only, so the old row can't be given it).
-          if (latest?.sha === contentSha256 && latest.pdf !== null) {
+          // A refusal recorded after the newest version (NS-403) makes that version unusable, so the
+          // same passing content is stored again as a newer version, which clears the refusal.
+          const refusedSince =
+            latest !== undefined &&
+            (
+              await tx
+                .select({ id: domainEvent.id })
+                .from(domainEvent)
+                .where(
+                  and(
+                    eq(domainEvent.candidateId, input.candidateId),
+                    eq(domainEvent.aggregate, `job:${input.jobId}`),
+                    eq(domainEvent.type, TAILOR_REFUSED),
+                    sql`(${domainEvent.payload} ->> 'afterVersion')::int >= ${latest.version}`,
+                  ),
+                )
+                .limit(1)
+            ).length > 0;
+          if (latest?.sha === contentSha256 && latest.pdf !== null && !refusedSince) {
             span.setAttribute("northstar.tailor.saved", false);
             return { version: latest.version, saved: false };
           }

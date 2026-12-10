@@ -114,41 +114,74 @@ describe("feedLine: the Apply Gateway (NS-120, NS-160)", () => {
 });
 
 describe("feedLine: employer accounts and consent (NS-124)", () => {
-  it("names the tenant and its ATS when one is registered", () => {
+  it("names the site the way Job site accounts does when one is registered (#794)", () => {
     expect(feedLine(ev("tenant.registered", { tenantKey: "workday:globex", ats: "workday" }))).toBe(
-      "Added workday:globex to your employer accounts",
+      "Added globex on Workday to your job site accounts",
     );
+    expect(
+      feedLine(ev("tenant.registered", { tenantKey: "workday:wayne-freight", ats: "workday" })),
+    ).toBe("Added wayne freight on Workday to your job site accounts");
   });
 
-  it("says how an account's status changed, in words", () => {
-    expect(
+  it("says where an account stands now, in the accounts page's words, never a code (#794)", () => {
+    const changed = (to: string) =>
       feedLine(
         ev("tenant.account_changed", {
           tenantKey: "workday:globex",
           from: "none",
-          to: "creating",
+          to,
           reason: "started",
         }),
-      ),
-    ).toBe("Account on workday:globex: none to creating (started)");
+      );
     expect(
+      ["creating", "verifying", "active", "locked", "needs_human", "none"].map(changed),
+    ).toEqual([
+      "Your account for globex on Workday: being set up",
+      "Your account for globex on Workday: waiting for the email to confirm it",
+      "Your account for globex on Workday: ready",
+      "Your account for globex on Workday: locked, so sign in yourself to unlock it",
+      "Your account for globex on Workday: needs you",
+      "Northstar has no account for globex on Workday yet",
+    ]);
+  });
+
+  it("says Paul's own account is his, never that it needs him (NS-322, #794 review)", () => {
+    const mark = (actor: string) =>
       feedLine(
-        ev("tenant.account_changed", {
-          tenantKey: "workday:globex",
-          from: "creating",
-          to: "needs_human",
-          reason: "challenge",
-        }),
-      ),
-    ).toBe("Account on workday:globex: creating to needs human (challenge)");
+        ev(
+          "tenant.account_changed",
+          { tenantKey: "workday:globex", from: "none", to: "needs_human" },
+          { actor },
+        ),
+      );
+    expect([mark("user"), mark("agent:apply")]).toEqual([
+      "You have your own account for globex on Workday, so Northstar won't make one there",
+      "Your account for globex on Workday: needs you",
+    ]);
+  });
+
+  it("says only that an account changed for a status it doesn't know", () => {
+    expect(
+      feedLine(ev("tenant.account_changed", { tenantKey: "workday:globex", to: "frozen" })),
+    ).toBe("Your account for globex on Workday changed");
+  });
+
+  it("names a job site it doesn't know, or a missing key, without the code", () => {
+    expect([
+      feedLine(ev("tenant.registered", { tenantKey: "taleo:acme" })),
+      feedLine(ev("tenant.registered", {})),
+    ]).toEqual([
+      "Added acme on a job site to your job site accounts",
+      "Added a job site to your job site accounts",
+    ]);
   });
 
   it("says which notice was accepted and where, never its text", () => {
     expect(feedLine(ev("consent.recorded", { tenantKey: "workday:globex", kind: "privacy" }))).toBe(
-      "Accepted the privacy notice on workday:globex",
+      "Accepted the privacy notice for globex on Workday",
     );
     expect(feedLine(ev("consent.recorded", { tenantKey: "workday:globex", kind: "terms" }))).toBe(
-      "Accepted the candidate terms on workday:globex",
+      "Accepted the candidate terms for globex on Workday",
     );
   });
 
@@ -627,17 +660,17 @@ describe("feedLine: fallbacks and bad payloads", () => {
 describe("feedLine: credential vault", () => {
   it("says a password was saved, and changed on a later version", () => {
     expect(feedLine(ev("vault_secret.stored", { tenant: "workday:acme", version: 1 }))).toBe(
-      "Saved the password for workday:acme",
+      "Saved the password for acme on Workday",
     );
     expect(feedLine(ev("vault_secret.stored", { tenant: "workday:acme", version: 2 }))).toBe(
-      "Changed the password for workday:acme",
+      "Changed the password for acme on Workday",
     );
   });
 
   it("says a saved password was used and what for", () => {
     expect(
       feedLine(ev("vault.opened", { tenant: "workday:acme", version: 1, purpose: "sign_in" })),
-    ).toBe("Used the saved password for workday:acme to sign in");
+    ).toBe("Used the saved password for acme on Workday to sign in");
   });
 });
 
@@ -767,5 +800,13 @@ describe("feedLine: lines speak to you (NS-311)", () => {
     expect(
       [...lines, ...withPayloads].filter((l) => /\bPaul\b|\bhis\b|profile graph|\batom/i.test(l)),
     ).toEqual([]);
+  });
+});
+
+describe("a refused tailoring in the feed (NS-403)", () => {
+  it("names the resume when the package stopped on invalid_resume", () => {
+    expect(feedLine(ev("package.needs_human", { reasons: { invalid_resume: 1 } }))).toBe(
+      "Check this application for resume",
+    );
   });
 });

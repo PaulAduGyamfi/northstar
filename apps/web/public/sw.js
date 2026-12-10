@@ -83,6 +83,22 @@ function isQuickItems(data) {
   );
 }
 
+// The most items one "needs your attention" push counts (MAX_ATTENTION_PER_PUSH in push-payload.ts).
+const MAX_ATTENTION_PER_PUSH = 50;
+
+// "Needs your attention" (NS-374 item 23): a whole count in range and nothing else, else false.
+function isAttention(data) {
+  return (
+    data &&
+    data.v === 1 &&
+    data.kind === "attention" &&
+    Object.keys(data).length === 3 &&
+    Number.isInteger(data.count) &&
+    data.count >= 1 &&
+    data.count <= MAX_ATTENTION_PER_PUSH
+  );
+}
+
 // An application Northstar sent (NS-374 item 23): a valid id and nothing else, else false.
 function isApplied(data) {
   return (
@@ -119,12 +135,13 @@ function isReply(data) {
 
 // Where a tap opens: the Queue with that request marked, built from the checked id only, never a
 // URL from the push; the overflow push opens the Queue; an application sent opens its own page and
-// a reply the Inbox; every other push opens Today (pushPath in push-payload.ts). A push never
+// a reply the Inbox, "needs your attention" Status; every other push opens Today (pushPath in push-payload.ts). A push never
 // approves: Paul approves in the Queue himself, signed in.
 function path(data) {
   if (isApproval(data)) return `/approvals?request=${data.id}`;
   if (isApplied(data)) return `/pipeline/${data.id}`;
   if (isReply(data)) return "/inbox";
+  if (isAttention(data)) return "/health";
   return isWaiting(data) || isQuickItems(data) ? "/approvals" : "/";
 }
 
@@ -205,6 +222,14 @@ function words(data) {
       tag: "quick_items",
     };
   }
+  if (isAttention(data)) {
+    const n = data.count;
+    return {
+      title: "Needs your attention",
+      body: `${n} ${n === 1 ? "thing needs" : "things need"} you in Northstar. Open it to see them.`,
+      tag: "attention",
+    };
+  }
   if (isApplied(data)) {
     return {
       title: "Application sent",
@@ -257,12 +282,12 @@ self.addEventListener("push", (event) => {
 });
 
 // Tapping opens this app's own page for the push on its own origin (Today, the Queue, the Queue
-// with the request marked, an application's approve page, an application's own page or the
-// Inbox), never a URL from the push. Only the paths `path` and `approvePath` build are taken; the
+// with the request marked, an application's approve page, an application's own page, the Inbox or
+// Status), never a URL from the push. Only the paths `path` and `approvePath` build are taken; the
 // approve page and an application's page always name their id.
 const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const OPENABLE = new RegExp(
-  `^/(?:approvals(?:\\?request=${UUID_RE})?|approvals/approve\\?request=${UUID_RE}|pipeline/${UUID_RE}|inbox)?$`,
+  `^/(?:approvals(?:\\?request=${UUID_RE})?|approvals/approve\\?request=${UUID_RE}|pipeline/${UUID_RE}|inbox|health)?$`,
 );
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();

@@ -9,6 +9,7 @@ import {
   RefreshedBody,
   refreshLink,
   refreshProblem,
+  resumeLink,
   SITE_RESULTS,
   SUMMARY_NOTE,
   SummaryBody,
@@ -25,6 +26,7 @@ const brief: BriefBody = {
   company: "Example Logistics",
   canSummarize: false,
   leftOut: 0,
+  hasResume: true,
   lines: [
     { section: "role", text: "Backend Engineer", sources: [posting] },
     {
@@ -147,6 +149,19 @@ describe("briefIntro", () => {
     expect(briefIntro(noMatch)[1]).toBe(
       "Nothing on your resume matches this job's must-haves yet.",
     );
+  });
+
+  it("points to adding a resume when none is imported, never says nothing matches (#794)", () => {
+    const noResume = {
+      ...brief,
+      hasResume: false,
+      lines: brief.lines.filter((l) => l.section !== "match"),
+    };
+    expect([briefIntro(noResume)[1], resumeLink(noResume), resumeLink(brief)]).toEqual([
+      "Add your resume, and Northstar matches it to this job's must-haves.",
+      { href: "/settings/resume", text: "Add your resume" },
+      null,
+    ]);
   });
 
   it("counts must-haves left out, in words for one and many", () => {

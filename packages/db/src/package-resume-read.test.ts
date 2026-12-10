@@ -76,7 +76,7 @@ describe("readPackageResume", () => {
       jobId: fixture.jobId,
       profileSourceId: resume.id,
       resume: { newer: true },
-      validation: {},
+      validation: { ok: true },
       score: {},
       droppedSkills: [],
       summary: {

@@ -36,6 +36,7 @@ export {
   type AnswerDraftKey,
   APPROVED_ANSWER_LIMIT,
   type ApprovedAnswerDraft,
+  answerRequestIds,
   type BankDraftError,
   bankApprovedAnswer,
   type EditAnswerError,
@@ -673,7 +674,7 @@ export {
 } from "./origin-write.js";
 // A package's inputs and the needs-you event (NS-227).
 // The Gate derives a package's policy facts itself (NS-213).
-export { type BankClaim, requestPackageApproval } from "./package-approval.js";
+export { type BankClaim, type OwnAnswer, requestPackageApproval } from "./package-approval.js";
 // The cover letter a waiting package sends (NS-390 slice 2b), for the Queue.
 export {
   type PackageCoverLetter,
@@ -795,6 +796,15 @@ export {
   readApprovalsToNotify,
   recordApprovalPushResult,
 } from "./push-approval-write.js";
+export {
+  ATTENTION_PUSH_GAP_MINUTES,
+  ATTENTION_PUSH_WINDOW_HOURS,
+  AttentionClaimMismatch,
+  attentionNotifyKey,
+  claimAttentionNotifications,
+  readAttentionToNotify,
+  recordAttentionPushResult,
+} from "./push-attention-write.js";
 export {
   APPLIED_PUSH_WINDOW_HOURS,
   type AppliedToNotify,
@@ -1003,6 +1013,15 @@ export {
   recordRoundStart,
 } from "./submission-run-start-write.js";
 export * as tailorSchema from "./tailor-schema.js";
+// Which tailored resume a job may send, and a refused tailoring (NS-403).
+export {
+  pageSha256,
+  readUsableTailoredResume,
+  recordTailorRefused,
+  TAILOR_REFUSED,
+  type TailorRefusal,
+  type UsableResume,
+} from "./tailor-usable.js";
 // Tailored resumes (NS-146, TLR-001/003/005).
 export {
   readResumeMaster,

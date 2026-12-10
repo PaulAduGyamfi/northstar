@@ -14,6 +14,7 @@ import {
   isSubsystemOn,
   listWatches,
   markGoogleGrantBroken,
+  pageSha256,
   readAlertCandidates,
   readAlertSettings,
   readAnswerDraftKeys,
@@ -59,6 +60,7 @@ import {
   recordPostingCheck,
   recordRedrive,
   recordRoundStart,
+  recordTailorRefused,
   releasePollLease,
   saveDraftedCoverLetter,
   saveFitScore,
@@ -784,6 +786,17 @@ export function pipelinePorts(
           // Paul's stored contact heads the resume (NS-333), so an employer knows whose it is.
           readContact: () => readContact(db, candidateId),
           readThesis: () => readCurrentThesis(db, candidateId),
+          // A refused page is recorded (NS-403), so the package step stops with invalid_resume
+          // instead of quietly sending an older stored version.
+          refused: async (r) => {
+            await recordTailorRefused(db, {
+              candidateId,
+              jobId,
+              profileSourceId: r.profileSourceId,
+              pageSha256: pageSha256(r.page),
+              failures: r.failures,
+            });
+          },
           ...(rewording === null
             ? {}
             : {

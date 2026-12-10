@@ -128,7 +128,7 @@ export async function packageFixture(
     jobId,
     profileSourceId: sourceId,
     resume: options.reworded === true ? { [REWORDED_RESUME_KEY]: "c".repeat(64) } : {},
-    validation: {},
+    validation: { ok: true },
     score: {},
     droppedSkills: [],
     summary: {

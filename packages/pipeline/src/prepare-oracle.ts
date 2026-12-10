@@ -12,6 +12,8 @@ import {
   PLACEHOLDER_ID,
   type PrepareResult,
   READY_TO_PREPARE,
+  resumeFiledRound,
+  resumeStop,
   withTag,
 } from "./prepare.js";
 
@@ -29,6 +31,12 @@ export async function prepareOraclePackage(
   if (!inputs) return { kind: "refused", reason: "not_found" };
   if (!READY_TO_PREPARE.includes(inputs.application.status)) {
     return { kind: "refused", reason: "not_queued" };
+  }
+  // A crashed round already filed moves on before any stop (NS-403).
+  // Only when the resume is no longer usable: otherwise the round replays as it always has.
+  if (!inputs.resume?.pdfSha256) {
+    const filedRound = await resumeFiledRound(db, input, inputs);
+    if (filedRound !== null) return filedRound;
   }
 
   const reasons: Record<string, number> = {};
@@ -55,7 +63,7 @@ export async function prepareOraclePackage(
   if (applyUrl === null) add("no_apply_page");
   if (!contact) add("no_contact");
   if (!address) add("no_address");
-  if (!pdf) add("no_resume_file");
+  if (!pdf) add(resumeStop(inputs));
   if (applyUrl === null || !contact || !address || !pdf) return needsYou();
 
   // The application's tagged address, kept for good once assigned, so a rerun builds the same

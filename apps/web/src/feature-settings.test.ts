@@ -160,9 +160,9 @@ describe("featureSaveWords", () => {
       featureSaveWords(200, true, { key: "follow_up_nudges", on: true }),
       featureSaveWords(200, true, { key: "follow_up_nudges", on: false }),
     ]).toEqual([
-      "Saved. It starts the next time you check your inbox with Northstar.",
-      "Saved. It stops the next time you check your inbox with Northstar.",
-      "Saved. Follow ups start the next time you check your inbox with Northstar.",
+      "Saved. It starts the next time Northstar reads your email.",
+      "Saved. It stops the next time Northstar reads your email.",
+      "Saved. Follow ups start the next time Northstar reads your email.",
       "Saved. Northstar will not write new follow ups. Ones already waiting stay under To approve.",
     ]);
   });
@@ -174,8 +174,8 @@ describe("featureSaveWords", () => {
     ]);
   });
 
-  it("says each inbox step runs only when Paul checks his inbox with Northstar", () => {
-    const where = '"Check your inbox" in the setup guide shows how.';
+  it("says each inbox step reads email once Paul connects Gmail in Settings, never a command", () => {
+    const where = "It reads your email once you connect Gmail in Settings, Gmail and Calendar.";
     expect(
       [
         FEATURE_WORDS.recruiter_extract.needs,

@@ -1,6 +1,7 @@
 import {
   type BankClaim,
   type Db,
+  type OwnAnswer,
   type RequestError,
   type RequestResult,
   requestPackageApproval,
@@ -24,6 +25,7 @@ export function filePackage(
     candidateId,
     package: assembled.package,
     claims: bankClaims(assembled),
+    ownAnswers: ownAnswers(assembled),
     actor: "system",
     idempotencyKey: `package:${assembled.package.packageId}`,
   });
@@ -45,4 +47,13 @@ export function bankClaims(assembled: Assembled): BankClaim[] {
     });
   }
   return claims;
+}
+
+// The fields filled from Paul's own approved answer for this application (NS-374 item 10). The
+// Gate reads each again from storage and refuses a package that names one wrongly; they count
+// `new` either way.
+export function ownAnswers(assembled: Assembled): OwnAnswer[] {
+  return assembled.sources.flatMap((s) =>
+    s.from === "this_application" ? [{ fieldName: s.fieldName, answerId: s.answerId }] : [],
+  );
 }

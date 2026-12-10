@@ -120,7 +120,7 @@ beforeEach(async () => {
     jobId,
     profileSourceId: source?.id ?? "",
     resume: {},
-    validation: {},
+    validation: { ok: true },
     score: {},
     droppedSkills: [],
     summary: {

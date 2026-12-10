@@ -96,6 +96,10 @@ export type QueueItem = z.infer<typeof Item>;
 export const READ_ANSWERS_FIRST =
   "Northstar saved one of these answers by itself, and no one has read it yet. Show the answers and read them before you approve.";
 
+// Said on an answer's card until its text was shown (#794 audit M1): the API approves an answer
+// only once it served the text.
+export const READ_ANSWER_FIRST = "Show the answer and read it before you approve it.";
+
 // Said on the card of a package whose application was once offered "apply on the job site
 // yourself" (#794): sending it again could send the application twice.
 export const MAY_HAVE_APPLIED =
@@ -109,8 +113,11 @@ export const MAY_HAVE_APPLIED =
 export function batchItems<T extends QueueItem>(items: readonly T[]): T[] {
   // Nor one sending files Paul added, named only on its own card (#794 item 11).
   // Nor one Paul may have applied to himself, warned of only on its own card (#794).
+  // Nor an answer, whose text the list doesn't show: it is approved on its own card or the Quick
+  // items card, once shown (#794 audit M1).
   return items.filter(
     (i) =>
+      i.kind !== "answer" &&
       i.readAnswersFirst !== true &&
       !i.coverLetter &&
       (i.extraFiles ?? []).length === 0 &&
@@ -127,6 +134,8 @@ export function mayApprove(
   lettersShown: ReadonlySet<string> = new Set(),
 ): boolean {
   if (item.coverLetter === "changed") return false;
+  // An answer waits for "Show the answer" (#794 audit M1), as the API does.
+  if (item.kind === "answer" && !shownIds.has(item.requestId)) return false;
   if (item.coverLetterDrafted === true && !lettersShown.has(item.requestId)) return false;
   return item.readAnswersFirst !== true || shownIds.has(item.requestId);
 }
@@ -169,6 +178,8 @@ export const Outcome = z.union([
       "approve_alone_files",
       // approve_alone_by_hand: one Paul may have applied to himself, only on its own card (#794).
       "approve_alone_by_hand",
+      // read_answer_first: an answer whose text wasn't shown yet (#794 audit M1).
+      "read_answer_first",
     ]),
   }),
 ]);
@@ -240,6 +251,7 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   const aloneLetter = outcomes.filter((o) => o.outcome === "approve_alone_letter").length;
   const oldLetter = outcomes.filter((o) => o.outcome === "letter_changed").length;
   const unreadLetter = outcomes.filter((o) => o.outcome === "read_letter_first").length;
+  const unreadAnswer = outcomes.filter((o) => o.outcome === "read_answer_first").length;
   const aloneFiles = outcomes.filter((o) => o.outcome === "approve_alone_files").length;
   const byHand = outcomes.filter((o) => o.outcome === "approve_alone_by_hand").length;
   const parts: string[] = [];
@@ -290,6 +302,11 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   if (oldLetter > 0) {
     parts.push(
       `${oldLetter} ${oldLetter === 1 ? "application sends" : "applications send"} a cover letter you since changed, so ${oldLetter === 1 ? "it wasn't" : "they weren't"} approved.`,
+    );
+  }
+  if (unreadAnswer > 0) {
+    parts.push(
+      `${unreadAnswer} ${unreadAnswer === 1 ? "answer wasn't" : "answers weren't"} shown yet, so ${unreadAnswer === 1 ? "it wasn't" : "they weren't"} approved. Show ${unreadAnswer === 1 ? "it" : "each"} first.`,
     );
   }
   if (noAnswer > 0) {
@@ -394,10 +411,15 @@ export const MAX_ANSWER = 10_000;
 
 // What Paul reads before he approves a package, one line per answer, as plain text. A choice
 // field says it can't be edited here (its value must be one of the form's own options).
+// A choice field's answer, which the Edit view leaves alone.
+const NOT_EDITABLE = " (picked from a list, so it can't be changed here)";
+
 export function packageLines(answers: PackageAnswer[], edited = false): string[] {
   if (answers.length === 0) return ["This application fills no questions."];
+  // A label that already ends in its own mark ("Relocate?") takes no colon after it.
   const lines = answers.map(
-    (a) => `${a.label}: ${a.value}${a.editable ? "" : " (a choice: not editable here)"}`,
+    (a) =>
+      `${a.label}${/[?:.!]$/.test(a.label.trim()) ? "" : ":"} ${a.value}${a.editable ? "" : NOT_EDITABLE}`,
   );
   if (edited) lines.push("Edited by you: you changed these answers after they were filled.");
   return lines;

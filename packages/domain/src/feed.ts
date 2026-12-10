@@ -55,6 +55,27 @@ function tenantAts(p: Payload): string {
 }
 
 const words = (s: string) => s.replaceAll("_", " ");
+
+// Where a job site account stands now, in the words Settings → Job site accounts uses (web's
+// ACCOUNT_WORDS, in sentence-middle case): keep the two equal.
+const ACCOUNT_NOW: Record<string, string> = {
+  creating: "being set up",
+  verifying: "waiting for the email to confirm it",
+  active: "ready",
+  locked: "locked, so sign in yourself to unlock it",
+  needs_human: "needs you",
+};
+
+// A tenant key (`workday:globex`) as Job site accounts names it (web's `accountName`, which this
+// matches): "globex on Workday", or the job site alone when the key names no employer. A missing or
+// odd key is "a job site".
+function accountName(key: string | undefined): string {
+  if (key === undefined) return UNKNOWN_SITE;
+  const at = key.indexOf(":");
+  const site = siteName(at === -1 ? key : key.slice(0, at));
+  const employer = at === -1 ? "" : key.slice(at + 1).replaceAll(/[-_]/g, " ");
+  return employer === "" ? site : `${employer} on ${site}`;
+}
 const capitalize = (s: string) => (s === "" ? s : s[0]?.toUpperCase() + s.slice(1));
 const lowerFirst = (s: string) => (s === "" ? s : s[0]?.toLowerCase() + s.slice(1));
 const who = (actor: string) => (actor === "user" ? "You" : "Northstar");
@@ -155,13 +176,14 @@ const TEMPLATES: Record<string, Template> = {
     return `${capitalize(dep)} stopped working after ${after}${error}. Northstar will try again soon`;
   },
   // The vault (NS-122): the tenant key and purpose code only, never anything secret.
+  // The vault's `tenant` is the tenant key, named as Job site accounts names it (#794).
   "vault_secret.stored": (p) => {
-    const tenant = name(p, "tenant") ?? "an employer account";
+    const tenant = accountName(name(p, "tenant"));
     const v = count(p, "version");
     return `${v !== undefined && v > 1 ? "Changed" : "Saved"} the password for ${tenant}`;
   },
   "vault.opened": (p) => {
-    const tenant = name(p, "tenant") ?? "an employer account";
+    const tenant = accountName(name(p, "tenant"));
     const purpose = name(p, "purpose");
     return `Used the saved password for ${tenant}${purpose ? ` to ${words(purpose)}` : ""}`;
   },
@@ -214,17 +236,23 @@ const TEMPLATES: Record<string, Template> = {
     if (outcome === "gave_up") return `${who(e.actor)} set an application aside after a challenge`;
     return `${who(e.actor)} closed an application that needed you`;
   },
-  // Employer accounts and consent (NS-124): the tenant key, statuses, reason code and notice
-  // kind only, never the account email, a URL or a notice's text.
+  // Employer accounts and consent (NS-124): the tenant key, statuses and notice kind only, never
+  // the account email, a URL or a notice's text. Shown as Job site accounts shows them ("globex on
+  // Workday", its status words; #794's click-through found the raw key and codes here).
   "tenant.registered": (p) =>
-    `Added ${name(p, "tenantKey") ?? "an employer"} to your employer accounts`,
-  "tenant.account_changed": (p) => {
-    const tenant = name(p, "tenantKey") ?? "an employer";
-    const from = name(p, "from");
+    `Added ${accountName(name(p, "tenantKey"))} to your job site accounts`,
+  "tenant.account_changed": (p, e) => {
+    const site = accountName(name(p, "tenantKey"));
     const to = name(p, "to");
-    const reason = name(p, "reason");
-    if (!from || !to) return `Account on ${tenant} changed`;
-    return `Account on ${tenant}: ${words(from)} to ${words(to)}${reason ? ` (${words(reason)})` : ""}`;
+    // Paul's "I already have an account here" (NS-322): his own, as the accounts page says it.
+    // It is the one move into needs_human made by Paul himself (his "My account is ready" moves to
+    // active), so the line knows it by that, never naming the mark (paul-owned-boundary.test.ts).
+    if (to === "needs_human" && e.actor === "user") {
+      return `You have your own account for ${site}, so Northstar won't make one there`;
+    }
+    if (to === "none") return `Northstar has no account for ${site} yet`;
+    const now = to && Object.hasOwn(ACCOUNT_NOW, to) ? ACCOUNT_NOW[to] : undefined;
+    return now ? `Your account for ${site}: ${now}` : `Your account for ${site} changed`;
   },
   "consent.recorded": (p) => {
     const notice: Record<string, string> = {
@@ -233,7 +261,7 @@ const TEMPLATES: Record<string, Template> = {
     };
     const kind = name(p, "kind");
     const what = (kind && notice[kind]) ?? "a notice";
-    return `Accepted ${what} on ${name(p, "tenantKey") ?? "an employer"}`;
+    return `Accepted ${what} for ${accountName(name(p, "tenantKey"))}`;
   },
   "consent.policy_set": (p, e) => {
     const policy = name(p, "policy");
@@ -431,7 +459,7 @@ const TEMPLATES: Record<string, Template> = {
     const details = [
       codes.includes("no_contact") && "contact details",
       codes.includes("no_phone") && "phone number",
-      codes.includes("no_resume_file") && "resume",
+      (codes.includes("no_resume_file") || codes.includes("invalid_resume")) && "resume",
       codes.includes("no_bank_answer") && "answers for this job",
       codes.some((code) => ["no_setting", "no_qualifier", "form_mismatch"].includes(code)) &&
         "saved answers for job forms",

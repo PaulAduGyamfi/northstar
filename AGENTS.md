@@ -679,7 +679,13 @@ Exists now:
   Since NS-374 R10 a page that fails `validateTailoredResume` is never scored or saved (`invalid`
   with its failures): `profile tailor` prints them and exits 1, and the worker's tailor answers
   `refused` (`invalid_resume`), so the package step stops with `no_resume_file` when the job has no
-  stored version. A version saved before that while failing its check is still read.
+  stored version. Since NS-403 (#934) a job's resume is only its usable version
+  (`readUsableTailoredResume`, `packages/db`, `tailor-usable.ts`): the newest from the current resume
+  import that passed its stored check and has a PDF, read by `readPackageInputs` (so the package step
+  and the Gate) and the by-hand download. The worker's tailor records a refused page once
+  (`recordTailorRefused`: `resume.tailor_refused` on the job by `system`, ids and counts only, keyed
+  by the newest version and the page's SHA-256), and while that refusal is newer than every usable
+  version the package stops with `invalid_resume` (`resumeRefused`, `resumeStop`), never an older page.
   Since NS-159 also the resume audit (`audit/`, AUD-001/002), plain code with no model or
   database yet:
   - `auditResume(master, targets)` scores impact, verbs, ATS re-parse, length, keyword coverage
@@ -713,7 +719,10 @@ Exists now:
   request's question in the canon's words, its kind, texts and counts of the stories and atoms it
   cites (never an id), the web app's "Show the answer" words it (`answerLines`,
   `src/answer-draft.ts`), and `POST /approvals/decide` never approves an `answer` request with no
-  stored draft (`missing_answer`, via `missingAnswerDrafts`); a reject still clears one. Since
+  stored draft (`missing_answer`, via `missingAnswerDrafts`); a reject still clears one. Since #794's
+  audit it never approves one, alone or in a batch, before `GET /approvals/answer` served its text
+  (`read_answer_first`, `answerRequestIds`, 30 minutes in memory), the card's Approve waits for
+  "Show the answer", and "Decide several at once" never lists an answer. Since
   slice 3c-1 the producer exists as plain code in `packages/pipeline` (`answers.ts`), and since
   slice 3c-2 the worker's job pipeline calls it (below): `draftableQuestions` (`assemble.ts`) picks the required
   free-text questions a package left at `no_bank_answer` whose narrative question code itself
@@ -770,13 +779,13 @@ Exists now:
   matches (`not_matched`, never disguised, a choice or optional) is drafted too, for that
   application only: `draftableQuestions(…, { unmatched: true })` asks it in the employer's own words
   (`askedAs`, the label trimmed to 1,000 characters, inside the route's `untrustedBlock`; prompt v3
-  unchanged), and the drafter files it as kind `this_application` under the form field's own id
+  unchanged; never a negated question, as `genericDraftable`), and the drafter files it as kind `this_application` under the form field's own id
   (`fieldAnswerId`: `field-` and 16 hex) with the question stored (`answer_draft.question`, covered
   by `answerContentSha256` for that kind only). It is never rule-approved, never banked
   (`readApprovedAnswerDrafts` leaves it out, `bankApprovedAnswer` answers `NotBankable`) and never
   another application's. `readFieldAnswers` gives the application's approved ones to
   `readPackageInputs` (`fieldAnswers`), and assembly fills that field while the form still asks
-  exactly the stored question and it fits (source `this_application`, counted `new`). To approve
+  exactly the stored question and it fits (source `this_application`, counted `new`). Since the security pass of 2026-12-10 the producer names those fields to the Gate (`ownAnswers`, `filePackage`), and `requestPackageApproval` reads each again through `readFieldAnswers` (a text box of the stored form, that answer's id, the same question by `askedAs`, the value its text with only `{company}` filled) and refuses a package that names one wrongly; an edit names none. To approve
   shows "The job's question: …" (hidden characters removed) and that it won't be reused. Since
   the general filler's slice the general filler (Ashby pages too) uses them: its producer keeps the
   read page with the job (a `job_form` row with ats `generic`, `pageQuestions` / `storedPage`,
@@ -1689,7 +1698,9 @@ Exists now:
   stories `selectEvidence` finds by their parts (never their title) as proof, and answers only a brief
   `checkInterviewBrief` accepts (else `503 brief_unchecked`). Each line's sources are words (a
   posting's title, a resume line, a story's title), never an id; labels go through `postingText`,
-  and line text is shown whole since the check held it to `quotable`. Since slice 3b the web
+  and line text is shown whole since the check held it to `quotable`. Since #794's click-through
+  the brief also says `hasResume`; with none imported the page says to add one and links to
+  "Your resume". Since slice 3b the web
   app's `/interviews` has "Show the brief" on each confirmed interview (`app/interviews/brief-preview.tsx`,
   words in `src/interview-brief.ts`), fetched only when Paul asks. Since slice 3c an open brief has
   "Read the company's website": only when Paul presses it, the API's `POST /interviews/brief/refresh`
@@ -2656,6 +2667,20 @@ Exists now:
   reads as `other`). Each only within 24 hours by the Gate's clock (a reply received and sorted
   in it). The worker's pass pushes them after waiting requests and before fresh jobs;
   their letters are on `application:<id>` and `mail_classification:<id>`, and `sw.js` mirrors both.
+  Since its last part (migration 0152) also "needs your attention": `AttentionPush`
+  (`{ v, kind: "attention", count }`, at most `MAX_ATTENTION_PER_PUSH`, 50; "N things need you in
+  Northstar", opening Status, `/health`, one replacing tag). It counts the candidate's events from
+  the last 24 hours by the Gate's clock that wait for Paul: a dead letter (never `push.notify`, so a
+  failed push never pushes again), `mail.status_proposed`, `package.needs_human` (never
+  `apply_by_hand`) and `google.grant_broken` (`push-attention-write.ts`, `packages/db`:
+  `readAttentionToNotify`, `claimAttentionNotifications`, all or nothing under a per-candidate
+  lock, key `attention_event:<event id>:notify`, `recordAttentionPushResult`, one event on
+  `candidate:<id>`). One push covers them all, at most one an hour (`ATTENTION_PUSH_GAP_MINUTES`,
+  from the newest such claim by the database clock); events in between wait for the next. The
+  worker's pass sends it last, after fresh jobs; its letters are on `candidate:<id>`. Status,
+  where the tap lands, also points to the two kinds other pages decide (`elsewhereLines`,
+  `apps/web/src/status-elsewhere.ts`): applications stopped for Paul and emails to decide in the
+  Inbox, each counted from that page's own list.
 - Verification windows (NS-151, VER-001…006) in `packages/db` (`verification-schema.ts`,
   `verification-write.ts`, append-only): `verification_window`, one `verification_window_restart`
   and one `verification_window_close` per window, and `verification_used_message` (one window per
@@ -2724,7 +2749,9 @@ Exists now:
     under another address is marked all the same; its stored address never changes). Answers:
     `marked`, `already_marked`, `400 not_an_account_site`, `409 no_contact` or `already_started`,
     `503 unavailable`. `GET /accounts` gives each tenant `paulOwned` (`listTenants`), and the page reads
-    it "Your own account. Northstar won't make one here." with no Reveal password.
+    it "Your own account. Northstar won't make one here." with no Reveal password. Since #794's
+    click-through `GET /accounts` also gives `hasPassword` (`hasTenantSecret`, a yes or no; a
+    failed check reads as yes), and Reveal password shows only where it is true.
   - Since NS-391 (#817, slice 2) also Oracle Recruiting Cloud sites: `oracleTenantOf`
     (`packages/domain`, `oracle-tenant.ts`, plain code, never fetched) reads
     `<tenant>.fa.<region>.oraclecloud.com` links on `/hcmUI/CandidateExperience/<locale>/sites/<site>/`
