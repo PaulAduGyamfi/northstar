@@ -32,6 +32,7 @@ export * from "./interview-brief.js";
 export * from "./interview-prep.js";
 export * from "./mail-status.js";
 export * from "./mail-tag.js";
+export * from "./oracle-tenant.js";
 export * from "./origin.js";
 export * from "./package-account.js";
 export * from "./part-names.js";

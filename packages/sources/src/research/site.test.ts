@@ -49,11 +49,14 @@ describe("readCompanySite", () => {
       companySiteTerms("https://jobs.lever.co/"),
       companySiteTerms("https://boards-api.greenhouse.io/"),
       companySiteTerms("https://uk.indeed.com/"),
+      // An Oracle Recruiting Cloud host is a job site, never a company's own site (NS-391).
+      companySiteTerms("https://acme.fa.us2.oraclecloud.com/"),
       companySiteTerms(HOME),
     ]).toEqual([
       { source: "lever", terms: "prohibited" },
       { source: "ats-api", terms: "prohibited" },
       { source: "uk.indeed.com", terms: "prohibited" },
+      { source: "oracle", terms: "prohibited" },
       { source: "company-site", terms: "public-feed" },
     ]);
   });
