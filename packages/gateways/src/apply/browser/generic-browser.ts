@@ -7,6 +7,7 @@ import type {
   GenericPageState,
   GenericUpload,
 } from "../generic-driver.js";
+import { ASHBY_APPLY_HOST } from "../guard.js";
 import { ASHBY, checkAshbyCollected, collectAshbyPage } from "./ashby-collect.js";
 import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
 import {
@@ -40,7 +41,6 @@ const FORM_PROBLEM = "northstar.apply.form_problem";
 // Ashby's application page has no <form> (NS-373): on its host the page is read with
 // `collectAshbyPage`, fields are found page-wide (the reader checked each locator names exactly its
 // own control in the application container), and the one submit button is Ashby's own class.
-const ASHBY_HOST = "jobs.ashbyhq.com";
 const NO_FORM = -1;
 const FORMS = "xpath=//form";
 const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not([type])';
@@ -199,7 +199,7 @@ export function genericChoose(
 
 export function createGenericDriver(options: GenericDriverOptions): GenericFormDriver {
   const { page, host, checks } = options;
-  const ashby = host === ASHBY_HOST;
+  const ashby = host === ASHBY_APPLY_HOST;
   const timeout = options.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
   page.setDefaultTimeout(timeout);
   let closed = false;

@@ -147,12 +147,16 @@ location lookup on focus, before the press; it was refused.
   page built from the second recording's structure (above), with every request aborted, as
   `launch-real.test.ts` does: the stand-in DOM can't show what `closest`, computed style and
   `getClientRects` answer in a real page.
-- **2b, the driver:** fill text by name, the resume by its id, Yes/No by pressing the button and
-  reading `aria-pressed` and the hidden checkbox back, the location by typing and clicking the one
-  exact option, then read the page again and press the one submit button. Behind `adapter:ashby`.
+- **2b, the driver:** fill text by name, the resume by its id, Yes/No by pressing the button (never
+  one already pressed) and reading `aria-pressed` back together with the hidden checkbox the page
+  sends, a fieldset by its member's place, then read the page again and press the one submit
+  button. Behind `adapter:ashby`.
   The page reports the reader's counts itself, so the driver never acts on them: it counts the
   one container and the one submit button with Playwright's own strict locators, reads again right
-  before the click, and finds a field by its entry path (`path:`) only for the location combobox.
+  before the click, and finds a field by its entry path (`path:`) only for the location box.
+  The location box is never typed into in this slice: a package can't map a value to a combobox
+  with no options, so a required location question stops the package (2c must treat it as
+  `unmapped_required`, a handoff) until a later slice adds a stored location to type.
 - **2c, the producer:** the general filler's one-time page read takes Ashby's container, so the
   job pipeline files an Ashby package to the Gate.
 

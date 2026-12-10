@@ -5,7 +5,7 @@ import { type Browser, type BrowserContext, chromium, type Page } from "playwrig
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { GenericFill } from "../generic-driver.js";
 import { ASHBY_LOCATION_LOCATOR } from "./ashby-collect.js";
-import { ashbyChoose } from "./ashby-fill.js";
+import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
 import type { DriverPage, DriverRoute } from "./driver.js";
 import { createGenericDriver, type GuardContext } from "./generic-browser.js";
 import { pageHtml } from "./test/ashby-page.js";
@@ -58,6 +58,25 @@ const UNDOING = `${SCRIPT}
 document.querySelectorAll(".ashby-application-form-input-yesno button").forEach((b) =>
   b.addEventListener("click", () => setTimeout(() => b.setAttribute("aria-pressed", "false"), 0)),
 );`;
+
+// A page like Ashby's might be: a second press on a pressed button turns it off, and "Yes" starts
+// pressed, as a saved answer would.
+const TOGGLING = `
+document.querySelectorAll(".ashby-application-form-input-yesno").forEach((box) => {
+  const [yes, no] = box.querySelectorAll("button");
+  const tick = box.querySelector("input");
+  yes.setAttribute("aria-pressed", "true");
+  tick.checked = true;
+  for (const b of [yes, no]) b.addEventListener("click", () => {
+    const on = b.getAttribute("aria-pressed") !== "true";
+    yes.setAttribute("aria-pressed", String(b === yes && on));
+    no.setAttribute("aria-pressed", String(b === no && on));
+    tick.checked = b === yes && on;
+  });
+});
+document.querySelector(".ashby-application-form-submit-button").addEventListener("click", () => {
+  window.sent = { authorized: document.querySelector('[name="auth-box"]').checked };
+});`;
 
 // A page whose Yes/No buttons show pressed but leave the checkbox the page sends as it was.
 const MISLEADING = SCRIPT.replace("tick.checked = b === yes;", "");
@@ -113,7 +132,7 @@ async function driverOn(script: string) {
 const FILLS: GenericFill[] = [
   { locator: "_systemfield_name", kind: "text", value: "Ada Example", optionIndex: null },
   { locator: "_systemfield_email", kind: "text", value: "ada@example.com", optionIndex: null },
-  { locator: "auth-box", kind: "radio_group", value: "No", optionIndex: 1 },
+  { locator: "auth-box", kind: "radio_group", value: "Yes", optionIndex: 0 },
   { locator: "q-heard", kind: "radio_group", value: "A job board", optionIndex: 1 },
   { locator: "q-why", kind: "textarea", value: "I like the work.", optionIndex: null },
 ];
@@ -139,7 +158,7 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
         {
           name: "Ada Example",
           email: "ada@example.com",
-          authorized: false,
+          authorized: true,
           heard: 1,
           why: "I like the work.",
           resume: "ada-example-resume.pdf",
@@ -230,6 +249,40 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
         `document.querySelectorAll('[aria-pressed="true"]').length`,
       );
       expect([clicked, pressed]).toEqual([-1, 0]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "never presses off a Yes or No answer that is already pressed",
+    async () => {
+      const yes: GenericFill = {
+        locator: "auth-box",
+        kind: "radio_group",
+        value: "Yes",
+        optionIndex: 0,
+      };
+      const driver = await driverOn(TOGGLING);
+      await driver.open(URL_);
+      await driver.fillAndSubmit([yes], RESUME);
+      expect(await sent()).toEqual({ authorized: true });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "reads nothing and ticks nothing for a locator in the voluntary survey",
+    async () => {
+      await driverOn(SCRIPT);
+      await tab.goto(URL_);
+      const value = await tab.evaluate(`(${ashbyValueOf.toString()})({ locator: "survey-q" })`);
+      const chose = await tab.evaluate(
+        `(${ashbyChoose.toString()})({ locator: "survey-q", index: 0, expected: 2 })`,
+      );
+      const ticked = await tab.evaluate(
+        `document.querySelectorAll('[name="survey-q"]:checked').length`,
+      );
+      expect([value, chose, ticked]).toEqual([{ count: -1, text: null, chosen: [] }, -1, 0]);
     },
     TIMEOUT_MS,
   );
