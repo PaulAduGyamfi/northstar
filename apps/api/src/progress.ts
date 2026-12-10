@@ -56,6 +56,8 @@ export const NEEDS_CODES = [
   "apply_by_hand",
   // NS-322: a job site's account Northstar can't use (Paul's own, waiting on him, or locked).
   "account_needs_you",
+  // NS-322: a job site behind an account wall whose forms Northstar can't fill yet (Workday).
+  "account_wall_not_ready",
 ] as const;
 const KNOWN = new Set<string>(NEEDS_CODES);
 

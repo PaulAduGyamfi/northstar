@@ -366,14 +366,23 @@ The orchestrator agreed the plan on 2026-12-10 (#568's "Remaining" note):
   (`queueMayOpen`, `ACCOUNT_WALL_FORMS_READY = false`). Workday's posting page has no form before
   sign-in, so the read would answer `not_a_form` and the job would use a day's slot for nothing.
   It lifts once Paul records the pages after sign-in (open question 4) and the filler maps them
-  (ADR-0039 item 2, with the Queue's "can't see this form until it signs in" line). Paul can still
-  prepare such a job himself.
+  (ADR-0039 item 2, with the Queue's "can't see this form until it signs in" line). Paul's own
+  "Prepare an application" on such a job stops too, before anything is registered or opened, with
+  `account_wall_not_ready` ("Northstar can't fill this job site's form yet, so you apply there
+  yourself"). The account part runs only once the flag is true.
+- A tenant first registered on another of Workday's data-centre hosts stops with
+  `account_needs_you` before the page is read, since the Gate files only on the registered host
+  (`readAccountTenant` now gives `tenantUrl`; reviewer). The registry is read first, so a tenant
+  registered earlier keeps its address and gets no new tag.
 
 ### Producer acceptance
 - [x] A Workday job's package carries `create` under the tenant's own tagged address, and the
   tenant is registered (`prepare-generic.test.ts`).
 - [x] A second round reuses the same address; another site's package has no account step.
-- [x] Paul's own account and "ask per site" stop for Paul before the page is opened.
+- [x] Paul's own account, "ask per site", an address with its own `+` part and another Workday
+  host stop for Paul before the page is opened; a tenant registered earlier keeps its address.
+- [x] While Workday's forms aren't ready, Paul's own prepare stops with `account_wall_not_ready`,
+  registering nothing.
 - [x] The queue never queues a Workday page while its forms aren't ready, and still asks the
   caller's check otherwise (`queue.test.ts`).
 
@@ -454,8 +463,8 @@ Agent 3 agreed to the shape (through the orchestrator, 2026-12-03).
 - Consent fails closed until the consent slice checks notices: under `auto` a pinned notice is
   refused (`package.account.noticeSha256`); under `ask_per_tenant` a `create` package is refused
   (`package.account`), while `sign_in` files.
-- (Since the producer slice above, `prepareGenericPackage` sets it.) No producer sets `account` yet: `preparePackage` registering the tenant and its tag first comes
-  with the Workday flow.
+- (Since the producer slice above, `prepareGenericPackage` sets it: `preparePackage` registering the tenant and its tag first came
+  with the Workday flow.)
 - The host check is exact for now, so a tenant registered on one Workday data-centre host
   (`acme.wd1…`) refuses a package on another (`acme.wd5…`). The Workday slice replaces it with the
   platform's own tenant key from the apply URL (ADR-0039 item 3), which must equal

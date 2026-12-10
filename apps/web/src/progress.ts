@@ -158,7 +158,9 @@ const STOP_SENTENCES: Record<string, string> = {
   // NS-393: Northstar never opens these sites; it gets the resume ready and Paul applies there.
   apply_by_hand: "This job site needs you to sign in, so you apply there yourself.",
   account_needs_you:
-    "Northstar can't use its account on this job site, so you apply there yourself.",
+    "Northstar won't use an account on this job site for you, so you apply there yourself.",
+  account_wall_not_ready:
+    "Northstar can't fill this job site's form yet, so you apply there yourself.",
 };
 
 // Codes the page has words or a link for. A stop with none of these still gets a way forward: a

@@ -82,6 +82,14 @@ describe("progressOf", () => {
     });
   });
 
+  it("passes on a job site's account stops (NS-322)", () => {
+    const needs = { account_needs_you: 1, account_wall_not_ready: 1 };
+    expect(progressOf("queued", { tailored: true, needs }, true)).toEqual({
+      step: "needs_you",
+      needs,
+    });
+  });
+
   it("gives a queued application with no facts no step", () => {
     expect(progressOf("queued", undefined, true)).toBe(null);
   });

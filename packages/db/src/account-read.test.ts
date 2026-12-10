@@ -82,11 +82,12 @@ describe("readAccountTenant", () => {
     expect(await read()).toBeNull();
   });
 
-  it("reads a new tenant as none, with its registry email and no start", async () => {
+  it("reads a new tenant as none, with its registry email and site and no start", async () => {
     await register();
     expect(await read()).toEqual({
       status: "none",
       email: TENANT.accountEmail,
+      tenantUrl: TENANT.tenantUrl,
       paulOwned: false,
       startedByClaim: null,
       startClaimLive: false,

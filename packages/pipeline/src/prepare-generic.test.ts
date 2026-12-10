@@ -8,6 +8,7 @@ import {
   readEventsAfter,
   readPackageInputs,
   readPipelineState,
+  registerTenant,
   saveTailoredResume,
   schema,
   setApprovalPolicies,
@@ -386,13 +387,16 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
   const sourceAt = (url: string) => pg().exec(`update job_source set url = '${url}'`);
 
   beforeEach(() => sourceAt(WD_POSTING));
+  // These drive the account part as it will run once Workday's forms are ready.
+  const prepareReady = (read: (url: string) => Promise<GenericPageRead>) =>
+    prepareGenericPackage(db, { candidateId, applicationId }, read, { accountWallsReady: true });
 
   const storedAccount = async () =>
     (await db.select().from(genericPackageSchema.genericApplicationPackage))[0]?.package.account;
 
   it("registers the site's account under its own tagged address and files a sign-up for Paul's OK", async () => {
     await storeProfile();
-    const result = await prepare(reader({ kind: "form", page: WD_PAGE }).read);
+    const result = await prepareReady(reader({ kind: "form", page: WD_PAGE }).read);
     const account = await storedAccount();
     const tenants = await listTenants(db, candidateId);
     expect([
@@ -407,7 +411,7 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
 
   it("keeps one address per site: a second round uses the same one", async () => {
     await storeProfile();
-    await prepare(reader({ kind: "form", page: WD_PAGE }).read);
+    await prepareReady(reader({ kind: "form", page: WD_PAGE }).read);
     const first = (await storedAccount())?.email;
     const { accountPartFor } = await import("./generic-account.js");
     const again = await accountPartFor(db, {
@@ -428,7 +432,7 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
     });
     if (!marked.ok) throw new Error(marked.error.kind);
     const page = reader({ kind: "form", page: WD_PAGE });
-    const result = await prepare(page.read);
+    const result = await prepareReady(page.read);
     expect([result.kind, page.urls, (await needsHumanEvents())[0]?.reasons]).toEqual([
       "needs_human",
       [],
@@ -440,7 +444,7 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
     await storeProfile();
     await setConsentPolicy(db, { candidateId, policy: "ask_per_tenant" });
     const page = reader({ kind: "form", page: WD_PAGE });
-    const result = await prepare(page.read);
+    const result = await prepareReady(page.read);
     expect([result.kind, page.urls]).toEqual(["needs_human", []]);
   });
 
@@ -448,7 +452,7 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
     await storeProfile();
     await setContact(db, { candidateId, contact: { ...CONTACT, email: "test+jobs@example.com" } });
     const page = reader({ kind: "form", page: WD_PAGE });
-    const result = await prepare(page.read);
+    const result = await prepareReady(page.read);
     expect([result.kind, page.urls, await listTenants(db, candidateId)]).toEqual([
       "needs_human",
       [],
@@ -456,10 +460,53 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
     ]);
   });
 
+  it("stops for Paul's own prepare, registering and opening nothing, while Workday's forms aren't ready", async () => {
+    await storeProfile();
+    const page = reader({ kind: "form", page: WD_PAGE });
+    const result = await prepare(page.read);
+    expect([
+      result.kind,
+      page.urls,
+      await listTenants(db, candidateId),
+      (await needsHumanEvents())[0]?.reasons,
+    ]).toEqual(["needs_human", [], [], { account_wall_not_ready: 1 }]);
+  });
+
+  it("keeps the address of a tenant registered earlier", async () => {
+    await storeProfile();
+    const earlier = await registerTenant(db, {
+      candidateId,
+      tenantKey: "workday:acme",
+      tenantUrl: `https://${WD_HOST}/`,
+      accountEmail: "test+ns-abcdef@example.com",
+    });
+    if (!earlier.ok) throw new Error(earlier.error.kind);
+    await prepareReady(reader({ kind: "form", page: WD_PAGE }).read);
+    expect((await storedAccount())?.email).toBe("test+ns-abcdef@example.com");
+  });
+
+  it("stops for Paul, opening nothing, when the site was registered on another of Workday's hosts", async () => {
+    await storeProfile();
+    const earlier = await registerTenant(db, {
+      candidateId,
+      tenantKey: "workday:acme",
+      tenantUrl: "https://acme.wd1.myworkdayjobs.com/",
+      accountEmail: "test+ns-abcdef@example.com",
+    });
+    if (!earlier.ok) throw new Error(earlier.error.kind);
+    const page = reader({ kind: "form", page: WD_PAGE });
+    const result = await prepareReady(page.read);
+    expect([result.kind, page.urls, (await needsHumanEvents())[0]?.reasons]).toEqual([
+      "needs_human",
+      [],
+      { account_needs_you: 1 },
+    ]);
+  });
+
   it("gives a package on any other site no account step", async () => {
     await sourceAt(POSTING);
     await storeProfile();
-    await prepare(reader({ kind: "form", page: PAGE }).read);
+    await prepareReady(reader({ kind: "form", page: PAGE }).read);
     expect([await storedAccount(), await listTenants(db, candidateId)]).toEqual([undefined, []]);
   });
 });
