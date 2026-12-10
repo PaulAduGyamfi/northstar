@@ -366,6 +366,11 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     if (!field || field.kind !== fill.kind)
       throw new DriverError(`the form has no ${fill.kind} ${shown(fill.locator)}`);
     if (fill.kind === "text" || fill.kind === "textarea") {
+      // On Ashby's page the field is found page-wide: make sure it is still the one in the
+      // application container before anything is typed into it.
+      if (index === NO_FORM && (await currentValue(index, fill.locator)).count !== 1) {
+        throw new DriverError(`${shown(fill.locator)} isn't on the approved page`);
+      }
       const target = await targetOf(index, fill.locator);
       guard();
       await target.fill(fill.value);

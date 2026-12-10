@@ -41,13 +41,24 @@ export function ashbyValueOf(arg: { locator: string }, d?: AshbyDoc): GenericVal
   }
   const type = (first.getAttribute("type") ?? "").toLowerCase();
   const box = first.closest(".ashby-application-form-input-yesno");
+  // A box a script drew around more than the one question (the container, the survey) isn't it.
+  if (
+    box !== null &&
+    (!app.contains(box) || box.closest(".ashby-survey-form-container") !== null)
+  ) {
+    return { count: -1, text: null, chosen: [] };
+  }
   // A Yes/No pair: its one hidden checkbox names it, and its two buttons say which is pressed.
+  // The checkbox is what the page sends, so a pressed button counts only when it agrees.
   if (box !== null && found.length === 1 && type === "checkbox") {
     const buttons = all(box, "button");
     const chosen: number[] = [];
     ["Yes", "No"].forEach((word, place) => {
       const same = buttons.filter((b) => (b.textContent ?? "").trim() === word);
-      if (same.length === 1 && same[0]?.getAttribute("aria-pressed") === "true") chosen.push(place);
+      const agrees = place === 0 ? first.checked === true : first.checked !== true;
+      if (same.length === 1 && same[0]?.getAttribute("aria-pressed") === "true" && agrees) {
+        chosen.push(place);
+      }
     });
     return { count: 1, text: null, chosen };
   }
@@ -87,6 +98,12 @@ export function ashbyChoose(
   }
   const first = members[0] as AshbyNode;
   const box = first.closest(".ashby-application-form-input-yesno");
+  if (
+    box !== null &&
+    (!app.contains(box) || box.closest(".ashby-survey-form-container") !== null)
+  ) {
+    return -1;
+  }
   if (box !== null && members.length === 1) {
     if (arg.expected !== 2) return 2;
     const word = arg.index === 0 ? "Yes" : "No";

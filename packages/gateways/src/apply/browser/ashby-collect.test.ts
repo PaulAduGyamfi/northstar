@@ -289,6 +289,14 @@ const REFUSED: [string, string, string][] = [
     "unreachable_field",
   ],
   [
+    "a submit button hidden from sight",
+    pageHtml().replace(
+      '<button class="ashby-application-form-submit-button">',
+      '<button class="ashby-application-form-submit-button" style="display:none">',
+    ),
+    "submits",
+  ],
+  [
     "two application containers",
     pageHtml().replace(
       '<button class="ashby-application-form-submit-button">',

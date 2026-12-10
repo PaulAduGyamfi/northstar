@@ -5,6 +5,7 @@ import { type Browser, type BrowserContext, chromium, type Page } from "playwrig
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { GenericFill } from "../generic-driver.js";
 import { ASHBY_LOCATION_LOCATOR } from "./ashby-collect.js";
+import { ashbyChoose } from "./ashby-fill.js";
 import type { DriverPage, DriverRoute } from "./driver.js";
 import { createGenericDriver, type GuardContext } from "./generic-browser.js";
 import { pageHtml } from "./test/ashby-page.js";
@@ -57,6 +58,9 @@ const UNDOING = `${SCRIPT}
 document.querySelectorAll(".ashby-application-form-input-yesno button").forEach((b) =>
   b.addEventListener("click", () => setTimeout(() => b.setAttribute("aria-pressed", "false"), 0)),
 );`;
+
+// A page whose Yes/No buttons show pressed but leave the checkbox the page sends as it was.
+const MISLEADING = SCRIPT.replace("tick.checked = b === yes;", "");
 
 let browser: Browser;
 let context: BrowserContext;
@@ -186,6 +190,46 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
       };
       const error = await driver.fillAndSubmit([survey], []).catch((e: Error) => e.message);
       expect([error, await sent()]).toEqual(["the form has no radio_group survey-q", null]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses nothing when a pressed Yes or No button disagrees with the checkbox the page sends",
+    async () => {
+      const yes: GenericFill = {
+        locator: "auth-box",
+        kind: "radio_group",
+        value: "Yes",
+        optionIndex: 0,
+      };
+      const driver = await driverOn(MISLEADING);
+      await driver.open(URL_);
+      const error = await driver.fillAndSubmit([yes], RESUME).catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual(["auth-box doesn't hold its approved value", null]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "never clicks a Yes or No button when the box around the checkbox reaches past the application",
+    async () => {
+      await driverOn(SCRIPT);
+      await tab.goto(URL_);
+      // A script draws the Yes/No class around the whole page, and the question's own box loses it.
+      await tab.evaluate(`
+        for (const box of document.querySelectorAll(".ashby-application-form-input-yesno")) {
+          box.classList.remove("ashby-application-form-input-yesno");
+        }
+        document.body.classList.add("ashby-application-form-input-yesno");
+      `);
+      const clicked = await tab.evaluate(
+        `(${ashbyChoose.toString()})({ locator: "auth-box", index: 0, expected: 2 })`,
+      );
+      const pressed = await tab.evaluate(
+        `document.querySelectorAll('[aria-pressed="true"]').length`,
+      );
+      expect([clicked, pressed]).toEqual([-1, 0]);
     },
     TIMEOUT_MS,
   );
