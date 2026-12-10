@@ -96,6 +96,10 @@ cut in four, each its own PR:
   Decided without Paul: every Oracle ending is a `form`-stage handoff (no account is made, so
   "My account is ready" has nothing to finish), a sign-in stop reads as `account`, and what the
   site kept from an earlier application reads as `form_changed`.
+  3d-2 as built: `dbOracleSteps` (gateway) and `oracleStepsPorts` (worker), bound only while the
+  stored Google reads are set up; the code's wait capped to the run's time left. Until slice 4b
+  binds the pipeline's question rule, `keyForQuestion` answers nothing, so a required employer
+  question stops before Submit (decided without Paul: the safe default).
 
 Paul's decisions for 3b–4 (2026-12-10, relayed by the orchestrator and recorded on #817), all the
 recommended options:

@@ -118,6 +118,9 @@ resend or a failed wait, never in Temporal's history, a span or an error. It bui
 reader through `pausableReads`: never take a reader from a caller. It opens no window when reads can't happen. Since
 NS-322 slice 3d-2b its caller is the account steps (`accountStepsPorts`, `wiring.ts`), bound into
 submissions only while the stored reads are set up; the vault key is read from its file per run.
+Since NS-391 slice 3d-2 an Oracle package's code sign-in uses the same port (`oracleStepsPorts`,
+through `dbOracleSteps`), bound under the same condition; the gateway caps its wait to the run's
+time. Never bind its `keyForQuestion` to anything but the pipeline's own factual rule.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
 only while the board poll is on (since NS-351 Paul's stored `board_poll`, read each pass by
 `boardPollOn`, else `WORKER_BOARD_POLL`; default on since NS-398; its pass does nothing while off; a failed
