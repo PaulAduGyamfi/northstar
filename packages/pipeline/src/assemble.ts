@@ -61,6 +61,8 @@ export type AssemblyInput = {
   resume: PackageFile;
   coverLetter: PackageFile | null;
   coverLetterRequired: boolean;
+  // Files Paul added for the form's other upload fields (#794 item 11), as the package sends them.
+  extraFiles?: NonNullable<ApplicationPackage["extraFiles"]>;
   questions: readonly FormQuestion[];
   settings: readonly Setting[];
   bank: ReadonlyMap<string, BankEntry>;
@@ -354,6 +356,8 @@ export function assemblePackage(
   const factsAnswers: PackageFacts["answers"] = [];
   // No cover-letter drafting exists yet, so any cover letter is new text Paul must review.
   if (input.coverLetter !== null) factsAnswers.push({ source: "new", freeTextWords: 0 });
+  // So is each file Paul added (#794 item 11): never reuse.
+  for (const _ of input.extraFiles ?? []) factsAnswers.push({ source: "new", freeTextWords: 0 });
   for (const q of input.questions) {
     const found = answer(q, input);
     let value: string | null = null;
@@ -393,6 +397,8 @@ export function assemblePackage(
     contact: input.contact,
     resume: input.resume,
     coverLetter: input.coverLetter,
+    // Absent when none, so a package without them hashes as before.
+    ...(input.extraFiles && input.extraFiles.length > 0 ? { extraFiles: input.extraFiles } : {}),
     fields: Object.fromEntries(fields),
   });
   if (!parsed.ok) return parsed;

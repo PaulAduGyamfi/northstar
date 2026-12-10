@@ -64,6 +64,12 @@ describe("endingReason", () => {
     );
   });
 
+  it("names the refusal of an Oracle site's package before its steps are wired, not as unknown (NS-391)", () => {
+    expect(endingReason({ kind: "not_approved", reason: "OracleNotBuilt" })).toBe(
+      "not_approved_oracle_not_built",
+    );
+  });
+
   it("names the general filler's refusal of a policy's approval, not as unknown (NS-316)", () => {
     expect(endingReason({ kind: "not_approved", reason: "PolicyNotAllowed" })).toBe(
       "not_approved_policy_not_allowed",

@@ -8,7 +8,8 @@ import type { CandidatePick } from "./catcher.js";
 // with several candidate codes or links. It only chooses among the candidates plain code already
 // found: its output is an index, never a code or link, so nothing secret is ever in its output,
 // the call record or a fixture's response (VER-005). The catcher checks whatever it chooses.
-// Off by default until Paul records real fixtures (ADR-0016 item 8).
+// Off unless the caller passes `enabled: true`; real recordings since NS-266, and since NS-194 the
+// worker's account steps turn it on (`verificationPickPort`).
 
 export const VERIFICATION_EXTRACT_VERSION = 1;
 

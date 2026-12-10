@@ -42,6 +42,8 @@ const NOT_APPROVED_REASONS: ReadonlySet<string> = new Set([
   "NotApproved",
   "NoPackage",
   "NotFound",
+  // The Apply Gateway's own: an Oracle site's package before its steps are wired (NS-391 slice 4).
+  "OracleNotBuilt",
   "PackageMismatch",
   "PolicyNotAllowed",
   "ReasonRequired",

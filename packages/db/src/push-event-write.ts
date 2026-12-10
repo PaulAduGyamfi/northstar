@@ -1,0 +1,228 @@
+import {
+  type CandidateId,
+  PUSH_REPLY_KINDS,
+  type PushReplyAbout,
+  replyAboutOf,
+} from "@northstar/domain";
+import { sql } from "drizzle-orm";
+import type { Db } from "./db.js";
+import { MAX_NOTIFY_PER_PASS } from "./push-notify-write.js";
+import { pushNotification } from "./push-schema.js";
+import { inSpan } from "./resilience-event.js";
+
+// Pushes for two moments Paul cares about most (NS-374 item 23): an application Northstar sent,
+// and a company writing back about one. Read from what is already stored (the status move's event
+// and the sorted email's classification), claimed once per item before any push goes out, exactly
+// as handoffs and fresh jobs are (push-notify-write.ts). Ids and codes only leave this file.
+
+// An application's one push: claimed under this key, once, ever.
+export const appliedNotifyKey = (applicationId: string): string =>
+  `application_submitted:${applicationId}:notify`;
+
+// A sorted email's one push: claimed under its classification's own id, once, ever.
+export const replyNotifyKey = (classificationId: string): string =>
+  `mail_reply:${classificationId}:notify`;
+
+// How recent a submission or a sorted email must be to be pushed, by the Gate's clock: an older one
+// is never pushed, so turning notifications on (or back on) sends no backlog.
+export const APPLIED_PUSH_WINDOW_HOURS = 24;
+export const REPLY_PUSH_WINDOW_HOURS = 24;
+
+// Only Northstar's own submissions are pushed: `auto` or `approved` from the Apply Gateway. Paul's
+// own "I submitted it" or "I applied" (`handoff`) is his, so it is never pushed back to him.
+const SENT_BY_NORTHSTAR = ["auto", "approved"] as const;
+
+// The mail kinds a reply push is for (PUSH_REPLY_KINDS in packages/domain): a company's answer.
+const REPLY_KINDS = Object.keys(PUSH_REPLY_KINDS);
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// The aggregate's uuid, as transitionApplication writes it (`application:<uuid>`).
+const APPLICATION_AGGREGATE =
+  "^application:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
+
+export type AppliedToNotify = { applicationId: string };
+export type ReplyToNotify = { replyId: string; about: PushReplyAbout };
+
+export type EventClaimResult =
+  | { kind: "claimed"; notificationId: string }
+  // Another run (or an earlier pass) already claimed it: send nothing.
+  | { kind: "already_claimed" }
+  // Not the candidate's, not one that is pushed, or outside the window: send nothing.
+  | { kind: "not_found" };
+
+type Rows<T> = { rows: T[] };
+
+// The candidate's applications Northstar sent within the window with no claim yet, oldest first.
+// A submission is an `application.submitted` event: one per application (an application moves to
+// submitted once), carrying who sent it in `submittedVia`.
+export async function readAppliedToNotify(
+  db: Db,
+  candidateId: CandidateId,
+): Promise<AppliedToNotify[]> {
+  return inSpan("db.push.read_applied", {}, async (span) => {
+    const { rows } = (await db.execute(sql`
+      select substring(e.aggregate from 13) as "applicationId"
+      from domain_event e
+      where e.candidate_id = ${candidateId}
+        and e.type = 'application.submitted'
+        and e.aggregate ~ ${APPLICATION_AGGREGATE}
+        and (e.payload ->> 'submittedVia') in (${sql.join(
+          SENT_BY_NORTHSTAR.map((v) => sql`${v}`),
+          sql`, `,
+        )})
+        and e.occurred_at > northstar_gate_now() - make_interval(hours => ${APPLIED_PUSH_WINDOW_HOURS})
+        and not exists (
+          select 1 from push_notification p
+          where p.candidate_id = e.candidate_id
+            and p.item_key = 'application_submitted:' || substring(e.aggregate from 13) || ':notify'
+        )
+      order by e.occurred_at asc, e.id asc
+      limit ${MAX_NOTIFY_PER_PASS}
+    `)) as unknown as Rows<AppliedToNotify>;
+    const applied = rows.filter((r) => UUID.test(r.applicationId));
+    span.setAttribute("northstar.push.applied", applied.length);
+    return applied;
+  });
+}
+
+// Takes an application's one claim, only when the candidate's own submission by Northstar is
+// stored and inside the window by the Gate's clock, so no caller can push one it names. The unique
+// key is the guard: a second claim stores nothing.
+export async function claimAppliedNotification(
+  db: Db,
+  candidateId: CandidateId,
+  applicationId: string,
+): Promise<EventClaimResult> {
+  if (!UUID.test(applicationId)) return { kind: "not_found" };
+  return inSpan("db.push.claim_applied", {}, (span) =>
+    db.transaction(async (tx) => {
+      const { rows } = (await tx.execute(sql`
+        select 1 as found
+        from domain_event e
+        where e.candidate_id = ${candidateId}
+          and e.type = 'application.submitted'
+          and e.aggregate = ${`application:${applicationId}`}
+          and (e.payload ->> 'submittedVia') in (${sql.join(
+            SENT_BY_NORTHSTAR.map((v) => sql`${v}`),
+            sql`, `,
+          )})
+          and e.occurred_at > northstar_gate_now() - make_interval(hours => ${APPLIED_PUSH_WINDOW_HOURS})
+        limit 1
+      `)) as unknown as Rows<{ found: number }>;
+      if (rows.length === 0) {
+        span.setAttribute("northstar.push.claim", "not_found");
+        return { kind: "not_found" as const };
+      }
+      return insertClaim(tx, span, candidateId, appliedNotifyKey(applicationId));
+    }),
+  );
+}
+
+// The candidate's sorted emails within the window that are a company's answer about one of his
+// applications, with no claim yet, oldest first. An email belongs to an application when the link
+// step tied it to one, or Paul linked it himself (a dismissed one never). Only `classified` rows of
+// an answer kind: a confirmation, recruiter mail, a review or a verification email is never pushed.
+export async function readRepliesToNotify(
+  db: Db,
+  candidateId: CandidateId,
+): Promise<ReplyToNotify[]> {
+  return inSpan("db.push.read_replies", {}, async (span) => {
+    const { rows } = (await db.execute(sql`
+      select c.id as "replyId", c.kind as kind, c.decided_by as "decidedBy"
+      from mail_classification c
+      ${replyJoins}
+      where c.candidate_id = ${candidateId}
+        and ${replyRule}
+        and not exists (
+          select 1 from push_notification p
+          where p.candidate_id = c.candidate_id
+            and p.item_key = 'mail_reply:' || c.id::text || ':notify'
+        )
+      order by c.classified_at asc, c.id asc
+      limit ${MAX_NOTIFY_PER_PASS}
+    `)) as unknown as Rows<{ replyId: string; kind: string; decidedBy: string }>;
+    const replies: ReplyToNotify[] = [];
+    for (const r of rows) {
+      const about = replyAboutOf(r.kind);
+      // The SQL already keeps to the answer kinds: a row that isn't one is never guessed into a push.
+      if (about === null) continue;
+      // Only the rules' reading of an email may say "offer" on the lock screen: the model's reading
+      // of an untrusted body is worded as any answer, as mailStatusDecision treats it as a proposal.
+      replies.push({
+        replyId: r.replyId,
+        about: about === "offer" && r.decidedBy !== "rules" ? "other" : about,
+      });
+    }
+    span.setAttribute("northstar.push.replies", replies.length);
+    return replies;
+  });
+}
+
+// Takes a sorted email's one claim, only when the reader's rule still holds for it (the
+// candidate's own, an answer kind, on one of his applications, inside the window).
+export async function claimReplyNotification(
+  db: Db,
+  candidateId: CandidateId,
+  replyId: string,
+): Promise<EventClaimResult> {
+  if (!UUID.test(replyId)) return { kind: "not_found" };
+  return inSpan("db.push.claim_reply", {}, (span) =>
+    db.transaction(async (tx) => {
+      const { rows } = (await tx.execute(sql`
+        select 1 as found
+        from mail_classification c
+        ${replyJoins}
+        where c.candidate_id = ${candidateId}
+          and c.id = ${replyId}
+          and ${replyRule}
+        limit 1
+      `)) as unknown as Rows<{ found: number }>;
+      if (rows.length === 0) {
+        span.setAttribute("northstar.push.claim", "not_found");
+        return { kind: "not_found" as const };
+      }
+      return insertClaim(tx, span, candidateId, replyNotifyKey(replyId));
+    }),
+  );
+}
+
+// Where an email belongs: the link step's application, else Paul's own link (never a dismissal).
+// The application must be the candidate's own.
+const replyJoins = sql`
+  join mail_link l
+    on l.candidate_id = c.candidate_id and l.gmail_message_id = c.gmail_message_id
+  left join mail_link_decision d
+    on d.candidate_id = c.candidate_id and d.gmail_message_id = c.gmail_message_id
+       and d.decision = 'linked'
+  join application a
+    on a.candidate_id = c.candidate_id and a.id = coalesce(l.application_id, d.application_id)
+`;
+
+// One rule for the reader and the claim: a classified answer kind, received and sorted inside the
+// window. Both: an old email sorted late (the first read after Gmail is connected, a retried letter,
+// a backlog the spend cap held) is old news, never a burst on the lock screen.
+const replyRule = sql`c.outcome = 'classified'
+  and c.kind in (${sql.join(
+    REPLY_KINDS.map((k) => sql`${k}`),
+    sql`, `,
+  )})
+  and c.classified_at > northstar_gate_now() - make_interval(hours => ${REPLY_PUSH_WINDOW_HOURS})
+  and l.received_at > northstar_gate_now() - make_interval(hours => ${REPLY_PUSH_WINDOW_HOURS})`;
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type Span = { setAttribute: (key: string, value: string) => unknown };
+
+async function insertClaim(
+  tx: Tx,
+  span: Span,
+  candidateId: CandidateId,
+  itemKey: string,
+): Promise<EventClaimResult> {
+  const [row] = await tx
+    .insert(pushNotification)
+    .values({ candidateId, itemKey })
+    .onConflictDoNothing({ target: [pushNotification.candidateId, pushNotification.itemKey] })
+    .returning({ id: pushNotification.id });
+  span.setAttribute("northstar.push.claim", row ? "claimed" : "already_claimed");
+  return row ? { kind: "claimed", notificationId: row.id } : { kind: "already_claimed" };
+}

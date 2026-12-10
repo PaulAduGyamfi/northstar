@@ -89,7 +89,13 @@ import {
   submitApplication,
   sweepStaleClaims,
 } from "@northstar/gateways";
-import { CalendarAccess, createStoredCatcher, GmailAccess } from "@northstar/inbox";
+import {
+  CalendarAccess,
+  type CandidatePick,
+  createStoredCatcher,
+  GmailAccess,
+  modelPick,
+} from "@northstar/inbox";
 import {
   type CallGuard,
   createAnthropicClient,
@@ -102,6 +108,7 @@ import {
 import {
   type AnswerDrafterPorts,
   bankApprovedDrafts,
+  type ConfirmPort,
   type CoverLetterDrafterPorts,
   draftableForApplication,
   draftLetterForApplication,
@@ -112,6 +119,7 @@ import {
 } from "@northstar/pipeline";
 import {
   atomEvidence,
+  confirmQuestion,
   draftAnswer,
   draftCoverLetter,
   loadVoice,
@@ -332,7 +340,12 @@ export function workerActivities(
   const chromium = config.chromiumPath;
   if (chromium === null) return { pipeline, applyBrowser: null };
   const leftRunning = leftRunningLetter(db, processRun);
-  const accountSteps = accountStepsPorts(db, config.googleReads ?? null, google.access);
+  const accountSteps = accountStepsPorts(
+    db,
+    config.googleReads ?? null,
+    google.access,
+    verificationPickFor(db, config.draftingLlm),
+  );
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -448,6 +461,9 @@ export function accountStepsPorts(
   db: Db,
   reads: GoogleReads | null,
   access: VerificationPortDeps["access"],
+  // The model's pick for an email with several codes or links (NS-194): bound only with a Claude
+  // key; without it such an email is a handoff, as before.
+  pick?: VerificationPortDeps["pick"],
   clock: Pick<VerificationPortDeps, "now" | "sleep"> = {
     now: () => new Date(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -472,6 +488,7 @@ export function accountStepsPorts(
     }),
     fetch,
     random: Math.random,
+    ...(pick ? { pick } : {}),
     ...clock,
   });
   return dbAccountSteps(db, {
@@ -585,6 +602,8 @@ export function pipelinePorts(
     draftable?: typeof draftableForApplication;
     warn?: (line: string) => void;
     letterStep?: CoverLetterStepPorts;
+    // The question-confirm step per candidate (NS-374 item 10), so no test calls the Claude API.
+    confirm?: (candidateId: CandidateId) => ConfirmPort;
   } = {},
   // WORKER_CHROMIUM_PATH: without a browser the general filler can't read a page (NS-316 slice 8b).
   chromiumPath: string | null = null,
@@ -602,6 +621,11 @@ export function pipelinePorts(
     coverLetters && drafting !== null
       ? (seams.letterStep ?? coverLetterStepPorts(db, drafting))
       : null;
+  // The model's pick for a required question code left new (NS-374 item 10), only with a Claude
+  // key: confirmQuestion through a drafting gateway, behind `agent:question-confirm`, the
+  // `anthropic` breaker and the spend cap. A pick still counts as new for the Gate, so Paul
+  // approves it in To approve.
+  const confirmFor = seams.confirm ?? (drafting === null ? null : confirmPorts(db, drafting));
   const draftable = seams.draftable ?? draftableForApplication;
   const warn = seams.warn ?? ((line: string) => console.error(line));
   // Said once per process: drafting is on but there is no Claude key to draft with.
@@ -644,7 +668,13 @@ export function pipelinePorts(
     readForm: (t) => readGreenhouseFormResult(deps, t),
     saveForm: (candidateId, jobId, questions) =>
       saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions, actor: "system" }),
-    prepare: (candidateId, applicationId) => preparePackage(db, { candidateId, applicationId }),
+    prepare: (candidateId, applicationId) =>
+      preparePackage(
+        db,
+        { candidateId, applicationId },
+        undefined,
+        confirmFor === null ? {} : { confirm: confirmFor(candidateId) },
+      ),
     // The browser pool runs only while sending is on and a browser is named (browser-pool.ts); a
     // failed read of the setting throws, so the step retries and it never counts as on.
     genericReady: async (candidateId) =>
@@ -752,6 +782,49 @@ async function spanned<T>(name: string, body: (span: Span) => Promise<T>): Promi
   });
 }
 
+// The verification wait's pick for an email with several codes or links (NS-194, VER-003): the
+// `verification-extract` route turned on, through one Claude gateway per candidate behind the
+// stored `agent:verification-extract` switch, the `anthropic` breaker and the spend cap. The model
+// answers an index only; the catcher keeps the code or link in its secret, checks a chosen link
+// with `checkLink`, and turns a refusal, a held-back call or a transport error into the same
+// handoff as before. On by default: the switch on Status turns it off.
+// The pick the account steps get (NS-194): only with a Claude key; without one an email with
+// several codes or links goes to Paul, as before.
+export function verificationPickFor(
+  db: Db,
+  drafting: DraftingLlm | null | undefined,
+  client?: MessagesClient,
+): VerificationPortDeps["pick"] {
+  return drafting ? verificationPickPort(db, drafting, client) : undefined;
+}
+
+export function verificationPickPort(
+  db: Db,
+  llm: DraftingLlm,
+  client: MessagesClient = createAnthropicClient(llm.llm),
+): NonNullable<VerificationPortDeps["pick"]> {
+  const picks = new Map<CandidateId, CandidatePick>();
+  return (candidateId) => {
+    const known = picks.get(candidateId);
+    if (known) return known;
+    const gateway = createLlmGateway({
+      client,
+      now: () => performance.now(),
+      guard: {
+        isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
+        acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
+        report: async (dependency, outcome, probeToken) => {
+          await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
+        },
+      },
+      budget: { caps: llm.budget, meter: dbSpendMeter(db, () => candidateId) },
+    });
+    const pick = modelPick({ gateway, enabled: true });
+    picks.set(candidateId, pick);
+    return pick;
+  };
+}
+
 // The tailor step's rewording (NS-187, TLR-001): tailorWithModel turned on, through one Claude
 // gateway per candidate behind the stored `agent:resume-tailor` switch, the `anthropic` breaker
 // and the spend cap. tailorForJob keeps the deterministic resume unless every check holds. Not
@@ -833,6 +906,44 @@ export function answerDraftPorts(
     },
   };
 }
+
+// The question-confirm step's port per candidate (NS-374 item 10): one gateway per candidate,
+// as for drafting, and the route on only through its stored switch.
+export function confirmPorts(
+  db: Db,
+  drafting: DraftingLlm,
+  // A fake Anthropic client in tests, so no test calls the Claude API.
+  fakeClient?: MessagesClient,
+): (candidateId: CandidateId) => ConfirmPort {
+  const gatewayFor = draftingGateways(db, drafting, fakeClient);
+  return (candidateId) => (label) =>
+    // One span a call, with its outcome only (never the label): a held-back or failed call ends
+    // as a plain needs-you stop, so this is where it shows (OBS-001). A throw marks the span with
+    // the error's class.
+    spanned("pipeline.confirm", async (span) => {
+      // A stopped package is prepared again each day, so the calls a UTC day are capped, as
+      // answer drafting's are. Read before the call, so runs at the same time can go a few over.
+      // Over the cap nothing is asked, which keeps code's own match: the package stops for Paul.
+      const today = await countRouteCallsToday(db, candidateId, QUESTION_CONFIRM_ROUTE, new Date());
+      if (today >= MAX_CONFIRM_CALLS_PER_DAY) {
+        span.setAttribute("northstar.confirm.outcome", "daily_limit");
+        throw new ConfirmDailyLimit();
+      }
+      const result = await confirmQuestion(
+        { gateway: gatewayFor(candidateId), enabled: true },
+        label,
+      );
+      span.setAttribute("northstar.confirm.outcome", result.by === "model" ? "picked" : "none");
+      return result;
+    });
+}
+
+// The question-confirm route's name in `llm_spend` (questionConfirmRoute().name) and its daily
+// call cap (NS-374 item 10): small, cheap calls, at most 3 a package.
+export const QUESTION_CONFIRM_ROUTE = "question-confirm";
+export const MAX_CONFIRM_CALLS_PER_DAY = 30;
+// Thrown when the day's confirm calls are used up: the question stays new.
+export class ConfirmDailyLimit extends Error {}
 
 // One Claude gateway per candidate for the worker's life, for each drafting step (answers and
 // cover letters each make their own), behind the stored `agent:<route>`

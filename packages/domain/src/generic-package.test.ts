@@ -14,6 +14,10 @@ import {
   laterValueNeedsTick,
   type MappedField,
   mapProblems,
+  ORACLE_EMAIL_LOCATOR,
+  oracleEmailPage,
+  oracleSettingAllowed,
+  oracleShapeProblems,
   parseGenericPackage,
 } from "./generic-package.js";
 
@@ -448,6 +452,126 @@ describe("a full name (NS-401)", () => {
       isApplicationShaped([mapped("fullName"), mapped("email")]),
       isApplicationShaped([mapped("firstName"), mapped("lastName"), mapped("email")]),
     ]).toEqual([false, true]);
+  });
+});
+
+describe("the Oracle part (NS-391 slice 4)", () => {
+  const oraclePkg: GenericApplicationPackage = {
+    ...pkg,
+    applyUrl:
+      "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001",
+    firstPage: {
+      page: oracleEmailPage("acme.fa.us2.oraclecloud.com"),
+      fields: [
+        {
+          locator: ORACLE_EMAIL_LOCATOR,
+          key: { source: "contact", field: "email" },
+          optionIndex: null,
+          value: "ada@example.com",
+        },
+      ],
+    },
+    laterPageValues: [
+      { key: { source: "contact", field: "firstName" }, value: "Ada", maxUses: 1 },
+      { key: { source: "contact", field: "lastName" }, value: "Example", maxUses: 1 },
+      { key: { source: "file", file: "resume" }, value: "resume.pdf", maxUses: 1 },
+    ],
+    oracle: { tenantKey: "oracle:acme", signature: "Ada Example" },
+  };
+
+  it("accepts the email step with the sections' first name, last name and resume", () => {
+    expect(parseGenericPackage(oraclePkg)).toEqual({ ok: true, value: oraclePkg });
+  });
+
+  it("refuses an Oracle package whose values leave out the resume", () => {
+    const later = oraclePkg.laterPageValues.slice(0, 2);
+    refused({ ...oraclePkg, laterPageValues: later }, ["firstPage.fields"]);
+    expect(oracleShapeProblems({ ...oraclePkg, laterPageValues: later })).toEqual([
+      "missing:file:resume",
+    ]);
+  });
+
+  it("refuses an Oracle package whose first page is any page but the email step", () => {
+    expect(oracleShapeProblems({ ...oraclePkg, firstPage: pkg.firstPage })).toEqual([
+      "email_page",
+      "email_map",
+    ]);
+  });
+
+  it("refuses an Oracle package with an account part: the code is the sign-in", () => {
+    const account = {
+      tenantKey: "oracle:acme",
+      mode: "sign_in" as const,
+      email: "ada@example.com",
+      noticeSha256: null,
+    };
+    expect(oracleShapeProblems({ ...oraclePkg, account })).toEqual(["account_part"]);
+  });
+
+  it("refuses Paul's full name among the values: those are the e-signature's words", () => {
+    const later = [
+      ...oraclePkg.laterPageValues,
+      {
+        key: { source: "contact" as const, field: "fullName" as const },
+        value: "Ada Example",
+        maxUses: 1,
+      },
+    ];
+    expect(oracleShapeProblems({ ...oraclePkg, laterPageValues: later })).toEqual([
+      "full_name_value",
+    ]);
+  });
+
+  it("refuses a setting the recorded sections don't ask, and keeps the ones they do", () => {
+    const setting = (field: "salary_expectation" | "needs_sponsorship") => ({
+      key: { source: "setting" as const, field, qualifier: null },
+      value: "no",
+      maxUses: 1,
+    });
+    const later = [
+      ...oraclePkg.laterPageValues,
+      setting("salary_expectation"),
+      setting("needs_sponsorship"),
+    ];
+    expect(oracleShapeProblems({ ...oraclePkg, laterPageValues: later })).toEqual([
+      "setting:salary_expectation",
+    ]);
+  });
+
+  it("allows 'worked here before' only for the job's own company, spacing and case aside", () => {
+    expect([
+      oracleSettingAllowed("previously_employed", " example  corp ", "Example Corp"),
+      oracleSettingAllowed("previously_employed", "Initech", "Example Corp"),
+      oracleSettingAllowed("previously_employed", "Example Corp", null),
+      oracleSettingAllowed("needs_sponsorship", null, null),
+      oracleSettingAllowed("salary_expectation", null, "Example Corp"),
+    ]).toEqual([true, false, false, true, false]);
+  });
+
+  it("refuses a tenant key that isn't an Oracle one", () => {
+    refused({ ...oraclePkg, oracle: { tenantKey: "workday:acme", signature: null } }, [
+      "oracle.tenantKey",
+    ]);
+  });
+
+  it("refuses a signature holding a hidden character", () => {
+    refused({ ...oraclePkg, oracle: { tenantKey: "oracle:acme", signature: "Ada​Example" } }, [
+      "oracle.signature",
+    ]);
+  });
+
+  it("still refuses a package without the part whose page isn't an application", () => {
+    const { oracle: _oracle, ...plain } = oraclePkg;
+    refused(plain, ["firstPage.fields"]);
+  });
+
+  it("leaves a package without the part hashing as it did, and changes with its signature", () => {
+    expect(genericPackageSha256({ ...pkg, oracle: undefined })).toBe(genericPackageSha256(pkg));
+    const other = {
+      ...oraclePkg,
+      oracle: { tenantKey: "oracle:acme", signature: "Ada B Example" },
+    };
+    expect(genericPackageSha256(other)).not.toBe(genericPackageSha256(oraclePkg));
   });
 });
 

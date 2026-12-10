@@ -2,6 +2,7 @@ import type { CandidateId, ContactDetails } from "@northstar/domain";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { type FieldAnswer, readFieldAnswers } from "./answer-draft-write.js";
 import type { BankAnswerView } from "./answer-write.js";
+import { type ApplicationFile, readApplicationFiles } from "./application-file-write.js";
 import { readNewestBankAnswers } from "./by-hand-fill-write.js";
 import { readContact } from "./contact-write.js";
 import { readDraftedCoverLetterSha } from "./cover-letter-draft-write.js";
@@ -32,6 +33,9 @@ export type PackageInputs = {
   // (slice 2a), else the letter Northstar drafted for this application (slice 3), or null when
   // there is neither. His own always wins.
   coverLetterSha256: string | null;
+  // Files Paul added for this application's own upload fields (#794 item 11), by field name: the
+  // only extra files a package may send.
+  extraFiles: Map<string, ApplicationFile>;
   settings: ProfileSettingView[];
   // The newest approved answer per canonical question.
   bank: BankAnswerView[];
@@ -105,6 +109,7 @@ export async function readPackageInputs(
     coverLetterSha256:
       (await currentLetterSha(db, candidateId)) ??
       (await readDraftedCoverLetterSha(db, candidateId, app.id)),
+    extraFiles: await readApplicationFiles(db, candidateId, app.id),
     settings: await readProfileSettings(db, candidateId),
     bank,
     fieldAnswers: await readFieldAnswers(db, candidateId, app.id),

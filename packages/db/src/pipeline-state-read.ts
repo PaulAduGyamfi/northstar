@@ -123,7 +123,9 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
       profile: sql<string | null>`(
         select max(e.position)::text from domain_event e
         where e.candidate_id = ${candidateId}
-          and e.type in ('profile.contact_set', 'profile.setting_set', 'profile.imported')
+          and (e.type in ('profile.contact_set', 'profile.setting_set', 'profile.imported')
+            -- A file Paul added for this application's upload field (#794 item 11).
+            or (e.type = 'package.file_added' and e.aggregate = 'application:' || ${application}."id"::text))
           and e.position > (
             select min(s.position) from domain_event s
             where s.candidate_id = e.candidate_id and s.type = 'package.needs_human'
