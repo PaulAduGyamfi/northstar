@@ -40,6 +40,9 @@ export type PackageInputs = {
   // (slice 2a), else the letter Northstar drafted for this application (slice 3), or null when
   // there is neither. His own always wins.
   coverLetterSha256: string | null;
+  // True when coverLetterSha256 is Paul's own letter, false when it is a drafted one or none
+  // (ADR-0050: only his own letter counts as his details).
+  coverLetterIsPauls: boolean;
   // Files Paul added for this application's own upload fields (#794 item 11), by field name: the
   // only extra files a package may send.
   extraFiles: Map<string, ApplicationFile>;
@@ -51,6 +54,8 @@ export type PackageInputs = {
   fieldAnswers: FieldAnswer[];
   form: { ats: string; sha256: string; questions: JobFormQuestion[] } | null;
   fit: number | null;
+  // The newest score's band (MAT-003): ADR-0050's rule sends only a job in the queue band.
+  fitBand: string | null;
   // APPLY-003: this form's exact shape went out through the Apply Gateway on another job (see
   // seenBefore). Only stored shapes and the ledger count, never a model's or the extension's say.
   formSeenBefore: boolean;
@@ -95,7 +100,7 @@ export async function readPackageInputs(
     .limit(1);
 
   const [fit] = await db
-    .select({ score: fitScore.score })
+    .select({ score: fitScore.score, band: fitScore.band })
     .from(fitScore)
     .where(and(eq(fitScore.candidateId, candidateId), eq(fitScore.jobId, jobId)))
     // The same order as the pipeline's view (pipeline-read.ts), so both show one score.
@@ -103,6 +108,7 @@ export async function readPackageInputs(
     .limit(1);
 
   const bank = await readNewestBankAnswers(db, candidateId);
+  const ownLetter = await currentLetterSha(db, candidateId);
 
   return {
     application: { id: app.id, status: app.status, jobId },
@@ -112,15 +118,15 @@ export async function readPackageInputs(
     address: await readAddress(db, candidateId),
     resume,
     resumeRefused: usable.kind === "refused",
-    coverLetterSha256:
-      (await currentLetterSha(db, candidateId)) ??
-      (await readDraftedCoverLetterSha(db, candidateId, app.id)),
+    coverLetterSha256: ownLetter ?? (await readDraftedCoverLetterSha(db, candidateId, app.id)),
+    coverLetterIsPauls: ownLetter !== null,
     extraFiles: await readApplicationFiles(db, candidateId, app.id),
     settings: await readProfileSettings(db, candidateId),
     bank,
     fieldAnswers: await readFieldAnswers(db, candidateId, app.id),
     form: form ?? null,
     fit: fit?.score ?? null,
+    fitBand: fit?.band ?? null,
     formSeenBefore: form ? await seenBefore(db, candidateId, jobId, form) : false,
   };
 }

@@ -18,6 +18,7 @@ import {
   type NeedsHumanReason,
   ok,
   oracleTenantOf,
+  PROFILE_RULE_NAME,
   parseGenericPackage,
   type Result,
   resumeFileName,
@@ -93,9 +94,18 @@ export async function submitGeneric(
     }
     throw new NotApprovedError(verified.error.kind);
   }
-  // Only Paul approves a generic package (item 9). The Gate never lets a policy do it; checked
-  // again here, at the moment of acting, so a mistake there can't send one unseen.
-  if (verified.value.decidedBy === "policy") throw new NotApprovedError("PolicyNotAllowed");
+  // Only Paul approves a generic package (item 9), but for ADR-0050's built-in "Your profile only"
+  // rule (NS-407): the Gate re-read every first-page label itself, and the database re-checks that
+  // decision at commit. Never with an account step or an Oracle part, which accept a site's terms.
+  // Checked again here, at the moment of acting, so a mistake there can't send one unseen.
+  if (
+    verified.value.decidedBy === "policy" &&
+    (verified.value.ruleName !== PROFILE_RULE_NAME ||
+      pkg.account !== undefined ||
+      pkg.oracle !== undefined)
+  ) {
+    throw new NotApprovedError("PolicyNotAllowed");
+  }
   // A package with an account step (ADR-0039) is driven only where the account steps are bound
   // (NS-322 slice 3d-2a); unbound, it is refused here, as before (NS-316 slice 8c). Since NS-322's
   // wording slice the Queue approves one on its own card, so this check is a real guard.

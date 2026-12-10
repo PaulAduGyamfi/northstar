@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   CandidateId,
   type PackageFacts,
+  PROFILE_SEND_SWITCH,
   packageSha256,
   packageSubject,
   parsePackage,
@@ -29,6 +30,7 @@ import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
 import { type JobFormQuestion, jobForm } from "./job-form-schema.js";
 import { saveJobForm } from "./job-form-write.js";
+import { setKillSwitch } from "./kill-switch-write.js";
 import { assignTag } from "./mail-link-write.js";
 import { type BankClaim, requestPackageApproval } from "./package-approval.js";
 import { readPackageInputs } from "./package-read.js";
@@ -311,6 +313,18 @@ async function formSentBefore(): Promise<void> {
   });
 }
 
+// ADR-0050's switch: pausing the built-in "Your profile only" rule, or turning it back on.
+async function pauseProfileRule(on = false): Promise<void> {
+  const set = await setKillSwitch(db, {
+    candidateId,
+    subsystem: PROFILE_SEND_SWITCH,
+    enabled: on,
+    actor: "user",
+    reason: "test",
+  });
+  if (!set.ok) throw new Error(set.error.kind);
+}
+
 describe("requestPackageApproval", () => {
   it("refuses a cover letter that isn't Paul's current one (NS-390)", async () => {
     const other = { ...pkg({}), coverLetter: { fileName: "cover.pdf", sha256: "c".repeat(64) } };
@@ -342,6 +356,8 @@ describe("requestPackageApproval", () => {
         { source: "new", freeTextWords: 4 },
         { source: "new", freeTextWords: 0 },
       ],
+      // Two fields that aren't Paul's approved words (ADR-0050): not built only from his details.
+      profileOnly: false,
     });
   });
 
@@ -567,6 +583,8 @@ describe("requestPackageApproval", () => {
   });
 
   it("auto-approves only on facts the Gate read: a seen form, a stored fit and Paul's own text", async () => {
+    // Paul's own rule alone: the built-in profile rule (ADR-0050) would send this package anyway.
+    await pauseProfileRule();
     await setApprovalPolicies(db, {
       candidateId,
       rules: [
@@ -1164,6 +1182,35 @@ describe("readDecisionPackage", () => {
       { ok: false, error: { kind: "NoPackage" } },
       { ok: false, error: { kind: "NoPackage" } },
       { ok: false, error: { kind: "NoPackage" } },
+    ]);
+  });
+});
+
+describe("the built-in 'Your profile only' rule on a Greenhouse package (ADR-0050, NS-407)", () => {
+  it("sends a package whose every field is an answer Paul banked himself, with no rule of his", async () => {
+    await saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions: FORM });
+    const id = await bankAnswer("I want to build at {company}.");
+    await scoreJob(82);
+    const filed = await request(pkg({ question_1: "I want to build at Example Corp." }), [
+      claim("question_1", id),
+    ]);
+    expect(filed.ok ? filed.value.outcome : filed.error).toEqual({
+      auto: true,
+      rule: "Your profile only",
+    });
+  });
+
+  it("keeps a package waiting while a field isn't one of Paul's approved answers", async () => {
+    await saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions: FORM });
+    const id = await bankAnswer("I want to build at {company}.");
+    await scoreJob(82);
+    const filed = await request(
+      pkg({ question_1: "I want to build at Example Corp.", question_2: "Yes" }),
+      [claim("question_1", id)],
+    );
+    expect(filed.ok ? [filed.value.outcome, filed.value.decision] : filed.error).toEqual([
+      { auto: false, why: "no_policies" },
+      null,
     ]);
   });
 });

@@ -14,8 +14,68 @@ export const ResumeBody = z.object({
     })
     .nullable(),
   notClaimed: z.array(z.string()),
+  // NS-413: each line with the lines of Paul's resume it came from, and the checks it passed.
+  sections: z.array(
+    z.object({
+      kind: z.enum(["summary", "role", "work"]),
+      title: z.string().nullable(),
+      employer: z.string().nullable(),
+      lines: z.array(z.object({ text: z.string(), from: z.array(z.string()) })),
+    }),
+  ),
+  checks: z.object({
+    onePage: z.boolean().nullable(),
+    fromYourResume: z.boolean(),
+    factsUnchanged: z.boolean(),
+    // Claude reworded the lines and every check passed again (NS-187).
+    reworded: z.boolean(),
+  }),
 });
 export type ResumeBody = z.infer<typeof ResumeBody>;
+export type ResumeSection = ResumeBody["sections"][number];
+
+// One badge for each check the resume passed (NS-413), in a fixed order. A check that didn't
+// pass, or couldn't be made, gets no badge: never a claim Northstar can't back.
+export function checkBadges(checks: ResumeBody["checks"]): string[] {
+  const out: string[] = [];
+  if (checks.onePage === true) out.push("Fits on one page");
+  // A reworded resume's words are Claude's, checked against his lines: never claim they are his own.
+  if (checks.fromYourResume) {
+    out.push(
+      checks.reworded
+        ? "Every line is built from your resume's lines"
+        : "Every line comes from your resume",
+    );
+  }
+  if (checks.factsUnchanged) out.push("Employers, titles and dates as on your resume");
+  if (checks.reworded && checks.fromYourResume) out.push("Reworded by Claude and checked");
+  return out;
+}
+
+// A section's heading: the role as on Paul's resume, or what the section is.
+export function sectionHeading(section: ResumeSection): string {
+  if (section.kind === "summary") return "Summary";
+  if (section.kind === "work") return section.title ?? "Your projects";
+  if (section.title !== null && section.employer !== null) {
+    return `${section.title} at ${section.employer}`;
+  }
+  return "A past job";
+}
+
+// Where one line came from, in words. A projects line is his own line from his work list.
+export function sourceWords(
+  kind: ResumeSection["kind"],
+  from: string[],
+): { lead: string; lines: string[] } {
+  if (from.length === 0) {
+    return { lead: "Northstar can't find the line this came from.", lines: [] };
+  }
+  if (kind === "work") return { lead: "From your list of work since your last job.", lines: [] };
+  return {
+    lead: from.length === 1 ? "From your resume:" : "From these lines of your resume:",
+    lines: from,
+  };
+}
 
 const lines = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
 

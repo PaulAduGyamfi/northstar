@@ -610,6 +610,8 @@ describe("a built package at the Gate", () => {
         { source: "new", freeTextWords: 0 },
         { source: "new", freeTextWords: 6 },
       ],
+      // No score stored, so no queue band: not sent unseen (ADR-0050).
+      profileOnly: false,
     });
   });
   it("files a cover letter only when it is Paul's current one (NS-390)", async () => {

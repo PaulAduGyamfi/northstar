@@ -72,10 +72,12 @@ export default async function PipelinePage({
   const showsView = register && apps.kind === "ok" && apps.body.items.length > 0;
   // Live when asked for, or when Northstar is working on something and List wasn't asked for.
   const initialView =
-    params.view === "live" ||
-    (params.view !== "list" && apps.kind === "ok" && liveMarks(apps.body.items).length > 0)
-      ? "live"
-      : "list";
+    params.view === "queue"
+      ? "queue"
+      : params.view === "live" ||
+          (params.view !== "list" && apps.kind === "ok" && liveMarks(apps.body.items).length > 0)
+        ? "live"
+        : "list";
   // Activity's old lane names still land on their chip ("attention" is Needs you).
   const lane = typeof params.lane === "string" ? params.lane : "";
   const initialChip: ChipKey =
@@ -145,6 +147,10 @@ export default async function PipelinePage({
                 <input type="date" name="to" defaultValue={filters.to ?? ""} />
               </label>
               {!register ? <input type="hidden" name="view" value={view} /> : null}
+              {/* Filtering from the Queue view stays on it (NS-405 slice 3). */}
+              {register && params.view === "queue" ? (
+                <input type="hidden" name="view" value="queue" />
+              ) : null}
               <button type="submit">Filter</button> <Link href="/pipeline">Clear</Link>
             </form>
             <div className="workspace-links">
@@ -183,6 +189,7 @@ export default async function PipelinePage({
           initialView={initialView}
           initialChip={initialChip}
           pollPath={`/api/applications${filterQuery(filters)}`}
+          filtered={filtered}
         >
           {heading}
         </ApplicationsView>

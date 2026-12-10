@@ -1,5 +1,10 @@
 import { createServer, type Server } from "node:http";
-import type { CompanyDomainRefusal, CompanyDomains } from "@northstar/db";
+import type {
+  AnswerRefusal,
+  CompanyDomainRefusal,
+  CompanyDomains,
+  DomainSuggestion,
+} from "@northstar/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type CompanyDomainPorts, companyDomainEndpoints } from "./company-domains.js";
 import type { ApiConfig } from "./config.js";
@@ -22,6 +27,9 @@ let companies: CompanyDomains[];
 let answer:
   | { ok: true; value: { saved: boolean; domains: string[] } }
   | { ok: false; error: CompanyDomainRefusal };
+let suggestions: DomainSuggestion[];
+let suggestionsFail: boolean;
+let answered: { ok: true } | { ok: false; error: AnswerRefusal };
 
 beforeEach(async () => {
   calls = [];
@@ -31,6 +39,9 @@ beforeEach(async () => {
     { companyId: "9c4e1d22-7b5a-4e8c-9d73-2f0a5b8c4d32", name: "Initech", domains: [] },
   ];
   answer = { ok: true, value: { saved: true, domains: ["acme.example.com", "mail.example.com"] } };
+  suggestions = [];
+  suggestionsFail = false;
+  answered = { ok: true };
   const ports: CompanyDomainPorts = {
     list: async () => {
       calls.push("list");
@@ -41,6 +52,16 @@ beforeEach(async () => {
       calls.push(input);
       if (failing) throw new Error("database down");
       return answer;
+    },
+    suggestions: async () => {
+      calls.push("suggestions");
+      if (suggestionsFail) throw new Error("database down");
+      return suggestions;
+    },
+    answer: async (input) => {
+      calls.push(input);
+      if (failing) throw new Error("database down");
+      return answered;
     },
   };
   const sessions = createSessions(() => 0);
@@ -74,6 +95,14 @@ const change = (body: unknown, headers: Record<string, string> = { cookie }): Pr
     body: JSON.stringify(body),
   });
 
+const reply = (body: unknown, headers: Record<string, string> = { cookie }): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path: "/settings/domains/answer",
+    headers: { ...headers, origin: WEB, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
 const add = { companyId: ACME, domain: "Mail.Example.com", action: "add" };
 
 describe("company web and mail addresses", () => {
@@ -94,6 +123,7 @@ describe("company web and mail addresses", () => {
           { companyId: ACME, name: "Acme Corp", domains: ["acme.example.com"] },
           { companyId: "9c4e1d22-7b5a-4e8c-9d73-2f0a5b8c4d32", name: "Initech", domains: [] },
         ],
+        suggestions: [],
       },
     ]);
   });
@@ -139,5 +169,116 @@ describe("company web and mail addresses", () => {
     const res = await list();
     const changed = await change(add);
     expect([res.status, changed.status]).toEqual([503, 503]);
+  });
+});
+
+describe("suggested company addresses (NS-404)", () => {
+  const yes = { companyId: ACME, domain: "acme.example", answer: "yes" };
+
+  it("lists each suggestion with the company's name cleaned and where it came from", async () => {
+    suggestions = [
+      {
+        companyId: ACME,
+        company: "Acme\u202e Corp",
+        domain: "acme.example",
+        source: "mail",
+        jobTitle: null,
+      },
+      {
+        companyId: ACME,
+        company: "Acme Corp",
+        domain: "acmecorp.example",
+        source: "site",
+        jobTitle: "Backend\u200b Engineer",
+      },
+    ];
+    const res = await list();
+    expect(JSON.parse(res.body).suggestions).toEqual([
+      {
+        companyId: ACME,
+        company: "Acme Corp",
+        domain: "acme.example",
+        source: "mail",
+        jobTitle: null,
+      },
+      {
+        companyId: ACME,
+        company: "Acme Corp",
+        domain: "acmecorp.example",
+        source: "site",
+        jobTitle: "Backend Engineer",
+      },
+    ]);
+  });
+
+  it("answers a name or job title made only of hidden characters as empty and null", async () => {
+    suggestions = [
+      {
+        companyId: ACME,
+        company: "\u202e",
+        domain: "acme.example",
+        source: "site",
+        jobTitle: "\u200b",
+      },
+    ];
+    const res = await list();
+    expect(JSON.parse(res.body).suggestions).toEqual([
+      { companyId: ACME, company: "", domain: "acme.example", source: "site", jobTitle: null },
+    ]);
+  });
+
+  it("never shows a suggested address with anything but plain address characters", async () => {
+    suggestions = [
+      { companyId: ACME, company: "Acme", domain: "acmé.example", source: "mail", jobTitle: null },
+      { companyId: ACME, company: "Acme", domain: "acme.example", source: "mail", jobTitle: null },
+    ];
+    const res = await list();
+    expect(JSON.parse(res.body).suggestions.map((s: { domain: string }) => s.domain)).toEqual([
+      "acme.example",
+    ]);
+  });
+
+  it("still lists the companies when the suggestions can't be read, saying so with null", async () => {
+    suggestionsFail = true;
+    const res = await list();
+    expect([
+      res.status,
+      JSON.parse(res.body).suggestions,
+      JSON.parse(res.body).companies.length,
+    ]).toEqual([200, null, 2]);
+  });
+
+  it("passes Paul's answer to the write path and says it was answered", async () => {
+    const res = await reply(yes);
+    expect([res.status, JSON.parse(res.body), calls]).toEqual([200, { answered: true }, [yes]]);
+  });
+
+  it("answers a refusal as a fixed code, never the address back", async () => {
+    const codes: [AnswerRefusal, string][] = [
+      [{ kind: "NotSuggested" }, "not_suggested"],
+      [{ kind: "NotAdded", reason: "ClaimedByOther" }, "held_by_other"],
+      [{ kind: "NotAdded", reason: "UnknownCompany" }, "not_added"],
+    ];
+    const seen = [];
+    for (const [error] of codes) {
+      answered = { ok: false, error };
+      const res = await reply(yes);
+      seen.push([res.status, res.body]);
+    }
+    expect(seen).toEqual(codes.map(([, code]) => [409, JSON.stringify({ error: code })]));
+  });
+
+  it("refuses no session, a bad company id and an unknown answer before the store", async () => {
+    const res = [
+      await reply(yes, {}),
+      await reply({ ...yes, companyId: "acme" }),
+      await reply({ ...yes, answer: "maybe" }),
+    ];
+    expect([res.map((r) => r.status), calls]).toEqual([[401, 400, 400], []]);
+  });
+
+  it("says the store is unavailable when the answer can't be stored", async () => {
+    failing = true;
+    expect((await reply(yes)).status).toBe(503);
   });
 });

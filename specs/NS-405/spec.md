@@ -1,6 +1,6 @@
 # NS-405: A job queue Paul can inspect, trim and star
 
-Status: slices 1 and 2 built
+Status: slices 1 to 3 built
 Requirements: SRC-013 (the jobs list), UX-014 (every score has a why), UX-020 (one status vocabulary)
 Rules that apply: ADR-0002 (the Approval Gate), ADR-0045 (the obsidian look),
 `.claude/rules/web.md`, `.claude/rules/db.md`. Parent: #794. Issue: #965.
@@ -77,9 +77,16 @@ They apply to an application that hasn't gone out: `queued`, `package_ready` or
 - **The feed** says "You removed a job from your queue", "You starred a job in your queue, so
   Northstar works on it first", and "You took the star off a job in your queue".
 
-### Slice 3: a Queue view in Applications (to come)
+### Slice 3: a Queue view in Applications
 
-Queued and preparing applications in the order they'll go, with Remove and Keep.
+Applications has a third view, Queue (`?view=queue`), beside Live and List. It lists every
+application not yet sent, in the order Northstar works on them (`queueRows`,
+`src/applications.ts`; a filtered list hides the places, since they aren't the real line):
+- those being prepared, starred first and then the freshest, as the starter takes them;
+- then those waiting for Paul's OK, oldest first.
+
+Each row is numbered and opens the job's own page, and has "Star it" (while being prepared) and
+"Remove from queue" under it.
 
 ## Acceptance criteria
 
@@ -105,6 +112,9 @@ Queued and preparing applications in the order they'll go, with Remove and Keep.
   routes, and `kept` on the list (false when its read fails), the timeline and the job's page.
 - [x] Slice 2 web (`queue-actions.test.ts`, `job-page.test.ts`): when the buttons show and their
   words.
+
+- [x] Slice 3 (`applications.test.ts`): the Queue view's order: starred, then freshest being
+  prepared, then waiting for an OK; a sent application is left out.
 
 ## Failure modes
 

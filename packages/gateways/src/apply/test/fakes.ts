@@ -75,6 +75,8 @@ export function fakeWorld(script: {
   withdrawRefusal?: "NotApproved" | "UndoWindowOpen" | "AlreadyClosed";
   // Who the Gate says decided: Paul ("user", the default) or an auto-approve policy.
   decidedBy?: "user" | "policy";
+  // The rule a policy decision names (ADR-0050); none by default.
+  ruleName?: string;
   // Whether the application's job posting is closed (NS-218; open by default).
   postingClosed?: boolean;
   // A generic driver (NS-316 slice 6): bound only when a page is scripted for it.
@@ -188,6 +190,7 @@ export function fakeWorld(script: {
         decisionId: input.decisionId,
         requestId: a.requestId,
         decidedBy: script.decidedBy ?? "user",
+        ruleName: script.ruleName ?? null,
         effectiveAt: new Date(0),
       });
     },

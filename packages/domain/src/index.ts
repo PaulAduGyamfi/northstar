@@ -21,7 +21,19 @@ export * from "./company-name.js";
 // The Research Service's company snapshot and the interview brief (NS-283 slice 1).
 export * from "./company-snapshot.js";
 export * from "./consent.js";
+// NS-407 (ADR-0050): label readers the Gate shares with the producers.
+export { contactFieldOf } from "./contact-label.js";
 export * from "./domain-event.js";
+export {
+  answerFactual,
+  type FactualAnswer,
+  knownWording,
+  parseQualifier,
+  parseSettingValue,
+  QUALIFIED_FIELDS,
+  type Setting,
+  type SettingValueError,
+} from "./factual-answer.js";
 export * from "./feature-settings.js";
 export * from "./feed.js";
 export * from "./file-labels.js";

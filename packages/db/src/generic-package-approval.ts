@@ -1,9 +1,11 @@
 import {
   ASHBY_HOST,
   adapterKindOf,
+  answerFactual,
   ashbyPageOf,
   askedAs,
   type CandidateId,
+  contactFieldOf,
   contactValue,
   coverLetterFileName,
   type GenericApplicationPackage,
@@ -13,6 +15,8 @@ import {
   isDisguisedLabel,
   isNegatedQuestion,
   isResumeLabel,
+  knownWording,
+  labelReuse,
   laterValueNeedsTick,
   oracleSettingAllowed,
   oracleTenantOf,
@@ -29,7 +33,7 @@ import {
 import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
 import { readApplicationTag } from "./mail-link-write.js";
-import { fill, sameContact } from "./package-approval.js";
+import { fill, ruleBankedAnswerIds, sameContact } from "./package-approval.js";
 import { type PackageInputs, readPackageInputs } from "./package-read.js";
 import { isQualifiedField } from "./settings-write.js";
 import { deriveAccount } from "./tenant-write.js";
@@ -216,8 +220,95 @@ export async function deriveGenericPackage(
     // No generic page shape counts as seen: the ledger only knows adapter forms (item 9).
     formSeenBefore: false,
     answers,
+    profileOnly: await fromPaulsDetails(db, candidateId, pkg, inputs, labels, kinds, opts),
   };
   return { ok: true, value: { pkg, sha: genericPackageSha256(pkg), facts } };
+}
+
+// ADR-0050 item 1: whether every value this package sends is one Paul stored or approved, so the
+// built-in "Your profile only" rule may send it with no tap. Every value already resolved from
+// storage above; here the Gate also reads each first-page label itself, since nobody reviews the
+// package: a contact detail only in a box its whole label names, a setting only where its own
+// reading of the label is that setting, a banked answer only where its own reading of the label is
+// that answer's question and only when Paul banked it himself. No account (accepting a site's
+// terms), no Oracle part (its sign-in ticks the site's terms box), no value that needed his tick,
+// a cover letter only when it is his own, and a job in the queue band.
+async function fromPaulsDetails(
+  db: Db,
+  candidateId: CandidateId,
+  pkg: GenericApplicationPackage,
+  inputs: PackageInputs,
+  labels: ReadonlyMap<string, string | null>,
+  kinds: ReadonlyMap<string, string>,
+  opts: { ticked?: boolean },
+): Promise<boolean> {
+  if (inputs.fitBand !== "queue") return false;
+  if (pkg.account !== undefined || pkg.oracle !== undefined || opts.ticked === true) return false;
+  if (pkg.coverLetter !== undefined && !inputs.coverLetterIsPauls) return false;
+  if (pkg.laterPageValues.some((later) => laterValueNeedsTick(later.key))) return false;
+  const ruleBanked = await ruleBankedAnswerIds(
+    db,
+    candidateId,
+    inputs.bank.map((b) => b.answerId),
+  );
+  const company = inputs.companyName?.trim() ?? "";
+  return pkg.firstPage.fields.every((mapped) =>
+    labelIsPauls(
+      mapped,
+      labels.get(mapped.locator) ?? null,
+      kinds.get(mapped.locator) ?? null,
+      inputs,
+      ruleBanked,
+      company,
+    ),
+  );
+}
+
+// One first-page value against the Gate's own reading of its field's label (ADR-0050 item 1).
+function labelIsPauls(
+  mapped: GenericApplicationPackage["firstPage"]["fields"][number],
+  label: string | null,
+  kind: string | null,
+  inputs: PackageInputs,
+  ruleBanked: ReadonlySet<string>,
+  company: string,
+): boolean {
+  if (label === null) return false;
+  const key = mapped.key;
+  switch (key.source) {
+    // Only into a text box whose whole label names it, as the producer maps it.
+    case "contact":
+      return kind === "text" && contactFieldOf(label) === key.field;
+    // The Gate's own answer from the settings must use exactly this setting, and every word of the
+    // label must be that question's own wording (NS-277): "Will your spouse require visa
+    // sponsorship?" reads as the sponsorship question but asks about someone else.
+    case "setting": {
+      const read = answerFactual(label, inputs.settings);
+      return (
+        read.status === "answered" &&
+        read.setting.field === key.field &&
+        read.setting.qualifier.toLowerCase() === (key.qualifier ?? "").toLowerCase() &&
+        knownWording(label, read.canonical.id, "", read.setting.qualifier)
+      );
+    }
+    case "answer": {
+      const row = inputs.bank.find((b) => b.canonicalId === key.code);
+      return (
+        row !== undefined &&
+        !ruleBanked.has(row.answerId) &&
+        labelReuse(label, key.code, company) !== "new"
+      );
+    }
+    // Already held to its own question and a text box (resolves), and to his approval.
+    case "this_application":
+      return true;
+    // Already held to a box labelled for that file (labelTakes); the letter checked above.
+    case "file":
+      return true;
+    // Only an Oracle section takes one, and an Oracle package never gets here.
+    case "address":
+      return false;
+  }
 }
 
 // Whether a field's label may take a setting or banked answer at all: it must have a label, and

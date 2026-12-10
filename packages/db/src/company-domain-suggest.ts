@@ -26,6 +26,10 @@ export type DomainSuggestion = {
   company: string;
   domain: string;
   source: SuggestionSource;
+  // For a site suggestion, the stored title of the job whose page it is, so Paul can tell a page
+  // that only claims the company's name (NS-404 review); the caller cleans it. Null for a mail
+  // suggestion, whose evidence is the sender Gmail vouched for.
+  jobTitle: string | null;
 };
 
 // Why a mail suggestion wasn't filed: a fixed code for the caller's span.
@@ -260,9 +264,9 @@ async function siteCandidates(
   db: Reader,
   candidateId: CandidateId,
   nameOf: ReadonlyMap<string, string>,
-): Promise<{ companyId: string; domain: string }[]> {
+): Promise<{ companyId: string; domain: string; jobTitle: string | null }[]> {
   const rows = await db
-    .select({ companyId: job.companyId, url: jobSource.url })
+    .select({ companyId: job.companyId, url: jobSource.url, jobTitle: job.title })
     .from(application)
     .innerJoin(
       job,
@@ -280,12 +284,12 @@ async function siteCandidates(
       ),
     )
     .orderBy(desc(application.createdAt));
-  const out: { companyId: string; domain: string }[] = [];
+  const out: { companyId: string; domain: string; jobTitle: string | null }[] = [];
   for (const r of rows) {
     const name = r.companyId === null ? undefined : nameOf.get(r.companyId);
     const domain = siteDomainOf(r.url);
     if (r.companyId !== null && name !== undefined && domain !== null && isNamedFor(domain, name)) {
-      out.push({ companyId: r.companyId, domain });
+      out.push({ companyId: r.companyId, domain, jobTitle: r.jobTitle });
     }
   }
   return out;
@@ -324,17 +328,22 @@ export async function readDomainSuggestions(
   const nameOf = new Map(names.map((n) => [n.id, n.name]));
   const out: DomainSuggestion[] = [];
   const seen = new Set<string>();
-  const offer = (companyId: string, domain: string, source: SuggestionSource) => {
+  const offer = (
+    companyId: string,
+    domain: string,
+    source: SuggestionSource,
+    jobTitle: string | null,
+  ) => {
     const key = pairKey(companyId, domain);
     const name = nameOf.get(companyId);
     if (name === undefined || seen.has(key) || out.length >= MAX_SUGGESTIONS) return;
     if (refusal(domain, { id: companyId, name }, current, closed) !== null) return;
     seen.add(key);
-    out.push({ companyId, company: name, domain, source });
+    out.push({ companyId, company: name, domain, source, jobTitle });
   };
-  for (const f of filed) offer(f.companyId, f.domain, "mail");
+  for (const f of filed) offer(f.companyId, f.domain, "mail", null);
   for (const s of await siteCandidates(db, candidateId, nameOf))
-    offer(s.companyId, s.domain, "site");
+    offer(s.companyId, s.domain, "site", s.jobTitle);
   return out;
 }
 
