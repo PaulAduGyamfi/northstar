@@ -364,7 +364,10 @@ For every gateway (the Apply Gateway now, the others when they land):
   required field mapped and at least one field takes a listed value, never when it is a page already
   pressed or page 1 back with any of its controls, and each press is recorded first. The gateway
   checks the mapper's answer again (`laterMapProblem`) and presses nothing on a breach. The run
-  stops at `MAX_GENERIC_PAGES` and within `GENERIC_RUN_BUDGET_MS`, counted from the claim. Never fill a later page from anything but the list, and never press a
+  stops at `MAX_GENERIC_PAGES` and within `GENERIC_RUN_BUDGET_MS`, counted from the claim. A key's
+  uses count page 1's map too. Since slice 2 the producer lists only Paul's plain settings
+  (`LATER_PAGE_PLAIN_FIELDS`), and the Gate refuses any key `laterValueNeedsTick` names (APPLY-012,
+  keyed and eligibility settings, banked answers) until Paul can tick it in To approve. Never fill a later page from anything but the list, and never press a
   page that takes nothing from it (a newsletter box on a thank-you page).
   Its one read before approval (slice 8b) is `readGenericPage` (`src/apply/generic-read.ts`): one
   open and a close, behind the same switches and the host's breaker as `submitGeneric`, typing,

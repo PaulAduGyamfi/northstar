@@ -171,6 +171,33 @@ export const LaterPageValue = z
   .strict();
 export type LaterPageValue = z.infer<typeof LaterPageValue>;
 
+// The settings a package may list for later pages without Paul ticking each one (ADR-0034 item 6,
+// NS-162 slice 2): plain facts about him that no form question can make sensitive. Never an
+// APPLY-012 field (work authorization, sponsorship, salary), a keyed field whose qualifier would be
+// guessed, or NS-397's eligibility questions.
+export const LATER_PAGE_PLAIN_FIELDS = [
+  "current_location",
+  "willing_to_relocate",
+  "work_arrangement",
+  "earliest_start_date",
+  "notice_period",
+  "referral_source",
+  "linkedin_url",
+  "portfolio_url",
+] as const satisfies readonly (typeof FACTUAL_FIELDS)[number][];
+
+// Whether a later-page key needs Paul's tick (ADR-0034 item 6): a banked answer, or any setting but
+// a plain, unkeyed one. Contact and file keys need none: item 6 names only APPLY-012 and answer
+// keys, so the Gate accepts them on purpose (they go only to the host Paul approved). The producer
+// lists none of them anyway. The Gate refuses a key that needs a tick until ticking exists (slice 3).
+export function laterValueNeedsTick(key: ValueKey): boolean {
+  if (key.source === "answer") return true;
+  if (key.source !== "setting") return false;
+  return (
+    key.qualifier !== null || !(LATER_PAGE_PLAIN_FIELDS as readonly string[]).includes(key.field)
+  );
+}
+
 // One value key's identity, the same whatever order its fields were written in (NS-162): later
 // pages count each key's uses by it, in the mapper and the Apply Gateway alike.
 export function valueKeyId(key: ValueKey): string {

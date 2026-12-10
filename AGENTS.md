@@ -370,8 +370,13 @@ Exists now:
   - **Endings.** A required field the list can't fill is `unmapped_required` with its name.
     Anything else after a press is still a handoff (`no_confirmation`): no confirmation is
     recognized until a real one is recorded.
-  - **Still inert.** The producer still files an empty list, so every later page stops for Paul
-    until a slice fills it. `apply.submit` carries `northstar.apply.pages`.
+  - **The list.** Since slice 2 the producer lists Paul's plain settings page 1 didn't use
+    (`laterPageValuesFor`, `later-page.ts`: `LATER_PAGE_PLAIN_FIELDS` in `packages/domain`, such as
+    location, relocation, notice period, start date and profile links; `maxUses` 1; each value as
+    code's own reading renders it). Never a contact or file key. The Gate refuses any key that needs
+    Paul's tick (`laterValueNeedsTick`: an APPLY-012, keyed or eligibility setting, or a banked
+    answer) until ticking in To approve exists. A run's uses count page 1's map too.
+    `apply.submit` carries `northstar.apply.pages`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.

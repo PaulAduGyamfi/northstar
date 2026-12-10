@@ -9,10 +9,14 @@ import {
   type CandidateId,
   fieldListSha256,
   type GenericFormPage,
+  genericPackageSha256,
+  ok,
+  parseGenericPackage,
   resumeFileName,
 } from "@northstar/domain";
 import { buildGenericPackage, type GenericBuildInput } from "./generic.js";
 import { genericApplyUrl } from "./generic-source.js";
+import { laterPageValuesFor } from "./later-page.js";
 import {
   bankByCanonical,
   basisOf,
@@ -118,7 +122,15 @@ export async function prepareGenericPackage(
       bank: bankByCanonical(inputs),
       company: inputs.companyName,
     };
-    return buildGenericPackage(buildInput);
+    const built = buildGenericPackage(buildInput);
+    if (!built.ok) return built;
+    // The later-page list (NS-162 slice 2): Paul's plain settings page 1 didn't use, so the same
+    // page and records give the same list, and both builds the same hash.
+    const later = laterPageValuesFor(inputs.settings, built.value.package.firstPage.fields);
+    if (later.length === 0) return built;
+    const parsed = parseGenericPackage({ ...built.value.package, laterPageValues: later });
+    if (!parsed.ok) return parsed;
+    return ok({ package: parsed.value, sha256: genericPackageSha256(parsed.value) });
   };
 
   const draft = build(PLACEHOLDER_ID);

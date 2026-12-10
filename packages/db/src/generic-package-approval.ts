@@ -9,6 +9,7 @@ import {
   genericPackageSha256,
   isDisguisedLabel,
   isNegatedQuestion,
+  laterValueNeedsTick,
   type PackageFacts,
   parseGenericPackage,
   type ValueKey,
@@ -150,7 +151,11 @@ export async function deriveGenericPackage(
       wrong.push(`package.firstPage.fields.${i}`);
   });
   pkg.laterPageValues.forEach((later, i) => {
-    if (!resolves(later.key, later.value, pkg, inputs)) wrong.push(`package.laterPageValues.${i}`);
+    // A key that needs Paul's tick (ADR-0034 item 6: an APPLY-012 or other non-plain setting, or a
+    // banked answer) waits for ticking (NS-162 slice 3), whoever built the package.
+    if (laterValueNeedsTick(later.key) || !resolves(later.key, later.value, pkg, inputs)) {
+      wrong.push(`package.laterPageValues.${i}`);
+    }
   });
   if (wrong.length > 0) return { ok: false, error: { kind: "InvalidRequest", fields: wrong } };
 

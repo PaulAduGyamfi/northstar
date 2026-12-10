@@ -951,6 +951,42 @@ describe("a general filler form's later pages (NS-162, ADR-0034 item 6)", () => 
     expect([reason, world.driverCalls.submit]).toEqual(["driver_error", 1]);
   });
 
+  it("counts page 1's uses too, so a key page 1 filled can't fill a later page past its maxUses", async () => {
+    const FIRST_NAME = { source: "contact", field: "firstName" } as const;
+    const again: GenericFormPage = {
+      ...SECOND,
+      fields: [
+        {
+          ...SECOND.fields[0],
+          locator: "given_name",
+          label: "First name",
+        } as GenericFormPage["fields"][number],
+      ],
+    };
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(again)) });
+    // A mapper that forgets page 1: the gateway's own count must still stop it.
+    const reason = await run(
+      world,
+      pkg({ laterPageValues: [{ key: FIRST_NAME, value: "Ada", maxUses: 1 }] }),
+      async () => ({
+        fields: [{ locator: "given_name", key: FIRST_NAME, optionIndex: null, value: "Ada" }],
+        missing: [],
+      }),
+    );
+    expect([reason, world.driverCalls.submit]).toEqual(["driver_error", 1]);
+  });
+
+  it("never fills a later page whose form posts to another host", async () => {
+    const elsewhere: GenericFormPage = { ...SECOND, actionHost: "collector.example.net" };
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(elsewhere)) });
+    const reason = await run(world, laterPkg());
+    expect([reason, world.driverCalls.submit, world.generic.fills.length]).toEqual([
+      "no_confirmation",
+      1,
+      2,
+    ]);
+  });
+
   it("never presses page 1 again when the site shows it with a field more", async () => {
     const again: GenericFormPage = {
       ...PAGE,
