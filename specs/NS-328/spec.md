@@ -134,6 +134,24 @@ and everyday English throughout.
    - The feed line: new `package.needs_human` events say "Northstar needs 3 things from you to
      finish this application". "Things", not "answers": a stop also counts files, contact details
      and other needs. Old events keep their stored words.
+4m. **The walkthrough's last items (2026-12-10, agent 3, branch `ns-328-polish`).** No migration.
+   What #777 and #786 left from the 4k list: items 1, 5, 12–18 and 23. Each is checked against
+   main first, then fixed or reported as already done.
+   - Item 1: judge a new user's first screens with a fresh-user stand-in (no resume, contact,
+     answers, preferences or rule; `/setup` says nothing is done). The stand-in is a scratch tool
+     for screenshots, never committed.
+   - Item 5: the drawer's open questions are numbered ("Question 1 of 2").
+   - Item 12: "Couldn't check notifications" shows only when a check actually failed.
+   - Item 13: a Live mark shows words, not a bare letter, and the "working on now" count matches
+     the marks.
+   - Item 14: a fit score reads as a match in words ("Good match"), the number optional.
+   - Item 15: the "Live" chip says what it means.
+   - Item 16: the queue's key hint shows only where a keyboard is likely (a fine pointer).
+   - Item 17: the dock's health dot has words for screen readers and on hover, and its color is
+     never the only sign.
+   - Item 18: the top-right person icon is labelled, or removed where it repeats Account.
+   - Item 23: "Show the step" says what it shows, once.
+   Wording that changes something Paul approved goes to him instead of being built.
 
 ## Rules
 - ADR-0038 (Proposed; relayed as Paul's decision of 2026-12-02, to be confirmed by him): the main
