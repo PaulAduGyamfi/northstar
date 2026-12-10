@@ -685,7 +685,8 @@ describe("each loop's pass is recorded for Status (NS-351 slice 3)", () => {
     beforeEach(async () => {
       ({ db: real, close } = await createTestDb());
     });
-    afterEach(() => close());
+    // `close` is unset when the open itself failed; that failure is the one to read.
+    afterEach(() => close?.());
 
     it("records a stale-claim sweep pass as ran, on the real write path", async () => {
       const { candidateId } = await seedApplication(real, "queued");
@@ -803,17 +804,18 @@ describe("this file's test databases (NS-400)", () => {
   // 5 s test limit and times out, so every open belongs in a hook (the 30 s hookTimeout).
   it("opens every database in a beforeEach or beforeAll, never in a test's own body", () => {
     const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
-    const openers = ["beforeEach(", "beforeAll(", "it(", "test("];
-    const inBodies = [...source.matchAll(/createTestDb\(\)/g)]
-      .map((m) => {
-        const before = source.slice(0, m.index);
-        // The nearest opener before the call is the block the call runs in.
-        const [nearest] = openers
-          .map((o) => [o, before.lastIndexOf(o)] as const)
-          .sort((a, b) => b[1] - a[1]);
-        return { line: before.split("\n").length, opener: nearest?.[0] };
+    // Openers as whole names only, so `submit(` or `re.test(` is never one, and `it.each(…)(` or
+    // `test.only(` is: a test's own body. The nearest opener before a call is the block it runs in.
+    const opener = /(?<![\w.$])(?:(it|test)(?:\.\w+)*|before(?:Each|All))\(/g;
+    const inBodies = [...source.matchAll(/(?<![\w.$])createTestDb\(/g)]
+      .map((call) => {
+        const before = [...source.slice(0, call.index).matchAll(opener)].at(-1);
+        return {
+          line: source.slice(0, call.index).split("\n").length,
+          inTest: Boolean(before?.[1]),
+        };
       })
-      .filter((c) => c.opener === "it(" || c.opener === "test(")
+      .filter((c) => c.inTest)
       .map((c) => c.line);
     expect(inBodies).toEqual([]);
   });
