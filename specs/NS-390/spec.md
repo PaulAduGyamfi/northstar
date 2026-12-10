@@ -1,6 +1,6 @@
 # NS-390: Cover letters written only from Paul's cited stories and resume lines
 
-Status: slices 1, 2a, 2b-1 and 2b-2 built
+Status: slices 1, 2a, 2b-1 and 2b-2 built; slice 3 (drafted letters) in progress
 Requirements: APPLY-001/002 (application packages), ANS-004 (cited drafting), ANS-007/008 (voice)
 Rules that apply: ADR-0002 (Gate), ADR-0004 (no fabrication), ADR-0006 (model routes), ADR-0013
 (evals), ADR-0016 item 8 (hand-written fixtures), `.claude/rules/llm.md`, `.claude/rules/tests.md`
@@ -88,6 +88,77 @@ and drafted letters wait for a table (in the migration line).
       and day only; remove says whether there was one; each needs Paul's session
       (`cover-letter.test.ts`, apps/api).
 - [x] The page's checks and words (`cover-letter.test.ts`, apps/web), listed under "Your details".
+
+## Slice 3: drafted letters (option A, from the orchestrator, 2026-12-10)
+
+When Paul has no letter of his own, Northstar drafts one for an application whose form requires a
+cover letter upload, stores it once, and the package sends it. Paul sees it in To approve before
+anything goes out.
+
+- **When.** Only after a package stopped for Paul, in the step that drafts answers
+  (`draftAnswers`), and only when:
+  - the form requires a cover letter and has its upload;
+  - Paul has no current letter of his own;
+  - the application has no drafted letter yet;
+  - the rest of the package's inputs are there (posting, form, contact, tailored PDF), so a
+    letter is never paid for on a package that can't go out anyway.
+- **Off by default.** `WORKER_COVER_LETTERS=on` turns it on, and it needs a Claude key. The
+  route's fixtures are still hand-written (ADR-0016 item 8). It is a starting setting only, like
+  `WORKER_PREP_PLAN`: a switch on "What Northstar does for you" would need a `feature_setting`
+  migration and would default on (NS-398).
+- **Drafting.** `draftCoverLetter` runs through the gateway, behind `agent:cover-letter`, the
+  `anthropic` breaker and the spend cap. Its evidence is the answer drafts' own: Paul's approved
+  stories, his resume's imported quotes and his reviewed voice. At most
+  `MAX_COVER_LETTER_CALLS_PER_DAY` (3) calls a UTC day.
+- **Frame and PDF.** `coverLetterParagraphs` frames the body with the job's stored title and
+  company and Paul's stored name. `renderCoverLetterPdf` (pdf-lib, as the resume) renders it,
+  titled "<First> <Last> cover letter". The file is named `<First>-<Last>-cover-letter.pdf`.
+- **Storage (migration).** Append-only `cover_letter`: one row per candidate and application,
+  holding:
+  - the PDF's SHA-256 (a `stored_file` row);
+  - the checked draft (paragraphs, cites, follow-ups) and the letter's text;
+  - the evidence ids and the prompt version.
+
+  `saveDraftedCoverLetter` stores the file, the row and a `cover_letter.drafted` event (ids
+  only; a fixed-word feed line) in one transaction. A second save for the application stores
+  nothing.
+- **Giving up.** A draft that needs Paul (no requirements, no evidence, refused, cut off, invalid,
+  or a failed check) or Claude refusing the request is one `pipeline.cover_letter` dead letter per
+  application. The application is passed over until Paul retries it, so the model isn't asked
+  every day. The package's `cover_letter` stop stays its needs-you line.
+- **Using it.** `readPackageInputs.coverLetterSha256` is Paul's own current letter, else this
+  application's drafted one (only while its file is stored). The Gate's existing check then
+  accepts exactly that file.
+  - A letter Paul adds later wins. A package still waiting with the drafted one is marked
+    `changed` and can't be approved.
+  - After drafting, the run prepares the package again (behind `patched`), so it files that day.
+- **Never auto-approved.** A letter counts `new`, which fails every package rule
+  (`answers_reused`).
+- **To approve.**
+  - `GET /approvals` marks a package whose letter Northstar wrote (`coverLetterDrafted`).
+  - Its card says Northstar wrote the letter from his stories, and it is approved only on its
+    own card.
+  - It is approved only after "Show the cover letter" served it to his session
+    (`read_letter_first`, like ADR-0046's rule-banked answers).
+  - It is never approved from the notification's page; every letter already goes to To approve.
+
+### Slice 3 acceptance
+
+- [ ] `renderCoverLetterPdf` renders the framed letter, and `pdfToText` reads back every
+      paragraph (`packages/profile`).
+- [ ] `saveDraftedCoverLetter` stores once per application, refuses another candidate's
+      application, and the table refuses updates (`packages/db`).
+- [ ] `readPackageInputs` gives the drafted letter only when Paul has none, and only while its file
+      is stored. `packagesWithCoverLetter` marks it `drafted`, and `current` per application.
+- [ ] `draftLetterForApplication` (`packages/pipeline`) drafts only in the cases above, stores a
+      checked letter, and answers `needs_human` with the route's reason otherwise.
+- [ ] The worker's step:
+  - drafts nothing while off, without a key, at the daily cap, or for an application passed over;
+  - files a letter for a refusal or a failed check;
+  - prepares again after a letter is stored.
+- [ ] A package with a drafted letter is never approved by a rule, in a batch, before its letter
+      was served, or from the notification's page (`apps/api`).
+- [ ] The card's words for a drafted letter (`apps/web`).
 
 ## Behavior (slice 1)
 
@@ -179,7 +250,6 @@ event in this slice. Slice 2 files the letter with the Gate, whose request is th
 
 ## Out of scope
 
-- Storing drafted letters and filing them through the Gate (needs a table; after 2b-2).
 - Real recordings and the real baseline (Paul: `eval cover-letter --record --update-baseline`).
 
 ## Open questions
