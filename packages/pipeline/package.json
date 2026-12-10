@@ -18,6 +18,9 @@
   "dependencies": {
     "@northstar/db": "workspace:*",
     "@northstar/domain": "workspace:*",
-    "@northstar/profile": "workspace:*"
+    "@northstar/llm": "workspace:*",
+    "@northstar/profile": "workspace:*",
+    "@northstar/prompts": "workspace:*",
+    "zod": "4.6.7"
   }
 }
