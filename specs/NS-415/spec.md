@@ -13,7 +13,7 @@ running anything?": **"Yes"**. Today both need him to run `funnel drafts` or `fu
 through Google's consent each time. ADR-0052 records the decision.
 
 ## Behavior
-- **The write grant (slice 1).** A second stored Google grant, `google_write_grant`, its own table
+- **The write grant (slice 1: storage, the gateway and its boundary tests).** A second stored Google grant, `google_write_grant`, its own table
   and append-only `google_write_grant_event`, sealed under its own vault domain
   (`northstar-google-write-grant:v1`) and row id. Exactly `gmail.compose` and
   `calendar.app.created`, on its own Desktop OAuth client (`GOOGLE_WRITES_OAUTH_CLIENT_ID` /
@@ -23,11 +23,15 @@ through Google's consent each time. ADR-0052 records the decision.
   `google_writes` kill switch and the `google` breaker, and it hands back only the writers' own
   token types (`GmailComposeAccess`, `CalendarWriteAccess`). A boundary test keeps the read worker,
   the read grant's module and the API from opening it.
-- **Connect and disconnect (slice 1).** Settings → "Gmail and Calendar" gets a second card, "Let
+- **Connect and disconnect (slice 2).** Settings → "Gmail and Calendar" gets a second card, "Let
   Northstar put approved drafts and prep blocks in place", with Connect and Disconnect, through the
   API's session routes and the existing callback, as the read grant's do. Reconnect revokes and
-  deletes first.
-- **Worker loops (slice 2).** `gmail-drafts` and `prep-writes` loops run every 5 minutes while the
+  deletes first, as the read grant's route does (slice 1's `finishGoogleWriteConnect` already
+  revokes a grant it can't store). Its client loader (`GOOGLE_WRITES_OAUTH_CLIENT_*`, an
+  `.env.example` line) refuses a client id equal to the reads client's or the per-run consents'
+  (from the security review: on a shared client Google folds the grants' scopes together), and a
+  boundary check keeps every `apps/api` file but the wiring from naming the write grant.
+- **Worker loops (slice 3).** `gmail-drafts` and `prep-writes` loops run every 5 minutes while the
   grant is connected and `google_writes` is on: the `funnel drafts` steps (`writeReplyDraft`, the
   ledger, `verifyApproval`, `gmail_drafts` switch and breaker) and the `funnel prep` write half
   (`writePrepPlan`, `calendar_writes`). Each asks Google only when something approved waits; the

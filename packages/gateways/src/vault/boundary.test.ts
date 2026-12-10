@@ -394,6 +394,24 @@ describe("the stored Google write grant's boundary (NS-415)", () => {
     REPO_WALK_TIMEOUT_MS,
   );
 
+  it(
+    "only the grants' own vault modules and the seal name a grant's seal domain",
+    async () => {
+      // Naming the domain is the other way to open a grant (`openSecret` with it), which the
+      // checks on the opening functions' names wouldn't see (NS-415 security review).
+      const found = await offenders(/northstar-google-(write-)?grant/, (rel) =>
+        [
+          `${VAULT_DIR}google-grant.ts`,
+          `${VAULT_DIR}google-write-grant.ts`,
+          `${VAULT_DIR}seal.ts`,
+          `${VAULT_DIR}boundary.test.ts`,
+        ].includes(rel),
+      );
+      expect(found).toEqual([]);
+    },
+    REPO_WALK_TIMEOUT_MS,
+  );
+
   it("the read grant's files and the worker's read loop never name the write grant", async () => {
     const found: string[] = [];
     for (const rel of READ_PATH) {

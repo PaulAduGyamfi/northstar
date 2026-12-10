@@ -10,9 +10,11 @@ import { CandidateId } from "@northstar/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { storedCalendarAccess } from "../calendar/stored.js";
 import { storedComposeAccess } from "../mail/stored.js";
-import { sealGoogleGrant } from "../vault/google-grant.js";
+import { openGoogleGrant, sealGoogleGrant } from "../vault/google-grant.js";
 import { openGoogleWriteGrant, sealGoogleWriteGrant } from "../vault/google-write-grant.js";
 import { masterKeyFrom } from "../vault/key.js";
+import { openSecret } from "../vault/open.js";
+import { sealSecret } from "../vault/seal.js";
 import { VaultSecret } from "../vault/secret.js";
 import {
   finishGoogleWriteConnect,
@@ -148,6 +150,23 @@ describe("googleWriteAccess (NS-415)", () => {
       CANDIDATE,
     );
     expect([r.kind, sent.length]).toEqual(["unreadable", 0]);
+  });
+
+  it("never opens the write grant as the read grant or a tenant password, or the other way round", () => {
+    const write = grant();
+    const asRead = openGoogleGrant(KEY, CANDIDATE, write);
+    const asVault = openSecret(KEY, CANDIDATE, {
+      ...write,
+      secretId: GRANT_ID,
+      tenantKey: GRANT_ID,
+      version: 1,
+    });
+    const password = sealSecret(KEY, CANDIDATE, GRANT_ID, new VaultSecret(REFRESH));
+    const passwordAsWrite = openGoogleWriteGrant(KEY, CANDIDATE, {
+      grantId: GRANT_ID,
+      ...password,
+    });
+    expect([asRead.ok, asVault.ok, passwordAsWrite.ok]).toEqual([false, false, false]);
   });
 
   it("marks the grant broken when Google refuses it", async () => {
