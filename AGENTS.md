@@ -1705,6 +1705,15 @@ Exists now:
   (`app/approvals/prep-plan-preview.tsx`) words it in the browser's own zone (`prepPlanLines`,
   `src/prep-plan.ts`), with a line telling Paul to reject a rescheduled plan; since its follow-up
   the Queue renders it on every `prep_plan` item (`hasPlanPreview`).
+  Since NS-412 (migration 0156) the plan says why: `planPrepBlocks` gives each prep block a reason
+  code (`PREP_BLOCK_REASONS`: the start of working hours, after something on the calendar with its
+  gap, after another prep block, after now, the first free time) and why prep or the warm-up
+  couldn't be placed (`PREP_MISSING_REASONS`, `WARM_UP_MISSING_REASONS`), stored by
+  `proposeInterviewPrep` (`interview_prep_block.reason`, `interview_prep_proposal.missing_reason`
+  and `warm_up_missing_reason`; CHECKs keep them to those codes, a block reason on prep blocks
+  only; null on proposals stored before it). `readPrepPlanView` reads them beside the plan, never
+  through it, so `prepPlanContentSha256` is unchanged; the API passes the codes on and "Show the
+  plan" words them (`REASON_WORDS`, `src/prep-plan.ts`). Codes only reach the span, never a time.
 
   A write that throws becomes a `calendar.prep_write` dead letter (`write_failed`,
   `claims_exhausted`), and so does a refusal no later run clears (`plan_not_found`,

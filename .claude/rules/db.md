@@ -675,6 +675,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `interview-prep-write.ts`. Code plans the times from the stored interview; the caller passes busy
   time, working hours, time zone and the clock. Never a time zone in a row, event or span:
   `interview.prep_proposed` carries ids and counts only.
+  Since NS-412 (migration 0156) a prep block also stores its reason code and a proposal why prep or
+  the warm-up couldn't be placed (CHECKs list the planner's codes from `packages/domain`; a new
+  code needs a migration). `readPrepPlanView` reads them beside the stored plan: never add them to
+  what `prepPlanContentSha256` covers, or every filed plan's hash changes.
   Prep plans (NS-241 slice 4, ADR-0031, migration 0104) are `prep_plan_request` (one per
   `prep_plan` Gate request and per proposal, filed only by `requestPrepPlanApproval` in the same
   transaction as the request; its foreign key names the request's id, candidate, kind and hash),

@@ -32,9 +32,9 @@ review of the system, 2026-12-10; issue #978, parent #794).
 - [x] Each reason and each missing reason has a test (`interview-prep.test.ts`).
 - [x] A test across clocks falling back between now and the interview keeps 09:00 local.
 - [x] A test with back-to-back holds whose gaps are too short for a block and its buffers.
-- [ ] Migration 0156 stores the codes; `proposeInterviewPrep` writes them; a CHECK refuses an
+- [x] Migration 0156 stores the codes; `proposeInterviewPrep` writes them; a CHECK refuses an
       unknown code.
-- [ ] The view and the API pass them on; "Show the plan" words each in plain words.
+- [x] The view and the API pass them on; "Show the plan" words each in plain words.
 
 ## Failure modes
 None new: the planner is plain code. An unknown code read back is shown as no reason.
