@@ -1450,7 +1450,13 @@ Exists now:
   company. `answerDomainSuggestion` takes only an open one: Yes is `setCompanyDomain` as
   Paul's own (source `paul`), and No is a `dismissed` row with
   `company.domain_suggestion_dismissed` by `user`. Mail linked before his Yes keeps its stored
-  `verified_by`; mail after it moves by itself. The API and the app come in slice 2. No tenant
+  `verified_by`; mail after it moves by itself. Since slice 2 he answers them in the app: the API's
+  `GET /settings/domains` adds `suggestions` (null when unreadable; the company through
+  `postingText`, the address only in plain characters) and `POST /settings/domains/answer`
+  (session only, `409 not_suggested`, `held_by_other` or `not_added`); a site suggestion names its
+  job (`jobTitle`), and "Company web addresses" lists them first
+  with Yes and No, as Activity does for up to 3 (`SuggestionSection`,
+  `app/settings/domains/suggestion-list.tsx`, words in `src/company-domains.ts`). No tenant
   keys are stored yet. Since NS-247 (slice 1):
   - The step skips mail labelled `SPAM` or `TRASH` (`spam`) before it reads anything.
   - `pollNewMail` (`src/link/poll.ts`) is its producer. It lists received mail after the caller's

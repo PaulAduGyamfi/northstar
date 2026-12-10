@@ -524,6 +524,13 @@ are CSS variables in `apps/web/app/globals.css`.
   Settings → "Company web addresses" (`refreshLink`, NS-369). That page (`/settings/domains`) has
   one card per company, with its saved addresses, Remove, and a box to add one. Each answer is
   worded by `domainWords` (`src/company-domains.ts`).
+  Since NS-404 slice 2 that page first lists the addresses Northstar suggests
+  ("Is this the company's address?", the API's `suggestions`, Unreadable when null), and Activity
+  shows up to `ACTIVITY_SUGGESTIONS` of them after "Your applications" (nothing when unreadable).
+  Each is one line (`suggestionQuestion`, `suggestionSource`) with Yes and No (`SuggestionSection`,
+  never `.primary`), answered only through `POST /settings/domains/answer` and worded by
+  `answerWords`. Nothing is saved before Paul's Yes; never add a domain from the browser another
+  way.
   Since NS-283 slice 6 an open brief has "Summarize it" (`SUMMARIZE_LABEL`, never `.primary`) only
   when the API says `canSummarize`. It posts to `POST /interviews/brief/summary` only on Paul's
   press (`SUMMARY_TIMEOUT_MS`) and shows "In short": each sentence with the brief lines it cites

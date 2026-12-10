@@ -6,6 +6,12 @@ import { companyPlace, handsIntro, newestMatches, postedAgo } from "../src/activ
 import { AppShell } from "../src/app-shell";
 import { QueueBody, whoFor } from "../src/approvals";
 import { CantReach, Unreadable } from "../src/cant-reach";
+import {
+  activitySuggestions,
+  DOMAINS_HREF,
+  DomainsBody,
+  SUGGESTIONS_TITLE,
+} from "../src/company-domains";
 import { webConfig } from "../src/config";
 import { DeadLettersBody } from "../src/dead-letters";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
@@ -29,6 +35,7 @@ import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
 import { NeedsYourHands } from "./needs-your-hands";
 import { Notifications } from "./notifications";
+import { SuggestionSection } from "./settings/domains/suggestion-list";
 import { ThisWeek } from "./this-week";
 
 // Asked for on every request: the answer depends on Paul's session, never on a cached build.
@@ -56,6 +63,7 @@ export default async function ActivityPage() {
     jobs,
     waitingRead,
     pushKey,
+    domains,
   ] = await Promise.all([
     readSession(deps),
     readApi(deps, "/system/health", HealthBody),
@@ -72,6 +80,8 @@ export default async function ActivityPage() {
     readApi(deps, "/system/waiting-to-send", WaitingBody),
     // Whether notifications' keys are set, so the setup step never points at a missing button.
     readApi(deps, "/push/key", PushKeyBody),
+    // Company addresses Northstar suggests (NS-404 slice 2), answered here with one tap.
+    readApi(deps, "/settings/domains", DomainsBody),
   ]);
   const view = todayView(session);
   if ("redirect" in view) redirect(view.redirect);
@@ -133,6 +143,9 @@ export default async function ActivityPage() {
   const matches = jobs.kind === "ok" ? newestMatches(jobs.body.jobs) : [];
   // Approved applications that can't go out now (NS-384 slice 2), shown before the job list.
   const waiting = waitingView(waitingRead);
+  // Suggested company addresses: a few here, the rest on Settings. An unreadable list shows
+  // nothing here; Settings says it can't be read.
+  const suggestions = activitySuggestions(domains.kind === "ok" ? domains.body.suggestions : null);
 
   return (
     <AppShell current="/" health={dotStatus(health)}>
@@ -210,6 +223,20 @@ export default async function ActivityPage() {
         <SectionHeader id="your-applications">Your applications</SectionHeader>
         <ActivityFeed initial={applications.kind === "ok" ? applications.body.items : null} />
       </section>
+
+      {/* Always mounted (it draws nothing while empty), so its answer stays after the last one. */}
+      <SuggestionSection
+        suggestions={suggestions.shown}
+        more={
+          suggestions.more
+            ? { href: `${DOMAINS_HREF}#suggestions`, label: "See all suggested addresses" }
+            : null
+        }
+        className="mt-8 flex flex-col gap-3"
+        labelledBy="suggested-addresses"
+      >
+        <SectionHeader id="suggested-addresses">{SUGGESTIONS_TITLE}</SectionHeader>
+      </SuggestionSection>
 
       {setup.kind === "unreadable" ? (
         <div className="card mt-8">
