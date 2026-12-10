@@ -105,7 +105,8 @@ export type AccountPorts = {
   accountCreateOn(): Promise<boolean>;
   newAccountsToday(): Promise<number>;
   newPassword(): VaultSecret;
-  // `storeTenantPassword`, as the tenant's next version. False: nothing was stored.
+  // `storeAccountPassword`, as the tenant's next version, only under this run's claim. False:
+  // nothing was stored.
   sealPassword(password: VaultSecret): Promise<boolean>;
   // `useAccountPassword` (slice 3c): opened only under this run's live claim, whose approved
   // package names this tenant, to sign in. A reset never opens the old password. Null: refused.
@@ -113,8 +114,9 @@ export type AccountPorts = {
   // Paul's stored consent policy (ACC-008), read for this run.
   consentPolicy(): Promise<ConsentPolicy>;
   // `recordConsent`: kept before the box is ticked. False: not kept, so not ticked. Under
-  // `ask_per_tenant` it records only the notice the package pinned (the engine checks the hash
-  // first; the write path checks again under the package's decision).
+  // `ask_per_tenant` the engine offers only the notice the package pinned; today's write path
+  // refuses every notice under that policy, so the run stops at `consent` until notices are
+  // checked against the pinned hash (ADR-0039 item 5).
   recordConsent(notice: Notice & { kind: NoticeKind }): Promise<boolean>;
   verification: VerificationPort;
   site: AccountSite;

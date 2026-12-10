@@ -37,11 +37,32 @@ export async function createTestDb(): Promise<{ db: Db; close: () => Promise<voi
       shared = null;
     }
   }
-  if (shared === null) {
-    shared = await reusableFrom(await freshTestDb());
-    sharedStructure = await structureOf(shared.db);
-  }
+  if (shared === null) await startShared();
+  if (shared === null) throw new Error("the shared test database didn't start");
   return { db: shared.db, close: async () => {} };
+}
+
+// Starts the file's shared database now, if sharing and none is open (NS-370). The setup file
+// calls it when it loads, before the file's first test: starting PGlite from the snapshot takes
+// about a second, and twenty or more times that when CI runs every package's tests at once, which
+// is why the first test of a file was the one that passed Vitest's 10 s hook limit. Loading a
+// setup file is no hook, so the first test's createTestDb only empties the tables. A test that
+// changed the schema still makes the next createTestDb start a fresh one; three tests do.
+export async function startSharedTestDb(): Promise<void> {
+  if (sharing && shared === null) await startShared();
+}
+
+// How many shared databases this file started, for the test that holds the start out of hooks.
+let sharedStarts = 0;
+export function sharedTestDbStarts(): number {
+  return sharedStarts;
+}
+
+async function startShared(): Promise<void> {
+  sharedStarts += 1;
+  const started = await reusableFrom(await freshTestDb());
+  sharedStructure = await structureOf(started.db);
+  shared = started;
 }
 
 // A fingerprint of what a test could change about the database itself rather than its rows:

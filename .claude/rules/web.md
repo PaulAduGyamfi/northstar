@@ -382,6 +382,9 @@ are CSS variables in `apps/web/app/globals.css`.
   `directionRow`, `gapLine`) come from `GET /career-dna/directions`, read apart from the report so
   either can fail alone. Role and requirement text comes from job postings: shown as text only,
   already cleaned by the API's `postingText`.
+  Since slice 14 each "What to build next" row has "Make it a growth track" (never `.primary`),
+  which stores only on Paul's click through `POST /growth/tracks/add` and words the answer with
+  `addTrackWords`; the API checks the name with the tracks file's own parser.
   Since slice 13 a radar chart (`app/career-dna/dna-chart.tsx`, geometry in
   `src/career-dna-chart.ts`) draws the bands, never points, with the last report as a dashed
   outline; plain SVG in tokens only, each point a link to its `stack-table` row (`rowId`), which is
@@ -420,7 +423,10 @@ are CSS variables in `apps/web/app/globals.css`.
   Since slice 3c an open brief has "Read the company's website" (`REFRESH_LABEL`), which posts to
   `POST /interviews/brief/refresh` with a 130-second limit (`SITE_REFRESH_TIMEOUT_MS`), replaces
   the brief with the answer (`RefreshedBody`), and says in the intro whether the site was read or
-  why not (`briefIntro(brief, site)`, `siteWords`).
+  why not (`briefIntro(brief, site)`, `siteWords`). A press with no saved address links to
+  Settings → "Company web addresses" (`refreshLink`, NS-369). That page (`/settings/domains`) has
+  one card per company, with its saved addresses, Remove, and a box to add one. Each answer is
+  worded by `domainWords` (`src/company-domains.ts`).
 - A prep plan in the Queue (NS-241 slice 6, rendered on each `prep_plan` item through
   `hasPlanPreview`) shows only when Paul asks ("Show the plan",
   `app/approvals/prep-plan-preview.tsx`, the API's `GET /approvals/prep-plan`), as plain text

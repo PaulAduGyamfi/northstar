@@ -167,6 +167,9 @@ and never hand its `gmail.modify` token to code that reads mail.
   new password before the sign-up page is filled, and a reset's new password after its email came
   but before it is typed. Never create or reset for a `sign_in` package, or step on another run's
   live claim. Never put a password, email or code in its outcome, span or error.
+  Bind the engine only through `dbAccountPorts` (`accounts/ports.ts`, slice 3d-1), which keeps
+  each write on its own path; never give it a port that writes the registry, vault or consent
+  another way.
   Workday's side is `createWorkdaySite` (slice 3b). Never give it a marker, a result page or a
   sender domain no recording shows: until one is recorded, a press answers `unknown` (Paul's).
   The reader's counts don't see inside shadow roots, so at action time "exactly one match" is
