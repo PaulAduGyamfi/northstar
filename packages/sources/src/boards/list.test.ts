@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectAts } from "../ats/detect.js";
-import { fakeWeb } from "../test/fake-web.js";
+import { fakeWeb, type Page } from "../test/fake-web.js";
 import { BoardUnavailable, listBoard } from "./list.js";
 
 // Synthetic board responses shaped like each ATS's public JSON (invented companies and ids).
@@ -306,5 +306,145 @@ describe("listBoard on a Workday career site", () => {
       new BoardUnavailable("the stored Workday board isn't tenant.wdN/site"),
     );
     expect(asked).toEqual([]);
+  });
+});
+
+// NS-374 item 30: the two listings that page and give no description are read page by page, and
+// each posting names where its details are.
+describe("listBoard pages through SmartRecruiters and Workday", () => {
+  const srPosting = (n: number) => ({ id: String(744000000000000 + n), name: `Engineer ${n}` });
+  const srPage = (from: number, count: number, totalFound?: number) => ({
+    body: {
+      content: Array.from({ length: count }, (_, i) => srPosting(from + i)),
+      ...(totalFound === undefined ? {} : { totalFound }),
+    },
+  });
+
+  it("reads SmartRecruiters' next pages by offset while each page is full", async () => {
+    const { deps, asked } = fakeWeb({
+      [SR]: srPage(0, 100),
+      [`${SR}&offset=100`]: srPage(100, 100),
+      [`${SR}&offset=200`]: srPage(200, 7),
+    });
+    const list = await listBoard(deps, { ats: "smartrecruiters", board: "Acme" });
+    expect([list.length, asked]).toEqual([207, [SR, `${SR}&offset=100`, `${SR}&offset=200`]]);
+  });
+
+  it("stops at SmartRecruiters' totalFound without asking for an empty page", async () => {
+    const { deps, asked } = fakeWeb({ [SR]: srPage(0, 100, 100) });
+    await listBoard(deps, { ats: "smartrecruiters", board: "Acme" });
+    expect(asked).toEqual([SR]);
+  });
+
+  it("keeps the pages read when a later SmartRecruiters page fails", async () => {
+    const { deps } = fakeWeb({
+      [SR]: srPage(0, 100),
+      [`${SR}&offset=100`]: { status: 503, body: "busy" },
+    });
+    const list = await listBoard(deps, { ats: "smartrecruiters", board: "Acme" });
+    expect(list).toHaveLength(100);
+  });
+
+  it("reads at most 10 SmartRecruiters pages", async () => {
+    const pages: Record<string, Page> = { [SR]: srPage(0, 100) };
+    for (let n = 1; n <= 11; n++) pages[`${SR}&offset=${n * 100}`] = srPage(n * 100, 100);
+    const { deps, asked } = fakeWeb(pages);
+    const list = await listBoard(deps, { ats: "smartrecruiters", board: "Acme" });
+    expect([list.length, asked.length]).toEqual([1000, 10]);
+  });
+
+  it("names each SmartRecruiters posting's details by the board and its numeric id", async () => {
+    const { deps } = fakeWeb({ [SR]: srPage(0, 1) });
+    const [p] = await listBoard(deps, { ats: "smartrecruiters", board: "Acme" });
+    expect(p?.detail).toEqual({ kind: "smartrecruiters", company: "Acme", id: "744000000000000" });
+  });
+
+  const WD = "https://initech.wd5.myworkdayjobs.com/wday/cxs/initech/Careers/jobs";
+  const NOW = new Date("2026-11-27T12:00:00Z");
+  const board = { ats: "workday", board: "initech.wd5/Careers" } as const;
+  const wdPosting = (n: number) => ({
+    title: `Engineer ${n}`,
+    externalPath: `/job/Remote/Engineer_R-${1000 + n}`,
+  });
+
+  // Workday's search is one URL for every page: the page is the POST body's offset.
+  function workdaySearch(pages: Record<number, { status?: number; body?: object }>) {
+    const offsets: number[] = [];
+    const deps = fakeWeb({}).deps;
+    deps.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      // Only the site's own search is answered: every page goes to the same URL.
+      if (String(input) !== WD) return new Response("not found", { status: 404 });
+      const offset = JSON.parse(String(init?.body)).offset as number;
+      offsets.push(offset);
+      const page = pages[offset] ?? { status: 404 };
+      return new Response(JSON.stringify(page.body ?? {}), {
+        status: page.status ?? 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+    return { deps, offsets };
+  }
+  const wdPage = (from: number, count: number, total?: number) => ({
+    body: {
+      jobPostings: Array.from({ length: count }, (_, i) => wdPosting(from + i)),
+      ...(total === undefined ? {} : { total }),
+    },
+  });
+
+  it("reads Workday's next pages by offset while each page is full", async () => {
+    const { deps, offsets } = workdaySearch({
+      0: wdPage(0, 20),
+      20: wdPage(20, 20),
+      40: wdPage(40, 3),
+    });
+    const list = await listBoard(deps, board, NOW);
+    expect([list.length, offsets]).toEqual([43, [0, 20, 40]]);
+  });
+
+  it("stops at Workday's first-page total, which later pages don't repeat", async () => {
+    const { deps, offsets } = workdaySearch({ 0: wdPage(0, 20, 40), 20: wdPage(20, 20, 0) });
+    await listBoard(deps, board, NOW);
+    expect(offsets).toEqual([0, 20]);
+  });
+
+  it("reads at most 10 Workday pages", async () => {
+    const pages: Record<number, ReturnType<typeof wdPage>> = {};
+    for (let n = 0; n <= 11; n++) pages[n * 20] = wdPage(n * 20, 20);
+    const { deps, offsets } = workdaySearch(pages);
+    const list = await listBoard(deps, board, NOW);
+    expect([list.length, offsets.length]).toEqual([200, 10]);
+  });
+
+  it("still fails the board when Workday's first page fails", async () => {
+    const { deps } = workdaySearch({ 0: { status: 503 } });
+    await expect(listBoard(deps, board, NOW)).rejects.toThrow(
+      new BoardUnavailable("the board answered 503", 503),
+    );
+  });
+
+  it("names each Workday posting's details by its site and checked job path", async () => {
+    const { deps } = workdaySearch({ 0: wdPage(0, 1) });
+    const [p] = await listBoard(deps, board, NOW);
+    expect(p?.detail).toEqual({
+      kind: "workday",
+      host: "initech.wd5.myworkdayjobs.com",
+      tenant: "initech",
+      site: "Careers",
+      path: "job/Remote/Engineer_R-1000",
+    });
+  });
+});
+
+describe("listBoard with firstPageOnly (discovery's check, NS-374 item 30)", () => {
+  it("reads one SmartRecruiters page even when it is full", async () => {
+    const content = Array.from({ length: 100 }, (_, i) => ({
+      id: String(744000000000000 + i),
+      name: `Engineer ${i}`,
+    }));
+    const { deps, asked } = fakeWeb({ [SR]: { body: { content } } });
+    await listBoard(deps, { ats: "smartrecruiters", board: "Acme" }, new Date(), {
+      firstPageOnly: true,
+    });
+    expect(asked).toEqual([SR]);
   });
 });

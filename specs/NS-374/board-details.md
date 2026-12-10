@@ -20,6 +20,8 @@ board with more postings than one page hid the rest for good.
     1,000 postings), ended earlier by `totalFound`.
   - The first page's request is unchanged. A later page that fails ends the paging with what was
     read: the first page's failure still fails the board, as before.
+  - Discovery's check of a board it found (`seed.ts`) reads the first page only (`firstPageOnly`):
+    it looks for one matching posting and must not cost an unknown board ten requests.
 - **Details.** Each posting from these two boards carries a `detail` reference built only from the
   list's own checked fields (Workday's job path, SmartRecruiters' company and numeric id). The poll
   reads details only for a posting it will save (new, and kept by a found board's filter), through
@@ -43,7 +45,7 @@ board with more postings than one page hid the rest for good.
 - Workday's and SmartRecruiters' posting liveness (item 31).
 
 ## Tasks
-- [ ] Paging in `boards/list.ts`, with tests.
-- [ ] `boards/details.ts` and the `detail` reference, with tests.
-- [ ] The poll reads details within its limits, with tests.
-- [ ] Docs: AGENTS.md, `.claude/rules/gateways.md`.
+- [x] Paging in `boards/list.ts`, with tests.
+- [x] `boards/details.ts` and the `detail` reference, with tests.
+- [x] The poll reads details within its limits, with tests.
+- [x] Docs: AGENTS.md, `.claude/rules/gateways.md`.

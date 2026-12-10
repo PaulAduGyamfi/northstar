@@ -8,6 +8,7 @@ import type {
 } from "@northstar/db";
 import type { CallDecision, CallOutcome } from "@northstar/domain";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
+import { readPostingDetail } from "./boards/details.js";
 import { listBoard } from "./boards/list.js";
 import { atsAnswered, boardGone, foundBreaker } from "./boards/types.js";
 import type { Extraction } from "./extraction.js";
@@ -32,6 +33,9 @@ export const GONE_QUARANTINE_AFTER = 2;
 // the low-priority lane. A pass runs every minute (`jobs run`, the worker's board poll), so this is
 // at most 300 found-board reads an hour. The rest stay due for a later pass.
 export const FOUND_POLLS_PER_PASS = 5;
+// Posting details read a board a pass (NS-374 item 30), for the listings that give none: a new
+// posting past this waits, unsaved, for the board's next poll, where it is still new.
+export const MAX_DETAIL_READS = 20;
 
 // The kill switch and circuit breaker for each ATS (RES-008, RES-002), both named
 // `source:<ats>`. bin.ts wires them to packages/db; tests pass fakes.
@@ -260,6 +264,10 @@ function pollBoard(
         let lastError: string | null = null;
         // The board itself is gone for good (NS-357): quarantined at once by the caller.
         let gone = false;
+        // Posting details (NS-374 item 30): read, failed, and new postings left for the next poll.
+        let detailsRead = 0;
+        let detailsFailed = 0;
+        let deferred = 0;
         const finish = (outcome: PollResult["outcome"]) => {
           span.setAttributes({
             "source.outcome": outcome,
@@ -267,6 +275,9 @@ function pollBoard(
             "source.added": added,
             "source.failed": failed,
             "source.gone": gone,
+            "source.details_read": detailsRead,
+            "source.details_failed": detailsFailed,
+            "source.deferred": deferred,
           });
           if (outcome === "failed") {
             span.setStatus({ code: SpanStatusCode.ERROR, message: lastError ?? "Error" });
@@ -304,11 +315,29 @@ function pollBoard(
           const existing = await deps.store.candidates();
           const known = new Known(existing);
           let tried = 0;
+          // Off once one details read fails: the board's other new postings this pass are saved
+          // without one, so a broken details answer costs one try and never stops jobs being saved.
+          let readDetails = true;
           for (const p of postings) {
-            const x = p.extraction;
+            let x = p.extraction;
             // Known by its ATS id or its link: nothing to read, nothing to change.
             if (known.has(p.url, x)) continue;
             if (keep !== null && !keep(x)) continue;
+            if (p.detail && x.fields.description === null && readDetails) {
+              if (detailsRead + detailsFailed >= MAX_DETAIL_READS) {
+                deferred++;
+                continue;
+              }
+              try {
+                const description = await readPostingDetail(deps, p.detail, now);
+                x = { ...x, fields: { ...x.fields, description } };
+                detailsRead++;
+              } catch (error) {
+                detailsFailed++;
+                readDetails = false;
+                span.setAttribute("source.details_error", errorName(error));
+              }
+            }
             tried++;
             try {
               const saved = await storeExtraction(deps, existing, p.url, x);

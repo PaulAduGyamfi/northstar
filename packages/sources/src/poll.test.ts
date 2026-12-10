@@ -8,7 +8,14 @@ import {
 } from "@opentelemetry/sdk-trace-base";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PREFS } from "./fit/test/sample.js";
-import { FOUND_POLLS_PER_PASS, nextState, type PollDeps, pollDue, TIER_MINUTES } from "./poll.js";
+import {
+  FOUND_POLLS_PER_PASS,
+  MAX_DETAIL_READS,
+  nextState,
+  type PollDeps,
+  pollDue,
+  TIER_MINUTES,
+} from "./poll.js";
 import { fakeWeb, type Page } from "./test/fake-web.js";
 
 // Synthetic boards and postings only (invented companies and ids).
@@ -828,5 +835,91 @@ describe("pollDue for boards Northstar found (NS-330)", () => {
     const w = world({ [GH]: { status: 503, body: "down" } }, [watch({})]);
     await pollDue(w.deps, T0);
     expect(w.g.reports.map((r) => r.outcome.ok)).toEqual([false]);
+  });
+});
+
+// NS-374 item 30: SmartRecruiters' and Workday's lists give no description, so the poll reads one
+// posting's details before it saves it, within a limit a board a pass.
+describe("pollDue reads posting details for the listings that give none", () => {
+  const SR = "https://api.smartrecruiters.com/v1/companies/Acme/postings?limit=100";
+  const detailUrl = (id: string) =>
+    `https://api.smartrecruiters.com/v1/companies/Acme/postings/${id}`;
+  const srId = (n: number) => String(744000000000000 + n);
+  const srList = (count: number) => ({
+    body: {
+      content: Array.from({ length: count }, (_, i) => ({ id: srId(i), name: `SRE ${i}` })),
+    },
+  });
+  const srDetail = (n: number) => ({
+    body: { jobAd: { sections: { qualifications: { text: `<p>Needs Go ${n}</p>` } } } },
+  });
+  const acme = () => watch({ id: "w-acme", ats: "smartrecruiters", board: "Acme" });
+
+  it("saves a new posting with the description its details give", async () => {
+    const w = world({ [SR]: srList(1), [detailUrl(srId(0))]: srDetail(0) }, [acme()]);
+    await pollDue(w.deps, T0);
+    expect(w.jobs.map((j) => j.description)).toEqual(["Needs Go 0"]);
+  });
+
+  it("never reads details for a posting already saved", async () => {
+    const w = world({ [SR]: srList(1), [detailUrl(srId(0))]: srDetail(0) }, [acme()]);
+    await pollDue(w.deps, T0);
+    w.asked.length = 0;
+    await pollDue(w.deps, at(60));
+    expect(w.asked).toEqual([SR]);
+  });
+
+  it("reads at most MAX_DETAIL_READS a board a pass and leaves the rest for the next poll", async () => {
+    const count = MAX_DETAIL_READS + 3;
+    const pages: Record<string, Page> = { [SR]: srList(count) };
+    for (let n = 0; n < count; n++) pages[detailUrl(srId(n))] = srDetail(n);
+    const w = world(pages, [acme()]);
+    await pollDue(w.deps, T0);
+    const first = w.jobs.length;
+    await pollDue(w.deps, at(60));
+    expect([first, w.jobs.length, w.jobs.every((j) => j.description !== null)]).toEqual([
+      MAX_DETAIL_READS,
+      count,
+      true,
+    ]);
+  });
+
+  it("after one details read fails, saves that posting and the board's other new ones without a description", async () => {
+    const w = world(
+      { [SR]: srList(3), [detailUrl(srId(1))]: srDetail(1), [detailUrl(srId(2))]: srDetail(2) },
+      [acme()],
+    );
+    await pollDue(w.deps, T0);
+    const detailAsks = w.asked.filter((u) => u !== SR);
+    expect([w.jobs.map((j) => j.description), detailAsks]).toEqual([
+      [null, null, null],
+      [detailUrl(srId(0))],
+    ]);
+  });
+
+  it("reports only the board read to the breaker, never a details read", async () => {
+    const w = world({ [SR]: srList(2) }, [acme()]);
+    await pollDue(w.deps, T0);
+    expect(w.g.reports.map((r) => [r.dependency, r.outcome.ok])).toEqual([
+      ["source:smartrecruiters", true],
+    ]);
+  });
+
+  it("puts the details counts on the source.poll span", async () => {
+    const w = world({ [SR]: srList(2), [detailUrl(srId(0))]: srDetail(0) }, [acme()]);
+    await pollDue(w.deps, T0);
+    const span = exporter.getFinishedSpans().find((s) => s.name === "source.poll");
+    expect(span?.attributes).toMatchObject({
+      "source.details_read": 1,
+      "source.details_failed": 1,
+      "source.deferred": 0,
+      "source.details_error": "DetailUnavailable",
+    });
+  });
+
+  it("reads no details for a listing that gives a description", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
+    await pollDue(w.deps, T0);
+    expect(w.asked).toEqual([GH]);
   });
 });

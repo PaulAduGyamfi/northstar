@@ -12,7 +12,14 @@ export type BoardPosting = {
   // The posting's canonical link, the same one `jobs add` would store for it.
   url: string;
   extraction: Extraction;
+  // Where its details are, for a listing that gives none (NS-374 item 30): read by the poll only
+  // for a posting it is about to save. Built from the listing's own checked fields.
+  detail?: PostingDetail;
 };
+
+export type PostingDetail =
+  | { kind: "workday"; host: string; tenant: string; site: string; path: string }
+  | { kind: "smartrecruiters"; company: string; id: string };
 
 // The board can't be read this time (an error status, or JSON in a shape we don't know). The
 // poll backs the board off; the message is plain words, never the response body.
