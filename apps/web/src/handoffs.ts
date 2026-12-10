@@ -31,7 +31,7 @@ export type HandoffCard = {
   sawHref: string;
   prefill: boolean;
   // An account step stopped it before the form opened (NS-322 slice 3d-2d): nothing was sent,
-  // and "I made the account" sends it back to be prepared once Paul has made the account.
+  // and "My account is ready" sends it back to be prepared once Paul has made the account.
   account?: boolean;
   checkSubmission?: boolean;
   // The form's questions Northstar had no answer for (NS-361), in the employer's words.
@@ -173,14 +173,15 @@ export function grantMessage(status: number, error: string | null): string {
   return (error !== null && GRANT_REFUSALS[error]) || "Couldn't get a pre-fill code. Try again.";
 }
 
-// "I made the account" (NS-322 slice 3d-2d): what the card says, and the API's answers in words.
+// "My account is ready" (NS-322 slice 3d-2d): what the card says, and the API's answers in words.
 export const ACCOUNT_WORDS = {
-  lead: "Nothing was sent yet. Make the account on the site, then press I made the account.",
+  // An account stop is also a sign-in that failed on an account that exists: words for both.
+  lead: "Nothing was sent yet. Make the account or sign in on the site, then press My account is ready.",
   // Northstar sealed a password before the sign-up: Paul sees it under Job site accounts, behind
   // his passkey (NS-246), so he makes the account with the one Northstar signs in with next.
   password: "Use the password Northstar saved for it",
   passwordHref: "/settings/accounts",
-  button: "I made the account",
+  button: "My account is ready",
   after: "Northstar will get it ready again and ask for your OK.",
 } as const;
 

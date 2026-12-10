@@ -22,7 +22,7 @@ export type HandoffPorts = {
   missing?: () => Promise<Map<string, MissingFields>>;
   // needs_human → submitted through transitionApplication under this key; ok on a replay.
   markSubmitted: (applicationId: string, idempotencyKey: string) => Promise<{ ok: boolean }>;
-  // Paul's "I made the account" on an account step's handoff (NS-322 slice 3d-2d):
+  // Paul's "My account is ready" on an account step's handoff (NS-322 slice 3d-2d):
   // finishAccountHandoff marks the account ready and sends the application back to be prepared.
   // Unbound, the route isn't served.
   finishAccount?: (
@@ -46,7 +46,7 @@ const Handoffs = z.object({
       reason: z.string(),
       applyUrl: HttpsUrl,
       // `account`: an account step stopped before the form was opened (NS-322), so nothing was
-      // sent and "I made the account" applies; `form` otherwise.
+      // sent and "My account is ready" applies; `form` otherwise.
       stage: z.enum(["form", "account"]),
       createdAt: z.string(),
       // Only on a handoff for required fields (NS-361): the labels shown, and how many more.

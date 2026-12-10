@@ -55,7 +55,7 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
     }
   }
 
-  // "I made the account" (NS-322 slice 3d-2d): only on an account step's card.
+  // "My account is ready" (NS-322 slice 3d-2d): only on an account step's card.
   async function accountDone(handoffId: string) {
     setBusy(handoffId);
     setError(null);
@@ -163,7 +163,7 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
                 </>
               ) : null}
               {/* An account step's stop sent nothing, so "I submitted it" would record a wrong
-                  status: that card offers "I made the account" in its place. */}
+                  status: that card offers "My account is ready" in its place. */}
               {card.account ? null : (
                 <>
                   <button

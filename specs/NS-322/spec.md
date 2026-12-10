@@ -335,7 +335,7 @@ engine into the submission and needs no new table or status, so it comes before 
 - Not in this slice: the API route and the "I'm done" and "Show the password" buttons (3d-2d, no
   migration), an `account` step in `DIAGNOSTIC_STEPS`, and a reason code for a lost precheck race.
 
-#### Slice 3d-2d: "I made the account" in the app (no migration)
+#### Slice 3d-2d: "My account is ready" in the app (no migration)
 - The API's `GET /handoffs` gives each item its `stage` (`form` or `account`), and
   `POST /handoffs/account-done` (session only, `{ handoffId }`) calls `finishAccountHandoff`:
   `{ replayed }`, `404 not_found`, or a `409` with a fixed code per refusal (`not_account_stage`,
@@ -343,14 +343,14 @@ engine into the submission and needs no new table or status, so it comes before 
   `account_changed`).
 - "Finish it yourself" shows, on an account step's card only, that nothing was sent yet, a link to
   the password Northstar saved (Settings → Job site accounts, behind Paul's passkey: no new
-  "Show the password" button, the existing reveal is the one way in), and an "I made the account"
+  "Show the password" button, the existing reveal is the one way in), and an "My account is ready"
   button in place of "I submitted it" (nothing was sent, so that would record a wrong status);
   "I gave up" stays. Each refusal is worded (`accountDoneMessage`).
 
 ### Slice 3d-2d acceptance
 - [x] `POST /handoffs/account-done` needs Paul's session, finishes once and replays, and answers
   each refusal as its own code (`apps/api/src/handoffs.test.ts`).
-- [x] Only an account step's card offers "I made the account", and each refusal reads in plain
+- [x] Only an account step's card offers "My account is ready", and each refusal reads in plain
   words (`apps/web/src/handoffs.test.ts`).
 
 ### Slice 3d-2c acceptance

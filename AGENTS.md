@@ -2388,7 +2388,7 @@ Exists now:
   release, and one claim per approval decision a unique key, so the spent approval never claims
   again. Since 3d-2d it is in the app: `GET /handoffs` gives each item its `stage`, and
   `POST /handoffs/account-done` (session only) calls it, each refusal a fixed `409` code; "Finish it
-  yourself" offers "I made the account" on an account step's card only, with a link to the password
+  yourself" offers "My account is ready" on an account step's card only, with a link to the password
   Northstar saved (Settings → Job site accounts, behind the passkey reveal).
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,

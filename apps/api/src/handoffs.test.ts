@@ -277,6 +277,15 @@ const accountDone = (body: unknown, withCookie = true): Promise<Sent> =>
   });
 
 describe("POST /handoffs/account-done (NS-322 slice 3d-2d)", () => {
+  it("isn't served when nothing finishes an account", () => {
+    const paths = handoffEndpoints({
+      listOpen: async () => [],
+      resolve: async () => ({ ok: false, error: { kind: "NotFound" } }),
+      markSubmitted: async () => ({ ok: true }),
+    }).map((e) => e.path);
+    expect(paths).toEqual(["/handoffs", "/handoffs/resolve"]);
+  });
+
   it("refuses a request without a session with 401 and finishes nothing", async () => {
     expect([(await accountDone({ handoffId: HANDOFF }, false)).status, finished]).toEqual([
       401,

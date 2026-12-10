@@ -411,7 +411,7 @@ try {
       resolveHandoff(db, { candidateId: await candidateId(), handoffId, outcome }),
     markSubmitted: async (applicationId, idempotencyKey) =>
       markHandoffSubmitted(db, await candidateId(), applicationId, idempotencyKey),
-    // "I made the account" (NS-322 slice 3d-2d): only an account step's handoff, through the one
+    // "My account is ready" (NS-322 slice 3d-2d): only an account step's handoff, through the one
     // write path that marks the account ready and sends the application back to be prepared.
     finishAccount: async (handoffId) =>
       finishAccountHandoff(db, { candidateId: await candidateId(), handoffId }),
