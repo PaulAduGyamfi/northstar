@@ -370,7 +370,7 @@ describe("emails that may change an application (NS-321 slice 2)", () => {
       proposalProblem("unavailable"),
       proposalProblem("odd"),
     ]).toEqual([
-      "Moved. You can see it in My applications.",
+      "Moved. You can see it in Applications.",
       "Left as it was. It leaves this list.",
       "That was already decided, so nothing changed.",
       "The application moved on since you looked, so nothing changed. Reload the page to see it.",

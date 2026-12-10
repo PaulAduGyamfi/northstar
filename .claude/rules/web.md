@@ -18,7 +18,7 @@ Semantic tokens stay in `globals.css`; responsive workspace and material rules a
 `app/workspace.css`. Applications keeps secondary filters and alternate views in View options.
 
 `apps/web` exists since NS-156 (a Next.js shell; Today, `/health` since NS-153, the Queue,
-`/approvals`, since NS-139, My applications ("the Pipeline" before NS-328), `/pipeline`, since NS-168, and Settings → Accounts,
+`/approvals`, since NS-139, Applications ("the Pipeline" before NS-328, "My applications" until the first-run pass, matching the dock tab), `/pipeline`, since NS-168, and Settings → Accounts,
 `/settings/accounts`, since NS-198, Settings → Search, `/settings/search`, since NS-199, and "Your
 contact details", `/settings/contact`, "What jobs you want", `/settings/jobs`, "Companies to
 watch", `/settings/companies`, and "Answers for application forms", `/settings/answers`, since

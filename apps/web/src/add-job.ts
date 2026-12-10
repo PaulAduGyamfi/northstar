@@ -80,7 +80,7 @@ export function addedView(a: Added): AddedView {
           ? "Northstar couldn't read its title or company. It is under Added by you in Jobs."
           : fitWords(a.fit),
       ];
-      if (a.applied) lines.push("This job already has an application. See it in My applications.");
+      if (a.applied) lines.push("This job already has an application. See it in Applications.");
       if (a.prepares) {
         lines.push(
           "Northstar will prepare an application soon, within your daily limit. It will wait under To approve.",
