@@ -522,6 +522,14 @@ export function splitRoutine(
   };
 }
 
+// The request the card opens on when the Queue loads: the one it shows first, picked from the same
+// one-by-one list (quick items sit on their own card, so the oldest request may not be the card's).
+// Null while a notification's request leads: that one waits behind "Show it" (NS-296 slice 3).
+export function firstSeen(items: readonly QueueItem[], focusId: string | null): string | null {
+  const first = currentRequest(splitRoutine(items, null, focusId).oneByOne, null, focusId);
+  return first === null || first.requestId === focusId ? null : first.requestId;
+}
+
 export const DIGEST_TITLE = "Quick items";
 
 // Said where Paul gives a reason for turning something down (#574 item 9d): it deletes nothing.
