@@ -6,6 +6,7 @@ import { type Browser, type BrowserContext, chromium, type Page } from "playwrig
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { KeyForQuestion } from "../browser/oracle-plan.js";
 import {
+  combo,
   contactSection,
   emptyTilesSection,
   sectionThree,
@@ -156,13 +157,12 @@ describe.runIf(RUNS)("fillOracleSections on a walk built like the recording", ()
   );
 
   it(
-    "stops on saved items the site kept from an earlier application, pressing nothing",
+    "passes Paul's saved items as they are, touching none, and goes on (slice 4c)",
     async () => {
       const site = await open(walk([sectionTwo(), signatureSection()]));
-      expect([await fillOracleSections(site, APPROVED, keyFor), await read("__pages")]).toEqual([
-        { kind: "unapproved_on_site", prefilled: [], savedItems: 1 },
-        [],
-      ]);
+      const outcome = await fillOracleSections(site, APPROVED, keyFor);
+      // Next on the tiles section kept nothing typed: its tiles have no fields to hold.
+      expect([outcome.kind, await read("__pages")]).toEqual(["ready_to_submit", [{}]]);
     },
     TIMEOUT_MS,
   );
@@ -245,6 +245,100 @@ describe.runIf(RUNS)("fillOracleSections on a walk built like the recording", ()
         walk([contactSection(), signatureSection()], "window.__stay = true;"),
       );
       expect(await fillOracleSections(site, APPROVED, keyFor)).toEqual({ kind: "unknown" });
+    },
+    TIMEOUT_MS,
+  );
+
+  // Slice 4c: Oracle's comboboxes and its phone box as the recording describes them. Typing
+  // filters a list's rows, clicking a row sets the box to its words, and choosing the country adds
+  // the State box, so the section must be read again.
+  const ADDRESS_VALUES = {
+    values: [
+      ...VALUES,
+      {
+        key: { source: "address" as const, field: "country" as const },
+        value: "United States",
+        maxUses: 1,
+      },
+      {
+        key: { source: "address" as const, field: "postalCode" as const },
+        value: "10001",
+        maxUses: 1,
+      },
+      { key: { source: "address" as const, field: "region" as const }, value: "NY", maxUses: 1 },
+    ],
+    signature: "Ada Example",
+  };
+  const comboScript = (laterBox: string) => `
+    document.addEventListener("input", (e) => {
+      const box = e.target;
+      if (box.getAttribute("role") === "combobox") {
+        const list = document.getElementById(box.getAttribute("aria-controls"));
+        for (const row of list.querySelectorAll('[role="row"]')) {
+          if (row.innerText.startsWith(box.value)) row.removeAttribute("hidden");
+          else row.setAttribute("hidden", "");
+        }
+      }
+      if (box.type === "tel") {
+        const d = box.value.replace(/[^0-9]/g, "");
+        box.value = "(" + d.slice(0, 3) + ") " + d.slice(3);
+      }
+    });
+    document.addEventListener("click", (e) => {
+      const row = e.target.closest && e.target.closest('[role="row"]');
+      if (!row) return;
+      const list = row.closest('[role="grid"]');
+      const box = document.querySelector('[aria-controls="' + list.id + '"]');
+      box.value = row.innerText.trim();
+      if (box.name === "country" && !document.querySelector('[name="region2"]')) {
+        box.closest(".apply-flow-block").insertAdjacentHTML("beforeend", ${JSON.stringify(laterBox)});
+      }
+    });`;
+  const addressSection = () =>
+    `<!doctype html><html><body><form class="apply-flow__content-form">` +
+    `<div class="apply-flow-block apply-flow-block--personal-information-address-v2">` +
+    combo("country", "Country", ["United States", "United States Minor Outlying Islands"]) +
+    combo("postalCode", "ZIP Code", ["10001", "10002"]) +
+    `</div>` +
+    `<button type="button" class="apply-flow-pagination__button" data-qa="applyFlowPaginationNextButton">Next</button>` +
+    `</form></body></html>`;
+
+  it(
+    "chooses each address box's one exact row, reads the section again when the country adds a box, and goes on",
+    async () => {
+      const state = combo("region2", "State", ["NY", "NJ"]);
+      const site = await open(walk([addressSection(), signatureSection()], comboScript(state)));
+      const outcome = await fillOracleSections(site, ADDRESS_VALUES, keyFor);
+      expect([outcome.kind, await read("__pages")]).toEqual([
+        "ready_to_submit",
+        [{ country: "United States", postalCode: "10001", region2: "NY" }],
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "holds a phone the site reformats, by its digits",
+    async () => {
+      const site = await open(walk([contactSection(), signatureSection()], comboScript("")));
+      const outcome = await fillOracleSections(site, APPROVED, keyFor);
+      expect([outcome.kind, await read("__pages")]).toEqual([
+        "ready_to_submit",
+        [{ firstName: "Ada", lastName: "Example", tel: "(555) 0100" }],
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "chooses nothing when the value names no row exactly, and stops pressing nothing",
+    async () => {
+      const values = ADDRESS_VALUES.values.map((v) =>
+        v.key.source === "address" && v.key.field === "postalCode" ? { ...v, value: "1000" } : v,
+      );
+      const site = await open(walk([addressSection(), signatureSection()], comboScript("")));
+      const outcome = await fillOracleSections(site, { ...ADDRESS_VALUES, values }, keyFor);
+      expect([outcome.kind, await read("__pages")]).toEqual(["unknown", []]);
     },
     TIMEOUT_MS,
   );

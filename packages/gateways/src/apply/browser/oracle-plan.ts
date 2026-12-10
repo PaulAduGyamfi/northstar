@@ -12,15 +12,57 @@ import { ORACLE_PHONE_LOCATOR } from "./oracle-collect.js";
 // Paul never approved it.
 
 // The recorded fixed fields (`specs/NS-391/recorded-oracle.md`) and the contact detail each takes.
-// Never Paul's full name: the package's values don't hold it (slice 4a's review), and the only box
-// that takes it is the e-signature's, from the package's own signature. "Preferred Full Name"
-// (`namInformation15`) takes nothing, so a form requiring it stops before Submit until it has its
-// own recorded mapping.
+// Never Paul's full name from the values: they don't hold it (slice 4a's review). The boxes that
+// take it, the e-signature's and "Preferred Full Name", take the package's own signature.
 const FIXED: Readonly<Record<string, ValueKey>> = {
   firstName: { source: "contact", field: "firstName" },
   lastName: { source: "contact", field: "lastName" },
   [ORACLE_PHONE_LOCATOR]: { source: "contact", field: "phone" },
 };
+
+// The address block's recorded boxes (slice 4c) and the part of Paul's stored address each takes.
+// Address Line 1 is typed (its suggestions come from another host and are left alone), Line 2 is a
+// plain box, and the rest are comboboxes chosen in. Line 3 and Tax District take nothing.
+const ADDRESS_BLOCK = "personal-information-address-v2";
+const ADDRESS: Readonly<Record<string, { key: ValueKey; kind: "suggest" | "text" | "combobox" }>> =
+  {
+    country: { key: { source: "address", field: "country" }, kind: "combobox" },
+    addressLine1: { key: { source: "address", field: "addressLine1" }, kind: "suggest" },
+    addressLine2: { key: { source: "address", field: "addressLine2" }, kind: "text" },
+    postalCode: { key: { source: "address", field: "postalCode" }, kind: "combobox" },
+    city: { key: { source: "address", field: "city" }, kind: "combobox" },
+    region2: { key: { source: "address", field: "region" }, kind: "combobox" },
+    region1: { key: { source: "address", field: "county" }, kind: "combobox" },
+  };
+
+// "Preferred Full Name" (slice 4c): the recorded required box takes Paul's name, from the
+// package's own signature (the Gate makes it from his stored first and last name), never a value
+// in the list, which never holds his full name. Only that recorded box, by its whole label.
+const PREFERRED_NAME_LOCATOR = "namInformation15";
+
+// The phone's country-code combobox (slice 4c, the recording's `phoneNumber`). Its rows read
+// "+<code> <country>", so the value is built from two approved values: the code from Paul's stored
+// phone when it starts with "+<digits>", else from his address country through this fixed table
+// (no guess past it), and the country from his address. Either missing, it takes nothing.
+const PHONE_CODE_LOCATOR = "phoneNumber";
+const COUNTRY_CODES: Readonly<Record<string, string>> = { "United States": "+1" };
+
+// The approved value for a key, read without using it up: the code row only names what the phone
+// and address values already hold.
+function approvedValue(approved: OracleApproved, key: ValueKey): string | null {
+  return approved.values.find((v) => sameKey(v.key, key))?.value ?? null;
+}
+
+// "+1 United States" from the approved phone and address country, or null.
+export function phoneCodeRow(approved: OracleApproved): string | null {
+  const country = approvedValue(approved, { source: "address", field: "country" });
+  if (country === null) return null;
+  const phone = approvedValue(approved, { source: "contact", field: "phone" });
+  const leading = phone?.trim().match(/^\+([0-9]{1,4})(?=[\s(.-]|$)/)?.[1];
+  const code = leading !== undefined ? `+${leading}` : COUNTRY_CODES[country];
+  return code === undefined ? null : `${code} ${country}`;
+}
+const PREFERRED_NAME_LABEL = "preferred full name";
 
 // The e-signature block's name box takes only the package's signature (Paul's decision 4).
 const SIGNATURE_BLOCK = "apply-flow-e-signature";
@@ -29,9 +71,12 @@ const SIGNATURE_LOCATOR = "fullName";
 // The employer's Yes/No questions (decision 3): answered only through the canon.
 const QUESTION_BLOCK = "disqualification-questions";
 
-// One thing to do on the page, in the page's order.
+// One thing to do on the page, in the page's order. `choose` (slice 4c) is a `cx-select`
+// combobox: the value typed to filter its list, then the one row whose shown words are exactly the
+// value picked (`oracleChooseRow`), never a guess.
 export type OracleAction =
   | { kind: "type"; locator: string; value: string }
+  | { kind: "choose"; locator: string; value: string }
   | { kind: "answer"; locator: string; option: "Yes" | "No" };
 
 export type OraclePlan =
@@ -132,6 +177,33 @@ function actionFor(
       action: { kind: "answer", locator: field.locator, option: value },
       index: found.index,
     };
+  }
+  if (field.block === ADDRESS_BLOCK) {
+    const box = ADDRESS[field.locator];
+    if (box === undefined || field.kind !== box.kind) return null;
+    const found = find(box.key);
+    if (found === null || found.value === "") return null;
+    if (box.kind === "combobox") {
+      return {
+        action: { kind: "choose", locator: field.locator, value: found.value },
+        index: found.index,
+      };
+    }
+    const action = typed(field, found.value);
+    return action === null ? null : { action, index: found.index };
+  }
+  if (field.block === CONTACT_BLOCK && field.locator === PHONE_CODE_LOCATOR) {
+    if (field.kind !== "combobox") return null;
+    const row = phoneCodeRow(approved);
+    return row === null
+      ? null
+      : { action: { kind: "choose", locator: field.locator, value: row }, index: null };
+  }
+  if (field.block === CONTACT_BLOCK && field.locator === PREFERRED_NAME_LOCATOR) {
+    const label = (field.label ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+    if (field.kind !== "text" || label !== PREFERRED_NAME_LABEL) return null;
+    const action = typed(field, approved.signature);
+    return action === null ? null : { action, index: null };
   }
   // The contact boxes only where the recording has them: a later block's own `firstName` is
   // another question.
