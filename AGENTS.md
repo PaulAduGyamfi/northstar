@@ -1884,7 +1884,13 @@ Exists now:
   so the ATS lane frees up; nothing schedules it until the worker exists. Since NS-177 the sweep
   also finishes the application move of a claim closed as `outcome_unknown` whose run crashed
   before moving it (`listHalfClosedClaims`), and a ledger row's application must belong to its
-  candidate (a composite foreign key). The pacing limits come
+  candidate (a composite foreign key). Since NS-376 it also finishes the move of a run that
+  recorded its ending (submitted with proof, or a stop after the browser opened) and crashed with
+  its application still at `submitting` (`listHalfFinishedClaims`, with `submittedVia` from the
+  decision; the run's own keys, so a made move replays, and an application that moved on is left
+  alone). A proof write that throws no longer loses a real submission: `keepProof` tries the proof
+  as captured, then with NULs (which Postgres refuses in text and jsonb) replaced by U+FFFD, then
+  also without the screenshot (`northstar.apply.proof_kept` on the span). The pacing limits come
   only from `loadApplyLimits` (`packages/db`, `apply-config.ts`: `APPLY_DAILY_CAP`,
   `APPLY_MIN_GAP_SECONDS`, which may lower APPLY-007's 25 a day and 90 s but never raise them),
   passed to `dbPorts`. Greenhouse, Lever, Ashby and (NS-173)

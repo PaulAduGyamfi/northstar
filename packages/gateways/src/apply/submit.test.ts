@@ -565,13 +565,14 @@ describe("needs_human", () => {
 });
 
 describe("observability", () => {
-  it("records the ATS and the outcome on the apply.submit span, and nothing else", async () => {
+  it("records the ATS, the outcome and which proof it kept on the apply.submit span, and nothing else", async () => {
     const world = fakeWorld({ open: form, submit: confirmed });
     await run(world);
     const span = exporter.getFinishedSpans().find((s) => s.name === "apply.submit");
     expect(span?.attributes).toEqual({
       "northstar.apply.ats": "greenhouse",
       "northstar.apply.outcome": "submitted",
+      "northstar.apply.proof_kept": "full",
     });
   });
 });

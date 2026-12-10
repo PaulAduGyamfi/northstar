@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { CandidateId } from "@northstar/domain";
+import { ApplicationId, CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadApplyLimits } from "./apply-config.js";
@@ -11,14 +11,18 @@ import {
   DEFAULT_DAILY_CAP,
   DEFAULT_MIN_GAP_MS,
   listHalfClosedClaims,
+  listHalfFinishedClaims,
   listStaleClaims,
   recordNeedsHuman,
   recordSubmitted,
 } from "./apply-write.js";
-import { decideApprovals, requestApproval } from "./approval-write.js";
+import { approvalDecision } from "./approval-schema.js";
+import { decideApprovals, requestApproval, setApprovalPolicies } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { application, domainEvent, job } from "./schema.js";
+import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
+import { transitionApplication } from "./transition-application.js";
 
 const RESTRICT_VIOLATION = "23001";
 const UNIQUE_VIOLATION = "23505";
@@ -376,6 +380,142 @@ describe("listStaleClaims", () => {
     await setClock(after(CLAIM_STALE_AFTER_MS));
     const other = CandidateId.parse(randomUUID());
     expect(await listStaleClaims(db, other)).toEqual([]);
+  });
+});
+
+describe("listHalfFinishedClaims (NS-376)", () => {
+  // A claim whose run moved its application to submitting before the browser opened.
+  // A second claim waits past the pacing gap and, while the first is live, uses another ATS.
+  async function submittingClaim(
+    overrides: Partial<ClaimInput> = {},
+  ): Promise<{ id: string; applicationId: string }> {
+    const input = await claimInput(overrides);
+    const id = await claimOk(input);
+    await move(
+      input.applicationId,
+      "awaiting_approval",
+      "submitting",
+      applyKey(input.applicationId, id),
+    );
+    return { id, applicationId: input.applicationId };
+  }
+
+  // The Apply Gateway's key for a submission's move to submitting (applyMoveKey).
+  const applyKey = (applicationId: string, submissionId: string) =>
+    `application:${applicationId}:apply:${submissionId}:submitting`;
+
+  async function move(
+    applicationId: string,
+    from: "awaiting_approval" | "submitting" | "needs_human",
+    to: "submitting" | "needs_human",
+    idempotencyKey: string,
+  ): Promise<void> {
+    const moved = await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from,
+      to,
+      actor: "agent:apply",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey,
+    });
+    if (!moved.ok) throw new Error(moved.error.kind);
+  }
+
+  it("lists a submitted claim under a rule's approval as sent automatically", async () => {
+    await setApprovalPolicies(db, {
+      candidateId,
+      rules: [
+        {
+          name: "Strong matches",
+          kind: "application_package",
+          minFit: 85,
+          allowHighConfidenceAnswers: false,
+          maxFreeTextWords: 100,
+        },
+      ],
+    });
+    const fx = await packageFixture(db, candidateId, { now: NOW });
+    const filed = await fx.file({ packageId: randomUUID() });
+    if (!filed.ok || !filed.value.outcome?.auto) throw new Error("not approved by the rule");
+    const [decision] = await db
+      .select({ id: approvalDecision.id })
+      .from(approvalDecision)
+      .where(eq(approvalDecision.decidedBy, "policy"));
+    if (!decision) throw new Error("no policy decision");
+    // Past the pacing gap the fixture's filing time leaves.
+    await setClock(after(10 * 60_000));
+    const id = await claimOk({
+      candidateId,
+      applicationId: fx.applicationId,
+      decisionId: decision.id,
+      ats: "greenhouse",
+      postingId: randomUUID(),
+    });
+    await move(fx.applicationId, "awaiting_approval", "submitting", applyKey(fx.applicationId, id));
+    await recordSubmitted(db, candidateId, id, proof);
+    const half = await listHalfFinishedClaims(db, candidateId);
+    expect(half.map((h) => [h.submission.submissionId, h.submittedVia])).toEqual([[id, "auto"]]);
+  });
+
+  it("leaves out an old stop once a later move took the application back to submitting", async () => {
+    const { id, applicationId } = await submittingClaim();
+    await recordNeedsHuman(db, candidateId, id, "captcha");
+    await move(
+      applicationId,
+      "submitting",
+      "needs_human",
+      `application:${applicationId}:apply:${id}:needs_human`,
+    );
+    // A later resume (needs_human to submitting) under another key.
+    await move(applicationId, "needs_human", "submitting", "test:resume");
+    expect(await listHalfFinishedClaims(db, candidateId)).toEqual([]);
+  });
+
+  it("lists a submitted claim whose application is still at submitting, as Paul's approval", async () => {
+    const { id } = await submittingClaim();
+    await recordSubmitted(db, candidateId, id, proof);
+    const half = await listHalfFinishedClaims(db, candidateId);
+    expect(
+      half.map((h) => [h.submission.submissionId, h.submission.status, h.submittedVia]),
+    ).toEqual([[id, "submitted", "approved"]]);
+  });
+
+  it("lists a stop after the browser opened whose application is still at submitting", async () => {
+    const { id } = await submittingClaim();
+    await recordNeedsHuman(db, candidateId, id, "captcha");
+    const half = await listHalfFinishedClaims(db, candidateId);
+    expect(half.map((h) => [h.submission.submissionId, h.submission.reason])).toEqual([
+      [id, "captcha"],
+    ]);
+  });
+
+  it("leaves out outcome_unknown and status_conflict, which other paths own", async () => {
+    const unknown = await submittingClaim();
+    await recordNeedsHuman(db, candidateId, unknown.id, "outcome_unknown");
+    await setClock(after(10 * 60_000));
+    const conflict = await submittingClaim();
+    await recordNeedsHuman(db, candidateId, conflict.id, "status_conflict");
+    expect(await listHalfFinishedClaims(db, candidateId)).toEqual([]);
+  });
+
+  it("leaves out a claim still in progress and one whose application already moved", async () => {
+    await submittingClaim();
+    const moved = await submittingClaim({ ats: "lever" });
+    await recordSubmitted(db, candidateId, moved.id, proof);
+    await db
+      .update(application)
+      .set({ status: "submitted" })
+      .where(eq(application.id, moved.applicationId));
+    expect(await listHalfFinishedClaims(db, candidateId)).toEqual([]);
+  });
+
+  it("lists only the given candidate's claims", async () => {
+    const { id } = await submittingClaim();
+    await recordSubmitted(db, candidateId, id, proof);
+    expect(await listHalfFinishedClaims(db, CandidateId.parse(randomUUID()))).toEqual([]);
   });
 });
 

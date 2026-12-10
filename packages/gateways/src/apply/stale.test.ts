@@ -27,6 +27,7 @@ describe("sweepStaleClaims", () => {
     const ports: SweepPorts = {
       listStaleClaims: async () => [claim("sub-a", APP_A), claim("sub-b", APP_B)],
       listHalfClosedClaims: async () => [],
+      listHalfFinishedClaims: async () => [],
       recordNeedsHuman: async (_c, id) => {
         recorded.push(id);
         return ok(claim(id, id === "sub-a" ? APP_A : APP_B));
@@ -46,6 +47,7 @@ describe("sweepStaleClaims", () => {
     const ports: SweepPorts = {
       listStaleClaims: async () => [claim("sub-a", APP_A)],
       listHalfClosedClaims: async () => [{ ...claim("sub-a", APP_A), status: "needs_human" }],
+      listHalfFinishedClaims: async () => [],
       recordNeedsHuman: async (_c, id) => ok(claim(id, APP_A)),
       transitionApplication: async () => {
         if (failOnce) {
@@ -56,5 +58,47 @@ describe("sweepStaleClaims", () => {
       },
     };
     expect(await sweepStaleClaims(ports, CANDIDATE)).toEqual(["sub-a"]);
+  });
+
+  // A claim whose ledger says submitted while its application sat at submitting (NS-376).
+  const halfEnded = () => [
+    {
+      submission: { ...claim("sub-a", APP_A), status: "submitted" as const },
+      submittedVia: "approved" as const,
+    },
+  ];
+
+  it("leaves alone an application that moved on between the read and the move", async () => {
+    const ports: SweepPorts = {
+      listStaleClaims: async () => [],
+      listHalfClosedClaims: async () => [],
+      listHalfFinishedClaims: async () => halfEnded(),
+      recordNeedsHuman: async (_c, id) => ok(claim(id, APP_A)),
+      transitionApplication: async () =>
+        err({
+          kind: "StaleStatus",
+          applicationId: APP_A,
+          expected: "submitting",
+          actual: "submitted",
+        }),
+    };
+    expect(await sweepStaleClaims(ports, CANDIDATE)).toEqual([]);
+  });
+
+  it("throws when the application is still at submitting but the move is refused", async () => {
+    const ports: SweepPorts = {
+      listStaleClaims: async () => [],
+      listHalfClosedClaims: async () => [],
+      listHalfFinishedClaims: async () => halfEnded(),
+      recordNeedsHuman: async (_c, id) => ok(claim(id, APP_A)),
+      transitionApplication: async () =>
+        err({
+          kind: "StaleStatus",
+          applicationId: APP_A,
+          expected: "submitting",
+          actual: "submitting",
+        }),
+    };
+    await expect(sweepStaleClaims(ports, CANDIDATE)).rejects.toBeInstanceOf(ApplyInvariantError);
   });
 });

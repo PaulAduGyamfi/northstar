@@ -11,7 +11,7 @@ import {
   SubmissionTrace,
 } from "@northstar/domain";
 import { isSpanContextValid, type Span, SpanStatusCode, trace } from "@opentelemetry/api";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { type ApplyLimits, checkApplyLimits, DEFAULT_APPLY_LIMITS } from "./apply-config.js";
 import {
   applySubmission,
@@ -19,6 +19,7 @@ import {
   submissionDiagnostic,
   submissionProof,
 } from "./apply-schema.js";
+import { approvalDecision } from "./approval-schema.js";
 import type { Db } from "./db.js";
 import type { HandoffStage } from "./handoff-schema.js";
 import { openHandoff } from "./handoff-write.js";
@@ -655,4 +656,72 @@ export async function listHalfClosedClaims(
     )
     .orderBy(applySubmission.startedAt);
   return rows.map((r) => toView(r.submission));
+}
+
+// Claims whose ledger ended but whose application is still at submitting (NS-376): the run
+// records its ending (submitted with proof, or a needs_human stop after the browser opened),
+// then moves the application in its own transaction, so a crash in between leaves it at
+// submitting for good. The sweep finishes those moves. A submitted claim carries how it went out
+// (INB-007), from its decision: a policy's is "auto", Paul's is "approved". Left out: a close as
+// outcome_unknown (listHalfClosedClaims has those) and status_conflict, which never moved the
+// application, and one whose application reached submitting by any move but this claim's own
+// (the newest status move must carry applyMoveKey's key). Oldest first.
+export type HalfFinishedClaim = { submission: SubmissionView; submittedVia: "auto" | "approved" };
+
+// At most this many a sweep pass, oldest first: the rest wait for the next pass.
+export const HALF_FINISHED_PER_PASS = 50;
+
+export async function listHalfFinishedClaims(
+  db: Db,
+  candidateId: CandidateId,
+): Promise<HalfFinishedClaim[]> {
+  const rows = await db
+    .select({ submission: applySubmission, decidedBy: approvalDecision.decidedBy })
+    .from(applySubmission)
+    .innerJoin(
+      application,
+      and(
+        eq(application.id, applySubmission.applicationId),
+        eq(application.candidateId, applySubmission.candidateId),
+      ),
+    )
+    .innerJoin(
+      approvalDecision,
+      and(
+        eq(approvalDecision.id, applySubmission.decisionId),
+        eq(approvalDecision.candidateId, applySubmission.candidateId),
+      ),
+    )
+    .where(
+      and(
+        eq(applySubmission.candidateId, candidateId),
+        eq(application.status, "submitting"),
+        // Only while this claim's own move put the application at submitting (its newest status
+        // move has the gateway's key for it): the state machine lets needs_human go back to
+        // submitting, and such a later move must never be undone by an old ending.
+        sql`(
+          select e.idempotency_key from ${domainEvent} e
+          where e.candidate_id = ${applySubmission.candidateId}
+            and e.aggregate = 'application:' || ${applySubmission.applicationId}::text
+            and e.type like 'application.%'
+            and e.payload->>'to' is not null
+          order by e.position desc
+          limit 1
+        ) = 'application:' || ${applySubmission.applicationId}::text || ':apply:'
+            || ${applySubmission.id}::text || ':submitting'`,
+        or(
+          eq(applySubmission.status, "submitted"),
+          and(
+            eq(applySubmission.status, "needs_human"),
+            notInArray(applySubmission.reason, ["outcome_unknown", "status_conflict"]),
+          ),
+        ),
+      ),
+    )
+    .orderBy(applySubmission.startedAt)
+    .limit(HALF_FINISHED_PER_PASS);
+  return rows.map((r) => ({
+    submission: toView(r.submission),
+    submittedVia: r.decidedBy === "policy" ? ("auto" as const) : ("approved" as const),
+  }));
 }
