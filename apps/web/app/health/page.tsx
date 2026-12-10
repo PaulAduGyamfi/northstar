@@ -49,7 +49,7 @@ export default async function HealthPage() {
   const health = result.body;
   const status = statusView(health, shortTime);
   // Approved applications that can't go out now (NS-384 slice 2): never green while they wait.
-  const waiting = waitingView(waitingRead);
+  const waiting = waitingView(waitingRead, "/health");
   return (
     <AppShell current="/health" health={dotStatus(result)}>
       <div className="card">

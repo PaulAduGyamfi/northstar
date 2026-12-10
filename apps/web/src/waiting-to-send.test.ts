@@ -20,11 +20,16 @@ describe("waitingView (NS-384 slice 2)", () => {
     });
   });
 
-  it("says Northstar can't send yet when the browser isn't ready", () => {
-    expect(waitingView({ kind: "ok", body: { count: 2, why: "browser" } })?.link).toEqual({
-      href: "/settings/features",
-      text: "Go to What Northstar does for you",
-    });
+  it("says the browser isn't ready and links to Status, but not from Status itself", () => {
+    const read = { kind: "ok", body: { count: 2, why: "browser" } };
+    expect([waitingView(read), waitingView(read, "/health")?.link]).toEqual([
+      {
+        line: "Approved, waiting to send: 2",
+        meaning: "Sending is on, but Northstar's browser isn't ready. They go out once it is.",
+        link: { href: "/health", text: "Go to Status" },
+      },
+      null,
+    ]);
   });
 
   it("shows the count with no reason or link for a reason it doesn't know", () => {

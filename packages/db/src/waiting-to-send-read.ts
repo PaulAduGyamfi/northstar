@@ -55,7 +55,8 @@ export async function countApprovedWaiting(db: Db, candidateId: CandidateId): Pr
 }
 
 // The count only while something stops sending; while sending can run, rounds go out on their
-// own (pacing aside), so there is nothing to show and the count is 0.
+// own (pacing aside) or, when their run already ended, wait in Needs your attention with a
+// letter, so there is nothing to show here and the count is 0.
 export async function readWaitingToSend(
   db: Db,
   candidateId: CandidateId,

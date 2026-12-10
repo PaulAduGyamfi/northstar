@@ -170,8 +170,8 @@ are CSS variables in `apps/web/app/globals.css`.
   sending" (`sendingBlocked`, after setup and before handoffs).
 - "Approved, waiting to send: N" (NS-384 slice 2, `src/waiting-to-send.ts`) shows on Status and
   Activity from the API's `GET /system/waiting-to-send`, only while approved applications can't go
-  out, with why (`waitingView`): sending off or not ready links to "What Northstar does for you", a
-  pause names "Sending applications" and links to Status's Pause or resume
+  out, with why (`waitingView`): sending off links to "What Northstar does for you", a browser
+  that isn't ready to Status (no link on Status itself), a pause names "Sending applications" and links to Status's Pause or resume
   (`#pause-or-resume`). A failed read shows nothing, never a count of 0 as a problem.
 - "What runs in the background" on Status (NS-351 slice 3, `src/loops.ts`) lists the API's
   `GET /system/loops`, read apart so it fails alone: each loop by name (`LOOP_NAMES`, a copy of

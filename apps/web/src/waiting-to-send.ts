@@ -31,15 +31,20 @@ const REASONS: Record<string, { meaning: string; link: WaitingView["link"] }> = 
     meaning: "Sending applications is turned off. They go out once you turn it on.",
     link: FEATURES,
   },
+  // The browser isn't running or ready: a setting can't fix that, Status says what's wrong.
   browser: {
-    meaning: "Sending is on, but Northstar can't send yet. They go out once it can.",
-    link: FEATURES,
+    meaning: "Sending is on, but Northstar's browser isn't ready. They go out once it is.",
+    link: { href: "/health", text: "Go to Status" },
   },
 };
 
 // Nothing while no approved application waits, or the read failed: an unread count is never
 // shown as a problem or as none.
-export function waitingView(read: { kind: string; body?: Waiting }): WaitingView | null {
+// `here` is the page showing it: a link to that same page is left off (Status already shows why).
+export function waitingView(
+  read: { kind: string; body?: Waiting },
+  here = "/",
+): WaitingView | null {
   if (read.kind !== "ok" || !read.body || read.body.count <= 0) return null;
   const why = read.body.why;
   // Own keys only, so a code like "constructor" never reads an inherited property.
@@ -47,6 +52,6 @@ export function waitingView(read: { kind: string; body?: Waiting }): WaitingView
   return {
     line: `Approved, waiting to send: ${read.body.count}`,
     meaning: reason?.meaning ?? null,
-    link: reason?.link ?? null,
+    link: reason?.link && reason.link.href !== here ? reason.link : null,
   };
 }

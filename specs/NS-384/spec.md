@@ -39,11 +39,14 @@ applications were waiting.
 - When it shows (`readWaitingToSend`): only while something stops sending, first match wins:
   `paused` (the `auto_apply` switch is off), `sending_off` (sending applications is off, the value
   in effect as the checklist reads it) or `browser` (sending is on, but the browser pool doesn't
-  beat ready). While sending can run, the count is 0 and nothing shows: rounds go out on their own.
+  beat ready). While sending can run, the count is 0 and nothing shows: rounds go out on their own,
+  or, when their run already ended, wait under Needs your attention with Try again (NS-385).
 - The API's `GET /system/waiting-to-send` (session only) answers `{ count, why }`, a count and a
   fixed code only, never an id.
-- The words (`apps/web/src/waiting-to-send.ts`, `waitingView`): `sending_off` and `browser` link
-  to "What Northstar does for you"; `paused` names the switch ("Sending applications", as Pause or
+- The words (`apps/web/src/waiting-to-send.ts`, `waitingView`): `sending_off` links to "What
+  Northstar does for you"; `browser` (the worker not running, no Chromium, a failed start: no
+  setting fixes those) links to Status, and on Status itself, beside the part that says why, has no
+  link; `paused` names the switch ("Sending applications", as Pause or
   resume calls it) and links to Status's Pause or resume, where it is turned back on. A reason the
   page doesn't know shows the count with no link; a failed read shows nothing.
 

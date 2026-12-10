@@ -1,9 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { decideApprovals, setApprovalPolicies, withdrawApproval } from "./approval-write.js";
+import type { GenericApplicationPackage } from "@northstar/domain";
+import {
+  decideApprovals,
+  requestApproval,
+  setApprovalPolicies,
+  undoDecision,
+  withdrawApproval,
+} from "./approval-write.js";
 import type { Db } from "./db.js";
 import { setFeatureSetting } from "./feature-setting-write.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { setKillSwitch } from "./kill-switch-write.js";
 import { candidate } from "./schema.js";
 import { type PackageFixture, packageFixture } from "./test/package-fixture.js";
@@ -40,14 +48,41 @@ async function fileRound(): Promise<string> {
   return filed.value.requestId;
 }
 
-async function decide(requestId: string, decision: "approve" | "reject"): Promise<void> {
+async function decide(requestId: string, decision: "approve" | "reject"): Promise<string> {
   const decided = await decideApprovals(db, {
     candidateId,
     requestIds: [requestId],
     decision,
     ...(decision === "reject" ? { reason: "Not for me" } : {}),
   });
-  if (!(decided.ok && decided.value[0]?.result.ok)) throw new Error("not decided");
+  const result = decided.ok ? decided.value[0]?.result : undefined;
+  if (!result?.ok) throw new Error("not decided");
+  return result.value.decisionId;
+}
+
+// A general filler round, as requestGenericPackageApproval leaves it, stored after every other
+// package (requeue-write.test.ts's helper).
+async function fileGeneric(): Promise<string> {
+  const sha = "b".repeat(64);
+  const filed = await requestApproval(db, {
+    candidateId,
+    kind: "application_package",
+    subject: `application_package:${randomUUID()}`,
+    contentSha256: sha,
+    facts: null,
+    actor: "system",
+    idempotencyKey: randomUUID(),
+  });
+  if (!filed.ok) throw new Error(filed.error.kind);
+  await db.insert(genericApplicationPackage).values({
+    candidateId,
+    requestId: filed.value.requestId,
+    applicationId: fx.applicationId,
+    contentSha256: sha,
+    package: { ats: "generic" } as unknown as GenericApplicationPackage,
+    createdAt: new Date(Date.now() + HOUR),
+  });
+  return filed.value.requestId;
 }
 
 const later = () => setGateClock(db, new Date(T0.getTime() + HOUR));
@@ -93,6 +128,30 @@ describe("countApprovedWaiting (NS-384 slice 2)", () => {
     });
     if (!withdrawn.ok) throw new Error(withdrawn.error.kind);
     expect(await countApprovedWaiting(db, candidateId)).toBe(0);
+  });
+});
+
+describe("countApprovedWaiting's newest round (NS-384 slice 2)", () => {
+  it("leaves out an approval Paul undid", async () => {
+    const decisionId = await decide(await fileRound(), "approve");
+    const undone = await undoDecision(db, { candidateId, decisionId });
+    if (!undone.ok) throw new Error(undone.error.kind);
+    await later();
+    expect(await countApprovedWaiting(db, candidateId)).toBe(0);
+  });
+
+  it("reads only the newest round: an older approval behind a newer round still waiting counts not", async () => {
+    await decide(await fileRound(), "approve");
+    await fileGeneric();
+    await later();
+    expect(await countApprovedWaiting(db, candidateId)).toBe(0);
+  });
+
+  it("counts an approved general filler round", async () => {
+    await decide(await fileRound(), "reject");
+    await decide(await fileGeneric(), "approve");
+    await later();
+    expect(await countApprovedWaiting(db, candidateId)).toBe(1);
   });
 });
 
