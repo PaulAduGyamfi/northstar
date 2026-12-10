@@ -757,7 +757,8 @@ Exists now:
   refusals and failures. `draftMissingAnswers` also takes a caller's `maxCalls` budget and names
   each question it gave up on (`gaveUp`: answer id and reason code only).
   Since NS-422 an approved shared answer (any kind but `this_application`) also wakes every other
-  application that stopped for Paul (`readPipelineWork`'s `answer` key), since drafting files a
+  application whose newest stop waits on a banked answer (`no_bank_answer`; `readPipelineWork`'s
+  `answer` key), since drafting files a
   question once while it is open: they no longer wait for the next day's run.
   Since slice 3c-2 the worker's `preparePackage` activity (`apps/worker/src/activities/pipeline.ts`)
   banks approved drafts before building a package, and when the package stops for Paul the

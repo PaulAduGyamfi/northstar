@@ -13,7 +13,9 @@ recommendation on what was found."
    `reworded_resume` ("Claude reworded your resume", medium risk, "Words Northstar wrote").
 3. **An approved answer wakes every stopped application (P1).** `readPipelineWork`'s `answer`
    wake key also takes an effective, live approval of a shared answer drafted for another
-   application (any kind but `this_application`), for an application that stopped for Paul.
+   application (any kind but `this_application`), for an application whose newest stop waits on a banked answer (`no_bank_answer`); a stop for
+   anything else isn't woken. Each approval names one new run per such application, at most 10
+   new runs a pass.
    Drafting files a question once while it is open, so the others would wait for the next day.
 
 ## Rules that apply

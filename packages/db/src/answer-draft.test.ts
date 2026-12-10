@@ -1230,12 +1230,12 @@ describe("an approved answer wakes every application stopped for Paul (NS-422)",
     if (!a) throw new Error("no application");
     return a.id;
   }
-  const stopped = (id: string) =>
+  const stopped = (id: string, reason = "no_bank_answer", basis = "b") =>
     recordPackageNeedsHuman(db, {
       candidateId,
       applicationId: id,
-      reasons: { no_bank_answer: 1 },
-      basis: "b".repeat(64),
+      reasons: { [reason]: 1 },
+      basis: basis.repeat(64),
     });
   const keyOf = async (id: string) =>
     (await readPipelineWork(db, candidateId)).toPrepare.find((p) => p.applicationId === id)
@@ -1250,6 +1250,17 @@ describe("an approved answer wakes every application stopped for Paul (NS-422)",
     const before = await keyOf(other);
     await later();
     expect([before, await keyOf(other)]).toEqual([undefined, decisionId]);
+  });
+
+  it("leaves an application whose newest stop isn't waiting on an answer alone", async () => {
+    const other = await otherApplication();
+    await stopped(other);
+    await stopped(other, "no_contact", "c");
+    const filed = await fileAnswerDraft(db, draft());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await approve(filed.value.requestId);
+    await later();
+    expect(await keyOf(other)).toBeUndefined();
   });
 
   it("leaves an application that never stopped for Paul alone", async () => {
