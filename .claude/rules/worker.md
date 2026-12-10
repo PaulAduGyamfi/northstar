@@ -149,7 +149,11 @@ names only), and every problem's line names the one command that fixes it, in pl
 Northstar doesn't have unless it is still paused; change that list there, never here.
 Since NS-344 it warns, without failing, when `WORKER_CHROMIUM_PATH` names Playwright's headless
 shell (`isHeadlessShell`, `facts.ts`): it reads the path's text only, never runs the file, and
-never prints the path.
+never prints the path. Since NS-378 it also asks whether that file is there and may be run
+(`browserRuns`, `run.ts`: `stat` and `access(X_OK)` only, never running it), and the switches that
+keep every application from going out (finding jobs, preparing, sending), both factual answers and
+notifications (the `PUSH_VAPID_*` pair and a subscribed browser) are each a ○ while missing; answer
+drafts stay optional. Never let the check read as clean while nothing can go out.
 Since NS-320 slice 4 it also says whether Gmail and Calendar are connected (`readGoogleGrantStatus`,
 read apart so a database waiting for its update says "unknown"), never failing on it: reading
 them is optional.

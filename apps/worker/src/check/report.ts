@@ -25,6 +25,10 @@ export type ProfileFacts = {
   resume: boolean;
   contact: boolean;
   settings: number;
+  // Both answers nearly every form asks are given (REQUIRED_FACTUAL_FIELDS, NS-378), not just any.
+  requiredAnswers: boolean;
+  // At least one browser gets notifications (NS-378).
+  pushSubscribed: boolean;
   preferences: boolean;
   watches: number;
   // Paul's stored Google sign-in for reading Gmail and Calendar (NS-320); "unknown" when the
@@ -55,6 +59,10 @@ export type CheckFacts = {
     applyBrowser: boolean;
     applyBrowserInApp: boolean;
     chromiumNamed: boolean;
+    // The named file exists and may be run (NS-378); null when no path is named.
+    chromiumRuns: boolean | null;
+    // The PUSH_VAPID_* key pair is set (NS-378; names only, never a value).
+    pushSetUp: boolean;
     // WORKER_CHROMIUM_PATH names Playwright's headless shell (NS-344; never the path itself).
     chromiumHeadlessShell: boolean;
     answerDrafts: boolean;
@@ -108,7 +116,9 @@ export function checkItems(f: CheckFacts): CheckItem[] {
     temporalItem(f.temporal),
     ...profileItems(f.profile),
     ...googleItems(f.profile, f.flags.googleReadsSetUp, f.flags.claudeKeyNamed),
-    ...flagItems(f.flags),
+    // The switches are Paul's settings in the app: unread with the database, they go unjudged.
+    ...(f.profile === null ? unreadFlagItems(f.flags) : flagItems(f.flags)),
+    ...notificationItems(f.flags.pushSetUp, f.profile),
     ...headlessShellItems(f.flags),
     ...switchItems(f.switches),
   ];
@@ -320,10 +330,11 @@ function profileItems(p: ProfileFacts | null): CheckItem[] {
     "Add your contact details for application forms.",
     "Open Northstar, then Settings, Your contact details (http://northstar.localhost:3100/settings/contact).",
   );
+  // Both questions nearly every form asks, not just any one answer (NS-378).
   todo(
-    p.settings > 0,
+    p.requiredAnswers,
     `You've answered ${p.settings} common application question${p.settings === 1 ? "" : "s"}.`,
-    "Answer the common application questions, such as whether you can work in a country.",
+    "Answer the two questions nearly every form asks: whether you can work in the country, and whether you need a visa sponsor.",
     "Open Northstar, then Settings, Answers for application forms (http://northstar.localhost:3100/settings/answers).",
   );
   todo(
@@ -398,30 +409,122 @@ function googleItems(p: ProfileFacts | null, setUp: boolean, claudeKey: boolean)
   }
 }
 
+// Where the switches are turned on: the app's own page (NS-351, NS-319), never a settings file.
+const FEATURES_PAGE =
+  'Open Northstar, then Settings, "What Northstar does for you" (http://northstar.localhost:3100/settings/features), and turn it on.';
+
+// Since NS-378 a switch that keeps every application from going out is something to set up while
+// it's off, never a quiet info line. Answer drafts stay optional (info).
 function flagItems(flags: CheckFacts["flags"]): CheckItem[] {
   return [
-    // Both changed in the app (NS-351, NS-319), so the fix is a page, not a settings file.
-    {
-      kind: "info",
-      text: flags.boardPoll
-        ? `Checking your job boards for new jobs: on (${
+    flags.boardPoll
+      ? {
+          kind: "ok",
+          text: `Checking your job boards for new jobs: on (${
             flags.boardPollInApp ? "turned on in the app" : "WORKER_BOARD_POLL=on in .env.app"
-          }).`
-        : 'Checking your job boards for new jobs: off. To turn it on, open Settings in Northstar, then "What Northstar does for you".',
-    },
-    {
-      kind: "info",
-      text: flags.jobPipeline
-        ? `Preparing applications for your approval: on (${
+          }).`,
+        }
+      : {
+          kind: "todo",
+          text: "Checking your job boards for new jobs is off, so Northstar finds no new jobs.",
+          fix: FEATURES_PAGE,
+        },
+    flags.jobPipeline
+      ? {
+          kind: "ok",
+          text: `Preparing applications for your approval: on (${
             flags.jobPipelineInApp ? "turned on in the app" : "WORKER_JOB_PIPELINE=on in .env.app"
-          }).`
-        : 'Preparing applications for your approval: off. To turn it on, open Settings in Northstar, then "What Northstar does for you".',
-    },
-    // Turned on in the app since NS-319 slice 2; where Chromium is installed stays in the file.
-    { kind: "info", text: sendingLine(flags) },
+          }).`,
+        }
+      : {
+          kind: "todo",
+          text: "Preparing applications is off, so nothing reaches you to approve.",
+          fix: FEATURES_PAGE,
+        },
+    ...sendingItems(flags),
     // Turned on in the app since slice 3; the Claude key stays in the file.
     { kind: "info", text: draftsLine(flags) },
   ];
+}
+
+// With the database unread the switches are unknown: one line says so, and only the browser file,
+// which needs no database, is still judged.
+function unreadFlagItems(flags: CheckFacts["flags"]): CheckItem[] {
+  return [
+    {
+      kind: "info",
+      text: "Whether finding jobs, preparing and sending are on wasn't checked: Northstar's database must answer first.",
+    },
+    ...browserFileItems(flags),
+  ];
+}
+
+const RESTART = "then stop Northstar with Ctrl-C and run: pnpm start";
+
+// A WORKER_CHROMIUM_PATH whose file isn't there or can't be run (NS-378). The path is never printed.
+function browserFileItems(flags: CheckFacts["flags"]): CheckItem[] {
+  if (flags.chromiumRuns !== false) return [];
+  return [
+    {
+      kind: "todo",
+      text: "WORKER_CHROMIUM_PATH in .env.app names a file that isn't there or can't be run, so Northstar can't send applications.",
+      fix: `Set WORKER_CHROMIUM_PATH to where Chromium is installed (see .env.example), ${RESTART}`,
+    },
+  ];
+}
+
+// Sending applications (NS-319 slice 2, NS-378): turned on in the app, with a browser the worker
+// can run from WORKER_CHROMIUM_PATH. A file that isn't there or can't be run is said here, before
+// every submission fails its tries. The path itself is never printed.
+function sendingItems(flags: CheckFacts["flags"]): CheckItem[] {
+  const what = "Filling in and sending approved applications";
+  const items: CheckItem[] = [...browserFileItems(flags)];
+  if (!flags.applyBrowser) {
+    items.push({
+      kind: "todo",
+      text: `${what} is off, so nothing you approve goes out.`,
+      fix: flags.chromiumNamed
+        ? FEATURES_PAGE
+        : `${FEATURES_PAGE} Also set WORKER_CHROMIUM_PATH in .env.app to where Chromium is installed.`,
+    });
+  } else if (!flags.chromiumNamed) {
+    items.push({
+      kind: "todo",
+      text: `${what} is on, but WORKER_CHROMIUM_PATH in .env.app doesn't say where Chromium is installed, so it can't run.`,
+      fix: `Set WORKER_CHROMIUM_PATH in .env.app (see .env.example), ${RESTART}`,
+    });
+  } else if (flags.chromiumRuns === true) {
+    const where = flags.applyBrowserInApp
+      ? "turned on in the app"
+      : "WORKER_APPLY_BROWSER=on in .env.app";
+    items.push({ kind: "ok", text: `${what}: on (${where}).` });
+  }
+  return items;
+}
+
+// Notifications (NS-378): the worker sends them only with the PUSH_VAPID_* pair, and a browser
+// gets them only once Paul turns them on there. Without both, nobody hears what waits for his OK.
+function notificationItems(pushSetUp: boolean, p: ProfileFacts | null): CheckItem[] {
+  // Unread with the database, like the profile: "Your profile wasn't checked" already says so.
+  if (p === null) return [];
+  if (!pushSetUp) {
+    return [
+      {
+        kind: "todo",
+        text: "Notifications aren't set up, so you won't hear when something waits for your OK.",
+        fix: "Make the PUSH_VAPID_* key pair as .env.example shows, put the three lines in .env.app, then stop Northstar with Ctrl-C and run: pnpm start",
+      },
+    ];
+  }
+  return p.pushSubscribed
+    ? [{ kind: "ok", text: "Notifications are on in at least one browser." }]
+    : [
+        {
+          kind: "todo",
+          text: "Turn on notifications in a browser, so you hear when something waits for your OK.",
+          fix: 'Open Northstar (http://northstar.localhost:3100) and choose "Turn on notifications".',
+        },
+      ];
 }
 
 // A headless shell starts, so nothing fails here, but job sites without their own adapter can
@@ -449,22 +552,6 @@ function draftsLine(flags: CheckFacts["flags"]): string {
   }
   const open = 'To turn it on, open Settings in Northstar, then "What Northstar does for you"';
   return flags.claudeKeyNamed ? `${what}: off. ${open}.` : `${what}: off. ${open}; also, ${key}.`;
-}
-
-function sendingLine(flags: CheckFacts["flags"]): string {
-  const what = "Filling in and sending approved applications";
-  const chromium = "WORKER_CHROMIUM_PATH in .env.app must say where Chromium is installed";
-  if (flags.applyBrowser) {
-    if (!flags.chromiumNamed) return `${what}: turned on, but it can't run until ${chromium}.`;
-    const where = flags.applyBrowserInApp
-      ? "turned on in the app"
-      : "WORKER_APPLY_BROWSER=on in .env.app";
-    return `${what}: on (${where}).`;
-  }
-  const open = 'To turn it on, open Settings in Northstar, then "What Northstar does for you"';
-  return flags.chromiumNamed
-    ? `${what}: off. ${open}.`
-    : `${what}: off. ${open}; also, ${chromium}.`;
 }
 
 function switchItems(switches: CheckFacts["switches"]): CheckItem[] {

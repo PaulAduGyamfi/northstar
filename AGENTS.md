@@ -3050,7 +3050,14 @@ Exists now:
   copy is held equal by `unbuilt-switches-parity.test.ts`). Since NS-344 it also says, as a line to
   set up and never a failure, when `WORKER_CHROMIUM_PATH` names Playwright's headless shell
   (`isHeadlessShell`: the path's text only, never run), which the general filler can't use
-  (ADR-0042).
+  (ADR-0042). Since NS-378 it no longer reads as clean while nothing can go out:
+  - Checking for new jobs, preparing and sending off, or sending on with no Chromium named, are
+    each to set up (○).
+  - So is a `WORKER_CHROMIUM_PATH` whose file isn't there or can't be run (`browserRuns`:
+    `stat`, then `access(X_OK)`; never run, never printed).
+  - So are the factual answers until both `REQUIRED_FACTUAL_FIELDS` are given.
+  - So is notifications, until the `PUSH_VAPID_*` pair is set and a browser gets them.
+  - Unread with the database, the switches and notifications say they weren't checked.
   Since NS-295 slice 2 also `pnpm start` and `pnpm stop` (`bin.ts launch|stop` → `src/launch/`):
   `launch` (`run.ts`, plain code over ports) runs the check's settings stage (`check --settings`,
   no database or Temporal, problems only), `docker compose -f docker-compose.yml up -d --wait`,
