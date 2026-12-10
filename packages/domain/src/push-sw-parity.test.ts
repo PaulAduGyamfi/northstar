@@ -5,6 +5,7 @@ import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { SUBMISSION_ATS } from "./apply-package.js";
 import {
+  MAX_ATTENTION_PER_PUSH,
   MAX_FRESH_AGE_MINUTES,
   MAX_WAITING_MORE,
   PUSH_HANDOFF_REASONS,
@@ -249,6 +250,43 @@ describe("the service worker and the applied and reply pushes (NS-374 item 23)",
   });
 });
 
+describe("the service worker and the needs-your-attention push (NS-374 item 23)", () => {
+  it("matches pushWords and pushPath for every count, opening Status", () => {
+    const sw = serviceWorker();
+    for (let count = 1; count <= MAX_ATTENTION_PER_PUSH; count++) {
+      const p = { v: 1, kind: "attention", count } as const;
+      expect([sw.words(p), sw.path(p), sw.actions(p)]).toEqual([
+        pushWords(p),
+        pushPath(p),
+        pushActions(p),
+      ]);
+      expect(sw.path(p)).toBe("/health");
+    }
+  });
+
+  it("opens Today and shows the generic line for a bad attention push, never its text", () => {
+    const sw = serviceWorker();
+    for (const data of [
+      { v: 1, kind: "attention", count: 0 },
+      { v: 1, kind: "attention", count: MAX_ATTENTION_PER_PUSH + 1 },
+      { v: 1, kind: "attention", count: 1.5 },
+      { v: 1, kind: "attention", count: "2 at evil.example.com" },
+      { v: 1, kind: "attention", count: 2, id: ID },
+      { v: 2, kind: "attention", count: 2 },
+    ]) {
+      expect([sw.words(data), sw.path(data)]).toEqual([GENERIC, "/"]);
+    }
+  });
+
+  it("is refused by the payload schema outside its range", () => {
+    expect(PushPayload.safeParse({ v: 1, kind: "attention", count: 0 }).success).toBe(false);
+    expect(PushPayload.safeParse({ v: 1, kind: "attention", count: 3, id: ID }).success).toBe(
+      false,
+    );
+    expect(PushPayload.safeParse({ v: 1, kind: "attention", count: 3 }).success).toBe(true);
+  });
+});
+
 describe("what a reply push says it is about (NS-374 item 23)", () => {
   it("maps each company answer to a code, a rejection to other, and leaves the rest out", () => {
     const kinds = [
@@ -324,12 +362,15 @@ describe("the service worker's notification buttons", () => {
       `/approvals/approve?request=${ID}`,
       `/pipeline/${ID}`,
       "/inbox",
+      "/health",
     ];
     const refused = [
       "/pipeline",
       "/pipeline/x",
       `/pipeline/${ID}/answers`,
       "/inboxX",
+      "/healthX",
+      "/health/x",
       "/approvals/approve",
       "/approvals/approve?request=x",
       `/approvals/approve?request=${ID.toUpperCase()}`,

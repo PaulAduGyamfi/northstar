@@ -718,7 +718,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `push-event-write.ts`: the `application.submitted` event with `submittedVia` `auto` or
   `approved`, or a `classified` answer kind on the candidate's own application (the link step's or
   Paul's link, never a dismissal), each within 24 hours by `northstar_gate_now()` (a reply both
-  received and sorted in it), the claim checking the same rule again. The endpoint must pass `endpointAllowed` (`packages/domain`) before it
+  received and sorted in it), the claim checking the same rule again. Since its last part
+  (migration 0152) a claim may also be an event that needs Paul
+  (`attention_event:<domain_event id>:notify`), read and claimed only through
+  `push-attention-write.ts`: a dead letter other than `push.notify`, `mail.status_proposed`,
+  `package.needs_human` other than `apply_by_hand`, or `google.grant_broken`, within 24 hours by
+  `northstar_gate_now()`. One push's events are claimed together under a per-candidate advisory
+  lock, never within `ATTENTION_PUSH_GAP_MINUTES` of the newest such claim (by `now()`, which
+  stamps claims), and `recordAttentionPushResult` records one event on `candidate:<id>`. The endpoint must pass `endpointAllowed` (`packages/domain`) before it
   is stored. Never put an endpoint, key or a push's words in an event or span: events carry row
   ids only.
 - Human handoffs (NS-121) are `apply_handoff` (one per submission a challenge or another stop for Paul stopped, with its

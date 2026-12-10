@@ -3,6 +3,7 @@ import {
   claimAppliedNotification,
   claimApprovalNotification,
   claimApprovalNotifications,
+  claimAttentionNotifications,
   claimFreshJobNotification,
   claimHandoffNotification,
   claimReplyNotification,
@@ -11,12 +12,14 @@ import {
   quickItemsPushedToday,
   readAppliedToNotify,
   readApprovalsToNotify,
+  readAttentionToNotify,
   readFreshAlertsToNotify,
   readHandoffsToNotify,
   readLivePushSubscriptions,
   readRepliesToNotify,
   readStalePushClaims,
   recordApprovalPushResult,
+  recordAttentionPushResult,
   recordCallOutcome,
   recordDeadLetter,
   recordPushResult,
@@ -73,6 +76,12 @@ export function dbNotifyPorts(db: Db, vapid: VapidConfig | null): NotifyPorts {
       claimApprovalNotification(db, candidateId, requestId),
     claimApprovals: (candidateId, requestIds) =>
       claimApprovalNotifications(db, candidateId, requestIds),
+    attentionToNotify: (candidateId) => readAttentionToNotify(db, candidateId),
+    claimAttention: (candidateId, eventIds) =>
+      claimAttentionNotifications(db, candidateId, eventIds),
+    recordAttention: async (candidateId, input) => {
+      await recordAttentionPushResult(db, { candidateId, ...input });
+    },
     recordApproval: async (candidateId, input) => {
       await recordApprovalPushResult(db, { candidateId, ...input });
     },
