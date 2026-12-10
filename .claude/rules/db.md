@@ -216,7 +216,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   row lock it withdraws the pending request by `user` and files his text through `fileTypedAnswer`
   (a fresh answer id, so a new subject and no `approval_edit` row), all or nothing. It approves
   nothing, unlike `reviewApplicationAnswer` (#710), which saves and approves together.
-  Since NS-374 item 10 (migration 0148) a row may be kind `this_application` (`DRAFT_KINDS`): an
+  Since NS-374 item 10 (migration 0149) a row may be kind `this_application` (`DRAFT_KINDS`): an
   answer to one application's form question no catalog question matches. Its canonical id is the
   field's own (`FIELD_ANSWER_ID`, `field-` and 16 hex) and it stores the employer's `question`
   (≤ 1,000 characters, no control characters); a CHECK ties the three together. It is never
