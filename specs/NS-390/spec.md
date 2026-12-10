@@ -47,6 +47,21 @@ and drafted letters wait for a table (in the migration line).
   - show the uploaded PDF only from a `blob:` URL typed `application/pdf`, as the resume preview
     does (it may hold scripts), and say it is sent exactly as uploaded, metadata included.
 
+### 2b-1 acceptance (the Gate and To approve; no producer attaches a letter yet)
+
+- [x] `readPackageInputs` gives Paul's current letter's SHA-256, or null (`package.test.ts`).
+- [x] The Gate refuses a package whose letter isn't Paul's current one, or once he removed it
+      (`package-approval.test.ts`); a letter counts `new` for every policy.
+- [x] `packagesWithCoverLetter` / `readPackageCoverLetter` name the waiting packages that send a
+      letter and give its stored PDF, the candidate's own only (`package-cover-letter.test.ts`).
+- [x] `GET /approvals` marks them (a failed read is 503), `GET /approvals/cover-letter` answers the
+      PDF (404 with no letter, 503 on a failed read, session only), and the notification's Approve
+      sends one to To approve (`approvals.test.ts`, `package-cover-letter.test.ts`, apps/api).
+- [x] The card's line and the preview's shapes (`cover-letter-preview.test.ts`, apps/web); the
+      preview uses a `blob:` URL typed `application/pdf`.
+
+2b-2 then makes `preparePackage` attach the current letter to a form that requires one.
+
 ### 2a acceptance
 
 - [x] `setCoverLetter` stores the PDF and makes it current; the same letter again stores nothing;

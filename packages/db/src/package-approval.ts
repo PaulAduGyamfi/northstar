@@ -142,6 +142,11 @@ export async function derivePackage(
       : "package.postingId",
     sameContact(inputs.contact, pkg.contact, tag) ? null : "package.contact",
     inputs.resume?.pdfSha256 === pkg.resume.sha256 ? null : "package.resume",
+    // A cover letter only when it is Paul's own current one (NS-390 slice 2b), the file he added
+    // in Settings: never a file the producer chose, and never his previous letter.
+    pkg.coverLetter === null || pkg.coverLetter.sha256 === inputs.coverLetterSha256
+      ? null
+      : "package.coverLetter",
   ].filter((f): f is string => f !== null);
   if (mismatched.length > 0) {
     return { ok: false, error: { kind: "InvalidRequest", fields: mismatched } };
@@ -206,7 +211,7 @@ export async function derivePackage(
   };
 
   const answers: PackageFacts["answers"] = [];
-  // No cover-letter drafting exists yet, so any cover letter is new text Paul must review.
+  // A cover letter is Paul's own file but never counts as reuse: it is new for every policy.
   if (pkg.coverLetter !== null) answers.push({ source: "new", freeTextWords: 0 });
   for (const [fieldName, value] of Object.entries(pkg.fields)) {
     const claim = claims.get(fieldName);

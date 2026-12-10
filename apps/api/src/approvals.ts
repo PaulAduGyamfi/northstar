@@ -75,6 +75,10 @@ export type ApprovalPorts = {
   // words nobody has read, so it is approved only on its own card with its answers shown, never
   // in a batch or from the notification's Approve page. Required, so it can't be left unwired.
   ruleBankedAnswers: (requestIds: string[]) => Promise<string[]>;
+  // Which of these packages send Paul's own cover letter (NS-390 slice 2b): its card says so
+  // without a click, and the notification's Approve page, which doesn't show it, sends him to the
+  // Queue. Required, so a wiring that leaves it out doesn't compile.
+  coverLetters: (requestIds: string[]) => Promise<string[]>;
 };
 
 const PackageAnswers = z.object({
@@ -201,6 +205,8 @@ const Queue = z.object({
       // A package sending an answer a rule banked (NS-365): approved only on its own card, once
       // Paul has shown its answers.
       readAnswersFirst: z.boolean(),
+      // It sends Paul's own cover letter (NS-390): the card says so, and shows it on request.
+      coverLetter: z.boolean(),
     }),
   ),
 });
@@ -355,6 +361,18 @@ export function approvalEndpoints(
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }
+      // A package sending Paul's cover letter: its card says so (NS-390). A failed read fails the
+      // queue, as for sites: never a card that sends a file without saying so.
+      let letters: Set<string>;
+      try {
+        letters = new Set(
+          await ports.coverLetters(
+            pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
+          ),
+        );
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
       // Posting text: hidden characters removed and cut, as every page that shows it.
       const shown = (text: string | null | undefined) => (text ? postingText(text) || null : null);
       return {
@@ -371,6 +389,7 @@ export function approvalEndpoints(
             site: sites.get(p.requestId) ?? null,
             routine: routine.has(p.requestId),
             readAnswersFirst: ruleBanked.has(p.requestId),
+            coverLetter: letters.has(p.requestId),
           })),
         },
       };
@@ -652,11 +671,13 @@ export function approvalEndpoints(
       let missing: string[];
       let sites: { requestId: string }[];
       let ruleBanked: string[];
+      let letters: string[];
       try {
         pending = await ports.list("application_package");
         missing = await ports.missingPackages([requestId]);
         sites = await ports.sites([requestId]);
         ruleBanked = await ports.ruleBankedAnswers([requestId]);
+        letters = await ports.coverLetters([requestId]);
       } catch {
         // Storage couldn't be read: say so, never "not pending", and decide nothing.
         span.setAttribute("northstar.approve.outcome", "unavailable");
@@ -674,7 +695,8 @@ export function approvalEndpoints(
       // An application for any career site (NS-336) is approved only on its Queue card, which names
       // the site that gets Paul's details (ADR-0034 item 5); this page doesn't.
       // So is one sending an answer a rule banked: this page doesn't show the answers (NS-365).
-      if (sites.length > 0 || ruleBanked.length > 0) {
+      // And one sending Paul's cover letter: this page doesn't show it either (NS-390).
+      if (sites.length > 0 || ruleBanked.length > 0 || letters.length > 0) {
         span.setAttribute("northstar.approve.outcome", "approve_in_queue");
         return { ok: false, status: 409, error: "approve_in_queue" };
       }

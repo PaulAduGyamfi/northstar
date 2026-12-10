@@ -73,6 +73,9 @@ const Item = z.object({
   // A package sending an answer a rule banked (NS-365): Approve waits until Paul has shown its
   // answers. Optional, so a page served before the API has it still reads the queue.
   readAnswersFirst: z.boolean().optional(),
+  // A package sending Paul's own cover letter (NS-390): the card says so and shows it on request.
+  // Optional, so a page served before the API has it still reads the queue.
+  coverLetter: z.boolean().optional(),
 });
 export type QueueItem = z.infer<typeof Item>;
 

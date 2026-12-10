@@ -714,6 +714,18 @@ Exists now:
     `profile.cover_letter_set` event (its SHA-256 and size only; `profile.cover_letter_removed`
     clears it; the newest of the two wins, `readCoverLetter`). No package uses it yet: slice 2b
     attaches it to a form that requires a cover letter, once To approve shows it.
+  - Since slice 2b-1 the Gate and To approve are ready for it (no producer attaches one yet, 2b-2):
+    `readPackageInputs` gives `coverLetterSha256` (Paul's current letter), and
+    `requestPackageApproval` refuses a package whose `coverLetter` isn't exactly it
+    (`package.coverLetter`); a letter is never reuse, so it counts `new`. `packagesWithCoverLetter`
+    and `readPackageCoverLetter` (`packages/db`, `package-cover-letter-read.ts`, read-only) say which
+    waiting packages send one and give its stored PDF. `GET /approvals` marks such an item
+    `coverLetter` (a failed read fails the queue), `GET /approvals/cover-letter` (session only,
+    `apps/api/src/package-cover-letter.ts`) answers the PDF as base64, and `POST /approvals/approve`
+    sends one to To approve (`approve_in_queue`), since the notification's page doesn't show it.
+    The card says "This application also sends your own cover letter, exactly as you added it." and
+    "Show the cover letter" shows it from a `blob:` URL typed `application/pdf`
+    (`app/approvals/cover-letter-preview.tsx`, words in `src/cover-letter-preview.ts`).
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no

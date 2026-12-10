@@ -98,6 +98,8 @@ beforeEach(async () => {
     readGenericPackage: async () => null,
     sites: async () => [],
     ruleBankedAnswers: async () => [],
+    // NS-390: no package sends a cover letter unless a test says so.
+    coverLetters: async () => [],
     editPackage: async (input) => {
       calls.push(["editPackage", input]);
       if (input.requestId === R1) {
@@ -135,6 +137,7 @@ beforeEach(async () => {
         sites: (ids) => ports.sites(ids),
         editPackage: (input) => ports.editPackage(input),
         ruleBankedAnswers: (ids) => ports.ruleBankedAnswers(ids),
+        coverLetters: (ids) => ports.coverLetters(ids),
       }),
     }),
   );
@@ -205,6 +208,7 @@ describe("GET /approvals", () => {
             site: null,
             routine: false,
             readAnswersFirst: false,
+            coverLetter: false,
           },
         ],
       },
@@ -568,6 +572,19 @@ describe("any-career-site packages in the queue (NS-336)", () => {
     expect(JSON.parse(res.body).items[0].readAnswersFirst).toBe(true);
   });
 
+  it("marks a package that sends Paul's cover letter (NS-390)", async () => {
+    ports.coverLetters = async (ids) => ids.filter((id) => id === R1);
+    const res = await get("/approvals");
+    expect(JSON.parse(res.body).items[0].coverLetter).toBe(true);
+  });
+
+  it("fails the queue when it can't tell which packages send a cover letter (NS-390)", async () => {
+    ports.coverLetters = async () => {
+      throw new Error("db down");
+    };
+    expect((await get("/approvals")).status).toBe(503);
+  });
+
   it("fails the queue when it can't tell which packages send a rule-banked answer (NS-365)", async () => {
     ports.ruleBankedAnswers = async () => {
       throw new Error("db down");
@@ -870,6 +887,16 @@ describe("POST /approvals/approve", () => {
 
   it("sends a package with a rule-banked answer to To approve, which shows its answers, deciding nothing (NS-365)", async () => {
     ports.ruleBankedAnswers = async () => [R1];
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
+      409,
+      "approve_in_queue",
+      0,
+    ]);
+  });
+
+  it("sends a package with Paul's cover letter to To approve, which shows it, deciding nothing (NS-390)", async () => {
+    ports.coverLetters = async () => [R1];
     const res = await post("/approvals/approve", { requestId: R1 });
     expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
       409,

@@ -9,6 +9,7 @@ import {
   missingPackages,
   missingReplyDrafts,
   otherDomainReplies,
+  packagesWithCoverLetter,
   readAnswerDraft,
   readGenericPackageView,
   readPackageAnswers,
@@ -75,5 +76,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     editPackage: async (input) => editPackage(db, { ...input, candidateId: await candidateId() }),
     ruleBankedAnswers: async (requestIds) =>
       ruleBankedAnswerPackages(db, await candidateId(), requestIds),
+    coverLetters: async (requestIds) =>
+      packagesWithCoverLetter(db, await candidateId(), requestIds),
   };
 }

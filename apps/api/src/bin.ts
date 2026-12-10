@@ -76,6 +76,7 @@ import {
   readOpenInterviewFor,
   readOpenStatusProposals,
   readPackageAnswers,
+  readPackageCoverLetter,
   readPackageInputs,
   readPackageResume,
   readPasskey,
@@ -227,6 +228,7 @@ import { interviewEndpoints } from "./interviews.js";
 import { jobPreferenceEndpoints } from "./job-preferences.js";
 import { jobsEndpoints } from "./jobs.js";
 import { loopsEndpoints } from "./loops.js";
+import { packageCoverLetterEndpoints } from "./package-cover-letter.js";
 import { packageResumeEndpoints } from "./package-resume.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
 import { pipelineEndpoints } from "./pipeline.js";
@@ -570,6 +572,10 @@ try {
   // Paul's session, so every decision is his (ADR-0002).
   const approvals = approvalEndpoints(dbApprovalPorts(db, candidateId));
   // The tailored resume a waiting application request sends (NS-318 slice 1), read-only.
+  // Paul's cover letter a waiting package sends, for the Queue's preview (NS-390 slice 2b).
+  const packageCoverLetter = packageCoverLetterEndpoints({
+    read: async (requestId) => readPackageCoverLetter(db, await candidateId(), requestId),
+  });
   const packageResume = packageResumeEndpoints({
     read: async (requestId) => readPackageResume(db, await candidateId(), requestId),
   });
@@ -991,6 +997,7 @@ try {
       ...answers,
       ...approvals,
       ...packageResume,
+      ...packageCoverLetter,
       ...sent,
       ...diagnostic,
       ...prepPlan,
