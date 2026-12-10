@@ -770,8 +770,19 @@ Exists now:
   another application's. `readFieldAnswers` gives the application's approved ones to
   `readPackageInputs` (`fieldAnswers`), and assembly fills that field while the form still asks
   exactly the stored question and it fits (source `this_application`, counted `new`). To approve
-  shows "The job's question: …" (hidden characters removed) and that it won't be reused. The
-  general filler's producer doesn't use them yet. Paul can also type one himself on
+  shows "The job's question: …" (hidden characters removed) and that it won't be reused. Since
+  the general filler's slice the general filler (Ashby pages too) uses them: its producer keeps the
+  read page with the job (a `job_form` row with ats `generic`, `pageQuestions` / `storedPage`,
+  `generic-form-store.ts`; each field's reader kind and length limit kept beside it, so an ATS's
+  form hashes as before, and only Greenhouse forms offer extra uploads), a free-text field code
+  finds no other key for takes the new value key `{ source: "this_application" }` while the stored
+  question is exactly its label (`askedAs`, moved to `packages/domain`), and the Gate resolves it
+  again from `readFieldAnswers`, on the first page only, in a text box (`mapProblems`'
+  `own_answer_kind`). `draftableForApplication` maps a generic job's stored page again
+  (`genericDraftable`): a narrative question with no banked answer in the canonical wording first,
+  else the employer's words; never a negated, disguised, optional or choice field. A general filler
+  handoff's missing fields are now named by the stored page's labels too (`readHandoffMissingFields`).
+  Paul can also type one himself on
   `/pipeline/<id>/answers` (after turning a draft down, say): `GET /applications/questions` lists
   it in the job's own words (cleaned), and `POST /applications/answer` files it the same way, as
   his own, with the raw question stored and no company-name rule (it is never reused). Assembly

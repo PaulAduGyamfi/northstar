@@ -45,6 +45,8 @@ import {
 import { type ConfirmPort, confirmedFor, worthConfirming } from "./confirm.js";
 import { filePackage } from "./file.js";
 import { type FormQuestions, formQuestions } from "./form.js";
+import { genericDraftable } from "./generic.js";
+import { GENERIC_FORM_ATS, storedPage } from "./generic-form-store.js";
 import { genericApplyUrl } from "./generic-source.js";
 
 // The caller that turns one queued application into a filed package (NS-227 slice 6,
@@ -396,7 +398,12 @@ export async function draftableForApplication(
   db: Db,
   input: { candidateId: CandidateId; applicationId: string },
 ): Promise<DraftableQuestion[]> {
-  const stopped = await storedStop(db, input);
+  const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
+  // A general filler job (NS-374 item 10): its stored page, mapped again as the producer maps it.
+  if (inputs?.application.status === "queued" && inputs.form?.ats === GENERIC_FORM_ATS) {
+    return genericDraftableFor(inputs);
+  }
+  const stopped = storedStop(inputs);
   return stopped === null
     ? []
     : draftableQuestions(stopped.assembly, stopped.unanswered, { unmatched: true });
@@ -415,7 +422,7 @@ export async function missingSettingsForApplication(
   db: Db,
   input: { candidateId: CandidateId; applicationId: string },
 ): Promise<{ field: string; reason: MissingSettingReason }[]> {
-  const stopped = await storedStop(db, input);
+  const stopped = storedStop(await readPackageInputs(db, input.candidateId, input.applicationId));
   if (stopped === null) return [];
   const labels = new Map(stopped.assembly.questions.map((q) => [q.fieldName, q.label]));
   const out = new Map<string, MissingSettingReason>();
@@ -435,11 +442,9 @@ export async function missingSettingsForApplication(
 // assembly as preparePackage, with no tag assigned, event recorded or status moved. Null when the
 // package would build, or can't be built for another reason (no form, contact, resume file or
 // source). Labels stay in this process.
-async function storedStop(
-  db: Db,
-  input: { candidateId: CandidateId; applicationId: string },
-): Promise<{ assembly: AssemblyInput; unanswered: Unanswered[] } | null> {
-  const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
+function storedStop(
+  inputs: PackageInputs | null,
+): { assembly: AssemblyInput; unanswered: Unanswered[] } | null {
   if (inputs?.application.status !== "queued") return null;
   // The same rule the queue asks (NS-380, `preparableKind`), so they never disagree.
   const source = greenhouseSourceOf(inputs.sources);
@@ -472,6 +477,28 @@ async function storedStop(
   return { assembly, unanswered: assembled.error.unanswered };
 }
 
+// The questions a general filler job's stored page leaves for Paul, when its package could
+// otherwise be built from what he stored (the producer's own checks: an apply page, his contact and
+// the tailored PDF). The resume and letter names don't change which questions are left.
+function genericDraftableFor(inputs: PackageInputs): DraftableQuestion[] {
+  const page = inputs.form === null ? null : storedPage(inputs.form.questions);
+  const contact = inputs.contact;
+  const pdf = inputs.resume?.pdfSha256 ?? null;
+  if (page === null || genericApplyUrl(inputs.sources) === null || !contact || !pdf) return [];
+  return genericDraftable(page, {
+    contact,
+    resume: { fileName: resumeFileName(contact), sha256: pdf },
+    coverLetter:
+      inputs.coverLetterSha256 === null
+        ? null
+        : { fileName: coverLetterFileName(contact), sha256: inputs.coverLetterSha256 },
+    settings: inputs.settings,
+    bank: bankByCanonical(inputs),
+    company: inputs.companyName,
+    fieldAnswers: fieldAnswersOf(inputs),
+  });
+}
+
 // Paul's contact details with the application's own tag on his address.
 export async function withTag(
   db: Db,
@@ -488,8 +515,8 @@ export async function withTag(
 }
 
 // This application's approved answers to its unmatched questions (NS-374 item 10), by field
-// name, as assemblePackage takes them.
-function fieldAnswersOf(
+// name (a generic page's locator), as assemblePackage and the general filler take them.
+export function fieldAnswersOf(
   inputs: PackageInputs,
 ): ReadonlyMap<string, { question: string; text: string; answerId: string }> {
   return new Map(
