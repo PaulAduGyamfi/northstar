@@ -621,7 +621,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   account step's stop before the form opened) and an outcome may be `account_ready`, written only
   by `finishAccountHandoff` (`account-handoff-write.ts`), the one caller of the `needs_human` →
   `queued` move: `transitionApplication` refuses it but by `user` with reason code
-  `account_ready`. Never send a `form` handoff back: its form may have gone out (RES-006).
+  `account_ready` and a key naming this application's `account` handoff closed as `account_ready`.
+  Never send a `form` handoff back: its form may have gone out (RES-006). Such a finished account
+  stop sent nothing, so it releases its claim key and requisition (`keyChain`: the next claim takes
+  `<key>#<n>`), and the trigger `apply_submission_one_per_application` (in place of the old unique
+  key) lets the next round's row in; any other earlier row still holds. Never widen that release.
+  One claim per approval decision (`apply_submission_decision_unique`): a spent decision replays.
   Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`), and that stop's
   `apply_submission.needs_human` event keeps `missingFields` (the form's field names only, at most
   20, `keptMissingFields`), read back with the job's stored form labels by

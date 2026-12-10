@@ -109,6 +109,34 @@ async function requisitionOf(tx: Tx, input: ClaimInput): Promise<string> {
   return requisitionKey("generic", `${app.jobId}:${input.postingId}`);
 }
 
+// The rows holding a claim key or a requisition (APPLY-009, RES-006), and the key the next row
+// takes. A key holds once, so an earlier row refuses or replays, except a run an account step
+// stopped before the form opened that Paul then finished ("I'm done", `account_ready`, NS-322
+// slice 3d-2c): it sent nothing, so it is `released`, and the next round takes `<key>#<n>` (n the
+// rows before it). Any row not released (in progress, submitted, a form stop, outcome_unknown)
+// still holds. Two racing claims meet the unique key.
+async function keyChain(
+  tx: Tx,
+  candidateId: CandidateId,
+  column: "idempotency_key" | "requisition_key",
+  base: string,
+): Promise<{ rows: { id: string; released: boolean }[]; next: string }> {
+  // A constant column name, never data.
+  const col = sql.raw(`s.${column}`);
+  const result = (await tx.execute(sql`
+    select s.id, exists (
+      select 1 from apply_handoff h
+      join apply_handoff_done d on d.handoff_id = h.id
+      where h.submission_id = s.id and h.stage = 'account' and d.outcome = 'account_ready'
+    ) as released
+    from apply_submission s
+    where s.candidate_id = ${candidateId}
+      and (${col} = ${base} or left(${col}, length(${base}) + 1) = ${`${base}#`})
+  `)) as unknown as { rows: { id: string; released: boolean }[] };
+  const rows = result.rows;
+  return { rows, next: rows.length === 0 ? base : `${base}#${rows.length}` };
+}
+
 const sha256 = (bytes: string | Uint8Array): string =>
   createHash("sha256").update(bytes).digest("hex");
 
@@ -226,16 +254,32 @@ export async function claimSubmission(
         .where(eq(candidate.id, input.candidateId))
         .for("update");
       const now = await gateNow(tx);
-      const key = submitIdempotencyKey(input.applicationId);
-      const [existing] = await tx
+      // One claim per application and round: an earlier round's claim replays, unless an
+      // account step stopped it before the form and Paul finished the account (released).
+      const keys = await keyChain(
+        tx,
+        input.candidateId,
+        "idempotency_key",
+        submitIdempotencyKey(input.applicationId),
+      );
+      const held = keys.rows.find((r) => !r.released);
+      // One claim per approval decision: a decision whose run an account step stopped is spent
+      // (ADR-0039 item 7), so its claim replays, ended, and never claims again.
+      const [byDecision] = await tx
         .select()
         .from(applySubmission)
         .where(
           and(
             eq(applySubmission.candidateId, input.candidateId),
-            eq(applySubmission.idempotencyKey, key),
+            eq(applySubmission.decisionId, input.decisionId),
           ),
         );
+      const [existing] = held
+        ? await tx.select().from(applySubmission).where(eq(applySubmission.id, held.id))
+        : byDecision
+          ? [byDecision]
+          : [];
+      const key = keys.next;
       if (existing) {
         return ok({
           claimed: false,
@@ -246,17 +290,14 @@ export async function claimSubmission(
             now.getTime() - existing.startedAt.getTime() >= CLAIM_STALE_AFTER_MS,
         });
       }
-      const requisition = await requisitionOf(tx, input);
-      const [sameRequisition] = await tx
-        .select({ id: applySubmission.id })
-        .from(applySubmission)
-        .where(
-          and(
-            eq(applySubmission.candidateId, input.candidateId),
-            eq(applySubmission.requisitionKey, requisition),
-          ),
-        );
-      if (sameRequisition) return err({ kind: "DuplicateRequisition" });
+      const requisitions = await keyChain(
+        tx,
+        input.candidateId,
+        "requisition_key",
+        await requisitionOf(tx, input),
+      );
+      if (requisitions.rows.some((r) => !r.released)) return err({ kind: "DuplicateRequisition" });
+      const requisition = requisitions.next;
 
       const sameAts = and(
         eq(applySubmission.candidateId, input.candidateId),
@@ -554,6 +595,8 @@ export async function readDiagnostic(
         eq(applySubmission.applicationId, applicationId),
       ),
     )
+    // The newest round's: since NS-322 slice 3d-2c an application may have several submissions.
+    .orderBy(desc(applySubmission.startedAt), desc(submissionDiagnostic.capturedAt))
     .limit(1);
   if (!row) return null;
   // The table's CHECKs hold these to the fixed codes; parsed again so a type is never assumed.

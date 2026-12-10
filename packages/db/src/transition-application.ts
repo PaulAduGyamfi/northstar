@@ -17,7 +17,7 @@ import {
   type SubmittedVia,
 } from "@northstar/domain";
 import { isSpanContextValid, type Span, SpanStatusCode, trace } from "@opentelemetry/api";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { rowToStoredEvent, type StoredEvent } from "./events.js";
 import { application, domainEvent } from "./schema.js";
@@ -175,6 +175,14 @@ async function transition(
       const before = await findReplay(tx, event);
       if (before) return before;
 
+      // 3b. needs_human → queued only for the account handoff its key names, closed by Paul's
+      //     "I'm done" (ADR-0039 item 7): checked here, in the move's own transaction, so no
+      //     caller can send back a run whose form may have gone out (RES-006).
+      if (input.from === "needs_human" && input.to === "queued") {
+        if (!(await accountReadyHandoff(tx, input)))
+          throw new Rollback({ kind: "NotAccountReady" });
+      }
+
       // 4. Conditional update: only succeeds if the status is still `from`, so of two racing
       //    workers exactly one wins.
       const moved = await tx
@@ -209,6 +217,23 @@ async function transition(
 }
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+// The account handoff a requeue's key names (`application:<id>:handoff:<handoffId>:requeue`), of
+// this candidate and application, at the `account` stage and closed as `account_ready`.
+const REQUEUE_KEY = /^application:([0-9a-f-]{36}):handoff:([0-9a-f-]{36}):requeue$/;
+async function accountReadyHandoff(tx: Tx, input: TransitionInput): Promise<boolean> {
+  const key = REQUEUE_KEY.exec(input.idempotencyKey);
+  if (!key || key[1] !== input.applicationId) return false;
+  const result = (await tx.execute(sql`
+    select 1 as yes from apply_handoff h
+    join apply_submission s on s.id = h.submission_id
+    join apply_handoff_done d on d.handoff_id = h.id
+    where h.id = ${key[2]} and h.candidate_id = ${input.candidateId}
+      and s.application_id = ${input.applicationId}
+      and h.stage = 'account' and d.outcome = 'account_ready'
+  `)) as unknown as { rows: unknown[] };
+  return result.rows.length > 0;
+}
 
 // The stored event for this idempotency key, if the same move already happened.
 async function findReplay(tx: Tx, event: DomainEvent): Promise<TransitionResult | null> {

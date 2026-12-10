@@ -1,5 +1,5 @@
 {
-  "id": "85db4b9d-b17e-4fa6-ae3e-167867f47034",
+  "id": "7226fde2-4129-4bed-8fd8-1b66391597f3",
   "prevId": "77ac810c-5e04-49c6-806e-6810d20d1ded",
   "version": "7",
   "dialect": "postgresql",
@@ -4812,12 +4812,12 @@
             "requisition_key"
           ]
         },
-        "apply_submission_application_unique": {
-          "name": "apply_submission_application_unique",
+        "apply_submission_decision_unique": {
+          "name": "apply_submission_decision_unique",
           "nullsNotDistinct": false,
           "columns": [
             "candidate_id",
-            "application_id"
+            "decision_id"
           ]
         },
         "apply_submission_id_candidate_unique": {

@@ -31,6 +31,9 @@ import { hasTenantSecret } from "./vault-write.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The account statuses Paul's own finish moves to `active` (each move exists in nextAccountStatus).
+// ADR-0039 item 7 names creating and verifying; a sign-up that stopped before its email check is
+// already `needs_human` (the engine moves it there so no run mistakes it for a crashed one), and a
+// locked account Paul unlocked himself is ready too: both are his to call finished.
 const FINISHABLE: readonly AccountStatus[] = ["creating", "verifying", "needs_human", "locked"];
 
 export type FinishAccountRefusal =
@@ -56,6 +59,7 @@ export const accountRequeueKey = (applicationId: string, handoffId: string): str
 
 type HandoffFacts = {
   applicationId: string;
+  applicationStatus: string;
   stage: string;
   submissionReason: string | null;
   outcome: string | null;
@@ -69,10 +73,11 @@ async function readFacts(
   handoffId: string,
 ): Promise<HandoffFacts | null> {
   const result = (await db.execute(sql`
-    select s.application_id, h.stage, s.reason, d.outcome,
+    select s.application_id, a.status as application_status, h.stage, s.reason, d.outcome,
       g.package -> 'account' ->> 'tenantKey' as tenant_key
     from apply_handoff h
     join apply_submission s on s.id = h.submission_id
+    join application a on a.id = s.application_id
     left join apply_handoff_done d on d.handoff_id = h.id
     left join approval_decision ad on ad.id = s.decision_id
     left join generic_application_package g
@@ -81,6 +86,7 @@ async function readFacts(
   `)) as unknown as {
     rows: {
       application_id: string;
+      application_status: string;
       stage: string;
       reason: string | null;
       outcome: string | null;
@@ -91,6 +97,7 @@ async function readFacts(
   if (!row) return null;
   return {
     applicationId: row.application_id,
+    applicationStatus: row.application_status,
     stage: row.stage,
     submissionReason: row.reason,
     outcome: row.outcome,
@@ -197,10 +204,16 @@ export async function finishAccountHandoff(
   }
   if (facts.tenantKey === null) return err({ kind: "NoAccount" });
 
-  const tenant = await activateTenant(db, candidateId, facts.tenantKey);
-  if (tenant) return err(tenant);
-  const resolved = await resolveReady(db, candidateId, handoffId, facts.applicationId);
-  if (resolved) return err(resolved);
+  // A repeat only replays the move: the tenant was moved and the handoff closed before
+  // `account_ready` was recorded, and the next round may have changed the account since.
+  if (facts.outcome === null) {
+    // Nothing moves for an application that no longer waits on Paul.
+    if (facts.applicationStatus !== "needs_human") return err({ kind: "NotNeedsHuman" });
+    const tenant = await activateTenant(db, candidateId, facts.tenantKey);
+    if (tenant) return err(tenant);
+    const resolved = await resolveReady(db, candidateId, handoffId, facts.applicationId);
+    if (resolved) return err(resolved);
+  }
 
   const moved = await transitionApplication(db, {
     candidateId,
@@ -220,8 +233,3 @@ export async function finishAccountHandoff(
   if (moved.error.kind === "StaleStatus") return err({ kind: "NotNeedsHuman" });
   throw new Error(`moving an application back to queued was refused: ${moved.error.kind}`);
 }
-
-// Exported for the replay flag's test: whether this handoff's move was already made.
-export { replayedNote as _unused };
-
-const replayedNote = undefined;

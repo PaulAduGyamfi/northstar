@@ -3,6 +3,7 @@ import { ApplicationId, CandidateId, UNDO_WINDOW_MS } from "@northstar/domain";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { accountRequeueKey, finishAccountHandoff } from "./account-handoff-write.js";
+import { applySubmission } from "./apply-schema.js";
 import { claimSubmission, recordNeedsHuman } from "./apply-write.js";
 import { decideApprovals, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
@@ -10,8 +11,13 @@ import { genericApplicationPackage } from "./generic-package-schema.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
 import { resolveHandoff } from "./handoff-write.js";
 import { application, domainEvent } from "./schema.js";
-import { beginAccountCreation, readAccountTenant, registerTenant } from "./tenant-write.js";
-import { createTestDb, seedApplication, setGateClock } from "./test/pglite.js";
+import {
+  beginAccountCreation,
+  moveAccount,
+  readAccountTenant,
+  registerTenant,
+} from "./tenant-write.js";
+import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
 import { transitionApplication } from "./transition-application.js";
 import { storeSealedSecret } from "./vault-write.js";
 
@@ -23,6 +29,7 @@ const TENANT = "workday:acme";
 const EMAIL = "applicant@example.com";
 const APPLY_URL = "https://acme.wd1.myworkdayjobs.com/External/job/Remote/Engineer_R1";
 const SHA = "e".repeat(64);
+const UNIQUE_VIOLATION = "23505";
 
 let db: Db;
 let close: () => Promise<void>;
@@ -30,6 +37,7 @@ let candidateId: CandidateId;
 let applicationId: string;
 
 beforeEach(async () => {
+  round = 0;
   ({ db, close } = await createTestDb());
   const seeded = await seedApplication(db, "needs_human");
   candidateId = CandidateId.parse(seeded.candidateId);
@@ -63,9 +71,17 @@ const storePassword = () =>
     },
   });
 
-// An approved generic package naming the tenant, a claim under it whose run started the account,
-// and that run's stop at `stage`. Returns the handoff's id.
-async function stoppedRun(stage: "account" | "form" = "account"): Promise<string> {
+const POSTING = "job-1:acme.wd1.myworkdayjobs.com/External/job/Remote/Engineer_R1";
+
+// An approved generic package naming the tenant, past its undo window; its decision id.
+// Each round starts 10 minutes after the last, past the claims' pacing gap.
+let round = 0;
+// The newest approval's decision id.
+let lastDecision = "";
+async function approvedDecision(): Promise<string> {
+  const start = new Date(NOW.getTime() + round * 10 * 60_000);
+  round += 1;
+  await setGateClock(db, start);
   const requested = await requestApproval(db, {
     candidateId,
     kind: "application_package",
@@ -93,14 +109,25 @@ async function stoppedRun(stage: "account" | "form" = "account"): Promise<string
   });
   const outcome = decided.ok ? decided.value[0]?.result : undefined;
   if (!outcome?.ok) throw new Error("not approved");
-  await setGateClock(db, new Date(NOW.getTime() + UNDO_WINDOW_MS));
-  const claimed = await claimSubmission(db, {
+  await setGateClock(db, new Date(start.getTime() + UNDO_WINDOW_MS));
+  lastDecision = outcome.value.decisionId;
+  return outcome.value.decisionId;
+}
+
+// A claim for the one posting under a fresh approval.
+const claimPosting = async () =>
+  claimSubmission(db, {
     candidateId,
     applicationId,
-    decisionId: outcome.value.decisionId,
+    decisionId: await approvedDecision(),
     ats: "greenhouse",
-    postingId: randomUUID(),
+    postingId: POSTING,
   });
+
+// An approved package, a claim under it whose run started the account, and that run's stop at
+// `stage`. Returns the handoff's id.
+async function stoppedRun(stage: "account" | "form" = "account"): Promise<string> {
+  const claimed = await claimPosting();
   if (!claimed.ok || !claimed.value.claimed) throw new Error("not claimed");
   const claimId = claimed.value.submission.submissionId;
   await beginAccountCreation(db, { candidateId, tenantKey: TENANT, actor: "agent:apply", claimId });
@@ -174,6 +201,24 @@ describe("finishAccountHandoff", () => {
     ]);
   });
 
+  it("only replays on a repeat, leaving an account the next round changed as it is", async () => {
+    await storePassword();
+    const handoffId = await stoppedRun();
+    await finish(handoffId);
+    await moveAccount(db, {
+      candidateId,
+      tenantKey: TENANT,
+      from: "active",
+      to: "locked",
+      reason: "wrong_password",
+      actor: "agent:apply",
+    });
+    expect([
+      await finish(handoffId),
+      (await readAccountTenant(db, candidateId, TENANT))?.status,
+    ]).toEqual([{ ok: true, value: { applicationId, replayed: true } }, "locked"]);
+  });
+
   it("refuses a form's handoff, which may already have sent the application, and moves nothing", async () => {
     await storePassword();
     const handoffId = await stoppedRun("form");
@@ -214,14 +259,90 @@ describe("finishAccountHandoff", () => {
       idempotencyKey: randomUUID(),
     });
     const done = await db.select().from(applyHandoffDone);
-    expect([await finish(handoffId), done]).toEqual([
-      { ok: false, error: { kind: "NotNeedsHuman" } },
-      [],
-    ]);
+    expect([
+      await finish(handoffId),
+      done,
+      (await readAccountTenant(db, candidateId, TENANT))?.status,
+    ]).toEqual([{ ok: false, error: { kind: "NotNeedsHuman" } }, [], "creating"]);
   });
 
   it("refuses an unknown handoff id", async () => {
     expect(await finish(randomUUID())).toEqual({ ok: false, error: { kind: "NotFound" } });
+  });
+});
+
+describe("the requisition after an account handoff", () => {
+  it("lets the next round claim the posting once Paul finished the account step", async () => {
+    await storePassword();
+    await finishAccountHandoff(db, { candidateId, handoffId: await stoppedRun() });
+    const next = await claimPosting();
+    expect(next.ok && next.value.claimed).toBe(true);
+  });
+
+  it("never claims again under the spent round's own approval", async () => {
+    await storePassword();
+    await finishAccountHandoff(db, { candidateId, handoffId: await stoppedRun() });
+    const spent = lastDecision;
+    const again = await claimSubmission(db, {
+      candidateId,
+      applicationId,
+      decisionId: spent,
+      ats: "greenhouse",
+      postingId: POSTING,
+    });
+    expect(again.ok && [again.value.claimed, again.value.submission.decisionId]).toEqual([
+      false,
+      spent,
+    ]);
+  });
+
+  it("replays the earlier claim after a stop on the form, never a second one", async () => {
+    await stoppedRun("form");
+    const again = await claimPosting();
+    expect(again.ok && [again.value.claimed, again.value.submission.status]).toEqual([
+      false,
+      "needs_human",
+    ]);
+  });
+
+  it("replays the earlier claim while the account handoff is still open", async () => {
+    await stoppedRun();
+    const again = await claimPosting();
+    expect(again.ok && [again.value.claimed, again.value.submission.status]).toEqual([
+      false,
+      "needs_human",
+    ]);
+  });
+});
+
+describe("the database's one submission per application", () => {
+  // A raw second row for the application, past every check in code.
+  const insertSecond = async () => {
+    const decisionId = await approvedDecision();
+    const state = await sqlState(
+      db.insert(applySubmission).values({
+        candidateId,
+        applicationId,
+        decisionId,
+        ats: "greenhouse",
+        requisitionKey: `greenhouse:raw-${randomUUID()}`,
+        idempotencyKey: `raw:${randomUUID()}`,
+        status: "in_progress",
+        startedAt: NOW,
+      }),
+    );
+    return state ?? "stored";
+  };
+
+  it("refuses a second row while the first is a stop on the form", async () => {
+    await stoppedRun("form");
+    expect(await insertSecond()).toBe(UNIQUE_VIOLATION);
+  });
+
+  it("lets a second row in once the first is an account stop Paul finished", async () => {
+    await storePassword();
+    await finishAccountHandoff(db, { candidateId, handoffId: await stoppedRun() });
+    expect(await insertSecond()).toBe("stored");
   });
 });
 
@@ -244,6 +365,33 @@ describe("the move back from needs_human to queued", () => {
       await move("user"),
       await move("user", "prepare_again"),
       await move("system", "account_ready"),
+    ];
+    expect([results.map((r) => (r.ok ? "moved" : r.error.kind)), await statusNow()]).toEqual([
+      ["NotAccountReady", "NotAccountReady", "NotAccountReady"],
+      "needs_human",
+    ]);
+  });
+
+  it("is refused to Paul's account_ready when its key names no finished account handoff", async () => {
+    await storePassword();
+    const formHandoff = await stoppedRun("form");
+    const move = (key: string) =>
+      transitionApplication(db, {
+        candidateId,
+        applicationId: ApplicationId.parse(applicationId),
+        from: "needs_human",
+        to: "queued",
+        actor: "user",
+        reason: "",
+        inputsSummary: "",
+        links: [],
+        reasonCode: "account_ready",
+        idempotencyKey: key,
+      });
+    const results = [
+      await move(randomUUID()),
+      await move(accountRequeueKey(applicationId, randomUUID())),
+      await move(accountRequeueKey(applicationId, formHandoff)),
     ];
     expect([results.map((r) => (r.ok ? "moved" : r.error.kind)), await statusNow()]).toEqual([
       ["NotAccountReady", "NotAccountReady", "NotAccountReady"],

@@ -279,6 +279,22 @@ engine into the submission and needs no new table or status, so it comes before 
     locked; the handoff resolved once as `account_ready` while the application still waits on Paul
     (`NotNeedsHuman`); then the move by `user`, keyed `application:<id>:handoff:<handoffId>:requeue`;
   - each step is safe to repeat: a second click replays the move (`replayed: true`).
+- `transitionApplication` checks, in the move's own transaction, that the move's key names this
+  application's `account` handoff closed as `account_ready`, so no caller can send back a run
+  whose form may have gone out by naming the reason code alone.
+- The next round can claim: a submission an account step stopped before the form, closed as
+  `account_ready`, sent nothing, so it releases its claim key and requisition (`keyChain`,
+  `apply-write.ts`): the next claim takes `<key>#<n>`, and any earlier row not released still
+  replays or refuses. The unique key on one submission per application is replaced by a trigger
+  (`apply_submission_one_per_application`) with the same release rule, under the application's
+  row lock. `readDiagnostic` reads the newest round's. One claim per approval decision
+  (`apply_submission_decision_unique`): the spent round's decision only replays its ended claim,
+  so nothing reuses it.
+- "I'm done" moves nothing for an application that no longer waits on Paul, and a repeat only
+  replays the move (the next round may have changed the account since). It also takes a tenant at
+  `needs_human` (a sign-up that stopped before its email check is moved there) or `locked` (Paul
+  unlocked it himself) to `active`, beyond ADR-0039 item 7's creating and verifying: both moves
+  exist in `nextAccountStatus`, and the call is Paul's.
 - The pipeline's next run files a new round under a new package id (the producer derives the mode
   from the stored status: `active` signs in), for a new approval. The spent decision and claim are
   never reused.
@@ -291,7 +307,11 @@ engine into the submission and needs no new table or status, so it comes before 
   application back to `queued` by Paul, once.
 - [x] A form's handoff, a closed one, one with no sealed password and an application that moved on
   are refused, moving nothing.
-- [x] `needs_human` → `queued` is refused to anyone without Paul's `account_ready`.
+- [x] `needs_human` → `queued` is refused to anyone without Paul's `account_ready` and a key naming
+  a finished account handoff.
+- [x] The next round claims the same posting once Paul finished the account; a form stop or an open
+  account handoff still replays the first claim, and the database refuses a second row otherwise.
+- [x] The spent round's approval never claims again, and a repeated "I'm done" changes no account.
 
 ### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
 Paul approved recording one public Workday career site on 2026-12-04
